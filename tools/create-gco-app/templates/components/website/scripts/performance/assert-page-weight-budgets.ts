@@ -57,9 +57,11 @@
  *    it lands in `document` and NEVER in `javascript`.  Not all island JS shows up
  *    under `javascript`; the few KB that hydrate the custom element are counted in
  *    the document row.
- *  - SSR mode (`output: 'server'`) emits build-time HTML only for prerendered
- *    routes, so per-page budgets silently skip everything else.  Covering those
- *    needs a runtime measurement layer this build-time check does not have.
+ *  - SSR mode (`output: 'server'`) writes no page into `dist/`.  There the check
+ *    reads the pages the built Worker serves under `wrangler dev`, every page of
+ *    its sitemap and of the build's page list (`dist/[<name>/]server-pages.json`),
+ *    beside a copy of the client assets (`scripts/served-pages.ts`).  A route
+ *    with a parameter besides `locale` is in neither list, so it is not measured.
  *  - A chunk shared by several pages is counted once PER PAGE, deliberately: a
  *    visitor landing cold on that page downloads it.  Cross-navigation caching is
  *    a different question a per-page weight budget does not model.
@@ -130,24 +132,24 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { ImportType, initSync, parse, type ImportSpecifier } from 'es-module-lexer';
+import { parse, type ImportSpecifier, type ImportType } from 'es-module-lexer/minimal';
 import { existsSync, readdirSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'fs';
 import { JSDOM } from 'jsdom';
 import { dirname, extname, join, relative, resolve } from 'path';
 import * as path from 'path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'zlib';
 
+import { servedPages } from '../served-pages.ts';
 import {
   getPageBudget,
   getPageBudgets,
   type PageBudgetConfig,
 } from './performance-budgets-parser.ts';
 
-// `parse()` throws until the lexer's WASM is initialized. Doing it once at module
-// scope keeps the whole import walk SYNCHRONOUS — an async walk would force
-// `await` through sizing, categorisation and reporting, and would make the pure
-// graph functions far harder to unit-test.
-initSync();
+// The minimal build keeps v2's flat import records. With no `init()` awaited, `parse()` compiles the lexer's WASM
+// synchronously on its first call in Node, which keeps the whole import walk SYNCHRONOUS — an async walk would force
+// `await` through sizing, categorisation and reporting, and would make the pure graph functions far harder to
+// unit-test. Never await `init()` here as well: a `parse()` before it resolves compiles a second time.
 
 // =============================================================================
 // CONSTANTS
@@ -280,16 +282,21 @@ const SOURCE_MAP_EXTENSION = '.map';
  * Import types that make the browser fetch the target as part of loading the
  * importer — everything else is reached only after a dynamic `import()` runs.
  *
- * Confirmed against es-module-lexer's own `ImportType`: `Static = 1`,
- * `Dynamic = 2`, `ImportMeta = 3`, then the phase variants `StaticSourcePhase = 4`,
- * `DynamicSourcePhase = 5`, `StaticDeferPhase = 6`, `DynamicDeferPhase = 7`. The
- * two static phase variants DEFER EVALUATION, not the fetch, so they are eager
- * here. Reading this set inverted flips the eager/deferred split the report makes.
+ * es-module-lexer's `ImportType` is a type-only union of numeric literals: static
+ * `1`, dynamic `2`, `import.meta` `3`, then the phase variants static source `4`,
+ * dynamic source `5`, static defer `6`, dynamic defer `7`. Each literal below is
+ * checked against that union. The two static phase variants DEFER EVALUATION,
+ * not the fetch, so they are eager here. Reading this set inverted flips the
+ * eager/deferred split the report makes.
  */
+const STATIC_IMPORT: ImportType = 1;
+const IMPORT_META: ImportType = 3;
+const STATIC_SOURCE_PHASE_IMPORT: ImportType = 4;
+const STATIC_DEFER_PHASE_IMPORT: ImportType = 6;
 const EAGER_IMPORT_TYPES: ReadonlySet<ImportType> = new Set([
-  ImportType.Static,
-  ImportType.StaticSourcePhase,
-  ImportType.StaticDeferPhase,
+  STATIC_IMPORT,
+  STATIC_SOURCE_PHASE_IMPORT,
+  STATIC_DEFER_PHASE_IMPORT,
 ]);
 
 const ASSET_CATEGORIES = {
@@ -519,7 +526,8 @@ interface PageAnalysis {
 // UTILITY FUNCTIONS
 // =============================================================================
 
-const DIST_PATH = resolve('./dist');
+/** `dist/`; in SSR mode, `main()` points it at the pages the built Worker serves. */
+let DIST_PATH = resolve('./dist');
 
 /**
  * Whether a reference points at another origin
@@ -1487,7 +1495,7 @@ function resolveImportEdge(
   distRoot: string,
 ): ImportEdge | { unresolved: Omit<UnresolvedImport, 'from'> } | null {
   // `import.meta.url` is a property access, not a module request.
-  if (specifier.t === ImportType.ImportMeta) return null;
+  if (specifier.t === IMPORT_META) return null;
 
   // A specifier built at runtime — `import('./' + name)` — has no static value.
   // This is the documented blind spot, not an error.
@@ -2550,10 +2558,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Get all HTML files
+  // Get all HTML files: `dist/`, or in SSR mode, which writes none, the pages the built Worker serves
+  DIST_PATH = await servedPages();
   const htmlFiles = getHtmlFiles();
   if (htmlFiles.length === 0) {
-    throw new Error("No HTML files found in dist directory. Please run 'pnpm build' first.");
+    throw new Error(
+      `No HTML files found in ${relative(process.cwd(), DIST_PATH)}. Please run 'pnpm build' first.`,
+    );
   }
 
   console.log(`📄 Found ${htmlFiles.length} page(s) to analyze\n`);

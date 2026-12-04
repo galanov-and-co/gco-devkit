@@ -1,5 +1,40 @@
 # Changelog
 
+## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v6.0.0...gco-doctor-v7.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* `add` and `dev` refuse a worker without `src/worker.generated.ts` or one closed bindings region in `wrangler.toml`, and a workflow file create-gco-app writes that lacks its marks, naming each file; `create` runs the same check on its own output. For a worker, `add binding` takes the kind, `add binding <worker> d1 <db>`, and the two-argument form is refused with that fix. A worker test's `applyMigrations` takes the binding name (`applyMigrations('DB_MAIN')`) instead of the database. gco-doctor's `binding-parity` check now fails a project whose generated file or region binds a D1 binding name the manifest does not, or lacks one it does.
+
+### Features
+
+* generate each worker's bindings and check their parity ([#1595](https://github.com/galanov-and-co/gco-devkit/issues/1595)) ([a72218a](https://github.com/galanov-and-co/gco-devkit/commit/a72218a402717d4c9ed51327c45007e3eef695b5))
+* workers opt in to i18n ([#1620](https://github.com/galanov-and-co/gco-devkit/issues/1620)) ([065d850](https://github.com/galanov-and-co/gco-devkit/commit/065d8504bfb610638581e22a724fa96cf40ea959))
+
+
+### Bug Fixes
+
+* **gco-doctor:** read dated maturity-gate exemptions from the project script ([#1683](https://github.com/galanov-and-co/gco-devkit/issues/1683)) ([4f6586d](https://github.com/galanov-and-co/gco-devkit/commit/4f6586dc80b093636f204afbf2cd0176371585e1))
+
+## [6.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v5.0.1...gco-doctor-v6.0.0) (2026-11-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** a worker's "databases" in .gco.spec.json is replaced by "bindings": [{ "kind": "d1", "to": "<database>" }], one entry per database. create-gco-app and gco-doctor refuse a worker that still has "databases" and print its replacement. Every create-gco-app add and dev command also refuses a duplicate component or database name and a recorded path that is not a directory.
+
+### Features
+
+* **create-gco-app:** bind workers through typed bindings ([#1540](https://github.com/galanov-and-co/gco-devkit/issues/1540)) ([c2cc08f](https://github.com/galanov-and-co/gco-devkit/commit/c2cc08fbdc2e9e0982c532a920063b17f9f959b1))
+
+## [5.0.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v5.0.0...gco-doctor-v5.0.1) (2026-11-22)
+
+
+### Bug Fixes
+
+* **gco-doctor:** name both causes of ERR_PNPM_NO_MATURE_MATCHING_VERSION ([#1470](https://github.com/galanov-and-co/gco-devkit/issues/1470)) ([231e344](https://github.com/galanov-and-co/gco-devkit/commit/231e3442421a88f6db11460b1418d91e5acd15ed))
+
 ## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.2.0...gco-doctor-v5.0.0) (2026-11-20)
 
 

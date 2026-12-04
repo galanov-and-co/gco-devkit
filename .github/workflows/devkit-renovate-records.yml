@@ -1,0 +1,114 @@
+# The acceptance records of a Renovate branch, written: the unprivileged half of two workflows.
+#
+# Every Renovate pull request that changes template output (a catalog move, a template's image or action pin)
+# changes `scaffold-list.json`'s hashes, and Renovate cannot run `acceptance:inventory:write`. This workflow runs it
+# on each push to a `renovate/**` branch and uploads the records' `git diff`; `devkit-renovate-records-push.yml`,
+# which GitHub runs only from `main`'s file, decides with `main`'s `renovate-records.mjs check` whether that diff may
+# be pushed, and pushes it as the organisation's GitHub App.
+#
+# A RENOVATE BRANCH IS UNTRUSTED CODE: the install runs every install script of the bumped packages, and writing the
+# records loads them again. So this job holds no secret (`contents: read`, nothing else), persists no credential in
+# git's config, and decides nothing: its own run of the check below is an early report on the commit's checks, not
+# the gate. A push run executes the pushed commit's copy of this file, which is acceptable for the same reason.
+
+name: Renovate records
+
+on:
+  push:
+    branches: ["renovate/**"]
+
+permissions:
+  contents: read
+
+# A newer push to the branch supersedes the run on the older one.
+concurrency:
+  group: renovate-records-${{ github.ref }}
+  cancel-in-progress: true
+
+# No job here runs ffmpeg, so no install downloads it (gco-devkit#1140). Same setting as devkit-ci.yml.
+env:
+  FFMPEG_BIN: /usr/bin/false
+
+jobs:
+  write:
+    name: Write the acceptance records
+    # The records bot's own commit is the result of this workflow, not a Renovate change to write records for.
+    if: ${{ github.event.head_commit.author.email != '329586839+galanov-and-co-bot[bot]@users.noreply.github.com' }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung run: no run history yet, so derived from the steps it shares with `acceptance-parity`'s checks
+    # entry (reusable-workflows.md §13). That entry's green executions 2026-11-19 20:41 to 2026-11-20 10:55 UTC, n=43:
+    # set up at most 16 s, install at most 342 s, the suite's listing at most 106 s and the inventory check, which
+    # generates the same structure scenarios `write` hashes, at most 182 s; the largest sum of the four in one job is
+    # 574 s. `write` lists and generates once each, as those two steps do together. Added analytically: the
+    # full-history checkout of a 17 MB repository, at most 60 s, and the diff, check and upload, at most 30 s. Worst
+    # case about 11 min, doubled and rounded up to 25.
+    timeout-minutes: 25
+    steps:
+      # Full history, so `origin/main` and the branch's history are both present for the merge base. Nothing
+      # persisted: the install scripts below cannot read a token out of git's config.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The branch's own copy of the script: it reports whether to go on, and when the branch moved the catalog's
+      # wrangler, and the catalog's vitest-plugin pins that same wrangler, it rewrites the worker compat date's record
+      # from the registry, so the records below take that date.
+      - name: Find the changed sources of the records
+        id: changed
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: node tools/create-gco-app/scripts/renovate-records.mjs changed
+
+      # Every step below runs only when a mapped source changed: a push that changes no template output (agent vendor
+      # pins, devkit's own workflows, a devkit package bump) ends here, before the install.
+      - name: Setup pnpm
+        if: ${{ steps.changed.outputs.mapped == 'true' }}
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11).
+      - name: Setup Node.js
+        if: ${{ steps.changed.outputs.mapped == 'true' }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      - name: Install dependencies
+        if: ${{ steps.changed.outputs.mapped == 'true' }}
+        run: node ci-install.mjs --frozen-lockfile
+
+      - name: Write the acceptance records
+        if: ${{ steps.changed.outputs.mapped == 'true' }}
+        run: pnpm -C tools/create-gco-app acceptance:inventory:write
+
+      # The whole tree's diff, not the records' alone: the push side refuses any file but the scaffold list and the
+      # compat date's record, so a write that changed anything else shows there.
+      - name: Save the records diff
+        if: ${{ steps.changed.outputs.mapped == 'true' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/renovate-records"
+          git diff --full-index --binary > "$RUNNER_TEMP/renovate-records/records.diff"
+          git diff --stat
+
+      - name: Upload the records diff
+        if: ${{ steps.changed.outputs.mapped == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: renovate-records
+          path: ${{ runner.temp }}/renovate-records/records.diff
+          if-no-files-found: error
+          retention-days: 7
+
+      # The early report: the check the push side runs, here on the job's own HEAD, so it names any refused line on
+      # this commit's checks. It fetches nothing from git: the commit is already in the checkout. A diff that moves the
+      # compat date record reads the npm registry, as the push side does.
+      - name: Check the records diff
+        if: ${{ steps.changed.outputs.mapped == 'true' }}
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: >-
+          node tools/create-gco-app/scripts/renovate-records.mjs check
+          --diff "$RUNNER_TEMP/renovate-records/records.diff"

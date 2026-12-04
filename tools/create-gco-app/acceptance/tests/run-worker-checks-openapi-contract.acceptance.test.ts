@@ -82,7 +82,6 @@ export type RequestValidationError = components['schemas']['RequestValidationErr
 `.trimStart();
 
 const WORKER_TEST = `
-import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
@@ -92,13 +91,10 @@ import { registerEdgeRoutes } from '../src/generated/orval/edge.strict.gen.js';
 import type { EdgeStrictHandlers } from '../src/generated/orval/edge.strict.gen.js';
 import { GetContractItemParams } from '../src/generated/orval/edge.zod.js';
 import { zValidator } from '../src/middleware/openapi-validator.js';
+import { makeAppBindings } from '@tests/helpers/test-env';
 
-// The bindings every request to the Worker carries.
-const BINDINGS = {
-  ASSETS: env.ASSETS,
-  I18N_MODE: 'production',
-  I18N_REFUSE_UNKEPT_DATES: true,
-} satisfies AppBindings['Bindings'];
+// The bindings every request to the Worker carries, whichever parts it takes.
+const BINDINGS: AppBindings['Bindings'] = makeAppBindings();
 
 // The 422 body the spec declares. Typed by the generated schema, which is closed, so a field §10 does not declare
 // fails lint:tsc before the test runs.

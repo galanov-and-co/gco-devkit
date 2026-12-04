@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.js';
-import { acceptanceFile, CROSS_CUTTING_FILES, PACKAGE, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.js';
-import { changedPaths, describeSelection, laneFiles, parseArgs, scaffoldLists } from './acceptance-affected.js';
+import { acceptanceFile, CATALOG_PATH, CROSS_CUTTING_FILES, PACKAGE, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.js';
+import { catalogTexts, changedPaths, describeSelection, laneFiles, parseArgs, scaffoldLists } from './acceptance-affected.js';
 import { suiteFiles } from './acceptance-shards.mjs';
 
 const suite = suiteFiles();
@@ -107,5 +107,53 @@ describe('the scaffold lists: the merge base against the working tree', () => {
     const selection = plan(workingTree({ [ROOT_TEMPLATE]: 'new\n' }));
     expect(selection).toMatchObject({ all: true, files: suite });
     expect(describeSelection(selection)).toContain('scaffold output: the emitted change is empty: everything\n');
+  });
+});
+
+describe('the catalog: the merge base against the working tree', () => {
+  const KEY = '@galanov-and-co/i18n-cli';
+  const catalog = (version: string) => `catalog:\n  '${KEY}': ${version}\n  msw: 2.15.0\n`;
+  const LINKED = [KEY];
+
+  function git(cwd: string, args: string[]): void {
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd, stdio: 'ignore' });
+  }
+
+  /** A repository whose `main` holds the catalog, on a branch whose working tree holds `head` (`null`: deleted). */
+  function workingTree(head: string | null): string {
+    const repo = mkdtempSync(path.join(scratch, 'catalog-'));
+    git(repo, ['init', '-q', '-b', 'main']);
+    mkdirSync(path.dirname(path.join(repo, CATALOG_PATH)), { recursive: true });
+    writeFileSync(path.join(repo, CATALOG_PATH), catalog('7.1.0'));
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'base']);
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    if (head === null) rmSync(path.join(repo, CATALOG_PATH));
+    else writeFileSync(path.join(repo, CATALOG_PATH), head);
+    return repo;
+  }
+
+  const plan = (repo: string) =>
+    selectFiles(changedPaths(repo, 'main'), { suite, catalogs: () => catalogTexts(repo, 'main', LINKED) });
+
+  it("a first-party pin moved in the working tree selects nothing, and the plan names the key's class", () => {
+    const selection = plan(workingTree(catalog('7.1.1')));
+    expect(selection).toMatchObject({ all: false, files: [] });
+    const out = describeSelection(selection);
+    expect(out).toContain('catalog: every changed key is a first-party package the harness links: nothing of its own\n');
+    expect(out).toContain(`  ${KEY} (default): first-party linked\n`);
+    expect(out).toContain('selected: 0 acceptance files\n');
+  });
+
+  it('a third-party key moved selects everything', () => {
+    const selection = plan(workingTree(catalog('7.1.0').replace('msw: 2.15.0', 'msw: 3.0.6')));
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(describeSelection(selection)).toContain('  msw (default): other\n');
+  });
+
+  it('a catalog deleted in the working tree selects everything', () => {
+    const selection = plan(workingTree(null));
+    expect(selection).toMatchObject({ all: true, files: suite });
+    expect(describeSelection(selection)).toContain('catalog: the catalog is missing at head: everything\n');
   });
 });

@@ -80,8 +80,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build (compile Drizzle schema)
-        run: pnpm run build
+      # A package scaffolded before its schemas were exported from source declares `build` (`tsc`, emitting
+      # `dist/`); a newer one declares `lint:tsc` (`tsc --noEmit -p .`) and no `build`. Either proves the schema
+      # compiles. A package with neither fails here, by name: `--if-present` would pass it having checked nothing.
+      - name: Check the schema compiles (build, else lint:tsc)
+        run: |
+          if [ "$(node -p "!!(require('./package.json').scripts || {}).build")" = "true" ]; then
+            echo "gco-d1-ci: $(node -p "require('./package.json').name") declares build; running it"
+            pnpm run build
+          elif [ "$(node -p "!!(require('./package.json').scripts || {})['lint:tsc']")" = "true" ]; then
+            echo "gco-d1-ci: $(node -p "require('./package.json').name") declares no build; running lint:tsc"
+            pnpm run lint:tsc
+          else
+            echo "::error::gco-d1-ci: $(node -p "require('./package.json').name") declares neither build nor lint:tsc; add lint:tsc (tsc --noEmit -p .)" >&2
+            exit 1
+          fi
 
       - name: Migration integrity check
         run: pnpm run db:check

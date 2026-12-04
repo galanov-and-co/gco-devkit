@@ -3,9 +3,11 @@ import type { T } from '@galanov-and-co/i18n';
 // @ts-expect-error — `cloudflare:workers` resolves only under the Cloudflare adapter (run `pnpm mode:ssr`)
 import { env } from 'cloudflare:workers';
 
-// Written by `gco-i18n sync`: `catalogFor`, with the FormatJS classes only when a language shipped here needs them.
+// Written by `gco-i18n sync`: `catalogFor`, re-exported from `@galanov-and-co/i18n/workers`.
 import { catalogFor } from '../catalog.ts';
 import { USER_FACING_LOCALES } from '../locales.ts';
+import { cachedReader, lineFor, offerStrings, type ServerOffer } from '../offer.ts';
+import { MATCH_TABLE } from '../picker-table.ts';
 import { servedUnder } from './serving-base.ts';
 import { TIME_ZONE } from './time-zone.ts';
 
@@ -35,4 +37,24 @@ export function serverT(locale: string): Promise<T> {
     refuseUnkeptDates: import.meta.env.DEV,
     timeZone: TIME_ZONE,
   });
+}
+
+/** An offer file, `_i18n/offer/<tag>.json`, read through the `ASSETS` binding and cached per isolate. */
+const readOffer = cachedReader(async (tag) => {
+  const response = await assets.ASSETS.fetch(
+    new Request(`http://localhost/_i18n/offer/${tag}.json`),
+  );
+  if (!response.ok) {
+    console.warn(`suggestion line: _i18n/offer/${tag}.json answered ${String(response.status)}`);
+    return undefined;
+  }
+  return offerStrings(await response.json());
+});
+
+/**
+ * The page's suggestion line, decided from the request's `Accept-Language` and cookies (`../offer.ts`), with its
+ * strings, so the line arrives in the page's HTML.
+ */
+export function serverOffer(request: Request, locale: string): Promise<ServerOffer> {
+  return lineFor(request, locale, { table: MATCH_TABLE, served: SERVED_LOCALES, read: readOffer });
 }

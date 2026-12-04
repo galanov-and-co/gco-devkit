@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { blindAxis } from '../src/blind.js';
 import type { RunConfig } from '../src/config.js';
 import { MANIFEST_FILE_NAME, MANIFEST_VERSION } from '../src/output.js';
 import type { ManifestRecord } from '../src/output.js';
@@ -879,32 +880,38 @@ describe('sheet --blind', () => {
    * `blindAxis` makes two independent draws and one assertion cannot see both:
    *
    * 1. **Display order** — the mapping from column position to arm identity,
-   *    resolved through `blind-key.json`.
+   *    resolved through the token-to-identity map `blind-key.json` carries.
    * 2. **Token assignment** — which arm got `A`, which got `B`, which got `C`.
-   *    Resolving column identity through `blind-key.json` *erases* this draw: a
+   *    Resolving column identity through that map *erases* this draw: a
    *    `tokenOf` derived from `armId` (sorted, or config position) passes all 600
    *    draws of (1) unchanged, because the display shuffle alone produces all six
    *    permutations. Contract §7 requires tokens **non-derivable from `armId`** —
    *    a derived token is invertible by anyone holding `run.config.ts`, which is
    *    the maintainer doing the grading — so the assignment needs its own
    *    distribution.
+   *
+   * **The draws are taken from `blindAxis` in memory, not through `emitSheet`.**
+   * Each emission reads the manifest, probes every object and writes two files,
+   * so 600 of them cost 600 rounds of filesystem work for what is a property of
+   * the shuffle: a saturated CI host turned that into a 30 s timeout. The test
+   * below pins `emitSheet`'s output to exactly these draws, and the calls here
+   * consume the RNG in `emitSheet`'s order — arms, then subjects — so the seed
+   * yields the same 600 permutations an emission loop would.
    */
   it('draws the column permutation and the token assignment independently of config order', () => {
-    const study = makeBlindStudy();
     const armIds = ['gpt-image-2', 'flux-flash', 'nano-banana-pro'];
-    const config = makeConfig(armIds, ['MarinaK', 'TomaszW', 'AnyaZ']);
+    const subjectIds = ['MarinaK', 'TomaszW', 'AnyaZ'];
     const random = seededRandom(20260816);
     const seenOrder = new Map<string, number>();
     const seenAssignment = new Map<string, number>();
 
     for (let draw = 0; draw < 600; draw += 1) {
-      emitSheet({ studyDir: study, runId: RUN_ID, blind: true, config, random, warn: silently });
-      const manifest = readJson<BlindSheetManifest>(study, RUN_ID, SHEET_FILES.blindManifest);
-      const key = readJson<BlindKey>(study, RUN_ID, SHEET_FILES.blindKey);
-      const columns = manifest.arms.map((token) => key.arms[token] ?? '?');
+      const arms = blindAxis(armIds, random);
+      blindAxis(subjectIds, random);
+      const columns = arms.order.map((token) => arms.identityOf[token] ?? '?');
       // `A`, `B`, `C` in token order — the assignment draw itself, before any
       // display shuffle is applied on top of it.
-      const assignment = ['A', 'B', 'C'].map((token) => key.arms[token] ?? '?');
+      const assignment = ['A', 'B', 'C'].map((token) => arms.identityOf[token] ?? '?');
 
       expect(columns.slice().sort()).toEqual(armIds.slice().sort());
       expect(assignment.slice().sort()).toEqual(armIds.slice().sort());
@@ -922,6 +929,52 @@ describe('sheet --blind', () => {
       const identity = seen.get(armIds.join('|')) ?? 0;
       expect(identity).toBeLessThan(200);
       expect(identity).toBeGreaterThan(30);
+    }
+  });
+
+  /**
+   * **What carries the distribution above onto disk.** Twenty emissions against
+   * a mirror of the same seeded RNG: each draw's `manifest.blind.json` order and
+   * `blind-key.json` maps must equal `blindAxis` over the **config-ordered** ids,
+   * arms drawn before subjects. An emitter that sorted the ids first, drew
+   * tokens from `armId`, skipped a draw, reused one draw for both properties or
+   * ignored the RNG it was handed emits something else within a draw or two.
+   *
+   * Every item's tokens are resolved back through the key against the fixture's
+   * own identities, keyed by `requestKey`: a valid but wrong token bijection on
+   * `items` passes every check above and unblinds each grade to the wrong arm.
+   */
+  it('emits exactly the draws blindAxis makes from the RNG it is handed, arms before subjects', () => {
+    const study = makeBlindStudy();
+    const armIds = ['gpt-image-2', 'flux-flash', 'nano-banana-pro'];
+    const subjectIds = ['MarinaK', 'TomaszW', 'AnyaZ'];
+    const config = makeConfig(armIds, subjectIds);
+    const random = seededRandom(20260816);
+    const mirror = seededRandom(20260816);
+    // `makeBlindStudy` keys each cell `c<arm index><replicate>`.
+    const truth = new Map<string, (typeof BLIND_ARMS)[number]>(
+      BLIND_ARMS.flatMap((arm, index) =>
+        [0, 1].map((replicate) => [`c${String(index)}${String(replicate)}`, arm] as const),
+      ),
+    );
+
+    for (let draw = 0; draw < 20; draw += 1) {
+      emitSheet({ studyDir: study, runId: RUN_ID, blind: true, config, random, warn: silently });
+      const manifest = readJson<BlindSheetManifest>(study, RUN_ID, SHEET_FILES.blindManifest);
+      const key = readJson<BlindKey>(study, RUN_ID, SHEET_FILES.blindKey);
+      const arms = blindAxis(armIds, mirror);
+      const subjects = blindAxis(subjectIds, mirror);
+
+      expect(manifest.arms).toEqual(arms.order);
+      expect(key.arms).toEqual(arms.identityOf);
+      expect(manifest.subjects).toEqual(subjects.order);
+      expect(key.subjects).toEqual(subjects.identityOf);
+      expect(manifest.items).toHaveLength(truth.size);
+      for (const item of manifest.items) {
+        const cell = truth.get(item.requestKey);
+        expect(key.arms[item.armToken]).toBe(cell?.armId);
+        expect(key.subjects[item.subjectToken]).toBe(cell?.subjectId);
+      }
     }
   });
 

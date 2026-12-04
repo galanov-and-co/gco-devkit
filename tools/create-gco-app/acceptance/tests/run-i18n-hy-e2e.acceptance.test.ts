@@ -21,8 +21,10 @@ import {
   websiteDir,
   generateViaCreate,
   getScenario,
+  requireLocalizedWorker,
   requireCapabilities,
   runCommand,
+  withLocalizedWorker,
   workerDir,
   type CommandResult,
   type GeneratedScaffold,
@@ -62,7 +64,9 @@ describe('run — hy end to end: the Worker, a page as props and a runtime islan
 
   beforeAll(async () => {
     if (gate.skip) return;
-    scaffold = await generateViaCreate(getScenario('full-stack'), { generateLockfile: true });
+    // The worker serves localized text, so it takes the i18n part (`--i18n api`).
+    scaffold = await generateViaCreate(withLocalizedWorker(getScenario('full-stack'), 'api'), { generateLockfile: true });
+    await requireLocalizedWorker(scaffold.projectDir, 'api');
     website = path.join(scaffold.projectDir, websiteDir('main'));
     worker = path.join(scaffold.projectDir, workerDir('api'));
     await installHyE2e(website, worker, LOCALE);

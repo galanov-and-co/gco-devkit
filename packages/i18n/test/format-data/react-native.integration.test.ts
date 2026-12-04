@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
-import { FRACTION_CASES, RELATIVE_THREE_DAYS } from './cases.ts';
+import { FRACTION_CASES, MYV_THREE_DAYS, RELATIVE_THREE_DAYS } from './cases.ts';
 import type { RangeRules } from './cases.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -21,8 +21,9 @@ describe('the ./react-native entry in a fresh realm', () => {
     const printed = JSON.parse(execFileSync(TSX, [path.join(here, 'react-native-realm.ts')], { encoding: 'utf8' })) as unknown;
     const expected = {
       ...Object.fromEntries(
-        ['ba', 'tg', 'tt', 'myv', 'szl', 'tyv', 'uz-Cyrl'].map((code) => [code, RELATIVE_THREE_DAYS[code]]),
+        ['ba', 'tg', 'tt', 'szl', 'tyv', 'uz-Cyrl'].map((code) => [code, RELATIVE_THREE_DAYS[code]]),
       ),
+      myv: MYV_THREE_DAYS,
       // CLDR's uz rule (one: n = 1) with ru's data loaded too; ru's would give one, few, one, other. 0.5 is no fraction
       // coverage: unrepaired, FormatJS composes it as `0.0.5`, which reads as 0 and selects other by luck.
       'plural uz-Cyrl 1,3,21,0.5': [

@@ -9,7 +9,11 @@ package testutil
 package testutil
 
 import (
+	"context"
+	"os"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
@@ -41,5 +45,48 @@ func TestNewTestDatabaseURL_ReaperRunsWithTheReconnectionTimeout(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, reaper.Container.Config.Env, ryukReconnectionTimeoutEnv+"="+want.String())
+}
+
+// TestStartPostgres_CreatesNoContainerWhileAnotherBinaryHoldsTheReaperLock holds the reaper lock as another package's
+// test binary would while it starts the session's reaper: Postgres is not created until the lock is released, then
+// starts.
+func TestStartPostgres_CreatesNoContainerWhileAnotherBinaryHoldsTheReaperLock(t *testing.T) {
+	held, err := os.OpenFile(reaperLockPath(), os.O_CREATE|os.O_RDWR, 0o600)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = held.Close() })
+	require.NoError(t, syscall.Flock(int(held.Fd()), syscall.LOCK_EX))
+
+	creating := make(chan struct{})
+	started := make(chan error, 1)
+
+	go func() {
+		container, startErr := startPostgres(t.Context(), testcontainers.ContainerLifecycleHooks{
+			PreCreates: []testcontainers.ContainerRequestHook{
+				func(context.Context, testcontainers.ContainerRequest) error {
+					close(creating)
+					return nil
+				},
+			},
+		})
+		if container != nil {
+			t.Cleanup(func() { assert.NoError(t, container.Terminate(context.WithoutCancel(t.Context()))) })
+		}
+		started <- startErr
+	}()
+
+	select {
+	case <-creating:
+		t.Fatal("Postgres was being created while another binary held the reaper lock")
+	case <-time.After(time.Second):
+	}
+
+	require.NoError(t, held.Close())
+	require.NoError(t, <-started)
+
+	select {
+	case <-creating:
+	default:
+		t.Fatal("Postgres started without its own creating hook running")
+	}
 }
 <% } -%>

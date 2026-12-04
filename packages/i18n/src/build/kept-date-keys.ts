@@ -10,7 +10,9 @@
  * - Each skeleton's pattern is replaced by a quoted marker, so what a formatter prints names the skeleton it chose:
  *   FormatJS chooses by the skeleton alone and prints the pattern beside it.
  * - Then, with only the chosen skeletons, each interval entry's fields are read through getters: FormatJS reads an
- *   entry's fields only to parse the ranges of a skeleton or style it paired the entry with.
+ *   entry's fields to parse the ranges of a skeleton or style it paired the entry with (from 8.x a skeleton's at its
+ *   first range, so each kept option set formats one), and, from 8.x, each entry's first field once more to build the
+ *   table it matches a skeleton without an exact key against, which is not counted.
  */
 import type * as DateTimeFormatModule from '@formatjs/intl-datetimeformat';
 import { readFileSync } from 'node:fs';
@@ -41,6 +43,8 @@ const Class = DateTimeFormat as unknown as {
   __addLocaleData(entry: Entry): void;
 };
 const MARKER = /⟦(\d+)⟧/g;
+/** An instant whose every field differs from the epoch's: 2001-02-02T03:04:05.006Z. */
+const RANGE_END = Date.UTC(2001, 1, 2, 3, 4, 5, 6);
 
 const keys = entries.map(({ locale, data }) => {
   const skeletons = Object.keys(data.formats.gregory);
@@ -52,18 +56,31 @@ const keys = entries.map(({ locale, data }) => {
     for (const [, index] of printed.matchAll(MARKER)) chosen.add(skeletons[Number(index)] ?? '');
   }
 
-  const intervals = new Set(['intervalFormatFallback']);
+  // Per interval key, how often its first field was read, and the keys with another field read. From 8.x, FormatJS
+  // matches an interval it has no exact key for by first reading each key's first field once (its candidate table);
+  // the entry it then pairs is read again. So where every key's first field was read, a key counts from its second.
+  const firstReads = new Map<string, number>();
+  const otherRead = new Set<string>();
   const watched = Object.fromEntries(
     Object.entries(data.intervalFormats).map(([key, fields]) => {
       if (typeof fields !== 'object' || fields === null) return [key, fields];
-      const getters = Object.entries(fields as Record<string, unknown>).map(([field, pattern]) => [field, { enumerable: true, get: () => (intervals.add(key), pattern) }]);
+      const getters = Object.entries(fields as Record<string, unknown>).map(([field, pattern], index) => [
+        field,
+        { enumerable: true, get: () => (index === 0 ? firstReads.set(key, (firstReads.get(key) ?? 0) + 1) : otherRead.add(key), pattern) },
+      ]);
       return [key, Object.defineProperties({}, Object.fromEntries(getters) as PropertyDescriptorMap)];
     }),
   );
   const gregory = Object.fromEntries([...chosen].map((skeleton) => [skeleton, data.formats.gregory[skeleton] ?? '']));
-  // Adding parses the styles; a formatter's construction parses the chosen skeletons.
+  // Adding parses the styles; a formatter's construction parses the chosen skeletons, and from 8.x its first range
+  // their ranges, so each kept option set formats one range differing in every field.
   Class.__addLocaleData({ locale, data: { ...data, formats: { ...data.formats, gregory }, intervalFormats: watched } });
   new Class(locale, { timeZone: 'UTC' }).format(0);
+  for (const options of kept) new Class(locale, { ...options, timeZone: 'UTC' }).formatRange(0, RANGE_END);
+  const fielded = Object.entries(data.intervalFormats).filter(([, fields]) => typeof fields === 'object' && fields !== null && Object.keys(fields).length > 0);
+  const scanned = fielded.length > 0 && fielded.every(([key]) => (firstReads.get(key) ?? 0) > 0);
+  const intervals = new Set(['intervalFormatFallback', ...otherRead]);
+  for (const [key, reads] of firstReads) if (reads >= (scanned ? 2 : 1)) intervals.add(key);
   return { skeletons: [...chosen], intervals: [...intervals] };
 });
 process.stdout.write(JSON.stringify(keys));

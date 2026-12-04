@@ -16,9 +16,10 @@
  *
  * The intersection is pinned by name, so a change that empties the comparison
  * (a renamed catalog key, a parser that reads nothing) fails here instead of
- * passing over zero pairs. A range in either place that is not `^x.y.z` is an
- * offender rather than a skip: a floor this test cannot read is not a floor it
- * has checked.
+ * passing over zero pairs. The catalog pins each package exactly, so its pin is
+ * its own floor; the toolkit declares a `^x.y.z` range. Any other shape in either
+ * place is an offender rather than a skip: a floor this test cannot read is not a
+ * floor it has checked.
  *
  * A devkit-owned unit test rather than a structure-tier acceptance test: it reads
  * `DEVKIT_ROOT` only and never a generated scaffold, so it belongs where the
@@ -33,6 +34,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+import { isExactVersion } from '../../src/dependencies/catalog-shape.js';
 
 const TOOLKIT_MANIFEST = path.join(DEVKIT_ROOT, 'packages/openapi-toolkit/package.json');
 const TEMPLATE_WORKSPACE = path.join(
@@ -47,6 +49,13 @@ function caretFloor(range: string): Version | null {
   const match = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(range);
   if (match === null) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+/** An exact catalog pin, `MAJOR.MINOR.PATCH`, read as its own floor, or `null` for any other shape. */
+function pinFloor(pin: string): Version | null {
+  if (!isExactVersion(pin)) return null;
+  const [major, minor, patch] = pin.split('.').map(Number);
+  return [major ?? 0, minor ?? 0, patch ?? 0];
 }
 
 function isBelow(a: Version, b: Version): boolean {
@@ -98,7 +107,7 @@ describe('template catalog floors vs openapi-toolkit floors', () => {
       const toolkitRange = toolkit[name] ?? '';
       const catalogRange = catalog[name] ?? '';
       const toolkitFloor = caretFloor(toolkitRange);
-      const catalogFloor = caretFloor(String(catalogRange));
+      const catalogFloor = pinFloor(String(catalogRange));
       if (toolkitFloor === null || catalogFloor === null) {
         offenders.push(`${name} unreadable: catalog ${catalogRange}, toolkit ${toolkitRange}`);
       } else if (isBelow(catalogFloor, toolkitFloor)) {

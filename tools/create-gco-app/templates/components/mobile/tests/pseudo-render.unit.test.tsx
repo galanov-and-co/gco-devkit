@@ -5,8 +5,14 @@
  * Routes: each file under `src/app` is rendered with the kept language set to
  * `en-XA` (the seam: outside production a pseudo-locale is a language like any
  * other). A route fails on an exception, on any word of an English `app.*`
- * message on screen, or on no pseudo-localized text. The language names in the
- * picker are each language's own and are not translated.
+ * message on screen, or on no pseudo-localized text. The home screen is also
+ * rendered with its language sheet open. The own names in the sheet are each
+ * language's own and are not translated, so that case leaves them out of the
+ * text it scans. A row is a drawn radio whose test ID is `language-<tag>`; its
+ * own name is the row's `Text` in that tag's language. The case checks that
+ * each node left out is a drawn row's `Text` showing that language's own name,
+ * in row order. Everything else the sheet shows is scanned, each row's name in
+ * the app's language among it.
  *
  * Probe: Hermes runs the FormatJS polyfill (`polyfill-force`), as this test
  * does, so the formatting a language gets on a phone is the formatting it gets
@@ -15,7 +21,8 @@
  * registry of its own, the polyfill, then the app's own startup call,
  * `activate`, for that language and no other. Each set's output is compared
  * with Node's own ICU, captured before the polyfill, as the CLDR reference,
- * and the verdict must equal the registry's committed `hermes-ios` capability.
+ * and the verdict must equal the registry's committed `hermes-ios` and
+ * `hermes-android` capabilities: both run the same polyfill on the same data.
  * A runtime upgrade that adds or drops data turns it red. Only where the
  * registry measured Node itself as usable is Node a reference; the collator is
  * native on Hermes, not the polyfill, so jest cannot probe it.
@@ -34,7 +41,7 @@ import '@galanov-and-co/i18n/polyfill/react-native';
 
 import type * as I18n from '@galanov-and-co/i18n';
 import { DATA_SETS, getLanguage, PROBED, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
-import { renderRouter, screen } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -95,13 +102,38 @@ function shown(node: unknown): string[] {
   return [];
 }
 
+/**
+ * Every string the rendered tree shows less the sheet rows' own names. A row is
+ * a node whose test ID is in `rows`, the drawn radios' `language-<tag>` IDs; its
+ * own name is the `Text` inside it whose `accessibilityLanguage` is `<tag>`.
+ * Each node left out is pushed to `dropped`.
+ */
+function shownCopy(
+  node: unknown,
+  rows: ReadonlySet<string>,
+  dropped: unknown[] = [],
+  row?: string,
+): string[] {
+  if (typeof node === 'string') return [node];
+  if (Array.isArray(node)) return node.flatMap((child) => shownCopy(child, rows, dropped, row));
+  if (node === null || typeof node !== 'object' || !('children' in node)) return [];
+  const props = ('props' in node ? node.props : {}) as Record<string, unknown>;
+  if (row !== undefined && props['accessibilityLanguage'] === row) {
+    dropped.push(node);
+    return [];
+  }
+  const id = props['testID'];
+  const tag = typeof id === 'string' && rows.has(id) ? id.slice('language-'.length) : row;
+  return shownCopy(node.children, rows, dropped, tag);
+}
+
 describe('routes in en-XA', () => {
   beforeEach(() => {
     mockStored = { language: 'en-XA' };
   });
 
   it('finds the routes', () => {
-    expect(routes()).toEqual(expect.arrayContaining(['/', '/languages']));
+    expect(routes()).toEqual(['/']);
   });
 
   it.each(routes())('%s shows only pseudo-localized copy', async (url) => {
@@ -110,6 +142,44 @@ describe('routes in en-XA', () => {
     const english = englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
     expect(english).toEqual([]);
     expect(text).toMatch(/⁣⁣\[/);
+  });
+
+  it('shows only pseudo-localized copy on the home screen with the language sheet open', async () => {
+    await renderRouter(APP, { initialUrl: '/' });
+    await fireEvent.press(screen.getByTestId('language-trigger'));
+    expect(screen.getByTestId('language-sheet')).toBeTruthy();
+    const rows = (): Set<string> =>
+      new Set(
+        screen
+          .queryAllByRole('radio')
+          .map((radio) => String(radio.props['testID']))
+          .filter((id) => id.startsWith('language-')),
+      );
+    const english = (): string[] => {
+      const text = shownCopy(screen.toJSON(), rows()).join('\n');
+      return englishWords.filter((word) => new RegExp(`\\b${word}\\b`, 'u').test(text));
+    };
+    // Each node left out is a drawn row's own-name `Text`, in row order.
+    const dropped: unknown[] = [];
+    shownCopy(screen.toJSON(), rows(), dropped);
+    const radios = screen.queryAllByRole('radio');
+    expect(radios.length).toBeGreaterThan(0);
+    expect(dropped).toHaveLength(radios.length);
+    expect(
+      dropped.map((node) => [(node as { type?: unknown }).type, shown(node).join('').trim()]),
+    ).toEqual(
+      radios.map((radio) => [
+        'Text',
+        getLanguage(String(radio.props['testID']).slice('language-'.length))?.nativeName,
+      ]),
+    );
+    expect(english()).toEqual([]);
+    // The empty status too: a search that matches nothing.
+    await fireEvent.changeText(screen.getByTestId('language-search'), 'zzz');
+    expect(english()).toEqual([]);
+    expect(screen.getByTestId('language-status')).toHaveTextContent(/⁣⁣\[/);
+    expect(screen.getByTestId('language-search').props['placeholder']).toMatch(/⁣⁣\[/);
+    expect(screen.getByTestId('language-search').props['accessibilityLabel']).toMatch(/⁣⁣\[/);
   });
 
   it('switches to en-XA from a cold language/en-XA link and keeps it', async () => {
@@ -230,10 +300,15 @@ function coldStart(tag: string): ColdStart {
  * The languages whose data a cold start in `tag` may hold in `set`: its own
  * and that of the locale the set formats as, each also as FormatJS
  * canonicalizes it (`kmr` is `ku`), and in the plural set `und`, CLDR root's
- * rules.
+ * rules, and the plural rules of every locale another set formats as, which
+ * its `NumberFormat` and `RelativeTimeFormat` select a plural form by (`ht`
+ * formats as `fr`).
  */
 function ownLanguages(tag: string, set: (typeof DATA_SETS)[number]): Set<string> {
-  const tags = [tag, resolveFormatLocale(tag, set)];
+  const tags =
+    set === 'plural'
+      ? [tag, ...DATA_SETS.map((each) => resolveFormatLocale(tag, each))]
+      : [tag, resolveFormatLocale(tag, set)];
   const language = (each: string): string => each.split('-')[0] ?? each;
   return new Set([
     ...(set === 'plural' ? ['und'] : []),
@@ -286,10 +361,12 @@ describe('Intl capabilities on Hermes', () => {
         if (!capabilities.node[set]) continue;
         judged += 1;
         const usable = app[set] === reference[set];
-        if (usable !== capabilities['hermes-ios'][set]) {
-          differ.push(
-            `${tag} ${set}: registry ${String(capabilities['hermes-ios'][set])}, probe ${String(usable)} (${app[set]} / ${reference[set]})`,
-          );
+        for (const engine of ['hermes-ios', 'hermes-android'] as const) {
+          if (usable !== capabilities[engine][set]) {
+            differ.push(
+              `${tag} ${set}: ${engine} ${String(capabilities[engine][set])}, probe ${String(usable)} (${app[set]} / ${reference[set]})`,
+            );
+          }
         }
       }
     }

@@ -197,6 +197,8 @@ describe('playwrightTests', () => {
         project: 'chromium-desktop',
         outcome: 'unexpected',
         lastStatus: 'failed',
+        firstFailure:
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log: / - Expect \"toBeVisible\" with timeout 15000ms / - waiting for getByRole('heading', { name: 'main' }) @ smoke.e2e.test.ts:5",
       },
       {
         file: 'smoke.e2e.test.ts',
@@ -204,10 +206,13 @@ describe('playwrightTests', () => {
         project: 'chromium-mobile',
         outcome: 'unexpected',
         lastStatus: 'failed',
+        firstFailure:
+          "failed: Error: expect(locator).toBeVisible() failed / Locator: getByRole('heading', { name: 'main' }) / Expected: visible / Timeout: 15000ms / Error: element(s) not found / Call log: / - Expect \"toBeVisible\" with timeout 15000ms / - waiting for getByRole('heading', { name: 'main' }) @ smoke.e2e.test.ts:5",
       },
     ]);
     expect(tests.filter(({ outcome }) => outcome === 'expected')).toHaveLength(4);
     expect(tests.filter(({ outcome }) => outcome === 'expected').every(({ lastStatus }) => lastStatus === 'passed')).toBe(true);
+    expect(tests.filter(({ outcome }) => outcome === 'expected').every((test) => !('firstFailure' in test))).toBe(true);
   });
 
   it('reads a listed test, which has no attempt, without a last status', () => {
@@ -229,6 +234,173 @@ describe('playwrightTests', () => {
     expect(playwrightTests(result(output))).toEqual([
       { file: 'picker.e2e.test.ts', title: 'opens @smoke', project: 'chromium-desktop', outcome: 'expected' },
     ]);
+  });
+
+  /** A report holding one test, in `chromium-desktop`, whose attempts are `results`. */
+  const oneTest = (status: string, results: unknown[]): string =>
+    JSON.stringify({
+      suites: [
+        {
+          title: 'offer.e2e.test.ts',
+          specs: [
+            {
+              title: 'stays dismissed @smoke',
+              file: 'offer.e2e.test.ts',
+              tests: [{ projectName: 'chromium-desktop', status, results }],
+            },
+          ],
+        },
+      ],
+      stats: { expected: 0 },
+    });
+
+  /**
+   * A Playwright 1.59.1 JSON report, as one run wrote it, with only its absolute paths replaced: six tests that each
+   * failed their first attempt and passed their retry. A click under an overlay, from the test and from a helper file;
+   * a `page.goto`, from the test and from a `beforeEach` hook, that ran into the test timeout; a `toHaveAttribute` that
+   * ran out its own; and a `toEqual` whose diff is longer than 30 lines.
+   */
+  const flakyFirstAttempts = readFileSync(
+    path.join(import.meta.dirname, 'fixtures', 'playwright-1.59-flaky-first-attempts.json'),
+    'utf-8',
+  );
+  const firstFailures = (): Record<string, string | undefined> =>
+    Object.fromEntries(playwrightTests(result(flakyFirstAttempts)).map((test) => [test.title, test.firstFailure]));
+
+  it('reads every flaky test of the report with its first failed attempt', () => {
+    expect(playwrightTests(result(flakyFirstAttempts)).map(({ title, outcome, lastStatus }) => [title, outcome, lastStatus])).toEqual([
+      ['intercepted', 'flaky', 'passed'],
+      ['helperClick', 'flaky', 'passed'],
+      ['longDiff', 'flaky', 'passed'],
+      ['gotoSlow', 'flaky', 'passed'],
+      ['attr', 'flaky', 'passed'],
+      ['hookGoto', 'flaky', 'passed'],
+    ]);
+  });
+
+  it('names the pending action of a timed-out first attempt after the timeout, ends it at the code frame, and says where', () => {
+    expect(firstFailures()['intercepted']).toBe(
+      "timedOut: Test timeout of 3000ms exceeded. / Error: locator.click: Test timeout of 3000ms exceeded. / Call log: / - waiting for locator('button') / - locator resolved to <button>b</button> / - attempting click action / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 20ms / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 100ms / 6 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 500ms @ f.spec.js:7",
+    );
+    expect(firstFailures()['gotoSlow']).toBe(
+      "timedOut: Test timeout of 2000ms exceeded. / Error: page.goto: net::ERR_ABORTED; maybe frame was detached? / Call log: / - navigating to \"http://10.255.255.1/\", waiting until \"load\" @ f.spec.js:20",
+    );
+  });
+
+  it('ends an action made from a helper file at its `at <file>:<line>`, so the call log keeps the cause', () => {
+    expect(firstFailures()['helperClick']).toBe(
+      "timedOut: Test timeout of 3000ms exceeded. / Error: locator.click: Test timeout of 3000ms exceeded. / Call log: / - waiting for locator('button') / - locator resolved to <button>b</button> / - attempting click action / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 20ms / 2 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 100ms / 6 × waiting for element to be visible, enabled and stable / - element is visible, enabled and stable / - scrolling into view if needed / - done scrolling / - <div></div> intercepts pointer events / - retrying click action / - waiting 500ms @ helper.js:2",
+    );
+  });
+
+  it('names the pending action when the timeout struck in a hook, after the timeout line naming the hook', () => {
+    expect(firstFailures()['hookGoto']).toBe(
+      "timedOut: Test timeout of 2000ms exceeded while running \"beforeEach\" hook. / Error: page.goto: net::ERR_ABORTED; maybe frame was detached? / Call log: / - navigating to \"http://10.255.255.1/\", waiting until \"load\" @ f.spec.js:25",
+    );
+  });
+
+  it("keeps a matcher error's Received line and the call log's last state", () => {
+    expect(firstFailures()['attr']).toBe(
+      "failed: Error: expect(locator).toHaveAttribute(expected) failed / Locator:  locator('button[popovertarget=\"lang-picker\"]') / Expected: \"false\" / Received: \"true\" / Timeout:  1000ms / Call log: / - Expect \"toHaveAttribute\" with timeout 1000ms / - waiting for locator('button[popovertarget=\"lang-picker\"]') / 5 × locator resolved to <button aria-expanded=\"true\" popovertarget=\"lang-picker\">b</button> / - unexpected value \"true\" @ f.spec.js:32",
+    );
+  });
+
+  it('keeps the first 20 and last 10 lines of a longer error around a marker naming the lines left out', () => {
+    const failure = firstFailures()['longDiff']!;
+    expect(failure).toBe(
+      "failed: Error: expect(received).toEqual(expected) // deep equality / - Expected  - 20 / + Received  + 20 / Array [ / 44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / -   44, / … (35 lines) … / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / 44, / +   48, / ] @ f.spec.js:16",
+    );
+    expect(failure.split(' / ')).toHaveLength(31);
+  });
+
+  it('names the pending action, not a teardown error after it', () => {
+    const output = oneTest('flaky', [
+      {
+        status: 'timedOut',
+        errors: [
+          { message: 'Test timeout of 2000ms exceeded.' },
+          { message: "Error: locator.click: Test timeout of 2000ms exceeded.\nCall log:\n  - waiting for locator('button')" },
+          { message: 'Error: the afterEach hook failed' },
+        ],
+      },
+      { status: 'passed', errors: [] },
+    ]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe(
+      "timedOut: Test timeout of 2000ms exceeded. / Error: locator.click: Test timeout of 2000ms exceeded. / Call log: / - waiting for locator('button')",
+    );
+  });
+
+  it('reads `error` when the attempt has no `errors`, or an empty one, and cuts a long line', () => {
+    const report = JSON.parse(flakyFirstAttempts) as {
+      suites: { specs: { title: string; tests: { results: { error?: unknown; errors?: unknown[] }[] }[] }[] }[];
+    };
+    const attempts = report.suites.flatMap(({ specs }) =>
+      specs.flatMap(({ title, tests }) => tests.map(({ results }) => ({ title, first: results[0]! }))),
+    );
+    const attr = attempts.find(({ title }) => title === 'attr')!.first;
+    delete attr.errors;
+    const intercepted = attempts.find(({ title }) => title === 'intercepted')!.first;
+    intercepted.error = { message: `Error: ${'x'.repeat(400)}` };
+    intercepted.errors = [];
+    const failures = Object.fromEntries(
+      playwrightTests(result(JSON.stringify(report))).map((test) => [test.title, test.firstFailure]),
+    );
+    expect(failures['attr']).toBe(firstFailures()['attr']);
+    expect(failures['intercepted']).toBe(`timedOut: Error: ${'x'.repeat(293)}…`);
+  });
+
+  it('takes the first failed attempt of several, not a later one', () => {
+    const output = oneTest('flaky', [
+      { status: 'failed', errors: [{ message: 'Error: the first failure' }] },
+      { status: 'timedOut', errors: [{ message: 'Error: the second failure' }] },
+      { status: 'passed', errors: [] },
+    ]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe('failed: Error: the first failure');
+  });
+
+  it('reads no failure from a skipped attempt', () => {
+    const output = oneTest('skipped', [{ status: 'skipped', errors: [] }]);
+    expect(playwrightTests(result(output))).toEqual([
+      {
+        file: 'offer.e2e.test.ts',
+        title: 'stays dismissed @smoke',
+        project: 'chromium-desktop',
+        outcome: 'skipped',
+        lastStatus: 'skipped',
+      },
+    ]);
+  });
+
+  it("ends the message at the code frame's marked line when the failing call is on the file's first line", () => {
+    const message = "Error: locator.click: Target closed\n\n> 1 | await page.locator('button').click();\n    |                                 ^\n  2 | ";
+    const output = oneTest('flaky', [{ status: 'failed', errors: [{ message }] }, { status: 'passed', errors: [] }]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe('failed: Error: locator.click: Target closed');
+  });
+
+  /** The `firstFailure` of a failed attempt whose error is `count` numbered lines. */
+  const failureOfLines = (count: number): string | undefined => {
+    const message = Array.from({ length: count }, (_, index) => `line ${index + 1}`).join('\n');
+    const output = oneTest('flaky', [{ status: 'failed', errors: [{ message }] }, { status: 'passed', errors: [] }]);
+    return playwrightTests(result(output))[0]?.firstFailure;
+  };
+
+  it('keeps an error of 30 lines whole, and cuts one of 31 around the marker', () => {
+    expect(failureOfLines(30)).toBe(
+      `failed: ${Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join(' / ')}`,
+    );
+    expect(failureOfLines(31)).toBe(
+      `failed: ${[
+        ...Array.from({ length: 20 }, (_, index) => `line ${index + 1}`),
+        '… (1 line) …',
+        ...Array.from({ length: 10 }, (_, index) => `line ${index + 22}`),
+      ].join(' / ')}`,
+    );
+  });
+
+  it('keeps the bare test timeout when it is the only error', () => {
+    const timeout = { message: 'Test timeout of 60000ms exceeded.' };
+    const output = oneTest('flaky', [{ status: 'timedOut', error: timeout, errors: [timeout] }, { status: 'passed' }]);
+    expect(playwrightTests(result(output))[0]?.firstFailure).toBe('timedOut: Test timeout of 60000ms exceeded.');
   });
 
   it('returns nothing when no Playwright report parses', () => {

@@ -7,17 +7,21 @@
  * asking the same prettier the generated project will ask?
  */
 
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   TEMPLATE_FORMAT_CHECK_SCRIPT,
   findTemplateFormatWorkspaces,
+  prettierCheckArgs,
   resolvePrettier,
-  scaffoldCatalogPrettierRange,
+  scaffoldCatalogPrettierPin,
 } from './check-template-formatting.js';
+import { isExactVersion } from '../src/dependencies/catalog-shape.js';
+import { getDependencySources } from '../src/dependencies/sources.js';
 
 describe('findTemplateFormatWorkspaces', () => {
   it('finds every template workspace the generated project prettier-checks', async () => {
@@ -29,10 +33,39 @@ describe('findTemplateFormatWorkspaces', () => {
     expect(workspaces.map((w) => w.dir)).toEqual([
       'components/mobile',
       'components/website',
-      'components/worker',
+      'components/worker/base',
       'root/e2e',
       'root/packages/openapi',
     ]);
+  });
+
+  it('checks the worker overlay layers under the base layer, and no other workspace has layers', async () => {
+    const workspaces = await findTemplateFormatWorkspaces();
+    expect(workspaces.filter((w) => w.layers.length > 0).map((w) => [w.dir, w.layers])).toEqual([
+      ['components/worker/base', ['components/worker/http', 'components/worker/i18n']],
+    ]);
+  });
+
+  it('checks the workspace itself as a directory, and an overlay as its own checkable files under the base config', async () => {
+    const workspace = { dir: 'components/worker/base', script: TEMPLATE_FORMAT_CHECK_SCRIPT, layers: ['components/worker/http'] };
+    expect(await prettierCheckArgs(workspace, 'components/worker/base')).toEqual(['--check', '.']);
+    const args = await prettierCheckArgs(workspace, 'components/worker/http');
+    expect(args?.slice(0, 3)).toEqual(['--config', '../base/prettier.config.cjs', '--check']);
+    const files = args?.slice(3) ?? [];
+    expect(files).toContain('src/errors.ts');
+    expect(files.filter((file) => file.endsWith('.eta'))).toEqual([]);
+  });
+
+  it('checks an overlay file a later part replaces, which a component without that part takes', async () => {
+    const workspace = {
+      dir: 'components/worker/base',
+      script: TEMPLATE_FORMAT_CHECK_SCRIPT,
+      layers: ['components/worker/http', 'components/worker/i18n'],
+    };
+    const http = (await prettierCheckArgs(workspace, 'components/worker/http'))?.slice(3) ?? [];
+    const i18n = (await prettierCheckArgs(workspace, 'components/worker/i18n'))?.slice(3) ?? [];
+    expect(http).toContain('src/i18n-message.ts');
+    expect(i18n).toContain('src/i18n-message.ts');
   });
 
   it('runs exactly the command the templates declare', async () => {
@@ -74,68 +107,94 @@ describe('findTemplateFormatWorkspaces', () => {
   });
 });
 
-describe('prettier version agreement', () => {
-  /** `3.9.6` → `[3, 9, 6]`. Missing or unparseable parts read as 0. */
-  function parseVersion(version: string): [number, number, number] {
-    const [major = 0, minor = 0, patch = 0] = version
-      .split('.')
-      .map((part) => Number.parseInt(part, 10) || 0);
-    return [major, minor, patch];
-  }
-
-  /** True when `version` satisfies a `^x.y.z` range. No semver dependency needed. */
-  function satisfiesCaret(version: string, range: string): boolean {
-    if (!range.startsWith('^')) return version === range;
-    const [major, minor, patch] = parseVersion(version);
-    const [rMajor, rMinor, rPatch] = parseVersion(range.slice(1));
-    if (major !== rMajor) return false;
-    if (minor !== rMinor) return minor > rMinor;
-    return patch >= rPatch;
-  }
-
-  it('runs a prettier the scaffold catalog would also install', async () => {
-    // WHAT THIS GUARANTEES, EXACTLY: devkit's prettier is INSTALLABLE under the
-    // catalog range — a below-floor pin or a major skew, and nothing finer. Two
-    // versions that both satisfy the caret still disagree about the SAME
-    // template file in opposite directions, and this assertion is green for
-    // every such pair.
-    //
-    // That is the pair that bit: devkit's lockfile held prettier 3.8.3 (deduped
-    // from another workspace package) while a scaffold created the same day
-    // resolved 3.9.6. The gate reported a template defect that did not exist,
-    // and "fixing" it would have broken the generated project's own
-    // `format:check`. What prevents the recurrence is the `prettier`
-    // devDependency in this package's package.json — a direct dependency at a
-    // floor at least as high as the newest patch a fresh scaffold resolves, so
-    // the lockfile can no longer dedupe devkit down onto an older prettier.
-    // That floor is not self-maintaining: once prettier publishes a patch above
-    // it, a fresh scaffold resolves the newer one under the catalog caret while
-    // devkit's lockfile stays put, both satisfy the range, and the skew is back.
-    // Re-resolving devkit's own lockfile — or raising the floor — is what closes
-    // it; the gate prints the version it ran, so a disagreement is diagnosable
-    // from the output rather than from this assertion.
-    //
-    // Asserting the tighter thing — devkit's prettier == the maximum version
-    // the range admits — is deliberately not done here: a caret range has no
-    // upper bound this test can compute, only the registry knows what it
-    // resolves to today, and a network lookup would make the gate go red on
-    // registry state rather than on a devkit defect.
-    const catalogRange = await scaffoldCatalogPrettierRange();
-    const { version } = resolvePrettier();
-    expect(
-      satisfiesCaret(version, catalogRange),
-      `devkit runs prettier ${version}, outside the scaffold catalog's ` +
-        `${catalogRange} — every verdict this gate reaches describes a formatter ` +
-        `no generated project uses`,
-    ).toBe(true);
+describe('an overlay layer under the base layer\'s ignore file', () => {
+  const tempDirs: string[] = [];
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
-  it('would catch a skew rather than shrugging at it', () => {
-    // The comparison itself must invert, or the assertion above is decoration.
-    expect(satisfiesCaret('3.9.6', '^3.8.3')).toBe(true);
-    expect(satisfiesCaret('3.8.3', '^3.8.3')).toBe(true);
-    expect(satisfiesCaret('3.8.2', '^3.8.3')).toBe(false);
-    expect(satisfiesCaret('4.0.0', '^3.8.3')).toBe(false);
-    expect(satisfiesCaret('2.9.9', '^3.8.3')).toBe(false);
+  /** A templates tree whose worker base ignores `src/generated/orval/` and `/src/i18n/locales.ts`, plus `files`. */
+  async function fixtureTemplates(files: Record<string, string>): Promise<string> {
+    const root = await mkdtemp(path.join(tmpdir(), 'cga-fmt-layers-'));
+    tempDirs.push(root);
+    const all: Record<string, string> = {
+      'components/worker/base/package.json.eta': '{ "scripts": { "format:check": "prettier --check ." } }\n',
+      'components/worker/base/prettier.config.cjs': 'module.exports = {};\n',
+      'components/worker/base/.prettierignore': 'src/generated/orval/\n/src/i18n/locales.ts\n',
+      'components/worker/i18n/README.md': '# i18n\n',
+      ...files,
+    };
+    for (const [rel, content] of Object.entries(all)) {
+      await mkdir(path.dirname(path.join(root, rel)), { recursive: true });
+      await writeFile(path.join(root, rel), content, 'utf-8');
+    }
+    return root;
+  }
+
+  /** The gate's prettier exit status for the http overlay of `templatesDir`. */
+  async function checkHttp(templatesDir: string): Promise<number | null> {
+    const [workspace] = await findTemplateFormatWorkspaces(templatesDir);
+    if (workspace === undefined) throw new Error('fixture has no workspace');
+    const args = await prettierCheckArgs(workspace, 'components/worker/http', templatesDir);
+    if (args === null) return 0;
+    return spawnSync(process.execPath, [resolvePrettier().bin, ...args], {
+      cwd: path.join(templatesDir, 'components/worker/http'),
+      stdio: 'pipe',
+    }).status;
+  }
+
+  it('passes an unformatted overlay file under a path the base ignores', async () => {
+    const templatesDir = await fixtureTemplates({
+      'components/worker/http/src/ok.ts': 'export const a = 1;\n',
+      'components/worker/http/src/generated/orval/g.ts': 'export const  a=1\n',
+      'components/worker/http/src/i18n/locales.ts': 'export const  a=1\n',
+      'components/worker/http/src/x.ts.eta': 'export const  a=<%= it.name %>\n',
+    });
+    expect(await checkHttp(templatesDir)).toBe(0);
+  });
+
+  it('fails an unformatted overlay file the base does not ignore', async () => {
+    const templatesDir = await fixtureTemplates({
+      'components/worker/http/src/generated/orval/g.ts': 'export const  a=1\n',
+      'components/worker/http/src/bad.ts': 'export const  a=1\n',
+    });
+    expect(await checkHttp(templatesDir)).toBe(1);
+  });
+});
+
+describe('prettier version agreement', () => {
+  const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
+
+  /** The version of `name` this package runs, read from its own install. */
+  async function installedVersion(name: string): Promise<string> {
+    if (name === 'prettier') return resolvePrettier().version;
+    const manifest = path.join(PACKAGE_ROOT, 'node_modules', name, 'package.json');
+    return (JSON.parse(await readFile(manifest, 'utf-8')) as { version: string }).version;
+  }
+
+  // The catalog pins prettier and its two plugins exactly, and this package's devDependencies name the same three
+  // pins, so devkit formats the templates with the formatter every scaffold installs. Each equality is needed: two
+  // prettier releases inside one caret (3.8.3 and 3.9.6) disagree about the same template file in opposite
+  // directions, and a plugin release can move its output as much as prettier's own.
+  it.each(['prettier', 'prettier-plugin-astro', 'prettier-plugin-svelte'])(
+    'runs the %s the scaffold catalog pins',
+    async (name) => {
+      const pin = (await getDependencySources()).catalog[name];
+      const { devDependencies } = JSON.parse(await readFile(path.join(PACKAGE_ROOT, 'package.json'), 'utf-8')) as {
+        devDependencies: Record<string, string>;
+      };
+
+      expect(isExactVersion(pin), `the scaffold catalog's ${name} ${pin}`).toBe(true);
+      expect(devDependencies[name], `create-gco-app's ${name} devDependency`).toBe(pin);
+      expect(
+        await installedVersion(name),
+        `devkit runs ${name} outside the scaffold catalog's ${pin}: every verdict this gate reaches describes a ` +
+          'formatter no generated project uses',
+      ).toBe(pin);
+    },
+  );
+
+  it('reads the pin the gate prints from the scaffold catalog', async () => {
+    expect(await scaffoldCatalogPrettierPin()).toBe((await getDependencySources()).catalog['prettier']);
   });
 });

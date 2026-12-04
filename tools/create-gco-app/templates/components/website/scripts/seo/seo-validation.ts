@@ -9,6 +9,7 @@ import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
 import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
 import { SEO_LENGTH_LANGUAGE } from '../../src/i18n/seo-thresholds.ts';
 import { validateSEOData } from '../../src/utils/seo.ts';
+import { servedPages } from '../served-pages.ts';
 import { loadConfig, type SeoValidationConfig } from './seo-validation.config.ts';
 import {
   parseSitemap,
@@ -590,7 +591,8 @@ async function saveResults(
  */
 export async function runSEOValidation(): Promise<ValidationSummary> {
   const config = loadConfig();
-  const distDir = join(process.cwd(), 'dist');
+  // `dist/` in static mode; in SSR mode, which writes no page, the pages the built Worker serves.
+  const distDir = await servedPages();
 
   console.log(colorize('🔍 Starting SEO Validation', 'bold', config.reporting.coloredOutput));
   console.log(`📂 Scanning HTML files in: ${distDir}\n`);
@@ -601,7 +603,7 @@ export async function runSEOValidation(): Promise<ValidationSummary> {
   } catch (error) {
     console.error(
       colorize(
-        `❌ dist directory not found: ${error instanceof Error ? error.message : String(error)}. Run \`pnpm build\` first.`,
+        `❌ ${relative(process.cwd(), distDir)} not found: ${error instanceof Error ? error.message : String(error)}. Run \`pnpm build\` first.`,
         'red',
         config.reporting.coloredOutput,
       ),
@@ -615,12 +617,12 @@ export async function runSEOValidation(): Promise<ValidationSummary> {
   if (htmlFiles.length === 0) {
     console.warn(
       colorize(
-        '⚠️  No HTML files found in dist directory.',
-        'yellow',
+        `❌ No HTML files found in ${relative(process.cwd(), distDir)}: there is nothing to validate.`,
+        'red',
         config.reporting.coloredOutput,
       ),
     );
-    process.exit(0);
+    process.exit(1);
   }
 
   console.log(`Found ${htmlFiles.length} HTML files to validate...\n`);
@@ -633,7 +635,7 @@ export async function runSEOValidation(): Promise<ValidationSummary> {
   );
 
   const sitemap: SEOValidationResult = {
-    file: join('dist', COMPONENT_ROOT, 'sitemap-index.xml'),
+    file: join(relative(process.cwd(), distDir), COMPONENT_ROOT, 'sitemap-index.xml'),
     issues: [],
     warnings: [],
   };

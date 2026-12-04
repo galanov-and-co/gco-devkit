@@ -64,7 +64,10 @@ export const ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV =
 
 const DEFAULT_LIVE_STACK_BUILD_CONCURRENCY = 1;
 
-/** Resolve how many live-stack images `startLiveStack` builds at once. */
+/**
+ * Resolve how many live-stack images `startLiveStack` builds at once. One by default, for a 4.8 GiB Docker Desktop
+ * VM; devkit's fleet workflows set three, where one at a time ran the full-multi-stack setup into its deadline.
+ */
 export function acceptanceLiveStackBuildConcurrency(
   env: NodeJS.ProcessEnv = process.env,
 ): number {

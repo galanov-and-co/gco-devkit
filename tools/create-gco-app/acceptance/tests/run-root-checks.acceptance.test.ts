@@ -386,7 +386,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // contains every one of its own strings.
       const output = withoutCommandEcho(result.output);
       expect(output).toContain('maturity gate armed at 10080 min');
-      expect(output).toContain('carries exactly 1 permitted entry: @galanov-and-co/*');
+      expect(output).toContain('carries 1 permitted entry: @galanov-and-co/*');
     },
     6 * 60_000,
   );
@@ -489,9 +489,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // which the checker reports as SKIPPED (a `link:` specifier has no floor to
       // compare against); those lines are the harness's. The template emits
       // the floors `overridesFor` gives this shape. Each decidable one (a bare
-      // or `name@range` key) must grade NEEDED; none is emitted since the
-      // undici@7 and sharp@0.35.2 floors retired with the Workers test pool
-      // (gco-devkit#1174). Since gco-devkit#1172 it emits parent-scoped floors,
+      // or `name@range` key) must grade NEEDED: today `ws@8`, for a shape with a
+      // website, worker or D1 (miniflare pins ws 8.21.0, GHSA-37g9-w4hg-h9qr).
+      // Since gco-devkit#1172 it emits parent-scoped floors,
       // each graded `SKIPPED — undecidable`. Anything else in the section is the
       // scaffolder emitting a suppression that suppresses nothing.
       const section = overridesSectionVerdicts(result.output);
@@ -1368,7 +1368,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
  * check passes — the POSITIVE half of the §6.3 gco-doctor lifecycle.
  * gco-doctor flags these placeholder classes:
  *  1. text tokens — `__PLACEHOLDER_*__` (meta descriptions, theme color), the
- *     D1 `database_id = "placeholder-replace-with-actual-id"` in `wrangler.toml`,
+ *     D1 `database_id = "placeholder-replace-with-<db>-actual-id"` in `wrangler.toml`,
  *     and the mobile `app.config.ts` `REPLACE_WITH_*` markers (EAS project id,
  *     Sentry org/project);
  *  2. template image files — website logo/favicon AND mobile app-icon/splash —
@@ -1464,10 +1464,11 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
             /__PLACEHOLDER_[A-Z_]+__/g,
             'A real production value for acceptance testing purposes here.',
           )
-          // D1 database IDs: `placeholder-replace-with-{actual,staging,
-          // production}-id`.
+          // D1 database IDs: `placeholder-replace-with-<db>-actual-id`
+          // locally, `placeholder-replace-with-{staging,production}-id` per
+          // env; a D1 name may hold digits and `_`.
           .replace(
-            /placeholder-replace-with-[a-z-]*id/g,
+            /placeholder-replace-with-[a-z0-9_-]*id/g,
             't3-acceptance-real-d1-database-id',
           )
           // Mobile `app.config.ts` REPLACE_WITH_* markers (EAS project id in

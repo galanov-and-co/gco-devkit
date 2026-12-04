@@ -94,13 +94,15 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   // Never part of the scaffold's own sources.
   'node_modules',
   '.git',
-  // Build output — root, website, worker, d1, mobile.
+  // Build output — root, website, worker, mobile.
   'dist',
   'bin',
   'web-build',
   '.astro',
   '.expo',
   '.wrangler',
+  // `build:release` (an SSR website, gco-devkit#739) keeps each environment's build here until it assembles dist/.
+  '.release-build',
   '.bootstrap',
   '.lefthook',
   // Continuous Native Generation output (mobile) — regenerated, never committed.

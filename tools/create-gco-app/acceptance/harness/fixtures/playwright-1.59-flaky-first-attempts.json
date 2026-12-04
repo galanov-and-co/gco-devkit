@@ -1,0 +1,529 @@
+{
+  "config": {
+    "configFile": "/tmp/pw/playwright.config.js",
+    "rootDir": "/tmp/pw",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/tmp/pw/test-results",
+        "repeatEach": 1,
+        "retries": 1,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "/tmp/pw",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "json",
+        null
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.59.1",
+    "workers": 5,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "f.spec.js",
+      "file": "f.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "intercepted",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 3019,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "/tmp/pw/f.spec.js",
+                        "column": 56,
+                        "line": 7
+                      },
+                      "message": "Error: locator.click: Test timeout of 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button')\u001b[22m\n\u001b[2m    - locator resolved to <button>b</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div></div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div></div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    6 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div></div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 500ms\u001b[22m\n\n\n   5 |   test.setTimeout(test.info().retry ? 30000 : 3000);\n   6 |   await page.setContent(OVERLAY);\n>  7 |   if (!test.info().retry) await page.locator('button').click();\n     |                                                        ^\n   8 | });\n   9 | test('helperClick', async ({ page }) => {\n  10 |   test.setTimeout(test.info().retry ? 30000 : 3000);\n    at /tmp/pw/f.spec.js:7:56"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-27T15:23:45.324Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/tmp/pw/test-results/f-intercepted/error-context.md"
+                    }
+                  ]
+                },
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 42,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 1,
+                  "startTime": "2026-11-27T15:23:48.629Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "flaky"
+            }
+          ],
+          "id": "5890711609946d5a0ada-cb72274c16881348c2b1",
+          "file": "f.spec.js",
+          "line": 4,
+          "column": 1
+        },
+        {
+          "title": "helperClick",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 3016,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 3000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "/tmp/pw/helper.js",
+                        "column": 17,
+                        "line": 2
+                      },
+                      "message": "Error: locator.click: Test timeout of 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button')\u001b[22m\n\u001b[2m    - locator resolved to <button>b</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div></div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div></div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    6 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div></div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 500ms\u001b[22m\n\n\n   at helper.js:2\n\n  1 | async function clickIt(locator) {\n> 2 |   await locator.click();\n    |                 ^\n  3 | }\n  4 | module.exports = { clickIt };\n  5 |\n    at clickIt (/tmp/pw/helper.js:2:17)\n    at /tmp/pw/f.spec.js:12:33"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-27T15:23:48.745Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/tmp/pw/test-results/f-helperClick/error-context.md"
+                    }
+                  ]
+                },
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 41,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 1,
+                  "startTime": "2026-11-27T15:23:51.994Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "flaky"
+            }
+          ],
+          "id": "5890711609946d5a0ada-1957058463c598a96adc",
+          "file": "f.spec.js",
+          "line": 9,
+          "column": 1
+        },
+        {
+          "title": "longDiff",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 2,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 20\u001b[39m\n\u001b[31m+ Received  + 20\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    44,\u001b[22m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m  ]\u001b[22m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 20\u001b[39m\n\u001b[31m+ Received  + 20\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    44,\u001b[22m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m  ]\u001b[22m\n    at /tmp/pw/f.spec.js:16:19",
+                    "location": {
+                      "file": "/tmp/pw/f.spec.js",
+                      "column": 19,
+                      "line": 16
+                    },
+                    "snippet": "  14 | test('longDiff', async () => {\n  15 |   const heights = Array.from({ length: 40 }, (_, row) => 44 + (row % 2) * (test.info().retry ? 0 : 4));\n> 16 |   expect(heights).toEqual(Array.from({ length: 40 }, () => 44));\n     |                   ^\n  17 | });\n  18 | test('gotoSlow', async ({ page }) => {\n  19 |   test.setTimeout(test.info().retry ? 30000 : 2000);"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/pw/f.spec.js",
+                        "column": 19,
+                        "line": 16
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 20\u001b[39m\n\u001b[31m+ Received  + 20\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[2m    44,\u001b[22m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[32m-   44,\u001b[39m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m    44,\u001b[22m\n\u001b[31m+   48,\u001b[39m\n\u001b[2m  ]\u001b[22m\n\n  14 | test('longDiff', async () => {\n  15 |   const heights = Array.from({ length: 40 }, (_, row) => 44 + (row % 2) * (test.info().retry ? 0 : 4));\n> 16 |   expect(heights).toEqual(Array.from({ length: 40 }, () => 44));\n     |                   ^\n  17 | });\n  18 | test('gotoSlow', async ({ page }) => {\n  19 |   test.setTimeout(test.info().retry ? 30000 : 2000);\n    at /tmp/pw/f.spec.js:16:19"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-27T15:23:52.104Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/tmp/pw/test-results/f-longDiff/error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/tmp/pw/f.spec.js",
+                    "column": 19,
+                    "line": 16
+                  }
+                },
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 1,
+                  "startTime": "2026-11-27T15:23:52.314Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "flaky"
+            }
+          ],
+          "id": "5890711609946d5a0ada-111a2d9399231b588013",
+          "file": "f.spec.js",
+          "line": 14,
+          "column": 1
+        },
+        {
+          "title": "gotoSlow",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 7020,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 2000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 2000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 2000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "/tmp/pw/f.spec.js",
+                        "column": 38,
+                        "line": 20
+                      },
+                      "message": "Error: page.goto: net::ERR_ABORTED; maybe frame was detached?\nCall log:\n\u001b[2m  - navigating to \"http://10.255.255.1/\", waiting until \"load\"\u001b[22m\n\n\n  18 | test('gotoSlow', async ({ page }) => {\n  19 |   test.setTimeout(test.info().retry ? 30000 : 2000);\n> 20 |   if (!test.info().retry) await page.goto('http://10.255.255.1/');\n     |                                      ^\n  21 | });\n  22 | test.describe('hook', () => {\n  23 |   test.beforeEach(async ({ page }) => {\n    at /tmp/pw/f.spec.js:20:38"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-27T15:23:52.321Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/tmp/pw/test-results/f-gotoSlow/error-context.md"
+                    }
+                  ]
+                },
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 35,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 1,
+                  "startTime": "2026-11-27T15:23:59.629Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "flaky"
+            }
+          ],
+          "id": "5890711609946d5a0ada-9928a0d49ed16077f7fe",
+          "file": "f.spec.js",
+          "line": 18,
+          "column": 1
+        },
+        {
+          "title": "attr",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 1052,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('button[popovertarget=\"lang-picker\"]')\nExpected: \u001b[32m\"\u001b[7mfals\u001b[27me\"\u001b[39m\nReceived: \u001b[31m\"\u001b[7mtru\u001b[27me\"\u001b[39m\nTimeout:  1000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveAttribute\" with timeout 1000ms\u001b[22m\n\u001b[2m  - waiting for locator('button[popovertarget=\"lang-picker\"]')\u001b[22m\n\u001b[2m    5 × locator resolved to <button aria-expanded=\"true\" popovertarget=\"lang-picker\">b</button>\u001b[22m\n\u001b[2m      - unexpected value \"true\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('button[popovertarget=\"lang-picker\"]')\nExpected: \u001b[32m\"\u001b[7mfals\u001b[27me\"\u001b[39m\nReceived: \u001b[31m\"\u001b[7mtru\u001b[27me\"\u001b[39m\nTimeout:  1000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveAttribute\" with timeout 1000ms\u001b[22m\n\u001b[2m  - waiting for locator('button[popovertarget=\"lang-picker\"]')\u001b[22m\n\u001b[2m    5 × locator resolved to <button aria-expanded=\"true\" popovertarget=\"lang-picker\">b</button>\u001b[22m\n\u001b[2m      - unexpected value \"true\"\u001b[22m\n\n    at /tmp/pw/f.spec.js:32:71",
+                    "location": {
+                      "file": "/tmp/pw/f.spec.js",
+                      "column": 71,
+                      "line": 32
+                    },
+                    "snippet": "  30 |   await page.setContent('<button popovertarget=\"lang-picker\" aria-expanded=\"true\">b</button>');\n  31 |   if (!test.info().retry)\n> 32 |     await expect(page.locator('button[popovertarget=\"lang-picker\"]')).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 });\n     |                                                                       ^\n  33 | });\n  34 |"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/pw/f.spec.js",
+                        "column": 71,
+                        "line": 32
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveAttribute\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('button[popovertarget=\"lang-picker\"]')\nExpected: \u001b[32m\"\u001b[7mfals\u001b[27me\"\u001b[39m\nReceived: \u001b[31m\"\u001b[7mtru\u001b[27me\"\u001b[39m\nTimeout:  1000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveAttribute\" with timeout 1000ms\u001b[22m\n\u001b[2m  - waiting for locator('button[popovertarget=\"lang-picker\"]')\u001b[22m\n\u001b[2m    5 × locator resolved to <button aria-expanded=\"true\" popovertarget=\"lang-picker\">b</button>\u001b[22m\n\u001b[2m      - unexpected value \"true\"\u001b[22m\n\n\n  30 |   await page.setContent('<button popovertarget=\"lang-picker\" aria-expanded=\"true\">b</button>');\n  31 |   if (!test.info().retry)\n> 32 |     await expect(page.locator('button[popovertarget=\"lang-picker\"]')).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 });\n     |                                                                       ^\n  33 | });\n  34 |\n    at /tmp/pw/f.spec.js:32:71"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-27T15:24:07.088Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/tmp/pw/test-results/f-attr/error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/tmp/pw/f.spec.js",
+                    "column": 71,
+                    "line": 32
+                  }
+                },
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 41,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 1,
+                  "startTime": "2026-11-27T15:24:08.366Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "flaky"
+            }
+          ],
+          "id": "5890711609946d5a0ada-6a0bba98c1aebc89f5a4",
+          "file": "f.spec.js",
+          "line": 29,
+          "column": 1
+        }
+      ],
+      "suites": [
+        {
+          "title": "hook",
+          "file": "f.spec.js",
+          "line": 22,
+          "column": 6,
+          "specs": [
+            {
+              "title": "hookGoto",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 4,
+                      "parallelIndex": 0,
+                      "status": "timedOut",
+                      "duration": 7017,
+                      "error": {
+                        "message": "\u001b[31mTest timeout of 2000ms exceeded while running \"beforeEach\" hook.\u001b[39m",
+                        "stack": "\u001b[31mTest timeout of 2000ms exceeded while running \"beforeEach\" hook.\u001b[39m\n    at /tmp/pw/f.spec.js:23:8",
+                        "location": {
+                          "file": "/tmp/pw/f.spec.js",
+                          "column": 8,
+                          "line": 23
+                        },
+                        "snippet": "  21 | });\n  22 | test.describe('hook', () => {\n> 23 |   test.beforeEach(async ({ page }) => {\n     |        ^\n  24 |     test.setTimeout(test.info().retry ? 30000 : 2000);\n  25 |     if (!test.info().retry) await page.goto('http://10.255.255.1/');\n  26 |   });"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/tmp/pw/f.spec.js",
+                            "column": 8,
+                            "line": 23
+                          },
+                          "message": "\u001b[31mTest timeout of 2000ms exceeded while running \"beforeEach\" hook.\u001b[39m\n\n  21 | });\n  22 | test.describe('hook', () => {\n> 23 |   test.beforeEach(async ({ page }) => {\n     |        ^\n  24 |     test.setTimeout(test.info().retry ? 30000 : 2000);\n  25 |     if (!test.info().retry) await page.goto('http://10.255.255.1/');\n  26 |   });\n    at /tmp/pw/f.spec.js:23:8"
+                        },
+                        {
+                          "location": {
+                            "file": "/tmp/pw/f.spec.js",
+                            "column": 40,
+                            "line": 25
+                          },
+                          "message": "Error: page.goto: net::ERR_ABORTED; maybe frame was detached?\nCall log:\n\u001b[2m  - navigating to \"http://10.255.255.1/\", waiting until \"load\"\u001b[22m\n\n\n  23 |   test.beforeEach(async ({ page }) => {\n  24 |     test.setTimeout(test.info().retry ? 30000 : 2000);\n> 25 |     if (!test.info().retry) await page.goto('http://10.255.255.1/');\n     |                                        ^\n  26 |   });\n  27 |   test('hookGoto', async () => {});\n  28 | });\n    at /tmp/pw/f.spec.js:25:40"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-27T15:23:59.733Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/tmp/pw/test-results/f-hook-hookGoto/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/tmp/pw/f.spec.js",
+                        "column": 8,
+                        "line": 23
+                      }
+                    },
+                    {
+                      "workerIndex": 5,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 36,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 1,
+                      "startTime": "2026-11-27T15:24:06.982Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "flaky"
+                }
+              ],
+              "id": "5890711609946d5a0ada-ee4b36d49a4cf4391a18",
+              "file": "f.spec.js",
+              "line": 27,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-27T15:23:45.115Z",
+    "duration": 23378.075999999997,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 6
+  }
+}

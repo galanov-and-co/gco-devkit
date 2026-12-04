@@ -44,6 +44,13 @@ on:
         required: false
         type: string
         default: ''
+      # Off by default: 1 runs the suite as one job, as before, under the same check and artifact names.
+      # devkit-e2e-shards.unit.test.ts checks what each value turns on.
+      shards:
+        description: 'How many jobs split the E2E suite (`playwright test --shard=i/n`), 1 to 4. Each runs on its own runner with its own stack. At 1, one job named `Full-Stack E2E Tests`, as before. Above 1, jobs named `Full-Stack E2E Tests, shard (i)`, and a merge job named `Full-Stack E2E Tests, all shards` merges their reports into the one `e2e-html-report` and is green only when every shard is; that is the check to require. Opting in moves the required check in the same change: above 1, `Full-Stack E2E Tests` is skipped, which a ruleset counts as passing.'
+        required: false
+        type: number
+        default: 1
     secrets:
       GH__CI__PACKAGES_R_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -134,11 +141,15 @@ jobs:
         run: pnpm run lint:code
 
   e2e_tests:
+    # One shard: this job, under the job's own name, the check a caller may require. The name is a literal because GitHub
+    # shows a skipped job's name unevaluated, and this job skips itself on drafts and bot PRs. Above one shard,
+    # e2e_shards runs these same steps (the `e2e-steps` anchor) as a matrix, and e2e_report gives the one check.
     name: Full-Stack E2E Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
+      (github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')) &&
+      inputs.shards < 2
     # Budget: 2 x 30m36s = 61m12s, rounded up to 65 (reusable-workflows §13).
     # Sample: n=39, every attempt of every gco-iam E2E job that started on a runner from 2026-10-08 to
     # 2026-10-12 (UTC), on fleet hosts gco-runner-10, -11, -12, -17 and -20. Take it with
@@ -156,7 +167,7 @@ jobs:
     # stands.
     # Not measured: gco-iam with the flag. Its last E2E run is 38282277496, of 2026-10-12.
     timeout-minutes: 65
-    steps:
+    steps: &e2e-steps
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
@@ -178,6 +189,25 @@ jobs:
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # Also gives this job's shard number `n`, 1 in e2e_tests: the steps are shared with e2e_shards, and `matrix` is not
+      # defined in a job without one. `n` is written before the check, so a failed check still names its uploads.
+      # Above one shard it also gives `args`, the test step's shard flags.
+      - name: Check the shard count
+        id: shard
+        working-directory: ${{ github.workspace }}
+        env:
+          SHARDS: ${{ inputs.shards }}
+          JOB_INDEX: ${{ strategy.job-index }}
+        run: |
+          echo "n=$((JOB_INDEX + 1))" >> "$GITHUB_OUTPUT"
+          case "$SHARDS" in
+            1 | 2 | 3 | 4) ;;
+            *) echo "shards must be 1, 2, 3 or 4: got '$SHARDS'"; exit 1 ;;
+          esac
+          if [ "$SHARDS" -gt 1 ]; then
+            echo "args=--shard=$((JOB_INDEX + 1))/$SHARDS --reporter=blob,list" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -365,13 +395,22 @@ jobs:
         with:
           working-directory: ${{ inputs.e2e-path }}
 
+      # Above one shard, each writes a blob report beside its list output; the merge job turns the blobs into the HTML
+      # report. `--reporter` on the command line replaces the config's reporters for this run only.
       - name: Run E2E Tests
         working-directory: ${{ inputs.e2e-path }}
-        run: pnpm test:e2e
+        env:
+          SHARD_ARGS: ${{ steps.shard.outputs.args }}
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: .e2e/blob-report
+        # The command comes first: the acceptance classifier reads a step's first command to map it to its script.
+        # SHARD_ARGS splits on purpose: empty at one shard, two flags above.
+        run: |
+          # shellcheck disable=SC2086
+          pnpm test:e2e $SHARD_ARGS
 
       - name: Upload E2E HTML Report
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && inputs.shards == 1
         with:
           name: e2e-html-report
           path: ${{ inputs.e2e-path }}/.e2e/html-report/
@@ -379,11 +418,21 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
+      - name: Upload E2E blob report
+        uses: actions/upload-artifact@v7
+        if: always() && inputs.shards > 1
+        with:
+          name: e2e-blob-report-${{ steps.shard.outputs.n }}
+          path: ${{ inputs.e2e-path }}/.e2e/blob-report/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 1
+
       - name: Upload E2E Test Artifacts
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: e2e-test-artifacts
+          name: ${{ inputs.shards > 1 && format('e2e-test-artifacts-{0}', steps.shard.outputs.n) || 'e2e-test-artifacts' }}
           path: ${{ inputs.e2e-path }}/.e2e/test-artifacts/
           if-no-files-found: warn
           include-hidden-files: true
@@ -423,7 +472,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: (failure() || cancelled()) && inputs.production-port != ''
         with:
-          name: e2e-production-server-log
+          name: ${{ inputs.shards > 1 && format('e2e-production-server-log-{0}', steps.shard.outputs.n) || 'e2e-production-server-log' }}
           path: ${{ runner.temp }}/production-server.log
           if-no-files-found: warn
           retention-days: 7
@@ -436,3 +485,86 @@ jobs:
       - name: Tear down stack
         if: always()
         run: pnpm stack:down --volumes
+
+  # Above one shard: e2e_tests' steps, one job per shard; e2e_report gives the one check. A literal name, since this
+  # job is skipped at one shard: GitHub adds each shard's number, `Full-Stack E2E Tests, shard (1)`.
+  e2e_shards:
+    name: Full-Stack E2E Tests, shard
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      (github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')) &&
+      inputs.shards >= 2
+    strategy:
+      # Every shard runs to the end, so the merged report holds every failure.
+      fail-fast: false
+      matrix:
+        # An expression cannot count up to n, so the shard numbers are spelled out. A value above 4 runs one job,
+        # which "Check the shard count" fails.
+        shard: ${{ fromJSON(inputs.shards == 2 && '[1,2]' || inputs.shards == 3 && '[1,2,3]' || inputs.shards == 4 && '[1,2,3,4]' || '[1]') }}
+    # e2e_tests' budget: the same steps over a part of the same suite, so no shard runs longer than the whole.
+    timeout-minutes: 65
+    steps: *e2e-steps
+
+  # Above one shard: the one HTML report, and the check a caller may require, green only when every shard is.
+  # A literal name: GitHub shows a skipped job's name unevaluated, and this job is skipped at one shard.
+  e2e_report:
+    name: Full-Stack E2E Tests, all shards
+    needs: e2e_shards
+    if: always() && inputs.shards >= 2 && needs.e2e_shards.result != 'skipped'
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Budget: 10 minutes, lint's setup budget (checkout, setup-node-pnpm, install) plus the blob download and merge.
+    # Sample: n=1, freerun#117 at two shards, 2026-11-26, job 140077079608: 2m16s, moving 134 MB of blobs (download 18s,
+    # merge 5s, upload of the 135 MB report 11s). Over 4x the sample, so the budget stands.
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.e2e-path }}
+    steps:
+      - name: Record runner identity
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download blob reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: e2e-blob-report-*
+          path: ${{ inputs.e2e-path }}/.e2e/blob-reports
+          merge-multiple: true
+
+      - name: Merge reports
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: .e2e/html-report
+          PLAYWRIGHT_HTML_OPEN: never
+        run: pnpm exec playwright merge-reports --reporter=html .e2e/blob-reports
+
+      - name: Upload E2E HTML Report
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-html-report
+          path: ${{ inputs.e2e-path }}/.e2e/html-report/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+      # The shards' result, after the report is up: a red shard leaves its report merged and this check red.
+      - name: Every shard passed
+        env:
+          SHARDS_RESULT: ${{ needs.e2e_shards.result }}
+        run: |
+          echo "Shards: $SHARDS_RESULT"
+          [ "$SHARDS_RESULT" = success ]

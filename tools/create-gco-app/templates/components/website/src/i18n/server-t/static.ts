@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { LOCALES } from '../locales.ts';
+import type { ServerOffer } from '../offer.ts';
 import { TIME_ZONE } from './time-zone.ts';
 
 /** The languages this mode renders pages in: every shipped one, pseudo-locales included (static mode). */
@@ -32,3 +33,10 @@ async function load(locale: string): Promise<T> {
   await loadFormatData(tag);
   return createT(catalog, { locale: tag, formatters: formattersFor(tag), timeZone: TIME_ZONE });
 }
+
+/**
+ * The page's suggestion line: a static page is built before any request, so the browser decides it. It takes what SSR
+ * mode's `serverOffer` takes, so `LanguageOffer.astro` calls either.
+ */
+export const serverOffer: (request: Request, locale: string) => Promise<ServerOffer> = () =>
+  Promise.resolve('browser');

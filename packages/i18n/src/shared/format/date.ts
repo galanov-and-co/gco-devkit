@@ -30,8 +30,8 @@ interface Wall {
 /**
  * A FormatJS formatter for a zone FormatJS holds no data for: the engine's own `Intl` gives the zone's wall-clock
  * time, which FormatJS formats as UTC, and the engine's offset label (`GMT+7`, `GMT-3:30`, `GMT+0`) replaces each zone
- * name FormatJS prints. A Worker never loads FormatJS's time-zone data (5 MiB per isolate), so every zone but UTC and
- * an offset formats this way there.
+ * name FormatJS prints. A Worker never loads FormatJS's time-zone data, so every zone but UTC and an offset formats
+ * this way there.
  */
 class ZoneSplit implements Intl.DateTimeFormat {
   private readonly clock: Intl.DateTimeFormat;

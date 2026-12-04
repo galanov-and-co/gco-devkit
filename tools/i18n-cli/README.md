@@ -42,35 +42,31 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 
 | Path | Written by | Committed |
 |---|---|---|
-| `i18n/en.json` | you: each key's `message` and `context`, with `maxLength`, `placeholders`, `tone`, `translate: false` | yes |
+| `i18n/en.json` | you: each key's `message` and `context`, with `maxLength`, `placeholders`, `tone`, `translate: false`, `identicalAllowed` | yes |
 | `i18n/brief.md` | you: who the product is for and how it speaks ([what to write](#the-brief-i18nbriefmd)) | yes |
 | `i18n/<tag>.json` | `sync` creates it empty; `translate` fills it | yes |
 | `i18n/translate.lock` | `sync` and `translate` | yes |
-| `i18n/resolved-sets.json` | `sync`: every component's languages in production | yes |
+| `i18n/resolved-sets.json` | `sync`: every component's languages in production, a Worker without `"i18n": true` included | yes |
 | website and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `src/i18n/catalog.ts`, `public/.assetsignore`; website `src/i18n/astro-i18n.ts` | `sync` | yes |
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
 | website and Worker `public/_i18n/`, website `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
 | website `src/i18n/picker-table.ts`, when English holds `web.picker.label` | `sync`: [the language picker's outputs](#the-language-pickers-outputs) | yes |
 | website `public/_i18n/offer/<tag>.json`, when English holds `web.picker.label` | `sync`, built from the catalogs | no: under `public/_i18n/` |
 
+A Worker in `.gco.spec.json` opts in to i18n with `"i18n": true`. The tool skips a Worker without it: no file in
+its directory, no FormatJS check, and `check` does not read it. It is still listed in `i18n/resolved-sets.json`
+with the product set, so `check --base` reads a base an older release synced.
+
 `src/i18n/catalog.ts` is one line, the `catalogFor` the component's server code imports:
 
 ```ts
-export { catalogFor } from '@galanov-and-co/i18n/workers/lean';
+export { catalogFor } from '@galanov-and-co/i18n/workers';
 ```
 
-`sync` names `@galanov-and-co/i18n/workers/lean` while no language the component ships, pseudo-locales included, loads
-format data in workerd (`formatDataSets(tag, 'workerd')` is empty for each: all of Tier 0), and
-`@galanov-and-co/i18n/workers` from the first language that does. The lean entry is the same `catalogFor` without the
-four FormatJS formatter classes, about 317 kB of script (68 kB gzip) that such a Worker never runs. Import
-`catalogFor` from this module, never from the package: [`bundle-inputs`](#build-gates) refuses the classes in a
-Worker script whose module names the lean entry, and the lean entry in every other.
+Every component names the same entry, whatever languages it ships. A module naming the removed entry without the
+FormatJS classes is out of date for `check`, and `sync` rewrites it.
 
-The lean line needs `@galanov-and-co/i18n` 3.1.0, the first release with that entry. The preflight's Versions row
-holds it: on a product whose installed `@galanov-and-co/i18n` is an older minor than the one this tool is built on,
-`sync` writes nothing and names the install to make.
-
-A website gets the file by the same rule, over its own languages. Its server is a Worker script in SSR mode
+A website gets the same file. Its server is a Worker script in SSR mode
 (Astro's Cloudflare adapter), where `src/i18n/server-t/ssr-workers.ts` imports `catalogFor` from it; a static
 website carries the file and imports it nowhere, and its build is the same with it.
 
@@ -132,7 +128,7 @@ gco-i18n sync --root ../.. --component <name>
   `i18n/resolved-sets.json`;
 - the lock records the named components' hashes and keeps every other recorded hash.
 
-A name the spec does not list exits 2. Without the flag `sync` is unchanged.
+A name the spec does not list, or a Worker without `"i18n": true`, exits 2. Without the flag `sync` is unchanged.
 
 Scoped runs may go at the same time: lefthook's parallel hooks run each component's `i18n:sync`, and so does
 `pnpm -r`. Each writes every file by rename, so a reader never sees a part, and two runs that both write
@@ -155,7 +151,8 @@ locale's rules.
 The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
 releases of the same major. Keep them there.
 
-- The preflight refuses a language for which that install has no file in a package the app needs it from.
+- The preflight refuses a language for which that install has no file in a package the app needs it from, unless
+  `@galanov-and-co/i18n` carries that language's file.
 - Built from the tool's install, a file the app's later install lacks fails the Metro build on its `require`, not
   silently at runtime; and a closer file in the app's install is not used until the next `sync`. That is a parent
   locale's data, which is correct, just less specific.
@@ -163,8 +160,8 @@ releases of the same major. Keep them there.
   (832 of 832 at 7.5.2). `haw`'s date data throws `TypeError: skeleton.replace is not a function` when
   `loadIntlData('haw')` requires it. `ps`'s registers, but every `new Intl.DateTimeFormat('ps', …)` throws
   `RangeError: Calendar "persian" is not supported`. So the preflight's Versions row refuses an app that ships
-  either language while it resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README, "Use
-  intl-datetimeformat 7.8.0 or later".
+  either language while it resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README, "Below
+  intl-datetimeformat 7.8.0".
 - The tool finds a language's file along `@galanov-and-co/i18n`'s `localeChain`, the lookup the web page and the
   Worker take: the registry's format locale, its truncations and its canonical alias, then the tag's. `kmr` has no
   file of its own and reads `ku`'s, on every platform; in the app, the `./react-native` polyfill canonicalizes `kmr`
@@ -192,16 +189,15 @@ data the tool wrote when it resolved `intl-datetimeformat` 7.8.0 and `intl-numbe
 
 - `@formatjs/intl-datetimeformat` 7.5.2, 7.6.0 and 7.6.1 reject every date file 7.8.0 writes; 7.6.2 reads them;
 - `@formatjs/intl-numberformat` 9.3.14 and 9.4.0 reject 9.4.3's number data for languages with their own digits
-  (`as`, `bho`, `mni-Mtei`, `mr`, `nqo`, `sat`); 9.4.1 reads it;
-- `relativeTime` and `list` data read on i18n's lowest admitted releases, 12.3.13 and 8.3.13.
+  (`as`, `bho`, `mni-Mtei`, `mr`, `nqo`, `sat`); 9.4.1 reads it.
 
 So for a component that gets the tool's data, the Versions row refuses an installed `intl-datetimeformat` or
 `intl-numberformat` older than the release that wrote it. A component that gets its own install's data is held
-to `intl-datetimeformat` 7.8.0 when it gets date data, and to nothing else. It also refuses one that gets a package's data and neither declares that package in
+to `intl-datetimeformat` 7.8.0 when it gets date data. It also refuses one that gets a package's data and neither declares that package in
 its own `dependencies` or `devDependencies` nor installs it, naming it. A declared package passes while it is not
 installed: before the first install, as `create-gco-app` syncs a product before installing it, or under a filtered
 install such as the template Dockerfile's. Once installed, `intl-datetimeformat` and `intl-numberformat` are held to the
-release that wrote the data; the other packages are not version-checked. A declaration counts only in the component's
+release that wrote the data; the other packages are held to no release. A declaration counts only in the component's
 own package.json. When a package it gets data for is not installed, a package.json that cannot be read as a JSON object
 is refused, naming the file; a dangling symlink counts as no package.json. Every web page outside production gets date
 and list data, through `ar-XB`, which formats as `ar`; so it declares `intl-datetimeformat` and `intl-listformat`
@@ -242,7 +238,9 @@ file, key or language, the problem and the fix. The rows run in this order:
    data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data.
    A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
    FormatJS (the tool's, while it has none) must have a `locale-data` file for each language it ships, in every
-   package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
+   package but `intl-pluralrules` for a `plurals: other` language, unless `@galanov-and-co/i18n` carries that
+   language's file. For each set of a carried language (gn, pap, ts, tpi) a component gets, the component's installed
+   FormatJS class formats one fixed sample, and any throw is refused. Every version, the tool's and each
    component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro resolve it,
    so a product nested in a workspace takes the workspace's hoisted install. An i18n at the product root is read there
    only; one above it is read only through a component that loads it.
@@ -251,7 +249,8 @@ file, key or language, the problem and the fix. The rows run in this order:
 4. The catalogs:
    - English messages and contexts;
    - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
-     (names to descriptions), `tone` (a string) and `translate` (true or false);
+     (names to descriptions), `tone` (a string), `translate` (true or false) and `identicalAllowed` (true or false),
+     never `identicalAllowed` beside `translate: false`;
    - the brief;
    - unparsable catalogs, and any catalog value that is neither a string nor an object with a `message` string;
    - the lock.
@@ -261,13 +260,14 @@ file, key or language, the problem and the fix. The rows run in this order:
 
 Missing, stale (the English, its context or its limits changed since the value was written, the value was never
 recorded, or a transliterated value's source language value changed since it was derived), orphan (a key not in
-`en.json`, or a catalog no component ships), empty, context-less, invalid (the
-compiler's placeholder, plural and tag checks; `maxLength` in code points; the language's script; identical to the
-English unless `manual`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
-value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
-The pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate`
-alone. An empty `manual` value's fix is to write its message, as `translate` keeps it; where the lock records it for
-an earlier English, or the key is `translate: false`, the fix is `translate`.
+`en.json`, or a catalog no component ships), empty, context-less, invalid (the compiler's placeholder, plural and tag
+checks; `maxLength` in code points; the language's script; identical to the English unless `manual` or, under a key that
+sets `identicalAllowed`, a reviewed model value whose review did not end disputed or a value transliterated from the
+language it derives from; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
+value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold. The
+pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate` alone. An
+empty `manual` value's fix is to write its message, as `translate` keeps it; where the lock records it for an earlier
+English, or the key is `translate: false`, the fix is `translate`.
 
 At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n-cli bench`; the budget is 3 s).
 
@@ -517,6 +517,7 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 | In `i18n/en.json` or the catalog | What `translate` does |
 |---|---|
 | `"translate": false` | copies the English, kind `copy`; never sent to a model |
+| `"identicalAllowed": true` | translates and reviews it as any key, and writes a value equal to the English, kind `model`. `check` accepts such a value when it is a reviewed model value whose review did not end disputed, or a value transliterated from the language it derives from. For a name a Latin-script language writes as English and another script writes its own way. The preflight refuses it beside `"translate": false` |
 | a `keep` term in `.gco.spec.json` | tells the model to keep it; a translation that drops it is not written |
 | `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed. In a pseudo-locale the preflight refuses it |
 | a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value. A transliterated language replaces it with the transliteration of its source language's value once that value has a text and the lock records the key there for the new English, in the run that records it or a later one; while the source language has no value for the key or an empty one, or the lock does not record it for the new English, the manual value stays and `check` reports it `stale` |
@@ -590,13 +591,28 @@ it. To have named keys checked, name enough of them together that their values h
 
 Tier 2–3 values of languages with `lid: on` are pooled, batch by batch, into passages of at least 60 characters and
 labelled by the GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's
-accepted labels for the language (`glotlidAccepted`). A batch whose values hold fewer than 60 characters in all makes
-no passage and is not labelled. A key's failure is cleared only by a passage that holds its value and passes: written
-again in a batch that makes none, the key keeps `lid: failed`. There are three exceptions, where the key written
-again keeps no failure. In two, language-ID has nothing to read: a new value with no literal text, a lone placeholder
-for one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`), whose lock holds a
-failure only after a registry change or a hand edit. The third is a key whose value the catalog did not hold, as in a
-language shipped again without its catalog: the failure was that value's.
+accepted labels for the language (`glotlidAccepted`), apart from a passage of short values, below. A batch whose values
+hold fewer than 60 characters in all makes no passage and is not labelled.
+
+Language-ID reads each value without the product's `keep` terms, names written the same in every language. It does
+not read a value equal to the English under a key that sets `identicalAllowed`, such as a city's name. A value
+under 30 characters is short: a button label or a title of a few words (30 is the drill's shortest native sentence). A
+passage pooled only from short values fails only when its label is English (`eng_*`), the source language; any other
+label outside the accepted ones passes it. A passage holding any value of 30 characters or more fails on any label
+outside them.
+
+GlotLID's label on a passage of short values is often a close sibling's. Over one product's 98 catalogs, the short
+passages that failed on any label outside the accepted ones (9 of about 640) were all a sibling's or a neighbour's,
+such as `hin_Deva` for Bhojpuri and Maithili, `tsn_Latn` for Sesotho and `ind_Latn` for Javanese. English pooled
+into short passages read as `eng_*` under every language's tag, 13 times of 13, so a short value left untranslated
+is still caught. Every other check applies to short values as to any.
+
+A key's failure is cleared only by a passage that holds its value and passes: written again in a batch that makes
+none, the key keeps `lid: failed`. There are three exceptions, where the key written again keeps no failure. In two,
+language-ID has nothing to read: a new value with no literal text once the keep terms are out, a lone placeholder or
+the product's name for one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`),
+whose lock holds a failure only after a registry change or a hand edit. The third is a key whose value the catalog
+did not hold, as in a language shipped again without its catalog: the failure was that value's.
 
 The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this command
 with the path:
@@ -837,22 +853,7 @@ Both gates read what a build left, never the spec, so they run on any component'
 nothing, so a gate that checked nothing never passes.
 
 **`bundle-inputs`** refuses a Worker script built from the product's `i18n/`, a built catalog (`_i18n/`), Astro's
-content data store, or FormatJS locale data: a Worker reads all of them through `ASSETS`. It also refuses the four
-FormatJS formatter packages (`@formatjs/intl-datetimeformat`, `intl-listformat`, `intl-numberformat`,
-`intl-relativetimeformat`) where the `src/i18n/catalog.ts` under `--base-dir` names the lean entry: no language the
-Worker ships loads format data, so the classes are in its script only because some file imports `catalogFor` from
-`@galanov-and-co/i18n/workers` directly. The fix is one line, in that file:
-`import { catalogFor } from './i18n/catalog.js';` (by its path from the importing file). A Worker whose
-languages load none, and which took `catalogFor` from the package before this rule, fails the gate on its first build
-after `sync` writes the module, until that import changes. So does a website in SSR mode, whose build runs the gate
-over a record: its import is in `src/i18n/server-t/ssr-workers.ts`.
-
-The other way round, where that module names `@galanov-and-co/i18n/workers`, or there is none under `--base-dir`,
-it refuses the lean entry's own file (`dist/workers/lean.js` of the package): some file imports `catalogFor` from
-`@galanov-and-co/i18n/workers/lean` directly, and that entry throws `FormatClassesMissingError` at runtime for a
-language that loads format data. The fix is the same line. After the count of inputs, the gate prints which of
-the two it applied: the entry the module names and what is refused for it, or that no `src/i18n/catalog.ts` under
-that directory names one, so the classes were not checked.
+content data store, or FormatJS locale data: a Worker reads all of them through `ASSETS`.
 
 The inputs come from the
 esbuild metafile of `wrangler deploy --dry-run --metafile=<f>` (a Worker), or from the record

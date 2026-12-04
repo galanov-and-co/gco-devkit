@@ -54,8 +54,9 @@ import {
   resolveDatabasePath,
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
-import { assertOnePostgresDatabase } from './manifest/bindings.js';
-import { DEFAULT_I18N } from './manifest/read.js';
+import { assertOnePostgresDatabase, withBoundDatabases } from './manifest/bindings.js';
+import { withI18n } from './manifest/write.js';
+import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
@@ -89,6 +90,8 @@ export interface CreateOptions {
    * shape: the templates read their languages from what `gco-i18n sync` writes.
    */
   i18n?: I18nBlock;
+  /** The workers, of `components.worker`, that take the i18n part (`--i18n`); every other worker carries no i18n. */
+  localizedWorkers?: string[];
   components: {
     website?: string[];
     worker?: string[];
@@ -631,6 +634,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
   ];
 
+  // The workers that take the i18n part: each must be one this project creates.
+  const localized = new Set(options.localizedWorkers ?? []);
+  for (const name of localized) {
+    if (!(components.worker ?? []).includes(name)) {
+      throw new Error(`localizedWorkers names "${name}", which is not among the workers this project creates.`);
+    }
+  }
+
   // Fail before creating the target directory: Cloudflare rejects a Worker name over 63
   // characters, and every website and Worker deploys as `<project>-<component>-production`.
   assertWorkerNamesFit(
@@ -657,12 +668,9 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // lets the README render (step 5) and the F15 notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
     const bindings = inferImplicitBinding(type, requestedDatabases);
-    return {
-      type,
-      name,
-      path: resolveComponentPath(type, name),
-      ...(bindings.length > 0 ? { databases: bindings } : {}),
-    };
+    const plain: Component = { type, name, path: resolveComponentPath(type, name) };
+    const unbound = type === 'worker' && localized.has(name) ? withI18n(plain) : plain;
+    return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
 
   // F15: worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
@@ -716,6 +724,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     await addDatabase(type, name, {
       projectRoot: targetDir,
       skipWorkflowRender: true,
+      skipProjectCheck: true,
     });
   }
 
@@ -725,8 +734,10 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       projectRoot: targetDir,
       skipInstall: true,
       skipWorkflowRender: true,
+      skipProjectCheck: true,
       skipI18nSync: true,
       skipGoModTidy: !(options.goModTidy ?? true),
+      ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
     });
   }
 
@@ -738,6 +749,9 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // template's catalogs for languages this product does not ship go: `gco-i18n check` refuses them as orphans.
   dropUnshippedLanguages(targetDir);
   syncProduct(targetDir);
+
+  // The check every later command runs, on this command's own output.
+  await readCheckedManifest(targetDir);
 
   // `go mod tidy` runs per-component inside addComponent() (step 8) so each
   // go scaffold has its `go.sum` before this point — no separate pass needed.

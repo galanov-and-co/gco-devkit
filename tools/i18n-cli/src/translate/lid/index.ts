@@ -1,7 +1,8 @@
 /**
- * Language-ID on Tiers 2–3: a language's written translations pooled into passages of at least 60
- * characters, each labelled by GlotLID and compared with the language's accepted labels (the registry's
- * `glotlidAccepted`). A language the registry marks `lid: off` is not labelled, nor is Tier 0 or 1.
+ * Language-ID on Tiers 2–3: a language's written translations, without the product's `keep` terms, pooled into
+ * passages of at least 60 characters, each labelled by GlotLID and compared with the language's accepted labels (the
+ * registry's `glotlidAccepted`). A passage pooled only from values under 30 characters fails only when it reads as
+ * English. A language the registry marks `lid: off` is not labelled, nor is Tier 0 or 1.
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 
@@ -39,51 +40,86 @@ export const acceptedOf = (language: { readonly glotlid: string; readonly glotli
 /** The minimum passage length, in code points. */
 export const PASSAGE = 60;
 
+/**
+ * A value under this many code points (without the keep terms) is short: a label or title of a few words. A passage
+ * pooled only from short values fails only when GlotLID reads it as English, the source language (`SOURCE`). On a
+ * product's 98 catalogs such passages caught every pooled English value under every language's tag (13 of 13), and
+ * their other failures (9 of about 640 passages) were all labels of a close sibling language, such as `hin_Deva` for
+ * bho and mai or `tsn_Latn` for st. 30 is the drill's shortest native sentence (`drill/native-text.ts`), not a
+ * measured edge of GlotLID's accuracy.
+ */
+export const SENTENCE = 30;
+
+/** The label prefix of the source language, English: what an untranslated value reads as. */
+export const SOURCE = 'eng_';
+
+/** Whether a value language-ID reads is short (under `SENTENCE` code points). */
+export const isShort = (text: string): boolean => [...text].length < SENTENCE;
+
+/**
+ * What language-ID reads of a value's literal text: the text without the product's `keep` terms (names written the same
+ * in every language, so not the language's text), its whitespace collapsed.
+ */
+export function readText(text: string, keep: readonly string[]): string {
+  let rest = text;
+  for (const term of [...keep].sort((a, b) => b.length - a.length)) if (term !== '') rest = rest.split(term).join(' ');
+  return rest.replace(/\s+/g, ' ').trim();
+}
+
 export interface Passage {
   readonly keys: readonly string[];
   readonly text: string;
+  /** Pooled only from short values (`isShort`): it fails only when read as English. */
+  readonly short: boolean;
+}
+
+/** `values` joined into one passage, whatever their length. */
+export function passageOf(values: readonly { readonly key: string; readonly text: string }[]): Passage {
+  const read = values.map((v) => ({ key: v.key, text: v.text.replace(/\s+/g, ' ').trim() })).filter((v) => v.text !== '');
+  return { keys: read.map((v) => v.key), text: read.map((v) => v.text).join(' '), short: read.every((v) => isShort(v.text)) };
 }
 
 /**
  * `values` (key and literal text, in catalog order) pooled into passages of at least `PASSAGE` code points; a short
- * remainder joins the last passage. Values holding fewer than `PASSAGE` code points in all make no passage: a label
- * of a few words says little, and the drill's accepted labels are measured on sentences.
+ * remainder joins the last passage. Values holding fewer than `PASSAGE` code points in all make no passage.
  */
 export function passages(values: readonly { readonly key: string; readonly text: string }[]): Passage[] {
-  const out: { keys: string[]; text: string }[] = [];
-  let current: { keys: string[]; text: string } = { keys: [], text: '' };
+  const groups: { key: string; text: string }[][] = [];
+  let current: { key: string; text: string }[] = [];
   for (const { key, text } of values) {
     const trimmed = text.replace(/\s+/g, ' ').trim();
     if (trimmed === '') continue;
-    current.keys.push(key);
-    current.text = current.text === '' ? trimmed : `${current.text} ${trimmed}`;
-    if ([...current.text].length >= PASSAGE) {
-      out.push(current);
-      current = { keys: [], text: '' };
+    current.push({ key, text: trimmed });
+    if ([...passageOf(current).text].length >= PASSAGE) {
+      groups.push(current);
+      current = [];
     }
   }
-  const last = out.at(-1);
-  if (current.keys.length > 0 && last !== undefined) {
-    last.keys.push(...current.keys);
-    last.text = `${last.text} ${current.text}`;
-  }
-  return out;
+  if (current.length > 0 && groups.length > 0) groups.at(-1)!.push(...current);
+  return groups.map(passageOf);
 }
 
-/** A passage `lid` labelled outside `tag`'s accepted labels, with the label it read. */
+/**
+ * Whether `label` fails `passage`: outside the `accepted` labels, and for a short passage also English (`SOURCE`).
+ */
+export function fails(passage: Passage, label: string, accepted: readonly string[]): boolean {
+  return !accepted.includes(label) && (!passage.short || label.startsWith(SOURCE));
+}
+
+/** A passage that failed language-ID (`fails`), with the label it read. */
 export interface Mislabelled {
   readonly passage: Passage;
   readonly label: string;
 }
 
-/** Labels each passage; returns those outside `tag`'s accepted labels. */
+/** Labels each passage; returns those that fail (`fails`). */
 export async function mislabelled(lid: LanguageId, tag: string, pooled: readonly Passage[]): Promise<Mislabelled[]> {
   if (pooled.length === 0) return [];
   const accepted = acceptedLabels(tag);
   const labels = await lid.label(pooled.map((p) => p.text), tag);
   return pooled.flatMap((passage, i) => {
     const label = labels[i]?.label ?? 'none';
-    return accepted.includes(label) ? [] : [{ passage, label }];
+    return fails(passage, label, accepted) ? [{ passage, label }] : [];
   });
 }
 

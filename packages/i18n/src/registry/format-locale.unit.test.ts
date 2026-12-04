@@ -20,19 +20,21 @@ describe('resolveFormatLocale', () => {
     ['new', 'date', 'ne'],
     ['crh-Latn', 'list', 'tr'],
     ['ny', 'date', 'en'],
-    ['ny', 'number', 'ny'],
+    ['ny', 'number', 'en'],
+    ['gn', 'number', 'gn'],
     ['ny-MW', 'date', 'en'],
     ['iu', 'date', 'en'],
     ['kaa-Latn', 'date', 'uz'],
-    ['kaa-Latn', 'list', 'kaa-Latn'],
-    ['mni-Mtei', 'date', 'en'],
+    ['kaa-Latn', 'list', 'uz'],
+    ['mni-Mtei', 'date', 'en-u-nu-mtei'],
+    ['ss', 'date', 'en-ZA'],
     ['kaa', 'date', 'uz'],
     ['kaa-UZ', 'date', 'uz'],
     ['kaa-Cyrl', 'date', 'kaa-Cyrl'],
     ['kaa-Cyrl-UZ', 'date', 'kaa-Cyrl-UZ'],
     ['crh', 'list', 'tr'],
     ['crh-UA', 'list', 'tr'],
-    ['mni', 'date', 'en'],
+    ['mni', 'date', 'en-u-nu-mtei'],
     ['mhr', 'date', 'ru'],
     ['de', 'date', 'de'],
     ['de-CH', 'date', 'de-CH'],
@@ -55,11 +57,13 @@ describe('resolveFormatLocale', () => {
     }
   });
 
-  it('keeps every set CLDR has on the language itself, and proxies every set it lacks', () => {
+  // Which sets the pinned FormatJS lacks is the registry test's to hold (`registry.integration.test.ts`, which reads
+  // the install); here a set CLDR has stays on the language unless it is a format set routed to the format_locale.
+  it('proxies every set CLDR lacks, and keeps every other on the language or, for a format set, its format_locale', () => {
     for (const language of LANGUAGES) {
       for (const set of DATA_SETS) {
-        const expected: string | undefined = language.cldr[set] ? language.code : language.formatLocale;
-        expect(resolveFormatLocale(language.code, set), `${language.code}.${set}`).toBe(expected);
+        const allowed = language.cldr[set] ? [language.code, ...(set === 'plural' ? [] : [language.formatLocale])] : [language.formatLocale];
+        expect(allowed, `${language.code}.${set}`).toContain(resolveFormatLocale(language.code, set));
       }
     }
   });
@@ -143,8 +147,9 @@ describe('plural rules', () => {
     expect(other).toHaveLength(46);
   });
 
-  it('are other only for every language whose numbers format with a proxy', () => {
-    const proxied = LANGUAGES.filter((l) => resolveFormatLocale(l.code, 'number') !== l.code);
+  // A language whose numbers the pinned FormatJS alone lacks (ny, decision 78) keeps its own CLDR plural rules.
+  it('are other only for every language CLDR has no number data for', () => {
+    const proxied = LANGUAGES.filter((l) => !l.cldr.number);
     expect(proxied.length).toBeGreaterThan(0);
     expect(proxied.filter((l) => !hasOtherOnlyPlurals(l.code)).map((l) => l.code)).toEqual([]);
   });

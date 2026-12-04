@@ -73,16 +73,6 @@
  *    did not come across exits 2 on every mutation — which would satisfy a
  *    non-zero check while proving nothing. It also pins the `[1]` finding text,
  *    so an unrelated failure cannot stand in for the one being provoked.
- *  - deps:expo-catalog:check → `mutateSingletonExclusionShape` (the `website/*`
- *    importers deleted from the copy's `pnpm-workspace.yaml`, WITHOUT
- *    reinstalling). One of the four singleton exclusions records a workspace
- *    precondition — the second `react-refresh` copy exists only because a
- *    website importer put a newer one in the workspace — and the staleness
- *    check does not judge an entry whose precondition is absent, because
- *    otherwise the emitted gate is red on arrival in every mobile-only scaffold.
- *    Narrowing a §6 retirement mechanism is only safe if the suppression narrows
- *    with it, and this row is what proves it does: the duplicate is still in
- *    `node_modules`, the entry is inert, and the gate reports the finding.
  *  - format → `mutateMobileFormat` (mis-indentation).
  *  - lint:code → `mutateMobileLintCode` (non-fixable no-unused-vars) AND
  *    `mutateMobileTestFilename` (a misnamed `*.test.ts` that fires the
@@ -195,6 +185,7 @@ import path from 'node:path';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  androidStringResource,
   cleanupDir,
   countEslintFiles,
   countEslintRule,
@@ -523,45 +514,6 @@ function mobileChecks(
         const output = withoutCommandEcho(result.output);
         expect(output).toContain('[1] expo-router is Expo-owned');
         expect(output).toContain('Move it to catalog:expo');
-      },
-      10 * 60_000,
-    );
-
-    rows('deps:expo-catalog:check:exclusion-shape:negative').skipIf(gate.skip)(
-      'deps:expo-catalog:check — fails when a singleton exclusion loses the workspace shape it rests on [negative]',
-      async () => {
-        // The singleton exclusion list ships into every project shape, but one of
-        // its four entries describes a collision only a website importer creates.
-        // That entry therefore records its precondition, and the staleness check
-        // does not judge it where the precondition does not hold — otherwise the
-        // gate is RED on arrival in every mobile-only scaffold, which is the "a
-        // gate that ships red with no decision recorded is a gate someone mutes"
-        // failure the design exists to avoid.
-        //
-        // The narrowing has to cut both ways or it is a mute button. This row
-        // removes the `website/*` importers from a copy WITHOUT reinstalling, so
-        // the two `react-refresh` copies are still on disk while the entry that
-        // excuses them is inert — and the gate must report them.
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(scaffold.projectDir, async (copy) => {
-          await mutations.mutateSingletonExclusionShape(copy);
-          return runCommand('pnpm', ['run', 'deps:expo-catalog:check'], {
-            cwd: path.join(copy, mobileDir(name)),
-            timeout: 6 * 60_000,
-          });
-        });
-        // 1, not merely non-zero: 2 is this gate's could-not-run, and a copy whose
-        // `node_modules` did not come across would produce it on every mutation.
-        expect(
-          result.exitCode,
-          `expected a FAILED (1) verdict, not ${result.exitCode}:\n${result.output.slice(-3000)}`,
-        ).toBe(1);
-        const output = withoutCommandEcho(result.output);
-        // The finding, not just a failure — and the inert line beside it, which is
-        // what proves the entry was withdrawn rather than never present.
-        expect(output).toContain('react-refresh is Expo-owned');
-        expect(output).toContain('resolves to 2 versions inside the mobile subtree');
-        expect(output).toContain('not exercised in this workspace');
       },
       10 * 60_000,
     );
@@ -1207,9 +1159,13 @@ function mobileChecks(
           expect(strings[tag]?.ios, `${tag}: InfoPlist.strings`).toBe(
             `"${ios.name}" = "${mutations.mobileNativeString('ios', tag)}";`,
           );
-          expect(strings[tag]?.android, `${tag}: strings.xml`).toContain(
-            `<string name="${android.name}">"${mutations.mobileNativeString('android', tag)}"</string>`,
-          );
+          // The text Android shows, not its spelling: `@expo/config-plugins`
+          // 58.0.13 wrapped every value in quotes, 58.0.14 escapes it instead
+          // (gco-devkit#1713).
+          expect(
+            androidStringResource(strings[tag]?.android ?? '', android.name),
+            `${tag}: strings.xml <string name="${android.name}">`,
+          ).toBe(mutations.mobileNativeString('android', tag));
         }
       },
       20 * 60_000,

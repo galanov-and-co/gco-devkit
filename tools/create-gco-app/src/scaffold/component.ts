@@ -1,5 +1,4 @@
 import {
-  readdir,
   mkdir,
   writeFile,
   copyFile,
@@ -10,47 +9,22 @@ import {
   rm,
 } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
 import { renderTemplate } from '../engine/template.js';
 import type { TemplateContext, Component } from '../engine/template.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-import { existsSync } from 'node:fs';
+import { componentParts, componentTemplateFiles } from './layers.js';
 import { templateDestPath } from './template-path.js';
-const _candidateDeep = path.resolve(__dirname, '../../templates');
-const TEMPLATES_DIR = existsSync(_candidateDeep)
-  ? _candidateDeep
-  : path.resolve(__dirname, '../templates');
 
-/**
- * Recursively collect all file paths inside a directory.
- * Returns paths relative to `dir`.
- */
-async function collectFiles(dir: string): Promise<string[]> {
-  const results: string[] = [];
-
-  async function walk(current: string, rel: string): Promise<void> {
-    let entries;
-    try {
-      entries = await readdir(current, { withFileTypes: true });
-    } catch {
-      return;
-    }
-
-    for (const entry of entries) {
-      const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
-      const entryAbs = path.join(current, entry.name);
-
-      if (entry.isDirectory()) {
-        await walk(entryAbs, entryRel);
-      } else {
-        results.push(entryRel);
-      }
-    }
+/** The file a component's template path composes to, or throws naming `use` when its layers ship no such path. */
+async function componentTemplate(component: Component, relPath: string, use: string): Promise<string> {
+  const srcPath = (await componentTemplateFiles(component.type, componentParts(component))).get(relPath);
+  if (srcPath === undefined) {
+    throw new Error(
+      `Cannot ${use} "${relPath}" for ${component.type}/${component.name}: ` +
+        `no such template under templates/components/${component.type}/.`,
+    );
   }
-
-  await walk(dir, '');
-  return results;
+  return srcPath;
 }
 
 export interface ScaffoldResult {
@@ -59,7 +33,7 @@ export interface ScaffoldResult {
 }
 
 /**
- * Scaffold a component from its template directory into `projectRoot`.
+ * Scaffold a component from its composed templates (`./layers.ts`) into `projectRoot`.
  *
  * Component files go to `<projectRoot>/<component.path>/`.
  */
@@ -68,15 +42,11 @@ export async function scaffoldComponent(
   component: Component,
   context: TemplateContext,
 ): Promise<ScaffoldResult> {
-  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
   const componentDestDir = path.join(projectRoot, component.path);
-
-  const allFiles = await collectFiles(templateDir);
 
   const componentFiles: string[] = [];
 
-  for (const relPath of allFiles) {
-    const srcPath = path.join(templateDir, relPath);
+  for (const [relPath, srcPath] of await componentTemplateFiles(component.type, componentParts(component))) {
     const destRelPath = templateDestPath(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 
@@ -133,13 +103,12 @@ export async function removeUnchangedSoleWebsiteFiles(
   component: Component,
   context: TemplateContext,
 ): Promise<string[]> {
-  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
   const removed: string[] = [];
   for (const relPath of SOLE_WEBSITE_ONLY_ETA) {
     const destRelPath = path.join(component.path, templateDestPath(relPath));
     const destPath = path.join(projectRoot, destRelPath);
     if (!existsSync(destPath)) continue;
-    const scaffolded = await renderTemplate(path.join(templateDir, relPath), context);
+    const scaffolded = await renderTemplate(await componentTemplate(component, relPath, 'compare'), context);
     if ((await readFile(destPath, 'utf-8')) !== scaffolded) continue;
     await rm(destPath);
     removed.push(destRelPath);
@@ -170,14 +139,13 @@ export async function writeMissingComponentFiles(
   component: Component,
   relPaths: readonly string[],
 ): Promise<string[]> {
-  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
   const written: string[] = [];
   for (const relPath of relPaths) {
     const destRelPath = path.join(component.path, relPath);
     const destPath = path.join(projectRoot, destRelPath);
     if (existsSync(destPath)) continue;
     await mkdir(path.dirname(destPath), { recursive: true });
-    await copyFile(path.join(templateDir, relPath), destPath);
+    await copyFile(await componentTemplate(component, relPath, 'copy'), destPath);
     written.push(destRelPath);
   }
   return written;
@@ -257,6 +225,7 @@ export const WEBSITE_I18N_CLOSURE: readonly string[] = [
   'src/i18n/indexing.ts',
   'src/i18n/locale-path.ts',
   'src/i18n/no-fallback.ts',
+  'src/i18n/offer.ts',
   'src/i18n/picker-href.ts',
   'src/i18n/self-hosted-fonts.ts',
   'src/i18n/seo-thresholds.ts',
@@ -272,7 +241,11 @@ export const WEBSITE_I18N_CLOSURE: readonly string[] = [
 ];
 
 /** The files the closure imports that `gco-i18n sync` writes, never a template. */
-export const WEBSITE_I18N_SYNC_WRITTEN: readonly string[] = ['src/i18n/catalog.ts', 'src/i18n/locales.ts'];
+export const WEBSITE_I18N_SYNC_WRITTEN: readonly string[] = [
+  'src/i18n/catalog.ts',
+  'src/i18n/locales.ts',
+  'src/i18n/picker-table.ts',
+];
 
 /**
  * The website `Dockerfile.eta` lines that copy the product's i18n inputs into
@@ -299,20 +272,12 @@ export async function rescaffoldComponentEtaFiles(
   context: TemplateContext,
   templateRelPaths: readonly string[],
 ): Promise<string[]> {
-  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
   const componentDestDir = path.join(projectRoot, component.path);
 
   const rendered: string[] = [];
 
   for (const relPath of templateRelPaths) {
-    const srcPath = path.join(templateDir, relPath);
-    if (!existsSync(srcPath)) {
-      throw new Error(
-        `Cannot re-render "${relPath}" for ${component.type}/${component.name}: ` +
-          `no such template under ${templateDir}.`,
-      );
-    }
-
+    const srcPath = await componentTemplate(component, relPath, 're-render');
     const destRelPath = templateDestPath(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 
@@ -335,17 +300,14 @@ export async function rescaffoldComponentEta(
   component: Component,
   context: TemplateContext,
 ): Promise<string[]> {
-  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
   const componentDestDir = path.join(projectRoot, component.path);
 
-  const allFiles = await collectFiles(templateDir);
   const rendered: string[] = [];
 
-  for (const relPath of allFiles) {
+  for (const [relPath, srcPath] of await componentTemplateFiles(component.type, componentParts(component))) {
     if (!relPath.endsWith('.eta')) continue;
     if (component.type === 'website' && isSoleWebsiteOnly(relPath, context)) continue;
 
-    const srcPath = path.join(templateDir, relPath);
     const destRelPath = templateDestPath(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 

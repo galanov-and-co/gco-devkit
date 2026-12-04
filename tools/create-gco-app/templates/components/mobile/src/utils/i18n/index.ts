@@ -10,7 +10,8 @@
  */
 export { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from './locales';
 export type { Locale } from './locales';
-export { LanguagePicker, languageEntries } from './language-picker';
+export { LanguageSheet } from './language-sheet';
+export { LanguageTrigger } from './language-trigger';
 export { I18nProvider, useI18n } from './provider';
 export type { I18n } from './provider';
 export { splitAroundToken } from './split-around-token';

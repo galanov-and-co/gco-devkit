@@ -1,5 +1,46 @@
 # Changelog
 
+## [8.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v7.2.0...i18n-cli-v8.0.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **i18n:** @galanov-and-co/i18n's FormatJS peer ranges move to the new majors: @formatjs/intl-datetimeformat ^8.2.0, @formatjs/intl-numberformat ^10.1.0, @formatjs/intl-relativetimeformat ^13.0.3, @formatjs/intl-listformat ^9.1.0 and @formatjs/intl-pluralrules ^7.1.0. Twelve languages now format as their format_locale. The @galanov-and-co/i18n/workers/lean export is removed, with FormatClassesMissingError, the build entry's LEAN_WORKERS_ENTRY and syncedCatalogForEntry, and the bundle-input reasons formatjs-class and lean-entry; the build entry's FULL_WORKERS_ENTRY is WORKERS_ENTRY. Import catalogFor from @galanov-and-co/i18n/workers, or run gco-i18n sync, which writes it so.
+
+### Features
+
+* **i18n:** move FormatJS to the CLDR 49 majors ([#1623](https://github.com/galanov-and-co/gco-devkit/issues/1623)) ([2157ad2](https://github.com/galanov-and-co/gco-devkit/commit/2157ad2d4b31f433277851d3b7758ddc6b200ea8))
+* workers opt in to i18n ([#1620](https://github.com/galanov-and-co/gco-devkit/issues/1620)) ([065d850](https://github.com/galanov-and-co/gco-devkit/commit/065d8504bfb610638581e22a724fa96cf40ea959))
+
+## [7.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v7.1.1...i18n-cli-v7.2.0) (2026-11-25)
+
+
+### Features
+
+* **i18n-cli:** let a reviewed model value equal the English under identicalAllowed ([#1582](https://github.com/galanov-and-co/gco-devkit/issues/1582)) ([fdf51f6](https://github.com/galanov-and-co/gco-devkit/commit/fdf51f6e4bfd1d406f0dc70218706f5f44e16aa9))
+
+## [7.1.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v7.1.0...i18n-cli-v7.1.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **i18n-cli:** fail short language-ID passages only on English ([#1571](https://github.com/galanov-and-co/gco-devkit/issues/1571)) ([528c734](https://github.com/galanov-and-co/gco-devkit/commit/528c7340b6be3ca13b4a8e5978c237365994dc8a))
+
+## [7.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v7.0.0...i18n-cli-v7.1.0) (2026-11-22)
+
+
+### Features
+
+* **agent-codex:** pin @openai/codex 0.169.0, which lists gpt-6.2-sol and gpt-6.2-astra; known gap: below `full` the tool levels offer extra tools (gco-devkit[#1427](https://github.com/galanov-and-co/gco-devkit/issues/1427)) ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+* **agent:** try Claude first in every text row and name exact model ids: claude-opus-5-5 (basic claude-sonnet-5-5 at high, retrieval claude-haiku-5-5), the max row at xhigh, Codex gpt-6.2-sol, gpt-6.2-astra and gpt-6-luna; needs agent-codex 1.1.0 or later ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+
+
+### Bug Fixes
+
+* **agent-claude:** pin @anthropic-ai/claude-agent-sdk 0.3.325, whose CLI knows claude-sonnet-5-5 and claude-haiku-5-5 ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+* **agent-codex:** class modelNotFound as invalid and flexUnavailable and policyCapacityUnavailable as transient ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+* **i18n-cli:** route on the agent's Claude-first table; a Claude-only run reviews on the translator's own cell ([f203668](https://github.com/galanov-and-co/gco-devkit/commit/f203668984a42493607783c805cb255587623ec1))
+
 ## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.3...i18n-cli-v7.0.0) (2026-11-20)
 
 

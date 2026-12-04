@@ -1,5 +1,6 @@
 import type { ProjectManifest } from './manifest.js';
 import { assetsRule } from './rules/assets.js';
+import { bindingParityRule } from './rules/binding-parity.js';
 import { dbStructureRule } from './rules/db-structure.js';
 import { deployRule } from './rules/deploy.js';
 import { expoNotifierRule } from './rules/expo-notifier.js';
@@ -69,6 +70,7 @@ export const rules: Rule[] = [
   supplyChainGateRule,
   deployRule,
   gooseVersionRule,
+  bindingParityRule,
 ];
 
 /** Run all rules (or a single named rule) in parallel and collect their results. */

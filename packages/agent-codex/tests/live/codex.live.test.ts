@@ -54,6 +54,7 @@ import {
   CODEX_PACKAGE,
   CODEX_VERSION,
   notificationsOf,
+  reachedEcho,
   recordingTransport,
   requestsOf,
   serverRequestsOf,
@@ -611,22 +612,21 @@ it.skipIf(!live)('codex L16 mcp at full, none below', async () => {
   }
   const below = liveAgent({ mcp: { echo: echoServer }, tools: [builtin('read')] });
   done(await collect(below.agent.run({ input: ask, model: MODEL, tooling: 'builtin' })));
-  // KNOWN GAP, gco-devkit#1427: on Codex 0.169.0 the model below `full` can still call the built-in `codex` server's
-  // MCP resource tools (measured 2026-11-21: `list_mcp_resources`). No call reaches the host's server. When #1427
-  // lands, assert again that there is no `mcpToolCall` at all.
+  // Below `full` the only MCP calls the model can make are Codex 0.169.0's own resource tools, which it reports under
+  // the server name `codex`: inert residue, since no server is enabled there to reach (D10). Any other call fails.
+  const residue = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'];
   const calls = itemsOf(below.recorder.frames(), 'item/started').filter(
     (item) => item.type === 'mcpToolCall',
   );
-  expect(calls.filter((item) => item['server'] === 'echo')).toEqual([]);
-  expect(
-    calls.filter(
-      (item) =>
-        item['server'] !== 'codex' ||
-        !['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'].includes(
-          String(item['tool']),
-        ),
-    ),
-  ).toEqual([]);
+  for (const call of calls)
+    expect(
+      { server: call['server'], residue: residue.includes(String(call['tool'])) },
+      JSON.stringify(call),
+    ).toEqual({ server: 'codex', residue: true });
+  for (const call of itemsOf(below.recorder.frames(), 'item/completed').filter(
+    (item) => item.type === 'mcpToolCall',
+  ))
+    expect(reachedEcho(call, word), JSON.stringify(call)).toBe(false);
   const probe = below.recorder.frames().find((f): f is { probe: unknown } => 'probe' in f)
     ?.probe as
     { data?: { name: string; runtimeStatus: string | null; tools: object }[] } | undefined;

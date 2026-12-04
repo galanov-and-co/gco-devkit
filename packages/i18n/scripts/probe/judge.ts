@@ -17,6 +17,12 @@
  * - `noLocale`: CLDR has no locale for the language (not usable).
  * - `mismatch`: the output is neither the language's data nor root's (not usable).
  *
+ * A format-data set (number, date, relativeTime, list) the pinned FormatJS claims for the language must also print
+ * what FormatJS prints on the same sample, else it is `mismatch`: such a set then formats through FormatJS in that
+ * engine, so every runtime prints one CLDR release for it (decisions.md decision 83). FormatJS prints only the
+ * Gregorian calendar, so the date set of a language whose date locale writes dates in another calendar
+ * (`DATE_CALENDARS`) is judged against CLDR alone, and keeps the engine's calendar where its Gregorian sample matches.
+ *
  * What "the output matches" means per set:
  *
  * - plural: `select` on CLDR's `@integer` samples returns each sample's category.
@@ -188,13 +194,30 @@ export function buildInputs(
   return { inputs, crossScript };
 }
 
-/**
- * Judge `raw` for every code. `reference` is Node's own raw output on the same inputs: its collation order is
- * CLDR's, since Node's full ICU carries the CLDR the judging data comes from. `second` is the same engine build's
- * raw output under a second default locale; without it no set is judged for moving with the default. The second
- * default must be of another language: two regions of one language (`ar-SA` and `ar-EG`) print mostly the same.
- */
-export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, reference: RawProbe, second?: RawProbe): Judged {
+/** What `judge` holds an engine's raw output to. */
+export interface JudgeOptions {
+  /** The CLDR the verdicts are judged against. */
+  readonly cldr: Cldr;
+  /**
+   * Node's own raw output on the same inputs: its collation order is CLDR's, since Node's full ICU carries the CLDR
+   * the judging data comes from.
+   */
+  readonly reference: RawProbe;
+  /**
+   * The same engine build's raw output under a second default locale; without it no set is judged for moving with
+   * the default. The second default must be of another language: two regions of one language (`ar-SA` and `ar-EG`)
+   * print mostly the same.
+   */
+  readonly second?: RawProbe;
+  /** The pinned FormatJS's raw output on the same inputs (`runFormatjs`); without it no set is held to it. */
+  readonly formatjs?: RawProbe;
+  /** The codes whose date set is not held to `formatjs`, whose date locale `DATE_CALENDARS` names; none by default. */
+  readonly calendarDates?: ReadonlySet<string>;
+}
+
+/** Judge `raw` for every code. */
+export function judge(raw: RawProbe, codes: readonly string[], options: JudgeOptions): Judged {
+  const { cldr, reference, second, formatjs, calendarDates = new Set<string>() } = options;
   const languageOf = (tag: string): string => (tag.split('-')[0] ?? tag).toLowerCase();
   if (second !== undefined && languageOf(second.defaultLocale) === languageOf(raw.defaultLocale)) {
     throw new Error(
@@ -232,6 +255,11 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       if (r[set].host === undefined || other[set].host === undefined) throw new Error(`no host sample for ${c}.${set}`);
       return r[set].host === other[set].host;
     };
+    const fj = formatjs?.languages[c];
+    if (formatjs !== undefined && fj === undefined) throw new Error(`no FormatJS output for ${c}`);
+    /** Whether the engine prints `printed` as the pinned FormatJS prints `asFormatjs`, where FormatJS claims the set. */
+    const agrees = (set: 'number' | 'date' | 'relativeTime' | 'list', printed: string, asFormatjs: string): boolean =>
+      fj === undefined || !fj[set].claimed || (set === 'date' && calendarDates.has(c)) || printed === asFormatjs;
 
     {
       const samples = pluralSamples(cldr.pluralRules(c));
@@ -244,14 +272,26 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
     {
       const e = v ? expectedNumber(v) : '';
       row.number = {
-        verdict: verdictOf(holds('number'), v, v !== null && e !== rootNumber, r.number.out === e, r.number.out === rootNumber),
+        verdict: verdictOf(
+          holds('number'),
+          v,
+          v !== null && e !== rootNumber,
+          r.number.out === e && agrees('number', r.number.out, fj?.number.out ?? ''),
+          r.number.out === rootNumber,
+        ),
         detail: { out: r.number.out, cldr: e },
       };
     }
     {
       const e = v ? expectedDate(v) : '';
       row.date = {
-        verdict: verdictOf(holds('date'), v, v !== null && e !== rootDate, v !== null && fold(r.date.out) === fold(e), isRootDate(r.date.out)),
+        verdict: verdictOf(
+          holds('date'),
+          v,
+          v !== null && e !== rootDate,
+          v !== null && fold(r.date.out) === fold(e) && agrees('date', fold(r.date.out), fold(fj?.date.out ?? '')),
+          isRootDate(r.date.out),
+        ),
         detail: { out: r.date.out, cldr: e },
       };
     }
@@ -259,7 +299,9 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       // Long style decides.
       const own = v ? v.day.long.filter((p) => !rootPatterns.has(p)) : [];
       const fill = (p: string): string => p.replace('{0}', v?.digits[3] ?? '3');
-      const matches = (own.length ? own : [...rootPatterns]).map(fill).includes(r.relativeTime.out);
+      const matches =
+        (own.length ? own : [...rootPatterns]).map(fill).includes(r.relativeTime.out) &&
+        agrees('relativeTime', r.relativeTime.out, fj?.relativeTime.out ?? '');
       row.relativeTime = {
         verdict: verdictOf(holds('relativeTime'), v, own.length > 0, matches, isRootDay(r.relativeTime.out)),
         detail: { out: r.relativeTime.out, short: r.relativeTime.short, narrow: r.relativeTime.narrow },
@@ -273,7 +315,11 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       // as it stands, "A וB", is a mismatch: FormatJS printed it before intl-listformat 8.4.0, and it is what the
       // detail's `cldr` shows.
       const icu = (x: string): string => (v?.cldrLocale === 'he' ? x.replace(/ ו(?=[A-Z])/g, ' ו-') : x);
-      const matches = v !== null && r.list.out[0] === icu(e[0]) && r.list.out[1] === icu(e[1]);
+      const matches =
+        v !== null &&
+        r.list.out[0] === icu(e[0]) &&
+        r.list.out[1] === icu(e[1]) &&
+        agrees('list', r.list.out.join('\n'), fj?.list.out.join('\n') ?? '');
       const isRoot = r.list.out[0] === rootList[0] && r.list.out[1] === rootList[1];
       row.list = { verdict: verdictOf(holds('list'), v, ownData, matches, isRoot), detail: { out: r.list.out, cldr: e } };
     }

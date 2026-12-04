@@ -14,7 +14,8 @@
  *   suite or the contract suite runs it;
  * - a path no rule matches selects everything.
  *
- * A rule may select `'output'`: the root templates select by what they emit (`selectFiles`'s `lists`).
+ * A rule may select `'output'`: the root templates select by what they emit (`selectFiles`'s `lists`). A rule may select
+ * `'catalog'`: the scaffold catalog selects by the keys it changes (`selectFiles`'s `catalogs`).
  *
  * The selection never holds a file that is not on disk, so a file the change deletes is never selected.
  *
@@ -32,8 +33,11 @@ const TESTS_DIR = 'acceptance/tests';
 export interface SelectionRule {
   /** A path prefix relative to the repository root; a directory ends with `/`. */
   readonly match: string;
-  /** Acceptance file stems (`run-worker-checks`), `'all'`, or `'output'`: by the scaffold's emitted change. */
-  readonly select: 'all' | 'output' | readonly string[];
+  /**
+   * Acceptance file stems (`run-worker-checks`), `'all'`, `'output'`: by the scaffold's emitted change, or `'catalog'`:
+   * by the catalog keys the change moves.
+   */
+  readonly select: 'all' | 'output' | 'catalog' | readonly string[];
   readonly reason: string;
 }
 
@@ -44,10 +48,10 @@ export interface PathMatch {
   readonly match: string | undefined;
   readonly reason: string;
   /**
-   * `'all'`, `'output'` (the selection's `output` decides), or the files it selects, package-relative
-   * (`acceptance/tests/<stem>.acceptance.test.ts`).
+   * `'all'`, `'output'` (the selection's `output` decides), `'catalog'` (the selection's `catalog` decides), or the
+   * files it selects, package-relative (`acceptance/tests/<stem>.acceptance.test.ts`).
    */
-  readonly selects: 'all' | 'output' | readonly string[];
+  readonly selects: 'all' | 'output' | 'catalog' | readonly string[];
 }
 
 /** An emitted path of the scaffold's change, and whether it is in `ROOT_LEAF_OUTPUTS`. */
@@ -73,6 +77,8 @@ export interface Selection {
   readonly matches: readonly PathMatch[];
   /** Set when a changed path matched an `'output'` rule. */
   readonly output?: OutputSelection;
+  /** Set when a changed path matched the `'catalog'` rule. */
+  readonly catalog?: CatalogSelection;
 }
 
 /** The package-relative path of an acceptance file stem. */
@@ -92,6 +98,7 @@ const STRUCTURE = [
   'structure-compose-config',
   'structure-dangling-refs',
   'structure-full-stack-structural',
+  'structure-generated-bindings',
   'structure-go-image-architecture',
   'structure-i18n-sync-scope',
   'structure-lefthook-globs',
@@ -126,6 +133,7 @@ const CROSS_CUTTING = [
 
 const WORKER = [
   'build-install-and-typecheck-worker',
+  'run-d1-schema-from-source',
   'run-dev-image-start',
   'run-i18n-hy-e2e',
   'run-i18n-image-sync',
@@ -136,6 +144,7 @@ const WORKER = [
 const WEBSITE = [
   'build-install-and-typecheck-website',
   'build-website-no-install-deploy',
+  'build-website-ssr-release-deploy',
   'run-dev-image-start',
   'run-frontend-mode-switch',
   'run-frontend-modes',
@@ -274,6 +283,130 @@ function selectByOutput(lists: (() => ScaffoldLists) | undefined): OutputSelecti
   return { all: true, reason: 'an emitted path is not in ROOT_LEAF_OUTPUTS: everything', emitted };
 }
 
+/** The scaffold catalog, repository-relative: `pnpm-workspace.yaml`'s `catalog:` and `catalogs:`. */
+export const CATALOG_PATH = pkg('dependencies/pnpm/pnpm-workspace.yaml');
+
+/**
+ * The catalog at the change's base and head (`undefined` where the file is missing), and the names of the devkit
+ * packages the harness links into every build and run scaffold (`useLocalDeps`, `src/dev/devkit-packages.ts`).
+ */
+export interface CatalogTexts {
+  readonly base: string | undefined;
+  readonly head: string | undefined;
+  readonly linked: readonly string[];
+}
+
+/** A changed catalog key: its catalog (`default` for `catalog:`), and whether it is a first-party pin the harness links. */
+export interface CatalogKey {
+  readonly catalog: string;
+  readonly key: string;
+  readonly linked: boolean;
+}
+
+/** What the catalog path selects, and why. */
+export interface CatalogSelection {
+  readonly all: boolean;
+  readonly reason: string;
+  /** The keys whose entry line differs, in file order; empty when the files could not be compared line by line. */
+  readonly keys: readonly CatalogKey[];
+}
+
+/** A catalog entry line: its catalog, its key unquoted, its value as written, and whether it is a first-party pin. */
+export interface CatalogEntry {
+  readonly catalog: string;
+  readonly key: string;
+  readonly value: string;
+  readonly pin: boolean;
+}
+
+/** An entry line `<indent><key>: <value>`: a key quoted or plain, and a value with no trailing space. */
+const ENTRY = /^( +)('[^']*'|"[^"]*"|[^\s'"#][^:#]*?): (\S(?:.*\S)?)$/;
+/** A first-party pin: a quoted `@galanov-and-co/<name>` key and an exact version, which YAML reads as that string. */
+const PIN_KEY = /^(['"])@galanov-and-co\/[a-z0-9-]+\1$/;
+const PIN_VALUE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/** A named catalog's line under `catalogs:`. */
+const NAMED_CATALOG = /^ {2}([A-Za-z0-9_-]+):$/;
+
+/**
+ * Each line's catalog entry, or `undefined` for any other line. An entry sits under `catalog:` at two spaces, or under
+ * a named catalog of `catalogs:` at four; a line under any other top-level key is no entry.
+ */
+export function catalogEntries(text: string): (CatalogEntry | undefined)[] {
+  let top: string | undefined;
+  let named: string | undefined;
+  return text.split('\n').map((line) => {
+    if (/^[^\s#]/.test(line)) {
+      top = /^([^\s:#]+):\s*$/.exec(line)?.[1];
+      named = undefined;
+      return undefined;
+    }
+    if (top === 'catalogs') {
+      const name = NAMED_CATALOG.exec(line);
+      if (name !== null) {
+        named = name[1];
+        return undefined;
+      }
+    }
+    const found = ENTRY.exec(line);
+    if (found === null) return undefined;
+    const catalog = top === 'catalog' && found[1] === '  ' ? 'default' : top === 'catalogs' && found[1] === '    ' ? named : undefined;
+    if (catalog === undefined) return undefined;
+    const written = found[2]!;
+    const key = /^['"]/.test(written) ? written.slice(1, -1) : written;
+    return { catalog, key, value: found[3]!, pin: PIN_KEY.test(written) && PIN_VALUE.test(found[3]!) };
+  });
+}
+
+/** The first-party pins in `text`, in file order. */
+export function catalogPins(text: string): CatalogEntry[] {
+  return catalogEntries(text).filter((entry): entry is CatalogEntry => entry?.pin === true);
+}
+
+/**
+ * What a catalog change selects. Nothing of its own only when the files have the same number of lines and every line
+ * that differs is, on both sides, a pin of the same first-party key in the same catalog, at another version, of a
+ * package in `linked`. Anything else selects everything: a file missing at either side, a key added or removed, any
+ * other key, or any other differing line.
+ */
+export function catalogChange({ base, head, linked }: CatalogTexts): CatalogSelection {
+  if (base === undefined) return { all: true, reason: 'the catalog is missing at base: everything', keys: [] };
+  if (head === undefined) return { all: true, reason: 'the catalog is missing at head: everything', keys: [] };
+  const before = base.split('\n');
+  const after = head.split('\n');
+  if (before.length !== after.length) {
+    return { all: true, reason: 'a line was added or removed, such as a key: everything', keys: [] };
+  }
+  const entriesBefore = catalogEntries(base);
+  const entriesAfter = catalogEntries(head);
+  const keys: CatalogKey[] = [];
+  let other: string | undefined;
+  for (let i = 0; i < before.length; i++) {
+    if (before[i] === after[i]) continue;
+    const was = entriesBefore[i];
+    const is = entriesAfter[i];
+    if (was === undefined || is?.catalog !== was.catalog || is.key !== was.key) {
+      other ??= `line ${String(i + 1)} differs outside a catalog entry of one key: everything`;
+      continue;
+    }
+    const firstParty = was.pin && is.pin && was.value !== is.value && linked.includes(was.key);
+    keys.push({ catalog: was.catalog, key: was.key, linked: firstParty });
+    if (!firstParty) other ??= `${was.key} is not a first-party pin of a package the harness links: everything`;
+  }
+  if (keys.length === 0 && other === undefined) return { all: true, reason: 'the catalog change is empty: everything', keys };
+  if (other !== undefined) return { all: true, reason: other, keys };
+  return { all: false, reason: 'every changed key is a first-party package the harness links: nothing of its own', keys };
+}
+
+/** What the `'catalog'` path selects: `catalogChange` over what `catalogs` reads; everything when it is absent or throws. */
+function selectByCatalog(catalogs: (() => CatalogTexts) | undefined): CatalogSelection {
+  if (catalogs === undefined) return { all: true, reason: 'no catalog was read: everything', keys: [] };
+  try {
+    return catalogChange(catalogs());
+  } catch (err) {
+    return { all: true, reason: `${(err as Error).message}: everything`, keys: [] };
+  }
+}
+
 /**
  * A component's or database's `package.json.eta`. pnpm resolves an unpinned peer across the whole workspace, so any
  * importer's dependencies can hand the mobile tree a second copy of a package: `run-mobile-checks` is the one file that
@@ -300,7 +433,12 @@ function familyRules(name: string, dirs: readonly string[], files: readonly stri
 export const SELECTION_RULES: readonly SelectionRule[] = [
   // Global paths: every scaffold reads them.
   { match: pkg('src/'), select: 'all', reason: 'the create/add engine and the manifest: every scaffold' },
-  { match: pkg('dependencies/'), select: 'all', reason: 'the template catalog: every scaffold installs it' },
+  { match: pkg('dependencies/'), select: 'all', reason: 'the template dependencies: every scaffold installs them' },
+  {
+    match: CATALOG_PATH,
+    select: 'catalog',
+    reason: 'the scaffold catalog: by the keys it changes, since the build and run tiers link the first-party packages',
+  },
   { match: pkg('templates/root/'), select: 'output', reason: 'the root templates: by what they emit' },
   {
     match: pkg('templates/root/i18n/'),
@@ -332,6 +470,11 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
   { match: pkg('acceptance/durations.json'), select: [], reason: "the packer's weights: no scaffold reads them" },
   { match: pkg('README.md'), select: [], reason: "the package's own README: no scaffold reads it" },
   {
+    match: pkg('scripts/lint-templates.ts'),
+    select: [],
+    reason: 'the template lint gate: Build setup runs it on every PR',
+  },
+  {
     match: 'osv-scanner.toml',
     select: [],
     reason: "devkit's own OSV ledger: devkit's OSV scan reads it, no scaffold does",
@@ -344,12 +487,22 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
 
   // Template families.
   ...familyRules('worker', ['components/worker', '.github/workflows/worker'], WORKER),
+  {
+    match: pkg('templates/bindings/d1/'),
+    select: family(WORKER),
+    reason: 'the d1 binding fragments: rendered into every worker that binds a D1 database',
+  },
+  {
+    match: pkg('templates/bindings/d1/package-dev-dependency.json.eta'),
+    select: family([...WORKER, 'run-mobile-checks']),
+    reason: "the d1 binding's worker-manifest entry: as the worker manifest, and the mobile catalog gate",
+  },
   ...familyRules('website', ['components/website', '.github/workflows/website'], WEBSITE),
   ...familyRules('go', ['components/go', '.github/workflows/go'], GO),
   ...familyRules('mobile', ['components/mobile', '.github/workflows/mobile'], MOBILE),
   ...familyRules('d1', ['databases/d1', 'databases/d1-schema', '.github/workflows/d1'], D1),
   ...familyRules('postgres', ['databases/postgres', 'databases/postgres-schema', '.github/workflows/postgres'], POSTGRES),
-  manifestRule('worker', 'components/worker', WORKER),
+  manifestRule('worker', 'components/worker/base', WORKER),
   manifestRule('website', 'components/website', WEBSITE),
   manifestRule('d1', 'databases/d1', D1),
   manifestRule('postgres', 'databases/postgres', POSTGRES),
@@ -471,7 +624,9 @@ export function matchPath(file: string, rules: readonly SelectionRule[] = SELECT
  * The acceptance files a change selects. `changed` holds repository-relative paths; `suite` the acceptance files on
  * disk, package-relative, so a deleted file is never selected and `'all'` means every file on disk. `lists` reads the
  * scaffold lists at the change's base and head; it is called only when a path matches an `'output'` rule, and when it
- * is absent or throws, that path selects everything.
+ * is absent or throws, that path selects everything. `catalogs` reads the catalog at the change's base and head and the
+ * linked set; it is called only when a path matches the `'catalog'` rule, and when it is absent or throws, that path
+ * selects everything.
  */
 export function selectFiles(
   changed: readonly string[],
@@ -479,17 +634,20 @@ export function selectFiles(
     suite,
     rules = SELECTION_RULES,
     lists,
+    catalogs,
   }: {
     readonly suite: readonly string[];
     readonly rules?: readonly SelectionRule[];
     readonly lists?: () => ScaffoldLists;
+    readonly catalogs?: () => CatalogTexts;
   },
 ): Selection {
   assertUniqueMatches(rules);
   const onDisk = new Set(suite);
   const matched = [...new Set(changed)].sort().map((file) => matchPath(file, rules));
   const output = matched.some((m) => m.selects === 'output') ? selectByOutput(lists) : undefined;
-  const all = matched.some((m) => m.selects === 'all') || output?.all === true;
+  const catalog = matched.some((m) => m.selects === 'catalog') ? selectByCatalog(catalogs) : undefined;
+  const all = matched.some((m) => m.selects === 'all') || output?.all === true || catalog?.all === true;
   const picked = all
     ? suite
     : [...matched.flatMap((m) => (typeof m.selects === 'string' ? [] : m.selects)), ...(output ? CROSS_CUTTING_FILES : [])];
@@ -498,6 +656,7 @@ export function selectFiles(
     files: [...new Set(picked)].filter((f) => onDisk.has(f)).sort(),
     matches: matched,
     ...(output && { output }),
+    ...(catalog && { catalog }),
   };
 }
 

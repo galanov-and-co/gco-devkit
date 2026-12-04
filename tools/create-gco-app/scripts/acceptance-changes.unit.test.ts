@@ -7,14 +7,15 @@
  * The workspace is devkit's real one, from `pnpm ls`, so "outside the closure" means what it means in CI.
  */
 
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
-import { CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
+import { CATALOG_PATH, catalogPins, CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
 import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
@@ -24,6 +25,7 @@ import {
   checkClosure,
   classify,
   decide,
+  devkitPackageNames,
   fullRunArtifactName,
   NIGHTLY_WORKFLOW,
   githubApi,
@@ -39,16 +41,208 @@ import {
 const scratch = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-changes-unit-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
+/**
+ * Recording shims, first on `PATH` while the suite makes its real `readWorkspace` and `linkedPackageDirs` calls and
+ * while it runs both planner CLIs end to end: `pnpm` records its arguments and forwards to the real binary only an
+ * `ls`, so no other subcommand runs for real; every other package manager or alias records and exits 1.
+ */
+const SHIMMED_TOOLS = ['pnpx', 'npm', 'npx', 'yarn', 'yarnpkg', 'corepack', 'bun', 'bunx'];
+const shims = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-changes-shims-'));
+const callLog = path.join(shims, 'calls.log');
+afterAll(() => rmSync(shims, { recursive: true, force: true }));
+
+/** A POSIX-shell single-quoted word. */
+const shQuote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`;
+
+/**
+ * The only flags allowed before pnpm's subcommand, the planner's own: those that take the next word as their value,
+ * and those that take none. Any other flag there might take a value, so it could swallow the word read as `ls`.
+ */
+const PNPM_VALUE_FLAGS = ['--filter', '--filter-prod', '-F', '-C', '--dir'];
+const PNPM_BARE_FLAGS = ['-r', '--recursive'];
+/**
+ * pnpm's subcommand in `args`: the first word that is neither a known flag (`PNPM_VALUE_FLAGS`, `PNPM_BARE_FLAGS`, and
+ * the tokens in `allowed`) nor a flag's value. `undefined` when there is none, or when an unknown flag comes first.
+ */
+function pnpmSubcommand(args: readonly string[], allowed: readonly string[] = []): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (PNPM_VALUE_FLAGS.includes(arg)) i++;
+    else if (PNPM_BARE_FLAGS.includes(arg) || allowed.includes(arg)) continue;
+    else if (arg.startsWith('-')) return undefined;
+    else return arg;
+  }
+  return undefined;
+}
+
+/** Writes the shims; `pnpm` forwards an `ls`, read as `pnpmSubcommand` reads it, to `realPnpm`. */
+function writeShims(realPnpm: string): void {
+  const record = (tool: string) =>
+    `printf '%s' ${shQuote(tool)} >> ${shQuote(callLog)}\nfor a in "$@"; do printf '\\037%s' "$a" >> ${shQuote(callLog)}; done\nprintf '\\n' >> ${shQuote(callLog)}\n`;
+  const lsOnly =
+    'sub=; skip=0\nfor a in "$@"; do\n  if [ "$skip" = 1 ]; then skip=0; continue; fi\n' +
+    `  case "$a" in ${PNPM_VALUE_FLAGS.join('|')}) skip=1 ;; ${PNPM_BARE_FLAGS.join('|')}) ;; -*) break ;; *) sub=$a; break ;; esac\ndone\n` +
+    '[ "$sub" = ls ] || exit 1\n';
+  writeFileSync(path.join(shims, 'pnpm'), `#!/bin/sh\n${record('pnpm')}${lsOnly}exec ${shQuote(realPnpm)} "$@"\n`, { mode: 0o755 });
+  for (const tool of SHIMMED_TOOLS) writeFileSync(path.join(shims, tool), `#!/bin/sh\n${record(tool)}exit 1\n`, { mode: 0o755 });
+}
+
+/** A recorded call: the tool and its arguments. */
+interface SpawnedCall {
+  readonly tool: string;
+  readonly args: readonly string[];
+}
+
+/** `PATH` with the shims first. */
+let shimmedPath: string;
+/** The calls the shims recorded since the last read, which clears the log. */
+function takeCalls(): SpawnedCall[] {
+  const calls = readFileSync(callLog, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const [tool, ...args] = line.split('\x1f');
+      return { tool: tool!, args };
+    });
+  writeFileSync(callLog, '');
+  return calls;
+}
+/** The recorded calls that are not pnpm running `ls`. */
+const notPnpmLs = (calls: readonly SpawnedCall[]) =>
+  calls.filter((call) => call.tool !== 'pnpm' || pnpmSubcommand(call.args) !== 'ls');
+
 let workspace: Workspace;
 let linked: string[];
-beforeAll(() => {
-  workspace = readWorkspace(DEVKIT_ROOT);
-  linked = linkedPackageDirs(DEVKIT_ROOT);
+let devkitPackages: string[];
+let spawned: SpawnedCall[];
+beforeAll(async () => {
+  const savedPath = process.env['PATH'] ?? '';
+  const realPnpm = savedPath
+    .split(path.delimiter)
+    .map((dir) => path.join(dir, 'pnpm'))
+    .find((file) => existsSync(file));
+  if (realPnpm === undefined) throw new Error('no pnpm on PATH');
+  writeShims(realPnpm);
+  writeFileSync(callLog, '');
+  shimmedPath = `${shims}${path.delimiter}${savedPath}`;
+  process.env['PATH'] = shimmedPath;
+  try {
+    workspace = readWorkspace(DEVKIT_ROOT);
+    linked = linkedPackageDirs(DEVKIT_ROOT);
+  } finally {
+    process.env['PATH'] = savedPath;
+  }
+  spawned = takeCalls();
+  devkitPackages = await devkitPackageNames(DEVKIT_ROOT);
 });
 
-/** The real workspace, never pnpm or the network inside `decide`. */
+/**
+ * A repository holding devkit's working tree as it stands (tracked and untracked files, no ignored ones, so no
+ * `node_modules`), at a merge commit whose branch moves `@galanov-and-co/i18n-cli` from 7.1.0 to 7.1.1, as
+ * actions/checkout gives a pull_request run. Returns the repo and the head sha.
+ */
+function treeMergeRepo(): { repo: string; head: string } {
+  const repo = mkdtempSync(path.join(scratch, 'tree-'));
+  const files = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], { cwd: DEVKIT_ROOT, encoding: 'utf8' })
+    .split('\0')
+    .filter((file) => file !== '');
+  for (const file of files) {
+    const from = path.join(DEVKIT_ROOT, file);
+    if (!existsSync(from) || !statSync(from).isFile()) continue;
+    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    copyFileSync(from, path.join(repo, file));
+  }
+  const catalog = readFileSync(path.join(repo, CATALOG_PATH), 'utf8');
+  const pin = /^( {2}'@galanov-and-co\/i18n-cli'): .*$/m;
+  if (!pin.test(catalog)) throw new Error('the catalog has no i18n-cli line');
+  sh(repo, ['init', '-q', '-b', 'main']);
+  write(repo, CATALOG_PATH, catalog.replace(pin, '$1: 7.1.0'));
+  sh(repo, ['add', '-A']);
+  sh(repo, ['commit', '-q', '-m', 'base']);
+  sh(repo, ['checkout', '-q', '-b', 'feature']);
+  write(repo, CATALOG_PATH, catalog.replace(pin, '$1: 7.1.1'));
+  sh(repo, ['commit', '-q', '-am', 'head']);
+  const head = sh(repo, ['rev-parse', 'HEAD']);
+  sh(repo, ['checkout', '-q', 'main']);
+  sh(repo, ['merge', '-q', '--no-ff', '--no-edit', 'feature']);
+  return { repo, head };
+}
+
+/** `node <script> <args>` in `cwd` with the shims first on `PATH`, as a planner step runs it. */
+function runPlannerCli(cwd: string, script: string, args: string[], env: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [script, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: shimmedPath, ...env },
+  });
+}
+
+describe('the planner scripts spawn only pnpm ls', () => {
+  it('during the real readWorkspace and linkedPackageDirs calls, every spawned package manager is pnpm running ls', () => {
+    expect(spawned.length).toBeGreaterThan(0);
+    expect(notPnpmLs(spawned)).toEqual([]);
+  });
+
+  it('both planner CLIs, run end to end as the steps run them on a first-party pin, spawn pnpm ls and nothing else', () => {
+    const { repo, head } = treeMergeRepo();
+    const output = path.join(repo, '.gh-output');
+    writeFileSync(output, '');
+    takeCalls();
+    const changes = runPlannerCli(repo, 'tools/create-gco-app/scripts/acceptance-changes.mjs', [], {
+      GITHUB_EVENT_NAME: 'pull_request',
+      PR_HEAD_SHA: head,
+      PR_HEAD_REF: 'renovate/x',
+      GITHUB_REPOSITORY: 'o/r',
+      GITHUB_OUTPUT: output,
+      GITHUB_STEP_SUMMARY: path.join(repo, '.gh-summary'),
+    });
+    expect(changes.status, changes.stderr).toBe(0);
+    const outputs = Object.fromEntries(
+      readFileSync(output, 'utf8')
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+    );
+    expect(outputs).toMatchObject({ run: 'false', parity: 'true', selected: '' });
+    const shards = 'tools/create-gco-app/scripts/acceptance-shards.mjs';
+    const run = runPlannerCli(repo, shards, ['run', '--bound', '1200', '--select', outputs['selected']!]);
+    expect(run.status, run.stderr).toBe(0);
+    const parity = runPlannerCli(repo, shards, ['parity', '--bound', '900', '--install', '175', '--checks', '228']);
+    expect(parity.status, parity.stderr).toBe(0);
+    const calls = takeCalls();
+    expect(calls.length).toBeGreaterThan(0);
+    expect(notPnpmLs(calls)).toEqual([]);
+  });
+
+  it('reads the subcommand past flags and their values', () => {
+    expect(pnpmSubcommand(['-r', 'ls', '--depth', '-1', '--json'])).toBe('ls');
+    expect(pnpmSubcommand(['--filter', 'ls', 'install'])).toBe('install');
+    expect(pnpmSubcommand(['--filter-prod', 'a...', '--filter-prod', 'b...', 'ls', '--json'])).toBe('ls');
+    expect(pnpmSubcommand(['-C', 'tools/create-gco-app', 'install', '--frozen-lockfile'])).toBe('install');
+    expect(pnpmSubcommand(['--frozen-lockfile'])).toBeUndefined();
+    // An unknown flag before the subcommand might take a value, so nothing after it is read as the subcommand.
+    expect(pnpmSubcommand(['--reporter', 'ls', 'why', 'yaml'])).toBeUndefined();
+    expect(pnpmSubcommand(['--loglevel', 'ls', 'add', 'x'])).toBeUndefined();
+    expect(pnpmSubcommand(['--recursive', 'ls'])).toBe('ls');
+    expect(pnpmSubcommand(['--computed', 'ls'], ['--computed'])).toBe('ls');
+  });
+
+  it('the pnpm shim forwards an ls and refuses any other subcommand, so none runs for real', () => {
+    const pnpm = path.join(shims, 'pnpm');
+    takeCalls();
+    const run = (args: string[]) => spawnSync(pnpm, args, { cwd: DEVKIT_ROOT, encoding: 'utf8', env: { ...process.env, PATH: shimmedPath } });
+    expect(run(['--filter', 'ls', 'install', '--frozen-lockfile']).status).toBe(1);
+    expect(run(['-C', 'tools/create-gco-app', 'add', 'tsx']).status).toBe(1);
+    expect(run(['--version']).status).toBe(1);
+    expect(run(['--reporter', 'ls', 'why', 'yaml']).status).toBe(1);
+    expect(run(['--filter', '@galanov-and-co/create-gco-app', 'ls', '--depth', '-1', '--json']).status).toBe(0);
+    expect(takeCalls().map((call) => call.args[0])).toEqual(['--filter', '-C', '--version', '--reporter', '--filter']);
+  });
+});
+
+/** The real workspace and linked set, never pnpm or the network inside `decide`. */
 function deps(extra: Partial<Deps> = {}): Deps {
-  return { readWorkspace: () => workspace, linkedPackageDirs: () => linked, ...extra };
+  return { readWorkspace: () => workspace, linkedPackageDirs: () => linked, devkitPackages, ...extra };
 }
 
 function sh(cwd: string, args: string[]): string {
@@ -437,7 +631,7 @@ describe('no fallback', () => {
 });
 
 describe('the selection behind the path rule', () => {
-  const worker = 'tools/create-gco-app/templates/components/worker/src/index.ts.eta';
+  const worker = 'tools/create-gco-app/templates/components/worker/http/src/index.ts.eta';
 
   it('a worker-only change selects the worker set: run, no visual, no Hermes', () => {
     const d = decideFiles([worker, 'tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
@@ -546,9 +740,110 @@ describe('the root templates select by the scaffold list', () => {
   });
 
   it('a pull request with no root-template path never reads the lists', () => {
-    const d = decideFiles(['tools/create-gco-app/templates/components/worker/src/index.ts.eta']);
+    const d = decideFiles(['tools/create-gco-app/templates/components/worker/http/src/index.ts.eta']);
     expect(d.selection?.output).toBeUndefined();
     expect(stepLog(d)).not.toContain('scaffold output');
+  });
+});
+
+describe('the catalog selects by the keys it changes', () => {
+  const TEXT = readFileSync(path.join(DEVKIT_ROOT, CATALOG_PATH), 'utf8');
+  const I18N_CLI = "'@galanov-and-co/i18n-cli'";
+  /** `TEXT` with the value of the default-catalog key written `written` set to `to`, whatever it held. */
+  function atValue(written: string, to: string): string {
+    const pattern = new RegExp(`^(  ${written}): .*$`, 'm');
+    if (!pattern.test(TEXT)) throw new Error(`the catalog has no ${written} line`);
+    return TEXT.replace(pattern, `$1: ${to}`);
+  }
+  const i18nCliAt = (to: string) => atValue(I18N_CLI, to);
+  /**
+   * The real hunks, each side built from its literal line whatever the catalog holds today, so a routine bump of either
+   * key leaves them as they were: gco-devkit#1577's i18n-cli 7.1.0 to 7.1.1, and gco-devkit#1501's msw 2.15.0 to 3.0.6.
+   */
+  const before1577 = i18nCliAt('7.1.0');
+  const after1577 = i18nCliAt('7.1.1');
+  const before1501 = atValue('msw', '2.15.0');
+  const after1501 = atValue('msw', '3.0.6');
+  const LIST = scaffoldList(LIST_BASE);
+
+  /** A pull request that rewrites the catalog to `head` (`null` deletes it) beside the scaffold list and `extra`. */
+  function catalogPr(head: string | null, extra: Record<string, string> = {}, base: string | null = TEXT, more: Partial<Deps> = {}) {
+    const { repo, head: sha } = mergeRepo({
+      base: { [SCAFFOLD_LIST_PATH]: LIST, ...(base === null ? {} : { [CATALOG_PATH]: base }) },
+      write: { [SCAFFOLD_LIST_PATH]: scaffoldList(LEAF), ...(head === null ? {} : { [CATALOG_PATH]: head }), ...extra },
+      remove: head === null ? [CATALOG_PATH] : [],
+    });
+    return decide(repo, prEnv(sha), deps(more));
+  }
+  const LEAF = [entry('compose.yaml'), entry('osv-scanner.toml', 'b'), entry('package.json')];
+
+  it('reads the linked set from the checkout: every first-party catalog key is in it', () => {
+    const catalog = (parseYaml(TEXT) as { catalog: Record<string, unknown> }).catalog;
+    const keys = Object.keys(catalog).filter((key) => key.startsWith('@galanov-and-co/')).sort();
+    expect(keys.length).toBeGreaterThan(0);
+    expect(catalogPins(TEXT).filter((pin) => pin.catalog === 'default').map((pin) => pin.key).sort()).toEqual(keys);
+    expect(keys.filter((key) => !devkitPackages.includes(key))).toEqual([]);
+  });
+
+  it("gco-devkit#1577's first-party pin selects no file: run false, parity true, and the log names the key", () => {
+    const d = catalogPr(after1577, {}, before1577);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes, parity: d.parity, selected: d.selected }).toEqual({
+      run: false,
+      visual: false,
+      hermes: false,
+      parity: true,
+      selected: [],
+    });
+    const log = stepLog(d);
+    expect(log).toContain(`${CATALOG_PATH}: selection ${CATALOG_PATH}: `);
+    expect(log).toMatch(/^catalog: every changed key is a first-party package the harness links: nothing of its own$/m);
+    expect(log).toContain('catalog key @galanov-and-co/i18n-cli (default): first-party linked\n');
+    expect(summary(d)).toContain('| `@galanov-and-co/i18n-cli` | default | first-party linked |');
+  });
+
+  it.each([
+    ['moved to a range', '^7.1.1'],
+    ['given a trailing comment', '7.1.1 # held'],
+  ])('a first-party linked pin %s selects everything, and the log names it other', (_label, to) => {
+    const d = catalogPr(i18nCliAt(to));
+    expect(d.selection?.all).toBe(true);
+    expect(d.run).toBe(true);
+    expect(stepLog(d)).toContain('catalog key @galanov-and-co/i18n-cli (default): other\n');
+  });
+
+  it("gco-devkit#1501's msw diff selects everything, and the log names msw other", () => {
+    const d = catalogPr(after1501, {}, before1501);
+    expect(d.selection?.all).toBe(true);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: true, hermes: true });
+    expect(stepLog(d)).toContain('catalog key msw (default): other\n');
+  });
+
+  it("gco-devkit#1577's diff beside the root pnpm-lock.yaml selects everything", () => {
+    const d = catalogPr(after1577, { 'pnpm-lock.yaml': 'lockfileVersion: 9.0\n' }, before1577);
+    expect(d.selection?.all).toBe(true);
+    expect(d.run).toBe(true);
+  });
+
+  it.each([
+    ['at HEAD^1', TEXT, null, /^catalog: the catalog is missing at base: everything$/m],
+    ['at HEAD', null, before1577, /^catalog: the catalog is missing at head: everything$/m],
+  ])('a catalog missing %s selects everything, and the log says so', (_label, head, base, why) => {
+    const d = catalogPr(head, {}, base);
+    expect(d.selection?.all).toBe(true);
+    expect(stepLog(d)).toMatch(why);
+  });
+
+  it("reads the linked set from a leaf module of the planner's Node built-ins, no child_process, the one useLocalDeps reads", () => {
+    const leaf = path.join(CGA, 'src', 'dev', 'devkit-packages.ts');
+    expect(importSpecifiers(leaf).filter((spec) => !PLANNER_BUILTINS.includes(spec))).toEqual([]);
+    expect(importSpecifiers(path.join(CGA, 'src', 'dev', 'deps.ts'))).toContain('./devkit-packages.js');
+    expect(importSpecifiers(path.join(CGA, 'scripts', 'acceptance-changes.mjs'))).toContain('../src/dev/devkit-packages.ts');
+  });
+
+  it('with no linked set read, a first-party pin selects everything', () => {
+    const d = catalogPr(after1577, {}, before1577, { devkitPackages: undefined });
+    expect(d.selection?.all).toBe(true);
+    expect(stepLog(d)).toMatch(/^catalog: no linked set was read: everything$/m);
   });
 });
 
@@ -797,6 +1092,219 @@ function importSpecifiers(file: string, text = readFileSync(file, 'utf8')): stri
   visit(source);
   return specs;
 }
+
+// ── The planner spawns only what its steps allow ─────────────────────────────
+
+/** The two scripts the planner steps run; the graph is them and every file they import, transitively. */
+const PLANNER_ENTRIES = ['scripts/acceptance-changes.mjs', 'scripts/acceptance-shards.mjs'].map((f) => path.join(CGA, f));
+/** The one planner file that may spawn. */
+const PLANNER_SPAWNER = PLANNER_ENTRIES[0]!;
+/** The Node built-ins a planner file may import, an allow-list; `node:child_process` only in `PLANNER_SPAWNER`. */
+const PLANNER_BUILTINS: readonly string[] = ['node:fs', 'node:fs/promises', 'node:path', 'node:url', 'node:util'];
+/** `githubApi`'s child: `process.execPath` with these leading arguments, an inline module. */
+const API_CHILD_ARGS = ['--input-type=module', '-e'];
+
+/** A relative import's file: as written, or the `.ts`/`.mts` source of a `.js`/`.mjs` specifier. */
+function resolvePlannerImport(from: string, spec: string): string | undefined {
+  const base = path.resolve(path.dirname(from), spec);
+  return [base, base.replace(/\.js$/, '.ts'), base.replace(/\.mjs$/, '.mts')].find((file) => existsSync(file) && statSync(file).isFile());
+}
+
+const literalText = (node: ts.Node | undefined): string | undefined =>
+  node !== undefined && ts.isStringLiteralLike(node) ? node.text : undefined;
+const isExecPath = (node: ts.Node | undefined): boolean =>
+  node !== undefined &&
+  ts.isPropertyAccessExpression(node) &&
+  ts.isIdentifier(node.expression) &&
+  node.expression.text === 'process' &&
+  node.name.text === 'execPath';
+/** The name of the function declaration that holds `node`, if any. */
+function enclosingFunction(node: ts.Node): string | undefined {
+  for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent)
+    if (ts.isFunctionDeclaration(at)) return at.name?.text;
+  return undefined;
+}
+
+/** The word a computed element of pnpm's arguments, such as `...filterArgs`, stands as: a known flag, its value the CLI run's to check. */
+const COMPUTED = '--computed';
+/** Why one `execFileSync` call is off the allow-list, or `undefined` when it is on it. */
+function spawnProblem(call: ts.CallExpression): string | undefined {
+  const [command, args] = call.arguments;
+  const tool = literalText(command);
+  if (tool === 'git') return undefined;
+  if (tool === 'pnpm') {
+    // The subcommand as the shim reads it (`pnpmSubcommand`), with a computed element as `COMPUTED`.
+    const words =
+      args !== undefined && ts.isArrayLiteralExpression(args) ? args.elements.map((e) => literalText(e) ?? COMPUTED) : [];
+    return pnpmSubcommand(words, [COMPUTED]) === 'ls' ? undefined : 'spawns pnpm with a subcommand other than a literal ls';
+  }
+  if (isExecPath(command)) {
+    const leading = args !== undefined && ts.isArrayLiteralExpression(args) ? args.elements.slice(0, 2).map((e) => literalText(e)) : [];
+    if (enclosingFunction(call) !== 'githubApi') return 'spawns process.execPath outside githubApi';
+    return leading.join(' ') === API_CHILD_ARGS.join(' ') ? undefined : `spawns process.execPath without ${API_CHILD_ARGS.join(' ')}`;
+  }
+  return `spawns ${tool ?? command?.getText() ?? 'nothing'}`;
+}
+
+/**
+ * The planner's import graph from `PLANNER_ENTRIES`, read with the TypeScript parser, and what in it is off the
+ * allow-lists: a module other than a relative file or one of `PLANNER_BUILTINS` (`node:child_process` in
+ * `PLANNER_SPAWNER` alone, as the named import `execFileSync`), a computed `import()`, a `require`, any other use of
+ * `execFileSync`, and any spawn but `git`, `pnpm` whose subcommand (`pnpmSubcommand`) is a literal `ls`, or `githubApi`'s
+ * `process.execPath` child.
+ * `texts` stands in for files on disk, for the negative controls.
+ */
+function plannerGraph(texts: Readonly<Record<string, string>> = {}): { files: string[]; problems: string[] } {
+  const rel = (file: string) => path.relative(CGA, file).split(path.sep).join('/');
+  const files: string[] = [];
+  const problems: string[] = [];
+  const queue = [...PLANNER_ENTRIES];
+  while (queue.length > 0) {
+    const file = queue.shift()!;
+    if (files.includes(file)) continue;
+    files.push(file);
+    const source = ts.createSourceFile(file, texts[rel(file)] ?? readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const name = rel(file);
+    const take = (spec: string, decl?: ts.ImportDeclaration): void => {
+      if (spec.startsWith('.')) {
+        const target = resolvePlannerImport(file, spec);
+        if (target === undefined) problems.push(`${name} imports ${spec}, which resolves to no file`);
+        else queue.push(target);
+      } else if (spec === 'node:child_process' && file === PLANNER_SPAWNER) {
+        const bindings = decl?.importClause;
+        const named = bindings?.namedBindings;
+        const only =
+          bindings !== undefined &&
+          bindings.name === undefined &&
+          !bindings.isTypeOnly &&
+          named !== undefined &&
+          ts.isNamedImports(named) &&
+          named.elements.length === 1 &&
+          named.elements[0]!.propertyName === undefined &&
+          named.elements[0]!.name.text === 'execFileSync';
+        if (!only) problems.push(`${name} takes node:child_process other than as the named import execFileSync`);
+      } else if (!PLANNER_BUILTINS.includes(spec)) problems.push(`${name} imports ${spec}`);
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) take(node.moduleSpecifier.text, node);
+      else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier))
+        take(node.moduleSpecifier.text);
+      else if (ts.isImportEqualsDeclaration(node)) problems.push(`${name} uses import = require`);
+      else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const spec = literalText(node.arguments[0]);
+        if (spec === undefined) problems.push(`${name} imports a computed module`);
+        else take(spec);
+      } else if (ts.isIdentifier(node) && node.text === 'require') problems.push(`${name} uses require`);
+      else if (ts.isIdentifier(node) && node.text === 'execFileSync' && !ts.isImportSpecifier(node.parent)) {
+        const call = node.parent;
+        if (file !== PLANNER_SPAWNER || !ts.isCallExpression(call) || call.expression !== node)
+          problems.push(`${name} uses execFileSync other than as a call`);
+        else {
+          const why = spawnProblem(call);
+          if (why !== undefined) problems.push(`${name} ${why}`);
+        }
+      } else if (isExecPath(node)) {
+        const call = node.parent;
+        const spawned =
+          file === PLANNER_SPAWNER &&
+          ts.isCallExpression(call) &&
+          ts.isIdentifier(call.expression) &&
+          call.expression.text === 'execFileSync' &&
+          call.arguments[0] === node;
+        if (!spawned) problems.push(`${name} reads process.execPath other than as githubApi's command`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return { files: files.map(rel).sort(), problems };
+}
+
+describe('the planner spawns only git, pnpm ls and its API child', () => {
+  it('walks every file the planner scripts import, and finds nothing off the allow-lists', () => {
+    expect(plannerGraph()).toEqual({
+      files: [
+        'acceptance/harness/lanes.ts',
+        'acceptance/selection.ts',
+        'scripts/acceptance-changes.mjs',
+        'scripts/acceptance-shards.mjs',
+        'src/dev/devkit-packages.ts',
+      ],
+      problems: [],
+    });
+  });
+
+  it('negative controls: each module or spawn off the allow-lists is named', () => {
+    const changes = readFileSync(PLANNER_SPAWNER, 'utf8');
+    const leaf = readFileSync(path.join(CGA, 'src', 'dev', 'devkit-packages.ts'), 'utf8');
+    const shards = readFileSync(PLANNER_ENTRIES[1]!, 'utf8');
+    /** `text` with `added` after its first line that starts with `marker`. */
+    const plant = (text: string, marker: string, added: string): string => {
+      const at = text.indexOf(marker);
+      if (at < 0) throw new Error(`no ${marker}`);
+      const eol = text.indexOf('\n', at);
+      return `${text.slice(0, eol + 1)}${added}\n${text.slice(eol + 1)}`;
+    };
+    const inFn = (text: string, fn: string, added: string) => plant(text, `export function ${fn}(`, added);
+    const problems = (texts: Record<string, string>) => plannerGraph(texts).problems;
+    const C = 'scripts/acceptance-changes.mjs';
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('npm', ['--version']);") })).toEqual([`${C} spawns npm`]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['install', '--frozen-lockfile']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    // `ls` as an argument is not `ls` as the subcommand: this one installs a package named ls.
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['add', 'ls']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', [...filterArgs, 'add', 'ls']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['--reporter', 'ls', 'why', 'yaml']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('pnpm', ['--filter', 'ls', 'install']);") })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', '  execFileSync(\'pnpm\', args);') })).toEqual([
+      `${C} spawns pnpm with a subcommand other than a literal ls`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync('node', ['x.mjs']);") })).toEqual([`${C} spawns node`]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', '  execFileSync(tool, []);') })).toEqual([`${C} spawns tool`]);
+    expect(
+      problems({ [C]: inFn(changes, 'readWorkspace', "  execFileSync(process.execPath, [path.join('npm', 'bin', 'npm-cli.js'), '--version']);") }),
+    ).toEqual([`${C} spawns process.execPath outside githubApi`]);
+    expect(problems({ [C]: inFn(changes, 'githubApi', "  execFileSync(process.execPath, ['npm-cli.js']);") })).toEqual([
+      `${C} spawns process.execPath without --input-type=module -e`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', '  const run = execFileSync;') })).toEqual([`${C} uses execFileSync other than as a call`]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', '  const node = process.execPath;') })).toEqual([
+      `${C} reads process.execPath other than as githubApi's command`,
+    ]);
+    expect(problems({ [C]: changes.replace("import { execFileSync } from 'node:child_process';", "import * as cp from 'node:child_process';") })).toEqual([
+      `${C} takes node:child_process other than as the named import execFileSync`,
+    ]);
+    expect(problems({ [C]: plant(changes, "import { execFileSync } from 'node:child_process';", "import { spawnSync } from 'node:child_process';") })).toEqual([
+      `${C} takes node:child_process other than as the named import execFileSync`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  await import('node:' + 'child_process');") })).toEqual([`${C} imports a computed module`]);
+    expect(problems({ [C]: plant(changes, "import { execFileSync } from 'node:child_process';", "import { createRequire } from 'node:module';") })).toEqual([
+      `${C} imports node:module`,
+    ]);
+    expect(problems({ [C]: inFn(changes, 'readWorkspace', "  require('node:child_process');") })).toEqual([`${C} uses require`]);
+    expect(problems({ [C]: plant(changes, "import { execFileSync } from 'node:child_process';", "import { $ } from 'zx';") })).toEqual([`${C} imports zx`]);
+    // A leaf module gains a spawn, and the walk reaches it through its importer.
+    const L = 'src/dev/devkit-packages.ts';
+    expect(problems({ [L]: `import { execFileSync } from 'node:child_process';\n${leaf}` })).toEqual([
+      `${L} imports node:child_process`,
+    ]);
+    expect(problems({ [L]: `import { spawn } from 'child_process';\n${leaf}` })).toEqual([`${L} imports child_process`]);
+    expect(problems({ ['scripts/acceptance-shards.mjs']: `import { Worker } from 'node:worker_threads';\n${shards}` })).toEqual([
+      'scripts/acceptance-shards.mjs imports node:worker_threads',
+    ]);
+    // A new file in the graph is walked too.
+    expect(problems({ [L]: `import './spawner.js';\n${leaf}` })).toEqual([`${L} imports ./spawner.js, which resolves to no file`]);
+  });
+});
 
 /** Each relative import in `files` that leaves create-gco-app and lands in a workspace package outside the closure. */
 function importsOutsideClosure(files: { file: string; text?: string }[]): string[] {

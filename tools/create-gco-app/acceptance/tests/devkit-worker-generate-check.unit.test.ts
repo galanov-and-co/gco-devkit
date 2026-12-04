@@ -38,7 +38,7 @@ const execFileAsync = promisify(execFile);
 
 const SCRIPT = path.join(
   DEVKIT_ROOT,
-  'tools/create-gco-app/templates/components/worker/scripts/generate-check.mjs',
+  'tools/create-gco-app/templates/components/worker/http/scripts/generate-check.mjs',
 );
 
 // The stand-in `exec`s the fixture codegen, so the check's child IS the codegen. That covers the check's own half:

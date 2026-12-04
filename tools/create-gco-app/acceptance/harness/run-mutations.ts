@@ -186,47 +186,6 @@ export async function mutateMaturityGateExemption(projectDir: string): Promise<v
 }
 
 /**
- * `deps:expo-catalog:check` ← withdraw the workspace shape a singleton exclusion
- * records as its precondition.
- *
- * WHAT IT PROVES, AND WHY IT NEEDS NO REINSTALL. `SINGLETON_EXCLUSIONS`'s
- * `react-refresh` entry carries `requiresWorkspaceImporterUnder: 'website/'`:
- * the second copy exists only because a website importer put a newer
- * `react-refresh` in the workspace for pnpm to resolve `babel-preset-expo`'s peer
- * against, so in a mobile-only workspace there is one copy and the entry is inert
- * rather than stale. The precondition is read from `pnpm-workspace.yaml` on every
- * run, and the installed tree is not re-resolved — so deleting the `website/*`
- * importers from a COPY leaves the two `react-refresh` copies in `node_modules`
- * while withdrawing the entry that excuses them. The gate must then report the
- * duplicate by name.
- *
- * That is the half of the mechanism a green run cannot show. "Not exercised"
- * exempting an entry from the staleness check is a NARROWING of a §6 retirement
- * mechanism, and a narrowing is only safe if it also narrows the suppression: an
- * inert entry that still silently withdrew its package from the assertion would
- * be a mute button with a precondition on it. This row is what holds the two
- * halves together.
- */
-export async function mutateSingletonExclusionShape(projectDir: string): Promise<void> {
-  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
-  await patchFile(wsPath, (content) => {
-    // Quote-agnostic: `useLocalDeps` re-serialises this file through the `yaml`
-    // package, which writes the double-quoted form.
-    const items = [...content.matchAll(/^[ \t]*-[ \t]+(['"]?)website\/[^\s'"]+\1[ \t]*$/gm)];
-    if (items.length === 0) {
-      throw new Error(
-        `mutateSingletonExclusionShape: ${wsPath} declares no \`website/*\` importer, so the ` +
-          'exclusion whose precondition this mutation withdraws was never armed — the fixture ' +
-          'shape changed and this mutation injects nothing.',
-      );
-    }
-    let mutated = content;
-    for (const item of items) mutated = mutated.replace(`${item[0]}\n`, '');
-    return mutated;
-  });
-}
-
-/**
  * `deps:expo-catalog:check` ← move a `catalog:expo` member into `catalog:mobile`.
  *
  * Boundary assertion [1]: `expo-router` is blessed by the pinned SDK's
@@ -1588,24 +1547,6 @@ export async function mutateWorkerBuild(
 }
 
 /**
- * worker `build` (its `i18n:bundle-inputs` step) ← `catalogFor` imported from a
- * package entry point itself, `entry`, instead of from the `src/i18n/catalog.ts`
- * that `gco-i18n sync` writes. The gate refuses the entry the synced module
- * does not name: the FormatJS classes of `@galanov-and-co/i18n/workers` where
- * no shipped language loads format data, and `@galanov-and-co/i18n/workers/lean`
- * where one may. Typecheck and lint accept either import.
- */
-export async function mutateWorkerCatalogForEntry(
-  projectDir: string,
-  name: string,
-  entry: '@galanov-and-co/i18n/workers' | '@galanov-and-co/i18n/workers/lean',
-): Promise<void> {
-  await patchFile(path.join(projectDir, workerDir(name), 'src/i18n/request.ts'), (content) =>
-    content.replace("import { catalogFor } from './catalog.js';", `import { catalogFor } from '${entry}';`),
-  );
-}
-
-/**
  * worker `build` (its `i18n:check` step) ← an English message no other shipped
  * language has: a key added to `i18n/en.json` and never translated. The
  * Worker's own `i18n:sync` accepts the tree and compiles every other language's
@@ -1992,10 +1933,17 @@ export async function mutateMobileTokenEntryImport(
   );
 }
 
-/** The OS strings {@link mutateMobileNativeKeys} adds: the key's name on its platform, and its English. */
+/**
+ * The OS strings {@link mutateMobileNativeKeys} adds: the key's name on its platform, and its English.
+ *
+ * The Android name carries an apostrophe, which `strings.xml` must escape or quote: unescaped, aapt2
+ * refuses the file and the Android build stops, as it would for a translated `L'appli`. So the row
+ * that reads it back fails on a writer that stops escaping (gco-devkit#1713). `gco-i18n sync` passes
+ * it through to `native-strings/<tag>.json` unchanged.
+ */
 export const MOBILE_NATIVE_KEYS = {
   ios: { name: 'CFBundleDisplayName', english: 'Acme Rides iOS' },
-  android: { name: 'app_name', english: 'Acme Rides Android' },
+  android: { name: 'app_name', english: "Acme's Rides Android" },
 } as const;
 
 /** The value {@link mutateMobileNativeKeys} writes for `platform` in the language `tag`. */

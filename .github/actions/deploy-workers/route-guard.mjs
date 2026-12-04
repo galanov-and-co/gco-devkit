@@ -9,7 +9,9 @@
  *
  * Runs in the service directory. Environment: READER_DIR (from install-wrangler-reader.sh),
  * ENVIRONMENT, ROUTE_CHANGE ('true' or anything else), CLOUDFLARE_API_TOKEN, and optionally
- * CLOUDFLARE_API_BASE_URL (tests point it at a local server).
+ * CLOUDFLARE_API_BASE_URL (tests point it at a local server) and WRANGLER_CONFIG, the SSR
+ * release's config from deploy-target.mjs, read with no environment (empty: wrangler.toml with
+ * ENVIRONMENT).
  *
  * Both modes refuse a config the guard cannot check: no route at all, a `custom_domain`, a
  * route given by `zone_id` or as a bare string, and a declared pattern another script holds.
@@ -44,6 +46,7 @@
  */
 
 import { appendFileSync } from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { environmentClass, unknownEnvironment } from '../deploy-environment/environments.mjs';
@@ -264,24 +267,36 @@ function list(routes) {
  * The guard. Returns `{ lines, routes }` on success and throws GuardError otherwise.
  * `read` is the wrangler config reader; `fetch` and `base` reach Cloudflare.
  */
-export async function runGuard({ mode, environment, routeChange, configPath, read, fetch, token, base }) {
+export async function runGuard({
+  mode,
+  environment,
+  routeChange,
+  configPath,
+  flattened = false,
+  read,
+  fetch,
+  token,
+  base,
+}) {
   const environmentKind = environmentClass(environment);
   if (environmentKind === undefined) throw new GuardError(`${unknownEnvironment(environment)}.`);
-  const config = effectiveConfig(read, configPath, environment);
+  // An SSR release's config is flattened for its environment: read with no environment, as the deploy is.
+  const config = effectiveConfig(read, configPath, flattened ? undefined : environment);
   const { name: script, routes } = config;
-  if (script === undefined) throw new GuardError(`--env ${environment} resolves to no Worker name.`);
+  const source = flattened ? `--config ${path.relative(process.cwd(), configPath)}` : `--env ${environment}`;
+  if (script === undefined) throw new GuardError(`${source} resolves to no Worker name.`);
 
   const { ok: declared, errors } = checkForms(routes);
   if (errors.length > 0) {
     throw new GuardError(
-      `${script} (--env ${environment}) cannot be deployed:\n` + errors.map((e) => `  - ${e}`).join('\n'),
+      `${script} (${source}) cannot be deployed:\n` + errors.map((e) => `  - ${e}`).join('\n'),
     );
   }
 
   const accounts = new Set();
   const live = await listLiveRoutes(declared, { fetch, token, base, accounts });
   const diff = diffRoutes(declared, live, script);
-  const lines = [`Worker: ${script} (--env ${environment})`, `Declared: ${list(declared)}`];
+  const lines = [`Worker: ${script} (${source})`, `Declared: ${list(declared)}`];
   if (diff.foreign.length > 0) {
     throw new GuardError(
       diff.foreign
@@ -351,7 +366,8 @@ async function main() {
   const token = process.env.CLOUDFLARE_API_TOKEN ?? '';
   if (environment === '') throw new GuardError('ENVIRONMENT is not set.');
   if (token === '') throw new GuardError('CLOUDFLARE_API_TOKEN is not set.');
-  const configPath = findConfigFile(process.cwd());
+  const ssrConfig = process.env.WRANGLER_CONFIG ?? '';
+  const configPath = ssrConfig === '' ? findConfigFile(process.cwd()) : path.resolve(ssrConfig);
   if (configPath === undefined) throw new GuardError(`no wrangler config in ${process.cwd()}.`);
 
   const { version, read } = await loadReader(process.env.READER_DIR ?? '');
@@ -360,6 +376,7 @@ async function main() {
     environment,
     routeChange: process.env.ROUTE_CHANGE === 'true',
     configPath,
+    flattened: ssrConfig !== '',
     read,
     fetch: globalThis.fetch,
     token,

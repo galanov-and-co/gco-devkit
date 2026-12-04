@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decidePreflight,
+  diffVarKeys,
   diffWorkerNames,
+  formatLostVars,
   formatCurrentRejected,
   formatCurrentRejectedOverwrite,
   formatNextRejected,
@@ -107,6 +109,29 @@ describe('diffWorkerNames', () => {
     expect(diffWorkerNames({ topLevel: 'main', env: {} }, next)).toEqual([
       { target: 'top-level', current: 'main', next: undefined },
     ]);
+  });
+});
+
+describe('diffVarKeys and formatLostVars', () => {
+  it('names every vars key, top-level or per environment, that the next file drops', () => {
+    const lost = diffVarKeys(
+      {
+        'top-level': ['GITHUB_ORG_APP_CLIENT_ID', 'KEPT'],
+        '[env.staging]': ['GITHUB_ORG_APP_CLIENT_ID'],
+        '[env.preview]': ['ONLY_HERE'],
+      },
+      { 'top-level': ['KEPT'], '[env.staging]': [] },
+    );
+    expect(lost).toEqual([
+      { table: 'top-level', key: 'GITHUB_ORG_APP_CLIENT_ID' },
+      { table: '[env.staging]', key: 'GITHUB_ORG_APP_CLIENT_ID' },
+      { table: '[env.preview]', key: 'ONLY_HERE' },
+    ]);
+    expect(formatLostVars('ssr', lost.slice(0, 1))).toEqual([
+      'Warning: the ssr wrangler.toml keeps no GITHUB_ORG_APP_CLIENT_ID (top-level vars): add it to ' +
+        'src/config/templates/wrangler.template.toml and switch again.',
+    ]);
+    expect(diffVarKeys({ 'top-level': ['A'] }, { 'top-level': ['A', 'B'] })).toEqual([]);
   });
 });
 

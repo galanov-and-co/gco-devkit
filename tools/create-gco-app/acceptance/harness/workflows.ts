@@ -52,7 +52,7 @@ export interface UsesRef {
 
 /** How a `run:` step was classified. */
 export type RunStepKind =
-  /** Infrastructure: install, setup-actions shell, tool installs — not a project check. */
+  /** Needs no scaffolded script: install and setup shell, tool installs, and pnpm built-ins or bins that run as written (`pnpm exec`, `pnpm dlx`, `pnpm peers`). run-ci-execution does not execute it. */
   | 'infra'
   /** A `package.json` script (`pnpm run <script>` etc.) — must map to a real script. */
   | 'project-script'
@@ -86,6 +86,11 @@ export interface RunStep {
    * instead (the common case — see `RunStep.workingDirectory`).
    */
   readonly pnpmFilter?: string;
+  /**
+   * For a `project-script` run with `--if-present`: pnpm skips an absent
+   * script, so a component without it is not a missing local command.
+   */
+  readonly ifPresent?: true;
   /**
    * The job/step `working-directory`, scaffold-relative. The reusable
    * workflows set this per job (`defaults.run.working-directory:
@@ -340,6 +345,7 @@ export function classifyRunStep(run: string): {
   kind: RunStepKind;
   check?: string;
   pnpmFilter?: string;
+  ifPresent?: true;
 } {
   const firstCmd = firstCommandLine(run);
   if (firstCmd === undefined) return { kind: 'infra' }; // empty / all comments
@@ -356,8 +362,9 @@ export function classifyRunStep(run: string): {
     const parsed = parsePnpmScript(firstCmd);
     if (parsed) return { kind: 'project-script', ...parsed };
     // `pnpm exec <bin>` / `pnpm dlx …` — a bin, not a package.json script.
-    // Treated as infra: it does not need a scaffolded `scripts` entry.
-    if (/^pnpm\s+(exec|dlx)\b/.test(firstCmd)) return { kind: 'infra' };
+    // `pnpm peers check` — a pnpm built-in, which runs locally as written.
+    // Treated as infra: none needs a scaffolded `scripts` entry.
+    if (/^pnpm\s+(exec|dlx|peers)\b/.test(firstCmd)) return { kind: 'infra' };
     // Anything else `pnpm …` we cannot bucket — surface it.
     return { kind: 'unknown' };
   }
@@ -396,17 +403,19 @@ const PNPM_NON_SCRIPT_SUBCOMMANDS = new Set([
   'list',
   'ls',
   'audit',
+  'peers',
 ]);
 
 function parsePnpmScript(
   cmd: string,
-): { check: string; pnpmFilter?: string } | undefined {
+): { check: string; pnpmFilter?: string; ifPresent?: true } | undefined {
   const tokens = cmd.split(/\s+/);
   if (tokens[0] !== 'pnpm') return undefined;
 
   let i = 1;
   let pnpmFilter: string | undefined;
   let sawRun = false;
+  let ifPresent = false;
 
   // Walk leading flags / `--filter <pkg>` / `run`.
   while (i < tokens.length) {
@@ -422,8 +431,13 @@ function parsePnpmScript(
       i += 1;
       continue;
     }
+    if (tok === '--if-present') {
+      ifPresent = true;
+      i += 1;
+      continue;
+    }
     if (tok === '-r' || tok === '--recursive' || tok.startsWith('-')) {
-      // Skip other flags (`-r`, `--if-present`, …). A `--workspace-concurrency`
+      // Skip other flags (`-r`, `--silent`, …). A `--workspace-concurrency`
       // VALUE that follows would be consumed as the script below; the scaffold
       // never shapes a CI step that way, so this stays simple.
       i += 1;
@@ -443,7 +457,11 @@ function parsePnpmScript(
   // no explicit `run`.
   if (!sawRun && PNPM_NON_SCRIPT_SUBCOMMANDS.has(candidate)) return undefined;
 
-  return { check: candidate, ...(pnpmFilter ? { pnpmFilter } : {}) };
+  return {
+    check: candidate,
+    ...(pnpmFilter ? { pnpmFilter } : {}),
+    ...(ifPresent ? { ifPresent: true as const } : {}),
+  };
 }
 
 /**
@@ -534,7 +552,7 @@ async function collectRunStepsFromFile(
     const jobWd = substituteInputs(job.workingDirectory, inputs);
     for (const step of job.steps) {
       if (step.run === undefined) continue;
-      const { kind, check, pnpmFilter } = classifyRunStep(step.run);
+      const { kind, check, pnpmFilter, ifPresent } = classifyRunStep(step.run);
       const stepWd =
         substituteInputs(step.workingDirectory, inputs) ?? jobWd;
       out.steps.push({
@@ -545,6 +563,7 @@ async function collectRunStepsFromFile(
         kind,
         ...(check ? { check } : {}),
         ...(pnpmFilter ? { pnpmFilter } : {}),
+        ...(ifPresent ? { ifPresent } : {}),
         ...(stepWd ? { workingDirectory: stepWd } : {}),
       });
     }

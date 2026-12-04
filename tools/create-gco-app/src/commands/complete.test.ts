@@ -96,7 +96,7 @@ describe('computeCompletions — completion <shell>', () => {
 });
 
 describe('computeCompletions — create', () => {
-  it('emits all 11 flags for "--"', async () => {
+  it('emits all 12 flags for "--"', async () => {
     const result = await computeCompletions(['create', '--']);
     expect(result).toEqual([
       '--org',
@@ -107,6 +107,7 @@ describe('computeCompletions — create', () => {
       '--mobile',
       '--d1',
       '--postgres',
+      '--i18n',
       '--no-install',
       '--no-git',
       '--no-seed-wiki',
@@ -131,10 +132,10 @@ describe('computeCompletions — create', () => {
 });
 
 describe('computeCompletions — add', () => {
-  it('emits the 7 verbs at the verb position', async () => {
+  it('emits the 8 verbs at the verb position', async () => {
     const result = await computeCompletions(['add', '']);
     expect(result.sort()).toEqual(
-      ['binding', 'database', 'website', 'go', 'mobile', 'schema', 'worker'].sort(),
+      ['binding', 'database', 'i18n', 'website', 'go', 'mobile', 'schema', 'worker'].sort(),
     );
   });
 
@@ -175,6 +176,8 @@ describe('computeCompletions — add', () => {
     expect(await computeCompletions(['add', 'schema', '--type', 'd1', 'main', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'database', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'binding', 'svc', '--'])).toEqual([]);
+    expect(await computeCompletions(['add', 'worker', 'api', '--'])).toEqual(['--i18n']);
+    expect(await computeCompletions(['add', 'website', 'main', '--'])).toEqual([]);
   });
 
   it('emits d1, postgres after add schema --type', async () => {
@@ -184,7 +187,7 @@ describe('computeCompletions — add', () => {
   });
 
   it('does not count --type and its value as positionals', async () => {
-    const verbs = ['binding', 'database', 'go', 'mobile', 'schema', 'website', 'worker'];
+    const verbs = ['binding', 'database', 'go', 'i18n', 'mobile', 'schema', 'website', 'worker'];
     expect((await computeCompletions(['add', '--type', 'd1', ''])).sort()).toEqual(verbs);
     expect((await computeCompletions(['add', '--type=d1', ''])).sort()).toEqual(verbs);
     // bash splits --type=d1 at the "=" into three words.
@@ -353,6 +356,67 @@ describe('computeCompletions — add schema and add database (dynamic)', () => {
   });
 });
 
+// ─── Dynamic completion: add binding <component> <kind> <target> ─────────────
+
+describe('computeCompletions — add binding and add i18n (dynamic)', () => {
+  let projectRoot: string;
+  let originalCwd: string;
+
+  beforeEach(async () => {
+    originalCwd = process.cwd();
+    projectRoot = path.join(tmpdir(), `cga-complete-binding-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    await mkdir(projectRoot, { recursive: true });
+    await writeFile(path.join(projectRoot, 'package.json'), JSON.stringify({ name: 'test' }), 'utf-8');
+    await writeFile(
+      path.join(projectRoot, '.gco.spec.json'),
+      JSON.stringify({
+        org: 'test',
+        domain: 'test.dev',
+        components: [
+          { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [] },
+          { name: 'edge', type: 'worker', path: 'edge/workers/edge', i18n: true },
+          { name: 'svc', type: 'go', path: 'server/go/svc', databases: [] },
+        ],
+        databases: [
+          { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['main'] },
+          { type: 'd1', name: 'audit', path: 'edge/d1/audit', schemas: ['audit'] },
+          { type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: ['public'] },
+        ],
+      }),
+      'utf-8',
+    );
+    process.chdir(projectRoot);
+  });
+
+  afterEach(async () => {
+    process.chdir(originalCwd);
+    await rm(projectRoot, { recursive: true, force: true });
+  });
+
+  it('offers the components a binding can go on', async () => {
+    expect((await computeCompletions(['add', 'binding', ''])).sort()).toEqual(['api', 'edge', 'svc']);
+  });
+
+  it('offers add i18n every worker', async () => {
+    expect(await computeCompletions(['add', 'i18n', ''])).toEqual(['api', 'edge']);
+    expect(await computeCompletions(['add', 'i18n', 'api', ''])).toEqual([]);
+  });
+
+  it("offers a worker the binding kinds, then that kind's targets", async () => {
+    expect(await computeCompletions(['add', 'binding', 'api', ''])).toEqual(['d1']);
+    expect((await computeCompletions(['add', 'binding', 'api', 'd1', ''])).sort()).toEqual(['audit', 'main']);
+  });
+
+  it('offers a Go service its Postgres database and nothing after it', async () => {
+    expect(await computeCompletions(['add', 'binding', 'svc', ''])).toEqual(['core']);
+    expect(await computeCompletions(['add', 'binding', 'svc', 'core', ''])).toEqual([]);
+  });
+
+  it('offers nothing for a component the manifest does not hold', async () => {
+    expect(await computeCompletions(['add', 'binding', 'web', ''])).toEqual([]);
+  });
+});
+
 // ─── End-to-end: Commander wiring + completion <shell> stubs ────────────────
 
 describe('__complete (CLI end-to-end)', () => {
@@ -406,6 +470,7 @@ describe('__complete (CLI end-to-end)', () => {
       '--mobile',
       '--d1',
       '--postgres',
+      '--i18n',
       '--no-install',
       '--no-git',
       '--no-seed-wiki',

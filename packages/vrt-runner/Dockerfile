@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.25
+# syntax=docker/dockerfile:1.29
 
 # Base: Microsoft Playwright container — pre-installed Chromium/Firefox/WebKit,
 # system fonts, and the Linux deps required for deterministic screenshots.

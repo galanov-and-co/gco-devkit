@@ -1,0 +1,110 @@
+/**
+ * Shared test utilities for all module tests.
+ * Provides migration setup and a common env factory for the test D1 instance.
+ */
+import { applyD1Migrations } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
+
+import type { AppBindings, Env } from '@/env';
+import { assets, bindings, vars } from '@/worker.generated.js';
+
+/** The D1 bindings `worker.generated.ts` lists, each by its env name. */
+type D1Env = Record<Extract<(typeof bindings)[number], { kind: 'd1' }>['name'], D1Database>;
+
+/** The generated list, read through its common shape: an empty list's element type is `never`. */
+const listed: readonly {
+  readonly name: string;
+  readonly kind: string;
+  readonly migrationsTable?: string;
+}[] = bindings;
+
+/** The env name of each D1 binding the generated file lists. */
+export const D1_BINDING_NAMES: readonly string[] = listed
+  .filter((binding) => binding.kind === 'd1')
+  .map((binding) => binding.name);
+
+/**
+ * The table the D1 binding `name` journals its applied migrations in: the one the generated file lists, which every
+ * D1 block of its `wrangler.toml` sets as `migrations_table`, else wrangler's default.
+ */
+export function journalOf(name: string): string {
+  return listed.find((binding) => binding.name === name)?.migrationsTable ?? 'd1_migrations';
+}
+
+/**
+ * Applies one D1 binding's own migrations to its test database, using the official
+ * `readD1Migrations` + `applyD1Migrations` pipeline, and returns that database.
+ *
+ * Migrations are read at vitest config time (Node.js context) via `readD1Migrations`, one list
+ * per database keyed by binding, and passed into the worker runtime as `TEST_MIGRATIONS` via
+ * miniflare bindings. This function applies the named binding's list at worker runtime using
+ * `applyD1Migrations` from `cloudflare:test`, so no database gets another database's tables. It journals
+ * them in the binding's own table (`journalOf`), as wrangler does.
+ */
+export async function applyMigrations(name: keyof D1Env): Promise<D1Database> {
+  const db = env[name];
+  await applyD1Migrations(db, env.TEST_MIGRATIONS[name], journalOf(name));
+  return db;
+}
+
+/**
+ * A stand-in for each D1 binding the generated file lists, for a test that never queries one:
+ * `withSession` returns a tagged session and nothing else answers. A test that queries passes the
+ * real binding from `cloudflare:workers` (`env.DB_<NAME>`) to `makeTestEnv` instead.
+ */
+export function stubD1Bindings(): D1Env {
+  const stub = (): D1Database =>
+    ({
+      withSession: () => ({ _tag: 'D1Session' }) as unknown as D1Database,
+    }) as unknown as D1Database;
+  const stubs = Object.fromEntries(D1_BINDING_NAMES.map((name) => [name, stub()])) as D1Env;
+  return stubs;
+}
+
+/**
+ * The value each env var in `listed` takes in a test, by its name. Generic so it reads the same
+ * whatever the generated list holds. The i18n part's `I18N_MODE` is `production`, the mode that
+ * ships: a test that needs pseudo-locales or staging passes its own. Its `I18N_REFUSE_UNKEPT_DATES`
+ * makes date options outside the kept sets throw in every language, as in development, so a test
+ * finds them before production prints a kept set in their place in an add-on language.
+ */
+function testValues<V extends { readonly name: string; readonly test: unknown }>(
+  listed: readonly V[],
+): { [E in V as E['name']]: E['test'] } {
+  return Object.fromEntries(listed.map((v) => [v.name, v.test])) as {
+    [E in V as E['name']]: E['test'];
+  };
+}
+
+/** The entry of `source` for each name in `names`. Generic so it reads the same whatever the list holds. */
+function pick<K extends string, T>(
+  source: Record<K, T>,
+  names: readonly { readonly name: K }[],
+): Record<K, T> {
+  return Object.fromEntries(names.map(({ name }) => [name, source[name]])) as Record<K, T>;
+}
+
+/**
+ * Creates a test env object for use in unit and integration tests: each env var's test value
+ * (`testValues`), a stand-in for each D1 binding (`stubD1Bindings`), then `testEnv` (real bindings
+ * from `cloudflare:workers`), then `overrides`.
+ *
+ * Add project-specific secrets to `overrides` as needed.
+ */
+export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> = {}): Env {
+  return {
+    ...testValues(vars),
+    ...stubD1Bindings(),
+    ...testEnv,
+    ...overrides,
+  };
+}
+
+/**
+ * The bindings a request to the app carries in a test: the env `makeTestEnv` makes with
+ * `overrides`, and each static-assets binding the generated file lists, from `cloudflare:workers`.
+ */
+export function makeAppBindings(overrides: Partial<Env> = {}): AppBindings['Bindings'] {
+  const served = env as unknown as Record<(typeof assets)[number]['name'], Fetcher>;
+  return { ...makeTestEnv({}, overrides), ...pick(served, assets) };
+}

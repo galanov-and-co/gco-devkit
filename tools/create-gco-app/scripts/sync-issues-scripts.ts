@@ -52,9 +52,9 @@ export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.
  * The devDependency pin the scaffolded manifest carries.
  *
  * `catalog:` resolves at install time against `dependencies/pnpm/pnpm-workspace.yaml`,
- * whose `@galanov-and-co/issues` entry `sync:internal-deps` maintains as a caret. That is
- * how every other `@galanov-and-co/*` devDependency in the template is pinned, and it keeps
- * `portfolio/rules/packages/shared-packages.md` §2's caret requirement in one place.
+ * whose `@galanov-and-co/issues` entry is an exact pin that Renovate moves after each
+ * release. That is how every other `@galanov-and-co/*` devDependency in the template is
+ * pinned, and it keeps the version in one place.
  * Declared HERE, once, and written into both copies — never typed into either.
  */
 export const ISSUES_PIN = 'catalog:';

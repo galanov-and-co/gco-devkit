@@ -124,8 +124,8 @@ languages:
       chromium: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
       gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
     glotlid: fas_Arab
     lid: on
     reach: "~80M L1+L2 in Iran and Afghanistan (Dari folded in); ~80M est. digitally reachable"
@@ -161,13 +161,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      workerd: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      chromium: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      node: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
+      workerd: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
+      chromium: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
       webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      gecko: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
+      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: false }
+      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
     glotlid: hin_Deva
     lid: on
     reach: "~528M L1 (census umbrella) + ~200M L2; ~400M est. digitally reachable, India"
@@ -376,8 +376,8 @@ languages:
       chromium: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
       gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: false }
+      hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: vie_Latn
     lid: on
     reach: "86M L1 + 11M L2; Vietnam plus US/diaspora; ~70M est. digitally reachable"
@@ -477,13 +477,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      node: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
+      gecko: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
+      hermes-ios: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: false }
+      hermes-android: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
     glotlid: azj_Latn
     lid: on
     reach: "~9M L1 North Azerbaijani (Azerbaijan, Russia, Georgia); ~8M est. digitally reachable"
@@ -792,13 +792,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      node: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
+      gecko: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
+      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
+      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
     glotlid: hye_Armn
     lid: on
     reach: "~6.7M in Armenia, Russia, USA, Georgia, Lebanon, France; ~5M est. digitally reachable"
@@ -813,13 +813,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      node: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
+      gecko: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
+      hermes-ios: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: false }
+      hermes-android: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
     glotlid: ibo_Latn
     lid: on
     reach: "~33M, southeastern Nigeria; ~10M est. digitally reachable"
@@ -1128,13 +1128,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      node: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
+      gecko: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
+      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: false }
+      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
     glotlid: mya_Mymr
     lid: on
     reach: "33M L1 + 10M L2, Myanmar; ~10M est. digitally reachable (WB rate is 2020 and pre-coup)"
@@ -1259,8 +1259,8 @@ languages:
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
       gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
     glotlid: pbt_Arab
     lid: on
     reach: "~51M L1 in Afghanistan and Pakistan; ~30M est. digitally reachable"
@@ -1675,13 +1675,13 @@ languages:
     format_locale: ru
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: false }
+      node: { plural: false, number: false, date: true, relativeTime: true, list: true, collator: false }
       workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: false }
+      webkit: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: false }
+      gecko: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: false, date: true, relativeTime: true, list: true, collator: true }
+      hermes-android: { plural: false, number: false, date: true, relativeTime: true, list: true, collator: false }
     glotlid: bak_Cyrl
     lid: on
     reach: "~1.1M speakers, Bashkortostan (Russia); ~1M est. digitally reachable"
@@ -1872,7 +1872,9 @@ languages:
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: fuv_Latn
-    glotlid_accepted: [fuv_Latn, fuh_Latn, fuf_Latn, ffm_Latn]
+    # fub_Latn (Adamawa Fulfulde), an ISO 639-3 member of the ff macrolanguage, was added after the drill: a product's
+    # ff translations read as it failed language-ID.
+    glotlid_accepted: [fuv_Latn, fuh_Latn, fuf_Latn, ffm_Latn, fub_Latn]
     lid: on
     reach: "~37M L1 across Nigeria, Guinea, Senegal, Cameroon, Mali, Niger, Burkina Faso; ~10M est. digitally reachable"
     translation_confidence: low
@@ -1934,8 +1936,8 @@ languages:
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: hat_Latn
     lid: on
     reach: "~11M speakers (Haiti ~10M, diaspora US/DR/Canada ~1–2M); ~5M est. digitally reachable"
@@ -2169,8 +2171,8 @@ languages:
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: nya_Latn
     lid: on
     reach: "~12M+ in Malawi, Zambia, Mozambique, Zimbabwe; ~2e6 est. reachable"
@@ -2397,7 +2399,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
-    format_locale: en
+    format_locale: en-ZA
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2405,8 +2407,8 @@ languages:
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: ssw_Latn
     lid: on
     reach: "~2.3M in Eswatini and South Africa; ~1e6 est. reachable"
@@ -2527,13 +2529,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
+      node: { plural: true, number: false, date: true, relativeTime: true, list: false, collator: true }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
+      gecko: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
+      hermes-ios: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
+      hermes-android: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
     glotlid: tsn_Latn
     lid: on
     reach: "~5M+ L1 in South Africa and Botswana (also Namibia, Zimbabwe); ~4e6 est. reachable"
@@ -2548,13 +2550,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      node: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
+      gecko: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
+      hermes-ios: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
+      hermes-android: { plural: true, number: false, date: true, relativeTime: true, list: true, collator: true }
     glotlid: ton_Latn
     lid: on
     reach: "~190k speakers in Tonga plus ~80k in NZ/US/Australia; ~200k est. digitally reachable"
@@ -2631,7 +2633,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
-    format_locale: en
+    format_locale: en-ZA
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -2639,8 +2641,8 @@ languages:
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: ven_Latn
     lid: on
     reach: "~1.3M in South Africa (also Zimbabwe); ~1e6 est. reachable"
@@ -2983,8 +2985,8 @@ languages:
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: false, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: div_Thaa
     lid: on
     reach: "~500k Maldives; ~400k est. digitally reachable"
@@ -3244,8 +3246,8 @@ languages:
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: ike_Cans
     lid: on
     reach: "~42k speakers in Nunavut, Nunavik, Nunatsiavut; ~40k est. digitally reachable"
@@ -3266,8 +3268,8 @@ languages:
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
+      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: kaa_Latn
     lid: off
     reach: "~870k speakers, Karakalpakstan (Uzbekistan); ~800k est. digitally reachable"
@@ -3348,13 +3350,13 @@ languages:
     format_locale: en
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: false }
+      node: { plural: false, number: true, date: false, relativeTime: true, list: false, collator: false }
       workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      gecko: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: true }
+      hermes-android: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: true }
     glotlid: kik_Latn
     lid: on
     reach: "~8M in Kenya; ~3e6 est. reachable"
@@ -3390,13 +3392,13 @@ languages:
     plurals: cldr
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
+      node: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: false }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
+      webkit: { plural: true, number: true, date: false, relativeTime: true, list: false, collator: false }
+      gecko: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
+      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
     glotlid: kas_Arab
     lid: on
     reach: "~7M L1 India (J&K) + small Azad Kashmir population; ~5M est. digitally reachable"
@@ -3438,8 +3440,8 @@ languages:
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
+      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: ltg_Latn
     lid: on
     reach: "~200k speakers in eastern Latvia; ~200k est. reachable"
@@ -3562,16 +3564,16 @@ languages:
     script: Mtei
     direction: ltr
     plurals: other
-    format_locale: en
+    format_locale: en-u-nu-mtei
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      webkit: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       gecko: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: mni_Mtei
     lid: on
     reach: "~1.8M L1 (India: Manipur, Assam; Bangladesh, Myanmar); ~1M est. digitally reachable"
@@ -3592,8 +3594,8 @@ languages:
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: myv_Cyrl
     lid: on
     reach: "~46k speakers (2020 census; earlier censuses far higher) in Mordovia, Russia; ~40k est. reachable"
@@ -3649,7 +3651,7 @@ languages:
     script: Latn
     direction: ltr
     plurals: cldr
-    format_locale: en
+    format_locale: en-ZA
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3657,8 +3659,8 @@ languages:
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
+      hermes-android: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: nbl_Latn
     lid: on
     reach: "~1.1M in South Africa; ~9e5 est. reachable"
@@ -3829,8 +3831,8 @@ languages:
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
+      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
+      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: skr_Arab
     lid: off
     reach: "~26–29M L1 (southern Punjab, Pakistan); ~16M est. digitally reachable"
@@ -4734,22 +4736,22 @@ excluded:
 probed:
   - engine: node
     build: node v26.9.0 (ICU 78.3, CLDR 48.0)
-    measured: 2026-11-19T08:15:47.405Z
+    measured: 2026-11-30T14:10:58.826Z
   - engine: workerd
     build: workerd 2026-11-12 (compatibility date 2026-11-12)
-    measured: 2026-11-19T08:15:49.423Z
+    measured: 2026-11-30T14:11:05.424Z
   - engine: chromium
     build: chromium 158.0.8127.18
-    measured: 2026-11-19T08:15:52.626Z
+    measured: 2026-11-30T14:11:13.942Z
   - engine: webkit
     build: webkit 27.2 (playwright webkit v2388)
-    measured: 2026-11-19T08:16:02.207Z
+    measured: 2026-11-30T14:11:24.752Z
   - engine: gecko
     build: firefox 159.0
-    measured: 2026-11-19T08:16:07.307Z
+    measured: 2026-11-30T14:11:35.464Z
   - engine: hermes-ios
-    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-11-19T08:58:59.663Z
+    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
+    measured: 2026-11-27T03:13:00.987Z
   - engine: hermes-android
-    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-11-19T16:01:57.415Z
+    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
+    measured: 2026-11-27T05:50:51.678Z

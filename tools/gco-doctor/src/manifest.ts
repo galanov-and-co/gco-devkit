@@ -3,10 +3,22 @@ import path from 'node:path';
 
 export type DatabaseType = 'd1' | 'postgres';
 
+/** A worker's typed binding: `kind` names what `to` points at. */
+export interface Binding {
+  kind: string;
+  to: string;
+}
+
 export interface Component {
   name: string;
   type: 'website' | 'worker' | 'go' | 'mobile';
   path: string;
+  /** A go service's Postgres database names. A worker with this key is refused. */
+  databases?: string[];
+  /** A worker's typed bindings. */
+  bindings?: Binding[];
+  /** As written. A worker carries i18n only with `true`; see `carriesI18n`. */
+  i18n?: unknown;
   /**
    * A Worker whose `wrangler.toml` is a template: the path pattern, relative to the project root
    * with `*` matching within one directory name, of the directories its rendered deployments are
@@ -14,6 +26,12 @@ export interface Component {
    */
   deployments?: unknown;
 }
+
+/**
+ * Whether the i18n checks apply to `component`. A worker opts in to i18n with `"i18n": true` and carries no catalog
+ * without it, as gco-i18n skips it; every other component type takes i18n by its type.
+ */
+export const carriesI18n = (component: Component): boolean => component.type !== 'worker' || component.i18n === true;
 
 export interface DatabaseResource {
   type: DatabaseType;
@@ -58,6 +76,41 @@ function refuseFrontendComponents(components: readonly { name: string; type: str
 }
 
 /**
+ * Refuse a worker that binds through `databases`, printing the `bindings` that replace it.
+ * The printed bindings keep only the manifest's d1 databases, so create-gco-app accepts them.
+ */
+function refuseWorkerDatabases(components: readonly Component[], databases: unknown): void {
+  const d1Names = new Set(
+    (Array.isArray(databases) ? (databases as DatabaseResource[]) : [])
+      .filter((d) => d?.type === 'd1')
+      .map((d) => d.name),
+  );
+  const lines = components
+    .filter((c) => c.type === 'worker' && c.databases !== undefined)
+    .map((c) => {
+      const declared: unknown = c.bindings;
+      const bound = Array.isArray(declared)
+        ? (declared as Binding[]).filter((b) => b?.kind === 'd1').map((b) => b.to)
+        : [];
+      const listed: unknown[] = Array.isArray(c.databases) ? c.databases : [c.databases];
+      const names = [...new Set([...bound, ...listed].filter((n) => typeof n === 'string'))];
+      const kept = names.filter((n) => d1Names.has(n));
+      const missing = names.filter((n) => !d1Names.has(n));
+      const bindings = JSON.stringify(kept.map((to) => ({ kind: 'd1', to })));
+      const leftOut =
+        missing.length > 0
+          ? ` Leave out ${quotedList(missing)}: the manifest has no d1 database of ` +
+            `${missing.length > 1 ? 'those names' : 'that name'}.`
+          : '';
+      return (
+        `Worker "${c.name}" in .gco.spec.json binds through "databases", which gco-doctor no longer reads. ` +
+        `Replace its "databases" with "bindings": ${bindings}.${leftOut}`
+      );
+    });
+  if (lines.length > 0) throw new Error(lines.join('\n'));
+}
+
+/**
  * Read a GCO project manifest from `<projectRoot>/.gco.spec.json` — the single
  * source of truth for project identity and scaffold state.
  *
@@ -86,6 +139,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
 
   const components = (spec['components'] as Component[] | undefined) ?? [];
   refuseFrontendComponents(components);
+  refuseWorkerDatabases(components, spec['databases']);
 
   return {
     name,

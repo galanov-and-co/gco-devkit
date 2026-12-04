@@ -34,6 +34,7 @@ export type AcceptanceLane = 'shared' | 'private';
  * would otherwise wait out the shared build.
  */
 export const PRIVATE_LANE_FILES: readonly string[] = [
+  'acceptance/tests/run-d1-schema-from-source.acceptance.test.ts',
   'acceptance/tests/run-i18n-website-runtime.acceptance.test.ts',
   'acceptance/tests/run-i18n-hy-e2e.acceptance.test.ts',
   'acceptance/tests/run-i18n-live-count-island.acceptance.test.ts',

@@ -9,52 +9,70 @@ import {
   getDependencySources,
   overridesFor,
 } from './sources.js';
+import { firstPartyPinRefusal, isExactVersion } from './catalog-shape.js';
+import { renderTemplate } from '../engine/template.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 
 describe('dependency sources', () => {
-  it('loads pnpm catalog versions', async () => {
+  it('loads pnpm catalog versions as the exact pins they are', async () => {
     const sources = await getDependencySources();
 
-    expect(sources.catalogVersion('typescript')).toBe('^6.0.3');
-    expect(sources.catalogVersion('@eslint/js')).toBe('^10.0.1');
+    for (const name of ['typescript', '@eslint/js']) {
+      const pin = sources.catalogVersion(name);
+      expect(isExactVersion(pin), `the catalog's ${name} ${pin}`).toBe(true);
+    }
   });
 
-  it('keeps first-party shared packages on published floor ranges', async () => {
+  it('pins eslint-rules exactly, at or below its workspace version', async () => {
     const sources = await getDependencySources();
+    const { version } = JSON.parse(
+      await readFile(path.join(REPO_ROOT, 'packages/eslint-rules/package.json'), 'utf-8'),
+    ) as { version: string };
 
-    // A bare version defeats the maturity-gate fallback: if that exact publish
-    // is still younger than seven days, pnpm has no mature version to choose.
-    // A major's release PR widens the line to `^<new>.0.0 || <old>`, a ` || ` list of such floors.
-    const floors = /^\^\d+\.\d+\.0(?: \|\| \^\d+\.\d+\.0)*$/;
-    for (const loose of ['2.2.0', '^2.2.1', '^3.0.0 || 2.2.0']) expect(loose).not.toMatch(floors);
-    expect(sources.catalogVersion('@galanov-and-co/eslint-rules')).toMatch(floors);
+    expect(firstPartyPinRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version)).toBeUndefined();
+  });
+
+  // Renovate moves the pin only after a release publishes, so it may trail the workspace by any release, a major's
+  // included.
+  it.each([
+    ['3.1.0', 'equal to the checkout'],
+    ['3.0.9', 'a patch below the checkout'],
+    ['2.5.0', 'a major below the checkout'],
+  ])('holds an eslint-rules pin of %j at a checkout of 3.1.0: %s', (pin) => {
+    expect(firstPartyPinRefusal(pin, '3.1.0')).toBeUndefined();
+  });
+
+  it.each([
+    ['3.1.1', "3.1.1 is above the workspace's 3.1.0"],
+    ['4.0.0', "4.0.0 is above the workspace's 3.1.0"],
+    ['^3.1.0', '"^3.1.0" is not an exact version'],
+    ['~3.1.0', '"~3.1.0" is not an exact version'],
+    ['^4.0.0 || ^3.1.0', '"^4.0.0 || ^3.1.0" is not an exact version'],
+  ])('refuses an eslint-rules pin of %j at a checkout of 3.1.0: %s', (pin, why) => {
+    expect(firstPartyPinRefusal(pin, '3.1.0')).toBe(why);
   });
 
   it('provides every React Native Intl polyfill peer from the catalog', async () => {
     const sources = await getDependencySources();
 
-    expect(
-      [
-        '@formatjs/intl-getcanonicallocales',
-        '@formatjs/intl-locale',
-        '@formatjs/intl-pluralrules',
-        '@formatjs/intl-numberformat',
-        '@formatjs/intl-datetimeformat',
-        '@formatjs/intl-relativetimeformat',
-        '@formatjs/intl-listformat',
-      ].map((name) => sources.catalogVersion(name)),
-    ).toEqual([
-      '^3.0.0',
-      '^5.0.0',
-      '6.4.0',
-      '9.5.0',
-      '7.9.0',
-      '12.4.0',
-      '8.4.0',
-    ]);
+    // Which version each pin holds is the next tests' concern (the versions packages/i18n tests); this one holds
+    // that every peer is there, as one exact release, so a FormatJS bump needs no edit here.
+    const notExact = [
+      '@formatjs/intl-getcanonicallocales',
+      '@formatjs/intl-locale',
+      '@formatjs/intl-pluralrules',
+      '@formatjs/intl-numberformat',
+      '@formatjs/intl-datetimeformat',
+      '@formatjs/intl-relativetimeformat',
+      '@formatjs/intl-listformat',
+    ]
+      .map((name) => [name, sources.catalog[name]] as const)
+      .filter(([, pin]) => !isExactVersion(pin))
+      .map(([name, pin]) => `${name}: ${JSON.stringify(pin ?? null)}`);
+    expect(notExact).toEqual([]);
   });
 
   // gco-devkit#892. Each FormatJS pin must satisfy every range the shipped i18n-cli and i18n declare: a pin outside
@@ -90,10 +108,7 @@ describe('dependency sources', () => {
 
   // Three hand-kept copies name the FormatJS packages/i18n's suites ran on: its devDependencies, this catalog and the
   // i18n README's "FormatJS versions tested". The README must name exactly the devDependency versions, and every
-  // catalog entry must be that exact version, so a scaffolded app installs what was tested. The two exceptions are
-  // intl-getcanonicallocales and intl-locale, which only the React Native entry uses and which pass at their majors'
-  // first releases: the catalog keeps a caret range for each. A scaffolded app may resolve a newer release in that
-  // major, and the test requires only that the range admits the tested version.
+  // catalog entry must be that exact version, so a scaffolded app installs what was tested.
   it('keeps the catalog FormatJS and the i18n README on the versions packages/i18n tests', async () => {
     const sources = await getDependencySources();
     const tested = Object.fromEntries(
@@ -121,14 +136,10 @@ describe('dependency sources', () => {
     expect(Object.keys(tested).length).toBe(7);
     expect(Object.keys(catalog).sort()).toEqual(Object.keys(tested).sort());
     expect(named).toEqual(tested);
-    const ranged = new Set(['@formatjs/intl-getcanonicallocales', '@formatjs/intl-locale']);
     const drift: string[] = [];
     for (const [name, version] of Object.entries(tested)) {
       const pin = catalog[name] ?? '';
-      const agrees = ranged.has(name)
-        ? semver.validRange(pin) !== null && semver.satisfies(version, pin)
-        : semver.valid(pin) !== null && pin === version;
-      if (!agrees) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
+      if (!isExactVersion(pin) || pin !== version) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
     }
     expect(drift).toEqual([]);
   });
@@ -191,23 +202,25 @@ describe('dependency sources', () => {
   });
 
   // gco-devkit#1172. GHSA-g3hv-75wg-m249 affects every minimatch below 11.0.1,
-  // and the parents' ranges admit 10 at most. The parents are named, and
+  // and GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 every
+  // 11.x below 11.0.8; the parents' ranges admit 10 at most. The parents are named, and
   // eslint and config-array by major, because two consumers cannot take 11:
   // eslint-plugin-import-x 4.17.1 imports `makeRe`, which 11 removed, and a
   // mobile app's eslint 9 → config-array 0.21 and test-exclude 6 call minimatch
   // 3's default export.
-  it('floors minimatch at 11.0.1 under the ESLint, Expo and test-exclude 7 parents only', () => {
+  it('floors minimatch at 11.0.8 under the ESLint, Expo and test-exclude 7 parents only', () => {
     const minimatch = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>minimatch'));
     expect(minimatch.map((o) => [o.selector, o.floor])).toEqual([
-      ['eslint@10>minimatch', '^11.0.1'],
-      ['@eslint/config-array@0.23>minimatch', '^11.0.1'],
-      ['@typescript-eslint/typescript-estree>minimatch', '^11.0.1'],
-      ['@expo/fingerprint>minimatch', '^11.0.1'],
-      ['test-exclude@7>minimatch', '^11.0.1'],
+      ['eslint@10>minimatch', '^11.0.8'],
+      ['@eslint/config-array@0.23>minimatch', '^11.0.8'],
+      ['@typescript-eslint/typescript-estree>minimatch', '^11.0.8'],
+      ['@expo/fingerprint>minimatch', '^11.0.8'],
+      ['test-exclude@7>minimatch', '^11.0.8'],
     ]);
     for (const { floor } of minimatch) {
       expect(semver.satisfies('10.2.6', floor)).toBe(false);
-      expect(semver.satisfies('11.0.1', floor)).toBe(true);
+      expect(semver.satisfies('11.0.7', floor)).toBe(false);
+      expect(semver.satisfies('11.0.8', floor)).toBe(true);
     }
     // Non-vacuity of the parent ranges: the mobile app's eslint 9 line stays out.
     expect(semver.satisfies('10.14.0', '10')).toBe(true);
@@ -220,7 +233,8 @@ describe('dependency sources', () => {
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
   // and the Jest and Sentry glob parents: a mobile app only. fflate: a website
-  // only, through satori.
+  // only, through satori. ws 8: a website, a worker or a D1, through wrangler's
+  // miniflare.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -236,16 +250,23 @@ describe('dependency sources', () => {
     'test-exclude@7>minimatch',
   ];
   const SATORI = ['satori>fflate'];
+  const WRANGLER = ['ws@8'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
-    ['a d1 database alone', [], [{ type: 'd1' }], ESLINT],
-    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], ESLINT],
-    ['a worker alone', [{ type: 'worker' }], [], ESLINT],
-    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], ESLINT],
+    ['a d1 database alone', [], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a worker alone', [{ type: 'worker' }], [], [...ESLINT, ...WRANGLER]],
+    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
     ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO]],
-    ['a website and a postgres database', [{ type: 'website' }], [{ type: 'postgres' }], [...ESLINT, ...SATORI]],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], ESLINT],
+    [
+      'a website and a postgres database',
+      [{ type: 'website' }],
+      [{ type: 'postgres' }],
+      [...ESLINT, ...SATORI, ...WRANGLER],
+    ],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a go service alone', [{ type: 'go' }], [], ESLINT],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
   });
@@ -313,7 +334,7 @@ describe('dependency sources', () => {
       'root/package.json.eta',
       'root/pnpm-workspace.yaml.eta',
       'components/website/package.json.eta',
-      'components/worker/package.json.eta',
+      'components/worker/base/package.json.eta',
       'databases/d1/package.json.eta',
       'components/go/go.mod.eta',
       'root/e2e/package.json.eta',
@@ -354,5 +375,48 @@ describe('dependency sources', () => {
     }
 
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('the worker compat date', () => {
+  it('is a date no newer than the runtime of the wrangler it was taken for supports', async () => {
+    const { compatibility } = await getDependencySources();
+
+    expect(compatibility.compatibilityDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // workerd's version carries the newest date its runtime supports: 1.20261117.1 supports up to 2026-11-17.
+    const supported = /^1\.(\d{4})(\d{2})(\d{2})\.\d+$/.exec(compatibility.workerd);
+    expect(supported, `workerd ${compatibility.workerd}`).not.toBeNull();
+    const [, year, month, day] = supported!;
+    expect(compatibility.compatibilityDate <= `${year}-${month}-${day}`).toBe(true);
+  });
+
+  it("was taken for a wrangler at or below the catalog's, whose newer runtime supports it too", async () => {
+    const sources = await getDependencySources();
+
+    expect(isExactVersion(sources.compatibility.wrangler)).toBe(true);
+    expect(semver.lte(sources.compatibility.wrangler, sources.catalogVersion('wrangler'))).toBe(
+      true,
+    );
+  });
+
+  it("is the date a rendered worker's wrangler.toml takes", async () => {
+    const sources = await getDependencySources();
+    const rendered = await renderTemplate(
+      path.join(TEMPLATES_DIR, 'components/worker/base/wrangler.toml.eta'),
+      {
+        projectName: 'dated',
+        org: 'test-org',
+        orgRepo: 'test-org/dated',
+        domain: 'dated.example.com',
+        components: [],
+        databases: [],
+        bindings: [],
+        componentName: 'api',
+        componentPath: 'edge/workers/api',
+        dependencies: { ...sources, compatibility: { ...sources.compatibility, compatibilityDate: '2000-01-02' } },
+      },
+    );
+
+    expect(rendered.match(/^compatibility_date = .*$/gm)).toStrictEqual(['compatibility_date = "2000-01-02"']);
   });
 });

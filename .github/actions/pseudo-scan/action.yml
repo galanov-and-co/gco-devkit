@@ -56,8 +56,32 @@ runs:
             # dist/. A dist/ downloaded as an artifact or extracted from a release lacks that pointer, and
             # wrangler.toml's entry point exists only in the build. More than one written config is refused: the
             # scan would otherwise check a Worker chosen by glob order.
+            #
+            # A release archive (gco-devkit#739) holds one SSR build per environment, moved whole into dist/<env>/
+            # (dist/<env>/[<name>/]server/wrangler.json), and the one for WRANGLER_ENV is the config. A written config
+            # is flattened for the environment it was built for, so it is read with --config and no --env: wrangler
+            # applies --env again and renames the Worker <name>-<env>-<env> (wrangler 4.164.0). Static mode keeps
+            # wrangler.toml with --env.
             config=()
-            if [[ ! -f .wrangler/deploy/config.json ]]; then
+            release=()
+            for candidate in "dist/$WRANGLER_ENV/server/wrangler.json" "dist/$WRANGLER_ENV"/*/server/wrangler.json; do
+              if [[ -f "$candidate" ]]; then release+=("$candidate"); fi
+            done
+            if (( ${#release[@]} > 1 )); then
+              echo "::error::the release's $WRANGLER_ENV build holds more than one Worker config (${release[*]})"
+              exit 1
+            fi
+            if (( ${#release[@]} == 1 )); then
+              # The adapter records the environment it flattened as targetEnvironment; the release keeps the build for
+              # WRANGLER_ENV here only if that is the environment it was made for.
+              built="$(CONFIG="${release[0]}" node -p "require(require('path').resolve(process.env.CONFIG)).targetEnvironment ?? 'no environment (no CLOUDFLARE_ENV)'")"
+              if [[ "$built" != "$WRANGLER_ENV" ]]; then
+                echo "::error::${release[0]} was built for $built, not $WRANGLER_ENV: release an SSR website through its build:release script"
+                exit 1
+              fi
+              config=(--config "${release[0]}")
+              echo "Using ${release[0]}, the release's $WRANGLER_ENV build"
+            elif [[ ! -f .wrangler/deploy/config.json ]]; then
               written=()
               for candidate in dist/server/wrangler.json dist/*/server/wrangler.json; do
                 if [[ -f "$candidate" ]]; then written+=("$candidate"); fi
@@ -71,13 +95,14 @@ runs:
                 echo "Using ${written[0]}, the config the build wrote"
               fi
             fi
+            if (( ${#config[@]} > 0 )); then target=("${config[@]}"); config_env=''; else target=(--env "$WRANGLER_ENV"); config_env="$WRANGLER_ENV"; fi
             # The upload list is printed only at debug level; the dry run holds no Cloudflare token. --outfile is the
             # upload form, the body a deploy sends: the scan reads the script from it. WRANGLER_WRITE_LOGS=true: the
             # debug log file's "Writing logs to" line is how the scan knows a log without an upload list is
             # debug-level, and an ambient WRANGLER_WRITE_LOGS=false would drop it.
-            if ! WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
+            if ! WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run "${target[@]}" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
               tail -n 60 "$out/wrangler.log"
-              echo "::error::wrangler deploy --dry-run --env $WRANGLER_ENV failed"
+              echo "::error::wrangler deploy --dry-run ${target[*]} failed"
               exit 1
             fi
             # A Worker that declares no assets leaves no upload list in the log (gco-devkit#896), so the scan is told
@@ -87,9 +112,9 @@ runs:
             # unstable_readConfig is an UNSTABLE wrangler API: if it throws, is gone, or answers in another shape, no
             # answer is written, the scan gets no --no-assets, and a log without an assets line still exits 2. A
             # failure here is loud, never a silent pass.
-            if WRANGLER_CONFIG="${config[1]:-}" ANSWER="$out/assets" pnpm exec node -e '
+            if WRANGLER_CONFIG="${config[1]:-}" CONFIG_ENV="$config_env" ANSWER="$out/assets" pnpm exec node -e '
               const c = require("wrangler").unstable_readConfig(
-                { config: process.env.WRANGLER_CONFIG || undefined, env: process.env.WRANGLER_ENV },
+                { config: process.env.WRANGLER_CONFIG || undefined, env: process.env.CONFIG_ENV || undefined },
                 { hideWarnings: true, useRedirectIfAvailable: true },
               );
               const has = (key) => Object.prototype.hasOwnProperty.call(c, key);

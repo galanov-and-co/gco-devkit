@@ -21,15 +21,21 @@
  * every one of those comments.
  */
 
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isMap, isScalar, parseDocument, Document, YAMLMap } from 'yaml';
 import { SPEC_FILENAME } from '../manifest/find.js';
+import {
+  type DevkitPackage,
+  discoverDevkitPackages,
+  INTERNAL_SCOPE,
+  isInternalPackageName,
+  isRecord,
+  pathExists,
+  readJsonObject,
+} from './devkit-packages.js';
 
-export interface DevkitPackage {
-  name: string;
-  dir: string;
-}
+export { type DevkitPackage, discoverDevkitPackages };
 
 export interface UseLocalDepsOptions {
   consumerRoot: string;
@@ -68,9 +74,6 @@ export interface UsePublishedDepsResult {
   consumerRoot: string;
   removed: string[];
 }
-
-const DEVKIT_PACKAGE_ROOTS = ['configs', 'packages', 'tools'] as const;
-const INTERNAL_SCOPE = '@galanov-and-co/';
 
 /** The consumer root alone, for callers that do not care how it was found. */
 export async function findConsumerRoot(startDir: string): Promise<string> {
@@ -229,65 +232,6 @@ export async function usePublishedDeps({
   return { consumerRoot: resolvedConsumerRoot, removed: [...removed].sort() };
 }
 
-export async function discoverDevkitPackages(devkitRoot: string): Promise<DevkitPackage[]> {
-  const resolvedRoot = path.resolve(devkitRoot);
-  const workspacePath = path.join(resolvedRoot, 'pnpm-workspace.yaml');
-  const createGcoAppDir = path.join(resolvedRoot, 'tools', 'create-gco-app');
-
-  if (!(await pathExists(workspacePath))) {
-    throw new Error(`Invalid devkit root: missing ${workspacePath}.`);
-  }
-  if (!(await isDirectory(createGcoAppDir))) {
-    throw new Error(`Invalid devkit root: missing ${createGcoAppDir}.`);
-  }
-
-  const packageDirs = await collectPackageDirs(resolvedRoot);
-
-  const packages: DevkitPackage[] = [];
-  for (const dir of packageDirs) {
-    const packageJsonPath = path.join(dir, 'package.json');
-    if (!(await pathExists(packageJsonPath))) {
-      continue;
-    }
-
-    const packageJson = await readJsonObject(packageJsonPath);
-    const name = packageJson['name'];
-    if (typeof name === 'string' && isInternalPackageName(name)) {
-      packages.push({ name, dir });
-    }
-  }
-
-  packages.sort((a, b) => a.name.localeCompare(b.name));
-
-  if (packages.length === 0) {
-    throw new Error(
-      `Invalid devkit root: found no ${INTERNAL_SCOPE} packages under configs/*, packages/*, or tools/*.`,
-    );
-  }
-
-  return packages;
-}
-
-async function collectPackageDirs(devkitRoot: string): Promise<string[]> {
-  const dirs: string[] = [];
-
-  for (const root of DEVKIT_PACKAGE_ROOTS) {
-    const absRoot = path.join(devkitRoot, root);
-    if (!(await isDirectory(absRoot))) {
-      continue;
-    }
-
-    const entries = await readdir(absRoot, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        dirs.push(path.join(absRoot, entry.name));
-      }
-    }
-  }
-
-  return dirs;
-}
-
 // ─── pnpm-workspace.yaml ──────────────────────────────────────────────────────
 
 const WORKSPACE_FILENAME = 'pnpm-workspace.yaml';
@@ -336,15 +280,6 @@ function overrideKeys(map: YAMLMap): string[] {
     .filter((key) => key.length > 0);
 }
 
-async function readJsonObject(filePath: string): Promise<Record<string, unknown>> {
-  const content = await readFile(filePath, 'utf-8');
-  const parsed: unknown = JSON.parse(content);
-  if (!isRecord(parsed)) {
-    throw new Error(`${filePath} must contain a JSON object.`);
-  }
-  return parsed;
-}
-
 async function writeJsonObject(filePath: string, value: Record<string, unknown>): Promise<void> {
   await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, 'utf-8');
 }
@@ -363,31 +298,7 @@ function getObject(
   return value;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isInternalPackageName(name: string): boolean {
-  return name.startsWith(INTERNAL_SCOPE);
-}
-
 function toPosixPath(value: string): string {
   return value.split(path.sep).join('/');
 }
 
-async function pathExists(filePath: string): Promise<boolean> {
-  try {
-    await stat(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function isDirectory(filePath: string): Promise<boolean> {
-  try {
-    return (await stat(filePath)).isDirectory();
-  } catch {
-    return false;
-  }
-}

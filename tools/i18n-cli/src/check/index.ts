@@ -11,20 +11,21 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { translateWithGoAhead } from '../command.js';
+import type { Entry } from '../lock/format.js';
 import { isManual, messageOf, sourceHash } from '../lock/hash.js';
 import { omit } from '../omit.js';
 import { preflight } from '../preflight/index.js';
 import type { Ready } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
 import type { Product } from '../product.js';
-import { SPEC_FILE } from '../product.js';
+import { EN_FILE, SPEC_FILE } from '../product.js';
 import { generate } from '../sync/index.js';
 import { isPseudo } from '../sync/output.js';
 import { derivedHash, modeOf } from '../translate/plan.js';
 import { repositoryBudget } from './budget.js';
 import { closed, overThreshold, remedy } from './qualify.js';
 import { scopeShrink } from './scope.js';
-import { codePoints, hasLetters, scriptProblem, textOf } from './validate.js';
+import { codePoints, hasLetters, identicalAllowed, scriptProblem, textOf } from './validate.js';
 
 const RETRANSLATE = `run ${translateWithGoAhead()}.`;
 
@@ -125,14 +126,35 @@ function languageProblems(tag: string, catalog: TranslationCatalog, { ready, kee
     }
     const script = scriptProblem(text, tag, keep);
     if (script !== undefined) add(key, `invalid: ${script}.`, { fix });
-    if (message === english.message && kind !== 'manual' && hasLetters(text)) {
-      add(key, 'invalid: identical to the English.', { fix });
+    if (message === english.message && kind !== 'manual' && !(identicalAllowed(english) && reviewedForIdentical(entry, derivedFrom)) && hasLetters(text)) {
+      add(key, 'invalid: identical to the English.', { fix: identicalFix({ tag, key, english, derivedFrom }) });
     }
     for (const term of keep) {
       if (english.message.includes(term) && !message.includes(term)) add(key, `invalid: drops the keep term "${term}".`, { fix });
     }
   }
   return problems;
+}
+
+/**
+ * Whether `entry` lets a value equal the English under `identicalAllowed`: a model value whose review did not end
+ * disputed, or a value transliterated from the language it derives from (transform.ts: such an entry counts as reviewed).
+ */
+function reviewedForIdentical(entry: Entry | undefined, derivedFrom: Source | undefined): boolean {
+  if (entry?.kind === 'model') return entry.review !== undefined && entry.review.result !== 'disputed';
+  return entry?.kind === 'transliterated' && derivedFrom !== undefined;
+}
+
+/**
+ * The fix for a value identical to the English. A plain run plans nothing for a reviewed model value, so the run named is
+ * one of `--keys`; a transliterated value follows its source language's value, which `--keys` does not reach.
+ */
+function identicalFix({ tag, key, english, derivedFrom }: { tag: string; key: string; english: SourceCatalog[string]; derivedFrom: Source | undefined }): string {
+  const field = identicalAllowed(english) ? '' : `set "identicalAllowed": true on the key in ${EN_FILE} where ${tag} writes it as the English, `;
+  if (derivedFrom !== undefined) {
+    return `${field}correct its value in i18n/${derivedFrom.from}.json, marking it "manual": true, and run ${translateWithGoAhead()}; or correct it here, marking it "manual": true.`;
+  }
+  return `${field}correct it, marking it "manual": true, or run ${translateWithGoAhead(`--only ${tag} --keys ${key} --note "<what was wrong>"`)}.`;
 }
 
 const SOURCE = new WeakMap<object, string>();

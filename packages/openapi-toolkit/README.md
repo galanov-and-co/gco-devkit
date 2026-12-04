@@ -11,6 +11,10 @@ CLI tools for the OpenAPI code generation pipeline. Runs manifest-driven codegen
 | `openapi-manifest-check` | Verifies every component with a codegen target in `packages/openapi/config.yaml` is covered |
 | `openapi-workers-strict-gen` | Generates the strict contract layer (`strict-contract.ts`) for a Cloudflare Workers service |
 
+## Install
+
+orval is a peer: declare `orval` beside `@galanov-and-co/openapi-toolkit` (create-gco-app scaffolds declare `orval: catalog:`).
+
 ## Usage
 
 These commands are invoked via root-level scripts defined in the monorepo's `package.json`:
@@ -30,6 +34,8 @@ For Workers strict contract generation, the command is run per-service via the `
 
 ## Upgrading
 
+- **To 4.0.0:** run `pnpm openapi:codegen` to regenerate clients; a stale `client.ts` fails to compile. In fetch mode, a non-2xx no longer rejects: branch on `result.status`, read `result.data?.code`, and keep `catch` for network failures. React-query clients still reject, now with `ApiError`. In a strict Worker, a named error needs `application/json` or manual mode, and when an operation has one, its `default` arm no longer accepts a declared status or a plain `number`. Coming from 2.x, also declare `orval` `^8.46.0` in every importer of the toolkit.
+- **To 3.0.0:** orval is a peer: declare it as [Install](#install) says. Left undeclared, pnpm and npm install the newest orval in the peer range rather than the version your project pins.
 - **To 2.2.0:** after upgrading, run `pnpm openapi:codegen` once, so that later services' committed stubs are regenerated.
 
 ## Source

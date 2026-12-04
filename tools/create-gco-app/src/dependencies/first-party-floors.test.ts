@@ -3,6 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import semver from 'semver';
+import { POSTGRES_MIGRATE_NEEDED } from '../scaffold/project-files/workspace.js';
+import { firstPartyPinRefusal } from './catalog-shape.js';
+import { NEEDED_FLOORS } from './needed-floors.js';
 
 /**
  * The first-party floors the templates depend on. A scaffold resolves `catalog:` from the published registry, never
@@ -58,12 +62,29 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '4.0.0',
+    because:
+      'it is the first release whose `@formatjs/*` peers admit the majors this catalog pins (intl-datetimeformat 8, ' +
+      'intl-listformat 9, intl-numberformat 10, intl-pluralrules 7, intl-relativetimeformat 13); every 3.x release ' +
+      'peers the majors before them, which a project under `strictPeerDependencies` refuses',
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:
       'from 7.0.0 its sync reads a `website` component, its preflight refusing a `frontend` one, and writes the ' +
       "language picker's outputs for the picker keys the template's English catalog holds: the match-table " +
       "module, one offer file per language, and each shipped language's name in the built catalogs",
+    source: 'tools/i18n-cli/package.json',
+  },
+  {
+    name: '@galanov-and-co/i18n-cli',
+    floor: '8.0.0',
+    because:
+      'from 8.0.0 it localizes a worker only with `"i18n": true`, as the templates write it, and skips the ' +
+      'rest, so a worker carrying no catalog gets no i18n outputs',
     source: 'tools/i18n-cli/package.json',
   },
   {
@@ -106,12 +127,43 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'tools/gco-doctor/package.json',
   },
   {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '6.0.0',
+    because: "from 6.0.0 it reads a worker's `bindings`, the only form the templates write, and refuses `databases`",
+    source: 'tools/gco-doctor/package.json',
+  },
+  {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '7.0.0',
+    because:
+      'from 7.0.0 its `binding-parity` check holds `src/worker.generated.ts` and the `wrangler.toml` bindings region ' +
+      'the templates write to the manifest, and its bundle-input and pseudo-locale wiring rules skip a worker ' +
+      'without `"i18n": true`, which the templates write only on a worker that carries a catalog',
+    source: 'tools/gco-doctor/package.json',
+  },
+  {
     name: '@galanov-and-co/openapi-toolkit',
     floor: '2.2.0',
     because:
       'the mobile app configures its clients with `configure({ origin })`, from 2.2.0; below it the option does not ' +
       'exist. Root `openapi:codegen` and its check also regenerate later Go services and Workers from that release',
     source: 'packages/openapi-toolkit/package.json',
+  },
+  {
+    name: '@galanov-and-co/eslint-rules',
+    floor: '4.0.0',
+    because:
+      "a D1-bound Worker's `eslint.config.js` passes `schema-ownership` a `schemaPaths` option, from 4.0.0; below it " +
+      'the rule takes `schemaPackage` in its place and refuses an option it does not declare',
+    source: 'packages/eslint-rules/package.json',
+  },
+  {
+    name: '@galanov-and-co/d1-migrate',
+    floor: '2.1.0',
+    because:
+      "a D1 database's `db:generate` runs `d1-migrate generate`, which from 2.1.0 checks the migration drizzle-kit " +
+      'writes with the rebuild guard and refuses one whose table rebuild would damage rows; below it nothing checks it',
+    source: 'tools/d1-migrate/package.json',
   },
 ];
 
@@ -125,32 +177,13 @@ const catalog = (
   }
 ).catalog;
 
-function parts(version: string): number[] {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!match) throw new Error(`not a plain version: ${version}`);
-  return match.slice(1).map(Number);
-}
-
-function compare(a: string, b: string): number {
-  const [x, y] = [parts(a), parts(b)];
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
-  return 0;
-}
-
 /**
- * Why a catalog line fails, or `undefined` when it holds. A line is one caret range or a union of them, which the
- * release branch of a major needs: this checkout is at the new major there, while the registry a scaffold installs
- * from still holds only the old one. Each member is held as a lone range is.
+ * Why a catalog line fails, or `undefined` when it holds. The line is one exact release (a caret, a tilde or a union
+ * is refused), at or below the workspace's version of the package, any major, since Renovate moves the pin only after
+ * a release publishes, and at or above the floor the templates need.
  */
 function refusal(spec: string | undefined, floor: string, version: string): string | undefined {
-  for (const member of (spec ?? '').split('||').map((part) => part.trim())) {
-    const start = /^\^(\d+\.\d+\.\d+)$/.exec(member)?.[1];
-    if (start === undefined) return `${JSON.stringify(member)} is not a caret range`;
-    if (compare(start, floor) < 0) return `${member} admits releases below ${floor}`;
-    // A range that starts above this checkout's version names a release that does not exist yet.
-    if (compare(start, version) > 0) return `${member} starts above the checkout's ${version}`;
-  }
-  return undefined;
+  return firstPartyPinRefusal(spec, version) ?? (semver.lt(spec!, floor) ? `${spec!} is below ${floor}` : undefined);
 }
 
 describe('first-party catalog floors', () => {
@@ -159,26 +192,45 @@ describe('first-party catalog floors', () => {
     expect(refusal(catalog[name], floor, version), `${name} ${catalog[name]} against ${source}`).toBeUndefined();
   });
 
+  // `add` raises a project's postgres-migrate only below this release, so it must be the highest floor above.
+  it('holds the release add raises postgres-migrate to at the highest postgres-migrate floor', () => {
+    const floors = REQUIRED.filter(({ name }) => name === '@galanov-and-co/postgres-migrate').map(({ floor }) => floor);
+    expect(semver.rsort(floors)[0]).toBe(POSTGRES_MIGRATE_NEEDED);
+  });
+
+  // `add` raises a first-party entry below its needed floor and refuses one a release line below it, so each constant
+  // is that package's highest floor above, and every package with a floor has a constant.
+  it.each([...new Set(REQUIRED.map(({ name }) => name))])('holds the floor add needs of %s at its highest row', (name) => {
+    const floors = REQUIRED.filter((row) => row.name === name).map(({ floor }) => floor);
+    expect(NEEDED_FLOORS[name]).toBe(semver.rsort(floors)[0]);
+  });
+
+  it('names no needed floor for a package without a row', () => {
+    const named = new Set(REQUIRED.map(({ name }) => name));
+    expect(Object.keys(NEEDED_FLOORS).filter((name) => !named.has(name))).toEqual([]);
+  });
+
   it.each([
-    ['^4.3.0', '4.3.0'],
-    ['^5.0.0', '5.0.0'],
-    ['^5.0.0 || ^4.3.0', '5.0.0'],
-    ['^4.2.0 || ^4.10.0 || ^5.0.0', '5.0.0'],
-  ])('holds %j over a floor of 4.2.0 at a checkout of %s', (spec, version) => {
+    ['4.3.0', '4.3.0', 'equal to the checkout'],
+    ['4.3.0', '4.3.1', 'a patch below the checkout'],
+    ['4.3.0', '5.0.0', 'a major below the checkout'],
+    ['4.2.0', '4.2.0', 'at the floor'],
+  ])('holds %j over a floor of 4.2.0 at a checkout of %s: %s', (spec, version) => {
     expect(refusal(spec, '4.2.0', version)).toBeUndefined();
   });
 
   it.each<[string | undefined, string, string]>([
-    ['^5.0.0 || ^4.3.0', '4.3.0', "^5.0.0 starts above the checkout's 4.3.0"],
-    ['^5.0.0 || ^4.1.0', '5.0.0', '^4.1.0 admits releases below 4.2.0'],
-    ['^5.0.0 || ~4.3.0', '5.0.0', '"~4.3.0" is not a caret range'],
-    ['^5.0.0 || 4.3.0', '5.0.0', '"4.3.0" is not a caret range'],
-    ['^5.0.0 || *', '5.0.0', '"*" is not a caret range'],
-    ['^5.0.0-rc.1 || ^4.3.0', '5.0.0', '"^5.0.0-rc.1" is not a caret range'],
-    ['^5.0.0 ||', '5.0.0', '"" is not a caret range'],
-    ['|| ^4.3.0', '5.0.0', '"" is not a caret range'],
-    ['', '5.0.0', '"" is not a caret range'],
-    [undefined, '5.0.0', '"" is not a caret range'],
+    ['4.4.0', '4.3.0', "4.4.0 is above the workspace's 4.3.0"],
+    ['5.0.0', '4.3.0', "5.0.0 is above the workspace's 4.3.0"],
+    ['4.1.0', '5.0.0', '4.1.0 is below 4.2.0'],
+    ['^4.3.0', '5.0.0', '"^4.3.0" is not an exact version'],
+    ['~4.3.0', '5.0.0', '"~4.3.0" is not an exact version'],
+    ['5.0.0 || 4.3.0', '5.0.0', '"5.0.0 || 4.3.0" is not an exact version'],
+    ['^5.0.0 || ^4.3.0', '5.0.0', '"^5.0.0 || ^4.3.0" is not an exact version'],
+    ['5.0.0-rc.1', '5.0.0', '"5.0.0-rc.1" is not an exact version'],
+    ['*', '5.0.0', '"*" is not an exact version'],
+    ['', '5.0.0', '"" is not an exact version'],
+    [undefined, '5.0.0', '"" is not an exact version'],
   ])('refuses %j over a floor of 4.2.0 at a checkout of %s: %s', (spec, version, why) => {
     expect(refusal(spec, '4.2.0', version)).toBe(why);
   });

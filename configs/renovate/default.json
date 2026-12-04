@@ -7,7 +7,7 @@
     ":disableRateLimiting",
     "group:monorepos"
   ],
-  "schedule": ["before 9am on Monday"],
+  "schedule": ["on monday"],
   "timezone": "UTC",
   "minimumReleaseAge": "7 days",
   "rebaseWhen": "conflicted",
@@ -31,6 +31,12 @@
       "minimumReleaseAge": "0 days"
     },
     {
+      "description": "npm updates outside the first-party scope wait 8 days, one more than the 7 above. The 7 days judge only the package Renovate bumps, never the siblings it pins exactly, and pnpm's install gate judges every resolved version: a bump proposed at exactly 7 days can resolve a sibling still inside pnpm's gate, fail its lockfile update, and stay red until its branch changes or someone ticks the retry box. The extra day is an install margin, not a security threshold; it is the same margin as the Expo SDK adoption rule. The first-party scope keeps the 0 days above.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["!@galanov-and-co/**"],
+      "minimumReleaseAge": "8 days"
+    },
+    {
       "description": "Group routine npm updates",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
@@ -43,6 +49,21 @@
       "matchPackageNames": ["@galanov-and-co/postgres-migrate"],
       "groupName": "postgres-migrate",
       "groupSlug": "postgres-migrate"
+    },
+    {
+      "description": "Give `@galanov-and-co/check-stale-overrides` its own PR, out of 'npm non-major dependencies', on no schedule. `gco-check-overrides.yml` refuses `--apply` from a checker below its floor, so a repository locked below it gets a red run and no removal until this bump merges (gco-devkit#1468). The rule lifts only Renovate's schedule: a consumer's Renovate workflow still runs on its Monday cron or a manual dispatch, so a bump needed sooner takes a `workflow_dispatch`. This rule must sit after the npm group rule: later packageRules win.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@galanov-and-co/check-stale-overrides"],
+      "groupName": "check-stale-overrides",
+      "groupSlug": "check-stale-overrides",
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Move the `@formatjs/intl-*` majors with `@galanov-and-co/i18n` and `@galanov-and-co/i18n-cli` in one PR. i18n-cli 7 depends on i18n `^3`, so a product that took the FormatJS majors with i18n 4 but i18n-cli 7 would write its format data through i18n 3, and the 16 languages whose data those majors dropped would fail. The group holds nothing back: the caps below decide which FormatJS majors it can carry (gco-devkit#1513).",
+      "matchPackageNames": ["@formatjs/intl-*", "@galanov-and-co/i18n", "@galanov-and-co/i18n-cli"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "formatjs with i18n",
+      "groupSlug": "formatjs-i18n"
     },
     {
       "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'npm non-major dependencies'. These two keys move only after the runner images (gco-infra's `gco-runner` `ARG PLAYWRIGHT_VERSION`, and `vrt-runner`) carry their browser revisions, which `setup-browser-cache`'s `assert-baked-browsers` enforces: a Playwright ahead of the image fails every browser job with `PLAYWRIGHT / RUNNER-IMAGE SKEW`, and in the npm group that took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`, and the `playwright` binary the guard runs comes from `@playwright/test`. This rule must sit after the npm group rule: later packageRules win.",
@@ -108,14 +129,73 @@
       "allowedVersions": "<2.4.0"
     },
     {
+      "description": "Hold `@formatjs/intl-datetimeformat` on 8.x; the four rules after this one hold listformat on 9.x, numberformat on 10.x, pluralrules on 7.x and relativetimeformat on 13.x. The next majors are unmeasured (gco-wiki decisions.md, decision 78): these lines are the releases `@galanov-and-co/i18n` 4 and `@galanov-and-co/i18n-cli` 8 were measured and tested on. Those lines dropped the locale data of 16 i18n registry languages that the majors before them carried, so a next major may drop more, and `@galanov-and-co/i18n` would then fail on a language with `FormatJS has no number data`. The `formatjs with i18n` group rule moves the five majors with i18n and i18n-cli in one PR, and a group holds nothing back, so these caps are what stop an unmeasured major. THESE CAPS MUST LIVE IN THE SHARED PRESET, NOT IN A REPOSITORY'S OWN renovate.json: every scaffolded product that declares one of these packages pins it in its own catalog and extends this preset. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): revisit all five together when their next majors publish, by measuring them as decision 78 measured these, when an advisory lands on a held line, or when the owner chooses otherwise (gco-devkit#1513). Raise them only when the `packages/i18n` and `tools/i18n-cli` suites pass on the next majors with every registry language's data. `check-stale-overrides` reads these entries: it reports each cap as stale until its next major publishes, since the cap then holds nothing yet, and as needed once one exists; nothing runs it on this file unattended.",
+      "matchPackageNames": ["@formatjs/intl-datetimeformat"],
+      "allowedVersions": "<9"
+    },
+    {
+      "description": "Hold `@formatjs/intl-listformat` on 9.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchPackageNames": ["@formatjs/intl-listformat"],
+      "allowedVersions": "<10"
+    },
+    {
+      "description": "Hold `@formatjs/intl-numberformat` on 10.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchPackageNames": ["@formatjs/intl-numberformat"],
+      "allowedVersions": "<11"
+    },
+    {
+      "description": "Hold `@formatjs/intl-pluralrules` on 7.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchPackageNames": ["@formatjs/intl-pluralrules"],
+      "allowedVersions": "<8"
+    },
+    {
+      "description": "Hold `@formatjs/intl-relativetimeformat` on 13.x: the reason and the retirement condition are on the `@formatjs/intl-datetimeformat` rule above.",
+      "matchPackageNames": ["@formatjs/intl-relativetimeformat"],
+      "allowedVersions": "<14"
+    },
+    {
+      "description": "Hold `typescript` below 7, except on a specifier whose first number is 7 or above with only `^`, `~`, `=`, `v`, `>` or spaces before it. `typescript-eslint` (peers `<6.1.0`), `@astrojs/check`, `@astrojs/svelte`, `svelte-check`, `openapi-typescript` and `@galanov-and-co/config-typescript` (peers `^5.0.0 || ^6.0.0`) do not admit 7, and every repository on this preset that declares `typescript` also declares `typescript-eslint`. `matchCurrentValue` leaves out a specifier of that shape, so a package on one (freerun's `checks/oci`, `checks/github` and `checks/receiver`) keeps its in-line updates; a plain `<7` cap stops them. Any other specifier stays held, even on a 7.x lockfile, such as `>=6.0.0` or `<8`. The matcher reads only that first number, so `>6` stays held and `^10 || ^6` is left out. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when each package above admits 7, config-typescript's through a release that widens its peer (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while any 7.x exists. Renovate proposes 7 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
+      "matchPackageNames": ["typescript"],
+      "matchCurrentValue": "!/^[\\^~=v>\\s]*([7-9]|[1-9][0-9])/",
+      "allowedVersions": "<7"
+    },
+    {
+      "description": "Hold `stylelint` on 17 and, in the next rule, `stylelint-config-standard` on 40. `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` `>= 11 < 18`; `@galanov-and-co/config-stylelint` 1.0.0 peers `stylelint` ^17.10.0 and `stylelint-config-standard` ^40.0.0; `stylelint-config-standard` 41 peers `stylelint` ^18. Every repository on this preset that declares `stylelint` also declares `stylelint-use-logical`. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire both rules together when `stylelint-use-logical` admits 18 and a config-stylelint release takes it and config-standard 41 (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports these caps as needed while a newer major exists. Renovate proposes both majors at its first run inside the repository's Renovate schedule (Mondays, UTC) after the rules go.",
+      "matchPackageNames": ["stylelint"],
+      "allowedVersions": "<18"
+    },
+    {
+      "description": "Hold `stylelint-config-standard` on 40: the reason and the retirement condition are on the `stylelint` rule above.",
+      "matchPackageNames": ["stylelint-config-standard"],
+      "allowedVersions": "<41"
+    },
+    {
+      "description": "Hold `msw` on 2. msw 3 removes `msw/native`, which the mobile template's and nightale's mobile tests import, and under `msw/node` the template's test fails both ways it can load. It also breaks the integration setup of the website template and of freerun's, gco-iam's and nightale's web frontends until two edits are made: `onUnhandledRequest` becomes `onUnhandledFrame`, and the integration config stops resolving the `browser` condition. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it in the PR that moves the catalog to msw 3, once the mobile tests pass on it and the website template carries both edits (gco-devkit#1475). Each of those frontends' msw 3 PRs needs the same edits, and a catalog-only PR does not run freerun's website suite, so a green one proves nothing there. Nothing signals that: `check-stale-overrides` reports this cap as needed while a newer major exists. Renovate proposes msw 3 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
+      "matchPackageNames": ["msw"],
+      "allowedVersions": "<3"
+    },
+    {
+      "description": "Hold `dotenv` on 17. dotenv 18's own `dotenv` bin replaces dotenv-cli's wherever a package declares both, so `dotenv -- <command>` exits 1: the website template and freerun's, gco-iam's and nightale's web frontends. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when those scripts use one CLI (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while a newer major exists. Renovate proposes dotenv 18 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
+      "matchPackageNames": ["dotenv"],
+      "allowedVersions": "<18"
+    },
+    {
       "description": "A Renovate major (`renovate-version`, the `renovate` manager below) waits for approval on the Dependency Dashboard unless the repository validates it. Only gco-devkit's \"Validate Renovate preset\" job validates this preset on a new major, so a repository that merged its own bump first would run the preset on a major nobody validated. A repository that runs gco-devkit's validate-renovate-config action with `renovate-workflow` (create-gco-app's `renovate-config.yml`) is held by it instead: the action fails its bump PR until gco-devkit has merged the same major. Such a repository turns this approval off in its own renovate.json, beside the workflow that justifies it; one without that workflow keeps it, so it gets no unvalidated major by default. The approval is the interim default until every member runs that workflow. Minors and patches are not held: they open once they clear the 7-day gate. The PR note says when to merge, so whoever approves or merges is told; it also reaches the repositories that opt out, where the workflow enforces it. AFTER gco-devkit's merge the preset is validated only on the new major while other repositories still run the previous one: an adopting repository's renovate-config job is then red on every run until its own bump merges, and gco-devkit's major PR carries a note to merge the others next.",
       "prBodyNotes": [
-        "**Merge order.** Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/major-renovate`) has merged: that merge validates the shared preset on Renovate {{{newMajor}}}. In gco-devkit, this is that pull request. A repository whose renovate-config job runs gco-devkit's validate-renovate-config action with `renovate-workflow` enforces this order, because the job stays red until then. Anywhere else, check it before merging."
+        "**Merge order.** Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/create-gco-app-major-renovate`) has merged: that merge validates the shared preset on Renovate {{{newMajor}}}. In gco-devkit, this is that pull request. A repository whose renovate-config job runs gco-devkit's validate-renovate-config action with `renovate-workflow` enforces this order, because the job stays red until then. Anywhere else, check it before merging."
       ],
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["renovate"],
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
+    },
+    {
+      "description": "A package that pins a dependency exactly ships every bump of it: deps: releases the package as a patch, on branches of its own. `dependencies` and `optionalDependencies` are what a package makes its consumers install, so an exact value there is a version the package ships; as `chore(deps):` a tested bump of it would never be released, since release-please releases a component for `feat`, `fix` and `deps` commits only. LAST in this preset, after every group rule, so it sets the prefix on a grouped upgrade too; the branch prefix keeps those upgrades on branches of their own, because a grouped branch takes its commit message from its first upgrade. Ranges, `peerDependencies` and `devDependencies` keep `chore(deps):`. Renovate cannot tell a private package from a published one, so a private package's exact pin also commits as `deps:` and releases nothing where no release-please component holds it.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies", "optionalDependencies"],
+      "matchCurrentValue": "/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/",
+      "commitMessagePrefix": "deps:",
+      "additionalBranchPrefix": "shipped-"
     }
   ],
   "customManagers": [

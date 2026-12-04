@@ -7,8 +7,7 @@
  *  |------------------------|---------------------------------|-------------------|
  *  | build (wrangler)       | `dist/index.js` exists; the     | breaking import;  |
  *  |                        | metafile holds the four FormatJS| catalog import;   |
- *  |                        | classes the synced module's     | lean entry import;|
- *  |                        | entry brings                    | untranslated key  |
+ *  |                        | classes `./workers` brings      | untranslated key  |
  *  | format:check           | runs                            | mis-indented file |
  *  | lint:code              | runs; files-linted > 0          | no-debugger rule; |
  *  |                        |                                 | `ml-4` class      |
@@ -30,10 +29,20 @@
  *  - bundle-size:check parses the reported KB and asserts > 0.
  *
  * §6.7 — runs against the shared `full-multi-stack` scaffold (2 workers:
- * `api`, `edge`); both instances assert independently.
+ * `api`, which takes the i18n part, and `edge`, which does not); both instances
+ * assert independently, each worker's battery and flag read from the scenario
+ * (`familyInstances`).
  *
- * PER-INSTANCE BATTERY (§6.7). The FIRST worker (`api`) runs every row above.
- * The SECOND (`edge`) runs only the rows whose property is per-worker:
+ * TWO SHAPES. A worker without the i18n part registers no row `RUN_ROWS` marks
+ * `localized` (the catalog import, language gate and error-code-key
+ * negatives: each mutates or reads a piece only the part renders), and its
+ * `build:positive` asserts the bundle-input gate's line and the FormatJS
+ * packages are absent. `api` and `edge` are each the first worker of their
+ * shape, so each runs the full battery of its shape.
+ *
+ * PER-INSTANCE BATTERY (§6.7). The FIRST worker of a shape runs every row of
+ * it. A LATER worker of the same shape (`multi-worker` has one; no `run` file
+ * scaffolds it) runs only the rows whose property is per-worker:
  *
  *  | kept on a later worker | why it is per-instance                          |
  *  |------------------------|-------------------------------------------------|
@@ -50,11 +59,6 @@
  *  |                        | the positive is the differential half, and it   |
  *  |                        | subsumes the `build` row for this instance      |
  *
- * A TIER 0 WORKER, in its own scaffold (`single-worker`, `maxTier: 0`), is the last describe. The shared scaffold
- * ships the default tier, where a language loads format data and `gco-i18n sync` names the `catalogFor` entry with
- * the FormatJS classes. Only a Worker none of whose languages loads data gets the entry without them, so only its
- * build can show the script carrying no formatter package, and the gate refusing them when they come back.
- *
  * Everything else executes identical code over identical inputs on `api`:
  * nothing in a worker's prettier/eslint/vitest configuration is interpolated
  * per instance, and `build-install-and-typecheck` typechecks EVERY worker instance
@@ -62,21 +66,22 @@
  * be the only cover for at the type level.
  */
 
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  cleanupDir,
   countFilesRecursive,
   countEslintFiles,
   countTotalTests,
-  generateViaCreate,
   getScenario,
   loadSharedScaffolds,
   mutations,
   parseBundleSizeKb,
   readUnitCoverageFile,
   requireTier,
+  familyInstances,
+  requireLocalizedWorker,
   rowGate,
   runCommand,
   runVitestJson,
@@ -84,10 +89,10 @@ import {
   vitestThresholdBreaches,
   withMutatedCopy,
   workerDir,
+  type FamilyInstance,
   type GeneratedScaffold,
-  type InstanceBattery,
 } from '../harness/index.js';
-import { pseudoFill } from '../harness/pseudo-fill.js';
+import { SHARED_D1_BINDINGS } from '../scenarios.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -99,11 +104,8 @@ const FORMATJS_CLASS_PACKAGES = [
   '@formatjs/intl-relativetimeformat',
 ] as const;
 
-/** What `gco-i18n bundle-inputs` prints for the `catalogFor` entry the synced `src/i18n/catalog.ts` names. */
-const NAMES_FULL_ENTRY =
-  'names "@galanov-and-co/i18n/workers": "@galanov-and-co/i18n/workers/lean" is refused as an input';
-const NAMES_LEAN_ENTRY =
-  'names "@galanov-and-co/i18n/workers/lean": the FormatJS classes are refused as inputs';
+/** The line `gco-i18n bundle-inputs` prints once it read the inputs: the gate ran. */
+const GATE_READ = /^bundle-inputs: \d+ inputs read from .*, 0 refused$/m;
 
 /**
  * The inputs of a Worker's script, from the metafile its build's wrangler dry run wrote: the list
@@ -113,6 +115,24 @@ async function bundleInputs(projectDir: string, name: string): Promise<string[]>
   const metafile = path.join(projectDir, workerDir(name), '.wrangler/build/meta.json');
   const meta = JSON.parse(await readFile(metafile, 'utf-8')) as { inputs: Record<string, unknown> };
   return Object.keys(meta.inputs).map((input) => input.split(path.sep).join('/'));
+}
+
+/** The generated D1 tests' blocks, which run only in a worker bound to a D1: `SHARED_D1_BINDINGS.worker` here. */
+const D1_TEST_BLOCKS = ['D1 sessions integration', 'D1 migrations integration'] as const;
+
+/** The tests the vitest JSON `report` lists under the describe block `block`. */
+function blockTests(report: string, block: string): { title: string; status: string }[] {
+  const parsed = JSON.parse(report) as {
+    testResults: { assertionResults: { ancestorTitles: string[]; title: string; status: string }[] }[];
+  };
+  return parsed.testResults.flatMap((file) => file.assertionResults.filter((test) => test.ancestorTitles[0] === block));
+}
+
+/** How many tests under the describe block `block` the vitest JSON `report` gives each status. */
+function blockStatuses(report: string, block: string): Record<string, number> {
+  const statuses: Record<string, number> = {};
+  for (const test of blockTests(report, block)) statuses[test.status] = (statuses[test.status] ?? 0) + 1;
+  return statuses;
 }
 
 /** Run a worker `package.json` script; never throws. */
@@ -166,17 +186,18 @@ async function populateWorkerGenerated(
 
 /**
  * Run the worker check matrix against ONE worker instance of a scaffold.
- * `full-multi-stack` registers this twice — once per §6.7 per-instance worker.
+ * `full-multi-stack` registers this once per worker, with the battery and flag
+ * `familyInstances` reads from the scenario.
  *
  * `battery` selects which rows this instance runs (§6.7 halving). The FIRST
- * worker runs everything; every LATER worker runs only the rows below that are
- * NOT registered through `firstInstanceOnly` — `openapi:codegen:check` and
- * `bundle-size:check`, both phases each.
+ * worker of a shape runs every row of it; every LATER worker runs only
+ * `openapi:codegen:check` and `bundle-size:check`, both phases each.
+ * `localized` is whether the worker takes the i18n part: one without it
+ * registers no row `RUN_ROWS` marks `localized`.
  */
 function workerChecks(
   getScaffold: () => GeneratedScaffold,
-  name: string,
-  battery: InstanceBattery,
+  { name, battery, localized }: FamilyInstance,
 ): void {
   describe(`worker "${name}"`, () => {
     /**
@@ -191,7 +212,7 @@ function workerChecks(
      * `build-install-and-typecheck` typechecks EVERY worker instance
      * (`workItemsFor`). What survives is what genuinely differs — see the header.
      */
-    const rows = rowGate('worker', it, { battery });
+    const rows = rowGate('worker', it, { battery, localized });
 
     /**
      * This instance's SHARED-scaffold codegen prime, run once for the whole
@@ -240,16 +261,24 @@ function workerChecks(
           distIndex,
           `worker ${name} build emitted no dist/ output`,
         ).toBeGreaterThan(0);
-        // The class rule on real paths, the half this scaffold takes: a language it ships loads format data, so
-        // the synced module names the entry with the FormatJS classes, the gate says which entry it read, and the
-        // metafile holds each of the four class packages. The Tier 0 describe below must find none of them.
-        expect(result.output).toContain(NAMES_FULL_ENTRY);
         const inputs = await bundleInputs(scaffold.projectDir, name);
-        for (const formatter of FORMATJS_CLASS_PACKAGES) {
+        if (localized) {
+          // The gate read the script's inputs and refused none, and the script carries the four class packages
+          // `./workers` registers format data with.
+          expect(result.output).toMatch(GATE_READ);
+          for (const formatter of FORMATJS_CLASS_PACKAGES) {
+            expect(
+              inputs.filter((input) => input.includes(`/${formatter}/`)),
+              `worker ${name}: the metafile names no input of ${formatter}`,
+            ).not.toEqual([]);
+          }
+        } else {
+          // A worker without the i18n part runs no bundle-input gate, and its script holds no FormatJS package.
+          expect(result.output).not.toMatch(GATE_READ);
           expect(
-            inputs.filter((input) => input.includes(`/${formatter}/`)),
-            `worker ${name}: the metafile names no input of ${formatter}`,
-          ).not.toEqual([]);
+            inputs.filter((input) => input.includes('/@formatjs/')),
+            `worker ${name}, without the i18n part, is built from a FormatJS package`,
+          ).toEqual([]);
         }
       },
       10 * 60_000,
@@ -303,36 +332,6 @@ function workerChecks(
       12 * 60_000,
     );
 
-    // The class rule's other half (`gco-i18n bundle-inputs`): this Worker ships languages that load format data, so
-    // `catalogFor` from the entry without the FormatJS classes would throw for them at runtime. Typecheck and lint
-    // accept the import; the build's gate refuses the entry's file as an input.
-    rows('build:lean-entry:negative').skipIf(gate.skip)(
-      'build — fails on catalogFor imported from the lean entry [negative bundle-input]',
-      async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateWorkerCatalogForEntry(copy, name, '@galanov-and-co/i18n/workers/lean');
-            return runCommand('pnpm', ['run', 'build'], {
-              cwd: path.join(copy, workerDir(name)),
-              timeout: 8 * 60_000,
-            });
-          },
-          { label: `worker-${name}-lean-entry-neg` },
-        );
-        expect(
-          result.exitCode,
-          `worker ${name} build must FAIL on the lean entry:\n` + result.output.slice(-2000),
-        ).not.toBe(0);
-        // The gate is the step that refused it, and the entry's file is the one input it names.
-        expect(result.output).toContain(NAMES_FULL_ENTRY);
-        expect(result.output).toContain('dist/workers/lean.js is the entry without the FormatJS classes');
-        expect(result.output).toContain(', 1 refused');
-      },
-      12 * 60_000,
-    );
-
     // The language gates (`gco-i18n check`, run by the build after its sync): the Worker's own sync compiles each
     // catalog as it finds it, so without the check a shipped language lacking a message builds and deploys.
     rows('build:language-gate:negative').skipIf(gate.skip)(
@@ -356,8 +355,8 @@ function workerChecks(
           `worker ${name} build must FAIL on an untranslated message:\n` + result.output.slice(-2000),
         ).not.toBe(0);
         // The sync accepted the tree; the check is the step that refused it, naming the message.
-        expect(result.output).not.toContain('Worker build failed at: pnpm run i18n:sync');
-        expect(result.output).toContain('Worker build failed at: pnpm run i18n:check');
+        expect(result.output).not.toContain('Worker build failed at: pnpm run --if-present i18n:sync');
+        expect(result.output).toContain('Worker build failed at: pnpm run --if-present i18n:check');
         expect(result.output).toContain(key);
       },
       12 * 60_000,
@@ -483,7 +482,7 @@ function workerChecks(
 
         const workerLocalDir = path.join(scaffold.projectDir, workerDir(name));
         // Go through the scaffold's own `lint:tsc` script (templates/
-        // components/worker/package.json.eta:18 — `tsc --noEmit`) so a
+        // components/worker/base/package.json.eta — `tsc --noEmit`) so a
         // future script change cannot silently bypass the suite. pnpm
         // appends extra positional args to the script command (an explicit
         // `--` separator would be forwarded literally to tsc, which
@@ -782,12 +781,40 @@ function workerChecks(
             `\`test:integration --passWithNoTests\` would be meaningless (§6.4)`,
         ).toBeGreaterThan(0);
 
-        const result = await workerScript(scaffold, name, 'test:integration');
-        expect(
-          result.exitCode,
-          `worker ${name} test:integration failed:\n` +
-            result.output.slice(-2500),
-        ).toBe(0);
+        const reportDir = await mkdtemp(path.join(tmpdir(), 'gco-worker-integration-'));
+        try {
+          const reportFile = path.join(reportDir, 'report.json');
+          const result = await workerScript(scaffold, name, 'test:integration', [
+            '--reporter=default',
+            '--reporter=json',
+            `--outputFile.json=${reportFile}`,
+          ]);
+          expect(
+            result.exitCode,
+            `worker ${name} test:integration failed:\n` +
+              result.output.slice(-2500),
+          ).toBe(0);
+          // The worker bound to both D1s runs the generated D1 tests: every one passed, none skipped (§6.4).
+          if (name === SHARED_D1_BINDINGS.worker) {
+            const report = await readFile(reportFile, 'utf-8');
+            for (const block of D1_TEST_BLOCKS) {
+              const statuses = blockStatuses(report, block);
+              expect(statuses, `worker ${name}: ${block}`).toStrictEqual({ passed: statuses['passed'] });
+              expect(statuses['passed'], `worker ${name}: ${block} ran no test`).toBeGreaterThan(0);
+            }
+            // The "each once" title lists the migrations each database applied and the journal they went in, so
+            // neither an empty list nor wrangler's default journal can pass.
+            const titles = blockTests(report, 'D1 migrations integration').map((test) => test.title);
+            for (const { database, file } of SHARED_D1_BINDINGS.migrations) {
+              expect(
+                titles.filter((title) => title.includes(`its own migrations (${file}) in __d1_migrations`)),
+                `worker ${name}: database ${database} applied ${file} in __d1_migrations`,
+              ).toHaveLength(1);
+            }
+          }
+        } finally {
+          await rm(reportDir, { recursive: true, force: true });
+        }
       },
       10 * 60_000,
     );
@@ -872,95 +899,14 @@ describe('run — worker checks per-instance (full-multi-stack, §6.7) [run]', (
     if (gate.skip) return;
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
-  });
-  // §6.7 — both workers in full-multi-stack are asserted, the second through
-  // the reduced per-instance battery (see the header). The shared scaffold is
-  // installed once by globalSetup and read-only across files.
-  workerChecks(() => scaffold, 'api', 'full');
-  workerChecks(() => scaffold, 'edge', 'per-instance');
-});
-
-describe('run — a Tier 0 worker builds without the FormatJS classes (single-worker, maxTier 0) [run]', () => {
-  const NAME = 'api';
-  let scaffold: GeneratedScaffold;
-
-  beforeAll(async () => {
-    if (gate.skip) return;
-    // Its own scaffold: the language set is the spec's, and narrowing a built scaffold's leaves catalogs no
-    // component ships, which `gco-i18n check` refuses.
-    scaffold = await generateViaCreate(getScenario('single-worker'), {
-      generateLockfile: true,
-      i18n: { defaultLocale: 'en', maxTier: 0 },
-    });
-    const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
-      cwd: scaffold.projectDir,
-      timeout: 20 * 60_000,
-    });
-    if (install.exitCode !== 0) {
-      throw new Error(`Tier 0 worker scaffold install failed:\n${install.output.slice(-3000)}`);
+    for (const { name, localized } of familyInstances(getScenario('full-multi-stack'), 'worker')) {
+      if (localized) await requireLocalizedWorker(scaffold.projectDir, name);
     }
-    // The pseudo-filled fixture: whatever this scaffold's set leaves untranslated is filled, since a tree short of
-    // a key fails its build closed.
-    const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
-    console.log(`[run-worker-checks] Tier 0 pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
-  }, 30 * 60_000);
-
-  afterAll(async () => {
-    if (!gate.skip && scaffold) await cleanupDir(scaffold.scenarioDir);
   });
-
-  it.skipIf(gate.skip)(
-    `build — the synced module names the lean entry and the metafile holds no formatter package [positive] (${gate.reason})`,
-    async () => {
-      const result = await workerScript(scaffold, NAME, 'build');
-      expect(result.exitCode, `Tier 0 worker build failed:\n` + result.output.slice(-2000)).toBe(0);
-      // No Tier 0 language loads format data in workerd, so `gco-i18n sync` names the entry without the classes,
-      // and the gate read that module: the class rule was on for this build.
-      expect(
-        await readFile(path.join(scaffold.projectDir, workerDir(NAME), 'src/i18n/catalog.ts'), 'utf-8'),
-      ).toContain("from '@galanov-and-co/i18n/workers/lean';");
-      expect(result.output).toContain(NAMES_LEAN_ENTRY);
-      expect(result.output).toContain(', 0 refused');
-      // §6.4 no-op proof — the metafile is this build's and the script is built from the lean entry.
-      const inputs = await bundleInputs(scaffold.projectDir, NAME);
-      expect(inputs.filter((input) => input.endsWith('/dist/workers/lean.js'))).toHaveLength(1);
-      expect(
-        inputs.filter((input) => input.includes('/@formatjs/')),
-        'a Tier 0 worker script is built from a FormatJS package',
-      ).toEqual([]);
-    },
-    10 * 60_000,
-  );
-
-  it.skipIf(gate.skip)(
-    'build — fails on catalogFor imported from the full entry, naming each FormatJS class [negative bundle-input]',
-    async () => {
-      const result = await withMutatedCopy(
-        scaffold.projectDir,
-        async (copy) => {
-          await mutations.mutateWorkerCatalogForEntry(copy, NAME, '@galanov-and-co/i18n/workers');
-          return runCommand('pnpm', ['run', 'build'], {
-            cwd: path.join(copy, workerDir(NAME)),
-            timeout: 8 * 60_000,
-          });
-        },
-        { label: 'worker-tier0-full-entry-neg' },
-      );
-      expect(
-        result.exitCode,
-        `a Tier 0 worker build must FAIL on the full entry:\n` + result.output.slice(-2000),
-      ).not.toBe(0);
-      expect(result.output).toContain(NAMES_LEAN_ENTRY);
-      const refused = result.output
-        .split('\n')
-        .filter((line) => line.includes('is a FormatJS class, and no language this Worker ships loads format data'));
-      for (const formatter of FORMATJS_CLASS_PACKAGES) {
-        expect(
-          refused.filter((line) => line.includes(`/${formatter}/`)),
-          `the gate named no input of ${formatter}:\n` + result.output.slice(-2000),
-        ).not.toEqual([]);
-      }
-    },
-    12 * 60_000,
-  );
+  // §6.7 — both workers in full-multi-stack are asserted, each with the battery
+  // and flag of its shape (see the header). The shared scaffold is installed
+  // once by globalSetup and read-only across files.
+  for (const instance of familyInstances(getScenario('full-multi-stack'), 'worker')) {
+    workerChecks(() => scaffold, instance);
+  }
 });

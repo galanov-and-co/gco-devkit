@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { Command } from 'commander';
 import {
   findConsumerRoot,
@@ -5,6 +7,8 @@ import {
   useLocalDeps,
   usePublishedDeps,
 } from '../dev/deps.js';
+import { SPEC_FILENAME } from '../manifest/find.js';
+import { readCheckedManifest, readSpecObject } from '../manifest/read.js';
 
 interface UseLocalDepsCliOptions {
   devkitPath?: string;
@@ -14,6 +18,20 @@ interface UseLocalDepsCliOptions {
 
 interface UsePublishedDepsCliOptions {
   dryRun?: boolean;
+}
+
+const recordsNothing = (list: unknown): boolean => list === undefined || (Array.isArray(list) && list.length === 0);
+
+/**
+ * A root whose manifest records components or databases is checked before it is written to. One with no manifest, or
+ * with a manifest that only names the repository (gco-infra, gco-devkit, the portfolio root), has nothing to check.
+ */
+async function refuseUnexpectedConsumer(root: string): Promise<void> {
+  const specPath = path.join(root, SPEC_FILENAME);
+  if (!existsSync(specPath)) return;
+  const { components, databases } = await readSpecObject(specPath);
+  if (recordsNothing(components) && recordsNothing(databases)) return;
+  await readCheckedManifest(root);
 }
 
 export function registerDev(program: Command): void {
@@ -30,6 +48,7 @@ export function registerDev(program: Command): void {
     .action(async (opts: UseLocalDepsCliOptions) => {
       try {
         const consumer = await resolveConsumerRoot(process.cwd());
+        await refuseUnexpectedConsumer(consumer.root);
         const devkitPath = opts.devkitPath ?? process.env['GCO_DEVKIT_PATH'];
 
         if (!devkitPath) {
@@ -64,6 +83,7 @@ export function registerDev(program: Command): void {
     .action(async (opts: UsePublishedDepsCliOptions) => {
       try {
         const consumerRoot = await findConsumerRoot(process.cwd());
+        await refuseUnexpectedConsumer(consumerRoot);
         const result = await usePublishedDeps({
           consumerRoot,
           dryRun: opts.dryRun ?? false,

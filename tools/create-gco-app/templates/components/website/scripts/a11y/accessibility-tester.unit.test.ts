@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockAnalyze = vi.fn();
 const mockWithTags = vi.fn();
@@ -14,11 +14,17 @@ const createAxeBuilderChain = () => ({
 
 const mockGoto = vi.fn();
 const mockWaitForTimeout = vi.fn();
+const mockAddInitScript = vi.fn();
+const mockWaitForFunction = vi.fn();
+const mockEvaluate = vi.fn();
 
 const createOkResponse = (status = 200) => ({ status: (): number => status });
 
 const mockPage = {
   goto: mockGoto,
+  addInitScript: mockAddInitScript,
+  waitForFunction: mockWaitForFunction,
+  evaluate: mockEvaluate,
   waitForTimeout: mockWaitForTimeout,
 };
 
@@ -48,7 +54,13 @@ vi.mock('@axe-core/playwright', () => ({
   }),
 }));
 
-import { AccessibilityTester } from './accessibility-tester.js';
+import {
+  AccessibilityTester,
+  COUNT_OPEN_READS,
+  SETTLE_FONTS,
+  settledPredicate,
+  settledState,
+} from './accessibility-tester.js';
 import type { AccessibilityConfig } from './config-manager.js';
 
 const createViolation = (description: string) => ({
@@ -86,6 +98,9 @@ describe('AccessibilityTester', () => {
     mockContext.newPage.mockResolvedValue(mockPage);
     mockGoto.mockResolvedValue(createOkResponse());
     mockWaitForTimeout.mockResolvedValue(undefined);
+    mockAddInitScript.mockResolvedValue(undefined);
+    mockWaitForFunction.mockResolvedValue(true);
+    mockEvaluate.mockResolvedValue(undefined);
     mockContextClose.mockResolvedValue(undefined);
     mockBrowserClose.mockResolvedValue(undefined);
 
@@ -369,7 +384,7 @@ describe('AccessibilityTester', () => {
       await tester.runAxeCheck(['http://localhost:4321/']);
 
       expect(mockGoto).toHaveBeenCalledWith('http://localhost:4321/', {
-        waitUntil: 'networkidle',
+        waitUntil: 'load',
         timeout: 20000,
       });
     });
@@ -380,9 +395,114 @@ describe('AccessibilityTester', () => {
       await tester.runAxeCheck(['http://localhost:4321/']);
 
       expect(mockGoto).toHaveBeenCalledWith('http://localhost:4321/', {
-        waitUntil: 'networkidle',
+        waitUntil: 'load',
         timeout: 30000,
       });
+    });
+
+    it('counts reads from the first script, then waits for the settled page and its fonts before axe', async () => {
+      const order: string[] = [];
+      mockAddInitScript.mockImplementation(() => order.push('count reads'));
+      mockGoto.mockImplementation(() => {
+        order.push('goto');
+        return createOkResponse();
+      });
+      mockWaitForFunction.mockImplementation(() => order.push('settled'));
+      mockEvaluate.mockImplementation(() => order.push('fonts'));
+      mockAnalyze.mockImplementation(() => {
+        order.push('axe');
+        return createAxeResults([]);
+      });
+
+      await tester.runAxeCheck(['http://localhost:4321/']);
+
+      expect(order).toEqual(['count reads', 'goto', 'settled', 'fonts', 'axe']);
+      expect(mockAddInitScript).toHaveBeenCalledWith({ content: COUNT_OPEN_READS });
+      expect(mockWaitForFunction).toHaveBeenCalledWith(settledPredicate(undefined), undefined, {
+        polling: 'raf',
+        timeout: expect.any(Number) as number,
+      });
+      expect(mockEvaluate).toHaveBeenCalledWith(SETTLE_FONTS);
+    });
+
+    it('gives the settled wait what is left of the one timeout after the load', async () => {
+      let clock = 1_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => clock);
+      mockGoto.mockImplementation(() => {
+        clock += 12_000;
+        return createOkResponse();
+      });
+
+      await tester.runAxeCheck(['http://localhost:4321/']);
+
+      expect(mockGoto).toHaveBeenCalledWith('http://localhost:4321/', {
+        waitUntil: 'load',
+        timeout: 30000,
+      });
+      expect(mockWaitForFunction).toHaveBeenCalledWith(settledPredicate(undefined), undefined, {
+        polling: 'raf',
+        timeout: 18_000,
+      });
+      vi.mocked(Date.now).mockRestore();
+    });
+
+    it('fails a page that never settles with its URL and what the wait last saw', async () => {
+      const seen = { mark: 'present', busy: [], openReads: 1 };
+      mockWaitForFunction.mockRejectedValue(
+        Object.assign(new Error('page.waitForFunction: Timeout 30000ms exceeded.'), {
+          name: 'TimeoutError',
+        }),
+      );
+      mockEvaluate.mockImplementation((expression: string) =>
+        Promise.resolve(expression === settledState('html[data-ready]') ? seen : undefined),
+      );
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const report = await tester.runAxeCheck(['http://localhost:4321/en/'], 'html[data-ready]');
+
+      expect(report.failedChecks).toBe(1);
+      expect(mockAnalyze).not.toHaveBeenCalled();
+      const reason = errors.mock.calls.find(
+        ([label]) => label === 'URL check failed:',
+      )?.[1] as Error;
+      expect(reason.message).toBe(
+        'Accessibility check aborted for http://localhost:4321/en/: the page did not settle within 30000 ms ' +
+          `(last seen: ${JSON.stringify(seen)}).`,
+      );
+      expect((reason.cause as Error).message).toContain('Timeout 30000ms exceeded');
+      errors.mockRestore();
+    });
+
+    it('says what failed when the settled wait ends for another reason, with the cause kept', async () => {
+      const closed = new Error(
+        'page.waitForFunction: Target page, context or browser has been closed',
+      );
+      mockWaitForFunction.mockRejectedValue(closed);
+      mockEvaluate.mockRejectedValue(new Error('closed'));
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const report = await tester.runAxeCheck(['http://localhost:4321/en/']);
+
+      expect(report.failedChecks).toBe(1);
+      const reason = errors.mock.calls.find(
+        ([label]) => label === 'URL check failed:',
+      )?.[1] as Error;
+      expect(reason.message).toBe(
+        'Accessibility check aborted for http://localhost:4321/en/: the settled wait failed: ' +
+          `${closed.message} (last seen: unreadable).`,
+      );
+      expect(reason.cause).toBe(closed);
+      errors.mockRestore();
+    });
+
+    it('waits for the ready mark it is given', async () => {
+      await tester.runAxeCheck(['http://localhost:4321/'], 'html[data-ready]');
+
+      expect(mockWaitForFunction).toHaveBeenCalledWith(
+        settledPredicate('html[data-ready]'),
+        undefined,
+        { polling: 'raf', timeout: expect.any(Number) as number },
+      );
     });
 
     it('should apply loadDelay from config', async () => {
@@ -404,6 +524,65 @@ describe('AccessibilityTester', () => {
       await tester.runAxeCheck(['http://localhost:4321/']);
 
       expect(mockWaitForTimeout).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('runAxeCheck() - the check deadline', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('fails an entry still pending at twice the timeout plus the load delay, closes its context and goes on', async () => {
+      vi.useFakeTimers();
+      tester = new AccessibilityTester({
+        urls: [],
+        axe: { timeout: 1000, loadDelay: 500, concurrency: 1 },
+      });
+      // A page whose script never yields: the settled wait does not return, whatever its own timeout.
+      let closeHeldPage: (error: Error) => void = () => undefined;
+      mockWaitForFunction.mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          closeHeldPage = reject;
+        }),
+      );
+      mockContextClose.mockImplementationOnce(() => {
+        closeHeldPage(
+          new Error('page.waitForFunction: Target page, context or browser has been closed'),
+        );
+        return Promise.resolve();
+      });
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const run = tester.runAxeCheck([
+        'http://localhost:4321/en/loop/',
+        'http://localhost:4321/en/',
+      ]);
+      await vi.advanceTimersByTimeAsync(2499);
+      expect(mockContextClose).not.toHaveBeenCalled();
+      expect(mockGoto).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      const report = await run;
+
+      expect(report.failedChecks).toBe(1);
+      expect(report.completedChecks).toBe(1);
+      expect(report.scannedPages).toEqual([{ url: 'http://localhost:4321/en/', httpStatus: 200 }]);
+      const reason = errors.mock.calls.find(
+        ([label]) => label === 'URL check failed:',
+      )?.[1] as Error;
+      expect(reason.message).toBe(
+        'Accessibility check aborted for http://localhost:4321/en/loop/: the check did not finish within 2500 ms.',
+      );
+      expect(mockContextClose).toHaveBeenCalledTimes(2);
+      errors.mockRestore();
+    });
+
+    it('leaves no timer behind once a check finishes', async () => {
+      vi.useFakeTimers();
+
+      const report = await tester.runAxeCheck(['http://localhost:4321/en/']);
+
+      expect(report.completedChecks).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 
@@ -514,5 +693,120 @@ describe('AccessibilityTester', () => {
 
       expect(mockBrowser.newContext).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+/** Runs a page script against a stand-in `window`, `document` and `Response`. */
+function inPage<T>(script: string, globals: Record<string, unknown>): T {
+  const names = Object.keys(globals);
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the scripts are strings the page evaluates
+  const run = new Function(...names, `return ${script}`) as (...values: unknown[]) => T;
+  return run(...names.map((name) => globals[name]));
+}
+
+describe('COUNT_OPEN_READS', () => {
+  it('counts each fetch until it answers and each body until it is read', async () => {
+    class FakeResponse {
+      json(): Promise<unknown> {
+        return Promise.resolve({});
+      }
+      text(): Promise<string> {
+        return Promise.resolve('');
+      }
+    }
+    let answer: (response: FakeResponse) => void = () => undefined;
+    const page: Record<string, unknown> = {
+      fetch: () =>
+        new Promise<FakeResponse>((resolve) => {
+          answer = resolve;
+        }),
+    };
+    inPage(COUNT_OPEN_READS, { window: page, Response: FakeResponse });
+    const open = (): unknown => page['__a11yOpenReads'];
+    expect(open()).toBe(0);
+
+    const fetched = (page['fetch'] as () => Promise<FakeResponse>)();
+    expect(open()).toBe(1);
+    answer(new FakeResponse());
+    const response = await fetched;
+    expect(open()).toBe(0);
+
+    const body = response.json();
+    expect(open()).toBe(1);
+    await body;
+    expect(open()).toBe(0);
+    await response.text();
+    expect(open()).toBe(0);
+  });
+});
+
+describe('settledPredicate', () => {
+  /** A page whose mark, busy region and open reads the test sets. */
+  function page(state: { mark: boolean; busy: boolean; open: number }) {
+    const window: Record<string, unknown> = { __a11yOpenReads: state.open };
+    const document = {
+      querySelector: (selector: string): object | null => {
+        if (selector === '[aria-busy="true"]') return state.busy ? {} : null;
+        return state.mark ? {} : null;
+      },
+    };
+    return {
+      state,
+      window,
+      frame: (mark: string | undefined): boolean => {
+        window['__a11yOpenReads'] = state.open;
+        return inPage<boolean>(settledPredicate(mark), { window, document });
+      },
+    };
+  }
+
+  it('holds at the second settled frame poll in a row, across one frame boundary', () => {
+    const at = page({ mark: true, busy: false, open: 0 });
+    expect([at.frame('html[data-ready]'), at.frame('html[data-ready]')]).toEqual([false, true]);
+  });
+
+  it.each([
+    ['the mark is missing', { mark: false, busy: false, open: 0 }],
+    ['a region is busy', { mark: true, busy: true, open: 0 }],
+    ['a read is open', { mark: true, busy: false, open: 1 }],
+  ])('never holds while %s', (_case, state) => {
+    const at = page(state);
+    expect([1, 2, 3].map(() => at.frame('html[data-ready]'))).toEqual([false, false, false]);
+  });
+
+  it('starts counting again after a frame that was not settled', () => {
+    const at = page({ mark: true, busy: false, open: 0 });
+    at.frame(undefined);
+    at.state.open = 1;
+    expect(at.frame(undefined)).toBe(false);
+    at.state.open = 0;
+    expect([at.frame(undefined), at.frame(undefined)]).toEqual([false, true]);
+  });
+
+  it('needs no mark when given none', () => {
+    const at = page({ mark: false, busy: false, open: 0 });
+    expect([at.frame(undefined), at.frame(undefined)]).toEqual([false, true]);
+  });
+});
+
+describe('settledState', () => {
+  it('names the mark, each busy region and the open reads', () => {
+    const regions = [
+      { id: 'main', localName: 'main' },
+      { id: '', localName: 'button' },
+    ];
+    const document = {
+      querySelector: (): object | null => null,
+      querySelectorAll: (): object[] => regions,
+    };
+    const window = { __a11yOpenReads: 2 };
+    expect(inPage(settledState('html[data-ready]'), { window, document })).toEqual({
+      mark: 'missing',
+      busy: ['#main', 'button'],
+      openReads: 2,
+    });
+    expect(inPage<{ mark: string }>(settledState(undefined), { window, document }).mark).toBe(
+      'none',
+    );
   });
 });

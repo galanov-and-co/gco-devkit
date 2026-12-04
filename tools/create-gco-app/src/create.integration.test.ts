@@ -112,13 +112,16 @@ function overridesBlock(content: string, entries: number): string[] {
 
 /** ESLint's three minimatch floors: every component and every database. */
 const ESLINT_FLOORS = {
-  'eslint@10>minimatch': '^11.0.1',
-  '@eslint/config-array@0.23>minimatch': '^11.0.1',
-  '@typescript-eslint/typescript-estree>minimatch': '^11.0.1',
+  'eslint@10>minimatch': '^11.0.8',
+  '@eslint/config-array@0.23>minimatch': '^11.0.8',
+  '@typescript-eslint/typescript-estree>minimatch': '^11.0.8',
 };
 
-/** A website adds the fflate floor: every satori clear of its own advisory pins fflate 0.7.3. */
-const WEBSITE_FLOORS = { ...ESLINT_FLOORS, 'satori>fflate': '^0.7.5' };
+/** A website, a worker and a D1 add the ws 8 floor: wrangler's miniflare pins ws 8.21.0. */
+const WRANGLER_FLOORS = { ...ESLINT_FLOORS, 'ws@8': '^8.23.0' };
+
+/** A website also adds the fflate floor: every satori clear of its own advisory pins fflate 0.7.3. */
+const WEBSITE_FLOORS = { ...ESLINT_FLOORS, 'satori>fflate': '^0.7.5', 'ws@8': '^8.23.0' };
 
 afterEach(async () => {
   await Promise.all(
@@ -1190,24 +1193,25 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
   // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
   // too. A website also floors satori's exactly pinned fflate
-  // (GHSA-px8p-9vwx-vf98). The whole map is asserted, so a second, unplanned
+  // (GHSA-px8p-9vwx-vf98), and a website or worker miniflare's exactly pinned ws
+  // 8 (GHSA-37g9-w4hg-h9qr). The whole map is asserted, so a second, unplanned
   // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
     ['a website', { website: ['main'] }, WEBSITE_FLOORS],
-    ['a worker', { worker: ['api'] }, ESLINT_FLOORS],
+    ['a worker', { worker: ['api'] }, WRANGLER_FLOORS],
     ['a go', { go: ['api'] }, ESLINT_FLOORS],
     [
       'a mobile',
       { mobile: ['app'] },
       {
         ...ESLINT_FLOORS,
-        '@expo/fingerprint>minimatch': '^11.0.1',
+        '@expo/fingerprint>minimatch': '^11.0.8',
         '@jest/reporters@30>glob': '^14.0.3',
         'jest-config@30>glob': '^14.0.3',
         'jest-runtime@30>glob': '^14.0.3',
         '@sentry/bundler-plugins@10>glob': '^14.0.3',
         'test-exclude@7>glob': '^14.0.3',
-        'test-exclude@7>minimatch': '^11.0.1',
+        'test-exclude@7>minimatch': '^11.0.8',
       },
     ],
   ])('emits exactly the expected floor overrides for %s project', async (_label, components, expected) => {
@@ -1275,8 +1279,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(4);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(11);
+    expect(expected).toHaveLength(5);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(12);
   });
 
   it.each([
@@ -1302,7 +1306,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(type === 'worker' ? ESLINT_FLOORS : WEBSITE_FLOORS);
+      expect(parsed.overrides).toEqual(type === 'worker' ? WRANGLER_FLOORS : WEBSITE_FLOORS);
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
@@ -1312,7 +1316,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // gco-devkit#1172: a D1 and a Postgres database both lint with ESLint 10, so
   // each brings its minimatch floors the way a component does.
   it.each<[string, { d1?: string[]; postgres?: string[] }, Record<string, string> | undefined]>([
-    ['a d1', { d1: ['main'] }, ESLINT_FLOORS],
+    ['a d1', { d1: ['main'] }, WRANGLER_FLOORS],
     ['a postgres', { postgres: ['main'] }, ESLINT_FLOORS],
   ])('create with %s database alone emits the expected overrides', async (_label, databases, expected) => {
     const targetDir = makeTargetDir();
@@ -1353,7 +1357,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual(WRANGLER_FLOORS);
     const expected = overridesFor([], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
@@ -1452,7 +1456,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       const parsed = parseYaml(await readText(wsPath)) as { overrides?: unknown };
       if (state === 'absent') {
         expect(result).not.toBeInstanceOf(Error);
-        expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+        expect(parsed.overrides).toEqual(WRANGLER_FLOORS);
       } else {
         expect((result as Error).message).toBe(
           `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
@@ -1486,7 +1490,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(wsPath);
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual(WRANGLER_FLOORS);
     const expected = overridesFor([{ type: 'worker' }], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   }, 180_000);
@@ -1648,6 +1652,28 @@ describe('createProject — duplicate component prevention', () => {
   });
 });
 
+describe('createProject — localizedWorkers', () => {
+  it('refuses a name that is not among the workers it creates, before writing anything', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'localized-test',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: { website: ['main'], worker: ['api'] },
+        databases: {},
+        localizedWorkers: ['main'],
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow('localizedWorkers names "main", which is not among the workers this project creates.');
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+});
+
 describe('createProject — database names', () => {
   it.each([
     ['postgres', 'user', 'is a Postgres keyword'],
@@ -1672,6 +1698,74 @@ describe('createProject — database names', () => {
       }),
     ).rejects.toThrow(reason);
     expect(await fileExists(targetDir)).toBe(false);
+  });
+});
+
+/** Every file under `dir`, by its path relative to `dir`. */
+async function filesUnder(dir: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
+      const full = path.join(entry.parentPath, entry.name);
+      files[path.relative(dir, full)] = await readText(full);
+    }
+  }
+  return files;
+}
+
+describe('createProject — compat date', () => {
+  it('gives byte-identical worker files on two days a year apart', async () => {
+    const workerFiles: Record<string, string>[] = [];
+    for (const day of ['2026-11-28T12:00:00Z', '2027-11-28T12:00:00Z']) {
+      const targetDir = makeTargetDir();
+      tempDirs.push(targetDir);
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(day) });
+      try {
+        await createProject({
+          projectName: 'dated',
+          org: 'test-org',
+          domain: 'dated.dev',
+          targetDir,
+          components: { worker: ['api'] },
+          databases: { d1: ['main'] },
+          install: false,
+          git: false,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      workerFiles.push(await filesUnder(path.join(targetDir, 'edge/workers/api')));
+    }
+
+    expect(Object.keys(workerFiles[0]!)).toContain('wrangler.toml');
+    expect(workerFiles[1]).toStrictEqual(workerFiles[0]);
+  });
+});
+
+describe("createProject — a new D1's journal table", () => {
+  it('records __d1_migrations and sets it in every env of the package and the bound worker', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'journal',
+      org: 'test-org',
+      domain: 'journal.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: { d1: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    const spec = JSON.parse(await readText(path.join(targetDir, '.gco.spec.json'))) as {
+      databases: Record<string, unknown>[];
+    };
+    expect(spec.databases).toEqual([
+      { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'], migrationsTable: '__d1_migrations' },
+    ]);
+    const journalLines = (text: string): number => (text.match(/^migrations_table = "__d1_migrations"$/gm) ?? []).length;
+    expect(journalLines(await readText(path.join(targetDir, 'edge/d1/main/wrangler.toml')))).toBe(3);
+    expect(journalLines(await readText(path.join(targetDir, 'edge/workers/api/wrangler.toml')))).toBe(3);
   });
 });
 
@@ -2312,7 +2406,7 @@ describe('createProject — single compose.yaml', () => {
 
     const readme = await readText(path.join(targetDir, 'README.md'));
     expect(readme).toContain('**worker/api** has no d1 binding');
-    expect(readme).toContain('create-gco-app add binding api <d1-name>');
+    expect(readme).toContain('create-gco-app add binding api d1 <d1-name>');
   });
 
   it('unambiguous + stateless: no unbound notice, no README section', async () => {

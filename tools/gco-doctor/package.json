@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/gco-doctor",
-  "version": "5.0.0",
+  "version": "7.0.0",
   "type": "module",
   "description": "GCO project compliance and production-readiness checker.",
   "repository": {
@@ -41,7 +41,7 @@
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/i18n-cli": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
     "typescript": "^6.0.0",

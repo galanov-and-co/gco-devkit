@@ -1,9 +1,8 @@
-import { Link } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { Button, ButtonText } from '@/components/ui/button';
 import { apiOrigin } from '@/utils/env';
-import { splitAroundToken, useI18n } from '@/utils/i18n';
+import { LanguageTrigger, splitAroundToken, useI18n } from '@/utils/i18n';
 
 /**
  * The file path the body message points at. Developer-facing, so it is NOT
@@ -36,6 +35,10 @@ const SOURCE_PATH = 'src/app/index.tsx';
  * one-line box hides. A box given its width measures and draws against the same
  * width. Here every text is stretched and centred, and the button's label is
  * held to one line (`ButtonText`).
+ *
+ * `LanguageTrigger` (`@/utils/i18n`) opens the language sheet over this
+ * screen; a person changes language where they are, never on a screen of its
+ * own.
  *
  * For richer UI, compose the baked-in gluestack-ui components instead of
  * hand-rolling primitives (styling.md §3). Add more with `gluestack-ui add
@@ -70,13 +73,7 @@ export default function HomeScreen() {
       <Text className="self-stretch text-center text-caption text-muted-foreground">
         {t('app.home.apiCaption', { apiBaseUrl: apiOrigin })}
       </Text>
-      <Link
-        href="/languages"
-        testID="home-language"
-        className="self-stretch text-center text-body text-primary"
-      >
-        {t('app.home.language')}
-      </Link>
+      <LanguageTrigger />
     </View>
   );
 }

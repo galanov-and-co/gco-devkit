@@ -338,6 +338,7 @@ describe('every image file takes its turn in a hook of its own, before any hook 
         .map(({ name }) => name)
         .sort(),
     ).toEqual([
+      'run-d1-schema-from-source.acceptance.test.ts',
       'run-dev-image-start.acceptance.test.ts',
       'run-e2e-checks.acceptance.test.ts',
       'run-postgres-database.acceptance.test.ts',

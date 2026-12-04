@@ -34,6 +34,7 @@ export {
   REFUSED_SCENARIOS,
   SCENARIOS,
   getScenario,
+  withLocalizedWorker,
   type RefusedScenario,
   type Scenario,
   type ScenarioComponent,
@@ -41,10 +42,7 @@ export {
 } from '../scenarios.js';
 
 // Pre-built shared scaffolds (globalSetup) — build/run read from here.
-export {
-  loadSharedScaffolds,
-  type SharedScaffolds,
-} from './shared-scaffolds.js';
+export { loadSharedScaffolds, type SharedScaffolds } from './shared-scaffolds.js';
 
 // Phase 1 — generation (§6.1, §6.7).
 export {
@@ -53,6 +51,7 @@ export {
   generateViaCli,
   addSchemaTo,
   addBindingTo,
+  requireLocalizedWorker,
   DEVKIT_ROOT,
   type GeneratedScaffold,
   type GenerationMode,
@@ -63,17 +62,15 @@ export {
 export { composeHostPortVars, freeComposeHostPorts, freeLoopbackPort } from './free-port.js';
 // Worker start-up probe — the only tier that grades an entry module's export
 // map, which no build-time gate can see (gco-devkit#197).
-export {
-  bootWorker,
-  type WorkerBootResult,
-  type WorkerBootOptions,
-} from './worker-boot.js';
+export { bootWorker, type WorkerBootResult, type WorkerBootOptions } from './worker-boot.js';
 export {
   RELOAD_MARKERS,
   isTestRunnerEnv,
   optimizedDependencies,
   readPage,
   serveAndFetch,
+  type Probe,
+  type ProbeAnswer,
   type ServeOptions,
   type ServeResult,
   type ServedRoute,
@@ -121,7 +118,6 @@ export {
   type VerifiableEntry,
 } from './integrity.js';
 
-
 // §6.2 / §6.4 — build (install + typecheck) "did real work" helpers.
 export {
   countSourceFiles,
@@ -139,13 +135,7 @@ export {
 } from './generated-clients.js';
 
 // The pinned Go tools a scaffold's Go half runs (§6.8), installed when missing.
-export {
-  GO_TOOLS,
-  goBin,
-  goEnv,
-  installGoTools,
-  type GoTool,
-} from './go-tools.js';
+export { GO_TOOLS, goBin, goEnv, installGoTools, type GoTool } from './go-tools.js';
 
 // Subprocess execution + no-op assertions (§6.4).
 export {
@@ -232,12 +222,11 @@ export {
   type ScaffoldCiAnalysis,
 } from './workflows.js';
 
+// The string aapt2 compiles from a `strings.xml` element, however the writer spelled it.
+export { androidStringResource } from './android-string.js';
+
 // §6.5 — gobwas-faithful glob matcher for lefthook glob sanity.
-export {
-  gobwasMatch,
-  gobwasToRegExp,
-  countGobwasMatches,
-} from './glob.js';
+export { gobwasMatch, gobwasToRegExp, countGobwasMatches } from './glob.js';
 
 // §6.6 — the governing-rule mapping check (CI run-step ⇒ scaffolded command).
 export {
@@ -279,6 +268,7 @@ export {
   collectedTestFiles,
   vitestThresholdBreaches,
   goCoverageGateBreach,
+  goTestFailures,
   istanbulFileStatements,
   readUnitCoverageFile,
   goProfileFileBlocks,
@@ -298,6 +288,8 @@ export {
   readNewestA11yReport,
   scenarioCheckMatrix,
   laterInstanceRows,
+  localizedRows,
+  familyInstances,
   rowGate,
   VISUAL_ROW_KEYS,
   HERMES_EXPORT_ROW_KEYS,
@@ -305,6 +297,7 @@ export {
   type InstanceBattery,
   type RowGate,
   type RunRow,
+  type FamilyInstance,
   type PageWeightCategory,
   type PageWeightIsland,
   type PageWeightPage,
@@ -323,6 +316,8 @@ export {
   type SeoReportSummary,
   type LighthouseRun,
 } from './run.js';
+
+export { FLEET_TBT_CEILING_MS, fleetTbtVerdict, type FleetTbtVerdict } from './lighthouse-tbt.js';
 
 // §6.3 — negative-fixture mutations for the run tier.
 export * as mutations from './run-mutations.js';
@@ -374,7 +369,11 @@ export {
   type StartedLiveStack,
 } from './live-stack.js';
 
-export { IMAGE_FILE_HOOK_TIMEOUT_MS, composeBuildEnv, reserveImageFile } from './compose-build-env.js';
+export {
+  IMAGE_FILE_HOOK_TIMEOUT_MS,
+  composeBuildEnv,
+  reserveImageFile,
+} from './compose-build-env.js';
 
 export {
   routedHealthPaths,

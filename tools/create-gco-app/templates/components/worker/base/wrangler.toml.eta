@@ -1,0 +1,111 @@
+<%
+/*
+ * Worker names are `<project>-<component>`, `-staging` and `-production`, so two projects in
+ * one Cloudflare account never claim the same Worker. `it.workerPrefix` is computed in
+ * `src/engine/template.ts` from `src/engine/worker-names.ts`, which also checks the length.
+ */
+-%>
+name = "<%= it.workerPrefix %>-<%= it.componentName %>"
+main = "src/index.ts"
+upload_source_maps = true
+compatibility_date = "<%= it.dependencies.compatibility.compatibilityDate %>"
+compatibility_flags = ["nodejs_compat"]
+
+# Development
+# [dev] port — fixed to 8787 inside docker. Run multiple workers via compose
+# for parallelism; host-side concurrent `wrangler dev` on the same port is
+# unsupported.
+[dev]
+port = 8787
+
+<% if (it.i18n) { -%>
+# The compiled message catalogs (`public/_i18n/<locale>.json`), read by `catalogFor` through ASSETS.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# The mode `catalogFor` reads with; each environment below sets its own (wrangler does not inherit vars).
+[vars]
+I18N_MODE = "development"
+
+<% } -%>
+[observability]
+enabled = true
+
+[observability.logs]
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# --- Environments ---
+
+[env.staging]
+name = "<%= it.workerPrefix %>-<%= it.componentName %>-staging"
+main = "dist/index.js"
+no_bundle = true
+workers_dev = false
+preview_urls = false
+routes = [
+    { pattern = "staging.<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
+]
+<% if (it.i18n) { -%>
+vars = { I18N_MODE = "staging" }
+# A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
+assets = { directory = "./dist/assets", binding = "ASSETS" }
+<% } -%>
+
+[env.staging.observability]
+enabled = true
+
+[env.staging.observability.logs]
+head_sampling_rate = 1
+
+[env.staging.observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[env.production]
+name = "<%= it.workerPrefix %>-<%= it.componentName %>-production"
+main = "dist/index.js"
+no_bundle = true
+workers_dev = false
+preview_urls = false
+routes = [
+    { pattern = "<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
+]
+<% if (it.i18n) { -%>
+vars = { I18N_MODE = "production" }
+# A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
+assets = { directory = "./dist/assets", binding = "ASSETS" }
+<% } -%>
+
+[env.production.observability]
+enabled = true
+
+[env.production.observability.logs]
+head_sampling_rate = 1
+
+[env.production.observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# --- Bindings ---
+# `create-gco-app add binding` writes every environment's bindings into the generated region at the end
+# of this file and rewrites it whole, keeping each `database_id` filled in there. Write your own
+# bindings above it.
+
+# [kv_namespaces]
+# binding = "MY_KV"
+# id = "xxx"
+
+# [[r2_buckets]]
+# binding = "MY_BUCKET"
+# bucket_name = "my-bucket"
+
+<%= it.marks.bindingsBegin %>
+<%= it.slot('wrangler-bindings') -%>
+<%= it.slot('wrangler-staging') -%>
+<%= it.slot('wrangler-production') -%>
+<%= it.marks.bindingsEnd %>

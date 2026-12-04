@@ -112,12 +112,13 @@ describe('detectIntlCapabilities', () => {
   const missing = (api: string, tag: string): string[] =>
     detectIntlCapabilities([toLocaleTag(tag)]).missingLocaleData.filter((p) => p.startsWith(`${api}:`));
 
-  // ace formats every set as id (its registry format_locale); ltg formats only its dates as lv.
+  // ace formats every set as id (its registry format_locale); ltg every set as lv, since the pinned FormatJS has no
+  // ltg data (decision 78). No registry language formats one set as another locale and the rest as itself.
   it.each([
     ['DateTimeFormat', 'lv'],
-    ['NumberFormat', 'ltg'],
-    ['RelativeTimeFormat', 'ltg'],
-    ['ListFormat', 'ltg'],
+    ['NumberFormat', 'lv'],
+    ['RelativeTimeFormat', 'lv'],
+    ['ListFormat', 'lv'],
   ])('checks %s at the locale that formats its set (PD-112)', (api, ltgFormatsAs) => {
     holding(api, 'id');
     expect(missing(api, 'ace')).toEqual([]);
@@ -127,7 +128,7 @@ describe('detectIntlCapabilities', () => {
     expect(() => {
       assertIntlCapabilities([toLocaleTag('ace')]);
     }).toThrow(`${api}:id`);
-    // Each set resolves on its own: ltg is checked at lv for dates only, at ltg for the rest.
+    // ltg is checked at lv, not at its own tag.
     holding(api);
     expect(missing(api, 'ltg')).toEqual([`${api}:${ltgFormatsAs}`]);
     holding(api, ltgFormatsAs);

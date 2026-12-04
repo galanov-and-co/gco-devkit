@@ -2,9 +2,12 @@
  * Format resolution (decisions.md PD-05, PD-52): which locale formats each data
  * set for a language.
  *
- * Where CLDR has the language's data for a set, the language formats with its
- * own tag. Where CLDR has none, it formats with its `format_locale`, for that
- * set only, so own dates can sit beside proxy list words. Plural rules are the
+ * Where CLDR has the language's data for a set, and the pinned FormatJS has it
+ * too (installed or carried; decision 78), the language formats with its own
+ * tag. Otherwise it formats with its `format_locale`, for that set only, so own
+ * dates can sit beside proxy list words. A `format_locale` is a formatting
+ * target, not a market tag: a registry language, or a tag such as `en-ZA` or
+ * `en-u-nu-mtei` the pinned FormatJS resolves exactly. Plural rules are the
  * exception: a language without CLDR plural rules takes `other` for every
  * count, never its proxy's rules, and a language with them that the engine
  * does not claim selects with its plural locale (decisions.md PD-140).
@@ -45,8 +48,9 @@ function registryCode(tag: string, known: (code: string) => boolean): string | u
 }
 
 /**
- * The locale to format `set` with for `tag`: the tag itself where CLDR has the
- * language's data for the set, else its registry `format_locale`. A tag the
+ * The locale to format `set` with for `tag`: the tag itself where CLDR and the
+ * pinned FormatJS have the language's data for the set, else its registry
+ * `format_locale`. A tag the
  * registry does not proxy (`de-CH`, `pt-BR`) is returned unchanged.
  *
  * @throws I18nError when the registry marks the set missing and declares no
@@ -59,7 +63,7 @@ export function resolveFormatLocale(tag: string, set: DataSet): string {
   if ((missing & (1 << DATA_SETS.indexOf(set))) === 0) return tag;
   if (formatLocale === null) {
     throw new I18nError(
-      `CLDR has no ${set} data for "${code}" and the registry declares no format_locale for it; ` +
+      `CLDR or the pinned FormatJS has no ${set} data for "${code}" and the registry declares no format_locale for it; ` +
         'add one to packages/i18n/registry/languages.yaml',
     );
   }

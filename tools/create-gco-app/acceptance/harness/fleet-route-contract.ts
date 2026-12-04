@@ -50,6 +50,8 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["gco-website-ci.yml#deploy_dry_run", "FLEET"],
   ["gco-e2e-ci.yml#lint", "FLEET"],
   ["gco-e2e-ci.yml#e2e_tests", "FLEET"],
+  ["gco-e2e-ci.yml#e2e_shards", "FLEET"],
+  ["gco-e2e-ci.yml#e2e_report", "FLEET"],
   ["gco-go-ci.yml#quality", "FLEET"],
   ["gco-go-ci.yml#docker-build", "FLEET"],
   ["devkit-ci.yml#setup", "FLEET"],
@@ -65,6 +67,7 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["devkit-acceptance-nightly.yml#planner", "FLEET"],
   ["devkit-acceptance-nightly.yml#acceptance", "FLEET"],
   ["devkit-acceptance-nightly.yml#acceptance-ledger", "FLEET"],
+  ["devkit-renovate-records.yml#write", "FLEET"],
   ["gco-infra/.github/workflows/ci.yml#quality", "FLEET"],
   ["gco-iam/.github/workflows/utils-ci.yml#quality", "FLEET"],
 ]);

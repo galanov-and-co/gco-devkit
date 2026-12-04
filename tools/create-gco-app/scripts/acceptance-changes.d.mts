@@ -51,11 +51,15 @@ export interface Deps {
   readonly ghApi?: GhApi;
   /** The acceptance files on disk, package-relative (default: `suiteFiles()`). */
   readonly suiteFiles?: () => string[];
+  /** The devkit packages the harness links (`devkitPackageNames`); without it a catalog change selects everything. */
+  readonly devkitPackages?: readonly string[] | undefined;
 }
 
 export function fullRunArtifactName(tree: string): string;
 export function git(cwd: string, args: readonly string[]): string;
 export function scaffoldListAt(root: string, rev: string): ScaffoldList;
+export function catalogAt(root: string, rev: string): string | undefined;
+export function devkitPackageNames(root: string): Promise<string[]>;
 export function changedFiles(cwd: string, headSha: string): string[];
 export function nonReleaseFiles(root: string, files: readonly string[]): string[];
 export function pnpmPackageDirs(root: string, filterArgs: readonly string[]): string[];

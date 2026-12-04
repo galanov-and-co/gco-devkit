@@ -5,7 +5,7 @@
  * on the resulting file tree and config file contents — mimicking `npx create-gco-app`.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, rm, readFile, realpath, stat, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -15,20 +15,32 @@ import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, onTestFinished } from 'vitest';
 import {
   killProcessGroup,
+  liveProcessGroupPids,
   reapChildProcessGroups,
   trackProcessGroup,
   untrackProcessGroup,
 } from '../acceptance/harness/exec.js';
-import { INHERITED_GIT_VARIABLES } from './scaffold/outside-any-repository.js';
+import {
+  cliE2eInstallMode,
+  INSTALL_MODE_VARIABLE,
+  REGISTRY_MARKER_VARIABLE,
+} from '../acceptance/harness/cli-e2e-install-mode.js';
+import {
+  applyRunEnvironment,
+  INHERITED_GIT_VARIABLES,
+  outsideAnyRepository,
+} from './scaffold/outside-any-repository.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const ENTRYPOINT_PATH = path.join(import.meta.dirname, 'index.ts');
 const TSX_BIN = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
+/** The gco-devkit checkout this file runs in, whose first-party packages the linked install takes. */
+const DEVKIT_CHECKOUT = path.join(import.meta.dirname, '../../..');
 
 /**
- * The budget of the one `create` that installs from the registry ("create — inside another repository", which also
- * makes the install and tsc proofs). Measured from the fleet's Build & Test jobs 2026-10-24/25 (48 jobs that reached
+ * The budget of the one install, in either mode of the install-and-tsc proof: the `create` that installs from the
+ * registry ("create — inside another repository"), or the linked install after a `--no-install` create. Measured from the fleet's Build & Test jobs 2026-10-24/25 (48 jobs that reached
  * this file, 8 runner slots on 3 boxes; vitest's test duration, hooks included), when the install was a `--no-git`
  * create of its own: it passed 41 times, median 78.7 s, max 185.2 s (run 40118543865 attempt 3), and was killed at the
  * previous 180 s budget 7 times, so those creates took at least 180 s. Budget: 2 x 185.2 s, rounded up to the next
@@ -494,8 +506,32 @@ describe('runPnpm', () => {
     await writeFile(path.join(tmpDir, 'package.json'), '{ "name": "run-pnpm-probe", "private": true }\n');
   });
 
+  // With no terminal, pnpm 11.28.11 starts the exec'd node in a process group of its own, which the group kill
+  // does not reach. pnpm then starts a watchdog that kills that group once pnpm dies. A kill that lands between those
+  // two spawns leaves the node running with the pipes until its sleep ends: 6.5-6.6 s on loaded runners with a 5 s
+  // sleep (gco-devkit#1417). That kill can land before the node has run any of its code, so a parent pid the node
+  // reads at its start may already be its reaper's and never change. Nor is the reaper always pid 1: an orphan goes to
+  // the nearest subreaper. So the node watches the group the timeout killed: the test writes that group's id to
+  // `run-group` once the run has started, and the node exits once no process of that group is left. If a process of
+  // the group outlives the kill, the node sleeps 20 s and holds the pipes, far past the bound below.
+  const EXIT_WITH_RUN_GROUP = [
+    "const fs = require('node:fs');",
+    'setInterval(() => {',
+    "  let group; try { group = Number(fs.readFileSync('run-group', 'utf8')); } catch { return; }",
+    '  if (!(group > 0)) return;',
+    "  try { process.kill(-group, 0); } catch (error) { if (error.code === 'ESRCH') process.exit(0); }",
+    '}, 50);',
+    'setTimeout(() => process.exit(0), 20_000);',
+  ].join(' ');
+
   it('reports a pnpm the timeout killed as a failure that says it was killed and after how long', async () => {
-    const result = await runPnpm(tmpDir, ['exec', 'node', '-e', 'setTimeout(() => {}, 5000)'], 1_500);
+    const before = new Set(liveProcessGroupPids());
+    const running = runPnpm(tmpDir, ['exec', 'node', '-e', EXIT_WITH_RUN_GROUP], 1_500);
+    // runTree enrols the group as it spawns, so it is listed by now.
+    const [group] = liveProcessGroupPids().filter((pid) => !before.has(pid));
+    expect(group, 'runTree enrolled no process group').toBeDefined();
+    writeFileSync(path.join(tmpDir, 'run-group'), String(group));
+    const result = await running;
 
     expect(result.exitCode).not.toBe(0);
     const line = /^pnpm exec node -e .* was killed \((\w+)\) after (\d+) ms: it outlived the 1500 ms timeout\.\n/.exec(
@@ -503,8 +539,9 @@ describe('runPnpm', () => {
     );
     expect(line, `stderr: ${result.stderr}`).not.toBeNull();
     expect(Number(line?.[2])).toBeGreaterThanOrEqual(1_500);
-    // pnpm 11 runs the exec'd node as a child holding the pipes, so a kill of the leader alone settles only when that
-    // child's 5 s sleep ends: the group kill is what settles it inside the sleep.
+    // Where `pnpm` is a chain of processes (a corepack or version-switching shim), a kill of the leader alone leaves
+    // the real pnpm alive in the group, so the node sleeps its 20 s and holds the pipes. The group kill settles the run
+    // inside the bound.
     expect(Number(line?.[2])).toBeLessThan(5_000);
   }, 30_000);
 
@@ -522,8 +559,8 @@ describe('runPnpm', () => {
 describe('runTree', () => {
   // The shape of the ENOTEMPTY teardowns (gco-devkit#961): the timeout killed the direct child, the `pnpm install`
   // under it kept writing into tmpDir, and `afterEach` removed tmpDir under it. Here the leader is `node` itself, not
-  // `pnpm exec`, because pnpm 12 runs an exec'd command in a process group of its own (pnpm 11, which the scaffold pins,
-  // does not); a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
+  // `pnpm exec`, because pnpm 11.28.11 and 12.19.0 run an exec'd command in a group of its own when there is no
+  // terminal; a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
   // `create`'s `pnpm install` does (`src/create.ts` `runPnpm`), so `close` fires only once the group kill has taken
   // it: the reported cell. With `stdio: 'ignore'` it holds nothing. Past the budget the timer's group kill stops it and
   // the post-close sweep is only the backup; in a run that ended, `close` fires when the leader ends and only the sweep
@@ -638,95 +675,168 @@ describe('runTree', () => {
   }, 30_000);
 });
 
-// ─── create — one registry install: node_modules, tsc, and inside another repository (gco-devkit#1037) ─────────
-// Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
-// from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
-// that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from
-// GH__CI__PACKAGES_R_TOKEN (.github/workflows/devkit-ci.yml, "Authenticate to GitHub
-// Packages (npm)"), never ~/.npmrc. Locally it is the developer's own ~/.npmrc.
-// Run unconditionally so local and CI have testing parity.
+// ─── create — the install-and-tsc proof, in one of two modes (decision 82) ───────────────────────────────────────
+// Every PR but create-gco-app's release PR proves the install and `tsc --noEmit` on this checkout: `create
+// --no-install --no-git` in a temp directory outside any repository, `dev use-local-deps`, then the install line that
+// create prints. The acceptance tiers install the checkout too. A catalog that moves a third-party major with a
+// first-party package's peers (the FormatJS majors with i18n's) cannot install from the registry until that package's
+// release is pinned, so a registry install here would be red on every PR in between.
 //
-// One create serves three proofs: the install produced `node_modules/`, `tsc --noEmit` passes across the generated
-// workspaces, and a create inside another repository leaves that repository's hooks alone. It is the enclosing
-// test's create, not `--no-git`: the scaffold's own `.git/hooks` must be lefthook's, so tsc runs on a git-initialised
-// scaffold inside an enclosing repository. lefthook's npm postinstall runs `lefthook install` in the directory the
-// install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the same), and
-// returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as it does on
-// a developer machine. Website-only for speed, which avoids Go dependency resolution; `--no-seed-wiki` loses
-// nothing, since none of the three proofs reads the wiki seed.
+// create-gco-app's release PR installs from the registry instead (`cliE2eInstallMode`, from its head ref), whose pins
+// the release gate holds equal to the workspace: the single create a consumer runs, with its install, inside another
+// repository. Its marker, written once that install and tsc pass, is the evidence the release gate reads through the
+// shard's evidence step (`devkit-ci.yml`). A developer runs that mode with GCO_CLI_E2E_INSTALL=registry.
+//
+// The registry install authenticates from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
+// that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from GH__CI__PACKAGES_R_TOKEN
+// (.github/workflows/devkit-ci.yml, "Authenticate to GitHub Packages (npm)"), never ~/.npmrc. Locally it is the
+// developer's own ~/.npmrc.
+//
+// The registry create serves three proofs: the install produced `node_modules/`, `tsc --noEmit` passes across the
+// generated workspaces, and a create inside another repository leaves that repository's hooks alone. It is the
+// enclosing test's create, not `--no-git`: the scaffold's own `.git/hooks` must be lefthook's, so tsc runs on a
+// git-initialised scaffold inside an enclosing repository. lefthook's npm postinstall runs `lefthook install` in the
+// directory the install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the
+// same), and returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as
+// it does on a developer machine. On every PR the hooks proof is `create-git-hooks.integration.test.ts` ("createProject
+// — inside another repository"), under a stubbed install. Website-only for speed, which avoids Go dependency
+// resolution; `--no-seed-wiki` loses nothing, since no proof reads the wiki seed.
 
-describe('create — inside another repository', () => {
-  const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
+const INSTALL_MODE = cliE2eInstallMode(process.env);
 
-  /** Every file in `.git/hooks`, name to content. */
-  async function hookFiles(repo: string): Promise<Record<string, string>> {
-    const dir = path.join(repo, '.git', 'hooks');
-    const files: Record<string, string> = {};
-    for (const name of (await readdir(dir)).sort()) files[name] = await readText(path.join(dir, name));
-    return files;
-  }
+/** The git environment both modes run under: an identity, and no config of this machine's. */
+async function isolatedGitEnv(): Promise<Record<string, string>> {
+  // A `core.hooksPath` in this machine's config would move where any hook is written.
+  const globalConfig = path.join(tmpDir, 'gitconfig');
+  await writeFile(globalConfig, '');
+  return {
+    GIT_CONFIG_GLOBAL: globalConfig,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'create-gco-app tests',
+    GIT_AUTHOR_EMAIL: 'tests@example.invalid',
+    GIT_COMMITTER_NAME: 'create-gco-app tests',
+    GIT_COMMITTER_EMAIL: 'tests@example.invalid',
+    LEFTHOOK: '1',
+  };
+}
 
-  it("installs node_modules, passes tsc --noEmit, leaves the enclosing repository's hooks unchanged and installs the scaffold's own", async () => {
-    // The commit needs an identity, and git must not read this machine's config: a `core.hooksPath` there would
-    // move where any hook is written.
-    const globalConfig = path.join(tmpDir, 'gitconfig');
-    await writeFile(globalConfig, '');
-    const env = {
-      GIT_CONFIG_GLOBAL: globalConfig,
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_AUTHOR_NAME: 'create-gco-app tests',
-      GIT_AUTHOR_EMAIL: 'tests@example.invalid',
-      GIT_COMMITTER_NAME: 'create-gco-app tests',
-      GIT_COMMITTER_EMAIL: 'tests@example.invalid',
-      LEFTHOOK: '1',
-    };
-    const enclosing = path.join(tmpDir, 'enclosing');
-    await mkdir(enclosing);
-    // Without the git variables the guard handles (`INHERITED_GIT_VARIABLES`): an inherited `GIT_DIR` and its kin would
-    // aim this `git init` elsewhere.
-    const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
-    for (const name of INHERITED_GIT_VARIABLES) delete gitEnv[name];
-    await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
-    // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
-    // overwrite the hooks it names, and with none it writes a config of its own.
-    const enclosingConfig = HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join('');
-    await writeFile(path.join(enclosing, 'lefthook.yml'), enclosingConfig);
-    for (const name of HOOKS) {
-      await writeFile(path.join(enclosing, '.git', 'hooks', name), `#!/bin/sh\n# sentinel ${name}\n`, {
-        mode: 0o755,
+/** Where `name` in the project's root `node_modules` resolves, its symlinks followed. */
+function installedAt(projectDir: string, name: string): Promise<string> {
+  return realpath(path.join(projectDir, 'node_modules', name));
+}
+
+if (INSTALL_MODE === 'linked') {
+  describe('create — linked to the checkout, outside any repository', () => {
+    it(`installs this checkout's first-party packages and passes tsc --noEmit (off create-gco-app's release PR; ${INSTALL_MODE_VARIABLE}=registry installs from the registry)`, async () => {
+      const env = await isolatedGitEnv();
+      const create = await runCLI(
+        [
+          'create', 'nested-app',
+          '--org', 'test-org',
+          '--domain', 'test.dev',
+          '--website', 'main',
+          '--no-install', '--no-git', '--no-seed-wiki',
+        ],
+        { cwd: tmpDir, env },
+      );
+      expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
+      const projectDir = path.join(tmpDir, 'nested-app');
+
+      const link = await runCLI(['dev', 'use-local-deps', '--devkit-path', DEVKIT_CHECKOUT], { cwd: projectDir, env });
+      expect(link.exitCode, `stderr: ${link.stderr}\nstdout: ${link.stdout}`).toBe(0);
+
+      // The install line `create --no-install --no-git` prints, run with no repository discoverable from the scaffold,
+      // so lefthook's postinstall writes no hooks anywhere.
+      const install = await runTree('pnpm', ['install'], {
+        display: 'pnpm install',
+        cwd: projectDir,
+        timeout: CREATE_INSTALL_TIMEOUT,
+        env: applyRunEnvironment(outsideAnyRepository(projectDir), { ...process.env, ...env }),
       });
+      expect(install.exitCode, `stderr: ${install.stderr}\nstdout: ${install.stdout}`).toBe(0);
+
+      // The install produced a populated node_modules/, and a first-party package in it is this checkout's.
+      expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
+      expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
+      expect(await installedAt(projectDir, '@galanov-and-co/i18n-cli')).toBe(
+        await realpath(path.join(DEVKIT_CHECKOUT, 'tools/i18n-cli')),
+      );
+
+      // tsc across all workspaces of the generated project.
+      const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
+      expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
+    }, 60_000 + 60_000 + CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
+  });
+} else {
+  describe('create — inside another repository, from the registry', () => {
+    const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
+
+    /** Every file in `.git/hooks`, name to content. */
+    async function hookFiles(repo: string): Promise<Record<string, string>> {
+      const dir = path.join(repo, '.git', 'hooks');
+      const files: Record<string, string> = {};
+      for (const name of (await readdir(dir)).sort()) files[name] = await readText(path.join(dir, name));
+      return files;
     }
-    const before = await hookFiles(enclosing);
 
-    const create = await runCLI(
-      [
-        'create', 'nested-app',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--website', 'main',
-        '--no-seed-wiki',
-      ],
-      { cwd: enclosing, timeout: CREATE_INSTALL_TIMEOUT, env },
-    );
-    expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
-    const projectDir = path.join(enclosing, 'nested-app');
+    it("installs node_modules from the registry, passes tsc --noEmit, leaves the enclosing repository's hooks unchanged and installs the scaffold's own (create-gco-app's release PR)", async () => {
+      const env = await isolatedGitEnv();
+      const enclosing = path.join(tmpDir, 'enclosing');
+      await mkdir(enclosing);
+      // Without the git variables the guard handles (`INHERITED_GIT_VARIABLES`): an inherited `GIT_DIR` and its kin
+      // would aim this `git init` elsewhere.
+      const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
+      for (const name of INHERITED_GIT_VARIABLES) delete gitEnv[name];
+      await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
+      // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
+      // overwrite the hooks it names, and with none it writes a config of its own.
+      const enclosingConfig = HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join('');
+      await writeFile(path.join(enclosing, 'lefthook.yml'), enclosingConfig);
+      for (const name of HOOKS) {
+        await writeFile(path.join(enclosing, '.git', 'hooks', name), `#!/bin/sh\n# sentinel ${name}\n`, {
+          mode: 0o755,
+        });
+      }
+      const before = await hookFiles(enclosing);
 
-    // The install produced a populated node_modules/.
-    expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
-    expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
+      const create = await runCLI(
+        [
+          'create', 'nested-app',
+          '--org', 'test-org',
+          '--domain', 'test.dev',
+          '--website', 'main',
+          '--no-seed-wiki',
+        ],
+        { cwd: enclosing, timeout: CREATE_INSTALL_TIMEOUT, env },
+      );
+      expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
+      const projectDir = path.join(enclosing, 'nested-app');
 
-    // The enclosing repository is as it was; the scaffold's own hooks are lefthook's.
-    expect(await hookFiles(enclosing)).toEqual(before);
-    expect((await readdir(enclosing)).sort()).toEqual(['.git', 'lefthook.yml', 'nested-app']);
-    expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
-    const own = await hookFiles(projectDir);
-    for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
+      // The install produced a populated node_modules/, and a first-party package in it came from the registry.
+      expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
+      expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
+      const i18nCli = await installedAt(projectDir, '@galanov-and-co/i18n-cli');
+      expect(i18nCli.startsWith(await realpath(path.join(projectDir, 'node_modules', '.pnpm')))).toBe(true);
 
-    // tsc across all workspaces of the generated project.
-    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
-    expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
-  }, CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
-});
+      // The enclosing repository is as it was; the scaffold's own hooks are lefthook's.
+      expect(await hookFiles(enclosing)).toEqual(before);
+      expect((await readdir(enclosing)).sort()).toEqual(['.git', 'lefthook.yml', 'nested-app']);
+      expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
+      const own = await hookFiles(projectDir);
+      for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
+
+      // tsc across all workspaces of the generated project.
+      const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
+      expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
+
+      // The evidence the release gate reads: written by this path alone, after every proof above has passed.
+      const marker = process.env[REGISTRY_MARKER_VARIABLE];
+      if (marker !== undefined && marker !== '') {
+        await writeFile(marker, `${JSON.stringify({ install: 'registry', i18nCli })}\n`);
+      }
+    }, CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
+  });
+}
 
 describe('create --no-install --no-git', () => {
   // The tree never becomes a repository, so the operator's first install there reaches any repository enclosing it.
@@ -864,6 +974,150 @@ describe('6.7 add — duplicate component fails', () => {
     expect(secondAdd.exitCode).not.toBe(0);
     expect(secondAdd.stderr.toLowerCase()).toMatch(/already exists/i);
   });
+});
+
+// ─── project check ───────────────────────────────────────────────────────────
+
+describe('project check', () => {
+  const WORKER_FIX = 'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].';
+
+  async function scaffold(): Promise<string> {
+    const created = await runCLI(
+      ['create', 'checked', '--org', 'test-org', '--domain', 'test.dev', '--worker', 'api', '--d1', 'main', '--no-install', '--no-git'],
+      { cwd: tmpDir },
+    );
+    expect(created.exitCode, created.stderr).toBe(0);
+    return path.join(tmpDir, 'checked');
+  }
+
+  async function editSpec(dir: string, edit: (spec: { components: Record<string, unknown>[] }) => void): Promise<string> {
+    const specPath = path.join(dir, '.gco.spec.json');
+    const spec = JSON.parse(await readFile(specPath, 'utf-8')) as { components: Record<string, unknown>[] };
+    edit(spec);
+    const edited = JSON.stringify(spec, null, 2) + '\n';
+    await writeFile(specPath, edited, 'utf-8');
+    return edited;
+  }
+
+  const COMMANDS: [string, string[]][] = [
+    ['add worker', ['add', 'worker', 'second']],
+    ['add database', ['add', 'database', 'd1', 'audit']],
+    ['add schema', ['add', 'schema', 'main', 'extra']],
+    ['add binding', ['add', 'binding', 'api', 'd1', 'main']],
+    ['dev use-local-deps', ['dev', 'use-local-deps', '--devkit-path', path.join(import.meta.dirname, '../../..'), '--dry-run']],
+    ['dev use-published-deps', ['dev', 'use-published-deps', '--dry-run']],
+  ];
+
+  it('create writes a worker\'s D1 binding as a typed entry', async () => {
+    const dir = await scaffold();
+    const spec = JSON.parse(await readFile(path.join(dir, '.gco.spec.json'), 'utf-8')) as {
+      components: Record<string, unknown>[];
+    };
+    const worker = spec.components.find((c) => c['name'] === 'api')!;
+    expect(worker['bindings']).toEqual([{ kind: 'd1', to: 'main' }]);
+    expect(worker).not.toHaveProperty('databases');
+  }, 120_000);
+
+  it('every command refuses a worker with databases and leaves the manifest as it was', async () => {
+    const dir = await scaffold();
+    const edited = await editSpec(dir, (spec) => {
+      const worker = spec.components.find((c) => c['name'] === 'api')!;
+      delete worker['bindings'];
+      worker['databases'] = ['main'];
+    });
+
+    for (const [label, args] of COMMANDS) {
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain(WORKER_FIX);
+      expect(await readFile(path.join(dir, '.gco.spec.json'), 'utf-8'), label).toBe(edited);
+    }
+  }, 300_000);
+
+  it('every command refuses a project whose recorded directory is gone, naming it', async () => {
+    const dir = await scaffold();
+    const specPath = path.join(dir, '.gco.spec.json');
+    const intact = await readFile(specPath, 'utf-8');
+    const moveApi = (spec: { components: Record<string, unknown>[] }): void => {
+      spec.components.find((c) => c['name'] === 'api')!['path'] = 'edge/workers/moved';
+    };
+    const treeOf = async (): Promise<Record<string, string>> => {
+      const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+      const files = entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+      return Object.fromEntries(await Promise.all(files.map(async (f): Promise<[string, string]> => [path.relative(dir, f), await readFile(f, 'base64')])));
+    };
+    const refuses = async (label: string, args: string[]): Promise<void> => {
+      const before = await treeOf();
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain('records path "edge/workers/moved", which is not a directory');
+      expect(await treeOf(), label).toEqual(before);
+    };
+
+    await editSpec(dir, moveApi);
+    for (const [label, args] of COMMANDS) {
+      if (label !== 'dev use-published-deps') await refuses(label, args.filter((a) => a !== '--dry-run'));
+    }
+
+    // use-published-deps has something to remove only in a linked project.
+    await writeFile(specPath, intact, 'utf-8');
+    const linked = await runCLI(['dev', 'use-local-deps', '--devkit-path', path.join(import.meta.dirname, '../../..')], { cwd: dir });
+    expect(linked.exitCode, linked.stderr).toBe(0);
+    await editSpec(dir, moveApi);
+    await refuses('dev use-published-deps', ['dev', 'use-published-deps']);
+  }, 300_000);
+
+  it("every command refuses a worker without its generated file or region, naming both, and writes nothing", async () => {
+    const dir = await scaffold();
+    await rm(path.join(dir, 'edge/workers/api/src/worker.generated.ts'));
+    const wranglerPath = path.join(dir, 'edge/workers/api/wrangler.toml');
+    const wrangler = await readFile(wranglerPath, 'utf-8');
+    await writeFile(wranglerPath, wrangler.slice(0, wrangler.indexOf('# BEGIN generated: bindings')), 'utf-8');
+    const treeOf = async (): Promise<Record<string, string>> => {
+      const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+      const files = entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+      return Object.fromEntries(await Promise.all(files.map(async (f): Promise<[string, string]> => [path.relative(dir, f), await readFile(f, 'base64')])));
+    };
+    const before = await treeOf();
+
+    for (const [label, args] of COMMANDS) {
+      const result = await runCLI(args, { cwd: dir });
+      expect(result.exitCode, `${label}: ${result.stdout}`).not.toBe(0);
+      expect(result.stderr, label).toContain('edge/workers/api/src/worker.generated.ts is missing');
+      expect(result.stderr, label).toContain('edge/workers/api/wrangler.toml holds no generated bindings region');
+      expect(await treeOf(), label).toEqual(before);
+    }
+  }, 300_000);
+
+  it('names each mismatch in one refusal', async () => {
+    const dir = await scaffold();
+    await editSpec(dir, (spec) => {
+      const worker = spec.components.find((c) => c['name'] === 'api')!;
+      delete worker['bindings'];
+      worker['databases'] = ['main'];
+      spec.components.push({ name: 'web', type: 'frontend', path: 'frontend/web' });
+      spec.components.push({ name: 'api', type: 'go', path: 'server/api' });
+    });
+    await rm(path.join(dir, 'edge/d1/main'), { recursive: true });
+
+    const result = await runCLI(['add', 'worker', 'second'], { cwd: dir });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr).toContain(WORKER_FIX);
+    expect(result.stderr).toContain('"type": "frontend"');
+    expect(result.stderr).toContain('Component name "api" appears 2 times');
+    expect(result.stderr).toContain('Database "d1/main" records path "edge/d1/main", which is not a directory');
+  }, 120_000);
+
+  it('help and completion still run in a project the check refuses', async () => {
+    const dir = await scaffold();
+    await editSpec(dir, (spec) => {
+      spec.components.push({ name: 'web', type: 'frontend', path: 'frontend/web' });
+    });
+
+    expect((await runCLI(['help'], { cwd: dir })).exitCode).toBe(0);
+    expect((await runCLI(['completion', 'zsh'], { cwd: dir })).exitCode).toBe(0);
+  }, 120_000);
 });
 
 // ─── 6.8 add multi-component test ────────────────────────────────────────────

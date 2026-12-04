@@ -83,8 +83,10 @@ the row above.
 
 `SKIPPED` is the point, not a gap: a control that vouches for a suppression it
 cannot see is worse than one that says so. A skipped entry is printed with its
-reason, is never offered to `--apply`, and — if **nothing** in the run reached a
-verdict — makes the run exit `2` rather than pass vacuously.
+reason and is never offered to `--apply`. If **nothing** in the run reached a
+verdict, the run exits `2` rather than pass vacuously — unless every skip is a
+withheld verdict on a source that was read
+([Withheld is a pass, and it says so](#withheld-is-a-pass-and-it-says-so)).
 
 ### Not every resolution is a version
 
@@ -122,8 +124,8 @@ ever below it. A cap or hold-down would be reported `STALE` at exactly the momen
 it is doing its job, and `--apply` would delete it and raise the tree.
 
 So the run resolves the workspace **twice**: once with the overrides in place —
-the baseline — and once with them stripped. When any version the baseline
-resolves for the name is below any version the override-free tree resolves, the
+the baseline — and once without the overrides it judges. When any version the
+baseline resolves for the name is below any version that second tree resolves, the
 override is holding the package *down*, and both removable verdicts are withheld:
 
 ```
@@ -146,15 +148,16 @@ written the cap.
 
 **Three limits, stated rather than implied:**
 
-- **A run whose only entry is a guarded cap exits `2`, not `1`.** The entry is
-  `SKIPPED`, so nothing in the run reached a verdict, and the standing contract
-  for that is *"nothing was checked … A vacuous pass is not a pass"*. One decided
-  entry anywhere in the run restores the ordinary `0`/`1`.
+- **A run whose only entries are guarded caps exits `0`, not `1`.** The entries
+  are `SKIPPED`, so nothing in the run reached a verdict, but each was looked at
+  and withheld for a named reason, so the run passes and names them
+  ([Withheld is a pass, and it says so](#withheld-is-a-pass-and-it-says-so)). It
+  still exits `2` when a source went unread beside them.
 - **A cap the tree has not yet risen to is still `STALE` and still removable.**
   `'js-yaml': '<5'` over a tree at 4.3.2 resolves 4.3.2 either way, so this tool
   holds no evidence it is a cap at all.
 - **Cross-override masking.** The baseline keeps *every* override and the probe
-  strips *every* override, so the two sides can differ by more than the entry
+  strips every override it judges, so the two sides can differ by more than the entry
   being judged. A floor on `y` whose newer line pulls in `x@4`, beside a cap
   `'x': '<4'`, makes both sides resolve `x` at 3.x — the guard sees no drop and
   the cap is graded `STALE`.
@@ -176,7 +179,7 @@ It operates on `process.cwd()`.
 
 | Code | Meaning |
 |---|---|
-| `0` | something was checked and nothing is stale — **or** every source was read and is empty |
+| `0` | something was checked and nothing is stale — **or** every source was read and is empty — **or** every source was read and every entry was withheld for a named reason |
 | `1` | stale entries found — `--apply` can remove them |
 | `2` | the checker could not do its job |
 
@@ -187,9 +190,9 @@ it holds resolves nothing while reading as active mitigation; a probe whose fail
 does not prove a peer issue; a probe without a lockfile or resolution progress;
 **a baseline resolution — the one taken with the overrides still in place — that
 failed or produced no lockfile**; a registry lookup that failed; and a run in which
-nothing was judged
-**and at least one source was skipped rather than empty** (which is what a run whose
-only entry is a guarded cap is). A vacuous pass is not a pass.
+nothing was judged **and at least one source or entry was skipped without being
+looked at** — a missing Renovate config, `--skip-registry` over a real cap, a disarmed
+peer check, or an override skipped before any probe. A vacuous pass is not a pass.
 
 ### The empty set is a pass, and it says so
 
@@ -207,12 +210,31 @@ The distinction is *read and empty* versus *not judged*. An entry that exists bu
 not be judged — a non-semver specifier, `--skip-registry`, a disarmed peer check, a
 missing Renovate config — is a skip, and a skip still exits `2`.
 
+### Withheld is a pass, and it says so
+
+Some entries are looked at and then deliberately left unjudged: a cap or hold-down
+(`SKIPPED — held down, not held up`), or a key such as `eslint>minimatch` whose edge
+the lockfile cannot decide (`SKIPPED — undecidable from the lockfile`). Both are
+decided **after** the probe has run and both lockfiles were read, and keeping a needed
+override cannot change either one. Failing on them would fail every scheduled run with
+nothing anyone could fix. So when **every source was read, and every entry in them is
+either empty or withheld this way**, the run exits `0` and prints a note naming each
+withheld entry:
+
+> Nothing judged, 4 withheld: every source was read, and each entry below was looked at
+> and withheld for the reason printed beside it above — … This is a pass because keeping
+> a needed override cannot change it — it is NOT evidence that any of them is still needed.
+
+Withheld is narrower than skipped. Any other skip beside it — an override skipped before
+the probe, a disarmed peer check, a missing Renovate config, `--skip-registry` over a
+real cap — or any error keeps the run at `2`.
+
 ## Interrupt safety
 
 The overrides probe works by writing a **stripped** `pnpm-workspace.yaml` — no
-`overrides` key, no entries, none of their justification comments — re-resolving, and
-restoring the original from a `.override-check-backup` copy. Two independent mechanisms
-cover that window.
+judged override and none of their justification comments; a skipped entry such as
+a `link:` stays in place — re-resolving, and restoring the original from a
+`.override-check-backup` copy. Two independent mechanisms cover that window.
 
 **1. `SIGINT` / `SIGTERM` handlers.** Their default disposition is *terminate*, which
 fires from the kernel mid-instruction and leaves the stripped file on disk. Installing a

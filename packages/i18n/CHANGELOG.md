@@ -1,5 +1,49 @@
 # Changelog
 
+## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.9.0...i18n-v4.0.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **i18n:** @galanov-and-co/i18n's FormatJS peer ranges move to the new majors: @formatjs/intl-datetimeformat ^8.2.0, @formatjs/intl-numberformat ^10.1.0, @formatjs/intl-relativetimeformat ^13.0.3, @formatjs/intl-listformat ^9.1.0 and @formatjs/intl-pluralrules ^7.1.0. Twelve languages now format as their format_locale. The @galanov-and-co/i18n/workers/lean export is removed, with FormatClassesMissingError, the build entry's LEAN_WORKERS_ENTRY and syncedCatalogForEntry, and the bundle-input reasons formatjs-class and lean-entry; the build entry's FULL_WORKERS_ENTRY is WORKERS_ENTRY. Import catalogFor from @galanov-and-co/i18n/workers, or run gco-i18n sync, which writes it so.
+
+### Features
+
+* **i18n:** move FormatJS to the CLDR 49 majors ([#1623](https://github.com/galanov-and-co/gco-devkit/issues/1623)) ([2157ad2](https://github.com/galanov-and-co/gco-devkit/commit/2157ad2d4b31f433277851d3b7758ddc6b200ea8))
+
+## [3.9.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.8.0...i18n-v3.9.0) (2026-11-27)
+
+
+### Features
+
+* workers opt in to i18n ([#1620](https://github.com/galanov-and-co/gco-devkit/issues/1620)) ([065d850](https://github.com/galanov-and-co/gco-devkit/commit/065d8504bfb610638581e22a724fa96cf40ea959))
+
+
+### Bug Fixes
+
+* **create-gco-app:** SSR template gaps: page checks read the built Worker, sitemap, build-tool gate ([#1608](https://github.com/galanov-and-co/gco-devkit/issues/1608)) ([1274120](https://github.com/galanov-and-co/gco-devkit/commit/127412024923868e6eba1c0df5cd162ccb48df32))
+
+## [3.8.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.7.1...i18n-v3.8.0) (2026-11-25)
+
+
+### Features
+
+* **i18n-cli:** let a reviewed model value equal the English under identicalAllowed ([#1582](https://github.com/galanov-and-co/gco-devkit/issues/1582)) ([fdf51f6](https://github.com/galanov-and-co/gco-devkit/commit/fdf51f6e4bfd1d406f0dc70218706f5f44e16aa9))
+
+## [3.7.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.7.0...i18n-v3.7.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **i18n:** accept Adamawa Fulfulde as Fula (ff) in language-ID ([#1557](https://github.com/galanov-and-co/gco-devkit/issues/1557)) ([92d70bc](https://github.com/galanov-and-co/gco-devkit/commit/92d70bce36fce1eee980f039a8c5a5c4adf7ebbc))
+
+## [3.7.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.6.1...i18n-v3.7.0) (2026-11-22)
+
+
+### Features
+
+* **i18n:** the chosen language heads the language picker ([#1453](https://github.com/galanov-and-co/gco-devkit/issues/1453)) ([657d77c](https://github.com/galanov-and-co/gco-devkit/commit/657d77c6159e02301f62f61631b509125c586226))
+
 ## [3.6.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.6.0...i18n-v3.6.1) (2026-11-20)
 
 

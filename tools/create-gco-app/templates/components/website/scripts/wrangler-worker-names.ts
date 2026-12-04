@@ -31,7 +31,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { ComparisonResult, WorkerNames } from './worker-names.ts';
+import type { ComparisonResult, VarKeys, WorkerNames } from './worker-names.ts';
 
 /** The two wrangler calls the check needs, behind a seam tests can replace. */
 export interface WorkerNameReader {
@@ -40,6 +40,8 @@ export interface WorkerNameReader {
   readonly envKeys: (configPath: string) => string[];
   /** The effective name for the top level (`env` omitted) or one env. */
   readonly name: (configPath: string, env?: string) => unknown;
+  /** The `vars` keys the file declares itself, by table (`top-level`, `[env.<name>]`). */
+  readonly varKeys?: (configPath: string) => VarKeys;
 }
 
 /** wrangler cannot be loaded from the website root: an install fault. */
@@ -167,7 +169,9 @@ export async function loadWorkerNameReader(websiteRoot: string): Promise<WorkerN
       throw new ReaderUnavailableError(`wrangler has no function export "${exportName}"`);
     }
   }
-  const readRaw = readRawConfig as (args: { config: string }) => { rawConfig?: { env?: unknown } };
+  const readRaw = readRawConfig as (args: { config: string }) => {
+    rawConfig?: { env?: unknown; vars?: unknown };
+  };
   const read = readConfig as (
     args: { config: string; env?: string },
     options: { hideWarnings: boolean },
@@ -177,6 +181,19 @@ export async function loadWorkerNameReader(websiteRoot: string): Promise<WorkerN
     envKeys: (configPath) => {
       const env = readRaw({ config: configPath }).rawConfig?.env;
       return env !== null && typeof env === 'object' ? Object.keys(env) : [];
+    },
+    varKeys: (configPath) => {
+      const raw = readRaw({ config: configPath }).rawConfig;
+      const keysOf = (table: unknown): string[] =>
+        table !== null && typeof table === 'object' ? Object.keys(table) : [];
+      const tables: Record<string, string[]> = { 'top-level': keysOf(raw?.vars) };
+      const envs = raw?.env;
+      if (envs !== null && typeof envs === 'object') {
+        for (const [name, value] of Object.entries(envs as Record<string, unknown>)) {
+          tables[`[env.${name}]`] = keysOf((value as { vars?: unknown } | null)?.vars);
+        }
+      }
+      return tables;
     },
     name: (configPath, env) =>
       read(env === undefined ? { config: configPath } : { config: configPath, env }, {
@@ -296,5 +313,12 @@ export async function compareWorkerNames(options: {
   } catch (error) {
     return { kind: 'current-rejected', message: messageOf(error) };
   }
-  return { kind: 'compared', current, next };
+  if (reader.varKeys === undefined) return { kind: 'compared', current, next };
+  return {
+    kind: 'compared',
+    current,
+    next,
+    currentVars: reader.varKeys(currentPath),
+    nextVars: reader.varKeys(nextPath),
+  };
 }

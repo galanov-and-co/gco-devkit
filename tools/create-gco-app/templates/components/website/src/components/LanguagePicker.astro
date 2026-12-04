@@ -73,9 +73,7 @@ const searchLabel = t('web.picker.search');
     'sm:h-auto sm:max-h-[min(32rem,calc(100dvh-6rem))] sm:w-80 sm:rounded-box',
   ]}
 >
-  {
-    /* The input fills the field inside its border: a 48px field keeps the input itself over 44px. */
-  }
+  {/* The input fills the field inside its border: a 48px field keeps the input itself over 44px. */}
   <label class="input h-12 w-full shrink-0">
     <svg
       aria-hidden="true"
@@ -99,28 +97,26 @@ const searchLabel = t('web.picker.search');
       '[--menu-active-bg:var(--color-base-200)] [--menu-active-fg:var(--color-base-content)]',
     ]}
   >
-    {
-      rows.map((row) => (
-        <li>
-          <a
-            href={row.href}
-            hreflang={row.tag}
-            aria-current={row.current ? 'true' : undefined}
-            class="flex min-h-11 items-center justify-between gap-4 aria-[current=true]:font-semibold"
-          >
-            {/* The own name in its own language and direction: `lang` picks the glyphs, `dir` the order. */}
-            <span lang={row.tag} dir={row.dir}>
-              {row.own}
-            </span>{' '}
-            {row.name !== row.own && (
-              <span lang={row.nameLang} class="text-sm">
-                {row.name}
-              </span>
-            )}
-          </a>
-        </li>
-      ))
-    }
+    {rows.map((row) => (
+      <li>
+        <a
+          href={row.href}
+          hreflang={row.tag}
+          aria-current={row.current ? 'true' : undefined}
+          class="flex min-h-11 items-center justify-between gap-4 aria-[current=true]:font-semibold"
+        >
+          {/* The own name in its own language and direction: `lang` picks the glyphs, `dir` the order. */}
+          <span lang={row.tag} dir={row.dir}>
+            {row.own}
+          </span>{' '}
+          {row.name !== row.own && (
+            <span lang={row.nameLang} class="text-sm">
+              {row.name}
+            </span>
+          )}
+        </a>
+      </li>
+    ))}
   </ul>
   <p role="status" data-lang-empty hidden class="px-3 py-2 text-sm">
     {t('web.picker.empty')}

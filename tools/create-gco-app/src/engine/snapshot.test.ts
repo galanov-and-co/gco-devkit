@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import type { DatabaseResource } from '../manifest/read.js';
 import { renderTemplate } from './template.js';
 import { fixtureContext } from './template-fixture.js';
 import type { TemplateContext } from './template.js';
@@ -402,10 +403,10 @@ describe('website component templates', () => {
 
 describe('worker component templates', () => {
   it('renders package.json.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/package.json.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/package.json.eta');
+    assertNoUnprocessedTags(output, 'components/worker/base/package.json.eta');
     expect(output).toContain('"@worker/api"');
     expect(output).toContain('wrangler');
   });
@@ -413,8 +414,10 @@ describe('worker component templates', () => {
   // `@galanov-and-co/i18n/workers` imports these four FormatJS classes (its format data, D13 option B); they are the
   // package's optional peers, so a worker that does not declare them fails to bundle ("Could not resolve").
   it('renders the FormatJS classes the i18n workers entry imports as catalog dependencies', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/package.json.eta');
-    const pkg = JSON.parse(await renderTemplate(tplPath, fixtureContext)) as { dependencies?: Record<string, string> };
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
+    const pkg = JSON.parse(await renderTemplate(tplPath, { ...fixtureContext, i18n: true })) as {
+      dependencies?: Record<string, string>;
+    };
 
     for (const dependency of [
       '@formatjs/intl-numberformat',
@@ -426,11 +429,25 @@ describe('worker component templates', () => {
     }
   });
 
+  // A worker without the i18n part carries none of the six i18n packages and no `i18n:*` script.
+  it('renders a package.json without the i18n packages or scripts for a worker without the i18n part', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
+    const pkg = JSON.parse(await renderTemplate(tplPath, { ...fixtureContext, i18n: false })) as {
+      scripts?: Record<string, string>;
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+
+    expect(names.filter((name) => name.startsWith('@formatjs/') || name.startsWith('@galanov-and-co/i18n'))).toEqual([]);
+    expect(Object.keys(pkg.scripts ?? {}).filter((name) => name.startsWith('i18n:'))).toEqual([]);
+  });
+
   it('renders wrangler.toml.eta with component name and domain', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/wrangler.toml.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/wrangler.toml.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/wrangler.toml.eta');
+    assertNoUnprocessedTags(output, 'components/worker/base/wrangler.toml.eta');
     expect(output).toContain('name = "test-project-api"');
     expect(output).toContain('test.dev');
     expect(output).toContain('name = "test-project-api-staging"');
@@ -438,19 +455,34 @@ describe('worker component templates', () => {
   });
 
   it('renders Dockerfile.eta with component path', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/Dockerfile.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/Dockerfile.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/Dockerfile.eta');
+    assertNoUnprocessedTags(output, 'components/worker/base/Dockerfile.eta');
     expect(output).toContain('edge/workers/api');
     expect(output).toContain('wrangler');
   });
 
+  // pnpm applies `...` to a directory selector only in braces. Braced, the install follows the worker's workspace
+  // dependencies, its bound `@d1/<db>` among them, so the schema source's `drizzle-orm` is installed with the D1 package.
+  it("renders a worker Dockerfile whose install follows the worker's workspace dependencies through a braced selector", async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/Dockerfile.eta');
+    const install = (output: string): string[] => output.split('\n').filter((line) => line.includes('pnpm install --frozen-lockfile'));
+    const d1: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] };
+    const postgres: DatabaseResource = { type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: ['core'] };
+
+    for (const databases of [[postgres, d1], [], [postgres]] satisfies DatabaseResource[][]) {
+      expect(install(await renderTemplate(tplPath, { ...fixtureContext, databases })), JSON.stringify(databases)).toEqual([
+        '    pnpm install --frozen-lockfile --filter "{./edge/workers/api}..."',
+      ]);
+    }
+  });
+
   it('renders src/index.ts.eta with component name', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/src/index.ts.eta');
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/http/src/index.ts.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'components/worker/src/index.ts.eta');
+    assertNoUnprocessedTags(output, 'components/worker/http/src/index.ts.eta');
     expect(output).toContain('createApp');
     expect(output).toContain("basePath('/edge/api')");
   });
@@ -699,6 +731,35 @@ describe('d1 database templates', () => {
     expect(output).toContain('drizzle-kit');
     expect(output).toContain('d1-migrate');
     expect(output).toContain('drizzle-orm');
+  });
+
+  // The schema is exported from its source: no build step, no dist/, and `lint:tsc` type-checks it.
+  it('renders a D1 package.json that exports each schema from source and declares lint:tsc, reached by lint:all and quality:local, not build', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/package.json.eta');
+    const pkg = JSON.parse(await renderTemplate(tplPath, dbFixtureContext)) as {
+      exports?: unknown;
+      scripts?: Record<string, string>;
+      files?: unknown;
+    };
+
+    expect(pkg.exports).toEqual({ './schema/*': './*/schema.ts' });
+    expect(pkg.scripts?.['lint:tsc']).toBe('tsc --noEmit -p .');
+    // The root's `lint:all` and `quality:local` each run the same script in every package: so both reach the schema.
+    expect(pkg.scripts?.['lint:all']).toBe('pnpm lint:tsc');
+    expect(pkg.scripts?.['quality:local']).toBe('pnpm lint:all');
+    expect(Object.keys(pkg.scripts ?? {}).filter((name) => ['build', 'prebuild', 'prepare'].includes(name))).toEqual([]);
+    expect(pkg.files).toBeUndefined();
+  });
+
+  it('renders a D1 tsconfig.json that emits nothing and holds no output settings', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/tsconfig.json.eta');
+    const output = await renderTemplate(tplPath, dbFixtureContext);
+    const tsconfig = JSON.parse(output) as { compilerOptions?: Record<string, unknown>; include?: string[]; exclude?: string[] };
+
+    assertNoUnprocessedTags(output, 'databases/d1/tsconfig.json.eta');
+    expect(tsconfig.compilerOptions).toEqual({ noEmit: true });
+    expect(tsconfig.include).toEqual(['**/schema.ts']);
+    expect(tsconfig.exclude).toEqual(['node_modules']);
   });
 
   it('renders databases/d1/wrangler.toml.eta with db name', async () => {

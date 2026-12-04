@@ -9,7 +9,7 @@ import '../../src/react-native/index.ts';
 
 import { createRequire } from 'node:module';
 
-import { pluralRuleFor } from '../../src/registry/format-locale.ts';
+import { pluralRuleFor, resolveFormatLocale } from '../../src/registry/format-locale.ts';
 import { FRACTION_CASES } from './cases.ts';
 import type { RangeRules } from './cases.ts';
 
@@ -36,11 +36,12 @@ async function load(pkg: string, tag: string): Promise<void> {
 for (const tag of [...HERMES, ...EXTRA_PLURALS]) await load('intl-pluralrules', tag);
 // Number data for the fraction cases' languages too: the repair formats a count in its own language.
 for (const tag of [...HERMES, ...new Set(FRACTION_CASES.map(([, tag]) => tag))]) await load('intl-numberformat', tag);
-for (const tag of HERMES) await load('intl-relativetimeformat', tag);
+// Each language's relative time as the app loads and formats it: as its format_locale (myv as ru, decision 78).
+for (const tag of HERMES) await load('intl-relativetimeformat', resolveFormatLocale(tag, 'relativeTime'));
 const printed: Record<string, unknown> = {};
 for (const tag of HERMES) {
   try {
-    printed[tag] = new Intl.RelativeTimeFormat(tag).format(3, 'day');
+    printed[tag] = new Intl.RelativeTimeFormat(resolveFormatLocale(tag, 'relativeTime')).format(3, 'day');
   } catch (error) {
     printed[tag] = { threw: (error as Error).message };
   }

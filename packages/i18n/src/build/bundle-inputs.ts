@@ -9,10 +9,9 @@
  *
  * Refused: any input under the product's `i18n/` (the source catalogs, the lock, the brief), a built catalog (a
  * `_i18n` directory), Astro's content data store, and FormatJS locale data, which a Worker reads through `ASSETS`
- * (D13 option B). And, by the entry the `src/i18n/catalog.ts` that `gco-i18n sync` wrote into the component names:
- * the FormatJS classes where it names `./workers/lean` (no language the Worker ships loads format data in workerd),
- * and `./workers/lean` itself wherever it does not, a missing or unreadable module included (a language may load
- * format data, which that entry refuses at runtime).
+ * (D13 option B). The build tools `vite` and `rolldown`, which a server module reaches by importing a build-time helper
+ * (`minifySync`) at render time: their native bindings do not load in workerd, so every page that reaches them
+ * answers 500.
  */
 import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,8 +24,7 @@ export type BundleInputReason =
   | 'built-catalog'
   | 'content-data-store'
   | 'formatjs-locale-data'
-  | 'formatjs-class'
-  | 'lean-entry';
+  | 'build-tool';
 
 export interface BundleInputProblem {
   /** The input as the bundler recorded it. */
@@ -39,32 +37,23 @@ export const BUNDLE_INPUT_REASONS: Readonly<Record<BundleInputReason, string>> =
   'built-catalog': 'is a built catalog (_i18n/): a Worker reads it through ASSETS, never from its script',
   'content-data-store': "is Astro's content data store: long-form content ships as assets, never in the script",
   'formatjs-locale-data': 'is FormatJS locale data: a Worker reads it through ASSETS (D13 option B)',
-  'formatjs-class':
-    'is a FormatJS class, and no language this Worker ships loads format data: import catalogFor from the ' +
-    'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers"',
-  'lean-entry':
-    'is the entry without the FormatJS classes, and src/i18n/catalog.ts does not name it here, so a language this ' +
-    'Worker ships may load format data, which that entry refuses at runtime: import catalogFor from the ' +
-    'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers/lean"',
+  'build-tool':
+    'is a build tool (vite, rolldown): its native binding does not load in workerd, so the page answers 500. Run ' +
+    'the helper at build time and import its output, never the tool, from server code',
 };
 
 const DATA_STORE = /^astro:data-layer-content(?:$|-chunk:)/;
-const FORMATJS_LOCALE_DATA = /\/@formatjs\/[^/]+\/locale-data\//;
+/** FormatJS's own `locale-data/`, and the files `@galanov-and-co/i18n` carries for languages it dropped (decision 78). */
+const FORMATJS_LOCALE_DATA = /\/@formatjs\/[^/]+\/locale-data\/|\/i18n\/vendor\/formatjs-data\//;
 /** The format-data modules `gco-i18n sync` writes for a web component's islands (`writeFormatData`). */
 const SYNCED_FORMAT_DATA = /\/src\/i18n\/intl\/[^/]+\.js$/;
 const VIRTUAL = /^[a-z][\w-]*:(?!\/\/)/i;
+/** The build tools' installed packages, by the directory a package manager installs them in. */
+const BUILD_TOOL = /\/node_modules\/(?:vite|rolldown|@rolldown\/[^/]+)\//;
 /** Where `gco-i18n sync` writes a Worker's and a frontend's `catalogFor`, from the component's directory. */
 export const SYNCED_CATALOG_FOR = 'src/i18n/catalog.ts';
-/** The entry that module names when no language the component ships loads format data in workerd. */
-export const LEAN_WORKERS_ENTRY = '@galanov-and-co/i18n/workers/lean';
-/** The entry that module names from the first language that does. */
-export const FULL_WORKERS_ENTRY = '@galanov-and-co/i18n/workers';
-/** The four classes `./workers` binds (`workers/format-data-for.ts`). */
-const FORMATJS_CLASS = /\/@formatjs\/intl-(?:datetimeformat|listformat|numberformat|relativetimeformat)\//;
-/** The built file of `./workers/lean`, from this package's directory, and as an installed package holds it. */
-const LEAN_ENTRY_FILE = 'dist/workers/lean.js';
-const INSTALLED_LEAN_ENTRY = '/@galanov-and-co/i18n/dist/workers/lean.js';
-const PACKAGE_NAME = '@galanov-and-co/i18n';
+/** The entry that module names. */
+export const WORKERS_ENTRY = '@galanov-and-co/i18n/workers';
 
 function real(file: string): string {
   try {
@@ -84,42 +73,8 @@ export function classifyBundleInput(input: string, productRoot: string, baseDir:
   if (fromRoot === 'i18n' || fromRoot.startsWith('i18n/')) return 'product-i18n';
   if (file.split('/').includes('_i18n')) return 'built-catalog';
   if (FORMATJS_LOCALE_DATA.test(file) || SYNCED_FORMAT_DATA.test(file)) return 'formatjs-locale-data';
+  if (BUILD_TOOL.test(file)) return 'build-tool';
   return undefined;
-}
-
-/**
- * Which `./workers` entry the module `gco-i18n sync` wrote into this component names; `undefined` where there is no
- * such module, it cannot be read, or it names neither.
- */
-export function syncedCatalogForEntry(baseDir: string): 'lean' | 'full' | undefined {
-  let text: string;
-  try {
-    text = readFileSync(path.join(baseDir, SYNCED_CATALOG_FOR), 'utf8');
-  } catch {
-    return undefined;
-  }
-  const named = /from\s*(['"])([^'"]+)\1/.exec(text)?.[2];
-  return named === LEAN_WORKERS_ENTRY ? 'lean' : named === FULL_WORKERS_ENTRY ? 'full' : undefined;
-}
-
-/**
- * Whether `input` is the built `./workers/lean`. By its installed path, which needs no file: a gate run away from the
- * install (another directory, another job) reads an input that resolves to nothing under `baseDir`. Or by the name
- * in the `package.json` it sits under: a linked package (a `link:` dependency, a workspace), whose real path the
- * bundler records outside `node_modules`.
- */
-function isLeanEntry(input: string, baseDir: string): boolean {
-  const id = input.replace(/^\0/, '').replace(/\?.*$/, '');
-  if (VIRTUAL.test(id) && !path.isAbsolute(id)) return false;
-  const file = real(path.resolve(baseDir, id)).split(path.sep).join('/');
-  if (file.endsWith(INSTALLED_LEAN_ENTRY)) return true;
-  if (!file.endsWith(`/${LEAN_ENTRY_FILE}`)) return false;
-  try {
-    const manifest = JSON.parse(readFileSync(`${file.slice(0, -LEAN_ENTRY_FILE.length)}package.json`, 'utf8')) as { name?: unknown };
-    return manifest.name === PACKAGE_NAME;
-  } catch {
-    return false;
-  }
 }
 
 export interface BundleInputsOptions {
@@ -132,14 +87,8 @@ export interface BundleInputsOptions {
 /** Every refused input, in the order the bundler recorded them. */
 export function bundleInputProblems(inputs: readonly string[], options: BundleInputsOptions): BundleInputProblem[] {
   const problems: BundleInputProblem[] = [];
-  const lean = syncedCatalogForEntry(options.baseDir) === 'lean';
-  /** The one rule of the entry the module names, both ways: the classes where it is the lean one, the lean one elsewhere. */
-  const byEntry = (input: string): BundleInputReason | undefined => {
-    if (lean) return FORMATJS_CLASS.test(input.split(path.sep).join('/')) ? 'formatjs-class' : undefined;
-    return isLeanEntry(input, options.baseDir) ? 'lean-entry' : undefined;
-  };
   for (const input of inputs) {
-    const reason = classifyBundleInput(input, options.productRoot, options.baseDir) ?? byEntry(input);
+    const reason = classifyBundleInput(input, options.productRoot, options.baseDir);
     if (reason !== undefined) problems.push({ input, reason });
   }
   return problems;

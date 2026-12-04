@@ -25,7 +25,7 @@ on:
         description: 'D1 migrations directory for the deployed worker (e.g., edge/d1/main). Leave blank for a worker with no bound D1.'
         required: false
         type: string
-<% const d1 = (it.databases || []).find(db => db.type === 'd1'); -%>
+<% const d1 = it.deployDatabase; -%>
 <% if (d1) { -%>
         default: '<%= d1.path %>'
 <% } -%>

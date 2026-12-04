@@ -14,6 +14,7 @@ import { parse } from 'yaml';
 
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.ts';
 import type { CapabilitySet, DataSet, Engine } from '../../src/registry/sets.ts';
+import { formatLocaleRefusals } from './format-resolve.ts';
 
 export { CAPABILITY_SETS, DATA_SETS, ENGINES };
 export type { CapabilitySet, DataSet, Engine };
@@ -173,6 +174,29 @@ function acceptedLabels(where: string, value: unknown, problems: Problems): stri
   return value as string[];
 }
 
+/** Whether `tag` is a well-formed BCP 47 tag. */
+function wellFormed(tag: string): boolean {
+  try {
+    Intl.getCanonicalLocales(tag);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The keys of `tag`'s `-u-` extension: its two-character subtags after the `u` singleton, up to the next singleton. */
+function unicodeKeys(tag: string): string[] {
+  const subtags = tag.toLowerCase().split('-');
+  const start = subtags.indexOf('u');
+  if (start === -1) return [];
+  const keys: string[] = [];
+  for (const subtag of subtags.slice(start + 1)) {
+    if (subtag.length === 1) break;
+    if (subtag.length === 2) keys.push(subtag);
+  }
+  return keys;
+}
+
 function readLanguage(raw: unknown, index: number, problems: Problems): SourceLanguage | undefined {
   if (!isRecord(raw)) {
     problems.push(`languages[${index}]: must be a map`);
@@ -212,7 +236,9 @@ function readLanguage(raw: unknown, index: number, problems: Problems): SourceLa
   let formatLocale: string | undefined;
   if (raw['format_locale'] !== undefined) {
     formatLocale = text(where, raw, 'format_locale', problems);
-    if (!CODE.test(formatLocale)) problems.push(`${where}: "format_locale" must be a registry-shaped tag`);
+    // A formatting target, not a market tag (decision 78): any BCP 47 tag, whose only Unicode extension key is `nu`.
+    if (!wellFormed(formatLocale)) problems.push(`${where}: "format_locale" must be a BCP 47 tag`);
+    else if (unicodeKeys(formatLocale).some((key) => key !== 'nu')) problems.push(`${where}: "format_locale" may carry no -u- key but nu`);
   }
 
   return {
@@ -348,7 +374,12 @@ export function readRegistrySource(yamlText: string): RegistrySource {
       problems.push(`${where}: cldr.plural is false, so "plurals" must be other`);
     }
     if (language.formatLocale !== undefined && !codes.has(language.formatLocale)) {
-      problems.push(`${where}: format_locale "${language.formatLocale}" is not a registry language`);
+      const refusals = formatLocaleRefusals(language.formatLocale);
+      if (refusals.length > 0) {
+        problems.push(
+          `${where}: format_locale "${language.formatLocale}" is not a registry language, and the pinned FormatJS does not resolve it exactly (${refusals.join('; ')})`,
+        );
+      }
     }
   }
 

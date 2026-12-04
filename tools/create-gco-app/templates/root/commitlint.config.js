@@ -24,6 +24,7 @@ module.exports = {
         'style',   // Changes that do not affect the meaning of the code (formatting, etc.)
         'test',    // Adding missing tests or correcting existing tests
         'chore',   // Other changes that don't modify src or test files
+        'deps',    // A dependency bump a released package ships, so release-please releases it
       ],
     ],
   },

@@ -1,0 +1,8 @@
+[[env.production.d1_databases]]
+binding = "DB_<%= it.binding.name.toUpperCase() %>"
+database_name = "<%= it.binding.name %>-db-production"
+database_id = "placeholder-replace-with-production-id"
+<% if (it.binding.migrationsTable) { -%>
+migrations_table = "<%= it.binding.migrationsTable %>"
+<% } -%>
+

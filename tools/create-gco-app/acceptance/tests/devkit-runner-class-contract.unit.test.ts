@@ -61,6 +61,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-mobile-e2e-android.yml#android-e2e",
   "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
+  // Pinned by the App key it mints the pull request's token from (gco-devkit#1468).
+  "gco-check-overrides.yml#open-pr",
   // Credential-bearing by the DE-13 rule and by nothing else: it consumes no
   // organisation secret (the reusable declares no `secrets:` block at all), and its
   // only credential is a built-in token carrying `issues: write`. `issues` joined
@@ -87,15 +89,12 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // "Update the runner image and agent"). Measured on the fleet: job 108782534338 failed with
   // "getaddrinfo ENOTFOUND" at the browser download. Hosted by that exclusion.
   "devkit-i18n-engines.yml#registry-engines",
-  // The acceptance suite's one visual file: its scaffolds' `vrt:check` runs the amd64 `vrt-runner`
-  // image, which an arm64 fleet box runs under QEMU (`# runner-class: slot-expensive` at the job).
-  "devkit-ci.yml#acceptance-visual",
-  // The nightly's visual job: the same file, hosted for the same reason.
-  "devkit-acceptance-nightly.yml#acceptance-visual",
-  // The Hermes bytecode file asserts an x86-64 host; the fleet is arm64 (gco-devkit#1311,
-  // `# runner-class: architecture-bound` at the job).
-  "devkit-ci.yml#acceptance-hermes",
-  "devkit-acceptance-nightly.yml#acceptance-hermes",
+  // The visual and Hermes acceptance files, in one job: the visual file's `vrt:check` runs the amd64 `vrt-runner`
+  // image, which an arm64 fleet box runs under QEMU, and the Hermes file asserts an x86-64 host (gco-devkit#1311).
+  // `# runner-class: architecture-bound` at the job.
+  "devkit-ci.yml#acceptance-hosted",
+  // The nightly's copy of that job, hosted for the same reasons.
+  "devkit-acceptance-nightly.yml#acceptance-hosted",
   // The release gate's decision on create-gco-app's release PR: not credential-bearing (`statuses: write` is no
   // write scope of reusable-workflows.md §10 or cicd.md §7), hosted so a verdict never queues behind a busy fleet
   // (`# runner-class: otherwise excluded`).
@@ -137,7 +136,17 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#classify",
   "devkit-release.yml#publish-npm",
   "devkit-release.yml#publish-docker",
+  // After each npm publish, automatic or manual: dispatches devkit-renovate.yml with a
+  // built-in token holding `actions: write` alone, a write scope.
+  "devkit-release.yml#renovate-dispatch",
+  "devkit-publish-manual.yml#renovate-dispatch",
+  // Cancels a create-gco-app Renovate PR's first attempt when `setup` or a test shard is red, with a
+  // built-in token holding `actions: write` alone, a write scope.
+  "devkit-ci.yml#acceptance-stop",
   "devkit-tag-actions.yml#tag",
+  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
+  // mints the token that pushes a Renovate branch's acceptance records. Its built-in token is read-only.
+  "devkit-renovate-records-push.yml#push",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -169,7 +178,7 @@ const LOCAL_HOSTED_DIRECT = new Set(
   [...HOSTED_ROUTE_CONTRACT].filter(
     (entry) =>
       !entry.includes("/") &&
-      !entry.startsWith("devkit-publish-manual.yml#") &&
+      entry !== "devkit-publish-manual.yml#publish" &&
       !entry.startsWith("devkit-release.yml#publish-"),
   ),
 );
@@ -296,7 +305,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined.
     // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
     // 53 -> 54: `devkit-ci.yml#release-gate` joined, which posts the release gate status on every other PR.
-    expect(fleet).toHaveLength(54);
+    // 54 -> 55: `devkit-renovate-records.yml#write` joined, which writes a Renovate branch's acceptance records.
+    // 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, which merges the E2E shards' reports.
+    // 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, the E2E suite's shard matrix.
+    expect(fleet).toHaveLength(57);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -309,12 +321,15 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 42 -> 45 and 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined, local fleet jobs.
   // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
   // 55 -> 56 and 53 -> 54: `devkit-ci.yml#release-gate` joined, a local fleet job, the release gate status.
-  it("pins the complete 56-job fleet map and re-derives all 54 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(56);
+  // 56 -> 57 and 54 -> 55: `devkit-renovate-records.yml#write` joined, a local fleet job holding no secret.
+  // 57 -> 58 and 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, a local fleet job holding no secret.
+  // 58 -> 59 and 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, a local fleet job, the E2E suite's shard matrix.
+  it("pins the complete 59-job fleet map and re-derives all 57 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(59);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(54);
+    expect(expectedLocal.size).toBe(57);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -359,7 +374,14 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // rename step 1).
     // 73 -> 74: `devkit-release-gate.yml#release-gate-decide` joined, hosted so a verdict never queues behind a busy
     // fleet (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(74);
+    // 74 -> 76: the `renovate-dispatch` jobs of `devkit-release.yml` and `devkit-publish-manual.yml`
+    // joined, hosted for their `actions: write` token (recorded beside their entries above).
+    // 76 -> 77: `devkit-renovate-records-push.yml#push` joined, pinned by the App key (recorded beside its entry above).
+    // 77 -> 75: each workflow's visual and Hermes jobs merged into its `acceptance-hosted`.
+    // 75 -> 76: `gco-check-overrides.yml#open-pr` joined, pinned by the App key (recorded beside its entry above).
+    // 76 -> 77: `devkit-ci.yml#acceptance-stop` joined, hosted for its `actions: write` token (recorded beside its
+    // entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(77);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

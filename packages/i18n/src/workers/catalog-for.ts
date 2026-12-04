@@ -21,14 +21,13 @@
  * sets; `shared/format/cache.ts`'s formatters, keyed by language and options; `shared/root-pattern.ts`'s languages
  * checked.
  *
- * The FormatJS classes that data registers with come from the entry: `./workers` binds them (`format-data-for.ts`),
- * and `./workers/lean` binds none, so a Worker whose languages load no format data bundles no FormatJS.
+ * The FormatJS classes that data registers with come from `./workers`, which binds them (`format-data-for.ts`).
  */
 import { formatDataLanguage, formatDataSets } from '../registry/format-data-sets.js';
 import { getLanguage } from '../registry/languages.js';
 import { assertMode, isPseudoLocale } from '../registry/mode.js';
 import type { Mode } from '../registry/mode.js';
-import { CatalogNotFoundError, CatalogTooLargeError, FormatClassesMissingError, I18nError } from '../shared/errors.js';
+import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../shared/errors.js';
 import { clearFormatterCaches } from '../shared/format/cache.js';
 import { refuseUnkeptDates } from '../shared/format-data.js';
 import type { FormatData, RegisterFormatDataOptions } from '../shared/format-data.js';
@@ -76,7 +75,7 @@ const ORIGIN = 'https://assets.local';
 /** The path `catalogFor` reads `tag`'s format data from. */
 export const formatDataPath = (tag: string): string => `/_i18n/intl/${tag}.json`;
 
-/** How an entry registers the format data `catalogFor` reads: with the FormatJS classes its script carries. */
+/** How `./workers` registers the format data `catalogFor` reads: with the FormatJS classes its script carries. */
 export interface FormatJsBinding {
   /** Registers one parsed format-data file for `tag`. */
   readonly registerFormatData: (tag: string, data: FormatData, options: RegisterFormatDataOptions) => void;
@@ -182,11 +181,8 @@ async function parse<V>(response: Response): Promise<{ value: V; bytes: number }
 
 const sum = (bucket: Map<LocaleTag, Held>): number => [...bucket.values()].reduce((total, { bytes }) => total + bytes, 0);
 
-/**
- * An entry's `catalogFor`, registering format data through `formatJs`. Without one (`./workers/lean`) a language that
- * loads format data throws `FormatClassesMissingError`. Every entry shares this module's cache.
- */
-export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFor {
+/** `./workers`' `catalogFor`, registering format data through `formatJs`; its tests build one with their own binding. */
+export function catalogForWith(formatJs: FormatJsBinding): CatalogFor {
   return async (env, locale, options) => {
     assertMode(options.mode);
     const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
@@ -205,13 +201,10 @@ export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFo
       const response = await fetchOk(env, path, tag);
       // Only once the catalog was served: a tag outside the registry is not-served, not an unknown language.
       const sets = formatDataSets(tag, 'workerd');
-      // Refused before the catalog's body or any format data is read: without its FormatJS class the language would
-      // format as the engine's default.
-      if (sets.length > 0 && formatJs === undefined) throw new FormatClassesMissingError(tag, sets);
       const dataPath = formatDataPath(tag);
       const [catalog, data] = await Promise.all([
         parse<CompiledCatalog>(response),
-        formatJs === undefined || sets.length === 0 ? undefined : fetchOk(env, dataPath, tag).then((r) => parse<FormatData>(r)),
+        sets.length === 0 ? undefined : fetchOk(env, dataPath, tag).then((r) => parse<FormatData>(r)),
       ]);
       // A concurrent load of the same language finished first: it is held, and this read is not.
       held = tier0.get(tag) ?? second.get(tag);
@@ -227,7 +220,7 @@ export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFo
         if (catalog.bytes + dataBytes + kept > maxBytes) {
           throw new CatalogTooLargeError(tag, { path, bytes: catalog.bytes, pinnedBytes: kept + dataBytes, maxBytes });
         }
-        if (data !== undefined && formatJs !== undefined) {
+        if (data !== undefined) {
           try {
             formatJs.registerFormatData(tag, data.value, { keptDates: true });
           } catch (error) {
@@ -235,7 +228,7 @@ export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFo
             throw error;
           }
         }
-        const dropFormatData = data === undefined ? undefined : () => formatJs?.dropFormatData(tag);
+        const dropFormatData = data === undefined ? undefined : () => formatJs.dropFormatData(tag);
         held = { catalog: catalog.value, bytes: catalog.bytes + dataBytes, dropFormatData, usedAt: Date.now() };
         bucket.set(tag, held);
         heldBytes += held.bytes;

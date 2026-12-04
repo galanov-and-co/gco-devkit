@@ -1,9 +1,0 @@
-src/generated/orval/
-src/generated/clients/
-CHANGELOG.md
-# Written by `gco-i18n sync`, which refuses a reformatted copy as a hand edit
-/src/i18n/locales.ts
-/src/i18n/messages.d.ts
-/src/i18n/catalog.ts
-# Wrangler's local state, and the build's metafile (`.wrangler/build/meta.json`)
-.wrangler/

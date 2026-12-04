@@ -7,6 +7,11 @@
 export const TABLE = '__scheduled_task';
 export const DUE_AT_INDEX = '__scheduled_task_by_due_at';
 
+/** The partial index on failed rows: `status()` and the daily step read them through it. */
+export const FAILED_AT_INDEX = '__scheduled_task_by_failed_at';
+/** The partial index on failed rows that hold no next run: the deletion reads only these. */
+export const ENDED_INDEX = '__scheduled_task_ended_by_failed_at';
+
 /** The KV key holding the table's version. */
 export const VERSION_KEY = '__scheduled_task.version';
 /** The KV key holding when the daily failed-task step last ran (Unix ms). */
@@ -33,6 +38,8 @@ const CREATE_TABLE = `CREATE TABLE ${TABLE} (
 // Holds only armed rows. Every read of armed rows filters on `due_at`, so its condition implies this one's and
 // SQLite can use the index.
 const CREATE_DUE_AT_INDEX = `CREATE INDEX ${DUE_AT_INDEX} ON ${TABLE} (due_at) WHERE due_at IS NOT NULL`;
+const CREATE_FAILED_AT_INDEX = `CREATE INDEX ${FAILED_AT_INDEX} ON ${TABLE} (failed_at) WHERE failed_at IS NOT NULL`;
+const CREATE_ENDED_INDEX = `CREATE INDEX ${ENDED_INDEX} ON ${TABLE} (failed_at) WHERE failed_at IS NOT NULL AND due_at IS NULL`;
 
 const TABLE_EXISTS = `SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = ?`;
 
@@ -73,6 +80,11 @@ export class TaskTable {
     return this.#exists === true;
   }
 
+  /** Whether the table exists, with no version check, so it never writes: for `status()`. */
+  exists(): boolean {
+    return this.#exists ?? this.#found();
+  }
+
   /**
    * For reads and `cancel()`: whether the table exists. The first call in a wake checks; the first that finds it
    * runs the version check. Creates nothing.
@@ -100,6 +112,8 @@ export class TaskTable {
       this.storage.transactionSync(() => {
         this.storage.sql.exec(CREATE_TABLE);
         this.storage.sql.exec(CREATE_DUE_AT_INDEX);
+        this.storage.sql.exec(CREATE_FAILED_AT_INDEX);
+        this.storage.sql.exec(CREATE_ENDED_INDEX);
         // A new table has no failed rows: the daily step's first run is a day from now.
         this.storage.kv.put(FAILED_CHECKED_KEY, now);
       });

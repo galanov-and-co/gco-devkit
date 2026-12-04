@@ -25,9 +25,38 @@ export interface MinorUnitMoney {
 /** Currency formatting options, minus the two this wrapper owns. */
 export type CurrencyFormatOptions = Omit<Intl.NumberFormatOptions, 'style' | 'currency'>;
 
+/**
+ * Whether `Class` is FormatJS's (its static `localeData`) and `options` ask for long compact currency with a symbol or
+ * code. FormatJS 10.1 prints the long decimal word there (`mille USD`); ICU prints the short pattern (`1K USD`).
+ */
+function printsLongCurrencyAsShort(Class: object, options: Intl.NumberFormatOptions | undefined): boolean {
+  const { localeData } = Class as { localeData?: unknown };
+  return (
+    typeof localeData === 'object' &&
+    localeData !== null &&
+    options?.notation === 'compact' &&
+    options.style === 'currency' &&
+    options.compactDisplay === 'long' &&
+    options.currencyDisplay !== 'name'
+  );
+}
+
+/** `format`, its `resolvedOptions` reporting the caller's `compactDisplay: 'long'` it was built in place of. */
+function reportingLong(format: Intl.NumberFormat): Intl.NumberFormat {
+  const resolved = format.resolvedOptions.bind(format);
+  return Object.defineProperty(format, 'resolvedOptions', {
+    value: () => ({ ...resolved(), compactDisplay: 'long' }),
+    writable: true,
+    configurable: true,
+  });
+}
+
 const cachedNumberFormat = memoizeFormatter((locale, options: Intl.NumberFormatOptions | undefined) => {
   const Class = (formatJsFor('number', locale) as typeof Intl.NumberFormat | undefined) ?? Intl.NumberFormat;
-  const format = new Class(locale, options);
+  // The cache keys this instance by the caller's options, so the override reaches only formatters asked for long.
+  const asShort = printsLongCurrencyAsShort(Class, options);
+  const built = new Class(locale, asShort ? { ...options, compactDisplay: 'short' } : options);
+  const format = asShort ? reportingLong(built) : built;
   // A compact pattern without a digit placeholder prints alone (`mille`), as ICU prints it. Both conditions only save
   // work: the replaced methods return what FormatJS prints wherever it prints no mark.
   return options?.notation === 'compact' && holdsCompactWord(Class) ? printingWordAlone(format) : format;

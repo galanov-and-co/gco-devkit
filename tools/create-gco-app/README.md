@@ -29,6 +29,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--mobile <name>` | Add an Expo/React Native app component (repeatable) | `--mobile app` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
 | `--postgres <name>` | Add the project's Postgres database (one per project; a new module is a schema in it) | `--postgres core` |
+| `--i18n [worker]` | Give a worker the i18n part, for one that shows people text: bare, every `--worker`; with a name, that worker (repeatable) | `--i18n api` |
 | `--max-tier <n>` | Ship English and every language of tiers 0 to n (0–3, default 1); sets the spec's `i18n.maxTier` | `--max-tier 2` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
@@ -187,6 +188,9 @@ npx @galanov-and-co/create-gco-app add website admin
 # Add a Cloudflare Worker
 npx @galanov-and-co/create-gco-app add worker notifications
 
+# Give a Worker that shows people text the i18n part (or add it with `add worker <name> --i18n`)
+npx @galanov-and-co/create-gco-app add i18n notifications
+
 # Add a Go backend service
 npx @galanov-and-co/create-gco-app add go payments
 
@@ -201,6 +205,8 @@ The `add` command:
 - Adds type-qualified CI workflows (`worker-api-ci.yml`, `backend-api-ci.yml`, etc.) to `.github/workflows/`
 - Adds a release-please entry for the component
 - Appends the component to the `components` list in `.gco.spec.json`
+- Writes each `catalog:` entry its files name that the project lacks, raises a first-party entry below the release its
+  templates need, and refuses, before writing anything, an entry a release line behind
 
 ---
 
@@ -265,20 +271,14 @@ packages used by devkit tooling. It overlaps with the template catalog on a few 
 (`typescript`, `prettier`, `vitest`, `@types/node`, `@playwright/test`). When bumping a major
 version in the template catalog, also update the root catalog for any package that appears there.
 
+The worker compat date is in `dependencies/pnpm/compatibility-date.json`, which the Renovate
+records workflow moves with the catalog's `wrangler`, only when the catalog's
+`@cloudflare/vitest-plugin` pins that same `wrangler`.
+
 ## Upgrading
 
-`add` writes the new component's `package.json` against the catalog your project already has.
-When a release moves the catalog, bring your project's `pnpm-workspace.yaml` up to date first.
-
-### Projects created with create-gco-app 4.2.1 or earlier
-
-Before running `add`, edit the default `catalog:` in your project's `pnpm-workspace.yaml`:
-
-1. Add `eslint-plugin-import-x: ^4.17.1`. Without it, the install fails with
-   `ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC`.
-2. Bump `@galanov-and-co/config-eslint` to `^3.0.0`. Without it, the new component lints with
-   config-eslint 2, which crashes under ESLint 10 at the first out-of-order import. The rest of the
-   move to 3.x is in the config-eslint README's "Migrating from 2.x".
+`add` refuses a catalog entry a release line behind and links the upgrade how-to's section for the running
+create-gco-app's major: follow it, then run `add` again.
 
 ## Template Variables
 
@@ -293,6 +293,7 @@ The following variables are available in `.eta` template files:
 | `componentName` | `string` | Name of the current component (when rendering component templates) |
 | `componentPath` | `string` | Relative path of the current component (e.g. `website/main`) |
 | `components` | `Component[]` | All components in the project |
+| `i18n` | `boolean` | Whether the worker takes the i18n part (worker rendering only) |
 | `hasComponentType.website` | `boolean` | Whether any website component exists |
 | `hasComponentType.worker` | `boolean` | Whether any worker component exists |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |
@@ -306,14 +307,14 @@ The following variables are available in `.eta` template files:
 - `package.json` (project name + npm metadata)
 - `.gco.spec.json` (scaffold manifest: version, org, domain, components, and the `i18n` block
   `{ "defaultLocale": "en", "maxTier": 1 }`)
-- `i18n/`: the product's messages, shared by every component. `en.json` (every key with its `context`),
+- `i18n/`: the product's messages, shared by every localized component. `en.json` (every key with its `context`),
   `brief.md` (the translation brief, a stub to fill: `gco-i18n check` refuses it empty), the pseudo-locale catalogs
   `en-XA.json` and `ar-XB.json`, a translated catalog `<tag>.json` for every language the spec ships, and
   `translate.lock` with their records. The template holds a catalog for every language of the registry and `create`
   keeps the ones in the product's set, so a product that raises `maxTier` later has no catalog for the added
   languages: `gco-i18n sync` creates each one empty, and `gco-i18n translate` then fills them. `gco-i18n sync`
   derives each component's languages, routing and catalogs from these and the spec; `create` and `add` run it once,
-  and each component's `dev`, `build` and test scripts run it again (`devkit/how-to/sync-and-check-locales.md`)
+  and each localized component's `dev`, `build` and test scripts run it again (`devkit/how-to/sync-and-check-locales.md`)
 - `.npmrc` with org registry configuration
 - `pnpm-workspace.yaml`
 - `lefthook.yml` for git hooks, among them `i18n-check` (pre-commit) and `i18n-scope` (commit-msg)

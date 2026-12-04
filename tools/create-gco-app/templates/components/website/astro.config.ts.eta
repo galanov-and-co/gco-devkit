@@ -39,6 +39,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import { mergeConfig } from 'vite';
 
 import pkg from './package.json';
+import { serverRenderedPages } from './scripts/server-pages.ts';
 import { resolveDevProxy } from './src/config/dev-proxy';
 import { modeConfig } from './src/config/frontend-mode.ts';
 <% if (!isSoleWebsite) { -%>
@@ -48,7 +49,12 @@ import { assetsIgnoreAtAssetsRoot } from './src/i18n/assets-ignore.ts';
 import { i18n } from './src/i18n/astro-i18n.ts';
 import { assertFontStacks } from './src/i18n/fonts.ts';
 import { isIndexable, pageOf, sitemapEntryLimit } from './src/i18n/indexing.ts';
-import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from './src/i18n/locales.ts';
+import {
+  DEFAULT_LOCALE,
+  INDEXED_LOCALES,
+  LOCALES,
+  USER_FACING_LOCALES,
+} from './src/i18n/locales.ts';
 import { noI18nFallback } from './src/i18n/no-fallback.ts';
 
 // Site URL configuration from package.json
@@ -72,6 +78,10 @@ assertFontStacks(LOCALES);
 
 // The serving prefix `base` below names, with its trailing slash: where the sitemap reads a page's language.
 const BASE_PATH = '<%= isSoleWebsite ? '/' : `/${it.componentName}/` %>';
+
+// The pages rendered on request, which the sitemap cannot see: one URL per language SSR mode serves, the user-facing
+// ones (`src/i18n/server-t/ssr-workers.ts`), listed by `scripts/server-pages.ts`.
+const serverPages = serverRenderedPages(USER_FACING_LOCALES);
 
 // https://astro.build/config
 export default defineConfig({
@@ -104,7 +114,10 @@ export default defineConfig({
     assetsIgnoreAtAssetsRoot(),
     svelte(),
     react(),
+    // Before `sitemap()`: it fills `serverPages.urls` when the build starts.
+    serverPages.integration,
     sitemap({
+      customPages: serverPages.urls,
       // Indexed pages only: a language outside `index` and every app screen carry `noindex`, and a pseudo-locale
       // is never listed (`portfolio/rules/i18n.md` §3). The alternates are built from the URLs this keeps.
       filter: (url) => {
@@ -158,12 +171,13 @@ export default defineConfig({
         // in every mode. The SSR-environment include lives in
         // `src/config/modes/ssr-workers.ts` only; that file says why.
         //
-        // `@galanov-and-co/i18n/picker` is what `src/scripts/language-picker.ts`,
-        // the client `<script>` of `src/layouts/BaseLayout.astro`, imports. Astro
-        // before 7.3 leaves `.astro` files out of the client scan, so a cold dev
-        // server discovered the entry on the first page visit (measured on Astro
-        // 7.2.8; 7.3.5 scans the script and finds it).
-        include: ['astro-seo', '@galanov-and-co/i18n/picker'],
+        // `@galanov-and-co/i18n/picker` and `/routing` are what
+        // `src/scripts/language-picker.ts`, the client `<script>` of
+        // `src/layouts/BaseLayout.astro`, imports. Astro before 7.3 leaves
+        // `.astro` files out of the client scan, so a cold dev server discovered
+        // the entry on the first page visit (measured on Astro 7.2.8; 7.3.5 scans
+        // the script and finds it).
+        include: ['astro-seo', '@galanov-and-co/i18n/picker', '@galanov-and-co/i18n/routing'],
       },
       plugins: [
         // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- Tailwind Vite plugin is untyped but safe to invoke

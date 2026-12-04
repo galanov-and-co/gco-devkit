@@ -59,17 +59,18 @@ export const modeConfig: ModeConfig = {
       // endpoint imports, was discovered the same way on the first request
       // for the image.
       //
-      // `/workers` and `/workers/lean` are both named: the server imports
-      // `catalogFor` from `src/i18n/catalog.ts`, which `gco-i18n sync` writes
-      // to name one of the two by the languages this website ships.
+      // The server imports `catalogFor` from `src/i18n/catalog.ts`, which
+      // `gco-i18n sync` writes to re-export it from `/workers`. `/picker` is
+      // what the server's suggestion line matches `Accept-Language` with
+      // (`src/i18n/offer.ts`).
       optimizeDeps: {
         include: [
           'astro-seo',
           '@galanov-and-co/i18n',
+          '@galanov-and-co/i18n/picker',
           '@galanov-and-co/i18n/registry',
           '@galanov-and-co/i18n/routing',
           '@galanov-and-co/i18n/workers',
-          '@galanov-and-co/i18n/workers/lean',
           'workers-og',
         ],
       },

@@ -42,10 +42,8 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
-  GateDidNotRun,
   singletonFindings,
   staleExclusions,
-  unexercisedExclusions,
   type DerivedTree,
   type Exclusion,
   type Subtree,
@@ -261,56 +259,15 @@ describe('the exclusion list is bounded, justified, and policed', () => {
   it('suppresses a recorded duplication and reports a stale entry beside it', () => {
     const tree = makeTree();
     const run = (exclusions: Exclusion[]): string[] =>
-      singletonFindings({ tree, subtree: dupScheduler, exclusions, importers: [] });
+      singletonFindings({ tree, subtree: dupScheduler, exclusions });
 
     expect(run([live])).toEqual([]);
     expect(run([])).toHaveLength(1);
 
-    const reported = staleExclusions({ run, exclusions: [live, stale], importers: [] });
+    const reported = staleExclusions({ run, exclusions: [live, stale] });
     expect(reported).toHaveLength(1);
     expect(reported[0]).toContain('react-reconciler');
     expect(reported[0]).toContain('suppresses nothing');
     expect(reported[0]).toContain('Its recorded expiry was:');
-  });
-
-  it('does not judge an entry whose workspace precondition does not hold, and says so', () => {
-    // "Upstream converged, delete me" and "this workspace shape never creates the
-    // collision" produce the same observation. Only the entry's own recorded
-    // precondition tells them apart, so the conditional entry is reported as
-    // unexercised rather than judged stale.
-    const conditional: Exclusion = {
-      name: 'react-reconciler',
-      reason: 'fixture: the collision needs a website importer, which this workspace lacks',
-      expiry: 'fixture: never — this entry exists only inside this test',
-      requiresWorkspaceImporterUnder: 'website/',
-    };
-    const tree = makeTree();
-    const run = (exclusions: Exclusion[]): string[] =>
-      singletonFindings({ tree, subtree: dupScheduler, exclusions, importers: ['mobile/*'] });
-
-    expect(staleExclusions({ run, exclusions: [conditional], importers: ['mobile/*'] })).toEqual([]);
-    const inert = unexercisedExclusions({ exclusions: [conditional], importers: ['mobile/*'] });
-    expect(inert).toHaveLength(1);
-    expect(inert[0]).toContain('react-reconciler');
-    expect(inert[0]).toContain('website/');
-  });
-
-  it('refuses to evaluate a conditional entry without the importer list', () => {
-    // A could-not-run wearing a clean result is the failure `security-scanning.md`
-    // §1 exists to forbid: omitting `importers` would silently disarm the entry in
-    // both directions.
-    const conditional: Exclusion = {
-      name: 'scheduler',
-      reason: 'fixture: carries a precondition',
-      expiry: 'fixture: never',
-      requiresWorkspaceImporterUnder: 'website/',
-    };
-    expect(() =>
-      singletonFindings({
-        tree: makeTree(),
-        subtree: dupScheduler,
-        exclusions: [conditional],
-      }),
-    ).toThrow(GateDidNotRun);
   });
 });

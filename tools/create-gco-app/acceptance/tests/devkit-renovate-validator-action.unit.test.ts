@@ -114,9 +114,13 @@ const findKeys = (keys: readonly string[]): KeyHit[] => {
   return found;
 };
 
-/** The `renovatebot/github-action` step of devkit-renovate.yml: production Renovate for this repository. */
-const productionStep = ():
-  { uses?: string; with?: Record<string, unknown>; env?: Record<string, unknown> } | undefined => {
+/** Every `renovatebot/github-action` step of devkit-renovate.yml, the Renovate step and its retry: production Renovate
+ * for this repository. */
+const productionSteps = (): {
+  uses?: string;
+  with?: Record<string, unknown>;
+  env?: Record<string, unknown>;
+}[] => {
   const workflow = parseYaml(
     readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-renovate.yml'), 'utf-8'),
   ) as {
@@ -127,7 +131,7 @@ const productionStep = ():
   };
   return Object.values(workflow.jobs)
     .flatMap((j) => j.steps ?? [])
-    .find((s) => s.uses?.startsWith('renovatebot/github-action@'));
+    .filter((s) => s.uses?.startsWith('renovatebot/github-action@'));
 };
 
 const limit = (name: string): number => {
@@ -304,7 +308,9 @@ const validations = (r: Run): string[][] =>
 describe('validate-renovate-config: the image and its pin', () => {
   it('pins the Renovate image by tag and digest, on the exact version production Renovate runs', () => {
     // Exact, never major-only: `"43"` runs the newest 43.x the day it ships, past the 7-day gate.
-    expect(String(productionStep()?.with?.['renovate-version'])).toBe(pin.version);
+    const steps = productionSteps();
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) expect(String(step.with?.['renovate-version'])).toBe(pin.version);
   });
 
   it("renovate.json's custom manager captures the pin, looks it up on Docker Hub, and no rule lifts the age gate", () => {
@@ -326,8 +332,9 @@ describe('validate-renovate-config: the image and its pin', () => {
       { depName: pin.name, currentValue: pin.version, currentDigest: pin.digest },
     ]);
     // Docker Hub answers 403 on page 11 of this image's tags; Renovate keeps the 10 pages it fetched before then.
-    const renovateEnv = productionStep()?.env ?? {};
-    expect(renovateEnv['RENOVATE_DOCKER_MAX_PAGES']).toBe('10');
+    const steps = productionSteps();
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) expect(step.env?.['RENOVATE_DOCKER_MAX_PAGES']).toBe('10');
   });
 
   it('sets the release-age gate only where the allowlist says, so nothing lifts it for the image or renovate-version', () => {
@@ -355,6 +362,13 @@ describe('validate-renovate-config: the image and its pin', () => {
         value: '0 days',
         matchers: { matchDatasources: ['github-tags'], matchPackageNames: ['galanov-and-co/**'] },
       },
+      // The npm manager alone: the image pin and every renovate-version are custom.regex upgrades, out of its reach.
+      {
+        file: PRESET,
+        key: 'minimumReleaseAge',
+        value: '8 days',
+        matchers: { matchManagers: ['npm'], matchPackageNames: ['!@galanov-and-co/**'] },
+      },
       {
         file: 'renovate.json',
         key: 'minimumReleaseAge',
@@ -377,7 +391,7 @@ describe('validate-renovate-config: the image and its pin', () => {
       {
         file: 'renovate.json',
         key: 'minimumReleaseAge',
-        value: '7 days',
+        value: '8 days',
         matchers: {
           matchFileNames: [
             'packages/agent/package.json',
@@ -604,7 +618,7 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     const ahead = run({ renovateWorkflow: 'wf/next.yml' });
     expect(ahead.status).toBe(1);
     expect(ahead.out).toContain(
-      `validates with Renovate ${pin.major}, and the caller runs Renovate ${next} in production. Re-run this job once gco-devkit has merged its Renovate ${next} pull request (branch renovate/major-renovate)`,
+      `validates with Renovate ${pin.major}, and the caller runs Renovate ${next} in production. Re-run this job once gco-devkit has merged its Renovate ${next} pull request (branch renovate/create-gco-app-major-renovate)`,
     );
     expect(ahead.out).not.toContain('Merge this repository');
     expect(ahead.calls.filter((c) => c.tool === 'docker')).toEqual([]);
@@ -780,7 +794,7 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     const [hold] = readJson<RenovateConfig>(PRESET).packageRules.filter(isRenovateMajor);
     expect(hold?.prBodyNotes).toHaveLength(1);
     expect(hold?.prBodyNotes?.[0]).toContain(
-      "Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/major-renovate`) has merged",
+      "Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/create-gco-app-major-renovate`) has merged",
     );
     const [devkit] = readJson<RenovateConfig>('renovate.json').packageRules.filter(isRenovateMajor);
     expect(devkit?.prBodyNotes).toHaveLength(1);
@@ -791,8 +805,12 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     const group = readJson<RenovateConfig>('renovate.json').packageRules.find(
       (r) => r.groupName === 'renovate',
     );
-    expect(`renovate/major-${(group as { groupSlug?: string } | undefined)?.groupSlug}`).toBe(
-      'renovate/major-renovate',
+    const { additionalBranchPrefix, groupSlug } = (group ?? {}) as {
+      additionalBranchPrefix?: string;
+      groupSlug?: string;
+    };
+    expect(`renovate/${additionalBranchPrefix ?? ''}major-${groupSlug}`).toBe(
+      'renovate/create-gco-app-major-renovate',
     );
   });
 

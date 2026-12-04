@@ -7,6 +7,15 @@ export const RELEASE_BRANCH: string;
 export const CATALOG_PATH: string;
 export const RELEASE_CONFIG_PATH: string;
 export const DESCRIPTION_LIMIT: number;
+/** The workflow file whose latest run on the release PR `decide` reads (decision 82). */
+export const CI_WORKFLOW_FILE: string;
+/** The display names of the jobs and steps `decide` finds in that run; one not found is a refusal. */
+export const CANARY_JOB: string;
+export const LINK_STEP: string;
+export const CLI_E2E_JOB: string;
+export const EVIDENCE_STEP: string;
+/** The directory whose tree at the run's merge base must equal `origin/main`'s. */
+export const SCAFFOLDER_DIR: string;
 
 export interface WorkspacePackage {
   readonly version: string;

@@ -32,7 +32,6 @@ describe('the codex declaration (RFC §6, D10, D29)', () => {
       },
       knownGaps: [
         'at `full` with no `builtin` entry the thread has no environment, so `AGENTS.md` is not sent',
-        'on Codex 0.169.0 (gco-devkit#1427): at `none` the model is also offered `apply_patch`, `view_image` and the MCP resource tools (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`); at `read` and `all` the MCP resource tools; at `full` with no `builtin` entry `apply_patch` and `view_image`',
       ],
       midTurnInput: true,
       steerRefusal: true,
@@ -155,6 +154,7 @@ describe('the thread configuration per level (D10, D11)', () => {
           apps: false,
           shell_snapshot: false,
           shell_tool: !none,
+          ...(none ? { view_image: false } : {}),
           ...(cell.workspace ? {} : { hooks: false }),
         },
         web_search: 'disabled',

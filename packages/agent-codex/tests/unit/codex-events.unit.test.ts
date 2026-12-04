@@ -355,8 +355,8 @@ describe('the turn’s events', () => {
   };
 
   it.each([
-    ['continue', 1, { input: 964, cached: 1792, output: 6 }],
-    ['continue-undelivered', 2, { input: 417, cached: 2816, output: 17 }],
+    ['continue', 1, { input: 243, cached: 3200, output: 6 }],
+    ['continue-undelivered', 2, { input: 197, cached: 3712, output: 5 }],
   ] as const)(
     'the recorded resume of %s: the previous turn’s token report, replayed before the new turn starts, is not counted',
     async (name, process, own) => {

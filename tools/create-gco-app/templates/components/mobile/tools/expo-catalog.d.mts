@@ -54,26 +54,6 @@ export interface Exclusion {
   reason: string;
   /** The external fact whose change makes this entry unnecessary. */
   expiry: string;
-  /**
-   * The workspace importer directory whose presence creates the collision this
-   * entry excuses, e.g. `website/`. Omitted for an entry whose collision is a
-   * property of this package's own dependency graph and therefore holds in every
-   * workspace shape.
-   *
-   * Where it is present and the workspace declares no such importer the entry is
-   * INERT: it suppresses nothing, and {@link staleExclusions} does not judge it —
-   * "this shape never creates the collision" is not "upstream converged".
-   * {@link unexercisedExclusions} reports it instead.
-   *
-   * SINGLETON_EXCLUSIONS ONLY, AND ENFORCED. This field is on the shared type for
-   * convenience, but only the singleton half honours it: `boundaryFindings`
-   * suppresses by name without consulting {@link exclusionApplies}, its staleness
-   * re-run passes no importers, and {@link unexercisedExclusions} is never called
-   * for that list. `assertNoPreconditions` throws at module load if a
-   * BOUNDARY_EXCLUSIONS entry carries this, so the narrower claim holds rather
-   * than being a convention.
-   */
-  requiresWorkspaceImporterUnder?: string;
 }
 
 export declare class GateDidNotRun extends Error {}
@@ -99,12 +79,6 @@ export declare function readCatalogExpo(options?: {
   workspaceFile?: string;
 }): Record<string, string>;
 
-export declare function readWorkspaceImporters(options?: { workspaceFile?: string }): string[];
-
-export declare function exclusionApplies(entry: Exclusion, importers: readonly string[]): boolean;
-
-export declare function assertNoPreconditions(exclusions: Exclusion[], listName: string): void;
-
 export declare function boundaryFindings(options: {
   tree: DerivedTree;
   catalogExpo: Record<string, string>;
@@ -115,21 +89,9 @@ export declare function singletonFindings(options: {
   tree: DerivedTree;
   subtree: Subtree;
   exclusions?: Exclusion[];
-  /**
-   * The workspace's `packages:` list. REQUIRED whenever an exclusion carries
-   * `requiresWorkspaceImporterUnder` — omitting it raises `GateDidNotRun`
-   * rather than silently disarming the entry.
-   */
-  importers?: readonly string[];
 }): string[];
 
 export declare function staleExclusions(options: {
   run: (exclusions: Exclusion[]) => string[];
   exclusions: Exclusion[];
-  importers?: readonly string[];
-}): string[];
-
-export declare function unexercisedExclusions(options: {
-  exclusions: Exclusion[];
-  importers?: readonly string[];
 }): string[];

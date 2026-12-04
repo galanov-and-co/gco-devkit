@@ -55,6 +55,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { normalizeGateReasons } from '../acceptance/harness/capabilities.js';
+import { INSTALL_MODE_VARIABLE } from '../acceptance/harness/cli-e2e-install-mode.js';
 import { ledgerProblems, REQUIRED_CI_STEPS, requiredForSelection, type Ledger } from '../acceptance/harness/ledger.js';
 import { generatedFileHashes } from '../acceptance/harness/structural.js';
 import { runRowKeys } from '../acceptance/harness/run.js';
@@ -68,7 +69,10 @@ const INVENTORY_DIR = path.join(PACKAGE_ROOT, 'acceptance', 'inventory');
 export const INVENTORY_PATH = path.join(INVENTORY_DIR, 'inventory.json');
 const SCAFFOLD_LIST_FILE = path.join(PACKAGE_ROOT, '..', '..', SCAFFOLD_LIST_PATH);
 
-/** The inventory section that holds the row keys, each as `<family>/<key> laterInstances=<flag>`. */
+/**
+ * The inventory section that holds the row keys, each as `<family>/<key> laterInstances=<flag>`, with ` localized=true`
+ * after the flag on a row that needs the Worker i18n part.
+ */
 export const ROWS_SECTION = 'runRows';
 
 /** Old name → new name, per kind. Only the committed inventory carries it; the suite does not produce it. */
@@ -131,11 +135,18 @@ export async function listTests(config: string, env: NodeJS.ProcessEnv = {}): Pr
   }
 }
 
+/**
+ * cli.e2e registers one of two install proofs by `cliE2eInstallMode`, which reads the head ref and
+ * `GCO_CLI_E2E_INSTALL`. Every listing clears both, so the inventory holds the linked proof on every host and every
+ * PR, create-gco-app's release PR included. The release gate, not the inventory, requires the registry proof.
+ */
+const INSTALL_MODE_LIST_ENV = { GITHUB_HEAD_REF: '', [INSTALL_MODE_VARIABLE]: '' } as const;
+
 /** Write `config`'s listing, skipped tests included, to `out`; it rejects on a collection error. */
 async function listAll(config: string, env: NodeJS.ProcessEnv, out: string): Promise<void> {
   await run('pnpm', ['exec', 'tsx', path.join('scripts', 'vitest-list-all.ts'), config, out], {
     cwd: PACKAGE_ROOT,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...INSTALL_MODE_LIST_ENV, ...env },
     maxBuffer: 256 * 1024 * 1024,
   });
 }
@@ -269,7 +280,7 @@ export function diffLines(committed: readonly string[], fresh: readonly string[]
   return out;
 }
 
-/** `<family>/<key> laterInstances=<flag>` split into the key and the flag. */
+/** `<family>/<key> laterInstances=<flag>` split into the key and the flag text, any ` localized=true` included. */
 function splitRow(line: string): [key: string, flag: string] {
   const at = line.lastIndexOf(' laterInstances=');
   return at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + ' laterInstances='.length)];
@@ -327,7 +338,7 @@ function rowKeysOnly(record: InventoryRecord): [Record<string, unknown>, Map<str
 /**
  * What `fresh` holds that the mapped `base` does not, and the reverse: `- ` a
  * removed and `+ ` an added test ID, row key, CI step or scenario, and `~ ` a
- * row whose later-instance flag changed. Empty when the two hold the same.
+ * row whose later-instance flag or localized mark changed. Empty when the two hold the same.
  */
 export function mappedDiff(mappedBase: InventoryRecord, fresh: InventoryRecord): string[] {
   const strip = (record: InventoryRecord): InventoryRecord =>

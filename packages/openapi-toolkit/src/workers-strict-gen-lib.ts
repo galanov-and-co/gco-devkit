@@ -8,7 +8,8 @@
  * - Path parameters (derives {Pascal}Params symbol from Orval)
  * - Request body (derives {Pascal}Body symbol from Orval)
  * - Discriminated union response type { status, body } for all response codes
- * - Supports `default` and non-2xx/422 response codes (maps to ErrorResponse)
+ * - `default` maps to ErrorResponse, 422 to RequestValidationError, and any other named non-2xx code to the schema
+ *   the spec declares for it, read from openapi-typescript's `operations` in `edge.types.ts`
  */
 
 import { load } from 'js-yaml';
@@ -58,6 +59,7 @@ export interface ParseResult {
 
 interface OpenApiSpec {
   paths?: Record<string, PathItem>;
+  components?: { responses?: Record<string, ResponseObject> };
 }
 
 interface PathItem {
@@ -85,6 +87,7 @@ interface Parameter {
 }
 
 interface ResponseObject {
+  $ref?: string;
   content?: Record<string, unknown>;
 }
 
@@ -104,6 +107,17 @@ function capitalizeFirst(operationId: string): string {
 function is2xx(code: string): boolean {
   const n = parseInt(code, 10);
   return n >= 200 && n <= 299;
+}
+
+/** True for a numeric non-2xx code other than 422: the codes typed from the spec's own schema. */
+function isNamedError(code: ResponseCode, successStatus: number): code is number {
+  return code !== 'default' && code !== successStatus && code !== 422;
+}
+
+function resolveResponse(spec: OpenApiSpec, response: ResponseObject | null | undefined) {
+  const prefix = '#/components/responses/';
+  if (!response?.$ref?.startsWith(prefix)) return response;
+  return spec.components?.responses?.[response.$ref.slice(prefix.length)];
 }
 
 function parseResponseCode(code: string): ResponseCode {
@@ -195,7 +209,25 @@ export function parseOperations(specContent: string): ParseResult {
       }
 
       // Collect all response codes
+      for (const code of codes) {
+        if (code !== 'default' && !/^\d{3}$/.test(code)) {
+          throw new Error(`Operation "${operationId}": response code "${code}" is not supported`);
+        }
+      }
       const responseCodes: ResponseCode[] = codes.map(parseResponseCode);
+
+      // (f) a named error is typed from its JSON schema, and the route answers it with c.json
+      for (const code of codes) {
+        const parsed = parseResponseCode(code);
+        if (!isNamedError(parsed, successStatus)) continue;
+        const declared = resolveResponse(spec, responses[code])?.content;
+        if (!declared || !('application/json' in declared)) {
+          throw new Error(
+            `Operation "${operationId}": ${code} response must have application/json content ` +
+              `(or set x-workers-handler-mode: manual)`,
+          );
+        }
+      }
 
       entries.push({
         operationId,
@@ -275,9 +307,12 @@ export function generateStrictContract(
   const usesRequestValidationError = operations.some((op) =>
     op.responseCodes.some((c) => c === 422),
   );
-  // ErrorResponse is only needed for "default" response codes (named numeric codes use the success schema)
+  // ErrorResponse is only needed for "default" response codes (named numeric codes use their own schema)
   const usesErrorResponse = operations.some((op) => op.responseCodes.some((c) => c === 'default'));
   const usesErrorTypes = usesRequestValidationError || usesErrorResponse;
+  const usesNamedErrors = operations.some((op) =>
+    op.responseCodes.some((c) => isNamedError(c, op.successStatus)),
+  );
 
   // Collect all symbols to import from the Zod module
   const zodSymbols: string[] = [];
@@ -304,6 +339,9 @@ export function generateStrictContract(
     usesErrorTypes && errorTypeNames.length > 0
       ? `import type { ${errorTypeNames.join(', ')} } from './edge.errors.js';\n`
       : '';
+  const operationsImportLine = usesNamedErrors
+    ? `import type { operations } from './edge.types.js';\n`
+    : '';
 
   // Result type aliases (discriminated union per operation)
   const resultTypeAliases = operations
@@ -325,11 +363,18 @@ export function generateStrictContract(
       const otherCodes = op.responseCodes.filter((c) => c !== op.successStatus && c !== 422);
       for (const code of otherCodes) {
         if (code === 'default') {
-          // Generic fallback: ErrorResponse (no schema-specific type available)
-          arms.push(`  | { status: number; body: ErrorResponse }`);
+          // Generic fallback: ErrorResponse. With a named error, `number` would also match that status and let the
+          // fallback body through, so every declared code is excluded.
+          const declared = op.responseCodes.filter((c) => c !== 'default');
+          const status = declared.some((c) => isNamedError(c, op.successStatus))
+            ? `Exclude<ContentfulStatusCode, ${declared.join(' | ')}>`
+            : 'number';
+          arms.push(`  | { status: ${status}; body: ErrorResponse }`);
         } else {
-          // Named numeric non-2xx code: reuse the success response schema type
-          arms.push(`  | { status: ${code}; body: z.infer<typeof ${op.responseSymbol}> }`);
+          // Named numeric non-2xx code: the schema the spec declares for this response
+          arms.push(
+            `  | { status: ${code}; body: operations['${op.operationId}']['responses'][${code}]['content']['application/json'] }`,
+          );
         }
       }
 
@@ -433,6 +478,7 @@ export function generateStrictContract(
     // whose openapi-validator lives at middleware/ (two levels up).
     `import { zValidator } from '../../middleware/openapi-validator.js';\n` +
     errorsImportLine +
+    operationsImportLine +
     `import {\n` +
     `${zodImportLines}\n` +
     `} from '${zodImportPath}';\n` +

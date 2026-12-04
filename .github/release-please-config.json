@@ -35,6 +35,12 @@
       "component": "workers-logging",
       "changelog-path": "CHANGELOG.md"
     },
+    "packages/do-scheduler": {
+      "release-type": "node",
+      "component": "do-scheduler",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/do-scheduler/test"]
+    },
     "packages/eslint-rules": {
       "release-type": "node",
       "component": "eslint-rules",
@@ -110,7 +116,8 @@
     "tools/capture-animation": {
       "release-type": "node",
       "component": "capture-animation",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["tools/capture-animation/tests"]
     },
     "tools/create-worktree": {
       "release-type": "node",

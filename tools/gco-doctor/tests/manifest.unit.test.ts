@@ -128,3 +128,79 @@ describe('readManifest — the retired frontend type', () => {
     expect((await readManifest(tmpRoot)).spec.components).toEqual([{ name: 'web', type: 'website', path: 'frontend/web' }]);
   });
 });
+
+describe('readManifest — a worker binds through typed bindings', () => {
+  const databases = [
+    { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] },
+    { type: 'd1', name: 'audit', path: 'edge/d1/audit', schemas: ['public'] },
+    { type: 'postgres', name: 'pg', path: 'server/postgres/pg', schemas: ['public'] },
+  ];
+  const spec = (components: unknown[]) => ({ name: 'demo', org: 'o', domain: 'demo.dev', components, databases });
+
+  it('reads a worker\'s bindings', async () => {
+    const worker = { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] };
+    writeSpec(spec([worker]));
+    expect((await readManifest(tmpRoot)).spec.components).toEqual([worker]);
+  });
+
+  it('refuses a worker with databases, printing the bindings that replace them', async () => {
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main', 'audit'] }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      'Worker "api" in .gco.spec.json binds through "databases", which gco-doctor no longer reads. ' +
+        'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"},{"kind":"d1","to":"audit"}].',
+    );
+  });
+
+  it('refuses a worker whose databases is not a list', async () => {
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', databases: 'main' }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"}].',
+    );
+  });
+
+  it('keeps a binding the worker already has in the printed fix', async () => {
+    const bindings = [{ kind: 'd1', to: 'audit' }];
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings, databases: ['main'] }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"audit"},{"kind":"d1","to":"main"}].',
+    );
+  });
+
+  const none = 'the manifest has no d1 database of';
+  it.each([
+    ['a name the manifest does not hold', {}, ['ghost'], `[]. Leave out "ghost": ${none} that name.`],
+    ['a Postgres name', {}, ['pg'], `[]. Leave out "pg": ${none} that name.`],
+    ['a D1 name and an unknown one', {}, ['main', 'ghost'], `[{"kind":"d1","to":"main"}]. Leave out "ghost": ${none} that name.`],
+    ['two names it leaves out', {}, ['ghost', 'pg'], `[]. Leave out "ghost" and "pg": ${none} those names.`],
+    ['a binding of another kind', { bindings: [{ kind: 'kv', to: 'audit' }] }, ['main'], '[{"kind":"d1","to":"main"}].'],
+  ])('prints only the manifest\'s d1 databases for %s', async (_what, worker, names, fix) => {
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', ...worker, databases: names }]));
+    const refusal = await readManifest(tmpRoot).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+    expect(refusal.slice(refusal.indexOf('Replace'))).toBe(`Replace its "databases" with "bindings": ${fix}`);
+  });
+
+  it('names every such worker', async () => {
+    writeSpec(
+      spec([
+        { name: 'api', type: 'worker', path: 'edge/workers/api', databases: ['main'] },
+        { name: 'jobs', type: 'worker', path: 'edge/workers/jobs', databases: [] },
+      ]),
+    );
+    const refusal = await readManifest(tmpRoot).then(
+      () => '',
+      (err: Error) => err.message,
+    );
+    expect(refusal).toContain('Worker "api"');
+    expect(refusal).toContain('Worker "jobs"');
+    expect(refusal).not.toContain('Leave out');
+  });
+
+  it('keeps a go service on databases', async () => {
+    const server = { name: 'server', type: 'go', path: 'server/server', databases: ['main'] };
+    writeSpec(spec([server]));
+    expect((await readManifest(tmpRoot)).spec.components).toEqual([server]);
+  });
+});

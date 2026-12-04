@@ -1,0 +1,77 @@
+<% const _productRoot = it.componentPath.split('/').map(() => '..').join('/'); -%>
+{
+  "name": "@worker/<%= it.componentName %>",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm run --if-present i18n:sync && wrangler dev --persist-to ../../.wrangler",
+    "build": "node ./scripts/build.js bundle && pnpm run --if-present i18n:bundle-inputs && node ./scripts/build.js assets",
+<% if (it.i18n) { -%>
+    "i18n:bundle-inputs": "gco-i18n bundle-inputs --root <%= _productRoot %> --metafile .wrangler/build/meta.json --outdir dist --max-gzip 280316",
+    "i18n:check": "gco-i18n check --root <%= _productRoot %>",
+    "i18n:sync": "gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>",
+<% } -%>
+    "deploy": "wrangler deploy",
+    "deploy:staging": "pnpm build && wrangler deploy --env staging",
+    "deploy:production": "pnpm build && wrangler deploy --env production",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "lint:all": "pnpm lint:code && pnpm lint:tsc",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "lint:tsc": "tsc --noEmit",
+    "openapi:codegen": "node scripts/orval-codegen.mjs",
+    "openapi:codegen:check": "node scripts/generate-check.mjs",
+    "test:unit": "pnpm run --if-present i18n:sync && vitest run --config vitest.unit.config.ts --coverage",
+    "test:unit:related": "pnpm run --if-present i18n:sync && vitest related --run --config vitest.unit.config.ts tests/architecture.unit.test.ts",
+    "test:unit:watch": "vitest --config vitest.unit.config.ts",
+    "test:integration": "pnpm run --if-present i18n:sync && vitest run --config vitest.integration.config.ts --passWithNoTests",
+    "test:all": "pnpm test:unit && pnpm test:integration",
+    "bundle-size:check": "node ./scripts/check-bundle-size.js",
+    "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all"
+  },
+  "dependencies": {
+<% if (it.i18n) { -%>
+    "@formatjs/intl-datetimeformat": "catalog:",
+    "@formatjs/intl-listformat": "catalog:",
+    "@formatjs/intl-numberformat": "catalog:",
+    "@formatjs/intl-relativetimeformat": "catalog:",
+    "@galanov-and-co/i18n": "catalog:",
+<% } -%>
+    "@galanov-and-co/workers-logging": "catalog:",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+<%= it.slot('package-dev-dependency', { indent: '    ' }) -%>
+    "@eslint/js": "catalog:",
+    "@hono/zod-validator": "catalog:",
+    "@galanov-and-co/config-eslint": "catalog:",
+    "@galanov-and-co/config-prettier": "catalog:",
+    "@galanov-and-co/config-typescript": "catalog:",
+    "@galanov-and-co/eslint-rules": "catalog:",
+<% if (it.i18n) { -%>
+    "@galanov-and-co/i18n-cli": "catalog:",
+<% } -%>
+    "@galanov-and-co/openapi-toolkit": "catalog:",
+    "@vitest/coverage-istanbul": "catalog:",
+<% if ((it.bindings || []).length > 0) { -%>
+    "drizzle-orm": "catalog:",
+<% } -%>
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-plugin-import-x": "catalog:",
+    "eslint-plugin-promise": "catalog:",
+    "globals": "catalog:",
+    "openapi-typescript": "catalog:",
+    "orval": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

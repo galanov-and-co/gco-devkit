@@ -170,7 +170,8 @@ const PROJECTS = ['chromium-desktop', 'chromium-mobile'] as const;
 
 /**
  * Each required picker test missing from `tests` in a project, or present but not `passed` when `ran`, as
- * `file > title [project]: why`. `[]` when every one is there.
+ * `file > title [project]: why`, with the first failed attempt's error when one failed. `[]` when every one is
+ * there.
  */
 function pickerSmokeProblems(tests: readonly PlaywrightTestRecord[], ran: boolean): string[] {
   const problems: string[] = [];
@@ -182,8 +183,11 @@ function pickerSmokeProblems(tests: readonly PlaywrightTestRecord[], ran: boolea
         );
         const where = `${file} > ${title} [${project}]`;
         if (found.length !== 1) problems.push(`${where}: selected ${found.length} times`);
-        else if (ran && (found[0]!.outcome !== 'expected' || found[0]!.lastStatus !== 'passed'))
-          problems.push(`${where}: ${found[0]!.outcome}, last attempt ${found[0]!.lastStatus ?? 'none'}`);
+        else if (ran && (found[0]!.outcome !== 'expected' || found[0]!.lastStatus !== 'passed')) {
+          const { outcome, lastStatus, firstFailure } = found[0]!;
+          const first = firstFailure === undefined ? '' : `; first failed attempt ${firstFailure}`;
+          problems.push(`${where}: ${outcome}, last attempt ${lastStatus ?? 'none'}${first}`);
+        }
       }
     }
   }

@@ -21,6 +21,8 @@ const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml')
 
 const UPLOADED_SUFFIX = '${{ steps.artifact-suffix.outputs.value }}';
 const DOWNLOADED_SUFFIX = '${{ needs.setup.outputs.artifact-suffix }}';
+/** The suffix the build job derives itself, after the composite, for the served pages it uploads. */
+const BUILD_JOB_SUFFIX = '${{ steps.suffix.outputs.value }}';
 
 interface Step {
   id?: string;
@@ -59,10 +61,15 @@ describe('the artifact suffix the composite uploads by and the workflow download
     const composite = stepWithId(await compositeSteps(), 'artifact-suffix');
     const setup = (await workflowJobs())['setup'];
     const workflow = stepWithId(setup?.steps ?? [], 'suffix');
+    // The build job derives it again for the served pages: from the composite's output, a run of the workflow at a
+    // ref other than `v1` would read an output the `@v1` composite may lack.
+    const build = stepWithId((await workflowJobs())['build_frontend']?.steps ?? [], 'suffix');
 
     expect(composite.run).toBeDefined();
     expect(workflow.run).toBe(composite.run);
     expect(workflow.env).toEqual(composite.env);
+    expect(build.run).toBe(composite.run);
+    expect(build.env).toEqual(composite.env);
     // The setup job exports that step's value, under the name every download reads.
     expect(setup?.outputs?.['artifact-suffix']).toBe('${{ steps.suffix.outputs.value }}');
   });
@@ -124,8 +131,23 @@ describe('the artifact suffix the composite uploads by and the workflow download
       expect(new Set(reads)).toEqual(new Set([`${prefix}${DOWNLOADED_SUFFIX}`]));
     }
 
+    // The build job uploads the served pages after the composite, by the suffix it derives itself.
+    const buildJobUploads = Object.values(await workflowJobs())
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => (step.uses ?? '').startsWith('actions/upload-artifact'))
+      .map((step) => step.with?.name ?? '')
+      .filter((name) => name.endsWith(BUILD_JOB_SUFFIX));
+    expect(buildJobUploads).toEqual([`frontend-served-pages-${BUILD_JOB_SUFFIX}`]);
+    for (const name of buildJobUploads) {
+      const prefix = name.slice(0, -BUILD_JOB_SUFFIX.length);
+      expect(downloaded, `no job downloads \`${prefix}*\``).toContain(`${prefix}${DOWNLOADED_SUFFIX}`);
+    }
+
     // And the other way: a download whose prefix matches no upload is a missing artifact too.
-    const prefixes = uploaded.map((name) => name.slice(0, -UPLOADED_SUFFIX.length));
+    const prefixes = [
+      ...uploaded.map((name) => name.slice(0, -UPLOADED_SUFFIX.length)),
+      ...buildJobUploads.map((name) => name.slice(0, -BUILD_JOB_SUFFIX.length)),
+    ];
     for (const name of downloaded) {
       expect(name.endsWith(DOWNLOADED_SUFFIX), name).toBe(true);
       expect(prefixes, `\`${name}\` downloads nothing the composite uploads`).toContain(

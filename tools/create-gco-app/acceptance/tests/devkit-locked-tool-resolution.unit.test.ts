@@ -690,13 +690,23 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
       `${DEPLOY_WORKERS_REL}: the deploy step's wrangler helper no longer runs ` +
         '`npx --yes "$WRANGLER_SPEC" "$@"` verbatim. Losing `--yes` is the #352 probe failure again',
     ).toContain('npx --yes "$WRANGLER_SPEC" "$@"');
+    // Every call takes its config from one array (gco-devkit#739): `--env "$ENVIRONMENT"` on the static
+    // path, an SSR release's flattened `--config` alone. The selection is asserted verbatim, so deleting
+    // the --env arm, or a call that skips the array, still fails here.
+    expect(
+      run,
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer chooses its wrangler target verbatim; the static ` +
+        'arm must stay `--env "$ENVIRONMENT"`, or a staging release deploys the top-level (production) Worker',
+    ).toContain(
+      'if [[ -n "${WRANGLER_CONFIG:-}" ]]; then target=(--config "$WRANGLER_CONFIG"); else target=(--env "$ENVIRONMENT"); fi',
+    );
     const calls = run.split('\n').filter((line) => /^\s*wrangler (deploy|versions)\b/.test(line));
     const trimmed = calls.map((line) => line.trim());
     expect(
       trimmed,
-      `${DEPLOY_WORKERS_REL}: the deploy step no longer runs \`wrangler deploy --env "$ENVIRONMENT"\` on its own line ` +
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer runs \`wrangler deploy "\${target[@]}"\` on its own line ` +
         '(the deploy verdict; the dry run carries --dry-run)',
-    ).toContain('wrangler deploy --env "$ENVIRONMENT"');
+    ).toContain('wrangler deploy "${target[@]}"');
     expect(
       trimmed.map((line) => line.split(' ').slice(0, 3).join(' ')),
       `${DEPLOY_WORKERS_REL}: the deploy step no longer calls versions upload and versions deploy`,
@@ -704,10 +714,13 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     for (const line of calls) {
       expect(
         line,
-        `${DEPLOY_WORKERS_REL}: a wrangler call in the deploy step lost \`--env "$ENVIRONMENT"\`; it ` +
+        `${DEPLOY_WORKERS_REL}: a wrangler call in the deploy step lost \`"\${target[@]}"\`; it ` +
           'silently retargets the deploy at the top-level wrangler.toml, which for a staging release is ' +
           'the production Worker',
-      ).toContain('--env "$ENVIRONMENT"');
+      ).toContain('"${target[@]}"');
+      expect(line, `${DEPLOY_WORKERS_REL}: a wrangler call names its own --env or --config`).not.toMatch(
+        /--env|--config/,
+      );
     }
     expect(
       deploy.env ?? {},
@@ -790,7 +803,7 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // a template and every project scaffolded afterwards fails its FIRST
     // Cloudflare deploy — which is the last place to discover it.
     for (const template of [
-      'templates/components/worker/package.json.eta',
+      'templates/components/worker/base/package.json.eta',
       'templates/components/website/package.json.eta',
     ]) {
       const contents = await readFile(path.join(PACKAGE_ROOT, template), 'utf-8');

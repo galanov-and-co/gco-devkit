@@ -1,0 +1,18 @@
+import { makeTestEnv } from '@tests/helpers/test-env';
+import { describe, expect, it } from 'vitest';
+
+import app from '@/index';
+
+const HEALTH = '/edge/<%= it.componentName %>/health';
+
+describe('health integration', () => {
+  it('serves the health route end-to-end with validation middleware enabled', async () => {
+    const res = await app.request(HEALTH, undefined, makeTestEnv());
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      status: 'healthy',
+      version: 'dev',
+    });
+  });
+});

@@ -10,7 +10,7 @@ import { toLocaleTag } from '@galanov-and-co/i18n';
 import type { Hono } from 'hono';
 
 import type { AppBindings } from './env.js';
-// Written by `gco-i18n sync`: the `catalogFor` this Worker's languages need, the one with the FormatJS classes for `hy`.
+// Written by `gco-i18n sync`: re-exports `catalogFor` from `@galanov-and-co/i18n/workers`.
 import { catalogFor } from './i18n/catalog.js';
 
 const NUMBER = 1234567.891;

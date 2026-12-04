@@ -52,9 +52,11 @@ jobs:
     # copies counted once: n=70, 63 green, 3 failed and 4 cancelled mid-run. The longest is 946 s, 31.5 min doubled,
     # so 35. With ci-install.mjs's one retry, a stall costs up to 125 s of silence (it checks every 5 s), about 5 s of
     # diagnosis plus up to 15 s for each computing node, and a second install, at most 300 s in the sample
-    # (gco-devkit#1236). With one computing node the longest setup plus one recovered stall ends by ~23 min, and a
-    # second stall fails the step.
-    timeout-minutes: 35
+    # (gco-devkit#1236). The fleet runs with the last step, `Lint the templates with the scaffold's ESLint`
+    # (gco-devkit#1323), started 2026-11-25 (UTC), n=3, took up to 997 s outside it, 33.2 min doubled, which keeps
+    # 35; the step adds its own 35, so 35 + 35. Departure from §13: twice the job's longest run (1,609 s) gives 55,
+    # less than 997 s plus one recovered install stall plus the step at its ceiling (about 59 min).
+    timeout-minutes: 70
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -89,8 +91,9 @@ jobs:
         run: node --test check-lint-scripts.test.mjs && node check-lint-scripts.mjs
 
       # ci-install.mjs runs `pnpm install` and, if it writes nothing for 2 minutes, prints the stalled processes'
-      # states and stacks, then installs once more from a clean tree. Every install in this file goes through it:
-      # a tsc under install's `prepare` sometimes never exits on the fleet (see the script's header).
+      # states and stacks, then installs once more from a clean tree. Every install in this file goes through it,
+      # except the two scaffold installs of `Lint the templates with the scaffold's ESLint` (see that step): a tsc
+      # under install's `prepare` sometimes never exits on the fleet (see the script's header).
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
@@ -118,7 +121,7 @@ jobs:
       - name: Check create-gco-app internal deps are in sync
         run: |
           pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps:check 2>&1 ||
-            echo "::warning title=Deps drift::create-gco-app internal deps are out of sync — run: pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps"
+            echo "::warning title=Deps drift::create-gco-app's first-party catalog pins trail the workspace versions. Expected from a release until Renovate's pin PR merges; a pin to an unreleased version cannot be written. Otherwise run: pnpm --filter @galanov-and-co/create-gco-app sync:internal-deps"
 
       # Install's `prepare` scripts run `build` (tsc) for the packages that have one, and create-gco-app's runs its
       # `lint:tsc`.
@@ -134,6 +137,19 @@ jobs:
         env:
           GCO_I18N_BENCH_BUDGET_MS: 13460
         run: pnpm -C tools/i18n-cli bench
+
+      # create-gco-app's `lint:code` ignores `templates/**`, so this is the fast gate that runs a generated project's
+      # own ESLint over the templates (gco-devkit#1323): it renders two scaffolds from this checkout, links its
+      # packages, installs, runs `openapi:codegen` and every workspace's `lint:code`. Last, as the slowest step and
+      # the only one that resolves packages from the registry, so a red here hides no other step's result. Its two
+      # installs skip ci-install.mjs: they run no `prepare` and no tsc (every @galanov-and-co package is a link: into
+      # this checkout), and this step's timeout bounds the render, codegen and lint as well as the installs. 2 x its
+      # longest measured run, rounded up to 5 (reusable-workflows.md §13): the fleet runs started 2026-11-25 (UTC),
+      # n=3, the longest 681 s, 22.7 min doubled, so 25. Departure from §13: plus 10 minutes for a release-age wait
+      # (`RELEASE_AGE_WAIT_LIMIT_MS`); none of the sampled runs waited.
+      - name: Lint the templates with the scaffold's ESLint
+        timeout-minutes: 35
+        run: pnpm -C tools/create-gco-app lint:templates
 
   test:
     name: Test shard (${{ matrix.shard }})
@@ -313,6 +329,8 @@ jobs:
       - name: Run tests (if test scripts exist)
         env:
           SHARD: ${{ matrix.shard }}
+          # Where cli.e2e's registry path, on create-gco-app's release PR, writes its marker.
+          GCO_CLI_E2E_REGISTRY_MARKER: ${{ runner.temp }}/cli-e2e-registry-install.json
         # GCO_VITEST_SHARD is set only for a split package's shard, whose test script hands it to vitest --shard.
         # GCO_VITEST_FILE is set only for a `<dir>:<file>` shard, whose test script hands it to vitest as the positional
         # file filter, so the shard runs that file alone. GCO_VITEST_EXCLUDE is set to that file in every other shard
@@ -324,6 +342,29 @@ jobs:
           GCO_VITEST_EXCLUDE="$(node ci-test-shards.mjs vitest-exclude "$SHARD")"
           export GCO_VITEST_SHARD GCO_VITEST_FILE GCO_VITEST_EXCLUDE
           pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
+
+      # THE EVIDENCE THE RELEASE GATE READS. Every other PR's cli.e2e links the checkout; on
+      # create-gco-app's release PR it installs the catalog's pins from the registry, and only that path writes the
+      # marker, once its install and tsc have passed. `release-gate.mjs` reads this step's conclusion from the jobs
+      # API, by its name: `skipped` or red means the release PR's cli.e2e did not take the registry path. A log line
+      # would not do: the shard's reporter prints none for a passing test. The marker sits in $RUNNER_TEMP, outside
+      # the test's temp directory, which `afterEach` removes.
+      - name: Check that cli.e2e installed from the registry
+        if: matrix.shard == 'create-gco-app-cli-e2e' && github.head_ref == 'release-please--branches--main--components--create-gco-app'
+        env:
+          GCO_CLI_E2E_REGISTRY_MARKER: ${{ runner.temp }}/cli-e2e-registry-install.json
+        run: |
+          node -e '
+            const marker = process.env.GCO_CLI_E2E_REGISTRY_MARKER;
+            const { readFileSync } = require("node:fs");
+            let install;
+            try { install = JSON.parse(readFileSync(marker, "utf8")).install; } catch (error) { install = String(error.message); }
+            if (install !== "registry") {
+              console.log(`::error title=cli.e2e registry path::${marker} does not record a registry install: ${install}`);
+              process.exit(1);
+            }
+            console.log(`cli.e2e installed from the registry: ${marker}`);
+          '
 
   # The acceptance parity guard (create-gco-app's update-acceptance-suite how-to): what the acceptance suite holds
   # cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the suite
@@ -553,7 +594,7 @@ jobs:
 
   # The acceptance suite on the fleet: one entry per packed group of files (`acceptance-shards.mjs`), each running its
   # lane's own command (`harness/lanes.ts`) over its files, so a private-lane entry never waits for the shared
-  # scaffolds. `run-website-visual` runs in `acceptance-visual`. Pull requests out of draft only, and only when the
+  # scaffolds. `run-website-visual` runs in `acceptance-hosted`. Pull requests out of draft only, and only when the
   # planner's `run` is true; never `push`, which the nightly covers.
   acceptance:
     name: Acceptance (${{ matrix.name }})
@@ -636,7 +677,13 @@ jobs:
       # Every capability is declared, so an absent one throws in its gate instead of skipping, and the skip reporter
       # allows no skip (harness/capabilities.ts). The live-stack setup deadline is a hang detector: four runners share
       # a box, and in a packed run of 2026-11-17 run-e2e-checks' image builds and `up` took the whole 20-minute default
-      # on one fleet runner, so the fleet allows twice that.
+      # on one fleet runner, so the fleet allows twice that. The fleet builds the stack's images three at a time: one at
+      # a time, the full-multi-stack setup took 1171-2361 s (median 1947 s) in 21 entries whose setup passed, of
+      # 2026-11-30 to 12-01 (UTC); 10 more hit the 2400 s deadline and 1 more expired its 45-minute hook. Three balances
+      # the batches (Go and migrate; both websites and worker-api; the three workers). A pair has no CPU quota, and the
+      # four pairs share a 21.67 GiB memory group, 5.42 GiB guaranteed each (gco-infra runner-arm64-4x24-profile.yml),
+      # against a 3.9 GiB peak building all nine at once, so one batch of three fits inside the guarantee. The local
+      # default stays one, for a 4.8 GiB Docker Desktop VM (harness/live-stack-timeout.ts).
       - name: Run the entry's files
         env:
           LANE: ${{ matrix.lane }}
@@ -644,6 +691,7 @@ jobs:
           FILES: ${{ matrix.files }}
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES: 40
+          GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY: 3
         run: |
           # The entry's number names its ledger and its times; the lane prefixes both.
           export GCO_VITEST_SHARD="${NAME#"${LANE}-"}"
@@ -684,21 +732,25 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-  # `run-website-visual`, the one acceptance file the fleet shards leave out. Its scaffolds' `vrt:check` runs the
-  # amd64 `vrt-runner` image, so it runs where the website CI's visual job does.
-  acceptance-visual:
-    name: Acceptance (visual)
-    needs: planner
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.visual == 'true' }}
-    # runner-class: slot-expensive
-    #   Runs the `vrt-runner` image pinned to amd64 — Playwright names a snapshot by OS, not architecture, so one
-    #   baseline set fits one architecture — and an arm64 host means QEMU at 5-20x, holding a fleet slot for the
-    #   length of the run. The frontend reusable's visual regression job is hosted for the same reason.
+  # The two acceptance files the arm64 fleet cannot run, in one job and one vitest invocation, so one runner set-up and
+  # one globalSetup serve both. `run-website-visual`: its scaffolds' `vrt:check` runs the amd64 `vrt-runner` image, as
+  # the website CI's visual job does. `run-mobile-hermes-export` (gco-devkit#1311): `expo export` compiles with the
+  # `hermesc` react-native's `hermes-compiler` ships, whose only Linux build is x86-64, and products make bytecode on
+  # x86-64 too. The job runs the files the planner's `visual` and `hermes` select.
+  acceptance-hosted:
+    name: Acceptance (hosted x86)
+    # Billed by the minute, so it waits for the fleet's checks and spends nothing on a run they already failed.
+    needs: [planner, setup, test]
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    # runner-class: architecture-bound
+    #   The visual file runs the `vrt-runner` image pinned to amd64: Playwright names a snapshot by OS, not architecture,
+    #   so one baseline set fits one architecture, and an arm64 host means QEMU at 5-20x. The Hermes file asserts an
+    #   x86-64 host. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
-    # started 2026-11-17 to 18 (UTC), with the image build and free-disk step: n=31, 22 green, 5 failed and 4
-    # cancelled mid-run. The longest is 879 s, 29.3 min doubled, so 30.
-    timeout-minutes: 30
+    # Stops a hung run (§13). No run history as one job, so the bound is the sum of the two separate jobs' longest
+    # executions, each with its own set-up, in both workflows, started 2026-11-17 to 18 (UTC): visual n=31, 879 s;
+    # Hermes n=26, 654 s. The derived worst case is 1,533 s, 25.6 min, doubled and rounded up to 5, so 55.
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -740,8 +792,9 @@ jobs:
         run: node ci-install.mjs --frozen-lockfile
 
       # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version, which a
-      # hosted image does not carry.
+      # hosted image does not carry. Only the visual file needs it.
       - name: Install the scaffolds' Playwright Chromium
+        if: ${{ needs.planner.outputs.visual == 'true' }}
         run: |
           version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
           npx --yes "playwright@${version}" install --with-deps chromium
@@ -751,106 +804,25 @@ jobs:
       # GITHUB_TOKEN cannot read it. A classic read:packages PAT authenticates
       # ghcr.io too, so the pull uses the same organization secret.
       - name: Log in to ghcr.io
+        if: ${{ needs.planner.outputs.visual == 'true' }}
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
-      # A stock hosted runner has 6-9 GB free, and the visual file refuses its image build under 10 GB free
-      # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`). Deleting the preinstalled .NET, Android and GHC SDKs,
-      # which no step here uses, took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17).
+      # A stock hosted runner has 6-9 GB free. The visual file refuses its image build under 10 GB free
+      # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`), and the Hermes file used 5.7 GiB of / at its peak (a
+      # measurement run of 2026-11-17). Deleting the preinstalled .NET, Android and GHC SDKs, which no step here uses,
+      # took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17). The two files' peak in one run is
+      # read from the `Peak disk, hosted` table below.
       - name: Free the hosted disk
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
           df -h /
 
-      - name: Run the visual file
-        env:
-          GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
-          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-visual.json
-        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-website-visual.acceptance.test.ts
-
-      - name: Upload the times and the ledger
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: acceptance-visual
-          path: |
-            tools/create-gco-app/acceptance/.out/times-*.json
-            tools/create-gco-app/acceptance/.out/ledger-*.json
-          # A run that wrote no times or ledger is a defect, not a quiet upload. The files sit under
-          # `acceptance/.out/`, a hidden directory the action skips by default.
-          if-no-files-found: error
-          include-hidden-files: true
-          retention-days: 30
-
-  # `run-mobile-hermes-export`, the Hermes bytecode rows (gco-devkit#1311): `expo export` compiles with the `hermesc`
-  # react-native's `hermes-compiler` ships, whose only Linux build is x86-64, so the file fails on the arm64 fleet by
-  # design. Products make bytecode on x86-64 too (`eas update` on `ubuntu-latest`). The fleet shards leave it out. It runs
-  # when the selection holds it (the planner's `hermes`).
-  acceptance-hermes:
-    name: Acceptance (Hermes bytecode)
-    needs: planner
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}
-    # runner-class: architecture-bound
-    #   The file asserts an x86-64 host, and the fleet is arm64. A hosted amd64 runner is the x86-64 host CI has.
-    runs-on: ubuntu-latest
-    # Stops a hung run: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
-    # started 2026-11-17 to 18 (UTC), with the free-disk step: n=26, 23 green, 1 failed and 2 cancelled mid-run. The
-    # longest is 654 s, 21.8 min doubled, so 25.
-    timeout-minutes: 25
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 26.9.0
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-
-      # Same credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
-      - name: Authenticate to GitHub Packages (npm)
-        env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
-        run: |
-          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          fi
-          touch "$NPMRC_PATH"
-          chmod 0600 "$NPMRC_PATH"
-          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
-          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: tools/create-gco-app/dependencies/go/go.mod
-          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
-          cache: ${{ runner.environment == 'github-hosted' }}
-
-      - name: Install dependencies
-        run: node ci-install.mjs --frozen-lockfile
-
-      # The file used 5.7 GiB of / at its peak on a hosted runner (a measurement run of 2026-11-17: 9.7 GiB free
-      # before it, 4.0 GiB at the lowest). That is above 3 GB, half the 6 GB a stock runner was seen to have free. The
-      # same step as the visual job's frees the preinstalled .NET, Android and GHC SDKs, which no step here uses.
-      - name: Free the hosted disk
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-          df -h /
-
-      # The same sampler as the fleet entries'. The job summary's `Peak disk, hermes` table reads it, and its peak use
+      # The same sampler as the fleet entries'. The job summary's `Peak disk, hosted` table reads it, and its peak use
       # is the figure behind the free-disk step above.
       - name: Start the disk sampler
         run: |
@@ -861,20 +833,38 @@ jobs:
           nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
           echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
 
-      # `hermes` names its ledger and its times, so neither lands on the visual job's `ledger-shared-all.json` when the
-      # ledger job merges the run's artifacts into one directory.
-      - name: Run the Hermes file
+      # `hosted` names the job's one ledger and its times. The ledger holds an entry per file, which the ledger job's
+      # check and record read. With no file selected the step fails: no path argument would run the whole lane.
+      - name: Run the selected hosted files
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
-          GCO_VITEST_SHARD: hermes
-          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hermes.json
-        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-mobile-hermes-export.acceptance.test.ts
+          GCO_VITEST_SHARD: hosted
+          GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
+          VISUAL: ${{ needs.planner.outputs.visual }}
+          HERMES: ${{ needs.planner.outputs.hermes }}
+        run: |
+          files=()
+          if [ "$VISUAL" = true ]; then files+=(acceptance/tests/run-website-visual.acceptance.test.ts); fi
+          if [ "$HERMES" = true ]; then files+=(acceptance/tests/run-mobile-hermes-export.acceptance.test.ts); fi
+          if [ "${#files[@]}" -eq 0 ]; then echo "::error title=Hosted acceptance::no file selected"; exit 1; fi
+          pnpm -C tools/create-gco-app test:acceptance:shared "${files[@]}"
+
+      # A path argument is a filter: a selected file that matches nothing drops out while the other keeps vitest green.
+      # This fails the job unless the run's report shows each selected file passed, and names the file that did not.
+      - name: Require a pass from each selected file
+        if: ${{ !cancelled() }}
+        env:
+          REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
+          VISUAL: ${{ needs.planner.outputs.visual }}
+          HERMES: ${{ needs.planner.outputs.hermes }}
+        run: |
+          node tools/create-gco-app/scripts/acceptance-hosted-check.mjs "$REPORT" "$VISUAL" "$HERMES"
 
       - name: Report the peak disk use
         if: ${{ always() && env.DF_SAMPLES != '' }}
         run: |
           {
-            echo "### Peak disk, hermes"
+            echo "### Peak disk, hosted"
             echo
             echo "| Filesystem | Mounted on | Size KiB | First free KiB | Lowest free KiB | Peak use KiB |"
             echo "|---|---|---:|---:|---:|---:|"
@@ -890,7 +880,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: acceptance-hermes
+          name: acceptance-hosted
           path: |
             tools/create-gco-app/acceptance/.out/times-*.json
             tools/create-gco-app/acceptance/.out/ledger-*.json
@@ -901,8 +891,8 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-  # The run's ledgers checked as one run (`acceptance/harness/ledger.ts`): the fleet entries', the visual job's and the
-  # Hermes job's, never the parity entries', whose structure files execute no CI step. `acceptance:ledger:check` fails when a
+  # The run's ledgers checked as one run (`acceptance/harness/ledger.ts`): the fleet entries' and the hosted
+  # job's, never the parity entries', whose structure files execute no CI step. `acceptance:ledger:check` fails when a
   # required CI step a selected file pins ran in no entry (the planner's `selected`: a run that selected no
   # `run-ci-execution` file requires none), or a discovered one in none. The record then says what the run covered: it is
   # uploaded as `acceptance-full-<tree>` when every file a full run holds has a ledger entry, else as
@@ -911,7 +901,7 @@ jobs:
   # red run is named too.
   acceptance-ledger:
     name: Acceptance ledger
-    needs: [planner, acceptance, acceptance-visual, acceptance-hermes]
+    needs: [planner, acceptance, acceptance-hosted]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
@@ -975,15 +965,44 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # Stops a create-gco-app Renovate PR's first attempt once `setup` and every test shard have ended, one of them red:
+  # it cancels the run, so the fleet acceptance entries running beside them stop. `acceptance` keeps needing the planner
+  # alone, so a green run's acceptance starts when it would without this job. A job starts only once every job it needs
+  # has ended, and the test matrix is `fail-fast: false`, so the cancel lands when the last of them ends. The one re-run
+  # of failed jobs (`gh run rerun --failed`) re-runs the cancelled entries and their dependants with
+  # `github.run_attempt` 2, so this job skips and acceptance completes: a flake never starves it. Every other PR, other
+  # Renovate branches included, is never stopped. `Build & Test` does not need it: on a red `setup` or shard it fails,
+  # or ends cancelled, either way not green.
+  acceptance-stop:
+    name: Stop the run on a red setup or test
+    needs: [setup, test]
+    if: ${{ failure() && github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/create-gco-app') && github.run_attempt == 1 }}
+    # runner-class: credential-bearing (write-scoped built-in token: `actions: write`)
+    #   The job's own `permissions:` below replaces the workflow's, so `actions: write` is all its token holds; a write
+    #   scope keeps it off the fleet (`devkit/rules/reusable-workflows.md` §10). It checks nothing out.
+    runs-on: ubuntu-latest
+    # Stops a hung call: 2 x the longest measured run, rounded up to 5 (§13). Sample: n=1, 2026-11-25 UTC, 5 s from
+    # start to end (the cancel step 1 s), so 5.
+    # Departure from §13: the job ends cancelled, by its own cancel, after every step succeeded, so its length is whole
+    # and counts.
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"
+
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
   # never a skipped one. `setup`, the test shards and the planner must succeed; acceptance parity may be skipped only
   # when the planner's `parity` is false. `acceptance` and the ledger job may be skipped only on `push`, on a draft, or
-  # when the planner's `run` is false (the ledger job: when `run`, `visual` and `hermes` all are); `acceptance-visual`
-  # and `acceptance-hermes` only on `push`, on a draft, or when their flag, `visual` or `hermes`, is false. Any other result fails, a skip with a flag the planner never wrote included.
+  # when the planner's `run` is false (the ledger job: when `run`, `visual` and `hermes` all are); `acceptance-hosted`
+  # only on `push`, on a draft, or when `visual` and `hermes` are both false. Any other result fails, a skip with a flag the planner never wrote included.
   ci:
     name: Build & Test
-    needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-visual, acceptance-hermes, acceptance-ledger]
+    needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-hosted, acceptance-ledger]
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
@@ -1004,12 +1023,11 @@ jobs:
           HERMES: ${{ needs.planner.outputs.hermes }}
           PARITY: ${{ needs.planner.outputs.parity }}
           ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
-          VISUAL_RESULT: ${{ needs.acceptance-visual.result }}
-          HERMES_RESULT: ${{ needs.acceptance-hermes.result }}
+          HOSTED_RESULT: ${{ needs.acceptance-hosted.result }}
           LEDGER_RESULT: ${{ needs.acceptance-ledger.result }}
         run: |
           echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"
-          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance-hermes: ${HERMES_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
+          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
           problems=()
           [ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")
           [ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")
@@ -1026,15 +1044,10 @@ jobs:
             skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;
             *) problems+=("acceptance is ${ACCEPTANCE_RESULT}") ;;
           esac
-          case "$VISUAL_RESULT" in
+          case "$HOSTED_RESULT" in
             success) ;;
-            skipped) [ "$exempt" = true ] || [ "$VISUAL" = false ] || problems+=("acceptance-visual is skipped with visual=${VISUAL}") ;;
-            *) problems+=("acceptance-visual is ${VISUAL_RESULT}") ;;
-          esac
-          case "$HERMES_RESULT" in
-            success) ;;
-            skipped) [ "$exempt" = true ] || [ "$HERMES" = false ] || problems+=("acceptance-hermes is skipped with hermes=${HERMES}") ;;
-            *) problems+=("acceptance-hermes is ${HERMES_RESULT}") ;;
+            skipped) [ "$exempt" = true ] || { [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("acceptance-hosted is skipped with visual=${VISUAL}, hermes=${HERMES}") ;;
+            *) problems+=("acceptance-hosted is ${HOSTED_RESULT}") ;;
           esac
           case "$LEDGER_RESULT" in
             success) ;;
@@ -1168,7 +1181,16 @@ jobs:
   # required check would make a registry blip read as a semantics change on every pull
   # request. It is a gate, and `portfolio/rules/devops/security-scanning.md` §1's
   # proof-before-trust obligation is discharged by the script's own [1]/[3]/[5]
-  # sequence — a canary that cannot be seen failing is not a canary.
+  # sequence — a canary that cannot be seen failing is not a canary. On create-gco-app's
+  # release PR, where it installs from the registry, the release gate reads it
+  # (`release-gate.mjs`): that PR merges only on a run whose canary is green
+  # and whose link step was skipped.
+  #
+  # THE CHECKOUT ON EVERY OTHER PR. Off create-gco-app's release PR the
+  # scaffold links this checkout's first-party packages (`dev use-local-deps`) before its
+  # install, as the acceptance suite does: a catalog that moves a third-party major with a
+  # first-party package's peers would otherwise make the canary red on every PR until that
+  # package's release is pinned. The release PR alone installs the catalog's pins.
   expo-doctor-canary:
     name: expo-doctor semantics canary
     # runner-class: fleet, like Build & Test. It consumes GH__CI__PACKAGES_R_TOKEN to install
@@ -1219,16 +1241,22 @@ jobs:
       # MOBILE-ONLY, and the shape is load-bearing. The canary needs exactly one
       # mobile importer — the script refuses any other count rather than guessing —
       # and a frontend or worker component would add minutes of install for a tree
-      # the doctor never looks at. `create` installs by default, which is the install
-      # the canary then grades; there is deliberately no second `pnpm install`.
+      # the doctor never looks at. On create-gco-app's release PR `create` installs,
+      # from the registry, and that is the install the canary grades. Everywhere else
+      # it scaffolds with `--no-install` and the next step links and installs; either
+      # way there is one `pnpm install`.
       #
       # THE CLI IS INVOKED BY ABSOLUTE PATH, from the temp directory, because `create`
       # scaffolds into its CWD and there is no `--target`. `tsx` is a devDependency of
       # create-gco-app, so under pnpm's isolated layout its bin is in THAT package's
       # `.bin` and not the workspace root's — a bare `node --import tsx` resolves from
       # the CWD and would not find it here.
-      - name: Scaffold and install a mobile-only project
+      - name: Scaffold a mobile-only project
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
+          install=()
+          if [ "$HEAD_REF" != 'release-please--branches--main--components--create-gco-app' ]; then install=(--no-install); fi
           rm -rf "${RUNNER_TEMP}/expo-doctor-canary"
           mkdir -p "${RUNNER_TEMP}/expo-doctor-canary"
           cd "${RUNNER_TEMP}/expo-doctor-canary"
@@ -1238,7 +1266,21 @@ jobs:
             --org galanov-and-co \
             --domain canary.invalid \
             --mobile app \
-            --no-git
+            --no-git \
+            "${install[@]}"
+
+      # The release gate finds this step by name and refuses a release-PR run where it did not read `skipped`.
+      # The install is the one `create --no-install --no-git` prints: the scaffold is no repository, so with the git
+      # variables unset and the ceiling at its parent, lefthook's postinstall finds none to write hooks into.
+      - name: Link the checkout's first-party packages and install
+        if: github.head_ref != 'release-please--branches--main--components--create-gco-app'
+        run: |
+          cd "${RUNNER_TEMP}/expo-doctor-canary/canary-app"
+          "${GITHUB_WORKSPACE}/tools/create-gco-app/node_modules/.bin/tsx" \
+            "${GITHUB_WORKSPACE}/tools/create-gco-app/src/index.ts" \
+            dev use-local-deps --devkit-path "${GITHUB_WORKSPACE}"
+          env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
+            GIT_CEILING_DIRECTORIES="${RUNNER_TEMP}/expo-doctor-canary" pnpm install
 
       # Exit 0 = the semantics hold. Exit 1 = they CHANGED — read the log, do not
       # silence it. Exit 2 = the canary did not run, which is never a pass.

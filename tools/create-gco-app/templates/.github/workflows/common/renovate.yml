@@ -19,7 +19,11 @@ jobs:
     #   unbounded until somebody rotates it. The `contents: write` in the block above would pin
     #   this job in any case (`portfolio/rules/devops/cicd.md` §7).
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30 MINUTES: twice the longest measured run, the way devkit/rules/reusable-workflows.md §13
+    # derives a budget (it binds gco-* reusables; this job applies its method). Sample: n = 3 freerun
+    # runs on 2026-11-22 and 2026-11-23, each killed at the former 15-minute budget before it
+    # finished, so each counts as at least 15 minutes, and the budget is 2 x 15.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -51,7 +55,7 @@ jobs:
           # would run a config nobody validated. The shared preset's `renovate-version`
           # manager opens the PR that moves it, after the 7-day release-age gate, and
           # `renovate-config.yml` holds a new major red until gco-devkit runs it.
-          renovate-version: "43.288.0"
+          renovate-version: "44.261.1"
           token: ${{ secrets.GH__CI__RENOVATE_RW_TOKEN }}
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}

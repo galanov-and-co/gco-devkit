@@ -33,7 +33,10 @@ export const nodeIo: Io = {
       // and a fixed set of settings — not `peerDependencyRules`, not whether a
       // lockfile exists — and answers `Already up to date` without resolving.
       // After any full install (a fresh scaffold) pnpm 11.1.2 took it for every
-      // allowance probe and wrote no lockfile (gco-devkit#1099).
+      // allowance probe and wrote no lockfile (gco-devkit#1099). pnpm 11.28.11,
+      // flag or no flag, writes the installed lockfile back after a full install
+      // without resolving or checking peers; the allowance probe's fresh
+      // modules path below is what makes it resolve.
       const args = [
         'install',
         '--lockfile-only',

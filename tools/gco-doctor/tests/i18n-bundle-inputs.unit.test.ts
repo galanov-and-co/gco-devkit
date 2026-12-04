@@ -22,7 +22,11 @@ const WORKER_GATED = {
 };
 const SSR_GATED = { build: 'astro build && gco-i18n bundle-inputs --record .astro/gco-i18n-ssr-inputs.json --root ../..' };
 
-function product(i18n: unknown, components: Record<string, { type: string; pkg: object }>): string {
+/**
+ * A product of `components` by path. A Worker opts in to i18n with `"i18n": true`, as create-gco-app writes it for one
+ * scaffolded with i18n; `plain` leaves the key out.
+ */
+function product(i18n: unknown, components: Record<string, { type: string; pkg: object; plain?: boolean }>): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-bundle-inputs-'));
   roots.push(root);
   const spec = {
@@ -30,7 +34,12 @@ function product(i18n: unknown, components: Record<string, { type: string; pkg: 
     org: 'galanov-and-co',
     domain: 'demo.dev',
     i18n,
-    components: Object.entries(components).map(([p, c]) => ({ name: path.basename(p), type: c.type, path: p })),
+    components: Object.entries(components).map(([p, c]) => ({
+      name: path.basename(p),
+      type: c.type,
+      path: p,
+      ...(c.type === 'worker' && c.plain !== true ? { i18n: true } : {}),
+    })),
   };
   fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify(spec));
   for (const [p, c] of Object.entries(components)) {
@@ -117,6 +126,15 @@ describe('bundleInputGate', () => {
       'services/go': { type: 'go', pkg: {} },
     });
     expect(await gate(root)).toEqual([]);
+  });
+
+  it('does not ask a Worker without "i18n": true for the gate, which carries no catalog', async () => {
+    const ungated = { scripts: { build: 'wrangler deploy --dry-run --outdir dist' } };
+    const root = product(NEW_SHAPE, {
+      'edge/workers/cron': { type: 'worker', pkg: ungated, plain: true },
+      'edge/workers/api': { type: 'worker', pkg: ungated },
+    });
+    expect((await gate(root)).map((r) => r.resource)).toEqual(['edge/workers/api']);
   });
 });
 

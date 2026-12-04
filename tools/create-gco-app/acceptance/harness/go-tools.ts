@@ -12,6 +12,7 @@
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { GO_NETWORK_TRIES, goNetworkRetryPause, isGoNetworkFailure } from '../../src/scaffold/go-network.js';
 import { runCommand } from './exec.js';
 
 /**
@@ -81,16 +82,37 @@ export async function installGoTools(
   for (const name of tools) {
     const spec = GO_TOOLS[name];
     if (toolPresent(path.join(bin, name), env)) continue;
-    const result = await runCommand('go', ['install', spec], {
+    await goInstall(spec);
+  }
+  return env;
+}
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * `go install <spec>`, retried after a pause when it failed on the network (`isGoNetworkFailure`, shared
+ * with `runGoModTidy`), up to `GO_NETWORK_TRIES` runs. Throws at once on any other failure, a build error included,
+ * and on a run the timeout killed: eight more minutes would not make it pass.
+ */
+export async function goInstall(
+  spec: string,
+  run: typeof runCommand = runCommand,
+  sleep: (ms: number) => Promise<void> = delay,
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const result = await run('go', ['install', spec], {
       cwd: process.cwd(),
       timeout: 8 * 60_000,
     });
-    if (result.exitCode !== 0) {
-      throw new Error(
-        `go install ${spec} failed (exit ${result.exitCode}):\n` +
-          result.output,
-      );
+    if (result.exitCode === 0) return;
+    const network = !result.timedOut && isGoNetworkFailure(result.output);
+    if (network && attempt < GO_NETWORK_TRIES) {
+      const pause = goNetworkRetryPause(attempt);
+      console.log(`[go-tools] go install ${spec} failed on the network (try ${attempt}); retrying in ${pause} ms`);
+      await sleep(pause);
+      continue;
     }
+    const tries = network ? ` after ${attempt} tries on a network error` : '';
+    throw new Error(`go install ${spec} failed (exit ${result.exitCode})${tries}:\n` + result.output);
   }
-  return env;
 }

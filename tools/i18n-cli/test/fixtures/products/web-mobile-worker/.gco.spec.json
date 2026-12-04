@@ -39,7 +39,8 @@
     {
       "name": "api",
       "type": "worker",
-      "path": "workers/api"
+      "path": "workers/api",
+      "i18n": true
     }
   ]
 }

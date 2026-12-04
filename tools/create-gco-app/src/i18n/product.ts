@@ -38,6 +38,15 @@ export function requireMaxTierShape(i18n: I18nBlock | undefined, specPath: strin
   );
 }
 
+/**
+ * Run `gco-i18n sync`'s preflight on the product at `root` as it stands, before a command writes into it: a problem
+ * throws with the tool's own report, so the command refuses with nothing written (gco-devkit#1385).
+ */
+export function assertProductSyncable(root: string): void {
+  const { problems, ready } = preflight(readProduct(root), 'sync');
+  if (ready === undefined) throw new Error(formatReport(problems, 'nothing was changed'));
+}
+
 /** Run `gco-i18n sync` on the product at `root`; a preflight problem throws with the tool's own report. */
 export function syncProduct(root: string): SyncResult {
   const product = readProduct(root);

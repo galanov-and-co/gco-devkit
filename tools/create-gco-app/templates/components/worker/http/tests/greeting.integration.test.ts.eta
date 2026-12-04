@@ -1,0 +1,100 @@
+import { makeAppBindings } from '@tests/helpers/test-env';
+import type { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { describe, expect, it } from 'vitest';
+
+import type { AppBindings } from '@/env';
+import app, { createApp } from '@/index';
+
+/** The Worker's route prefix. */
+const BASE = '/edge/<%= it.componentName %>';
+
+/** Asks for English, so a localized Worker answers in it too. */
+const ENGLISH = { headers: { 'Accept-Language': 'en' } };
+
+/** A request to `worker`, with the bindings `makeAppBindings` makes. */
+function request(path: string, worker: Hono<AppBindings> = app): Promise<Response> {
+  return Promise.resolve(worker.request(`${BASE}${path}`, ENGLISH, makeAppBindings()));
+}
+
+describe('greeting integration', () => {
+  it('answers with the name it was given, as data', async () => {
+    const res = await request('/greeting?name=Ada');
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toStrictEqual({ name: 'Ada' });
+  });
+});
+
+describe('error envelope integration', () => {
+  it('answers a request without a name with invalid_request and the developer-facing error', async () => {
+    const res = await request('/greeting');
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      code: 'invalid_request',
+      error: 'The name query parameter is required',
+    });
+  });
+
+  it('answers an unknown path with not_found', async () => {
+    const res = await request('/no-such-route');
+
+    expect(res.status).toBe(404);
+    await expect(res.json()).resolves.toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('HTTPException integration', () => {
+  // A client acts on the code: it asks the person to sign in, says they have no access, or waits, so each status
+  // whose remedy differs has its own code.
+  it.each([
+    { status: 401, code: 'unauthorized', header: ['WWW-Authenticate', 'Bearer realm="api"'] },
+    { status: 403, code: 'forbidden', header: ['X-Reason', 'role'] },
+    { status: 429, code: 'rate_limited', header: ['Retry-After', '30'] },
+    { status: 405, code: 'invalid_request', header: ['Allow', 'GET'] },
+  ] as const)(
+    'answers $status with $code, its headers kept',
+    async ({ status, code, header: [name, value] }) => {
+      const worker = createApp();
+      worker.get('/guarded', () => {
+        throw new HTTPException(status, {
+          message: `HTTP ${status} from a middleware`,
+          res: new Response('plain text', { status, headers: { [name]: value } }),
+        });
+      });
+      const res = await request('/guarded', worker);
+
+      expect(res.status).toBe(status);
+      expect(res.headers.get(name)).toBe(value);
+      await expect(res.json()).resolves.toMatchObject({
+        code,
+        error: `HTTP ${status} from a middleware`,
+      });
+    },
+  );
+});
+
+describe('HTTPException 422', () => {
+  // portfolio/rules/packages/openapi.md §10: every 422 is `RequestValidationErrorResponse`, so a middleware's 422
+  // answers that envelope, its message under `_root`, never an `ErrorEnvelope` code.
+  it('answers RequestValidationErrorResponse with the exception’s message as the root issue', async () => {
+    const worker = createApp();
+    worker.get('/checked', () => {
+      throw new HTTPException(422, {
+        message: 'the body is not a draft',
+        res: new Response('plain text', { status: 422, headers: { 'X-Trace': 'abc' } }),
+      });
+    });
+    const res = await request('/checked', worker);
+
+    expect(res.status).toBe(422);
+    expect(res.headers.get('X-Trace')).toBe('abc');
+    await expect(res.json()).resolves.toStrictEqual({
+      code: 'VALIDATION_FAILED',
+      error: 'Validation error',
+      detail: 'Request validation failed',
+      fields: { _root: 'the body is not a draft' },
+    });
+  });
+});

@@ -129,6 +129,15 @@ offers the browser's language when the page is in another, until the reader choo
 follow the attribute contract of `@galanov-and-co/i18n/picker` ("Language picker" in
 `node_modules/@galanov-and-co/i18n/README.md`): restyle them freely and keep the `data-lang-*` attributes.
 <% } -%>
+<% if (it.components.some((c) => c.type === 'mobile')) { -%>
+
+Each app's home screen carries `LanguageTrigger`, which opens a language sheet over the screen,
+`src/utils/i18n/language-sheet.tsx`: a radio row per language the app ships, pseudo-locales left out, each in its own
+name, the chosen language first, then the device's languages (`sheet-rows.ts`), with a search. Choosing a row switches
+the app's language and keeps the choice; a language written the other way asks for a restart. The app has no languages
+screen; the deep link `language/<tag>` switches the language too. Restyle the sheet freely and keep its rows' languages,
+radio state and search.
+<% } -%>
 
 ## Dev Stack
 
@@ -171,7 +180,7 @@ database with `add binding`:
 - **<%= c.type %>/<%= c.name %>** has no <%= c.dbType %> binding. Candidates: <%= c.candidateDbNames.join(', ') %>.
 
   ```bash
-  create-gco-app add binding <%= c.name %> <<%= c.dbType %>-name>
+  create-gco-app add binding <%= c.name %> <% if (c.type === 'worker') { %><%= c.dbType %> <% } %><<%= c.dbType %>-name>
   ```
 <% } -%>
 <% } %>

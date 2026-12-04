@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
 import { defaultExclude, defineConfig, type Plugin } from 'vitest/config';
+import { COMPONENT_LAYERS } from './src/scaffold/layers.js';
 
 import {
   NEEDS_THE_GENERATED_PROJECT,
@@ -46,6 +48,12 @@ const SHARED = {
   hookTimeout: 60_000,
 } as const;
 
+/** Whether a module import path names a file, as TypeScript's `.js` to `.ts` mapping and index files read it. */
+function hasModule(target: string): boolean {
+  const stem = target.replace(/\.js$/, '');
+  return [target, `${stem}.ts`, `${stem}.tsx`, path.posix.join(stem, 'index.ts')].some((file) => existsSync(file));
+}
+
 /**
  * `@/x` resolves to the OWNING template component's `src/x`.
  *
@@ -54,19 +62,33 @@ const SHARED = {
  * than under `components/worker`. One `resolve.alias` would silently resolve a
  * worker test's `@/env` into the website template and pass against the wrong
  * file — worse than failing to resolve at all.
+ *
+ * A layered component (`COMPONENT_LAYERS`, `src/scaffold/layers.ts`) composes
+ * `src/` from its layers, so `@/x` is tried in the `src/` of the importer's own
+ * layer and each one under it, last layer first, as the scaffold's last writer
+ * wins.
  */
 function templateSrcAlias(): Plugin {
-  const OWNER = /^(.*\/templates\/components\/[^/]+)\//;
+  const OWNER = /^(.*\/templates\/components\/([^/]+))\//;
   return {
     name: 'gco:template-src-alias',
     enforce: 'pre',
     resolveId(source, importer) {
       if (importer === undefined || !source.startsWith('@/')) return null;
-      const owner = OWNER.exec(importer.split(path.sep).join('/'))?.[1];
-      if (owner === undefined) return null;
-      return this.resolve(path.posix.join(owner, 'src', source.slice(2)), importer, {
-        skipSelf: true,
-      });
+      const match = OWNER.exec(importer.split(path.sep).join('/'));
+      if (match === null) return null;
+      const [, owner, type] = match as unknown as [string, string, keyof typeof COMPONENT_LAYERS];
+      const layers = COMPONENT_LAYERS[type] ?? [{ dir: '' }];
+      // The importer's own layer and the ones under it: a test in a role overlay runs against a component without the
+      // later parts, which may replace one of its modules.
+      const importerDir = importer.split(path.sep).join('/').slice(owner.length + 1).split('/')[0];
+      const own = layers.findIndex(({ dir }) => dir === importerDir);
+      const targets = layers
+        .slice(0, own === -1 ? layers.length : own + 1)
+        .map(({ dir }) => path.posix.join(owner, dir, 'src', source.slice(2)));
+      // Unresolved in every layer: resolve against the first, so the error names a real candidate.
+      const target = [...targets].reverse().find(hasModule) ?? targets[0]!;
+      return this.resolve(target, importer, { skipSelf: true });
     },
   };
 }

@@ -30,8 +30,8 @@ import { isDevkitAction, resolveReusable } from './workflows.js';
 /**
  * The organization secrets a scaffolded repo's workflows may consume: 8 of the 9 the registry
  * (`infra/overview/shared-config-and-secrets.md`) lists, under their full names (`portfolio/rules/secrets.md`
- * §7). The ninth, `GH__CI__ORG_BOT_PRIVATE_KEY`, is read only by `gco-issues-schema-verify.yml`, which no
- * scaffold calls.
+ * §7). The ninth, `GH__CI__ORG_BOT_PRIVATE_KEY`, is named by no scaffolded file: `gco-check-overrides.yml`, which
+ * every scaffold calls, receives it through the caller's `secrets: inherit`.
  * Each is ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate.
  *

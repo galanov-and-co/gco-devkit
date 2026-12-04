@@ -21,6 +21,7 @@
       "packages/openapi-toolkit",
       "packages/vitest-no-skips",
       "packages/workers-logging",
+      "tools/capture-animation",
       "tools/check-stale-overrides",
       "tools/create-worktree",
       "tools/gco-doctor",

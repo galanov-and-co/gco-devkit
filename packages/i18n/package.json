@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/i18n",
-  "version": "3.6.1",
+  "version": "4.0.0",
   "type": "module",
   "description": "The message runtime and its compiler, locale-aware Intl wrappers, a BCP 47 tag type, an Intl capability probe, and the language registry with its matcher",
   "repository": {
@@ -10,7 +10,8 @@
   },
   "main": "dist/index.js",
   "sideEffects": [
-    "./dist/react-native/index.js"
+    "./dist/react-native/index.js",
+    "./vendor/formatjs-data/*/*.js"
   ],
   "types": "dist/index.d.ts",
   "exports": {
@@ -25,10 +26,6 @@
     "./workers": {
       "types": "./dist/workers/index.d.ts",
       "default": "./dist/workers/index.js"
-    },
-    "./workers/lean": {
-      "types": "./dist/workers/lean.d.ts",
-      "default": "./dist/workers/lean.js"
     },
     "./routing": {
       "types": "./dist/routing/index.d.ts",
@@ -53,7 +50,8 @@
     "./picker": {
       "types": "./dist/picker/index.d.ts",
       "default": "./dist/picker/index.js"
-    }
+    },
+    "./formatjs-data/*": "./vendor/formatjs-data/*"
   },
   "files": [
     "dist",
@@ -83,13 +81,13 @@
     "@formatjs/icu-messageformat-parser": "^3.4.0"
   },
   "peerDependencies": {
-    "@formatjs/intl-datetimeformat": "^7.5.2",
+    "@formatjs/intl-datetimeformat": "^8.2.0",
     "@formatjs/intl-getcanonicallocales": "^3.0.0",
-    "@formatjs/intl-listformat": "^8.3.13",
+    "@formatjs/intl-listformat": "^9.1.0",
     "@formatjs/intl-locale": "^5.0.0",
-    "@formatjs/intl-numberformat": "^9.3.14",
-    "@formatjs/intl-pluralrules": "^6.0.0",
-    "@formatjs/intl-relativetimeformat": "^12.3.13",
+    "@formatjs/intl-numberformat": "^10.1.0",
+    "@formatjs/intl-pluralrules": "^7.1.0",
+    "@formatjs/intl-relativetimeformat": "^13.0.3",
     "@types/react": "^19.0.0",
     "react": "^19.0.0"
   },
@@ -124,13 +122,13 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
-    "@formatjs/intl-datetimeformat": "7.9.0",
+    "@formatjs/intl-datetimeformat": "8.2.0",
     "@formatjs/intl-getcanonicallocales": "3.3.1",
-    "@formatjs/intl-listformat": "8.4.0",
+    "@formatjs/intl-listformat": "9.1.0",
     "@formatjs/intl-locale": "5.4.3",
-    "@formatjs/intl-numberformat": "9.5.0",
-    "@formatjs/intl-pluralrules": "6.4.0",
-    "@formatjs/intl-relativetimeformat": "12.4.0",
+    "@formatjs/intl-numberformat": "10.1.0",
+    "@formatjs/intl-pluralrules": "7.1.0",
+    "@formatjs/intl-relativetimeformat": "13.0.3",
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
@@ -141,6 +139,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/semver": "^7.7.1",
     "cldr-core": "48.0.0",
+    "cldr-core-49": "npm:cldr-core@49.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",

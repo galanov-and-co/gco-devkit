@@ -10,13 +10,16 @@ import {
 } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
-import { readManifest } from './manifest/read.js';
-import { assertOnePostgresDatabase, bindableDbType, findBoundDatabase, resolveBoundDatabases } from './manifest/bindings.js';
+import { journalFor, readCheckedManifest, readManifest } from './manifest/read.js';
+import { i18nPartPieces } from './manifest/check.js';
+import { BINDING_KIND_NAMES, assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
   appendSchemaToDatabase,
+  recordComponentI18n,
   updateComponentBindings,
+  withI18n,
 } from './manifest/write.js';
 import {
   WEBSITE_BASE_DEPENDENT_ETA,
@@ -28,6 +31,7 @@ import {
   scaffoldComponent,
   writeMissingComponentFiles,
 } from './scaffold/component.js';
+import { takesI18n } from './scaffold/layers.js';
 import { POSTGRES_TABLES_FILE, scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import {
   addSchemaToTablesTs,
@@ -40,7 +44,15 @@ import {
   updateWorkspace,
   updateWorkspaceForDatabase,
   ensurePostgresMigrateCatalog,
+  POSTGRES_MIGRATE,
+  POSTGRES_MIGRATE_NEEDED,
   type PostgresMigrateCatalogChange,
+  type CatalogChange,
+  type CatalogPlan,
+  planCatalog,
+  assertCatalogSufficient,
+  applyCatalogPlan,
+  postgresMigrateChange,
   ensureNamedCatalogs,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
@@ -57,12 +69,25 @@ import {
   updateReleasePleaseManifest,
 } from './scaffold/project-files/release-please.js';
 import { updateLefthook } from './scaffold/project-files/lefthook.js';
-import { renderWorkflows } from './scaffold/project-files/workflows.js';
+import { assertWorkflowsWritable, renderWorkflows } from './scaffold/project-files/workflows.js';
+import {
+  PACKAGE_FILE,
+  planWorkerBindingFiles,
+  planWorkerI18nFiles,
+  writeWorkerBindingFiles,
+} from './scaffold/project-files/worker-bindings.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
-import { requireMaxTierShape, syncProduct } from './i18n/product.js';
+import { assertProductSyncable, requireMaxTierShape, syncProduct } from './i18n/product.js';
+import {
+  componentCatalogNames,
+  databaseCatalogNames,
+  rootCatalogNames,
+  writtenCatalogNames,
+} from './scaffold/catalog-names.js';
+import { withRollback } from './scaffold/rollback.js';
 
 export type ComponentType = Component['type'];
 
@@ -150,6 +175,31 @@ async function readTextOrNull(file: string): Promise<string | null> {
   return existsSync(file) ? readFile(file, 'utf-8') : null;
 }
 
+/**
+ * Plan the project's default catalog for `names`, read by `catalog-names.ts` for the files an `add` is about to write
+ * or edit, and refuse an entry a release line behind before anything is written (`assertCatalogSufficient`). The
+ * caller writes the plan with `applyCatalogPlan` among its own writes.
+ */
+async function checkedCatalogPlan(projectRoot: string, names: Iterable<string>): Promise<CatalogPlan> {
+  const plan = await planCatalog(projectRoot, names);
+  assertCatalogSufficient(projectRoot, plan);
+  return plan;
+}
+
+/** A result's catalog fields: every line written, and postgres-migrate's alone in the shape its message reads. */
+function withPostgresMigrateChange(
+  changes: CatalogChange[],
+): { catalogChanges: CatalogChange[]; catalogChange?: PostgresMigrateCatalogChange } {
+  const catalogChange = postgresMigrateChange(changes);
+  return catalogChange === undefined ? { catalogChanges: changes } : { catalogChanges: changes, catalogChange };
+}
+
+/** Every name a worker's `package.json` holds as the files an `add` plans for it leave it (`planWorker*Files`). */
+function plannedPackageNames(files: Map<string, string>): string[] {
+  const next = files.get(PACKAGE_FILE);
+  return next === undefined ? [] : writtenCatalogNames(next);
+}
+
 /** Resolve a component's bound DBs (manifest names → DatabaseResource entries); see `resolveBoundDatabases`. */
 export function resolveComponentDatabases(
   component: Component,
@@ -204,7 +254,7 @@ export function findAmbiguouslyUnbound(
   for (const component of components) {
     const dbType = bindableDbType(component.type);
     if (!dbType) continue;
-    if ((component.databases ?? []).length > 0) continue;
+    if (boundDatabaseNames(component).length > 0) continue;
     const candidates = allDatabases.filter((d) => d.type === dbType);
     if (candidates.length >= 2) {
       unbound.push({
@@ -234,7 +284,9 @@ export function formatUnboundNotice(
       `  ${component.type}/${component.name} has no ${dbType} binding (candidates: ${candidateDbNames.join(', ')}).`,
     );
     lines.push(
-      `    Wire it up: create-gco-app add binding ${component.name} <${dbType}-name>`,
+      component.type === 'worker'
+        ? `    Wire it up: create-gco-app add binding ${component.name} ${dbType} <${dbType}-name>`
+        : `    Wire it up: create-gco-app add binding ${component.name} <${dbType}-name>`,
     );
   }
   return lines;
@@ -287,6 +339,8 @@ export interface AddComponentOptions {
   skipInstall?: boolean;
   /** Skip workflow rendering (used by createProject(), which renders once at the end) */
   skipWorkflowRender?: boolean;
+  /** Skip the project check (used by createProject(), which checks its finished tree once at the end) */
+  skipProjectCheck?: boolean;
   /** Skip `gco-i18n sync` (used by createProject(), which syncs once at the end) */
   skipI18nSync?: boolean;
   /** Skip `go mod tidy` for a go component (createProject() passes its `goModTidy: false`) */
@@ -298,6 +352,11 @@ export interface AddComponentOptions {
    * exists in the manifest.
    */
   databases?: string[];
+  /**
+   * Give the worker the i18n part (`add worker <name> --i18n`): its manifest entry records `"i18n": true`. A worker
+   * that shows people no text leaves it off. For a worker alone: the CLI refuses `--i18n` on any other type.
+   */
+  i18n?: boolean;
 }
 
 export interface AddComponentResult {
@@ -357,6 +416,11 @@ export interface AddComponentResult {
   releaseLabelWarning: string | null;
   /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
+  /**
+   * Every line this add wrote into the project's default catalog, postgres-migrate's included; the `add` CLI prints
+   * each.
+   */
+  catalogChanges: CatalogChange[];
 }
 
 /**
@@ -385,19 +449,6 @@ async function assertGooseVersionReadable(
 }
 
 /**
- * After rendering against `databases`: raise the catalog so `pnpm install`
- * installs a postgres-migrate that publishes `goose-version` (from 3.1.0), as
- * `addSchema` does. Without it the `Makefile`'s `migrate-*` targets refuse, and
- * `pnpm install` cannot help while the lockfile stays on 3.0.x.
- */
-async function raiseCatalogForGooseVersion(
-  projectRoot: string,
-  databases: DatabaseResource[],
-): Promise<PostgresMigrateCatalogChange | undefined> {
-  return databases.length > 0 ? ensurePostgresMigrateCatalog(projectRoot) : undefined;
-}
-
-/**
  * Orchestrate the full `add component` flow:
  * 1. Find project root
  * 2. Read manifest
@@ -418,7 +469,7 @@ export async function addComponent(
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
   // 2. Read manifest
-  const manifest = await readManifest(projectRoot);
+  const manifest = await (options.skipProjectCheck ? readManifest : readCheckedManifest)(projectRoot);
 
   // A localized component reads its languages from what `gco-i18n sync` writes, so refuse a spec `sync` cannot
   // read before any file is written.
@@ -498,12 +549,9 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  const component: Component = {
-    type,
-    name,
-    path: componentPath,
-    ...(bindings ? { databases: bindings } : {}),
-  };
+  const plain: Component = { type, name, path: componentPath };
+  const unbound = options.i18n === true ? withI18n(plain) : plain;
+  const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
   // Build template context
   const allComponentsAfterAdd = [...manifest.spec.components, component];
@@ -529,6 +577,8 @@ export async function addComponent(
     components: allComponentsAfterAdd,
     databases: manifest.spec.databases,
     componentDatabases,
+    bindings: typedBindings(component),
+    i18n: takesI18n(component),
     hasComponentType,
   };
 
@@ -543,78 +593,112 @@ export async function addComponent(
     allComponentsAfterAdd,
     manifest.spec.databases,
   );
+  if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context);
+
+  // The catalog entries the files below name, and the product's languages as they stand, both before the first write:
+  // the files below add a component and change no existing one's i18n rows, so a row of the project as it stands that
+  // refuses would refuse after them too.
+  const catalogPlan = await checkedCatalogPlan(projectRoot, [
+    ...(await componentCatalogNames(component, context)),
+    ...(await rootCatalogNames(projectRoot, component, context)),
+    ...(gooseVersionDatabases.length > 0 ? [POSTGRES_MIGRATE] : []),
+  ]);
+  const syncs = component.type !== 'go' && !(options.skipI18nSync ?? false);
+  if (syncs) assertProductSyncable(projectRoot);
 
   const openapiConfigPath = path.join(projectRoot, OPENAPI_CONFIG_PATH);
   const openapiConfigBefore = await readTextOrNull(openapiConfigPath);
 
-  // 5. Scaffold component directory
-  const { componentFiles } = await scaffoldComponent(
-    projectRoot,
-    component,
-    context,
-  );
+  // A preflight row that reads the written files refuses only in the sync at step 9: the writes before it are then
+  // undone, so a refusal leaves the project as it was (gco-devkit#1385).
+  const write = async () => {
+    // 5. Scaffold component directory
+    const { componentFiles } = await scaffoldComponent(
+      projectRoot,
+      component,
+      context,
+    );
 
-  // 5a. A second website takes the project off the root base, so the websites
-  // that were rendered as the sole one have to be re-rendered, and the build
-  // output they emitted under the old base has to go. See
-  // `rebaseSiblingWebsites`.
-  const { rebasedFiles, removedBuildOutput, removedFiles } = await rebaseSiblingWebsites(
-    projectRoot,
-    component,
-    manifest.spec.components,
-    context,
-  );
-  const rewiredFiles = await rewireMobileApiClients(
-    projectRoot,
-    component,
-    manifest.spec.components,
-    context,
-  );
+    // 5a. A second website takes the project off the root base, so the websites
+    // that were rendered as the sole one have to be re-rendered, and the build
+    // output they emitted under the old base has to go. See
+    // `rebaseSiblingWebsites`.
+    const { rebasedFiles, removedBuildOutput, removedFiles } = await rebaseSiblingWebsites(
+      projectRoot,
+      component,
+      manifest.spec.components,
+      context,
+    );
+    const rewiredFiles = await rewireMobileApiClients(
+      projectRoot,
+      component,
+      manifest.spec.components,
+      context,
+    );
 
-  // 5b. Go components ship a rendered `go.mod` but no `go.sum`. Run
-  // `go mod tidy` now so transitive deps (pgx/v5/pgxpool, otel/semconv,
-  // caarlos0/env/v11, …) are downloaded before the first `make quality`.
-  // Tolerant: missing `go` warns and continues.
-  if (component.type === 'go' && !(options.skipGoModTidy ?? false)) {
-    await runGoModTidy(path.join(projectRoot, componentPath));
-  }
+    // 5b. Go components ship a rendered `go.mod` but no `go.sum`. Run
+    // `go mod tidy` now so transitive deps (pgx/v5/pgxpool, otel/semconv,
+    // caarlos0/env/v11, …) are downloaded before the first `make quality`.
+    // Tolerant: missing `go` warns and continues.
+    if (component.type === 'go' && !(options.skipGoModTidy ?? false)) {
+      await runGoModTidy(path.join(projectRoot, componentPath));
+    }
 
-  // 6. Update config files
-  await updateWorkspace(projectRoot, component);
-  // A mobile component arriving after `create` brings its named catalogs with
-  // it; the notifier's caller is re-rendered from the same updated component
-  // list a few lines below, and H1 reads the two together.
-  await ensureNamedCatalogs(projectRoot, component);
-  // The first component of a root-only project brings the dependency floors
-  // `create` would have rendered for it (gco-devkit#593); a no-op once present.
-  await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
-  const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
-  const { keptRouterRules } = await updateCompose(
-    projectRoot,
-    component,
-    manifest.spec.databases,
-    allComponentsAfterAdd,
-  );
+    // 6. Update config files
+    await updateWorkspace(projectRoot, component);
+    // A mobile component arriving after `create` brings its named catalogs with
+    // it; the notifier's caller is re-rendered from the same updated component
+    // list a few lines below, and H1 reads the two together.
+    await ensureNamedCatalogs(projectRoot, component);
+    // The first component of a root-only project brings the dependency floors
+    // `create` would have rendered for it (gco-devkit#593); a no-op once present.
+    await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
+    await applyCatalogPlan(projectRoot, catalogPlan);
+    const { keptRouterRules } = await updateCompose(
+      projectRoot,
+      component,
+      manifest.spec.databases,
+      allComponentsAfterAdd,
+    );
 
-  // 7. Cross-cutting hooks (release-please / lefthook / workflows)
-  const hadWorkerOrGoBefore = manifest.spec.components.some(
-    (c) => c.type === 'worker' || c.type === 'go',
-  );
-  const { workflowFiles, releaseLabelWarning } = await afterAdd(projectRoot, 'component', {
-    component,
-    hadWorkerOrGoBefore,
-    hasComponentType,
-    context,
-    skipWorkflowRender: options.skipWorkflowRender ?? false,
-  });
+    // 7. Cross-cutting hooks (release-please / lefthook / workflows)
+    const hadWorkerOrGoBefore = manifest.spec.components.some(
+      (c) => c.type === 'worker' || c.type === 'go',
+    );
+    const { workflowFiles, releaseLabelWarning } = await afterAdd(projectRoot, 'component', {
+      component,
+      hadWorkerOrGoBefore,
+      hasComponentType,
+      context,
+      skipWorkflowRender: options.skipWorkflowRender ?? false,
+    });
 
-  // 8. Append component to manifest
-  await appendComponent(projectRoot, manifest, component);
+    // 8. Append component to manifest
+    await appendComponent(projectRoot, manifest, component);
 
-  // 9. Write the new component's locale modules, catalogs and format data, and their hashes in the lock.
-  if (component.type !== 'go' && !(options.skipI18nSync ?? false)) {
-    syncProduct(projectRoot);
-  }
+    // 9. Write the new component's locale modules, catalogs and format data, and their hashes in the lock.
+    if (syncs) syncProduct(projectRoot);
+    return {
+      componentFiles,
+      rebasedFiles,
+      removedBuildOutput,
+      removedFiles,
+      rewiredFiles,
+      keptRouterRules,
+      workflowFiles,
+      releaseLabelWarning,
+    };
+  };
+  const {
+    componentFiles,
+    rebasedFiles,
+    removedBuildOutput,
+    removedFiles,
+    rewiredFiles,
+    keptRouterRules,
+    workflowFiles,
+    releaseLabelWarning,
+  } = syncs ? await withRollback(projectRoot, write) : await write();
 
   const openapiConfigChanged = (await readTextOrNull(openapiConfigPath)) !== openapiConfigBefore;
 
@@ -645,7 +729,7 @@ export async function addComponent(
     ],
     ambiguouslyUnbound,
     releaseLabelWarning,
-    catalogChange,
+    ...withPostgresMigrateChange(catalogPlan.changes),
   };
 }
 
@@ -731,7 +815,7 @@ async function rewireMobileApiClients(
       ...(await rescaffoldComponentEtaFiles(
         projectRoot,
         mobile,
-        { ...context, componentName: mobile.name, componentPath: mobile.path, componentDatabases: [] },
+        { ...context, componentName: mobile.name, componentPath: mobile.path, componentDatabases: [], bindings: [] },
         MOBILE_API_CLIENTS_ETA,
       )),
     );
@@ -796,6 +880,7 @@ async function rebaseSiblingWebsites(
       componentName: sibling.name,
       componentPath: sibling.path,
       componentDatabases: [],
+      bindings: [],
     };
     rebasedFiles.push(
       ...(await rescaffoldComponentEtaFiles(
@@ -855,6 +940,8 @@ export interface AddDatabaseOptions {
   projectRoot?: string;
   /** Skip the workflow render; `create` renders every workflow once, after its components. */
   skipWorkflowRender?: boolean;
+  /** Skip the project check; `create` checks its finished tree once, at the end. */
+  skipProjectCheck?: boolean;
 }
 
 export interface AddDatabaseResult {
@@ -863,6 +950,11 @@ export interface AddDatabaseResult {
   scaffoldedFiles: string[];
   /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
+  /**
+   * Every line this add wrote into the project's default catalog, postgres-migrate's included; the `add` CLI prints
+   * each.
+   */
+  catalogChanges: CatalogChange[];
 }
 
 /**
@@ -883,7 +975,7 @@ export async function addDatabase(
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
-  const manifest = await readManifest(projectRoot);
+  const manifest = await (options.skipProjectCheck ? readManifest : readCheckedManifest)(projectRoot);
 
   const duplicate = manifest.spec.databases.find(
     (db) => db.type === type && db.name === name,
@@ -908,6 +1000,7 @@ export async function addDatabase(
     name,
     path: dbPath,
     schemas: [firstSchemaFor(type, name)],
+    ...journalFor(type),
   };
   const databasesAfterAdd = [...manifest.spec.databases, db];
 
@@ -941,6 +1034,13 @@ export async function addDatabase(
     );
   }
 
+  // An existing workflow file without its marks is refused before the database's directory is on disk.
+  if (!options.skipWorkflowRender) await assertWorkflowsWritable(projectRoot, context);
+  const catalogPlan = await checkedCatalogPlan(projectRoot, [
+    ...(await databaseCatalogNames(db, context)),
+    ...(db.type === 'postgres' ? [POSTGRES_MIGRATE] : []),
+  ]);
+
   const { files } = await scaffoldDatabaseResource(projectRoot, db, context);
 
   await updateWorkspaceForDatabase(projectRoot, db);
@@ -950,22 +1050,22 @@ export async function addDatabase(
     await ensureDependencyOverrides(projectRoot, manifest.spec.components, databasesAfterAdd);
   }
   await updateComposeForDatabase(projectRoot, db);
-  let catalogChange: PostgresMigrateCatalogChange | undefined;
+  await applyCatalogPlan(projectRoot, catalogPlan);
   if (db.type === 'postgres') {
-    catalogChange = await ensurePostgresMigrateCatalog(projectRoot);
     // Its release publishes the migration image; a D1 package is never released.
     await updateReleasePlease(projectRoot, db);
     await updateReleasePleaseManifest(projectRoot, db);
-    // Its CI caller, and the release workflow's platforms for its image.
-    if (!options.skipWorkflowRender) await renderWorkflows(projectRoot, context);
   }
+  // Its CI caller (`d1-<name>-ci.yml`, `postgres-<name>-ci.yml`), and the release workflow's
+  // D1 migrations or the platforms for a Postgres migration image.
+  if (!options.skipWorkflowRender) await renderWorkflows(projectRoot, context);
 
   // Cross-cutting hooks (no-op for databases today; seam exists for future enrollment).
   await afterAdd(projectRoot, 'database', null);
 
   await appendDatabase(projectRoot, manifest, db);
 
-  return { projectRoot, db, scaffoldedFiles: files, catalogChange };
+  return { projectRoot, db, scaffoldedFiles: files, ...withPostgresMigrateChange(catalogPlan.changes) };
 }
 
 export interface AddSchemaOptions {
@@ -1035,8 +1135,8 @@ async function assertMigrationImageIsCurrent(
   const hasEntrypoint = (entrypoint: string): boolean => content.split('\n').some((line) => line.trim() === entrypoint);
   if (hasEntrypoint(GO_MIGRATION_IMAGE_ENTRYPOINT) && content.includes(GO_MIGRATION_IMAGE_SOURCE)) return;
   const bring =
-    'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.2.0 or later, ' +
-    `then ${then}.`;
+    `Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to ${POSTGRES_MIGRATE_NEEDED} ` +
+    `or later, then ${then}.`;
   if (!hasEntrypoint(MIGRATION_IMAGE_ENTRYPOINT)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
@@ -1046,7 +1146,7 @@ async function assertMigrationImageIsCurrent(
   if (!content.includes(MIGRATION_IMAGE_GOOSE_PIN)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) never reads ${MIGRATION_IMAGE_GOOSE_PIN}, so it ` +
-        'builds a goose that postgres-migrate 3.2.0, the release the catalog is raised to, refuses. ' +
+        `builds a goose that postgres-migrate ${POSTGRES_MIGRATE_NEEDED}, the release the templates need, refuses. ` +
         bring,
     );
   }
@@ -1070,7 +1170,7 @@ export async function addSchema(
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
-  const manifest = await readManifest(projectRoot);
+  const manifest = await readCheckedManifest(projectRoot);
 
   const named = manifest.spec.databases.filter((d) => d.name === dbName);
   if (named.length === 0) {
@@ -1126,7 +1226,8 @@ export async function addSchema(
     },
   };
 
-  // The templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first.
+  // The templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first, or
+  // refused before any write when it admits nothing from 2.0.0 on.
   const catalogChange = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
@@ -1166,25 +1267,96 @@ export interface AddBindingResult {
   db: DatabaseResource;
   /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
+  /**
+   * Every line this add wrote into the project's default catalog, postgres-migrate's included; the `add` CLI prints
+   * each.
+   */
+  catalogChanges: CatalogChange[];
 }
 
 /**
- * Bind a worker to a D1 (or a go service to a postgres DB).
+ * What `add binding` binds: a worker names its binding's kind and target (`d1 audit`); a Go service
+ * names its Postgres database alone (`core`).
+ */
+export interface BindingTarget {
+  kind?: string;
+  to: string;
+}
+
+/** The render context of `component` among `components`, for a project read from its manifest. */
+function componentRenderContext(
+  manifest: { name: string; spec: { org: string; domain: string; databases: DatabaseResource[] } },
+  component: Component,
+  components: Component[],
+): TemplateContext {
+  return {
+    projectName: manifest.name,
+    org: manifest.spec.org,
+    orgRepo: `${manifest.spec.org}/${manifest.name}`,
+    domain: manifest.spec.domain,
+    componentName: component.name,
+    componentPath: component.path,
+    components,
+    databases: manifest.spec.databases,
+    componentDatabases: resolveComponentDatabases(component, manifest.spec.databases),
+    bindings: typedBindings(component),
+    i18n: takesI18n(component),
+    hasComponentType: {
+      website: components.some((c) => c.type === 'website'),
+      worker: components.some((c) => c.type === 'worker'),
+      go: components.some((c) => c.type === 'go'),
+    },
+  };
+}
+
+/** Refuse a target whose shape does not fit the component: a worker names a kind, a Go service does not. */
+function assertBindingTargetShape(component: Component, target: BindingTarget): void {
+  if (component.type === 'worker') {
+    if (target.kind === undefined && (BINDING_KIND_NAMES as readonly string[]).includes(target.to)) {
+      throw new Error(
+        `add binding ${component.name} ${target.to} names no target. Usage: add binding <worker> ${BINDING_KIND_NAMES.join('|')} <dbName>`,
+      );
+    }
+    if (target.kind === undefined) {
+      throw new Error(
+        `A worker's binding names its kind: run \`create-gco-app add binding ${component.name} d1 ${target.to}\`.`,
+      );
+    }
+    if (!(BINDING_KIND_NAMES as readonly string[]).includes(target.kind)) {
+      throw new Error(
+        `A worker binds a ${BINDING_KIND_NAMES.join(' or a ')}, not a ${target.kind}.`,
+      );
+    }
+    return;
+  }
+  if (target.kind !== undefined) {
+    throw new Error(
+      `A ${component.type} component binds a database by name alone: run ` +
+        `\`create-gco-app add binding ${component.name} ${target.to}\`.`,
+    );
+  }
+}
+
+/**
+ * Bind a worker to a D1 database (`add binding <worker> d1 <db>`), or a Go service to its Postgres
+ * database (`add binding <go> <db>`).
  *
- * Mutates `.gco.spec.json.components[i].databases`, then re-runs the
- * compose-level update so the change is reflected on disk. Worker-side
- * wrangler.toml / package.json / env.ts iteration happens at re-render
- * time (templates iterate `componentDatabases`).
+ * For a worker it writes only what RFC D4 lists: `.gco.spec.json`, the worker's generated file,
+ * its `wrangler.toml` bindings region (keeping each hand-filled id), its `package.json` entries by
+ * key, `compose.yaml`'s worker service and D1 migration chain by key, and the workflow files'
+ * generated parts. A missing or unclosed region, or an existing workflow file without its marks, is
+ * refused, naming the file, before anything is written. A Go service's templates are re-rendered.
  */
 export async function addBinding(
   componentName: string,
-  dbName: string,
+  target: BindingTarget,
   options: AddBindingOptions = {},
 ): Promise<AddBindingResult> {
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
 
-  const manifest = await readManifest(projectRoot);
+  const manifest = await readCheckedManifest(projectRoot);
+  const dbName = target.to;
 
   const component = manifest.spec.components.find((c) => c.name === componentName);
   if (!component) {
@@ -1197,6 +1369,7 @@ export async function addBinding(
       `Component type "${component.type}" cannot bind databases.`,
     );
   }
+  assertBindingTargetShape(component, target);
 
   const db =
     findBoundDatabase(component.type, manifest.spec.databases, dbName) ??
@@ -1211,7 +1384,7 @@ export async function addBinding(
     );
   }
 
-  const existing = component.databases ?? [];
+  const existing = boundDatabaseNames(component);
   if (existing.includes(dbName)) {
     throw new Error(
       `Component "${component.type}/${component.name}" is already bound to "${dbName}".`,
@@ -1223,17 +1396,31 @@ export async function addBinding(
   await assertGooseVersionReadable(projectRoot, gooseVersionDatabases, 'bind it');
 
   const updatedBindings = [...existing, dbName];
+  const updatedComponent = withBoundDatabases(component, updatedBindings);
+  const allComponents = manifest.spec.components.map((c) =>
+    c.name === updatedComponent.name ? updatedComponent : c,
+  );
+  const previousContext = componentRenderContext(manifest, component, manifest.spec.components);
+  const rerenderContext = componentRenderContext(manifest, updatedComponent, allComponents);
+
+  // Every refusal before the first write: the worker's region, then every workflow file's marks.
+  const workerDir = path.join(projectRoot, component.path);
+  const workerFiles =
+    component.type === 'worker'
+      ? await planWorkerBindingFiles({ workerDir, previous: previousContext, next: rerenderContext }, component.path)
+      : undefined;
+  await assertWorkflowsWritable(projectRoot, rerenderContext);
+  const catalogPlan = await checkedCatalogPlan(projectRoot, [
+    ...(workerFiles ? plannedPackageNames(workerFiles) : []),
+    ...(gooseVersionDatabases.length > 0 ? [POSTGRES_MIGRATE] : []),
+  ]);
+
   const updatedManifest = await updateComponentBindings(
     projectRoot,
     manifest,
     component.name,
     updatedBindings,
   );
-
-  const updatedComponent: Component = {
-    ...component,
-    databases: updatedBindings,
-  };
 
   // Re-run compose for the component so go-side DB env reflects the binding.
   // This is NOT a no-op on the worker side: a worker's D1 migration chain
@@ -1246,36 +1433,126 @@ export async function addBinding(
     updatedManifest.spec.components,
   );
 
-  // Re-render the component's .eta templates so per-binding files (worker
-  // wrangler.toml, package.json, env.ts, eslint.config.js, architecture
-  // tests) iterate the new componentDatabases. Static files are untouched.
-  const componentDatabases = resolveComponentDatabases(
-    updatedComponent,
-    updatedManifest.spec.databases,
-  );
-  const allComponents = updatedManifest.spec.components.map((c) =>
-    c.name === updatedComponent.name ? updatedComponent : c,
-  );
-  const rerenderContext: TemplateContext = {
-    projectName: updatedManifest.name,
-    org: updatedManifest.spec.org,
-    orgRepo: `${updatedManifest.spec.org}/${updatedManifest.name}`,
-    domain: updatedManifest.spec.domain,
-    componentName: updatedComponent.name,
-    componentPath: updatedComponent.path,
-    components: allComponents,
-    databases: updatedManifest.spec.databases,
-    componentDatabases,
-    hasComponentType: {
-      website: allComponents.some((c) => c.type === 'website'),
-      worker: allComponents.some((c) => c.type === 'worker'),
-      go: allComponents.some((c) => c.type === 'go'),
-    },
-  };
-  await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
-  const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
-  // A go service's CI runs on its bound Postgres packages too.
+  if (workerFiles) {
+    await writeWorkerBindingFiles(workerDir, workerFiles);
+  } else {
+    // A Go service's templates (its Makefile and config) iterate its bound databases.
+    await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
+  }
+  await applyCatalogPlan(projectRoot, catalogPlan);
+  // A worker's CI paths and the deploy default follow its bound D1s; a go service's CI runs on
+  // its bound Postgres packages too.
   await renderWorkflows(projectRoot, rerenderContext);
 
-  return { projectRoot, component: updatedComponent, db, catalogChange };
+  return { projectRoot, component: updatedComponent, db, ...withPostgresMigrateChange(catalogPlan.changes) };
+}
+
+export interface AddI18nOptions {
+  /** Override the project root (defaults to walking up from cwd) */
+  projectRoot?: string;
+  /** Skip `gco-i18n sync` (a caller that syncs once afterwards) */
+  skipI18nSync?: boolean;
+}
+
+export interface AddI18nResult {
+  projectRoot: string;
+  /** The worker as the manifest now records it. */
+  component: Component;
+  /** False when the worker had the i18n part already: nothing was written. */
+  changed: boolean;
+  /** Each file the part ships in place of the worker's that was kept because the product changed it, from the root. */
+  kept: string[];
+  /** Every line this add wrote into the project's default catalog; the `add` CLI prints each. */
+  catalogChanges: CatalogChange[];
+}
+
+/** What `add i18n` tells the user: what it gave the worker, or that the worker had the part already. */
+export function addI18nNotice(result: AddI18nResult): string {
+  const { component, projectRoot } = result;
+  return result.changed
+    ? [
+        `Gave worker/${component.name} the i18n part in ${projectRoot}; run \`pnpm install\` for its packages.`,
+        ...result.kept.map(
+          (file) =>
+            `Kept ${file}, which you changed, in place of the part's own: it must do what the part's does, or the ` +
+            "part's tests fail.",
+        ),
+      ].join('\n')
+    : `worker/${component.name} already has the i18n part: nothing changed. If the sync that gave it the part ` +
+        `failed, run \`pnpm i18n:sync\` in ${component.path}.`;
+}
+
+/**
+ * Give a worker the i18n part (`add i18n <worker>`), as `add worker <name> --i18n` renders it.
+ *
+ * It writes only the part's own files and what RFC D4 generates: the generated file, `package.json`'s entries by key,
+ * `wrangler.toml`'s `I18N_MODE` and `assets` keys by key outside the bindings region (`setI18nWranglerKeys`), and
+ * `"i18n": true` in `.gco.spec.json`; then it runs `gco-i18n sync`. A file it cannot edit is refused, naming it,
+ * before anything is written. A file only the part has that the worker holds already is kept. It fills in a partial
+ * part: on a worker with the flag or a piece of the part, a file the part ships in place of the worker's is kept only
+ * where the product changed it from the worker's render, and `package.json` gains only the part's entries it lacks;
+ * `wrangler.toml`'s `I18N_MODE` values are still set back to the part's. A worker with the flag and every piece
+ * `checkProject` reads is left as it is. It reads no worker's i18n part in the project check: another worker's
+ * mismatch is that worker's own `add i18n` to fix.
+ */
+export async function addI18n(workerName: string, options: AddI18nOptions = {}): Promise<AddI18nResult> {
+  const projectRoot = options.projectRoot ?? (await findProjectRoot(process.cwd()));
+  const manifest = await readCheckedManifest(projectRoot, { fillingI18n: true });
+
+  const component = manifest.spec.components.find((c) => c.name === workerName);
+  if (!component) {
+    throw new Error(`Component "${workerName}" not found in manifest.`);
+  }
+  if (component.type !== 'worker') {
+    throw new Error(
+      `add i18n gives a worker the i18n part, and "${component.type}/${component.name}" is not a worker: only a ` +
+        'worker takes it.',
+    );
+  }
+  const pieces = await i18nPartPieces(projectRoot, component);
+  if (takesI18n(component) && pieces.every((piece) => piece.present)) {
+    return { projectRoot, component, changed: false, kept: [], catalogChanges: [] };
+  }
+  // A worker with the flag or a piece of the part is filled in: what the product changed stays its own.
+  const filling = takesI18n(component) || pieces.some((piece) => piece.present);
+  requireMaxTierShape(manifest.spec.i18n, path.join(projectRoot, '.gco.spec.json'));
+
+  // The worker as it renders without the part: what `package.json` merges against, flag or not.
+  const plain: Component = { ...component };
+  delete plain.i18n;
+  const updatedComponent = withI18n(plain);
+  const plainComponents = manifest.spec.components.map((c) => (c.name === component.name ? plain : c));
+  const allComponents = manifest.spec.components.map((c) => (c.name === component.name ? updatedComponent : c));
+  const workerDir = path.join(projectRoot, component.path);
+  const { files, kept } = await planWorkerI18nFiles(
+    {
+      workerDir,
+      previous: componentRenderContext(manifest, plain, plainComponents),
+      next: componentRenderContext(manifest, updatedComponent, allComponents),
+    },
+    component,
+    filling,
+  );
+
+  const catalogPlan = await checkedCatalogPlan(projectRoot, plannedPackageNames(files));
+  const syncs = !(options.skipI18nSync ?? false);
+
+  // No preflight before the writes: they change this worker's own rows (its `package.json` gains the part's packages),
+  // so the project as it stands can fail a row the writes fix. A refusal in the sync undoes the writes before it
+  // instead, as `addComponent`'s does (gco-devkit#1385).
+  const write = async (): Promise<void> => {
+    await writeWorkerBindingFiles(workerDir, files);
+    await applyCatalogPlan(projectRoot, catalogPlan);
+    await recordComponentI18n(projectRoot, manifest, component.name);
+    if (syncs) syncProduct(projectRoot);
+  };
+  await (syncs ? withRollback(projectRoot, write) : write());
+
+  return {
+    projectRoot,
+    component: updatedComponent,
+    changed: true,
+    kept: kept.map((file) => path.posix.join(component.path, file)),
+    catalogChanges: catalogPlan.changes,
+  };
 }

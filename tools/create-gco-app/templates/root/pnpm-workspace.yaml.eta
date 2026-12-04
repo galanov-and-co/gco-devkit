@@ -51,17 +51,15 @@ catalogs:
 <% } -%>
 <% } -%>
 
-# Peer ranges are a hard install failure here, not a warning: a bump whose peers
-# do not line up stops at resolution instead of shipping a silently skewed tree.
-# It is the fail-closed backstop under the frozen `catalog:expo` above — it does
-# not PREVENT a bad bump, it makes one impossible to install quietly.
+# An unmet peer fails an install that resolves the tree afresh, with no lockfile
+# and no `node_modules`. A `--frozen-lockfile` install (every CI install), an
+# install over an existing `node_modules`, and the `pnpm add` that `pnpm mode:ssr`
+# runs all exit 0 on it; only the `pnpm add` warns. `pnpm peers check` exits 1 on
+# an unmet peer in the installed tree; the doctor CI job runs it after its install.
 #
-# Two limits worth knowing before trusting it. `allowedVersions` is GLOBAL and
-# not per-importer, so an allowance added for one package disarms the check for
-# every consumer of that peer — which is why the mobile ESLint 9 pin is held by
-# a Renovate `<10` cap and not by this setting. And every CI install is
-# `--frozen-lockfile`, which skips peer checking entirely: this fires on a
-# scrubbed resolution and on Renovate's lockfile refresh, never on a CI job.
+# `allowedVersions` is GLOBAL and not per-importer, so an allowance added for one
+# package disarms the check for every consumer of that peer — which is why the
+# mobile ESLint 9 pin is held by a Renovate `<10` cap and not by this setting.
 strictPeerDependencies: true
 
 #
@@ -127,14 +125,27 @@ peerDependencyRules:
 
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # THE ONLY PERMITTED ENTRY: the first-party scope. No Expo / React-Native
+  # THE ONLY STANDING ENTRY: the first-party scope. No Expo / React-Native
   # glob or exact name belongs here — the Expo family is gated
   # like everything else, and an SDK is adopted only once it is >= 8 days old, at
   # which point its whole blessed closure is mature and needs no exemption.
   #
+  # The one other form is a dated security exemption (tech-stack.md §4): an
+  # exact `name@version` that fixes an advisory the scan reports, commented
+  # with that advisory and the date it clears the window, and listed with that
+  # instant in scripts/check-maturity-gate.mjs too. Past the instant the check
+  # fails, and so does gco-doctor's supply-chain-gate in a project with a mobile
+  # component or an Expo catalog, until the entry is deleted from both files.
+  #
   # Widening this list is a security waiver governed by
   # portfolio/rules/mobile/security.md §5, and `pnpm deps:maturity-gate:check`
-  # is what makes an ungoverned one fail. If you arrived here from
-  # ERR_PNPM_NO_MATURE_MATCHING_VERSION, the fix is to lower the `expo` target,
-  # not to add a line below.
+  # is what makes an ungoverned one fail.
+  #
+  # ERR_PNPM_NO_MATURE_MATCHING_VERSION has two causes, and neither is fixed
+  # here. An exact catalog pin whose target is younger than the gate: lower that
+  # pin, the `expo` target among them, and never add a line below. An
+  # exact-pinned transitive child still inside its release window, under a
+  # package the catalog pins: read the publish times of the package the error
+  # names and its parent, and re-run the install once the window has passed,
+  # never changing the catalog.
   - '@galanov-and-co/*'

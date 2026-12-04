@@ -8,7 +8,9 @@ import {
   TIMEOUTS,
 } from '@galanov-and-co/config-playwright';
 import { defineConfig, devices } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
+import { FRONTEND_MODE_FILE, parseFrontendMode } from './scripts/frontend-mode.ts';
 import { offerDismissedState } from './tests/vrt/offer-dismissed.ts';
 
 /**
@@ -56,6 +58,19 @@ import { offerDismissedState } from './tests/vrt/offer-dismissed.ts';
 const PREVIEW_PORT = Number(process.env['PREVIEW_PORT'] || 4321);
 const PREVIEW_URL = process.env['PREVIEW_URL'] || `http://localhost:${PREVIEW_PORT}`;
 
+// SSR mode (`output: 'server'`) writes no page into `dist/`: the built Worker renders them, so the web server
+// below is that Worker under `wrangler dev`, with the config the build generates. It needs workerd for the
+// container's platform: on an arm64 Mac the amd64 runner has none, so serve the build on the host
+// (`pnpm exec wrangler dev -c <%= isSoleWebsite ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json`) and
+// point PREVIEW_URL at it.
+// Read beside this file, not from the current directory: a tool may load the config from elsewhere.
+const SSR =
+  parseFrontendMode(readFileSync(new URL(FRONTEND_MODE_FILE, import.meta.url), 'utf8')) === 'ssr';
+const STATIC_SERVER = `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching dist`;
+const WORKER_SERVER =
+  `node_modules/.bin/wrangler dev -c <%= isSoleWebsite ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json ` +
+  `--ip localhost --port ${PREVIEW_PORT}`;
+
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig({
   // Test matching pattern - filename-based discovery
@@ -78,8 +93,9 @@ export default defineConfig({
   // Retry on CI, but not locally for faster feedback
   retries: process.env['CI'] ? 2 : 0,
 
-  // Run tests in parallel, but limit workers to avoid overwhelming CI
-  workers: process.env['CI'] ? 2 : undefined,
+  // Two workers, locally as on CI: the count measured under host load once the tests stopped
+  // waiting for `networkidle` (`tests/vrt/settle.ts`, galanov-and-co/freerun#173).
+  workers: 2,
 
   // Reporter configuration - HTML report for detailed visual diffs
   reporter: createReporters('vrt'),
@@ -124,7 +140,7 @@ export default defineConfig({
         // more websites the build emits under the component-name
         // subdirectory and routes are absolute (e.g. `/<%= it.componentName %>/`).
 <% } -%>
-        command: `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching dist`,
+        command: SSR ? WORKER_SERVER : STATIC_SERVER,
         port: PREVIEW_PORT,
         timeout: 120000,
         reuseExistingServer: !process.env['CI'],

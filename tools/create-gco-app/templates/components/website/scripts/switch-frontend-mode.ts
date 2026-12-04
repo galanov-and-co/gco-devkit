@@ -17,13 +17,15 @@
  *
  * Switch sequence (safe even if interrupted between steps):
  *  1. Install new dependencies
- *  2. Remove old dependencies
+ *  2. Remove old dependencies, then run `pnpm peers check`, on every switch,
+ *     with or without a change: the install exits 0 on an unmet peer, and the
+ *     check fails the switch on it
  *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
  *  5. Write the wrangler.toml rendered in the preflight
  *  6. Drop the previous build's mode artifacts
- *  7. Update package.json preview/deploy scripts, and have an SSR build run the bundle-input gate
- *     (`./bundle-input-gate.ts`)
+ *  7. Update package.json preview/deploy scripts, have an SSR build run the bundle-input gate
+ *     (`./bundle-input-gate.ts`), and add `build:release` in SSR mode only (`./build-release.ts`)
  *
  * `public/.assetsignore` is not the switch's: `gco-i18n sync` writes and commits it, in both modes.
  */
@@ -35,11 +37,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
+import { withReleaseBuild } from './build-release.ts';
 import { withBundleInputGate } from './bundle-input-gate.ts';
-import { dependencyPnpmArgs, parseDependencySpec } from './dependency-install.ts';
+import { installDependencyChange, parseDependencySpec } from './dependency-install.ts';
+import { deployScripts } from './deploy-scripts.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import {
   decidePreflight,
+  diffVarKeys,
+  formatLostVars,
   formatReaderUnavailable,
   parseSwitchArgs,
   SwitchRefusedError,
@@ -101,11 +108,12 @@ export function buildFrontendModeContent(mode: Mode): string {
 
 /**
  * Returns the one-line re-export of `src/i18n/server-t.ts` for the given mode: the catalogs read from
- * `public/_i18n/` at build (static), or through the `ASSETS` binding per request in workerd (SSR).
+ * `public/_i18n/` at build (static), or through the `ASSETS` binding per request in workerd (SSR); and the suggestion
+ * line, decided in the browser (static) or per request on the server (SSR).
  */
 export function buildServerTContent(mode: Mode): string {
   const variant = mode === 'static' ? 'static' : 'ssr-workers';
-  return `export { SERVED_LOCALES, serverT } from './server-t/${variant}.ts';\n`;
+  return `export { SERVED_LOCALES, serverOffer, serverT } from './server-t/${variant}.ts';\n`;
 }
 
 /**
@@ -250,33 +258,31 @@ export function resolveDependencyOperations(
  * Both modes deploy via `wrangler deploy` (static serves assets-only, ssr runs the
  * Worker), so both get `deploy:staging` / `deploy:production`. `preview` differs:
  * static uses `astro preview`, ssr uses `wrangler dev`. And only an SSR build makes a
- * Worker script, so only its build scripts run the bundle-input gate (`bundle-input-gate.ts`).
+ * Worker script, so only its build scripts run the bundle-input gate (`bundle-input-gate.ts`),
+ * and only SSR mode has `build:release`, its one build per environment (`build-release.ts`).
  */
-export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): PackageJsonScripts {
+export function buildUpdatedScripts(
+  mode: Mode,
+  current: PackageJsonScripts,
+  componentRoot: string = COMPONENT_ROOT,
+): PackageJsonScripts {
   // Remove all mode-specific keys first so we can re-add only the correct ones
   const modeSpecificKeys = new Set(['deploy:staging', 'deploy:production']);
   const rest = Object.fromEntries(
-    Object.entries(withBundleInputGate(mode, current)).filter(
+    Object.entries(withReleaseBuild(mode, withBundleInputGate(mode, current))).filter(
       ([key]) => !modeSpecificKeys.has(key),
     ),
   ) as PackageJsonScripts;
 
-  const deployScripts = {
-    // The same as `package.json.eta`, so a switch leaves a fresh scaffold's scripts as they are.
-    // CLOUDFLARE_ENV reaches the build because in SSR mode the Cloudflare adapter flattens the
-    // config into `dist/<...>/server/wrangler.json` and `.wrangler/deploy/config.json` points
-    // `wrangler deploy` at it: built without it, `--env` is ignored and the top-level Worker,
-    // with no routes, is deployed. Static mode reads `wrangler.toml` and is unaffected.
-    'deploy:staging': 'CLOUDFLARE_ENV=staging pnpm build:staging && wrangler deploy --env staging',
-    'deploy:production':
-      'CLOUDFLARE_ENV=production pnpm build:production && wrangler deploy --env production',
-  };
+  // Static: the same as `package.json.eta`, so a switch leaves a fresh scaffold's scripts as they are. SSR: the
+  // build's flattened config, with `--config` and no `--env` (`./deploy-scripts.ts`).
+  const deploy = deployScripts(mode, componentRoot);
 
   if (mode === 'static') {
     return {
       ...rest,
       preview: 'astro preview',
-      ...deployScripts,
+      ...deploy,
     };
   }
 
@@ -284,7 +290,7 @@ export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): Pa
   return {
     ...rest,
     preview: 'wrangler dev --port 4321',
-    ...deployScripts,
+    ...deploy,
   };
 }
 
@@ -343,7 +349,10 @@ async function switchDependencies(mode: Mode): Promise<void> {
       ? `[2/7] Removing dependencies: ${remove.join(', ')}`
       : '[2/7] Removing dependencies: no changes needed',
   );
-  if (install.length === 0 && remove.length === 0) return;
+  if (install.length === 0 && remove.length === 0) {
+    await installDependencyChange(install, remove, runPnpm);
+    return;
+  }
 
   for (const depName of remove) delete devDependencies[depName];
 
@@ -362,7 +371,7 @@ async function switchDependencies(mode: Mode): Promise<void> {
   );
   await writePackageJson({ ...pkg, devDependencies: sortedDevDependencies });
 
-  await runPnpm(dependencyPnpmArgs(install));
+  await installDependencyChange(install, remove, runPnpm);
 }
 
 /** Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports. */
@@ -461,6 +470,10 @@ async function preflightWorkerNames(
       throw new SwitchRefusedError(decision.refusal);
     }
     console.log(decision.notice);
+    if (result.kind === 'compared') {
+      const lost = diffVarKeys(result.currentVars ?? {}, result.nextVars ?? {});
+      for (const warning of formatLostVars(mode, lost)) console.warn(warning);
+    }
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

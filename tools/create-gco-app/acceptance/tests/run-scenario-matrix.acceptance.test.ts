@@ -46,8 +46,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
   generateViaCreate,
+  familyInstances,
   laterInstanceRows,
   listScaffoldFiles,
+  localizedRows,
   readYamlFile,
   SCENARIOS,
   scenarioCheckMatrix,
@@ -82,6 +84,11 @@ interface PerInstanceExpectation {
  * three `multi-*` scenarios are structure-tier shapes; asserting the halving on them
  * alone would validate scenarios run never executes while the battery that was
  * halved went unchecked.
+ *
+ * Its two Workers are not two instances of one shape: `api` takes the i18n part
+ * and `edge` does not, so each is the first of its shape and runs the full
+ * battery. The Worker halving is read on `multi-worker` alone, and
+ * {@link EXPECTED_LOCALIZED_ROWS} pins what a Worker without the part skips.
  */
 const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
   {
@@ -107,12 +114,6 @@ const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
     family: 'website',
     instances: ['main', 'admin'],
     mustKeep: ['build'],
-  },
-  {
-    slug: 'full-multi-stack',
-    family: 'worker',
-    instances: ['api', 'edge'],
-    mustKeep: ['openapi:codegen:check'],
   },
   {
     slug: 'full-multi-stack',
@@ -211,6 +212,17 @@ const EXPECTED_LATER_INSTANCE_ROWS: Record<PerInstanceFamily, readonly string[]>
   go: ['openapi-codegen-check:positive', 'openapi-codegen-check:negative'],
   mobile: ['build:positive', 'format:check:positive', 'lint:code:restricted-import:negative'],
 };
+
+/**
+ * The Worker rows only a Worker with the i18n part (`"i18n": true`) registers.
+ * Each one's check is carried by unmarked rows too, so the check-level tables
+ * cannot see a row leave or join this list.
+ */
+const EXPECTED_LOCALIZED_ROWS: readonly string[] = [
+  'build:bundle-input:negative',
+  'build:language-gate:negative',
+  'test:unit:error-code-key:negative',
+];
 
 /**
  * The ROOT family's declared checks — pinned for the same reason as the
@@ -369,18 +381,19 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
   // ── (3) drift tripwire — the declared sets versus what run executes ──────
   it('the declared per-family check sets match the run files that execute them', () => {
     // `full-multi-stack` carries two instances of every per-instance family, so
-    // one scenario exercises both columns of the table.
-    const checks = scenarioCheckMatrix(scenarioFor('full-multi-stack'));
-    const instancesByFamily: Record<PerInstanceFamily, [string, string]> = {
-      website: ['main', 'admin'],
-      worker: ['api', 'edge'],
-      go: ['server', 'worker'],
-      mobile: ['rider', 'driver'],
+    // one scenario exercises both columns of the table; its two Workers are of
+    // two shapes, so the Worker later instance is read on `multi-worker`.
+    const instancesByFamily: Record<PerInstanceFamily, [slug: string, first: string, later: string]> = {
+      website: ['full-multi-stack', 'main', 'admin'],
+      worker: ['multi-worker', 'api', 'edge'],
+      go: ['full-multi-stack', 'server', 'worker'],
+      mobile: ['full-multi-stack', 'rider', 'driver'],
     };
-    for (const [family, [first, later]] of Object.entries(instancesByFamily) as [
+    for (const [family, [slug, first, later]] of Object.entries(instancesByFamily) as [
       PerInstanceFamily,
-      [string, string],
+      [string, string, string],
     ][]) {
+      const checks = scenarioCheckMatrix(scenarioFor(slug));
       expect(
         checksFor(checks, family, first),
         `the ${family} FIRST-instance check set has drifted. Every entry must ` +
@@ -415,6 +428,33 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
       total,
       'the §6.7 halving keeps 12 of a later instance set of rows',
     ).toBe(12);
+  });
+
+  // ── (3b') a Worker without the i18n part skips the localized rows ─────────
+  it('the Worker rows that need the i18n part are pinned per ROW', () => {
+    expect(
+      localizedRows('worker').sort(),
+      'the Worker rows marked `localized` have changed. A marked row runs only ' +
+        'on a Worker with "i18n": true; marking one more drops it from every ' +
+        'Worker without the part.',
+    ).toEqual([...EXPECTED_LOCALIZED_ROWS].sort());
+    for (const family of ['website', 'go', 'mobile'] as const) {
+      expect(localizedRows(family), `${family} rows marked localized`).toEqual([]);
+    }
+  });
+
+  it('full-multi-stack runs the full Worker battery once per shape', () => {
+    const scenario = scenarioFor('full-multi-stack');
+    expect(familyInstances(scenario, 'worker')).toEqual([
+      { name: 'api', battery: 'full', localized: true },
+      { name: 'edge', battery: 'full', localized: false },
+    ]);
+    const checks = scenarioCheckMatrix(scenario);
+    for (const instance of ['api', 'edge']) {
+      expect(checksFor(checks, 'worker', instance), `worker ${instance}`).toEqual(
+        [...EXPECTED_FIRST_INSTANCE.worker].sort(),
+      );
+    }
   });
 
   // ── (3c) the ROOT family is pinned, in both of its two shapes ───────────

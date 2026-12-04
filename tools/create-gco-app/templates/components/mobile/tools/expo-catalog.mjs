@@ -458,72 +458,6 @@ export function readSubtree({ mobileDir = MOBILE_DIR, packageName = '(the mobile
 export const BOUNDARY_EXCLUSIONS = [];
 
 /**
- * Refuse a precondition on an exclusion list that has no machinery to honour one.
- *
- * `requiresWorkspaceImporterUnder` lives on the SHARED {@link Exclusion} type, so
- * nothing about the type stops a boundary entry carrying it — and a boundary
- * entry carrying it would be silently wrong in three separate ways:
- * {@link boundaryFindings} suppresses by name alone and never consults
- * {@link exclusionApplies}, so the entry would suppress in every workspace shape
- * including the ones that do not create its collision; the staleness re-run below
- * passes no `importers`, so the entry would be judged as if its precondition were
- * met; and {@link unexercisedExclusions} is never called for this list, so an
- * inert entry would be invisible rather than reported.
- *
- * WHY A GUARD RATHER THAN WIRING THE MACHINERY THROUGH. The list is empty. Wiring
- * `importers` into the boundary half would ship three code paths that no entry
- * exercises — a gate carrying untested machinery is the same vacuity class this
- * file exists to prevent, and an unexercised suppression path is the worst place
- * to have one. So the narrow claim is made true instead: preconditions are a
- * SINGLETON-list feature, enforced here, and the day a boundary entry genuinely
- * needs one this throws at load with the three things to fix.
- *
- * Fail-closed by construction: it runs at module scope, so a malformed list stops
- * the gate rather than producing a green run over a suppression nobody graded —
- * and it guards every importer of this module, not just the CLI path.
- *
- * Throws {@link GateDidNotRun}, so it lands in the right half of this file's exit
- * contract. A plain `Error` escaping module scope would exit 1, and 1 is reserved
- * here for FINDINGS: a gate that could not evaluate its own suppression list has
- * not found anything, it has failed to run. The module-scope call below maps it
- * to 2 for the CLI, because `main()`'s handler cannot — module evaluation happens
- * first.
- *
- * @param {import('./expo-catalog.d.mts').Exclusion[]} exclusions
- * @param {string} listName
- */
-export function assertNoPreconditions(exclusions, listName) {
-  const offenders = exclusions
-    .filter((entry) => entry.requiresWorkspaceImporterUnder !== undefined)
-    .map((entry) => entry.name);
-  if (offenders.length > 0) {
-    throw new GateDidNotRun(
-      `${listName} carries requiresWorkspaceImporterUnder on ` +
-        `${offenders.join(', ')}, but nothing honours it for this list. ` +
-        `Preconditions are a SINGLETON_EXCLUSIONS feature: boundaryFindings ` +
-        `suppresses by name without exclusionApplies, its staleness re-run passes ` +
-        `no importers, and unexercisedExclusions is never called for it. Wire all ` +
-        `three through before adding a conditional entry here.`,
-    );
-  }
-}
-
-try {
-  assertNoPreconditions(BOUNDARY_EXCLUSIONS, 'BOUNDARY_EXCLUSIONS');
-} catch (error) {
-  // Module evaluation runs before `main()` exists to catch anything, so the exit
-  // contract is honoured here rather than left to a stack trace and exit 1.
-  // Importers — the tests, and any consumer of the derivation — still get the
-  // throw, which is the stronger guarantee and the reason this stays at module
-  // scope.
-  if (error instanceof GateDidNotRun && IS_CLI) {
-    process.stderr.write(`expo-catalog: DID NOT RUN — ${error.message}\n`);
-    process.exit(2);
-  }
-  throw error;
-}
-
-/**
  * Derived members allowed to resolve to more than one version inside the mobile
  * resolution subtree.
  *
@@ -534,35 +468,15 @@ try {
  * `react-native-worklets`) was rejected because it passes green while the tree
  * carries duplicates it does not name.
  *
- * SIX ENTRIES: FIVE CANNOT BE DEDUPED, AND ONE DELIBERATELY IS NOT. Measured on
- * freshly scaffolded mobile-only and website+mobile apps on SDK 58.0.23, both
- * under the 7-day gate and ungated, `@react-native/normalize-colors`,
- * `pretty-format`, `@sentry/cli`, `flow-parser` and `expo-modules-autolinking`
- * are packages asked for at RANGES THAT DO NOT INTERSECT — there is no version
- * to dedupe to, so an override could only force some package outside its own
- * declared range, silently, since overrides are not peer-checked.
- * `react-refresh` is the other kind: a version satisfying everyone EXISTS, and
- * its entry says so and says why it is not taken. Do not read this list as "six
- * impossibilities" — five are impossible and one is a traded judgement, and a
- * suppression register whose summary overstates its entries is how the next
- * reader stops checking them.
+ * FIVE ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
+ * mobile-only and website+mobile apps on SDK 58.0.23, both under the 7-day gate
+ * and ungated, `@react-native/normalize-colors`, `pretty-format`, `@sentry/cli`,
+ * `flow-parser` and `expo-modules-autolinking` are packages asked for at RANGES
+ * THAT DO NOT INTERSECT — there is no version to dedupe to, so an override could
+ * only force some package outside its own declared range, silently, since
+ * overrides are not peer-checked.
  *
- * ONE ENTRY IS CONDITIONAL ON THE WORKSPACE SHAPE, and that field exists because
- * this file ships into every project the scaffolder emits while the list was
- * measured in ONE of them. `react-refresh` duplicates only where a second
- * workspace importer drags a newer copy in for pnpm's peer auto-resolution to
- * pick; in a mobile-only workspace there is one copy, the entry suppresses
- * nothing, and the self-policing check below would correctly call it stale — so
- * the gate would ship RED in every mobile-only scaffold. The fix is not to soften
- * the staleness check but to say what the entry rests on:
- * `requiresWorkspaceImporterUnder` names the importer whose presence creates the
- * second copy, read LIVE from `pnpm-workspace.yaml` rather than baked in at
- * scaffold time, so `create-gco-app add website` arms the entry with no edit
- * here. Where the precondition does not hold the entry is inert in BOTH
- * directions — it is not judged stale, and it suppresses nothing either, so a
- * duplicate arriving for some other reason is still reported by name.
- *
- * What makes all six cheap is the same fact: the hazard the assertion exists to
+ * What makes all five cheap is the same fact: the hazard the assertion exists to
  * catch — an invalid hook call, or two native module registries — is a
  * WITHIN-ONE-RUNTIME hazard, and the packages that carry it (`react`, `react-dom`,
  * `react-native`, `react-native-reanimated`, `react-native-worklets`,
@@ -641,54 +555,7 @@ export const SINGLETON_EXCLUSIONS = [
       'retire when `expo` and `react-native` reach the Jest 30 line ' +
       '`@testing-library/react-native` and Jest are already on.',
   },
-  {
-    name: 'react-refresh',
-    reason:
-      'the Fast Refresh plugin and runtime, at 0.14.2 and 0.18.0, and the mechanism is ' +
-      'PEER AUTO-RESOLUTION rather than a version conflict — worth stating, because the ' +
-      'other five entries are not this. `babel-preset-expo@58.0.25` declares `react-refresh` ' +
-      'as a PEER at `>=0.14.0 <1.0.0` and nothing in this package declares it, so pnpm ' +
-      "resolves that peer from whatever the WORKSPACE offers: a website importer's " +
-      '`@vitejs/plugin-react@5.2.0` depends on 0.18.0, pnpm hands the preset that copy, and ' +
-      '`react-native@0.88.1` keeps the 0.14.2 its own `^0.14.0` resolves to. THIS COULD BE ' +
-      'DEDUPED — 0.14.2 satisfies every range in the tree — and it is not, for two reasons. ' +
-      'An override would pin a transitive that `react-native` re-pins every minor. And the ' +
-      'alternative fix, DECLARING `react-refresh` here so the peer resolves to the pinned ' +
-      'copy, would add a 27th member to catalog:expo that the live app does not declare, ' +
-      "breaking the invariant that the template's Expo-owned set is a strict SUBSET of the " +
-      "app's. The cost is bounded: `react-refresh` is dev-only (Metro injects the runtime, " +
-      'the preset applies the Babel plugin) and is in no production bundle, so the worst ' +
-      'case is a Fast Refresh skew in the dev loop.',
-    expiry:
-      'retire when `react-native` and `babel-preset-expo` land on one `react-refresh` line ' +
-      '— either because the preset narrows its peer range onto the version React Native ' +
-      'depends on, or because React Native moves up to the 0.18 line.',
-    // The second copy has no source inside this package's own dependencies: it
-    // arrives because a WEBSITE importer put 0.18.0 in the workspace for pnpm to
-    // resolve the preset's peer against. With no website the peer resolves onto
-    // `react-native`'s own 0.14.2, there is one copy, and this entry must be
-    // inert rather than stale — a mobile-only, worker+mobile or root+mobile
-    // workspace is a first-class shape, not a tree where upstream converged.
-    requiresWorkspaceImporterUnder: 'website/',
-  },
 ];
-
-/**
- * Whether an exclusion's recorded precondition holds in THIS workspace.
- *
- * An entry with no `requiresWorkspaceImporterUnder` always applies — that is the
- * default and the five unconditional entries above take it. An entry that has
- * one applies only where `pnpm-workspace.yaml` declares an importer under that
- * directory, which is read on every run rather than resolved once at scaffold
- * time: `create-gco-app add website` appends to the same `packages:` sequence,
- * so the entry arms itself the moment the shape it describes exists.
- */
-export function exclusionApplies(entry, importers) {
-  const prefix = entry.requiresWorkspaceImporterUnder;
-  if (prefix === undefined) return true;
-  const bare = prefix.replace(/\/+$/, '');
-  return importers.some((importer) => importer === bare || importer.startsWith(`${bare}/`));
-}
 
 /* -------------------------------------------------------------------------- */
 /* The assertions                                                              */
@@ -795,29 +662,9 @@ export function boundaryFindings({ tree, catalogExpo, exclusions = BOUNDARY_EXCL
  * runtime: workspace-wide the assertion is red out of the box in any
  * website+mobile workspace, correctly, because the two bundles never share a
  * React instance.
- *
- * `importers` is the workspace's `packages:` list, and it is REQUIRED whenever an
- * exclusion carries a precondition — omitting it would silently disarm that entry
- * in both directions, which is a could-not-run wearing a clean result
- * (`security-scanning.md` §1), so it raises instead.
  */
-export function singletonFindings({ tree, subtree, exclusions = SINGLETON_EXCLUSIONS, importers }) {
-  const conditional = exclusions.filter(
-    (entry) => entry.requiresWorkspaceImporterUnder !== undefined,
-  );
-  if (importers === undefined && conditional.length > 0) {
-    throw new GateDidNotRun(
-      `the singleton assertion was asked to evaluate ${String(conditional.length)} exclusion(s) ` +
-        `with a workspace precondition (${conditional.map((entry) => entry.name).join(', ')}) ` +
-        'without the workspace importer list — pass `importers` from ' +
-        'readWorkspaceImporters(). The gate did not run rather than guessing the shape.',
-    );
-  }
-  const excluded = new Set(
-    exclusions
-      .filter((entry) => exclusionApplies(entry, importers ?? []))
-      .map((entry) => entry.name),
-  );
+export function singletonFindings({ tree, subtree, exclusions = SINGLETON_EXCLUSIONS }) {
+  const excluded = new Set(exclusions.map((entry) => entry.name));
   const findings = [];
   for (const [name, entry] of [...tree.members].sort(byCodeUnit)) {
     if (excluded.has(name)) continue;
@@ -843,25 +690,12 @@ export function singletonFindings({ tree, subtree, exclusions = SINGLETON_EXCLUS
  * unchanged the entry suppresses nothing, so it is stale — and stale is a
  * failure, named, with the reason it recorded, so nobody has to go looking for
  * which of these is still load-bearing.
- *
- * AN ENTRY WHOSE PRECONDITION DOES NOT HOLD IS NOT JUDGED, and that is the one
- * narrowing this check takes. "Upstream converged, delete me" and "this workspace
- * shape never creates the collision" are different facts that produce the same
- * observation — a suppression that suppresses nothing — and only the entry's own
- * recorded precondition can tell them apart. Judging the second as the first is
- * what makes a gate ship red in a shape nobody measured; not judging it at all
- * would hide the first. So the entry states the shape it needs, that shape is
- * read from the workspace on every run, and where it holds the full
- * suppresses-nothing test applies unchanged. Entries skipped this way are
- * returned by {@link unexercisedExclusions} so the run reports them rather than
- * passing over them silently.
  */
-export function staleExclusions({ run, exclusions, importers }) {
-  const live = exclusions.filter((entry) => exclusionApplies(entry, importers ?? []));
-  const baseline = run(live).join('\n');
+export function staleExclusions({ run, exclusions }) {
+  const baseline = run(exclusions).join('\n');
   const stale = [];
-  for (const entry of live) {
-    const without = run(live.filter((other) => other !== entry)).join('\n');
+  for (const entry of exclusions) {
+    const without = run(exclusions.filter((other) => other !== entry)).join('\n');
     if (without === baseline) {
       stale.push(
         `the exclusion for "${entry.name}" suppresses nothing and is stale — delete it. ` +
@@ -870,21 +704,6 @@ export function staleExclusions({ run, exclusions, importers }) {
     }
   }
   return stale;
-}
-
-/**
- * The entries {@link staleExclusions} did not judge, with the precondition each
- * is waiting on. Printed by the CLI: a suppression that is inert in this tree is
- * still a suppression somebody has to be able to see.
- */
-export function unexercisedExclusions({ exclusions, importers }) {
-  return exclusions
-    .filter((entry) => !exclusionApplies(entry, importers ?? []))
-    .map(
-      (entry) =>
-        `"${entry.name}" (inert: this workspace declares no importer under ` +
-        `${String(entry.requiresWorkspaceImporterUnder)})`,
-    );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1000,74 +819,14 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
   return entries;
 }
 
-/**
- * The workspace's own importer list — `pnpm-workspace.yaml`'s `packages:`
- * sequence — read with the same discipline, and for the same reason, as
- * {@link readCatalogExpo}: no parser dependency, and every shape it cannot
- * resolve raises rather than shrinking the scope.
- *
- * IT IS NOT A READ OF ANOTHER PACKAGE'S MANIFEST. The boundary assertions never
- * open the website's `package.json`, and that scoping is what stops them firing
- * on a website's `react: catalog:`. This reads only which directories the
- * workspace declares as importers, which is the fact an exclusion's
- * `requiresWorkspaceImporterUnder` rests on.
- *
- * `create-gco-app add <type>` appends to this same sequence through the `yaml`
- * package, so items may arrive quoted; all three spellings are read, and the
- * bare alternative refuses to begin or end on a quote so an unterminated one is
- * a could-not-run rather than a value no workspace ever held.
- */
-export function readWorkspaceImporters({ workspaceFile = WORKSPACE_FILE } = {}) {
-  if (!existsSync(workspaceFile)) {
-    throw new GateDidNotRun(
-      `no ${workspaceFile} — the workspace importers cannot be read; the gate did not run.`,
-    );
-  }
-  const lines = readFileSync(workspaceFile, 'utf8').split('\n');
-  const packagesAt = lines.findIndex((line) => /^packages:\s*$/.test(line));
-  if (packagesAt === -1) {
-    throw new GateDidNotRun(
-      `${workspaceFile} carries no \`packages:\` block — the gate did not run.`,
-    );
-  }
-  const importers = [];
-  for (let index = packagesAt + 1; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (line.trim() === '') continue; // a blank line does not end a YAML block
-    if (/^\s*#/.test(line)) continue;
-    // The sequence ends at the next mapping key. `packages:` is a top-level key,
-    // so anything that is not a sequence item belongs to the block after it.
-    if (!/^\s*-\s/.test(line)) break;
-    const match = /^\s*-\s+(?:'([^']+)'|"([^"]+)"|([^\s#'"](?:[^\s#]*[^\s#'"])?))\s*(?:#.*)?$/.exec(
-      line,
-    );
-    if (match === null) {
-      throw new GateDidNotRun(
-        `${workspaceFile}:${String(index + 1)} is inside \`packages:\` but does not read as ` +
-          `\`- <path>\`: ${line} — the gate did not run rather than skipping an importer.`,
-      );
-    }
-    importers.push(match[1] ?? match[2] ?? match[3]);
-  }
-  if (importers.length === 0) {
-    throw new GateDidNotRun(
-      `${workspaceFile}'s \`packages:\` block is empty — this gate runs from inside a workspace ` +
-        'importer, so an empty list means the block was not read; the gate did not run.',
-    );
-  }
-  return importers;
-}
-
 function main() {
   let tree;
   let subtree;
   let catalogExpo;
-  let importers;
   try {
     tree = deriveExpoOwned({});
     subtree = readSubtree({ packageName: tree.packageName });
     catalogExpo = readCatalogExpo({});
-    importers = readWorkspaceImporters({});
   } catch (error) {
     if (error instanceof GateDidNotRun) {
       process.stderr.write(`expo-catalog: DID NOT RUN — ${error.message}\n`);
@@ -1077,21 +836,15 @@ function main() {
   }
 
   const boundary = boundaryFindings({ tree, catalogExpo });
-  // No `importers` here, and that is not an omission: `assertNoPreconditions`
-  // guarantees this list carries none, so every entry is unconditional and
-  // `live` is the whole list. Passing importers would imply a filtering step
-  // that `boundaryFindings` does not perform.
   const boundaryStale = staleExclusions({
     exclusions: BOUNDARY_EXCLUSIONS,
     run: (exclusions) => boundaryFindings({ tree, catalogExpo, exclusions }),
   });
-  const singletons = singletonFindings({ tree, subtree, importers });
+  const singletons = singletonFindings({ tree, subtree });
   const singletonStale = staleExclusions({
     exclusions: SINGLETON_EXCLUSIONS,
-    importers,
-    run: (exclusions) => singletonFindings({ tree, subtree, exclusions, importers }),
+    run: (exclusions) => singletonFindings({ tree, subtree, exclusions }),
   });
-  const inert = unexercisedExclusions({ exclusions: SINGLETON_EXCLUSIONS, importers });
 
   const declaredMembers = Object.keys(tree.declared).filter((name) => tree.members.has(name));
   const asserted = [...tree.members.keys()].filter((name) => subtree.has(name));
@@ -1099,15 +852,8 @@ function main() {
     `expo-catalog: expo@${tree.expoVersion} · fixpoint ${String(tree.members.size)} · ` +
       `declared ∩ derived ${String(declaredMembers.length)} · catalogs.expo ` +
       `${String(Object.keys(catalogExpo).length)} · subtree ${String(subtree.size)} packages · ` +
-      `singleton set ${String(asserted.length)} (${String(SINGLETON_EXCLUSIONS.length - inert.length)} ` +
-      `excluded, ${String(inert.length)} inert) · importers ${String(importers.length)}\n`,
+      `singleton set ${String(asserted.length)} (${String(SINGLETON_EXCLUSIONS.length)} excluded)\n`,
   );
-  if (inert.length > 0) {
-    // Reported, never silent: an exclusion this workspace shape does not exercise
-    // is exempt from the staleness check, so the run has to say which ones and
-    // on what precondition.
-    process.stdout.write(`expo-catalog: not exercised in this workspace — ${inert.join(', ')}\n`);
-  }
 
   const failures = [...boundary, ...boundaryStale, ...singletons, ...singletonStale];
   if (failures.length > 0) {
@@ -1121,7 +867,5 @@ function main() {
   process.stdout.write('expo-catalog: OK — boundary and singleton assertions both hold.\n');
 }
 
-// Run as a CLI, never on import — see `IS_CLI`, which the module-scope exclusion
-// guard above shares so the two cannot disagree about what "running as the CLI"
-// means.
+// Run as a CLI, never on import — see `IS_CLI`.
 if (IS_CLI) main();

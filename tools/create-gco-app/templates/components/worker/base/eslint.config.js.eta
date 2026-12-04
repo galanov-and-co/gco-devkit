@@ -1,0 +1,84 @@
+import {
+  baseJsConfig,
+  createTsConfig,
+  createTestConfig,
+  prettierConfig,
+} from '@galanov-and-co/config-eslint';
+import rules from '@galanov-and-co/eslint-rules';
+import { defineConfig } from 'eslint/config';
+import globals from 'globals';
+
+import { bindings } from './src/worker.generated.ts';
+
+/** The D1 bindings `src/worker.generated.ts` lists. */
+const d1Bindings = bindings.filter((binding) => binding.kind === 'd1');
+
+export default defineConfig([
+  {
+    ignores: ['dist', 'coverage', '.unit-tests', 'node_modules', '.wrangler', 'src/generated'],
+  },
+
+  // ============================================================================
+  // Node.js Scripts (build scripts, config files)
+  // ============================================================================
+  {
+    ...baseJsConfig,
+    files: ['scripts/**/*.js', '*.config.ts', '*.config.js'],
+  },
+
+  // ============================================================================
+  // Worker Source Code (runs in Cloudflare Workers V8 isolate)
+  // ============================================================================
+  {
+    // The fourth argument turns on `local/no-physical-direction-class` for web class strings.
+    ...createTsConfig(
+      globals.serviceworker,
+      import.meta.dirname,
+      {},
+      { plugin: rules, platform: 'web' },
+    ),
+    files: ['src/**/*.ts'],
+  },
+
+  // ============================================================================
+  // Architecture enforcement (local plugin rules), for a worker bound to a D1 database: every bound database's
+  // schema is checked, and `add binding` reaches this block through `src/worker.generated.ts`
+  // ============================================================================
+  ...(d1Bindings.length === 0
+    ? []
+    : [
+        {
+          files: ['src/**/*.ts'],
+          plugins: { local: rules },
+          rules: {
+            'local/schema-ownership': [
+              'error',
+              {
+                schemaPaths: d1Bindings.map((binding) => `${binding.package}/schema`),
+                // allowBareImport: ['module-name'] -- add modules here if they need bare schema access
+                exemptDirs: ['middleware'],
+              },
+            ],
+            'local/require-d1-session': [
+              'error',
+              {
+                exemptFiles: ['middleware/d1-session', '.test.ts'],
+              },
+            ],
+          },
+        },
+      ]),
+
+  // ============================================================================
+  // Test Files (run under @cloudflare/vitest-plugin, simulates Workers environment)
+  // ============================================================================
+  {
+    ...createTestConfig(rules, globals.serviceworker, import.meta.dirname, {
+      '@typescript-eslint/no-unsafe-argument': 'off', // cloudflare:test types use `any` in places (e.g. EventContext)
+    }),
+    files: ['tests/**/*.ts'],
+  },
+
+  // Prettier last to disable conflicting rules
+  prettierConfig,
+]);

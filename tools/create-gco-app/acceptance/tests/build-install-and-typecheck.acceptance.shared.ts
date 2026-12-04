@@ -17,13 +17,13 @@
  * exercises the per-instance assertions §6.7 needs.
  *
  * THE build CHECKS (§6.3 rows tagged build):
- *  - `FE/worker/e2e/d1 lint:tsc / build (tsc)` — run each TypeScript
- *    workspace's REAL typecheck/build script:
+ *  - `FE/worker/e2e/d1 lint:tsc` — run each TypeScript workspace's REAL
+ *    typecheck script:
  *      · website → `lint:tsc`   (`tsc --noEmit`)
  *      · worker   → `lint:tsc`   (`tsc --noEmit`)
  *      · e2e      → `lint:tsc`   (`tsc --noEmit`)
- *      · d1       → `build`      (`tsc` — EMITS `dist/`, compiles the Drizzle
- *                                schema; a hard dep of worker typechecks, D9)
+ *      · d1       → `lint:tsc`   (`tsc --noEmit -p .` — the Drizzle schema,
+ *                                exported from source; no build step, no `dist/`)
  *  - `Go build` — `go build ./...` for every Go component.
  *  - `d1 db:check` — `drizzle-kit check` (offline migration-folder integrity).
  *
@@ -43,8 +43,8 @@
  *  - `tsc --noEmit` (website/worker/e2e) emits no artifact, so the proof is
  *    "the workspace genuinely has ≥1 `.ts/.tsx/.astro` source to compile"
  *    (`countTsSources`).
- *  - d1 `build` (`tsc`, emitting) — proof is BOTH ≥1 `.ts` source AND that
- *    `dist/` actually received compiled `*.js` output (`countFilesUnder`).
+ *  - d1 `lint:tsc` is the same proof, and it leaves no `dist/` behind: the
+ *    package exports its schema from source (`countFilesUnder`).
  *  - `go build` — proof is "the package has ≥1 `.go` source" (`countGoSources`).
  *  - d1 `db:check` — `drizzle-kit check` on ZERO migrations is vacuous
  *    ("Everything's fine"), so the positive FIRST generates real migrations
@@ -117,10 +117,8 @@ interface TsWorkspace {
   readonly id: string;
   /** Project-relative directory. */
   readonly relDir: string;
-  /** The real `package.json` script name to run (`lint:tsc` or `build`). */
+  /** The real `package.json` script name to run. */
   readonly script: string;
-  /** When true the script is an EMITTING `tsc` (d1 `build`) — assert `dist/`. */
-  readonly emitsDist: boolean;
   /**
    * Path, RELATIVE to `relDir`, of a source file the workspace's `tsconfig.json`
    * GENUINELY compiles — the negative mutation target. This must be exact: each
@@ -147,7 +145,7 @@ interface GoComponent {
   readonly relDir: string;
 }
 
-/** One d1 database whose `build` + `db:check` build runs. */
+/** One d1 database whose `lint:tsc` + `db:check` build runs. */
 interface D1Database {
   readonly id: string;
   readonly relDir: string;
@@ -178,7 +176,6 @@ function workItemsFor(
     id: 'e2e',
     relDir: 'e2e',
     script: 'lint:tsc',
-    emitsDist: false,
     mutationTarget: 'helpers/e2e-helpers.ts',
     needsClients: false,
   });
@@ -191,7 +188,6 @@ function workItemsFor(
         id: `website:${comp.name}`,
         relDir: `website/${comp.name}`,
         script: 'lint:tsc',
-        emitsDist: false,
         mutationTarget: 'src/utils/seo.ts',
         needsClients: false,
       });
@@ -203,7 +199,6 @@ function workItemsFor(
         id: `worker:${comp.name}`,
         relDir: `edge/workers/${comp.name}`,
         script: 'lint:tsc',
-        emitsDist: false,
         mutationTarget: 'src/index.ts',
         needsClients: false,
       });
@@ -227,7 +222,6 @@ function workItemsFor(
         id: `mobile:${comp.name}`,
         relDir: `mobile/${comp.name}`,
         script: 'lint:tsc',
-        emitsDist: false,
         mutationTarget: 'src/utils/env.ts',
         needsClients: mobileNeedsClients(scenario),
       });
@@ -238,15 +232,14 @@ function workItemsFor(
     if (db.type === 'd1') {
       const relDir = `edge/d1/${db.name}`;
       d1Databases.push({ id: `d1:${db.name}`, relDir });
-      // d1 `build` (`tsc`) is the d1 TypeScript typecheck — emits `dist/`. Its
+      // d1 `lint:tsc` (`tsc --noEmit -p .`) is the d1 TypeScript typecheck. Its
       // tsconfig includes ONLY `**/schema.ts`, so the mutation MUST land in a
       // schema file — `public/schema.ts` is the scaffolded default schema.
       tsWorkspaces.push({
         family: 'd1',
         id: `d1:${db.name}`,
         relDir,
-        script: 'build',
-        emitsDist: true,
+        script: 'lint:tsc',
         mutationTarget: 'public/schema.ts',
         needsClients: false,
       });
@@ -513,16 +506,13 @@ export function registerBuildChecks(family: BuildFamily): void {
               const result = await positiveCheck(scaffold, spec, () => true);
               expect(result.exitCode).toBe(0);
 
-              // For the EMITTING d1 `build`, additionally prove `tsc` produced
-              // compiled output — the strongest "did real work" signal.
-              if (ws.emitsDist) {
-                const distFiles = await countFilesUnder(
-                  path.join(workspaceDir, 'dist'),
-                );
+              // The d1 package exports its schema from source: its typecheck writes
+              // no `dist/`, and nothing else in the scaffold built one.
+              if (ws.family === 'd1') {
                 expect(
-                  distFiles,
-                  `${scenario.slug}/${ws.id}: d1 build emitted no dist/ output`,
-                ).toBeGreaterThan(0);
+                  await countFilesUnder(path.join(workspaceDir, 'dist')),
+                  `${scenario.slug}/${ws.id}: d1 lint:tsc left a dist/ behind`,
+                ).toBe(0);
               }
             },
           );

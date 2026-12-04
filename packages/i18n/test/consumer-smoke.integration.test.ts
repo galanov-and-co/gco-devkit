@@ -41,10 +41,15 @@ const SLOW = 120_000;
 
 const manifest = JSON.parse(await readFile(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
   name: string;
-  exports: Record<string, Record<string, string>>;
+  exports: Record<string, Record<string, string> | string>;
   dependencies: Record<string, string>;
   peerDependencies: Record<string, string>;
 };
+
+/** The entry points the `exports` map names: every key but a data export, whose target is a path pattern. */
+const exportedEntryPoints = Object.keys(manifest.exports).filter((key) => typeof manifest.exports[key] !== 'string');
+/** The data exports: each key's target is a pattern of files shipped as is (`./formatjs-data/*`, the carried data). */
+const dataExports = Object.entries(manifest.exports).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
 
 /** This package's own installed copy of `name`, as a `link:` specifier. */
 async function linkTo(name: string): Promise<string> {
@@ -54,7 +59,9 @@ async function linkTo(name: string): Promise<string> {
 /**
  * The `Intl` members the React Native entry replaces with FormatJS's, in the
  * order it installs them. A member counts as replaced when it is no longer the
- * engine's native function.
+ * engine's native function or carries a function `__addLocaleData`, the static
+ * the package registers FormatJS data through: intl-numberformat 10 installs
+ * `Intl.NumberFormat` as a `Proxy`, which prints as native.
  */
 const POLYFILLED = [
   'getCanonicalLocales',
@@ -115,7 +122,7 @@ function probeModule(entryPoints: readonly string[], withResolve: boolean): stri
     'const entries = {',
     ...rows,
     '};',
-    `const replaced = (value) => typeof value === 'function' && !/\\[native code\\]/.test(Function.prototype.toString.call(value));`,
+    `const replaced = (value) => typeof value === 'function' && (!/\\[native code\\]/.test(Function.prototype.toString.call(value)) || typeof value.__addLocaleData === 'function');`,
     `const polyfilled = ${JSON.stringify(POLYFILLED)}.filter((name) => replaced(Intl[name]));`,
     'console.log(JSON.stringify({ entries, polyfilled }));',
     '',
@@ -188,9 +195,10 @@ describe('the packed tarball', () => {
 
   it('holds every types and default target the exports map names', () => {
     const packedPaths = new Set(packed.files.map((file) => file.path));
-    const targets = Object.entries(manifest.exports).flatMap(([key, conditions]) =>
-      ['types', 'default'].map((condition) => ({ key, condition, target: conditions[condition] })),
-    );
+    const targets = exportedEntryPoints.flatMap((key) => {
+      const conditions = manifest.exports[key] as Record<string, string>;
+      return ['types', 'default'].map((condition) => ({ key, condition, target: conditions[condition] }));
+    });
     for (const { key, condition, target } of targets) {
       expect(target?.startsWith('./'), `exports["${key}"].${condition} is missing or not ./-relative`).toBe(true);
       const shipped = packedPaths.has(target?.slice(2) ?? '');
@@ -198,9 +206,24 @@ describe('the packed tarball', () => {
     }
   });
 
-  it('documents exactly the entry points it exports', () => {
+  it('holds every file a data export serves', async () => {
+    const packedPaths = new Set(packed.files.map((file) => file.path));
+    expect(dataExports.length).toBeGreaterThan(0);
+    for (const [key, target] of dataExports) {
+      const dir = target.replace(/^\.\//, '').replace(/\*$/, '');
+      const files = (await readdir(path.join(PACKAGE_ROOT, dir), { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.js'))
+        .map((entry) => path.relative(PACKAGE_ROOT, path.join(entry.parentPath, entry.name)));
+      expect(files.length, key).toBeGreaterThan(0);
+      for (const file of files) expect(packedPaths.has(file), `${key}: ${file} is not in the tarball`).toBe(true);
+    }
+  });
+
+  it('documents exactly the entry points it exports, and names each data export', async () => {
     expect(entryPoints.length).toBeGreaterThan(0);
-    expect([...entryPoints].sort()).toEqual(Object.keys(manifest.exports).sort());
+    expect([...entryPoints].sort()).toEqual([...exportedEntryPoints].sort());
+    const readme = await readFile(path.join(PACKAGE_ROOT, 'README.md'), 'utf8');
+    for (const [key] of dataExports) expect(readme, key).toContain(`\`${key}\``);
   });
 });
 
@@ -250,6 +273,49 @@ describe('a consumer of the installed tarball', () => {
       expect(inputs.some((input) => input.endsWith('@galanov-and-co/i18n/dist/react-native/index.js'))).toBe(true);
       const output = JSON.parse(await run(process.execPath, ['out/bundle.mjs'], consumer)) as ProbeOutput;
       await expectEveryEntryPoint(output);
+    },
+    SLOW,
+  );
+
+  it(
+    'resolves a carried file through its data export to the installed vendor/ copy',
+    async () => {
+      const id = `${manifest.name}/formatjs-data/intl-numberformat/pap.js`;
+      await writeFile(path.join(consumer, 'carried.mjs'), `console.log(import.meta.resolve('${id}'));\n`);
+      const resolved = fileURLToPath((await run(process.execPath, ['carried.mjs'], consumer)).trim());
+      const installed = await realpath(path.join(consumer, 'node_modules', manifest.name));
+      expect(resolved).toBe(path.join(installed, 'vendor', 'formatjs-data', 'intl-numberformat', 'pap.js'));
+    },
+    SLOW,
+  );
+
+  // A site build (Astro's prerender, through Vite) can bundle `./build` into a chunk of its own output, FormatJS left
+  // external: the carried files must still be found from there.
+  it(
+    'loads a carried language through ./build bundled into a chunk outside the package',
+    async () => {
+      await writeFile(
+        path.join(consumer, 'carried-load.mjs'),
+        [
+          `import { loadFormatData } from '${manifest.name}/build';`,
+          `import { formatNumber, toLocaleTag } from '${manifest.name}';`,
+          "await loadFormatData('pap');",
+          "console.log(formatNumber(1234567.891, toLocaleTag('pap')));",
+          '',
+        ].join('\n'),
+      );
+      await build({
+        absWorkingDir: consumer,
+        entryPoints: ['carried-load.mjs'],
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        external: ['@formatjs/*', ...Object.keys(manifest.dependencies)],
+        outfile: path.join(consumer, 'dist', 'chunks', 'carried-load.mjs'),
+        logLevel: 'silent',
+      });
+      const unbundled = await run(process.execPath, ['carried-load.mjs'], consumer);
+      expect(await run(process.execPath, [path.join('dist', 'chunks', 'carried-load.mjs')], consumer)).toBe(unbundled);
     },
     SLOW,
   );

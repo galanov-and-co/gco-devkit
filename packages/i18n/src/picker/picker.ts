@@ -1,7 +1,7 @@
 /**
  * One language picker bound to its markup by the lean attribute contract (the package README, "Language picker"):
- * `aria-expanded` on its triggers, browser languages first, search, the keyboard and the stored choice. It writes no
- * class and reads none.
+ * `aria-expanded` on its triggers, the chosen language and then the browser languages first, search, the keyboard
+ * and the stored choice. It writes no class and reads none.
  */
 import { localeCookie } from '../routing/cookie.js';
 import { leanMatch } from './match.js';
@@ -35,13 +35,11 @@ export function bindPicker(picker: HTMLElement, table: string): void {
   expanded(false);
   for (const trigger of triggers) trigger.addEventListener('click', () => (opener = trigger));
 
-  // Browser languages first: each of the first four matched alone, the distinct hits moved up in that order.
-  const leading = navigator.languages
-    .slice(0, 4)
-    .map((requested) => rows.find(({ tag }) => tag === leanMatch([requested], table)))
-    .filter((hit) => hit !== undefined);
-  for (const { row } of leading) row.setAttribute('data-lang-suggested', '');
-  rows = [...new Set([...leading, ...rows])];
+  // The rows in markup order, and the browser languages: each of the first four matched alone, the distinct hits in
+  // that order.
+  const markup = rows;
+  const named = (tag: string | undefined): Row | undefined => markup.find((row) => row.tag === tag);
+  const browser = navigator.languages.slice(0, 4).map((requested) => named(leanMatch([requested], table)));
 
   // The rows on screen, in their on-screen order: the keyboard walks these.
   let visible: readonly Row[] = rows;
@@ -52,14 +50,24 @@ export function bindPicker(picker: HTMLElement, table: string): void {
     list.append(...shown.map(({ row }) => row));
     empty.hidden = shown.length > 0;
   };
-  // The search emptied and every row in its first order: at load, over any value the browser restored into the
-  // field, and on every close, however it closed, so the picker always opens unfiltered.
+  // The search emptied and every row in its first order: the row the `locale` cookie names exactly, as `localeCookie`
+  // wrote it from a row's `hreflang`, then the browser languages, then the rest, the moved-up rows marked. At load,
+  // over any value the browser restored into the field; on every close, however it closed, so the picker always
+  // opens unfiltered; and before every open, so a choice stored since, in another tab or before a Back that restored
+  // this page, leads before the picker shows.
   const reset = (): void => {
+    const chosen = named(/(?:^|; )locale=([^;]*)/.exec(document.cookie)?.[1]);
+    const leading = [chosen, ...browser];
+    for (const row of markup) row.row.toggleAttribute('data-lang-suggested', leading.includes(row));
+    rows = [...new Set([...leading, ...markup])].filter((row) => row !== undefined);
     if (search !== null) search.value = '';
     show(rows);
   };
   reset();
   search?.addEventListener('input', () => show(searchLanguages(rows, search.value)));
+  picker.addEventListener('beforetoggle', (event) => {
+    if (event.newState === 'open') reset();
+  });
   picker.addEventListener('toggle', (event) => {
     const open = event.newState === 'open';
     expanded(open);

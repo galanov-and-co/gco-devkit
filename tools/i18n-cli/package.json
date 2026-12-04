@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/i18n-cli",
-  "version": "7.0.0",
+  "version": "8.0.0",
   "type": "module",
   "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
   "repository": {
@@ -40,11 +40,11 @@
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {
-    "@formatjs/intl-datetimeformat": "^7.8.0",
-    "@formatjs/intl-listformat": "^8.3.15",
-    "@formatjs/intl-numberformat": "^9.4.3",
-    "@formatjs/intl-pluralrules": "^6.3.15",
-    "@formatjs/intl-relativetimeformat": "^12.3.15",
+    "@formatjs/intl-datetimeformat": "^8.2.0",
+    "@formatjs/intl-listformat": "^9.1.0",
+    "@formatjs/intl-numberformat": "^10.1.0",
+    "@formatjs/intl-pluralrules": "^7.1.0",
+    "@formatjs/intl-relativetimeformat": "^13.0.3",
     "@galanov-and-co/i18n": "workspace:^",
     "@galanov-and-co/issues": "workspace:^"
   },
@@ -72,7 +72,7 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
     "ignore": "5.3.1",

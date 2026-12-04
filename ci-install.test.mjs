@@ -167,10 +167,22 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
   writeFileSync(join(proc, '2', 'syscall'), '63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff\n');
   symlinkSync('/dev/null', join(proc, '2', 'fd', '0'));
   symlinkSync('pipe:[4242]', join(proc, '2', 'fd', '19'));
+  // The wait channel at the classifying look: 0 while runnable (on a CPU or waiting for one), a kernel symbol once
+  // blocked.
+  for (const [pid, wchan] of [[10, '0'], [11, 'ep_poll'], [12, '0'], [13, '0']]) {
+    mkdirSync(join(proc, String(pid)));
+    writeFileSync(join(proc, String(pid), 'wchan'), wchan);
+  }
   const p = (pid, utime, state = 'S') => ({ pid, comm: 'node', state, utime, stime: 1 });
   const activity = classify(
-    [p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10), p(8, 10, 'R'), p(9, 10, 'R')],
-    [p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R'), p(8, 12), p(9, 11, 'R')],
+    [
+      ...[p(1, 10), p(2, 10), p(3, 10), p(4, 10), p(5, 10, 'R'), p(6, 10, 'R'), p(7, 10), p(8, 10, 'R'), p(9, 10, 'R')],
+      ...[p(10, 10), p(11, 10), p(12, 10), p(13, 10), p(14, 10)],
+    ],
+    [
+      ...[p(1, 450, 'R'), p(2, 12), p(4, 10, 'Z'), p(5, 89, 'R'), p(6, 10, 'R'), p(7, 11, 'R'), p(8, 12), p(9, 11, 'R')],
+      ...[p(10, 104, 'R'), p(11, 104, 'R'), p(12, 10, 'R'), p(13, 104), p(14, 55)],
+    ],
     { proc },
   );
   assert.deepEqual(activity, [
@@ -196,7 +208,27 @@ test('classify says computing, waiting and on what, or gone, from CPU time and s
     { pid: 8, comm: 'node', kind: 'waiting', ticks: 2, state: 'S', wchan: '?', syscall: '?', fds: [] },
     // Running at both looks: a single tick gained is enough.
     { pid: 9, comm: 'node', kind: 'computing', ticks: 1, state: 'R' },
+    // Asleep at the first look, as a spinner that just wrote its pid file is, then running at the second and still
+    // runnable (state R, wait channel 0) when classified, with 94 ticks gained on a loaded box: computing.
+    { pid: 10, comm: 'node', kind: 'computing', ticks: 94, state: 'R' },
+    // The same, but blocked in epoll by the time its wait channel is read: assumed to be a timer wakeup, so waiting.
+    { pid: 11, comm: 'node', kind: 'waiting', ticks: 94, state: 'R', wchan: 'ep_poll', syscall: '?', fds: [] },
+    // Runnable at the second look with no CPU gained, or asleep at the second look: waiting.
+    { pid: 12, comm: 'node', kind: 'waiting', ticks: 0, state: 'R', wchan: '0', syscall: '?', fds: [] },
+    { pid: 13, comm: 'node', kind: 'waiting', ticks: 94, state: 'S', wchan: '0', syscall: '?', fds: [] },
+    // Asleep at both looks with 45 ticks, under a fifth of one CPU over the 5 s default window: waiting.
+    { pid: 14, comm: 'node', kind: 'waiting', ticks: 45, state: 'S', wchan: '?', syscall: '?', fds: [] },
   ]);
+  // The threshold scales with the window: over 2 s a fifth of one CPU is 40 ticks, so 45 and 40 are computing and 39
+  // is not.
+  assert.deepEqual(
+    classify([p(14, 10), p(15, 10), p(16, 10)], [p(14, 55), p(15, 50), p(16, 49)], { proc, windowMs: 2000 }),
+    [
+      { pid: 14, comm: 'node', kind: 'computing', ticks: 45, state: 'S' },
+      { pid: 15, comm: 'node', kind: 'computing', ticks: 40, state: 'S' },
+      { pid: 16, comm: 'node', kind: 'waiting', ticks: 39, state: 'S', wchan: '?', syscall: '?', fds: [] },
+    ],
+  );
   assert.deepEqual(describeActivity(activity.slice(0, 4)), [
     'pid=1 node: computing (+440 CPU ticks, state=R)',
     'pid=2 node: waiting (+2 CPU ticks, state=S) wchan=pipe_read syscall=63 0x13 0xffff 0x10000 0x0 0x0 0x0 0xffff 0xffff',
@@ -564,6 +596,50 @@ test(
     assert.equal(gone(pids.noflags), false, 'the diagnosis ended a node that does not catch SIGUSR2');
   },
 );
+
+// Limits: the mocked loop has no real-time limit; each run is 200 steps of 50 ms mocked time at most.
+test('diagnose judges CPU time against the window it waited, which is 5 s by default', { timeout: 60_000 }, async (t) => {
+  // A fake /proc with one node, asleep at both looks, that catches neither signal, so nothing is sent to its pid.
+  const proc = tmp();
+  const dir = join(proc, '4242');
+  mkdirSync(dir);
+  const stat = (utime) => `4242 (node) S 1 0 0 0 -1 0 0 0 0 0 ${utime} 1 0`;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  /** diagnose's output when the node gains `gained` ticks between the two looks. */
+  const run = async (gained, options = {}) => {
+    writeFileSync(join(dir, 'stat'), stat(10));
+    const lines = [];
+    let looked = false;
+    const log = (line) => {
+      lines.push(line);
+      // The first look is printed before the wait; CPU time gained after it is what the second look sees.
+      if (!looked && line === '::endgroup::') {
+        looked = true;
+        writeFileSync(join(dir, 'stat'), stat(10 + gained));
+      }
+    };
+    let done = false;
+    const diagnosis = diagnose(4242, tmp(), { proc, ...options, log }).then(() => (done = true));
+    // 50 ms steps up to 10 s of mocked time; each step lets the woken code run before the next.
+    for (let step = 0; step < 200 && !done; step++) {
+      t.mock.timers.tick(50);
+      await new Promise((r) => setImmediate(r));
+    }
+    assert.ok(done, 'diagnose did not end within 10 s of mocked time');
+    await diagnosis;
+    return lines.join('\n');
+  };
+  // 45 ticks in 2 s is over a fifth of one CPU (40 ticks); against the 5 s default's 100 it would read as waiting.
+  const short = await run(45, { waitMs: 2000 });
+  assert.match(short, /pid=4242 node: computing \(\+45 CPU ticks, state=S\)/, short);
+  assert.match(short, /inspector pid=4242: not opened; it does not catch SIGUSR1/, short);
+  // By default diagnose waits 5 s, so the threshold stays at 100 ticks: 45 is waiting and 100 is computing.
+  const byDefault = await run(45);
+  assert.match(byDefault, /the same processes 5 s later/, byDefault);
+  assert.match(byDefault, /pid=4242 node: waiting \(\+45 CPU ticks, state=S\)/, byDefault);
+  const full = await run(100);
+  assert.match(full, /pid=4242 node: computing \(\+100 CPU ticks, state=S\)/, full);
+});
 
 // Limits: the trap line 10 s; the mocked loop has no real-time limit and took up to 13.7 s with 32 busy loops.
 test('each inspector wait runs to its limit and names it: inspectMs, its 5 s default, and the inspectorStack default', { timeout: 60_000 }, async (t) => {

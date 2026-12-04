@@ -3,7 +3,7 @@
  * created, also after a setup that failed half-way or a read-only contract violation, and the exit
  * hook covers a run that ends without `teardown()`.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +30,11 @@ vi.mock('./build-cache.js', () => ({
 }));
 vi.mock('./generate.js', () => ({
   generateViaCreate: hoisted.generate,
+  // The binding a real scaffold takes; here it makes the D1 package's migrations folder the setup writes into.
+  addBindingTo: vi.fn((scaffold: { projectDir: string }, _worker: string, target: { to: string }) =>
+    mkdir(path.join(scaffold.projectDir, 'edge', 'd1', target.to, 'public', 'migrations'), { recursive: true }),
+  ),
+  runLockfileOnly: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('./exec.js', () => ({
   runCommand: vi.fn(() => Promise.resolve({ exitCode: 0, output: '' })),

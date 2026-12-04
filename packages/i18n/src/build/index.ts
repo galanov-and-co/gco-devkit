@@ -12,7 +12,7 @@ export type {
   TranslationCatalog,
 } from './compile.js';
 export { generateTypes } from './types.js';
-export { WRITE_FORMAT_DATA_TAKES_FROM, browserFormatDataSets, loadFormatData, writeFormatData } from './format-data.js';
+export { WRITE_FORMAT_DATA_TAKES_FROM, browserFormatDataSets, carriedPayload, loadFormatData, writeFormatData } from './format-data.js';
 export { localeChain } from '../shared/format-data.js';
 export {
   MOBILE_DATA_PACKAGES,
@@ -44,8 +44,7 @@ export { TRANSLITERATED, transliterate, transliterationId } from './transliterat
 export type { TransliterateOptions } from './transliterate/index.js';
 export {
   BUNDLE_INPUT_REASONS,
-  FULL_WORKERS_ENTRY,
-  LEAN_WORKERS_ENTRY,
+  WORKERS_ENTRY,
   SYNCED_CATALOG_FOR,
   assertBundleInputs,
   bundleInputProblems,
@@ -55,7 +54,6 @@ export {
   inputsFromRecord,
   scriptSize,
   SCRIPT_GZIP_BUDGETS,
-  syncedCatalogForEntry,
 } from './bundle-inputs.js';
 export type {
   BundleInputProblem,

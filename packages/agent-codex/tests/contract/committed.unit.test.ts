@@ -1,10 +1,10 @@
 // What this package commits of a vendor's answers (tests/contract/recordings, tests/fixtures) holds no residue: the
 // core's scrubber finds none in any of it (its tests/contract/scrub.ts).
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { VERSION, findResidue } from '../../../agent/tests/contract/scrub.js';
+import { VERSION, findResidue, scrub } from '../../../agent/tests/contract/scrub.js';
 
 describe('the committed captures', () => {
   it.each(['contract/recordings', 'fixtures'])(
@@ -20,6 +20,21 @@ describe('the committed captures', () => {
       }
     },
   );
+
+  // Codex runs in this package's root when it records: its scrubber names that root `<package>`, wherever the checkout
+  // is, so no capture holds a checkout's path under a home.
+  it('hold this package’s root as <package>, under no home', () => {
+    expect(scrub(`cwd ${resolve(import.meta.dirname, '../..')}/tests`)).toBe('cwd <package>/tests');
+    for (const dir of ['contract/recordings', 'fixtures']) {
+      const root = join(import.meta.dirname, '..', dir);
+      for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) =>
+        f.endsWith('.json'),
+      ))
+        expect(readFileSync(join(root, file), 'utf8'), file).not.toMatch(
+          /<home>[^"\s]*\/packages\//,
+        );
+    }
+  });
 
   it('hold the version placeholder in every initialize request of every Codex recording', () => {
     const root = join(import.meta.dirname, 'recordings/codex');

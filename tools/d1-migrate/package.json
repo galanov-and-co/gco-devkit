@@ -43,7 +43,7 @@
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@lydell/node-pty": "1.2.0-beta.18",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "^0.45.2",
     "eslint": "^10.0.0",

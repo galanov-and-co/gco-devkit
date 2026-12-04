@@ -1,13 +1,21 @@
 /**
  * Scope "table": only `schedule()` creates the scheduler's table, and later calls in the wake run no check; a
- * read or a `cancel()` without the table writes nothing. The table holds one index besides its key's, the partial
- * `__scheduled_task_by_due_at`, and both reads of armed rows use it.
+ * read or a `cancel()` without the table writes nothing. Besides its key's, the table holds three partial indexes:
+ * `__scheduled_task_by_due_at`, which both reads of armed rows use, `__scheduled_task_by_failed_at`, which the
+ * failed-task count and list use, and `__scheduled_task_ended_by_failed_at`, which the deletion of old failed rows
+ * uses.
  */
 import { evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DUE_SQL, EARLIEST_SQL } from '../src/queries.js';
-import { DUE_AT_INDEX, TABLE } from '../src/table.js';
+import {
+  DELETE_FAILED_SQL,
+  DUE_SQL,
+  EARLIEST_SQL,
+  FAILED_COUNT_SQL,
+  FAILED_LIST_SQL,
+} from '../src/queries.js';
+import { DUE_AT_INDEX, ENDED_INDEX, FAILED_AT_INDEX, TABLE } from '../src/table.js';
 import {
   MINUTE,
   T0,
@@ -49,18 +57,25 @@ describe('table', () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
     await evictDurableObject(stub);
-    const { first, second } = await inObject(stub, async (instance, state) => {
+    const { unstarted, started, second } = await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
-      await instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
-      const first = sql.statements();
+      await instance.newScheduler().schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
+      const unstarted = sql.statements();
       sql.exec.mockClear();
-      await instance.scheduler.schedule('ok', { ref: 'c', at: T0 + 3 * MINUTE });
+      const scheduler = instance.newScheduler();
+      await scheduler.start();
+      await scheduler.schedule('ok', { ref: 'c', at: T0 + 3 * MINUTE });
+      const started = sql.statements();
+      sql.exec.mockClear();
+      await scheduler.schedule('ok', { ref: 'd', at: T0 + 4 * MINUTE });
       const second = sql.statements();
       sql.exec.mockRestore();
-      return { first, second };
+      return { unstarted, started, second };
     });
-    expect(first.filter((statement) => statement.includes('sqlite_master'))).toHaveLength(1);
-    expect(first.some((statement) => statement.startsWith('CREATE'))).toBe(false);
+    for (const first of [unstarted, started]) {
+      expect(first.filter((statement) => statement.includes('sqlite_master'))).toHaveLength(1);
+      expect(first.some((statement) => statement.startsWith('CREATE'))).toBe(false);
+    }
     expect(second).toHaveLength(1);
   });
 
@@ -102,7 +117,7 @@ describe('table', () => {
     });
   });
 
-  it('holds one index besides its key, partial on due_at, and both reads of armed rows use it', async () => {
+  it('holds three partial indexes besides its key, and each read uses its own', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
     await inObject(stub, (_instance, state) => {
@@ -112,7 +127,11 @@ describe('table', () => {
         )
         .toArray();
       const own = indexes.filter((index) => index.origin !== 'pk');
-      expect(own).toEqual([{ name: DUE_AT_INDEX, origin: 'c', partial: 1, unique: 0 }]);
+      expect(own).toEqual([
+        { name: DUE_AT_INDEX, origin: 'c', partial: 1, unique: 0 },
+        { name: FAILED_AT_INDEX, origin: 'c', partial: 1, unique: 0 },
+        { name: ENDED_INDEX, origin: 'c', partial: 1, unique: 0 },
+      ]);
       expect(indexes.filter((index) => index.origin === 'pk')).toHaveLength(1);
       const columns = state.storage.sql
         .exec<{ name: string }>(
@@ -128,6 +147,34 @@ describe('table', () => {
         )
         .one().sql;
       expect(definition).toMatch(/WHERE due_at IS NOT NULL$/);
+      const failedDefinition = state.storage.sql
+        .exec<{ sql: string }>(
+          `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`,
+          FAILED_AT_INDEX,
+        )
+        .one().sql;
+      expect(failedDefinition).toMatch(/\(failed_at\) WHERE failed_at IS NOT NULL$/);
+      const endedDefinition = state.storage.sql
+        .exec<{ sql: string }>(
+          `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`,
+          ENDED_INDEX,
+        )
+        .one().sql;
+      expect(endedDefinition).toMatch(
+        /\(failed_at\) WHERE failed_at IS NOT NULL AND due_at IS NULL$/,
+      );
+      for (const [query, bindings, index] of [
+        [FAILED_COUNT_SQL, [1000], FAILED_AT_INDEX],
+        [FAILED_LIST_SQL, [100], FAILED_AT_INDEX],
+        [DELETE_FAILED_SQL, [1, 1000], ENDED_INDEX],
+      ] as const) {
+        const steps = state.storage.sql
+          .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`, ...bindings)
+          .toArray()
+          .map((step) => step.detail);
+        expect(steps.some((detail) => detail.includes(`INDEX ${index}`))).toBe(true);
+        expect(steps.filter((detail) => detail.includes('TEMP B-TREE FOR ORDER'))).toEqual([]);
+      }
 
       for (const [query, bindings] of [
         [DUE_SQL, [T0, 50]],

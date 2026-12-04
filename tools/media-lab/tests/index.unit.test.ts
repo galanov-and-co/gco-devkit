@@ -80,7 +80,7 @@ const EXCLUDED_MODULE_NAMES = [
  * vendor client — reaches a consumer through a type-only import. A local
  * module cannot do that whichever list it sits in.
  */
-const INTERNAL_MODULES = ['internal'] as const;
+const INTERNAL_MODULES = ['blind', 'internal'] as const;
 
 /**
  * Every runtime name each of `files` exports, in file order, read in a fresh

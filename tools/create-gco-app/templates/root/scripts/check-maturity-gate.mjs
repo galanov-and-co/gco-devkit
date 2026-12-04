@@ -3,7 +3,8 @@
  * Maturity-gate guard.
  *
  * Asserts that the supply-chain cooldown in `pnpm-workspace.yaml` is armed and
- * that nothing has been exempted from it beyond the first-party scope.
+ * that nothing has been exempted from it beyond the first-party scope and any
+ * dated security exemption still inside its window (`TEMPORARY` below).
  *
  * WHY THIS EXISTS. Exempting the Expo family wholesale lets the dependency tree
  * float to Expo's newest release and drag in packages published hours earlier.
@@ -29,6 +30,14 @@ const WORKSPACE = join(dirname(dirname(fileURLToPath(import.meta.url))), 'pnpm-w
 
 /** The only entry permitted in `minimumReleaseAgeExclude` (mobile/security.md §5). */
 const PERMITTED = ['@galanov-and-co/*'];
+
+/**
+ * Dated security exemptions (tech-stack.md §4): an exact `name@version` younger than the window that fixes an
+ * advisory osv-scan reports, as [entry, the instant it clears the window], e.g.
+ * `['pkg@1.2.3', Date.parse('2026-01-31T00:00:00Z')]`. Past that instant the check fails, so the entry leaves both
+ * this list and `pnpm-workspace.yaml`: the gate then admits the version on its own.
+ */
+const TEMPORARY = [];
 
 /** 7 days, in minutes — the portfolio-wide cooldown floor (tech-stack.md §4). */
 const MINIMUM_RELEASE_AGE = 10080;
@@ -267,7 +276,24 @@ if (entries.length === 0) {
   die('minimumReleaseAgeExclude parsed to zero entries — expected the first-party scope');
 }
 
-const extra = entries.filter((entry) => !PERMITTED.includes(entry));
+const now = Date.now();
+// Admit a listed entry only while `now` is provably before its instant. A missing, mistyped or non-numeric instant
+// is not a finite number, so it exits 2 here rather than expiring silently or, worse, admitting forever (§1).
+const unparsed = TEMPORARY.filter(([, clears]) => !Number.isFinite(clears));
+if (unparsed.length > 0) {
+  die(`unparseable removal instant for: ${unparsed.map(([entry]) => entry).join(', ')}`);
+}
+const matured = TEMPORARY.filter(([entry, clears]) => entries.includes(entry) && !(now < clears));
+if (matured.length > 0) {
+  fail(
+    `dated security exemption past its removal instant — delete it here and in pnpm-workspace.yaml:\n` +
+      matured
+        .map(([entry, clears]) => `    - ${entry} (cleared ${new Date(clears).toISOString()})`)
+        .join('\n'),
+  );
+}
+const dated = new Set(TEMPORARY.map(([entry]) => entry));
+const extra = entries.filter((entry) => !PERMITTED.includes(entry) && !dated.has(entry));
 const missing = PERMITTED.filter((entry) => !entries.includes(entry));
 
 if (extra.length > 0) {
@@ -289,5 +315,5 @@ if (missing.length > 0) {
 // Positive evidence that the check graded what it claims to protect (§1).
 console.log(
   `✓ maturity gate armed at ${age} min (${age / 1440} days); ` +
-    `minimumReleaseAgeExclude carries exactly ${entries.length} permitted entry: ${entries.join(', ')}`,
+    `minimumReleaseAgeExclude carries ${entries.length} permitted entr${entries.length === 1 ? 'y' : 'ies'}: ${entries.join(', ')}`,
 );

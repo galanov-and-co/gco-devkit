@@ -18,6 +18,9 @@ COMMANDS
       --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
       --d1 <name>            Add D1 database (repeatable)
       --postgres <name>      Add the Postgres database (one per project)
+      --i18n [worker]        Give a worker the i18n part, for one that shows
+                             people text: bare, every --worker; with a name,
+                             that worker (repeatable)
       --max-tier <n>         Ship English and every language of tiers 0 to n
                              (0-3; default 1): the spec's i18n.maxTier
       --no-install           Skip pnpm install
@@ -26,18 +29,20 @@ COMMANDS
                              gco-wiki checkout
 
   add <verb> <arg1> [arg2]
-    Add a component, database, schema, or binding to an existing project.
+    Add a component, database, schema, binding, or a worker's i18n to an existing project.
     Run from anywhere inside the project tree.
     Forms:
       add website <name>                 Astro/React website at website/<name>/
-      add worker   <name>                 Cloudflare Worker at edge/workers/<name>/
+      add worker   <name> [--i18n]        Cloudflare Worker at edge/workers/<name>/; --i18n gives it the i18n part
       add go       <name>                 Go service at server/<name>/
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
       add database <d1|postgres> <name>   New database: D1 with a public schema, Postgres with a schema named <name>.
                                           One Postgres database per project: a new module is a schema in it
       add schema   <db-name> <schema>     New schema in an existing database
                    [--type d1|postgres]   Which one, when a D1 and a Postgres share the name
-      add binding  <component> <db>       Bind a worker→d1, or a go service to its one postgres
+      add binding  <worker> d1 <db> | <go-service> <db>
+                                          Bind a worker to a D1, or a go service to its one postgres
+      add i18n     <worker>               Give a worker the i18n part: catalogs, the sync step, localized error messages
 
   dev use-local-deps
     Point @galanov-and-co/* dependencies at a local gco-devkit checkout.

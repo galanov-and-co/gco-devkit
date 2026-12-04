@@ -14,8 +14,9 @@ describe('the correctness suite in Node', () => {
     expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
     // Not vacuous: most of the 216 are formatted here (Node 210, workerd 145 numbers when this was written).
     expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
-    // Node's own gaps load (Step 6): `ht`'s number and date among them, and nothing is left to skip.
-    expect(results.filter((r) => /^ht (number|date) \(/.test(r.name)).map((r) => r.name)).toEqual(['ht number (ht, FormatJS)', 'ht date (ht, FormatJS)']);
+    // Node's own gaps load (Step 6): `pap`'s number and date among them, from its carried data, and nothing is left to
+    // skip. (`ht` was this case until decision 78; it formats both as fr, which Node prints.)
+    expect(results.filter((r) => /^pap (number|date) \(/.test(r.name)).map((r) => r.name)).toEqual(['pap number (pap, FormatJS)', 'pap date (pap, FormatJS)']);
     expect(skipped).toEqual([]);
     expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, native)', actual: 'A ו-B', expected: 'A ו-B' });
     // Every case in one test: 4.1 s on a CI runner, near the 5 s default.
@@ -89,11 +90,11 @@ describe('controls', () => {
   });
 
   it('a loaded set held to another language’s FormatJS output fails, naming language and case', () => {
-    const { plan } = correctnessPlan('node', ['ht']);
+    const { plan } = correctnessPlan('node', ['pap']);
     const date = plan.languages[0]?.date;
-    if (typeof date !== 'object') throw new Error(`ht's date is not loaded in Node: ${JSON.stringify(date)}`);
+    if (typeof date !== 'object') throw new Error(`pap's date is not loaded in Node: ${JSON.stringify(date)}`);
     const wrong = { ...plan, languages: plan.languages.map((l) => ({ ...l, date: { ...date, expected: 'January 15, 2026' } })) };
-    expect(runCorrectness(wrong).filter((r) => r.actual !== r.expected).map((r) => r.name)).toEqual([`ht date (${date.locale}, FormatJS)`]);
+    expect(runCorrectness(wrong).filter((r) => r.actual !== r.expected).map((r) => r.name)).toEqual([`pap date (${date.locale}, FormatJS)`]);
   });
 
   it('the he list expected as CLDR’s pattern is written on the FormatJS path fails', () => {

@@ -451,6 +451,108 @@ export interface PlaywrightTestRecord {
   readonly outcome: string;
   /** The last attempt's status, `passed` among them; absent under `--list`, which runs nothing. */
   readonly lastStatus?: string;
+  /**
+   * The first failed attempt's status and error, ANSI stripped, its lines joined by ` / ` and ended where the pointer
+   * to the code begins; a long one keeps its start and end. It starts with the bare test-timeout line when a later
+   * error was chosen over it, and ends with ` @ <file>:<line>` when the error has a location. What a flaky test's
+   * passing retry hides. Absent when no attempt failed.
+   */
+  readonly firstFailure?: string;
+}
+
+/**
+ * An error longer than this many lines keeps its first {@link FAILURE_HEAD_LINES} and last {@link FAILURE_TAIL_LINES}
+ * in {@link PlaywrightTestRecord.firstFailure}: the start says what failed, the end of a call log its latest state.
+ * The cap counts the chosen error's lines only; a bare test-timeout line put in front comes on top.
+ */
+const FAILURE_MAX_LINES = 30;
+const FAILURE_HEAD_LINES = 20;
+const FAILURE_TAIL_LINES = 10;
+/** Each kept line is cut to this many characters: an element preview or a received value can run long. */
+const FAILURE_LINE_CHARS = 300;
+
+/**
+ * Playwright's own message for a test, hook or fixture that ran past the test timeout (`Test timeout of 2000ms
+ * exceeded while running "beforeEach" hook.`): it names no action, so another error says more.
+ */
+const BARE_TEST_TIMEOUT = /^Test timeout of \d+ms exceeded/;
+/**
+ * Where an error's message ends and Playwright's pointer to the code begins: the code frame's first numbered source
+ * line (`> 1 |` when the failing call is on the file's first line), or the `at <file>:<line>` it prints for a call made
+ * from another file (a helper, a page object).
+ */
+const CODE_LINE = /^(>\s*)?\d+\s*\||^at \S+:\d+/;
+
+/** The non-empty lines of a Playwright error message, trimmed and ANSI stripped. */
+function errorLines(message: unknown): string[] {
+  if (typeof message !== 'string') return [];
+  return message
+    .replace(/\u001b\[[0-9;]*m/g, '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+/**
+ * An error's message lines, ended at its first {@link CODE_LINE}, each cut at {@link FAILURE_LINE_CHARS}; past
+ * {@link FAILURE_MAX_LINES} lines, the first and last ones around one `… (N lines) …` marker.
+ */
+function failureLines(lines: readonly string[]): string[] {
+  const end = lines.findIndex((line) => CODE_LINE.test(line));
+  const message = (end === -1 ? lines : lines.slice(0, end)).map((line) =>
+    line.length > FAILURE_LINE_CHARS ? `${line.slice(0, FAILURE_LINE_CHARS)}…` : line,
+  );
+  if (message.length <= FAILURE_MAX_LINES) return message;
+  const cut = message.length - FAILURE_HEAD_LINES - FAILURE_TAIL_LINES;
+  return [...message.slice(0, FAILURE_HEAD_LINES), `… (${cut} line${cut === 1 ? '' : 's'}) …`, ...message.slice(-FAILURE_TAIL_LINES)];
+}
+
+/** One entry of an attempt's `errors`: its message and where the failing call is. */
+interface AttemptError {
+  readonly message?: unknown;
+  readonly location?: { readonly file?: unknown; readonly line?: unknown };
+}
+
+/**
+ * The error that says most about an attempt, as `firstFailure` text after its status. Playwright's report lists every
+ * error in `errors`, with `error` its first: on a timeout that first one is the bare test-timeout line and the pending
+ * action's own error (`Error: locator.click: ...`, its call log) comes after it, so the first entry that is not a bare
+ * timeout wins, the bare one's first line kept ahead of it for the hook or fixture and the budget it names. `error`
+ * alone is read when `errors` is absent or empty. The chosen entry's location follows as ` @ <file>:<line>`, `file`
+ * relative to the report's `rootDir`: it tells apart two calls whose messages read the same.
+ */
+function attemptErrorText(attempt: { error?: AttemptError; errors?: unknown }, rootDir: string | undefined): string {
+  const listed = Array.isArray(attempt.errors) && attempt.errors.length > 0 ? attempt.errors : [attempt.error];
+  const entries = listed
+    .map((entry) => ({ entry: (entry ?? {}) as AttemptError, lines: errorLines((entry as AttemptError | undefined)?.message) }))
+    .filter(({ lines }) => lines.length > 0);
+  const isBare = ({ lines }: { lines: string[] }): boolean => BARE_TEST_TIMEOUT.test(lines[0]!);
+  const telling = entries.find((candidate) => !isBare(candidate));
+  const bare = telling === undefined ? undefined : entries.find(isBare);
+  const chosen = telling ?? entries[0];
+  if (chosen === undefined) return '(no error message)';
+  const lines = [...(bare === undefined ? [] : [bare.lines[0]!]), ...failureLines(chosen.lines)];
+  const { file, line } = chosen.entry.location ?? {};
+  const where =
+    typeof file === 'string' && typeof line === 'number'
+      ? ` @ ${rootDir !== undefined && file.startsWith(`${rootDir}/`) ? file.slice(rootDir.length + 1) : file}:${line}`
+      : '';
+  return `${lines.join(' / ')}${where}`;
+}
+
+/**
+ * The first attempt in `results` that neither passed nor was skipped, as `<status>: <its error>` (`attemptErrorText`).
+ * `undefined` when no attempt failed.
+ */
+function firstFailure(results: unknown, rootDir: string | undefined): string | undefined {
+  if (!Array.isArray(results)) return undefined;
+  for (const attempt of results) {
+    if (!attempt || typeof attempt !== 'object') continue;
+    const { status } = attempt as { status?: unknown };
+    if (typeof status !== 'string' || status === 'passed' || status === 'skipped') continue;
+    return `${status}: ${attemptErrorText(attempt as { error?: AttemptError; errors?: unknown }, rootDir)}`;
+  }
+  return undefined;
 }
 
 /**
@@ -463,6 +565,8 @@ export function playwrightTests(result: CommandResult): PlaywrightTestRecord[] {
   if (!parsed) return [];
   const records: PlaywrightTestRecord[] = [];
   const text = (value: unknown, fallback: string): string => (typeof value === 'string' ? value : fallback);
+  const configRoot = (parsed['config'] as { rootDir?: unknown } | undefined)?.rootDir;
+  const rootDir = typeof configRoot === 'string' ? configRoot : undefined;
   const walkSuites = (suites: unknown): void => {
     if (!Array.isArray(suites)) return;
     for (const suite of suites) {
@@ -483,12 +587,14 @@ export function playwrightTests(result: CommandResult): PlaywrightTestRecord[] {
             const last: unknown = Array.isArray(results) ? results.at(-1) : undefined;
             const lastStatus =
               last && typeof last === 'object' ? (last as { status?: unknown }).status : undefined;
+            const failure = firstFailure(results, rootDir);
             records.push({
               file: text(file, '(no file)').replace(/\\/g, '/'),
               title: text(title, '(untitled)'),
               project: text(projectName, '(no project)'),
               outcome: text(status, '(no status)'),
               ...(typeof lastStatus === 'string' ? { lastStatus } : {}),
+              ...(failure === undefined ? {} : { firstFailure: failure }),
             });
           }
         }
@@ -512,15 +618,7 @@ export function playwrightFailures(result: CommandResult): PlaywrightFailure[] {
   const parsed = extractPlaywrightReport(result.output);
   if (!parsed) return [];
   const failures: PlaywrightFailure[] = [];
-  const firstLine = (message: unknown): string => {
-    if (typeof message !== 'string') return '(no error message)';
-    const line = message
-      .replace(/\u001b\[[0-9;]*m/g, '')
-      .split('\n')
-      .map((l) => l.trim())
-      .find((l) => l.length > 0);
-    return line ?? '(no error message)';
-  };
+  const firstLine = (message: unknown): string => errorLines(message)[0] ?? '(no error message)';
   const walkSuites = (suites: unknown): void => {
     if (!Array.isArray(suites)) return;
     for (const suite of suites) {
@@ -1210,6 +1308,12 @@ export interface RunRow {
    * surviving check groups keep only part of the group.
    */
   readonly laterInstances: boolean;
+  /**
+   * The row needs the worker's i18n part (`"i18n": true`): it reads or mutates a
+   * piece only the part renders, so a worker without the part does not run it.
+   * {@link rowGate} and {@link scenarioCheckMatrix} both skip it there.
+   */
+  readonly localized?: true;
 }
 
 /**
@@ -1294,9 +1398,8 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
   worker: [
     { key: 'build:positive', check: 'build', laterInstances: false },
     { key: 'build:negative', check: 'build', laterInstances: false },
-    { key: 'build:bundle-input:negative', check: 'build', laterInstances: false },
-    { key: 'build:lean-entry:negative', check: 'build', laterInstances: false },
-    { key: 'build:language-gate:negative', check: 'build', laterInstances: false },
+    { key: 'build:bundle-input:negative', check: 'build', laterInstances: false, localized: true },
+    { key: 'build:language-gate:negative', check: 'build', laterInstances: false, localized: true },
     { key: 'format:check:positive', check: 'format:check', laterInstances: false },
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
@@ -1309,7 +1412,7 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'test:unit:positive', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:negative', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:coverage-drop:negative', check: 'test:unit', laterInstances: false },
-    { key: 'test:unit:error-code-key:negative', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:error-code-key:negative', check: 'test:unit', laterInstances: false, localized: true },
     { key: 'test:integration:positive', check: 'test:integration', laterInstances: false },
     { key: 'test:integration:negative', check: 'test:integration', laterInstances: false },
     { key: 'bundle-size:check:positive', check: 'bundle-size:check', laterInstances: true },
@@ -1335,11 +1438,6 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     // it is declared first here.
     { key: 'deps:expo-catalog:check:positive', check: 'deps:expo-catalog:check', laterInstances: false },
     { key: 'deps:expo-catalog:check:negative', check: 'deps:expo-catalog:check', laterInstances: false },
-    {
-      key: 'deps:expo-catalog:check:exclusion-shape:negative',
-      check: 'deps:expo-catalog:check',
-      laterInstances: false,
-    },
     { key: 'format:check:positive', check: 'format:check', laterInstances: true },
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
@@ -1443,6 +1541,12 @@ export interface RowScope {
  */
 export interface RowGateOptions extends RowScope {
   readonly battery: InstanceBattery;
+  /**
+   * Whether the component takes the i18n part: a row marked `localized` runs
+   * only where it does. A worker passes its manifest flag; the families without
+   * the part leave it out.
+   */
+  readonly localized?: boolean;
   readonly rows?: readonly RunRow[];
 }
 
@@ -1466,7 +1570,7 @@ export interface RowGateOptions extends RowScope {
 export function rowGate(
   family: PerInstanceFamily,
   testApi: RowRegistrar,
-  { battery, rows = RUN_ROWS[family], ...scope }: RowGateOptions,
+  { battery, rows = RUN_ROWS[family], localized = true, ...scope }: RowGateOptions,
 ): RowGate {
   const all = new Map(rows.map((row) => [row.key, row]));
   if (all.size !== rows.length) {
@@ -1518,7 +1622,7 @@ export function rowGate(
       );
     }
     queried.add(key);
-    return battery === 'full' || row.laterInstances;
+    return (battery === 'full' || row.laterInstances) && (localized || row.localized !== true);
   };
 
   const gate = ((key: string): RowRegistrar =>
@@ -1554,29 +1658,74 @@ export function laterInstanceRows(family: PerInstanceFamily): string[] {
   return RUN_ROWS[family].filter((row) => row.laterInstances).map((row) => row.key);
 }
 
-/** Every declared row, as `<family>/<key>` with its later-instance flag — the parity inventory reads this. */
+/**
+ * The row KEYS of `family` that need the i18n part: a worker without the part
+ * registers none of them. The check-level matrix cannot see a skipped row (each
+ * marked row's check is carried by unmarked rows too), so `run-scenario-matrix`
+ * pins what this returns.
+ */
+export function localizedRows(family: PerInstanceFamily): string[] {
+  return RUN_ROWS[family].filter((row) => row.localized === true).map((row) => row.key);
+}
+
+/**
+ * Every declared row, as `<family>/<key>` with its later-instance flag, and
+ * ` localized=true` on a row that needs the i18n part — the parity inventory
+ * reads this.
+ */
 export function runRowKeys(): string[] {
   return (Object.keys(RUN_ROWS) as PerInstanceFamily[]).flatMap((family) =>
     RUN_ROWS[family].map(
-      (row) => `${family}/${row.key} laterInstances=${String(row.laterInstances)}`,
+      (row) =>
+        `${family}/${row.key} laterInstances=${String(row.laterInstances)}` +
+        (row.localized === true ? ' localized=true' : ''),
     ),
   );
 }
 
-/** The distinct checks one battery of a family exercises, in row order. */
+/** The distinct checks one battery of a family exercises, in row order: a component without the i18n part skips the rows that need it. */
 function batteryChecks(
   family: PerInstanceFamily,
   battery: InstanceBattery,
+  localized: boolean,
 ): string[] {
   const checks: string[] = [];
   for (const row of RUN_ROWS[family]) {
     if (battery !== 'full' && !row.laterInstances) continue;
+    if (!localized && row.localized === true) continue;
     if (!checks.includes(row.check)) checks.push(row.check);
   }
   return checks;
 }
 
 // ─── Scenario → check matrix (§6.7 required deliverable) ──────────────────────
+
+/** One instance of a per-instance family in a scenario, with the battery it runs. */
+export interface FamilyInstance {
+  readonly name: string;
+  readonly battery: InstanceBattery;
+  /** Whether it takes the i18n part: a worker whose scenario component is `localized`; every other family's does. */
+  readonly localized: boolean;
+}
+
+/**
+ * Each instance of `family` in `scenario`, in order, with its battery: the
+ * first instance of each shape runs the full battery, every later one the
+ * per-instance battery. A worker's shape is whether it takes the i18n part, so
+ * a worker with the part and one without are each the first of their shape.
+ * `scenarioCheckMatrix` and the `run-<family>-checks` files both read this.
+ */
+export function familyInstances(scenario: Scenario, family: PerInstanceFamily): FamilyInstance[] {
+  const soFar = new Map<boolean, number>();
+  return scenario.components
+    .filter((comp) => comp.type === family)
+    .map((comp) => {
+      const localized = family !== 'worker' || comp.localized === true;
+      const ordinal = soFar.get(localized) ?? 0;
+      soFar.set(localized, ordinal + 1);
+      return { name: comp.name, battery: ordinal === 0 ? 'full' : 'per-instance', localized };
+    });
+}
 
 /** A single check a scenario exercises at the run tier. */
 export interface RunTierCheck {
@@ -1634,8 +1783,9 @@ function isPerInstanceFamily(type: string): type is PerInstanceFamily {
 /**
  * The scenario→check matrix (§6.7). Pure function of a scenario's shape — maps
  * each scenario to the concrete set of run checks it exercises, keyed on the
- * per-type instance ORDINAL: the first instance of a type carries the full
- * battery, every later one carries the reduced per-instance battery. This is
+ * instance ORDINAL per type and shape (a worker with the i18n part, one
+ * without): the first instance of each carries the full battery of its shape,
+ * every later one carries the reduced per-instance battery. This is
  * the data structure §6.7 names as a required deliverable, and
  * `run-scenario-matrix` asserts it directly.
  *
@@ -1681,21 +1831,19 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
     }
   }
 
-  // Per-component families, keyed on the instance ordinal within the type.
-  const instancesSoFar = new Map<PerInstanceFamily, number>();
+  // Per-component families, keyed on the instance ordinal within the type and
+  // shape (`familyInstances`).
+  const instances = new Map(
+    (Object.keys(RUN_ROWS) as PerInstanceFamily[]).flatMap((family) =>
+      familyInstances(scenario, family).map((instance) => [`${family}/${instance.name}`, instance] as const),
+    ),
+  );
   for (const comp of scenario.components) {
     if (!isPerInstanceFamily(comp.type)) continue;
     const family = comp.type;
-    const ordinal = instancesSoFar.get(family) ?? 0;
-    instancesSoFar.set(family, ordinal + 1);
-    const battery: InstanceBattery = ordinal === 0 ? 'full' : 'per-instance';
-    for (const check of batteryChecks(family, battery)) {
-      checks.push({
-        id: `${family}:${comp.name}:${check}`,
-        family,
-        check,
-        instance: comp.name,
-      });
+    const { battery, localized } = instances.get(`${family}/${comp.name}`)!;
+    for (const check of batteryChecks(family, battery, localized)) {
+      checks.push({ id: `${family}:${comp.name}:${check}`, family, check, instance: comp.name });
     }
   }
 
@@ -1875,6 +2023,30 @@ export function goCoverageGateBreach(
 ): { readonly actual: number; readonly threshold: number } | undefined {
   const m = /^Coverage (\d+(?:\.\d+)?)% is below (\d+)%$/m.exec(withoutAnsi(output));
   return m ? { actual: Number(m[1]), threshold: Number(m[2]) } : undefined;
+}
+
+/**
+ * Every failed Go test `go test` reported: each `--- FAIL: <name>` line with
+ * the indented log lines that follow it without `-v`, as `make test-cover`
+ * runs it, which name the assertion that failed. A
+ * failure message that shows only the output's tail loses them when the
+ * packages after the failing one fill that tail.
+ */
+export function goTestFailures(output: string): string[] {
+  const failures: string[] = [];
+  let current: string[] | undefined;
+  for (const line of withoutAnsi(output).split('\n')) {
+    if (/^\s*--- FAIL: /.test(line)) {
+      current = [line];
+      failures.push('');
+    } else if (current && /^\s{4,}\S/.test(line) && !/^\s*--- (PASS|SKIP): /.test(line)) {
+      current.push(line);
+    } else {
+      current = undefined;
+    }
+    if (current) failures[failures.length - 1] = current.join('\n');
+  }
+  return failures;
 }
 
 /**
@@ -2059,6 +2231,10 @@ export interface LighthouseRun {
   readonly requestedUrl: string;
   /** Category id → score (0–1), or null where Lighthouse could not score it. */
   readonly scores: Readonly<Record<string, number | null>>;
+  /** The `total-blocking-time` audit's numeric value in ms, or null when it has none. */
+  readonly tbtMs: number | null;
+  /** `environment.benchmarkIndex`, Lighthouse's measure of the host's speed, or null. */
+  readonly benchmarkIndex: number | null;
 }
 
 /**
@@ -2081,7 +2257,11 @@ export async function readLighthouseRuns(websiteDir: string, sinceMs: number): P
     const lhr = JSON.parse(await readFile(path.join(dir, name), 'utf-8')) as {
       requestedUrl?: unknown;
       categories?: Record<string, { score?: unknown }>;
+      audits?: Record<string, { numericValue?: unknown }>;
+      environment?: { benchmarkIndex?: unknown };
     };
+    const tbt = lhr.audits?.['total-blocking-time']?.numericValue;
+    const benchmarkIndex = lhr.environment?.benchmarkIndex;
     runs.push({
       file: name,
       savedAt: Number(m[1]),
@@ -2092,6 +2272,8 @@ export async function readLighthouseRuns(websiteDir: string, sinceMs: number): P
           typeof c.score === 'number' ? c.score : null,
         ]),
       ),
+      tbtMs: typeof tbt === 'number' ? tbt : null,
+      benchmarkIndex: typeof benchmarkIndex === 'number' ? benchmarkIndex : null,
     });
   }
   return runs;

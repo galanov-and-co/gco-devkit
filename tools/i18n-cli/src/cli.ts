@@ -119,8 +119,26 @@ function run(argv: readonly string[]): number {
     // An unreadable spec names no component; the Spec row reports it.
     const unknown = typeof product.spec === 'string' ? [] : (scope ?? []).filter((name) => !product.components.some((c) => c.name === name));
     if (unknown.length > 0) {
-      const names = product.components.map((c) => c.name).join(', ') || 'none';
-      process.stderr.write(`gco-i18n sync: ${SPEC_FILE} has no component ${unknown.map((name) => `"${name}"`).join(', ')}; its components are ${names}.\n`);
+      // Every component the spec lists, in its order, the Workers gco-i18n skips among them.
+      const listed = new Set([...product.components.map((c) => c.name), ...product.plainWorkers]);
+      const spec = typeof product.spec === 'string' ? {} : product.spec;
+      const ordered = Array.isArray(spec['components'])
+        ? (spec['components'] as unknown[]).flatMap((c) => {
+            const name = typeof c === 'object' && c !== null ? String((c as Record<string, unknown>)['name']) : undefined;
+            return name !== undefined && listed.has(name) ? [name] : [];
+          })
+        : [...listed];
+      const names = [...new Set(ordered)].join(', ') || 'none';
+      const quoted = (list: readonly string[]): string => list.map((name) => `"${name}"`).join(', ');
+      const plain = unknown.filter((name) => product.plainWorkers.includes(name));
+      const absent = unknown.filter((name) => !plain.includes(name));
+      const what = [
+        ...(absent.length > 0 ? [`${SPEC_FILE} has no component ${quoted(absent)}`] : []),
+        ...(plain.length > 0
+          ? [`${quoted(plain)} ${plain.length === 1 ? 'is a Worker' : 'are Workers'} without "i18n": true in ${SPEC_FILE}, which gco-i18n skips`]
+          : []),
+      ].join('; ');
+      process.stderr.write(`gco-i18n sync: ${what}; its components are ${names}.\n`);
       return 2;
     }
     const { problems, ready } = preflight(product, 'sync', { components: scope });

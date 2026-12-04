@@ -3,12 +3,14 @@ import {
   addBinding,
   addComponent,
   addDatabase,
+  addI18n,
+  addI18nNotice,
   addSchema,
   formatUnboundNotice,
 } from '../add.js';
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
-import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
+import { describeCatalogChange, describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 
 const COMPONENT_TYPES: ComponentType[] = ['website', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
@@ -22,12 +24,28 @@ const ADD_CODEGEN_PENDING_NOTICE =
   'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
   'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
 
+/** Each verb's most positional arguments, and its usage line. */
+const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
+  binding: { max: 3, text: 'add binding <worker> d1 <dbName> | add binding <goService> <postgresDbName>' },
+  database: { max: 2, text: 'add database <d1|postgres> <name>' },
+  i18n: { max: 1, text: 'add i18n <worker>' },
+  schema: { max: 2, text: 'add schema <dbName> <schemaName> [--type d1|postgres]' },
+};
+
 export function registerAdd(program: Command): void {
   program
-    .command('add <verb> <arg1> [arg2]')
-    .description('Add a component, database, schema, or binding to an existing project')
+    .command('add <verb> <args...>')
+    .description('Add a component, database, schema, binding, or a worker\'s i18n to an existing project')
     .option('--type <d1|postgres>', 'add schema: the database type, when a D1 and a Postgres database share the name')
-    .action(async (verb: string, arg1: string, arg2: string | undefined, options: { type?: string }) => {
+    .option('--i18n', 'add worker: give the worker the i18n part, for one that shows people text')
+    .action(async (verb: string, args: string[], options: { type?: string; i18n?: boolean }) => {
+      const [arg1, arg2] = args as [string, string | undefined];
+      if (options.i18n === true && verb !== 'worker') {
+        console.error(
+          '--i18n applies to add worker alone: only a worker takes it; add i18n <worker> gives it to a worker that exists',
+        );
+        process.exit(1);
+      }
       if (options.type !== undefined && verb !== 'schema') {
         console.error(`--type applies to add schema alone: add schema <dbName> <schemaName> [--type d1|postgres]`);
         process.exit(1);
@@ -36,20 +54,35 @@ export function registerAdd(program: Command): void {
         console.error(`--type takes d1 or postgres, not "${options.type}"`);
         process.exit(1);
       }
+      const usage = USAGE[verb] ?? (COMPONENT_TYPES.includes(verb as ComponentType) ? { max: 1, text: `add ${verb} <name>` } : undefined);
+      if (usage !== undefined && args.length > usage.max) {
+        console.error(`Usage: ${usage.text}`);
+        process.exit(1);
+      }
       if (verb === 'binding') {
-        if (!arg2) {
-          console.error(`Usage: add binding <componentName> <dbName>`);
+        if (args.length < 2) {
+          console.error(`Usage: ${USAGE['binding']!.text}`);
           process.exit(1);
         }
+        // A worker names its binding's kind (`api d1 audit`); a Go service its Postgres database alone (`svc core`).
+        const target = args.length === 3 ? { kind: args[1]!, to: args[2]! } : { to: args[1]! };
 
         try {
-          const result = await addBinding(arg1, arg2);
+          const result = await addBinding(arg1, target);
           console.log(
             `\nBound ${result.component.type}/${result.component.name} → ${result.db.type}/${result.db.name} in ${result.projectRoot}`,
           );
-          if (result.catalogChange) {
-            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
-          }
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`Error: ${message}`);
+          process.exit(1);
+        }
+      } else if (verb === 'i18n') {
+        try {
+          const result = await addI18n(arg1);
+          console.log(`\n${addI18nNotice(result)}`);
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -67,9 +100,7 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded database ${arg1}/${arg2} to ${result.projectRoot}`);
           console.log(`  Resource path: ${result.db.path}`);
-          if (result.catalogChange) {
-            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
-          }
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
@@ -115,13 +146,14 @@ export function registerAdd(program: Command): void {
       } else if (COMPONENT_TYPES.includes(verb as ComponentType)) {
         // verb is the component type, arg1 = name
         try {
-          const result = await addComponent(verb as ComponentType, arg1);
+          const result =
+            options.i18n === true
+              ? await addComponent(verb as ComponentType, arg1, { i18n: true })
+              : await addComponent(verb as ComponentType, arg1);
 
           console.log(`\nAdded ${verb}/${arg1} to ${result.projectRoot}`);
           console.log(`  Component path: ${result.component.path}`);
-          if (result.catalogChange) {
-            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
-          }
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
@@ -223,7 +255,7 @@ export function registerAdd(program: Command): void {
         }
       } else {
         console.error(
-          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema | binding`,
+          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema | binding | i18n`,
         );
         process.exit(1);
       }

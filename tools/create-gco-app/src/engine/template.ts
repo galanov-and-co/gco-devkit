@@ -3,7 +3,10 @@ import path from 'node:path';
 import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
+import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
+import { bindingFragmentPath, bindingTarget, isKnownSlot } from '../scaffold/binding-kinds.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
@@ -16,11 +19,12 @@ export interface Component {
   type: 'website' | 'worker' | 'go' | 'mobile';
   /** Workspace-relative path, e.g. "edge/workers/api" */
   path: string;
-  /**
-   * Database names this component binds to. Workers bind D1 names;
-   * go services bind postgres names. Empty/missing means unbound.
-   */
+  /** A go service's Postgres database names. A worker with this key is refused; empty/missing means unbound. */
   databases?: string[];
+  /** A worker's typed bindings. Empty/missing means unbound. */
+  bindings?: Binding[];
+  /** A worker that takes the i18n part (`.gco.spec.json` `"i18n": true`). Missing means none. */
+  i18n?: true;
 }
 
 /** Context passed to every template render. */
@@ -51,10 +55,25 @@ export interface TemplateContext {
   databases?: DatabaseResource[];
   /**
    * Component-scoped rendering: resolved DatabaseResource entries bound to
-   * the component being rendered. Workers see their bound D1s; go services
-   * see their bound postgres DBs. Undefined outside component rendering.
+   * the component being rendered. Go services see their bound postgres DBs;
+   * a worker's CI workflow sees its bound D1s, and its slots read `bindings`.
+   * Undefined outside component rendering.
    */
   componentDatabases?: DatabaseResource[];
+  /**
+   * Component-scoped rendering: the worker's typed bindings, in `.gco.spec.json` order. `it.slot` renders each
+   * one's fragments, resolving its target by kind. Undefined outside a worker's rendering.
+   */
+  bindings?: Binding[];
+  /**
+   * Component-scoped rendering: whether the worker takes the i18n part (`takesI18n`), which its base templates
+   * branch on. Undefined outside a worker's rendering.
+   */
+  i18n?: boolean;
+  /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
+  binding?: DatabaseResource;
+  /** The worker `deploy.yml` rendering: the D1 database its inputs default to (`planWorkflows`). */
+  deployDatabase?: DatabaseResource;
   /** DB-scoped rendering: the database name (e.g. "main") */
   dbName?: string;
   /** DB-scoped rendering: workspace-relative path to the DB directory */
@@ -154,9 +173,14 @@ export async function renderTemplate(
 
   if (path.extname(templatePath) === '.eta') {
     const dependencies = context.dependencies ?? (await getDependencySources());
+    const slot = await slotsFor(source, { ...context, dependencies });
     const rendered = eta.renderString(source, {
       ...context,
       dependencies,
+      // A component's per-binding parts, from the binding-kind table (`slotsFor`).
+      slot,
+      // The marks on a worker's generated file and wrangler region (`../generated/marks.ts`).
+      marks: TEMPLATE_MARKS,
       // The project part of every Cloudflare Worker name (`./worker-names.ts`).
       workerPrefix: workerPrefix(context.projectName),
       // The dev stack's Postgres values, one source with compose.yaml (`./postgres-dev.ts`).
@@ -168,4 +192,49 @@ export async function renderTemplate(
   }
 
   return source;
+}
+
+/** The marks a template renders; their texts live in `../generated/marks.ts` alone. */
+const TEMPLATE_MARKS = {
+  generatedTs: GENERATED_TS_MARK,
+  bindingsBegin: BINDINGS_BEGIN_MARK,
+  bindingsEnd: BINDINGS_END_MARK,
+} as const;
+
+/** How `it.slot` lays out its fragments: `indent` prefixes each non-empty line; `separator` joins them inline. */
+export interface SlotOptions {
+  indent?: string;
+  separator?: string;
+}
+
+type Slot = (name: string, options?: SlotOptions) => string;
+
+const SLOT_CALL = /it\.slot\(\s*'([^']+)'/g;
+
+/**
+ * `it.slot(name, options)` for a template's source: the fragment the binding-kind table names for `name`, rendered
+ * once per binding in `context.bindings`, in manifest order, with the binding's target, resolved by its kind, as
+ * `it.binding`. Eta
+ * renders synchronously, so every slot the source names is rendered here first. A slot name no binding kind fills
+ * throws, bindings or none, so a misspelt slot never renders as an empty part.
+ */
+async function slotsFor(source: string, context: TemplateContext): Promise<Slot> {
+  const rendered = new Map<string, string[]>();
+  for (const [, name] of source.matchAll(SLOT_CALL)) {
+    if (rendered.has(name!)) continue;
+    if (!isKnownSlot(name!)) throw new Error(`no binding kind fills slot "${name}".`);
+    const parts: string[] = [];
+    for (const binding of context.bindings ?? []) {
+      const target = bindingTarget(binding, context.databases ?? []);
+      parts.push(await renderTemplate(bindingFragmentPath(binding.kind, name!), { ...context, binding: target }));
+    }
+    rendered.set(name!, parts);
+  }
+  return (name, options = {}) => {
+    const parts = rendered.get(name);
+    if (parts === undefined) throw new Error(`it.slot("${name}") must name its slot as a single-quoted literal.`);
+    if (options.separator !== undefined) return parts.map((part) => part.replace(/\n$/, '')).join(options.separator);
+    const indent = options.indent ?? '';
+    return parts.map((part) => (indent ? part.replace(/^(?=.)/gm, indent) : part)).join('');
+  };
 }

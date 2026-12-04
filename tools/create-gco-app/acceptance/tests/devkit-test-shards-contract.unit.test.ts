@@ -7,12 +7,12 @@
  * `test` job's matrix is exactly the map's shard keys, with no `include` or `exclude`, the
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
  * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`,
- * `acceptance-visual`, `acceptance-hermes` and `acceptance-ledger`, runs whatever they returned and fails unless each
- * succeeded or was skipped where the Design allows it: the three acceptance jobs and the ledger job on `push`, on a draft, or with the
- * planner's flag false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
+ * `acceptance-hosted` and `acceptance-ledger`, runs whatever they returned and fails unless each
+ * succeeded or was skipped where the Design allows it: the two acceptance jobs and the ledger job on `push`, on a draft, or with the
+ * planner's flags false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
- * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s four suite jobs step for step,
- * each without the pull-request part of its condition. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
+ * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s three suite jobs step for step,
+ * each without the pull-request part of its condition, the hosted one needing its planner alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
  * the guards, every entry with files runs its packed `structure-*` files, and each step is pinned to its flag. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
@@ -27,7 +27,9 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -55,8 +57,7 @@ const GATE_ENV: Readonly<Record<string, string>> = {
   HERMES: '${{ needs.planner.outputs.hermes }}',
   PARITY: '${{ needs.planner.outputs.parity }}',
   ACCEPTANCE_RESULT: '${{ needs.acceptance.result }}',
-  VISUAL_RESULT: '${{ needs.acceptance-visual.result }}',
-  HERMES_RESULT: '${{ needs.acceptance-hermes.result }}',
+  HOSTED_RESULT: '${{ needs.acceptance-hosted.result }}',
   LEDGER_RESULT: '${{ needs.acceptance-ledger.result }}',
 };
 /** The jobs `Build & Test` needs. */
@@ -66,8 +67,7 @@ const GATE_NEEDS = [
   'acceptance-parity',
   'planner',
   'acceptance',
-  'acceptance-visual',
-  'acceptance-hermes',
+  'acceptance-hosted',
   'acceptance-ledger',
 ];
 /**
@@ -77,7 +77,7 @@ const GATE_NEEDS = [
  */
 const GATE_RUN = [
   'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"',
-  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-visual: ${VISUAL_RESULT}; acceptance-hermes: ${HERMES_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
+  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
   '[ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")',
@@ -94,15 +94,10 @@ const GATE_RUN = [
   '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;',
   '  *) problems+=("acceptance is ${ACCEPTANCE_RESULT}") ;;',
   'esac',
-  'case "$VISUAL_RESULT" in',
+  'case "$HOSTED_RESULT" in',
   '  success) ;;',
-  '  skipped) [ "$exempt" = true ] || [ "$VISUAL" = false ] || problems+=("acceptance-visual is skipped with visual=${VISUAL}") ;;',
-  '  *) problems+=("acceptance-visual is ${VISUAL_RESULT}") ;;',
-  'esac',
-  'case "$HERMES_RESULT" in',
-  '  success) ;;',
-  '  skipped) [ "$exempt" = true ] || [ "$HERMES" = false ] || problems+=("acceptance-hermes is skipped with hermes=${HERMES}") ;;',
-  '  *) problems+=("acceptance-hermes is ${HERMES_RESULT}") ;;',
+  '  skipped) [ "$exempt" = true ] || { [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("acceptance-hosted is skipped with visual=${VISUAL}, hermes=${HERMES}") ;;',
+  '  *) problems+=("acceptance-hosted is ${HOSTED_RESULT}") ;;',
   'esac',
   'case "$LEDGER_RESULT" in',
   '  success) ;;',
@@ -311,6 +306,7 @@ function extraKeys(step: object | undefined): string[] {
 
 interface Job {
   name?: unknown;
+  'runs-on'?: unknown;
   env?: Record<string, unknown>;
   needs?: unknown;
   if?: unknown;
@@ -351,6 +347,8 @@ const CI_CONCURRENCY = {
 function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   const jobs = jobsOf(doc);
   const problems: string[] = [];
+  for (const key of Object.keys((doc as { env?: object }).env ?? {}))
+    if (!WORKFLOW_ENV_KEYS.includes(key) && key !== ALLOW_SKIPS_ENV) problems.push(`the workflow env sets ${key}`);
   if (canonical((doc as { concurrency?: unknown }).concurrency) !== canonical(CI_CONCURRENCY))
     problems.push('the workflow concurrency is not the pinned per-PR group');
   // A `defaults.run.shell` such as `bash -c true {0}` would run neither pinned step's text.
@@ -362,8 +360,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     'acceptance-parity',
     'planner',
     'acceptance',
-    'acceptance-visual',
-    'acceptance-hermes',
+    'acceptance-hosted',
     'acceptance-ledger',
   ]) {
     if (jobs[id]?.defaults !== undefined) problems.push(`job ${id} sets defaults`);
@@ -429,8 +426,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     'ci',
     'planner',
     'acceptance',
-    'acceptance-visual',
-    'acceptance-hermes',
+    'acceptance-hosted',
     'acceptance-ledger',
   ]) {
     if (typeof jobs[id]?.['timeout-minutes'] !== 'number')
@@ -444,12 +440,13 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
     problems.push(`acceptance parity sets ${ALLOW_SKIPS_ENV}`);
   problems.push(...acceptanceRunProblems(jobs));
   problems.push(...plannerProblems(jobs));
+  problems.push(...hostedJobProblems(jobs['acceptance-hosted']));
   problems.push(...ledgerJobProblems(jobs['acceptance-ledger']));
   return problems;
 }
 
 /** The ledger job's pinned parts: what it waits for, when it runs, the check, the record and its upload. */
-const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-visual', 'acceptance-hermes'];
+const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-hosted'];
 /** `!cancelled()`: a red entry still has its ledgers checked, so a ledger missing from a red run is named. */
 const LEDGER_IF =
   "${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}";
@@ -532,8 +529,73 @@ const PLANNER_OUTPUTS = {
   'parity-matrix': '${{ steps.pack.outputs.parity-matrix }}',
 };
 const CHANGES_STEP = 'Decide which acceptance work this run needs';
+/**
+ * The planner's steps, in order, each by name, action and inputs, with the versions Renovate moves blanked
+ * (`setupShape`). It installs nothing, so a green run's acceptance starts as soon as the planner's checkout and Node are
+ * up: the planner reads the catalog with Node built-ins only. An input such as `run_install` on Setup pnpm is an install.
+ */
+const PLANNER_STEPS: readonly Record<string, unknown>[] = [
+  { name: 'Checkout', uses: 'actions/checkout', with: { 'fetch-depth': 2 } },
+  { name: 'Setup pnpm', uses: 'pnpm/action-setup' },
+  { name: 'Setup Node.js', uses: 'actions/setup-node', with: { 'node-version': '<version>' } },
+  { name: CHANGES_STEP },
+  { name: 'Pack the acceptance matrix' },
+];
+/** A planner step's name, action and inputs, as `PLANNER_STEPS` pins them. */
+function plannerShape(step: Record<string, unknown>): Record<string, unknown> {
+  const picked = Object.entries({ name: step['name'], uses: step['uses'], with: step['with'] });
+  return setupShape(Object.fromEntries(picked.filter(([, value]) => value !== undefined)));
+}
+/**
+ * The only lines a planner step's `run` may hold, besides blank lines and comments: an allow-list taken from today's
+ * two planner runs, not a list of forbidden tools, so a package manager under any name or alias fails it.
+ * - `set -euo pipefail`;
+ * - an `echo` of a double-quoted string holding only text and `$NAME`/`${NAME}` expansions (no command substitution),
+ *   optionally appended to `"$GITHUB_OUTPUT"` or `"$GITHUB_STEP_SUMMARY"`;
+ * - `node tools/create-gco-app/scripts/acceptance-changes.mjs` or `acceptance-shards.mjs` with plain or `--flag`
+ *   arguments and quoted `"$NAME"` expansions, bare or as `name="$(…)"`.
+ * What runs those lines is pinned here too: each script step's keys (`SCRIPT_STEP_KEYS`, so no `shell`), its env, the
+ * planner job's keys (`PLANNER_JOB_KEYS`, so no job `env`), the workflow's env keys, and no `defaults` at either level.
+ * What the scripts themselves spawn is guarded in `scripts/acceptance-changes.unit.test.ts`: a static walk of their
+ * import graph (only `acceptance-changes.mjs` imports `node:child_process`, and it spawns only `git`, `pnpm` with a
+ * literal `ls`, and `githubApi`'s inline `process.execPath` child), and both CLIs run end to end under recording
+ * shims, which must see only `pnpm ls`.
+ */
+const PLANNER_SCRIPT = String.raw`node tools/create-gco-app/scripts/acceptance-(?:changes|shards)\.mjs(?: (?:[\w.=-]+|"\$[A-Z_]+"))*`;
+const PLANNER_RUN_LINES: readonly RegExp[] = [
+  /^set -euo pipefail$/,
+  /^echo "(?:[^"`$\\]|\$\{?[A-Za-z_]\w*\}?)*"(?: >> "\$(?:GITHUB_OUTPUT|GITHUB_STEP_SUMMARY)")?$/,
+  new RegExp(`^${PLANNER_SCRIPT}$`),
+  new RegExp(`^[a-z_]+="\\$\\(${PLANNER_SCRIPT}\\)"$`),
+];
+/** The lines of a planner `run` outside the allow-list (`PLANNER_RUN_LINES`). */
+function plannerRunStrays(run: string): string[] {
+  return run
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'))
+    .filter((line) => !PLANNER_RUN_LINES.some((allowed) => allowed.test(line)));
+}
 /** `pipefail` and `-u` with `-e`: a failing call in a pipe, or an unset variable, fails the step. */
 const CHANGES_RUN = 'set -euo pipefail\nnode tools/create-gco-app/scripts/acceptance-changes.mjs\n';
+/**
+ * The keys a planner script step may carry, an allow-list: a `shell`, `working-directory`, `if` or
+ * `continue-on-error` would change how, where or whether the pinned lines run.
+ */
+const SCRIPT_STEP_KEYS: readonly string[] = ['name', 'id', 'env', 'run'];
+/**
+ * The keys the planner job may carry, an allow-list (its `if` and `defaults` have their own checks): no `env` (a
+ * `NODE_OPTIONS` there preloads a module into both planner scripts), no `container` or `services`.
+ */
+const PLANNER_JOB_KEYS: readonly string[] = ['name', 'runs-on', 'timeout-minutes', 'permissions', 'outputs', 'steps'];
+const PACK_STEP = 'Pack the acceptance matrix';
+const PACK_ENV = { SELECTED: '${{ steps.changes.outputs.selected }}' };
+/**
+ * The keys of the workflow-level env every job inherits, the planner's included, an allow-list: a `NODE_OPTIONS` there
+ * would preload a module into both planner scripts (`ALLOW_SKIPS_ENV` has its own check). Workflow and job `defaults`
+ * have their own checks.
+ */
+const WORKFLOW_ENV_KEYS: readonly string[] = ['FFMPEG_BIN'];
 const CHANGES_ENV = {
   PR_HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
   PR_HEAD_REF: '${{ github.event.pull_request.head.ref }}',
@@ -543,13 +605,132 @@ const CHANGES_ENV = {
 const ACCEPTANCE_IFS: Readonly<Record<string, string>> = {
   acceptance:
     "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}",
-  'acceptance-visual':
-    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.visual == 'true' }}",
-  'acceptance-hermes':
-    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}",
+  'acceptance-hosted':
+    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}",
 };
 const ACCEPTANCE_MATRIX = '${{ fromJSON(needs.planner.outputs.matrix) }}';
+/** The GitHub-hosted, billed suite jobs: they wait for the fleet's `setup` and `test`, so a red fleet costs them nothing. */
+const HOSTED_ACCEPTANCE_JOBS: readonly string[] = ['acceptance-hosted'];
+const HOSTED_RUN_STEP = 'Run the selected hosted files';
+const HOSTED_CHECK_STEP = 'Require a pass from each selected file';
+const HOSTED_REPORT = '${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json';
+/** One vitest invocation over the selected files, pinned whole: no selection must never widen to the whole lane. */
+const HOSTED_RUN = [
+  'files=()',
+  'if [ "$VISUAL" = true ]; then files+=(acceptance/tests/run-website-visual.acceptance.test.ts); fi',
+  'if [ "$HERMES" = true ]; then files+=(acceptance/tests/run-mobile-hermes-export.acceptance.test.ts); fi',
+  'if [ "${#files[@]}" -eq 0 ]; then echo "::error title=Hosted acceptance::no file selected"; exit 1; fi',
+  'pnpm -C tools/create-gco-app test:acceptance:shared "${files[@]}"',
+  '',
+].join('\n');
+const HOSTED_RUN_ENV = {
+  GCO_ACCEPTANCE_CAPS: 'node,pnpm,go,docker,docker-dind,browsers',
+  GCO_VITEST_SHARD: 'hosted',
+  GCO_ACCEPTANCE_JSON_REPORT: HOSTED_REPORT,
+  VISUAL: '${{ needs.planner.outputs.visual }}',
+  HERMES: '${{ needs.planner.outputs.hermes }}',
+};
+const HOSTED_CHECK = {
+  name: HOSTED_CHECK_STEP,
+  if: '${{ !cancelled() }}',
+  env: {
+    REPORT: HOSTED_REPORT,
+    VISUAL: '${{ needs.planner.outputs.visual }}',
+    HERMES: '${{ needs.planner.outputs.hermes }}',
+  },
+  run: 'node tools/create-gco-app/scripts/acceptance-hosted-check.mjs "$REPORT" "$VISUAL" "$HERMES"\n',
+};
+/** Steps only the visual file needs: a Hermes-only run neither installs a browser nor receives the registry login. */
+const HOSTED_VISUAL_ONLY_STEPS = ["Install the scaffolds' Playwright Chromium", 'Log in to ghcr.io'];
+const HOSTED_VISUAL_IF = "${{ needs.planner.outputs.visual == 'true' }}";
 
+/** Every way the merged job's run, per-file check or visual-only steps depart from their pins. */
+function hostedJobProblems(job: Job | undefined): string[] {
+  if (job === undefined) return [];
+  const problems: string[] = [];
+  const steps = job.steps ?? [];
+  const names = steps.map((s) => String(s.name));
+  const runs = steps.filter((s) => s.name === HOSTED_RUN_STEP);
+  if (runs.length !== 1) problems.push(`acceptance-hosted runs "${HOSTED_RUN_STEP}" ${String(runs.length)} times`);
+  else {
+    if (runs[0]!.run !== HOSTED_RUN) problems.push('acceptance-hosted does not run its pinned command');
+    if (canonical(runs[0]!.env) !== canonical(HOSTED_RUN_ENV))
+      problems.push('acceptance-hosted does not set its pinned run env');
+    if (Object.keys(runs[0]!).some((k) => !['name', 'env', 'run'].includes(k)))
+      problems.push('the hosted run step carries more than its name, env and run');
+  }
+  const checks = steps.filter((s) => s.name === HOSTED_CHECK_STEP);
+  if (checks.length !== 1 || canonical(checks[0]) !== canonical(HOSTED_CHECK))
+    problems.push(`acceptance-hosted step "${HOSTED_CHECK_STEP}" departs from its pin`);
+  else if (names.indexOf(HOSTED_CHECK_STEP) < names.indexOf(HOSTED_RUN_STEP))
+    problems.push('acceptance-hosted checks the files before it runs them');
+  for (const name of HOSTED_VISUAL_ONLY_STEPS) {
+    if (steps.find((s) => s.name === name)?.if !== HOSTED_VISUAL_IF)
+      problems.push(`acceptance-hosted step "${name}" does not run on the visual flag`);
+  }
+  return problems;
+}
+const HOSTED_ACCEPTANCE_NEEDS = ['planner', 'setup', 'test'];
+
+/** One planner job's pins and how its problems name it: devkit-ci.yml's, or the nightly's. */
+interface PlannerPins {
+  /** Its steps, in order, as `PLANNER_STEPS` pins devkit-ci.yml's. */
+  readonly steps: readonly Record<string, unknown>[];
+  readonly changesStep: string;
+  /** The job's own keys that a check of the caller's covers, so the allow-list leaves them out. */
+  readonly ownKeys: readonly string[];
+  readonly job: string;
+  readonly changes: string;
+  readonly pack: string;
+}
+const DEVKIT_CI_PLANNER: PlannerPins = {
+  steps: PLANNER_STEPS,
+  changesStep: CHANGES_STEP,
+  ownKeys: ['if', 'defaults'],
+  job: 'the planner',
+  changes: 'the changes step',
+  pack: 'the pack step',
+};
+/**
+ * A planner job's steps by name, action and inputs, each `run` line against `PLANNER_RUN_LINES`, its keys against
+ * `PLANNER_JOB_KEYS`, and its changes and pack steps' keys against `SCRIPT_STEP_KEYS`, the pack step's id and env
+ * besides. The changes step's command and env are the caller's, since the two workflows set different env.
+ */
+function plannerJobProblems(planner: Job, pins: PlannerPins): string[] {
+  const problems: string[] = [];
+  const steps = planner.steps ?? [];
+  const names = steps.map((s) => String(s.name));
+  if (names.join('\n') !== pins.steps.map((pin) => String(pin['name'])).join('\n'))
+    problems.push(`${pins.job} runs steps ${names.join(', ')}, not the pinned list`);
+  else
+    steps.forEach((step, i) => {
+      if (canonical(plannerShape(step)) !== canonical(pins.steps[i]))
+        problems.push(`${pins.job} step "${String(step.name)}" is not its pinned action and inputs`);
+    });
+  for (const step of steps) {
+    if (typeof step.run !== 'string') continue;
+    for (const line of plannerRunStrays(step.run))
+      problems.push(`${pins.job} step "${String(step.name)}" runs a line off the allow-list: ${line}`);
+  }
+  for (const key of Object.keys(planner).filter((k) => !PLANNER_JOB_KEYS.includes(k) && !pins.ownKeys.includes(k)))
+    problems.push(`${pins.job} job carries ${key}`);
+  const changes = steps.filter((s) => s.name === pins.changesStep);
+  if (changes.length === 1)
+    for (const key of Object.keys(changes[0]!).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
+      problems.push(`${pins.changes} carries ${key}`);
+  const packs = steps.filter((s) => s.name === PACK_STEP);
+  if (packs.length !== 1)
+    problems.push(`${pins.job} runs "${PACK_STEP}" ${String(packs.length)} times, not once`);
+  else {
+    const step = packs[0]!;
+    if ((step as { id?: unknown }).id !== 'pack') problems.push(`${pins.pack} is not id pack`);
+    if (canonical(step.env ?? {}) !== canonical(PACK_ENV))
+      problems.push(`${pins.pack} does not set exactly SELECTED from the changes step`);
+    for (const key of Object.keys(step).filter((k) => !SCRIPT_STEP_KEYS.includes(k)))
+      problems.push(`${pins.pack} carries ${key}`);
+  }
+  return problems;
+}
 /**
  * Every way the planner and the jobs it drives depart from their pins. The planner has no `if`, so it runs on every
  * event, drafts included; each acceptance job needs it and runs only on its flag; the fleet matrix is the planner's.
@@ -564,6 +745,7 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
     problems.push('the planner does not hold exactly contents: read and actions: read');
   if (canonical(planner.outputs) !== canonical(PLANNER_OUTPUTS))
     problems.push('the planner does not output its flags and matrices from its steps');
+  problems.push(...plannerJobProblems(planner, DEVKIT_CI_PLANNER));
   const changes = (planner.steps ?? []).filter((s) => s.name === CHANGES_STEP);
   if (changes.length !== 1)
     problems.push(`the planner runs "${CHANGES_STEP}" ${String(changes.length)} times, not once`);
@@ -572,13 +754,14 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
     if (step.run !== CHANGES_RUN) problems.push('the changes step does not run its pinned command');
     if (canonical(step.env ?? {}) !== canonical(CHANGES_ENV))
       problems.push('the changes step does not set its pinned env');
-    for (const key of Object.keys(step).filter((k) => !['name', 'id', 'env', 'run'].includes(k)))
-      problems.push(`the changes step carries ${key}`);
   }
   for (const [id, condition] of Object.entries(ACCEPTANCE_IFS)) {
     const job = jobs[id];
     if (job === undefined) continue;
-    if (job.needs !== 'planner') problems.push(`${id} does not need the planner alone`);
+    if (HOSTED_ACCEPTANCE_JOBS.includes(id)) {
+      if (canonical(job.needs) !== canonical(HOSTED_ACCEPTANCE_NEEDS))
+        problems.push(`${id} does not need exactly the planner, setup and test`);
+    } else if (job.needs !== 'planner') problems.push(`${id} does not need the planner alone`);
     if (job.if !== condition) problems.push(`${id} does not run on its pinned condition`);
   }
   if ((jobs['acceptance']?.strategy?.matrix as unknown) !== ACCEPTANCE_MATRIX)
@@ -589,7 +772,7 @@ function plannerProblems(jobs: Record<string, Job>): string[] {
 }
 
 /** The jobs that run the build and run tiers: each is a full-suite run and may allow no skip. */
-const ACCEPTANCE_RUN_JOBS = ['acceptance', 'acceptance-visual', 'acceptance-hermes'] as const;
+const ACCEPTANCE_RUN_JOBS = ['acceptance', 'acceptance-hosted'] as const;
 
 /**
  * Every way a job that runs the suite's tiers could let a skip through: the allowance set on the job or on any of
@@ -665,6 +848,129 @@ function parityStepProblems(job: Job | undefined): string[] {
   }
   return problems;
 }
+
+/**
+ * The job that cancels a create-gco-app Renovate PR's first attempt once `setup` and every test shard have ended, one
+ * of them red, so the fleet acceptance entries running beside them stop. Its condition is pinned whole: without
+ * `failure()` it cancels green runs, without the branch clause it stops every PR, and without the attempt clause it
+ * cancels the one re-run of failed jobs too, so a flake would starve acceptance.
+ */
+const STOP_JOB = 'acceptance-stop';
+const STOP_NEEDS = ['setup', 'test'];
+const STOP_IF =
+  "${{ failure() && github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/create-gco-app') && github.run_attempt == 1 }}";
+const STOP_PERMISSIONS = { actions: 'write' };
+const STOP_STEPS = [
+  {
+    name: 'Cancel this run',
+    env: { GH_TOKEN: '${{ github.token }}' },
+    run: 'gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"',
+  },
+];
+/** The runner-class comment a credential-bearing hosted job carries (reusable-workflows.md §10). */
+const STOP_RUNNER_CLASS =
+  '# runner-class: credential-bearing (write-scoped built-in token: `actions: write`)';
+
+/** The raw text of one top-level job's block, comments included, or undefined when the job is absent. */
+function jobBlock(text: string, id: string): string | undefined {
+  const lines = text.split('\n');
+  const start = lines.indexOf(`  ${id}:`);
+  if (start === -1) return undefined;
+  let end = start + 1;
+  while (end < lines.length && !/^ {2}[\w-]+:\s*(#.*)?$/.test(lines[end]!)) end += 1;
+  return lines.slice(start, end).join('\n');
+}
+
+/** Every way the stop job, and the fleet acceptance job it stops, depart from their pins. */
+function stopJobProblems(doc: unknown, text: string): string[] {
+  const jobs = jobsOf(doc);
+  const job = jobs[STOP_JOB];
+  if (job === undefined) return [`no \`${STOP_JOB}\` job`];
+  const problems: string[] = [];
+  if (canonical(job.needs) !== canonical(STOP_NEEDS))
+    problems.push(`${STOP_JOB} does not need exactly setup and test`);
+  if (job.if !== STOP_IF) problems.push(`${STOP_JOB} does not run on its pinned condition`);
+  if (canonical(job.permissions) !== canonical(STOP_PERMISSIONS))
+    problems.push(`${STOP_JOB} does not hold exactly actions: write`);
+  if (job['runs-on'] !== 'ubuntu-latest') problems.push(`${STOP_JOB} is not on the hosted runner`);
+  if (!(jobBlock(text, STOP_JOB) ?? '').includes(STOP_RUNNER_CLASS))
+    problems.push(`${STOP_JOB} does not carry its credential-bearing runner-class comment`);
+  if (typeof job['timeout-minutes'] !== 'number')
+    problems.push(`job ${STOP_JOB} sets no timeout-minutes`);
+  if (job.defaults !== undefined) problems.push(`job ${STOP_JOB} sets defaults`);
+  if (canonical(job.steps) !== canonical(STOP_STEPS))
+    problems.push(`${STOP_JOB} does not run only its pinned cancel step`);
+  // A green run's acceptance starts when it does today only while the fleet job waits for the planner alone.
+  const acceptanceNeeds = jobs['acceptance']?.needs;
+  const waits = Array.isArray(acceptanceNeeds) ? acceptanceNeeds : [acceptanceNeeds];
+  for (const need of STOP_NEEDS)
+    if (waits.includes(need))
+      problems.push(`acceptance needs ${need}, so a green run waits for it`);
+  return problems;
+}
+
+describe('acceptance-stop — a red setup or test shard stops a create-gco-app Renovate first attempt', () => {
+  it('the real workflow carries the stop job as pinned', async () => {
+    const text = await read(CI);
+    expect(stopJobProblems(parseYamlDocument(text), text)).toEqual([]);
+  });
+
+  it('negative controls: each break is named', async () => {
+    const text = await read(CI);
+    const doc = () => parseYamlDocument(text) as { jobs: Record<string, Job> };
+    const withIf = (condition: string) => {
+      const d = doc();
+      d.jobs[STOP_JOB]!.if = condition;
+      return stopJobProblems(d, text);
+    };
+    const pinned = `${STOP_JOB} does not run on its pinned condition`;
+    expect(withIf(STOP_IF.replace('failure() && ', ''))).toEqual([pinned]);
+    expect(
+      withIf(STOP_IF.replace(" && startsWith(github.head_ref, 'renovate/create-gco-app')", '')),
+    ).toEqual([pinned]);
+    expect(withIf(STOP_IF.replace(' && github.run_attempt == 1', ''))).toEqual([pinned]);
+    expect(withIf(STOP_IF.replace("github.event_name == 'pull_request' && ", ''))).toEqual([
+      pinned,
+    ]);
+
+    for (const need of STOP_NEEDS) {
+      const waits = doc();
+      waits.jobs['acceptance']!.needs = ['planner', need];
+      expect(stopJobProblems(waits, text)).toEqual([
+        `acceptance needs ${need}, so a green run waits for it`,
+      ]);
+      const narrowed = doc();
+      narrowed.jobs[STOP_JOB]!.needs = STOP_NEEDS.filter((n) => n !== need);
+      expect(stopJobProblems(narrowed, text)).toEqual([
+        `${STOP_JOB} does not need exactly setup and test`,
+      ]);
+    }
+
+    const widened = doc();
+    widened.jobs[STOP_JOB]!.permissions = { actions: 'write', contents: 'read' };
+    expect(stopJobProblems(widened, text)).toEqual([
+      `${STOP_JOB} does not hold exactly actions: write`,
+    ]);
+
+    const fleet = doc();
+    fleet.jobs[STOP_JOB]!['runs-on'] = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
+    expect(stopJobProblems(fleet, text)).toEqual([`${STOP_JOB} is not on the hosted runner`]);
+
+    expect(
+      stopJobProblems(doc(), text.replace(STOP_RUNNER_CLASS, '# runner-class: hosted')),
+    ).toEqual([`${STOP_JOB} does not carry its credential-bearing runner-class comment`]);
+
+    const extraStep = doc();
+    extraStep.jobs[STOP_JOB]!.steps!.push({ name: 'Echo', run: 'true' });
+    expect(stopJobProblems(extraStep, text)).toEqual([
+      `${STOP_JOB} does not run only its pinned cancel step`,
+    ]);
+
+    const gone = doc();
+    delete gone.jobs[STOP_JOB];
+    expect(stopJobProblems(gone, text)).toEqual([`no \`${STOP_JOB}\` job`]);
+  });
+});
 
 describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', () => {
   it('the real workflow runs every shard of the map behind one Build & Test', async () => {
@@ -808,13 +1114,12 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     const runJobAllow = doc();
     runJobAllow.jobs['acceptance']!.env = { [ALLOW_SKIPS_ENV]: '1' };
     expect(shardWiringProblems(runJobAllow, keys)).toEqual([`acceptance sets ${ALLOW_SKIPS_ENV}`]);
-    const visualStepAllow = doc();
-    const visualRun = visualStepAllow.jobs['acceptance-visual']!.steps!.find(
-      (s) => s.name === 'Run the visual file',
-    )!;
-    visualRun.env = { ...visualRun.env, [ALLOW_SKIPS_ENV]: '1' };
-    expect(shardWiringProblems(visualStepAllow, keys)).toEqual([
-      `acceptance-visual step "Run the visual file" sets ${ALLOW_SKIPS_ENV}`,
+    const hostedStepAllow = doc();
+    const hostedRun = hostedStepAllow.jobs['acceptance-hosted']!.steps!.find((s) => s.name === HOSTED_RUN_STEP)!;
+    hostedRun.env = { ...hostedRun.env, [ALLOW_SKIPS_ENV]: '1' };
+    expect(shardWiringProblems(hostedStepAllow, keys)).toEqual([
+      `acceptance-hosted step "${HOSTED_RUN_STEP}" sets ${ALLOW_SKIPS_ENV}`,
+      'acceptance-hosted does not set its pinned run env',
     ]);
     const shardUndeclared = doc();
     const shardRun = shardUndeclared.jobs['acceptance']!.steps!.find(
@@ -1021,8 +1326,7 @@ const ALL_GREEN: Readonly<Record<string, string>> = {
   HERMES: 'true',
   PARITY: 'true',
   ACCEPTANCE_RESULT: 'success',
-  VISUAL_RESULT: 'success',
-  HERMES_RESULT: 'success',
+  HOSTED_RESULT: 'success',
   LEDGER_RESULT: 'success',
 };
 
@@ -1033,8 +1337,7 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
 
   const skipped = {
     ACCEPTANCE_RESULT: 'skipped',
-    VISUAL_RESULT: 'skipped',
-    HERMES_RESULT: 'skipped',
+    HOSTED_RESULT: 'skipped',
     LEDGER_RESULT: 'skipped',
   };
   const passes: [string, Record<string, string>][] = [
@@ -1052,16 +1355,16 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       { RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
     [
-      'acceptance and the Hermes job skipped with run and hermes false, the visual job and the ledger green',
-      { RUN: 'false', HERMES: 'false', ACCEPTANCE_RESULT: 'skipped', HERMES_RESULT: 'skipped' },
+      'acceptance skipped with run and hermes false, the hosted job and the ledger green',
+      { RUN: 'false', HERMES: 'false', ACCEPTANCE_RESULT: 'skipped' },
     ],
     [
-      'a selection without the Hermes file: acceptance green, the Hermes job skipped with hermes false',
-      { HERMES: 'false', HERMES_RESULT: 'skipped' },
+      'a selection without the Hermes file: acceptance and the hosted job green',
+      { HERMES: 'false' },
     ],
     [
-      'the visual job skipped with visual false, acceptance green',
-      { VISUAL: 'false', VISUAL_RESULT: 'skipped' },
+      'the hosted job skipped with visual and hermes false, acceptance green',
+      { VISUAL: 'false', HERMES: 'false', HOSTED_RESULT: 'skipped' },
     ],
     [
       'a skip-set pull request: parity, run and visual false, all four jobs skipped',
@@ -1087,9 +1390,9 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'acceptance is skipped with run=true',
     ],
     [
-      'a skipped acceptance-visual with visual true on a ready pull request',
-      { VISUAL_RESULT: 'skipped' },
-      'acceptance-visual is skipped with visual=true',
+      'a skipped acceptance-hosted with only visual true on a ready pull request',
+      { HERMES: 'false', HOSTED_RESULT: 'skipped' },
+      'acceptance-hosted is skipped with visual=true, hermes=false',
     ],
     [
       'a skipped acceptance whose planner wrote no flag',
@@ -1113,12 +1416,11 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'the acceptance ledger is skipped with run=, visual=true, hermes=true',
     ],
     [
-      'a skipped ledger with only visual true: the visual job ran, so its ledger is checked',
+      'a skipped ledger with only visual true: the hosted job ran, so its ledger is checked',
       {
         RUN: 'false',
         HERMES: 'false',
         ACCEPTANCE_RESULT: 'skipped',
-        HERMES_RESULT: 'skipped',
         LEDGER_RESULT: 'skipped',
       },
       'the acceptance ledger is skipped with run=false, visual=true, hermes=false',
@@ -1130,24 +1432,24 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'the acceptance ledger is failure',
     ],
     [
-      'a skipped acceptance-hermes with hermes true on a ready pull request',
-      { HERMES_RESULT: 'skipped' },
-      'acceptance-hermes is skipped with hermes=true',
+      'a skipped acceptance-hosted with only hermes true on a ready pull request',
+      { VISUAL: 'false', HOSTED_RESULT: 'skipped' },
+      'acceptance-hosted is skipped with visual=false, hermes=true',
     ],
     [
-      'a skipped acceptance-hermes whose planner wrote no flag',
-      { HERMES: '', HERMES_RESULT: 'skipped' },
-      'acceptance-hermes is skipped with hermes=',
+      'a skipped acceptance-hosted whose planner wrote no hermes flag',
+      { VISUAL: 'false', HERMES: '', HOSTED_RESULT: 'skipped' },
+      'acceptance-hosted is skipped with visual=false, hermes=',
     ],
     [
-      'a failed acceptance-hermes on a draft',
-      { DRAFT: 'true', HERMES_RESULT: 'failure' },
-      'acceptance-hermes is failure',
+      'a failed acceptance-hosted on a draft',
+      { DRAFT: 'true', HOSTED_RESULT: 'failure' },
+      'acceptance-hosted is failure',
     ],
     [
-      'a cancelled acceptance-visual',
-      { VISUAL_RESULT: 'cancelled' },
-      'acceptance-visual is cancelled',
+      'a cancelled acceptance-hosted',
+      { HOSTED_RESULT: 'cancelled' },
+      'acceptance-hosted is cancelled',
     ],
     [
       'a failed acceptance on a draft',
@@ -1205,7 +1507,7 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       d.jobs['planner']!.steps!.find((s) => s.name === CHANGES_STEP)!;
 
     // A dropped need hides the job's result from the gate.
-    for (const need of ['planner', 'acceptance', 'acceptance-visual', 'acceptance-hermes', 'acceptance-ledger']) {
+    for (const need of ['planner', 'acceptance', 'acceptance-hosted', 'acceptance-ledger']) {
       const dropped = doc();
       dropped.jobs['ci']!.needs = GATE_NEEDS.filter((n) => n !== need);
       expect(shardWiringProblems(dropped, keys)).toEqual([`Build & Test does not need ${need}`]);
@@ -1239,12 +1541,14 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       'set -eu',
     );
     expect(shardWiringProblems(noPipefail, keys)).toEqual([
+      `the planner step "${CHANGES_STEP}" runs a line off the allow-list: set -eu`,
       'the changes step does not run its pinned command',
     ]);
 
     const forced = doc();
     changesOf(forced).run = `${String(changesOf(forced).run).trimEnd()} || true\n`;
     expect(shardWiringProblems(forced, keys)).toEqual([
+      `the planner step "${CHANGES_STEP}" runs a line off the allow-list: node tools/create-gco-app/scripts/acceptance-changes.mjs || true`,
       'the changes step does not run its pinned command',
     ]);
 
@@ -1254,34 +1558,151 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       'the changes step carries continue-on-error',
     ]);
 
+    // An install step, or an install inside a step, delays every acceptance entry behind the planner.
+    const PLANNER_NAMES = PLANNER_STEPS.map((pin) => String(pin['name']));
+    const installStep = doc();
+    installStep.jobs['planner']!.steps!.splice(3, 0, { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile\n' });
+    expect(shardWiringProblems(installStep, keys)).toEqual([
+      `the planner runs steps ${[...PLANNER_NAMES.slice(0, 3), 'Install dependencies', ...PLANNER_NAMES.slice(3)].join(', ')}, not the pinned list`,
+      'the planner step "Install dependencies" runs a line off the allow-list: pnpm install --frozen-lockfile',
+    ]);
+    // Any line off the allow-list in a planner run is named: a package manager under any name, flags or alias, a
+    // script `node` runs by name, or a call chained after an allowed one.
+    for (const line of [
+      'pnpm install',
+      'pnpm dlx tsx --version',
+      'pnpm -C tools/create-gco-app install --frozen-lockfile',
+      'npx tsx --version',
+      'corepack enable',
+      'pnpx tsx --version',
+      'yarnpkg add tsx',
+      'node --run x',
+      'node tools/create-gco-app/scripts/acceptance-shards.mjs run; pnpm install',
+      'echo "$(pnpm install)"',
+    ]) {
+      const inPack = doc();
+      const pack = inPack.jobs['planner']!.steps!.find((s) => s.name === 'Pack the acceptance matrix')!;
+      pack.run = `${line}\n${String(pack.run)}`;
+      expect(shardWiringProblems(inPack, keys), line).toEqual([
+        `the planner step "Pack the acceptance matrix" runs a line off the allow-list: ${line}`,
+      ]);
+    }
+    // pnpm/action-setup installs when asked to, with no `run` at all.
+    const runInstall = doc();
+    (runInstall.jobs['planner']!.steps!.find((s) => s.name === 'Setup pnpm')! as Record<string, unknown>)['with'] = { run_install: true };
+    expect(shardWiringProblems(runInstall, keys)).toEqual(['the planner step "Setup pnpm" is not its pinned action and inputs']);
+    // A version Renovate moves is no change of the pin.
+    const bumped = doc();
+    const setupNode = bumped.jobs['planner']!.steps!.find((s) => s.name === 'Setup Node.js')! as Record<string, unknown>;
+    setupNode['uses'] = 'actions/setup-node@v99';
+    setupNode['with'] = { 'node-version': '99.0.0' };
+    expect(shardWiringProblems(bumped, keys)).toEqual([]);
+    // What runs the pinned lines is pinned too: the shell, the step and job env, the job's and the workflow's defaults.
+    const packOf = (d: { jobs: Record<string, Job> }) =>
+      d.jobs['planner']!.steps!.find((s) => s.name === PACK_STEP)! as Record<string, unknown>;
+    const packShell = doc();
+    packOf(packShell)['shell'] = 'npx --yes zx {0}';
+    expect(shardWiringProblems(packShell, keys)).toEqual(['the pack step carries shell']);
+    const changesShell = doc();
+    (changesOf(changesShell) as Record<string, unknown>)['shell'] = 'npx --yes zx {0}';
+    expect(shardWiringProblems(changesShell, keys)).toEqual(['the changes step carries shell']);
+    const packNodeOptions = doc();
+    packOf(packNodeOptions)['env'] = { ...PACK_ENV, NODE_OPTIONS: '--import=./tools/create-gco-app/scripts/setup.mjs' };
+    expect(shardWiringProblems(packNodeOptions, keys)).toEqual([
+      'the pack step does not set exactly SELECTED from the changes step',
+    ]);
+    const packId = doc();
+    packOf(packId)['id'] = 'packed';
+    expect(shardWiringProblems(packId, keys)).toEqual(['the pack step is not id pack']);
+    const jobNodeOptions = doc();
+    jobNodeOptions.jobs['planner']!.env = { NODE_OPTIONS: '--import=./x.mjs' };
+    expect(shardWiringProblems(jobNodeOptions, keys)).toEqual(['the planner job carries env']);
+    const jobDefaults = doc();
+    jobDefaults.jobs['planner']!.defaults = { run: { shell: 'npx --yes zx {0}' } };
+    expect(shardWiringProblems(jobDefaults, keys)).toEqual(['job planner sets defaults']);
+    const workflowNodeOptions = doc() as unknown as { env: Record<string, unknown>; jobs: Record<string, Job> };
+    workflowNodeOptions.env['NODE_OPTIONS'] = '--import=./x.mjs';
+    expect(shardWiringProblems(workflowNodeOptions, keys)).toEqual(['the workflow env sets NODE_OPTIONS']);
+
     const fixedOutput = doc();
     (fixedOutput.jobs['planner']! as { outputs?: Record<string, string> }).outputs!['run'] = 'true';
     expect(shardWiringProblems(fixedOutput, keys)).toEqual([
       'the planner does not output its flags and matrices from its steps',
     ]);
 
-    // Each acceptance job runs only on its own flag, out of draft.
-    const unflagged = doc();
-    unflagged.jobs['acceptance-visual']!.if =
-      "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}";
-    expect(shardWiringProblems(unflagged, keys)).toEqual([
-      'acceptance-visual does not run on its pinned condition',
-    ]);
+    // The hosted job runs when either flag is set, out of draft.
+    for (const condition of [
+      "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}",
+      "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.visual == 'true' }}",
+      "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}",
+      "${{ needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true' }}",
+    ]) {
+      const wrongIf = doc();
+      wrongIf.jobs['acceptance-hosted']!.if = condition;
+      expect(shardWiringProblems(wrongIf, keys)).toEqual(['acceptance-hosted does not run on its pinned condition']);
+    }
 
-    // The Hermes job runs on a draft no more than the fleet entries do.
-    const hermesOnDraft = doc();
-    hermesOnDraft.jobs['acceptance-hermes']!.if = "${{ needs.planner.outputs.run == 'true' }}";
-    expect(shardWiringProblems(hermesOnDraft, keys)).toEqual([
-      'acceptance-hermes does not run on its pinned condition',
+    // Each break of the one invocation or of the per-file check is named.
+    const hostedStep = (d: { jobs: Record<string, Job> }, name: string) =>
+      d.jobs['acceptance-hosted']!.steps!.find((s) => s.name === name)!;
+    const droppedHermes = doc();
+    hostedStep(droppedHermes, HOSTED_RUN_STEP).run = HOSTED_RUN.replace(/^.*run-mobile-hermes-export.*\n/m, '');
+    expect(shardWiringProblems(droppedHermes, keys)).toEqual(['acceptance-hosted does not run its pinned command']);
+    const swallowed = doc();
+    (hostedStep(swallowed, HOSTED_RUN_STEP) as Record<string, unknown>)['continue-on-error'] = true;
+    expect(shardWiringProblems(swallowed, keys)).toEqual([
+      'the hosted run step carries more than its name, env and run',
+    ]);
+    const noCheck = doc();
+    noCheck.jobs['acceptance-hosted']!.steps = noCheck.jobs['acceptance-hosted']!.steps!.filter(
+      (s) => s.name !== HOSTED_CHECK_STEP,
+    );
+    expect(shardWiringProblems(noCheck, keys)).toEqual([
+      `acceptance-hosted step "${HOSTED_CHECK_STEP}" departs from its pin`,
+    ]);
+    const softCheck = doc();
+    hostedStep(softCheck, HOSTED_CHECK_STEP).run = `${HOSTED_CHECK.run.trim()} || true\n`;
+    expect(shardWiringProblems(softCheck, keys)).toEqual([
+      `acceptance-hosted step "${HOSTED_CHECK_STEP}" departs from its pin`,
+    ]);
+    const checkFirst = doc();
+    const hostedSteps = checkFirst.jobs['acceptance-hosted']!.steps!;
+    const [check] = hostedSteps.splice(hostedSteps.findIndex((s) => s.name === HOSTED_CHECK_STEP), 1);
+    hostedSteps.splice(hostedSteps.findIndex((s) => s.name === HOSTED_RUN_STEP), 0, check!);
+    expect(shardWiringProblems(checkFirst, keys)).toEqual(['acceptance-hosted checks the files before it runs them']);
+    for (const name of HOSTED_VISUAL_ONLY_STEPS) {
+      const unconditional = doc();
+      delete hostedStep(unconditional, name).if;
+      expect(shardWiringProblems(unconditional, keys)).toEqual([
+        `acceptance-hosted step "${name}" does not run on the visual flag`,
+      ]);
+    }
+
+    // A billed job waits for the fleet: dropping `setup` or `test` from its needs is named.
+    for (const id of HOSTED_ACCEPTANCE_JOBS) {
+      for (const need of ['setup', 'test']) {
+        const noFleetWait = doc();
+        noFleetWait.jobs[id]!.needs = HOSTED_ACCEPTANCE_NEEDS.filter((n) => n !== need);
+        expect(shardWiringProblems(noFleetWait, keys)).toEqual([
+          `${id} does not need exactly the planner, setup and test`,
+        ]);
+      }
+    }
+
+    // The fleet's acceptance job does not wait for them.
+    const fleetWaits = doc();
+    fleetWaits.jobs['acceptance']!.needs = HOSTED_ACCEPTANCE_NEEDS;
+    expect(shardWiringProblems(fleetWaits, keys)).toEqual([
+      'acceptance does not need the planner alone',
     ]);
 
     // Its run step declares every capability, as each suite run does.
-    const hermesCaps = doc();
-    hermesCaps.jobs['acceptance-hermes']!.steps!.find((s) => s.name === 'Run the Hermes file')!.env![
-      CAPABILITIES_ENV
-    ] = 'node,pnpm';
-    expect(shardWiringProblems(hermesCaps, keys)).toEqual([
-      'acceptance-hermes step "Run the Hermes file" does not declare every capability',
+    const hostedCaps = doc();
+    hostedCaps.jobs['acceptance-hosted']!.steps!.find((s) => s.name === HOSTED_RUN_STEP)!.env![CAPABILITIES_ENV] =
+      'node,pnpm';
+    expect(shardWiringProblems(hostedCaps, keys)).toEqual([
+      `acceptance-hosted step "${HOSTED_RUN_STEP}" does not declare every capability`,
+      'acceptance-hosted does not set its pinned run env',
     ]);
     const drafts = doc();
     drafts.jobs['acceptance']!.if = "${{ needs.planner.outputs.run == 'true' }}";
@@ -1342,11 +1763,13 @@ describe('Build & Test — the planner and the jobs it drives', () => {
 });
 
 const NIGHTLY = '.github/workflows/devkit-acceptance-nightly.yml';
-/** The nightly's suite jobs, each `devkit-ci.yml`'s job but for this condition. */
+/**
+ * The nightly's suite jobs, each `devkit-ci.yml`'s job but for this condition and, for the hosted one, `needs`: the
+ * nightly has no `setup` or `test` job to wait for, so those need its planner alone.
+ */
 const NIGHTLY_IFS: Readonly<Record<string, string>> = {
   acceptance: "${{ needs.planner.outputs.run == 'true' }}",
-  'acceptance-visual': "${{ needs.planner.outputs.visual == 'true' }}",
-  'acceptance-hermes': "${{ needs.planner.outputs.hermes == 'true' }}",
+  'acceptance-hosted': "${{ needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true' }}",
   'acceptance-ledger':
     "${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}",
 };
@@ -1358,6 +1781,17 @@ const NIGHTLY_PLANNER_OUTPUTS = {
   matrix: '${{ steps.pack.outputs.matrix }}',
 };
 const NIGHTLY_CHANGES_STEP = 'Decide whether the night needs a full run';
+/** The nightly's planner: devkit-ci.yml's steps but a full checkout and its own changes step. */
+const NIGHTLY_PLANNER: PlannerPins = {
+  steps: PLANNER_STEPS.map((pin) =>
+    pin['name'] === 'Checkout' ? { name: 'Checkout', uses: 'actions/checkout' } : pin['name'] === CHANGES_STEP ? { name: NIGHTLY_CHANGES_STEP } : pin,
+  ),
+  changesStep: NIGHTLY_CHANGES_STEP,
+  ownKeys: ['if'],
+  job: "the nightly's planner",
+  changes: "the nightly's changes step",
+  pack: "the nightly's pack step",
+};
 
 /** Every way the nightly departs from its pins, `ci` being devkit-ci.yml's parsed document. */
 function nightlyProblems(nightly: unknown, ci: unknown): string[] {
@@ -1374,7 +1808,7 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   const ids = Object.keys(jobs).sort();
   if (
     ids.join(',') !==
-    ['acceptance', 'acceptance-hermes', 'acceptance-ledger', 'acceptance-visual', 'planner'].join(',')
+    ['acceptance', 'acceptance-hosted', 'acceptance-ledger', 'planner'].join(',')
   )
     problems.push(`the nightly's jobs are ${ids.join(', ')}`);
   const planner = jobs['planner'];
@@ -1383,6 +1817,10 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
     problems.push("the nightly's planner does not hold exactly contents: read and actions: read");
   if (canonical(planner?.outputs) !== canonical(NIGHTLY_PLANNER_OUTPUTS))
     problems.push("the nightly's planner does not output run, visual, hermes, selected and matrix from its steps");
+  if (planner !== undefined) problems.push(...plannerJobProblems(planner, NIGHTLY_PLANNER));
+  for (const key of Object.keys((nightly as { env?: object }).env ?? {}))
+    if (!WORKFLOW_ENV_KEYS.includes(key)) problems.push(`the nightly's workflow env sets ${key}`);
+  if ((nightly as { defaults?: unknown }).defaults !== undefined) problems.push('the nightly sets defaults');
   const changes = (planner?.steps ?? []).filter((st) => st.name === NIGHTLY_CHANGES_STEP);
   if (changes.length !== 1 || changes[0]!.run !== CHANGES_RUN)
     problems.push("the nightly's changes step does not run its pinned command once");
@@ -1394,13 +1832,61 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
     if (job === undefined) continue;
     if (job.if !== condition)
       problems.push(`the nightly's ${id} does not run on its pinned condition`);
+    const hosted = HOSTED_ACCEPTANCE_JOBS.includes(id);
+    if (hosted && job.needs !== 'planner')
+      problems.push(`the nightly's ${id} does not need the planner alone`);
     const withoutIf = (j: Job | undefined) =>
-      Object.fromEntries(Object.entries(j ?? {}).filter(([key]) => key !== 'if'));
+      Object.fromEntries(
+        Object.entries(j ?? {}).filter(([key]) => key !== 'if' && !(hosted && key === 'needs')),
+      );
     if (canonical(withoutIf(job)) !== canonical(withoutIf(ciJobs[id])))
       problems.push(`the nightly's ${id} departs from devkit-ci.yml's beyond its condition`);
   }
   return problems;
 }
+
+describe('the hosted job runs the files its flags select', () => {
+  const VISUAL_PATH = 'acceptance/tests/run-website-visual.acceptance.test.ts';
+  const HERMES_PATH = 'acceptance/tests/run-mobile-hermes-export.acceptance.test.ts';
+
+  /** Runs the pinned step under bash -e, as Actions does, with a `pnpm` that prints its arguments and exits `pnpmExit`. */
+  function runStep(visual: string, hermes: string, pnpmExit = 0) {
+    const bin = mkdtempSync(path.join(tmpdir(), 'hosted-run-'));
+    try {
+      writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "pnpm $*"\nexit ${String(pnpmExit)}\n`, { mode: 0o755 });
+      const result = spawnSync('bash', ['-e', '-c', HOSTED_RUN], {
+        encoding: 'utf8',
+        env: { PATH: `${bin}:${process.env['PATH'] ?? ''}`, VISUAL: visual, HERMES: hermes },
+      });
+      return { status: result.status, stdout: result.stdout };
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  }
+  const command = (...files: string[]) =>
+    `pnpm -C tools/create-gco-app test:acceptance:shared ${files.join(' ')}\n`;
+
+  it.each([
+    ['both flags', 'true', 'true', [VISUAL_PATH, HERMES_PATH]],
+    ['visual alone', 'true', 'false', [VISUAL_PATH]],
+    ['hermes alone', 'false', 'true', [HERMES_PATH]],
+  ])('%s: one invocation over exactly those files', (_name, visual, hermes, files) => {
+    expect(runStep(visual, hermes)).toEqual({ status: 0, stdout: command(...files) });
+  });
+
+  it.each([
+    ['both flags false', 'false', 'false'],
+    ['flags the planner never wrote', '', ''],
+  ])('%s: fails without running the whole lane', (_name, visual, hermes) => {
+    const { status, stdout } = runStep(visual, hermes);
+    expect(status).toBe(1);
+    expect(stdout).not.toContain('pnpm -C');
+  });
+
+  it("keeps vitest's failure", () => {
+    expect(runStep('true', 'true', 7).status).toBe(7);
+  });
+});
 
 describe('the acceptance nightly', () => {
   it("runs on a schedule and on dispatch, with its planner and devkit-ci.yml's suite jobs", async () => {
@@ -1433,6 +1919,7 @@ describe('the acceptance nightly', () => {
     )!;
     changes.run = `${String(changes.run).trimEnd()} || true\n`;
     expect(nightlyProblems(tolerated, ci)).toEqual([
+      `the nightly's planner step "${NIGHTLY_CHANGES_STEP}" runs a line off the allow-list: node tools/create-gco-app/scripts/acceptance-changes.mjs || true`,
       "the nightly's changes step does not run its pinned command once",
     ]);
 
@@ -1447,16 +1934,62 @@ describe('the acceptance nightly', () => {
     ]);
 
     const always = doc();
-    always.jobs['acceptance-visual']!.if = '${{ always() }}';
+    always.jobs['acceptance-hosted']!.if = '${{ always() }}';
     expect(nightlyProblems(always, ci)).toEqual([
-      "the nightly's acceptance-visual does not run on its pinned condition",
+      "the nightly's acceptance-hosted does not run on its pinned condition",
+    ]);
+
+    // The nightly has no `setup` or `test`, so a hosted job copying devkit-ci.yml's needs could never start.
+    const copiedNeeds = doc();
+    copiedNeeds.jobs['acceptance-hosted']!.needs = HOSTED_ACCEPTANCE_NEEDS;
+    expect(nightlyProblems(copiedNeeds, ci)).toEqual([
+      "the nightly's acceptance-hosted does not need the planner alone",
     ]);
 
     const extra = doc();
     extra.jobs['acceptance-parity'] = {};
     expect(nightlyProblems(extra, ci)).toEqual([
-      "the nightly's jobs are acceptance, acceptance-hermes, acceptance-ledger, acceptance-parity, acceptance-visual, planner",
+      "the nightly's jobs are acceptance, acceptance-hosted, acceptance-ledger, acceptance-parity, planner",
     ]);
+
+    // The nightly's planner takes devkit-ci.yml's planner pins: its steps, their run lines and keys, and the job's keys.
+    const nightlyNames = NIGHTLY_PLANNER.steps.map((pin) => String(pin['name']));
+    const installStep = doc();
+    installStep.jobs['planner']!.steps!.splice(3, 0, { name: 'Install', run: 'pnpm install --frozen-lockfile\n' });
+    expect(nightlyProblems(installStep, ci)).toEqual([
+      `the nightly's planner runs steps ${[...nightlyNames.slice(0, 3), 'Install', ...nightlyNames.slice(3)].join(', ')}, not the pinned list`,
+      `the nightly's planner step "Install" runs a line off the allow-list: pnpm install --frozen-lockfile`,
+    ]);
+    const changesShell = doc();
+    (changesShell.jobs['planner']!.steps!.find((st) => st.name === NIGHTLY_CHANGES_STEP)! as Record<string, unknown>)['shell'] =
+      'npx --yes zx {0}';
+    expect(nightlyProblems(changesShell, ci)).toEqual(["the nightly's changes step carries shell"]);
+    const packLine = doc();
+    const pack = packLine.jobs['planner']!.steps!.find((st) => st.name === PACK_STEP)!;
+    pack.run = `npx tsx --version\n${String(pack.run)}`;
+    expect(nightlyProblems(packLine, ci)).toEqual([
+      `the nightly's planner step "${PACK_STEP}" runs a line off the allow-list: npx tsx --version`,
+    ]);
+    const packShell = doc();
+    (packShell.jobs['planner']!.steps!.find((st) => st.name === PACK_STEP)! as Record<string, unknown>)['shell'] = 'npx --yes zx {0}';
+    expect(nightlyProblems(packShell, ci)).toEqual(["the nightly's pack step carries shell"]);
+    const runInstall = doc();
+    (runInstall.jobs['planner']!.steps!.find((st) => st.name === 'Setup pnpm')! as Record<string, unknown>)['with'] = { run_install: true };
+    expect(nightlyProblems(runInstall, ci)).toEqual([
+      `the nightly's planner step "Setup pnpm" is not its pinned action and inputs`,
+    ]);
+    const jobEnv = doc();
+    jobEnv.jobs['planner']!.env = { NODE_OPTIONS: '--import=./x.mjs' };
+    expect(nightlyProblems(jobEnv, ci)).toEqual(["the nightly's planner job carries env"]);
+    const jobDefaults = doc();
+    jobDefaults.jobs['planner']!.defaults = { run: { shell: 'npx --yes zx {0}' } };
+    expect(nightlyProblems(jobDefaults, ci)).toEqual(["the nightly's planner job carries defaults"]);
+    const workflowEnv = doc() as unknown as { env: Record<string, unknown> };
+    workflowEnv.env['NODE_OPTIONS'] = '--import=./x.mjs';
+    expect(nightlyProblems(workflowEnv, ci)).toEqual(["the nightly's workflow env sets NODE_OPTIONS"]);
+    const workflowDefaults = doc() as unknown as Record<string, unknown>;
+    workflowDefaults['defaults'] = { run: { shell: 'npx --yes zx {0}' } };
+    expect(nightlyProblems(workflowDefaults, ci)).toEqual(['the nightly sets defaults']);
   });
 });
 

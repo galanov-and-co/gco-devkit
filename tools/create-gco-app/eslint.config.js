@@ -35,6 +35,7 @@ export default defineConfig([
       "dist",
       "coverage",
       ".scaffolded-dev-app",
+      // Templates are linted by `pnpm lint:templates` with the generated project's own config (gco-devkit#1323).
       "templates/**",
       "acceptance/fixtures/live-count-island/module/**",
       "acceptance/fixtures/live-count-island/pages/**",

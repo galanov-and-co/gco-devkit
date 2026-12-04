@@ -27,7 +27,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
@@ -299,8 +299,14 @@ async function rewriteOverridesToVendored(
   // `file:`, not `link:`: pnpm installs a `file:` directory's own dependencies, and a `link:` target gets none.
   // The vendored copies carry no `node_modules`, so under `link:` a vendored CLI run inside the image (the Worker's
   // `gco-i18n sync`) cannot resolve its own imports (`Cannot find package '@galanov-and-co/i18n'`).
+  // An absolute path, never `file:./`: when a component lacks a required peer the root depends on, the scaffold's
+  // pnpm (11.1.2) installs it there under the root's specifier verbatim, so a relative one resolves from the
+  // component (`ERR_PNPM_LINKED_PKG_DIR_NOT_FOUND` at `edge/workers/api/.devkit-vendored/…`). The lockfile still
+  // records each package's directory relative to the root, which is what the image's frozen install reads; the
+  // real path keeps it there, because pnpm relates it to the root's real path (macOS `/var` is `/private/var`).
+  const realProjectDir = await realpath(projectDir);
   for (const entry of toVendor) {
-    overrides[entry.name] = `file:./.devkit-vendored/${entry.dirName}`;
+    overrides[entry.name] = `file:${toPosix(path.join(realProjectDir, '.devkit-vendored', entry.dirName))}`;
   }
   workspaceDoc['overrides'] = overrides;
   await writeFile(wsPath, stringifyYaml(workspaceDoc), 'utf-8');
