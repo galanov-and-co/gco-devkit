@@ -409,7 +409,7 @@ describe('draft gates — every pull-request trigger runs them once the PR is re
   it('counts only `uses:` values that name a devkit or local reusable workflow', () => {
     for (const ref of [
       'actions/checkout@v4',
-      'galanov-and-co/gco-devkit/.github/actions/build-frontend@v1',
+      'galanov-and-co/gco-devkit/.github/actions/build-website@v1',
       'other-org/repo/.github/workflows/gco-r.yml@v1',
     ]) {
       expect(calls(`jobs:\n  e2e:\n    uses: ${ref}\n`), ref).toEqual([]);

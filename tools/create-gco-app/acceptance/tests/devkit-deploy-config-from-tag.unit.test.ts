@@ -7,8 +7,8 @@
  * `frontend-nightale-v1.6.0` used the routes on `main` (reusable production deploy
  * plan, D1). These rows pin:
  *
- * - every checkout in `gco-frontend-deploy-production.yml` carries `inputs.release_tag`;
- * - every checkout after `validate-inputs` in `gco-frontend-deploy-staging.yml` carries
+ * - every checkout in `gco-website-deploy-production.yml` carries `inputs.release_tag`;
+ * - every checkout after `validate-inputs` in `gco-website-deploy-staging.yml` carries
  *   the tag that job resolved, and that job refuses a tag that does not exist (run
  *   against a real git remote);
  * - each deploy job declares `environment:` (D9);
@@ -27,8 +27,8 @@ import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
-const PRODUCTION = '.github/workflows/gco-frontend-deploy-production.yml';
-const STAGING = '.github/workflows/gco-frontend-deploy-staging.yml';
+const PRODUCTION = '.github/workflows/gco-website-deploy-production.yml';
+const STAGING = '.github/workflows/gco-website-deploy-staging.yml';
 const WORKERS = '.github/workflows/gco-workers-deploy.yml';
 const RELEASE_STAGING = '.github/workflows/gco-release-deploy-staging.yml';
 
@@ -75,7 +75,7 @@ describe('config from the tag (D1)', () => {
     }
     // validate-inputs, pseudo-scan and the deploy job each check out.
     expect(found).toEqual(
-      expect.arrayContaining(['validate-inputs', 'pseudo-scan', 'deploy-frontend-production']),
+      expect.arrayContaining(['validate-inputs', 'pseudo-scan', 'deploy-website-production']),
     );
   });
 
@@ -122,15 +122,15 @@ describe('the staging validate-inputs step refuses a tag that does not exist', (
     const clone = path.join(work, 'clone');
     git(work, 'init', '--bare', '-q', origin);
     git(work, 'clone', '-q', origin, clone);
-    mkdirSync(path.join(clone, 'frontend'), { recursive: true });
+    mkdirSync(path.join(clone, 'website'), { recursive: true });
     mkdirSync(path.join(clone, '.github'), { recursive: true });
     writeFileSync(
-      path.join(clone, 'frontend/package.json'),
-      JSON.stringify({ name: '@frontend/web', version: '1.2.0' }),
+      path.join(clone, 'website/package.json'),
+      JSON.stringify({ name: '@website/web', version: '1.2.0' }),
     );
     writeFileSync(
       path.join(clone, '.github/release-please-config.json'),
-      JSON.stringify({ packages: { frontend: { component: 'web' } } }),
+      JSON.stringify({ packages: { website: { component: 'web' } } }),
     );
     git(clone, 'add', '-A');
     git(clone, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'x');
@@ -149,7 +149,7 @@ describe('the staging validate-inputs step refuses a tag that does not exist', (
       const out = execFileSync('bash', ['-e', '-c', script], {
         cwd: path.join(work, 'clone'),
         encoding: 'utf-8',
-        env: { ...process.env, VERSION_INPUT: version, FRONTEND_PATH: 'frontend', GITHUB_OUTPUT: outFile },
+        env: { ...process.env, VERSION_INPUT: version, WEBSITE_PATH: 'website', GITHUB_OUTPUT: outFile },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       return { status: 0, out, outputs: readFileSync(outFile, 'utf-8') };
@@ -180,8 +180,8 @@ describe('the staging validate-inputs step refuses a tag that does not exist', (
 
 describe('environments are declared on the deploy jobs (D9)', () => {
   it.each([
-    [PRODUCTION, 'deploy-frontend-production', '${{ inputs.github-environment }}'],
-    [STAGING, 'deploy-frontend-staging', '${{ inputs.github-environment }}'],
+    [PRODUCTION, 'deploy-website-production', '${{ inputs.github-environment }}'],
+    [STAGING, 'deploy-website-staging', '${{ inputs.github-environment }}'],
     [WORKERS, 'deploy', '${{ inputs.github-environment || inputs.environment }}'],
     [RELEASE_STAGING, 'deploy', '${{ inputs.environment }}'],
   ])('%s job %s declares environment %s', (rel, jobId, expected) => {
@@ -198,7 +198,7 @@ describe('environments are declared on the deploy jobs (D9)', () => {
 
 describe('route-change reaches deploy-workers (D2)', () => {
   it.each([
-    [PRODUCTION, 'deploy-frontend-production'],
+    [PRODUCTION, 'deploy-website-production'],
     [WORKERS, 'deploy'],
   ])('%s passes route-change through', (rel, jobId) => {
     const job = workflow(rel).jobs[jobId];
@@ -329,16 +329,16 @@ describe('the production site to verify', () => {
   function resolve(verifyUrl: string, prodSiteUrl: string): { status: number; output: string; log: string } {
     const dir = mkdtempSync(path.join(tmpdir(), 'site-url-'));
     try {
-      mkdirSync(path.join(dir, 'frontend'));
+      mkdirSync(path.join(dir, 'website'));
       writeFileSync(
-        path.join(dir, 'frontend', 'package.json'),
+        path.join(dir, 'website', 'package.json'),
         JSON.stringify({ config: { PROD_SITE_URL: prodSiteUrl } }),
       );
       writeFileSync(path.join(dir, 'out'), '');
       try {
         const log = execFileSync('bash', ['-e', '-c', step()], {
           cwd: dir,
-          env: { ...process.env, VERIFY_URL: verifyUrl, FRONTEND_PATH: 'frontend', GITHUB_OUTPUT: path.join(dir, 'out') },
+          env: { ...process.env, VERIFY_URL: verifyUrl, WEBSITE_PATH: 'website', GITHUB_OUTPUT: path.join(dir, 'out') },
           encoding: 'utf-8',
         });
         return { status: 0, output: readFileSync(path.join(dir, 'out'), 'utf-8'), log };
@@ -362,7 +362,7 @@ describe('the production site to verify', () => {
     const prod = resolve('', 'https://example.com/admin/');
     expect(prod.status).toBe(1);
     expect(prod.log).toContain('pass verify-url (an origin, or an origin and a path)');
-    expect(prod.log).toContain('config.PROD_SITE_URL in frontend/package.json to an origin');
+    expect(prod.log).toContain('config.PROD_SITE_URL in website/package.json to an origin');
     const query = resolve('https://example.com/admin/?x=1', 'https://example.com');
     expect(query.status).toBe(1);
     expect(query.log).toContain('verify-url must be an origin');

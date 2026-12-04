@@ -512,7 +512,7 @@ describe('the parity skip set and the run rule', () => {
     ['a create-gco-app test', 'tools/create-gco-app/acceptance/tests/run-root-checks.acceptance.test.ts', true],
     ['a closure package the templates link', 'packages/i18n/src/index.ts', true],
     ['start-stack', 'tools/start-stack/src/compose-bake-workaround.ts', true],
-    ['a reusable workflow', '.github/workflows/gco-frontend-ci.yml', true],
+    ['a reusable workflow', '.github/workflows/gco-website-ci.yml', true],
     ['a composite action', '.github/actions/setup-node-pnpm/action.yml', true],
     ['the root lockfile', 'pnpm-lock.yaml', true],
     ['an unlisted root file', 'ci-install.mjs', false],

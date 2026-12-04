@@ -1,9 +1,6 @@
-# The website twin of the same-named `gco-frontend-` reusable (RFC §6 rename step 1): the same jobs, inputs and
-# outputs, with `frontend` renamed `website` in every key and value but `src/config/frontend-mode.ts`. Change both
-# files together until the frontend one is deleted; `devkit-website-frontend-pair.unit.test.ts` fails when they
-# drift. The run ids, samples and incidents cited in the comments below were measured on the frontend twin and its
-# callers; each job's timeout-minutes is its twin's, derived per `devkit/rules/reusable-workflows.md` §13 from the
-# steps the two share, which are all of them.
+# The run ids, samples and incidents cited in the comments below were measured on the same jobs under their earlier
+# `frontend` names and on those jobs' callers; each job's timeout-minutes was derived per
+# `devkit/rules/reusable-workflows.md` §13 from those runs.
 name: Shared Website - Deploy Staging
 
 on:

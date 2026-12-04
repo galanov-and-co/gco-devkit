@@ -798,8 +798,8 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // THE COUPLING THIS CHANGE CREATES, MADE VISIBLE. The resolver deliberately
     // fails rather than guessing, so a deploy target whose manifest declares no
     // wrangler no longer deploys at all. The two components `deploy-workers`
-    // ever receives are the worker (`service-path`) and the frontend
-    // (`frontend-path`); both must therefore ship the declaration. Drop it from
+    // ever receives are the worker and the website (each reusable's `service-path`
+    // or `website-path`); both must therefore ship the declaration. Drop it from
     // a template and every project scaffolded afterwards fails its FIRST
     // Cloudflare deploy — which is the last place to discover it.
     for (const template of [

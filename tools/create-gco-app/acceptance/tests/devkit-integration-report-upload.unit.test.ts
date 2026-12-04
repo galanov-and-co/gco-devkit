@@ -22,7 +22,7 @@ import { componentTemplateFiles } from '../../src/scaffold/layers.js';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const INTEGRATION_JOBS = [
-  { workflow: 'gco-frontend-ci.yml', job: 'integration_tests' },
+  { workflow: 'gco-website-ci.yml', job: 'integration_tests' },
   { workflow: 'gco-workers-ci.yml', job: 'integration-tests' },
 ] as const;
 
