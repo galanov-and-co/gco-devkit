@@ -80,7 +80,7 @@ jobs:
           # and renovate.json's `renovate` group move this line, the template's and the
           # image pin in one PR, after the 7-day release-age gate. Never major-only: "43"
           # runs the newest 43.x the day it ships, past the gate.
-          renovate-version: "44.261.1"
+          renovate-version: "45.3.0"
           # Repo/PR access (branches, pull requests). GH__CI__RENOVATE_RW_TOKEN is a fine-grained
           # PAT, which is the right shape for that — and cannot read GitHub Packages at
           # all (fine-grained PATs have no read:packages equivalent), which is why the
