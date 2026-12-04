@@ -83,7 +83,10 @@ export function readRoutes(read, configPath, env) {
   return { script: name, routes };
 }
 
-/** A config with no route reads no zone, so its live routes are never compared. */
+/**
+ * Live routes are read only in declared zones, so a config with no route reads none and its
+ * live routes are never compared.
+ */
 const NOT_COMPARED = 'No route declared, so live routes were not compared.';
 
 /**
@@ -298,12 +301,8 @@ export async function runGuard({
   const accounts = new Set();
   const live = await listLiveRoutes(declared, { fetch, token, base, accounts });
   const diff = diffRoutes(declared, live, script);
-  const lines = [
-    `Worker: ${script} (${source})`,
-    declared.length > 0
-      ? `Declared: ${list(declared)}`
-      : 'Declared: no route. Live routes are read only in declared zones, so none are read.',
-  ];
+  const lines = [`Worker: ${script} (${source})`];
+  if (declared.length > 0) lines.push(`Declared: ${list(declared)}`);
   if (diff.foreign.length > 0) {
     throw new GuardError(
       diff.foreign

@@ -248,7 +248,7 @@ jobs:
           echo "**Tag:** $TAG_NAME" >> $GITHUB_STEP_SUMMARY
           echo "**Commit:** $COMMIT_SHA" >> $GITHUB_STEP_SUMMARY
           echo "**Version id:** $VERSION_ID" >> $GITHUB_STEP_SUMMARY
-          echo "**Routes:** $ROUTES" >> $GITHUB_STEP_SUMMARY
+          echo "**Routes:** ${ROUTES:-(none declared; live routes not compared)}" >> $GITHUB_STEP_SUMMARY
           echo "**Source:** GitHub Release (pre-built artifact)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Links" >> $GITHUB_STEP_SUMMARY

@@ -12,9 +12,9 @@
  *
  * nightale's web `wrangler.toml` is copied in verbatim (origin/main 2bc7447): staging gives its
  * one route, and production, which declares none, passes with no route. nightale's `api` config
- * (main 64bc2d2, comments trimmed) holds routes and legacy `[[migrations]]` and takes the path it
- * always took; a Durable Object host with no route, a class, a `scheduled` handler and
- * `triggers.crons` passes.
+ * (main 64bc2d2, trimmed to what the guard reads) holds routes and legacy `[[migrations]]` and
+ * takes the path it always took; a Durable Object host with no route, a class, a `scheduled`
+ * handler and `triggers.crons` passes.
  *
  * The script is loaded through a computed `import()`: it is plain JavaScript run by node in
  * the composite, outside this package's TypeScript project.
@@ -100,7 +100,7 @@ preview_urls = false
 # NO routes. Going live adds { pattern = "nightale.co/*", zone_name = "nightale.co" } — owner-only (README § Go-live).
 `;
 
-/** nightale `edge/workers/api/wrangler.toml` at main 64bc2d2, comments trimmed: role `http`, routes, legacy `[[migrations]]`. */
+/** nightale `edge/workers/api/wrangler.toml` at main 64bc2d2, trimmed to what the guard reads: role `http`, routes, legacy `[[migrations]]`. */
 const NIGHTALE_API = `name = "nightale-api"
 main = "src/index.ts"
 upload_source_maps = true
@@ -479,7 +479,6 @@ describe('pre mode', () => {
     expect(result.command).toBe('deploy');
     expect(result.lines).toEqual([
       'Worker: nightale-web-production (--env production)',
-      'Declared: no route. Live routes are read only in declared zones, so none are read.',
       'No route declared, so live routes were not compared.',
       'Deploy: wrangler deploy (no route declared, so no zone names the account whose cron schedules and workers.dev state would be read).',
     ]);
@@ -747,7 +746,6 @@ describe('a config with no route', () => {
       expect(result.command).toBe('deploy');
       expect(result.lines).toEqual([
         `Worker: host-${env} (--env ${env})`,
-        'Declared: no route. Live routes are read only in declared zones, so none are read.',
         'No route declared, so live routes were not compared.',
         'Deploy: wrangler deploy (1 Durable Object export(s) declared).',
       ]);
@@ -888,7 +886,7 @@ describe('route-guard.mjs as the composite runs it', () => {
   it('pre on a host with no route: exits 0, an empty routes output and command deploy', async () => {
     const r = await cli('pre', 'staging', HOST);
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain('Declared: no route.');
+    expect(r.out).toContain('No route declared, so live routes were not compared.');
     expect(r.outputs).toBe('routes=\ncommand=deploy\n');
   });
 

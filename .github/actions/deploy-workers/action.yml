@@ -40,7 +40,7 @@ outputs:
     description: 'The Worker version this deploy uploaded and now routes at 100%'
     value: ${{ steps.read-back.outputs.version-id }}
   routes:
-    description: 'The route patterns bound to the Worker after the deploy, comma-separated'
+    description: 'The declared route patterns, comma-separated, checked live after the deploy; empty for a config that declares no route, whose live routes are not compared'
     value: ${{ steps.guard-post.outputs.routes }}
 
 runs:
@@ -313,7 +313,7 @@ runs:
         echo "**Environment:** $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
         echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
         echo "**Version:** $VERSION_ID (100%)" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Routes:** $ROUTES" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Routes:** ${ROUTES:-(none declared; live routes not compared)}" >> "$GITHUB_STEP_SUMMARY"
         echo "**Targets:** ${TARGETS:-(none: versions deploy publishes no targets; routes above)}" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Publish dry-run summary
