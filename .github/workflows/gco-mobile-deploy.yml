@@ -45,7 +45,7 @@ on:
         type: string
       github-environment:
         description: >-
-          The GitHub environment the reading jobs bind, whose secrets they read (hub host plan 13.1b, 13.6(b)): `prod`
+          The GitHub environment the reading jobs bind, whose secrets they read: `prod`
           or `stg` once the caller holds its copies there. Separate from the EAS environment. Empty (default) binds
           the `environment` input, as before.
         required: false

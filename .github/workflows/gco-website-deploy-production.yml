@@ -46,7 +46,7 @@ on:
         default: false
       github-environment:
         description: >-
-          The GitHub environment the deploy job binds, whose secrets it reads (hub host plan 13.6(b)): `prod` or
+          The GitHub environment the deploy job binds, whose secrets it reads: `prod` or
           `stg` once the caller holds its copies there. Separate from the wrangler environment. Default `production`.
         required: false
         type: string
@@ -92,7 +92,7 @@ on:
         default: false
       github-environment:
         description: >-
-          The GitHub environment the deploy job binds, whose secrets it reads (hub host plan 13.6(b)): `prod` or
+          The GitHub environment the deploy job binds, whose secrets it reads: `prod` or
           `stg` once the caller holds its copies there. Separate from the wrangler environment. Default `production`.
         required: false
         type: string
