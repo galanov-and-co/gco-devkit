@@ -11,7 +11,7 @@ set -euo pipefail
 # preset's release-age gate: it looks the tag up on Docker Hub (renovate/renovate, the same digests), which gives
 # Renovate release timestamps where GHCR gives none. Every such bump moves `renovate-version` in the same PR (the
 # shared preset's manager), and `devkit-renovate-validator-action.unit.test.ts` fails while the two versions differ.
-IMAGE='ghcr.io/renovatebot/renovate:44.261.1@sha256:6acd266508ae2f370fd91fb2ee0467b31a84b4c9bd08ad2b4c1387cfa286029c'
+IMAGE='ghcr.io/renovatebot/renovate:45.3.0@sha256:3960dd8e8f432e7beebd2d34afd35600e66a8a4b7c968a10c033dfaf432484a6'
 
 # LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. About 4 times the
 # slowest pull measured (48 s locally; 32 to 41 s on four cold fleet runners, 2026-11-15) and 5 times the slowest
