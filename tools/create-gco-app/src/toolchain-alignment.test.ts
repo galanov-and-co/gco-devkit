@@ -947,6 +947,17 @@ describe('scanner image pins — Renovate reachability', () => {
           .filter((key) => key !== 'description')
           .sort(),
       ).toEqual(['enabled', 'matchPackageNames', 'matchRepositories']);
+      // A later rule wins, and one matching by glob, regex, dep name or update type turns the five
+      // back on without naming them, so no rule in the preset may set `enabled: true`, at any depth.
+      let reenabled = 0;
+      JSON.parse(
+        await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8'),
+        (key: string, value: unknown) => {
+          if (key === 'enabled' && value === true) reenabled += 1;
+          return value;
+        },
+      );
+      expect(reenabled, 'a preset rule sets enabled: true').toBe(0);
     });
 
     it('sets allowedVersions on no other rule but eslint and osv-scanner', async () => {
