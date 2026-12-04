@@ -226,6 +226,7 @@ jobs:
         run: pnpm build
 
       - name: Start full stack
+        id: stack-up
         env:
           # CROSS-REPO CONTRACT (gco-devkit#212). The scaffolded compose.yaml mounts the
           # registry credential as `npmrc: file: ${NPMRC_PATH:-${HOME}/.npmrc}`. On the
@@ -265,6 +266,7 @@ jobs:
         run: pnpm stack:up -- -d --build
 
       - name: Wait for stack health
+        id: stack-health
         env:
           # THE ORDINARY PATH ON CI, and `.env` is the exception — not the other way round.
           #
@@ -330,6 +332,26 @@ jobs:
           done
           curl -sf "$HEALTH_URL" > /dev/null 2>&1 \
             || { echo "Stack failed to become healthy at ${HEALTH_URL}"; exit 1; }
+
+      # A stack that never answers says nothing about why: `-d` hides every container's output, and
+      # "Tear down stack" removes the containers. On gco-iam#367 the website container reinstalled its
+      # dependencies at start without a registry credential and exited; only a local `stack:up` showed it.
+      # Each service's last 300 lines, one collapsed group each, after `ps` for the exit codes.
+      #
+      # Safe to print: the containers' output only. No `docker compose config` and no `docker inspect`,
+      # which print the environment. The registry credential is a build secret, absent from the running
+      # containers. A CI checkout has no `.dev.vars` (gitignored), and wrangler prints every `.dev.vars`
+      # or environment value as "(hidden)" (wrangler 4.149.0 `wrangler-dist/cli.js` 34479, 191120-191136).
+      # devkit-e2e-stack-logs.unit.test.ts checks the condition, the order and the commands.
+      - name: Print stack logs
+        if: failure() && (steps.stack-up.outcome == 'failure' || steps.stack-health.outcome == 'failure')
+        run: |
+          docker compose ps --all
+          for service in $(docker compose ps --all --services); do
+            echo "::group::${service} (last 300 lines)"
+            docker compose logs --no-color --timestamps --tail=300 "$service"
+            echo "::endgroup::"
+          done
 
       # The Worker is the top-level environment of the frontend's wrangler config, with the wrangler
       # the lockfile pins. `dist/` is the one "Build frontend" wrote.
