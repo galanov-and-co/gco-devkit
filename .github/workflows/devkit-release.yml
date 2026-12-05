@@ -73,10 +73,10 @@ jobs:
   release-please:
     name: Release Please
     # runner-class: credential-bearing (write-capable organisation secret AND write-scoped built-in token)
-    #   Both kinds at once, and they revoke differently. `GH__CI__RELEASE_PLEASE_RW_TOKEN` is a
-    #   hand-rotated organisation PAT, held precisely BECAUSE it triggers workflows the
-    #   built-in token cannot — so a host that reads it can open a release PR that runs
-    #   CI everywhere. The workflow-level block also grants `contents: write`,
+    #   Both kinds at once, and they revoke differently. `GH__CI__ORG_BOT_PRIVATE_KEY` is the GCO
+    #   App's key, which mints write tokens on every repository, and the token minted below
+    #   triggers workflows the built-in token cannot — so a host that reads the key can open a
+    #   release PR that runs CI everywhere. The workflow-level block also grants `contents: write`,
     #   `pull-requests: write` and `packages: write`; that token expires with the
     #   job. Either kind alone pins this job.
     # Only `main` releases; see the header. Every later job `needs` this one, so a
@@ -90,6 +90,23 @@ jobs:
       # each release was cut at) and `<path>--tag_name`, for classify to read.
       release_outputs: ${{ toJSON(steps.release.outputs) }}
     steps:
+      # release-please's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
+      # the `GH__CI__RELEASE_PLEASE_RW_TOKEN` PAT (hub host plan 58.1), narrowed to this repository and to
+      # what release-please writes: the release commit, tags and releases (contents), the release pull
+      # request, and its `autorelease:` labels (issues). Like the PAT, and unlike the built-in token, its
+      # events start workflows, so the release pull request runs CI. It expires within the hour.
+      - name: Mint the release-please token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.GCO_APP_ID }}
+          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
       - name: Run Release Please
         id: release
         uses: googleapis/release-please-action@v5
@@ -98,8 +115,8 @@ jobs:
           # GitHub suppresses events from that token to prevent recursion. Measured on
           # PR #118: zero check-runs. Once `secret-scan / Secret Scan` is a required
           # check on main, a PR that can never report it can never merge, so every
-          # future release PR would be stranded. A PAT is what makes the checks run.
-          token: ${{ secrets.GH__CI__RELEASE_PLEASE_RW_TOKEN }}
+          # future release PR would be stranded. The App token is what makes the checks run.
+          token: ${{ steps.app-token.outputs.token }}
           config-file: .github/release-please-config.json
           manifest-file: .release-please-manifest.json
 

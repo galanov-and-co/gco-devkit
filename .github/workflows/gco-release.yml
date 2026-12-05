@@ -25,7 +25,9 @@ on:
         type: string
         default: ''
     secrets:
-      GH__CI__RELEASE_PLEASE_RW_TOKEN:
+      # The GCO App's key, from which the job mints release-please's token. Every caller passes
+      # `secrets: inherit`, so it arrives from the bound environment or the organization.
+      GH__CI__ORG_BOT_PRIVATE_KEY:
         required: false
     outputs:
       releases_created:
@@ -52,8 +54,9 @@ jobs:
   release-please:
     name: Release Please
     # runner-class: credential-bearing (write-capable organisation secret AND write-scoped built-in token)
-    #   Both kinds at once, and they revoke differently. `GH__CI__RELEASE_PLEASE_RW_TOKEN` is a
-    #   write-capable organisation secret — hand-rotated, unbounded until it is. The
+    #   Both kinds at once, and they revoke differently. `GH__CI__ORG_BOT_PRIVATE_KEY` is a
+    #   write-capable organisation secret, the GCO App's key, which mints write tokens on every
+    #   repository; the token minted below is narrowed, the key is not. The
     #   workflow-level block also grants `contents: write` — that one expires with
     #   the job. Either alone pins this job.
     runs-on: ubuntu-latest
@@ -85,10 +88,27 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # release-please's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
+      # the `GH__CI__RELEASE_PLEASE_RW_TOKEN` PAT (hub host plan 58.1), narrowed to this repository and to
+      # what release-please writes: the release commit, tags and releases (contents), the release pull
+      # request, and its `autorelease:` labels (issues). Like the PAT, and unlike the built-in token, its
+      # events start workflows, so the release pull request runs CI. It expires within the hour.
+      - name: Mint the release-please token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.GCO_APP_ID }}
+          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
       - name: Run Release Please
         id: release
         uses: googleapis/release-please-action@v5
         with:
-          token: ${{ secrets.GH__CI__RELEASE_PLEASE_RW_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: ${{ inputs.config-file }}
           manifest-file: ${{ inputs.manifest-file }}
