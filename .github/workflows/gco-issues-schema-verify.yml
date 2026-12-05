@@ -43,7 +43,7 @@
 #                               REFUSED under read — "You do not have permission to access
 #                               workflows" (run 36104789964) — and GitHub has no separate App
 #                               permission for them. Measured under write on 2026-09-25:
-#                               run 36161378381 (3.1.2, pending) read fields and workflows in
+#                               run 36161378381 (3.1.2) read fields and workflows in
 #                               one request and exited 0, "match". The CLI still never
 #                               mutates the project (see the mint step)
 #   issues: read                every repository's labels. Dropping it → the labels
@@ -71,21 +71,10 @@ on:
         description: >-
           Close the additive half of the drift instead of only reporting it. Creations only —
           `schema apply` never renames, deletes or reorders. Callers pass true on
-          `workflow_dispatch` alone; every scheduled and pull-request run leaves it false.
+          `workflow_dispatch` alone; every scheduled and push run leaves it false.
         type: boolean
         required: false
         default: false
-      mode:
-        description: >-
-          `strict` (the default) tolerates nothing. `pending` diffs the branch's
-          `issue-schema.yaml` against the base ref's and treats exactly the objects THIS
-          pull request adds as expected-absent. A removal, a changed option or an undeclared
-          live object still fails in both modes. Only a `pull_request` caller may pass
-          `pending`, so the tolerance cannot leak onto `main`: the step "Refuse an illegal
-          mode, and refuse `pending` outside a pull request" fails it on any other event.
-        type: string
-        required: false
-        default: strict
       version:
         description: >-
           The published `@galanov-and-co/issues` version to run, e.g. `1.1.0`. Pinned by the
@@ -103,7 +92,7 @@ on:
     secrets:
       GH__CI__ORG_BOT_PRIVATE_KEY:
         description: >-
-          Organization secret — the GCO App's private key. The installation token minted
+          The GCO App's private key, a secret of the environment `github-environment` names. The installation token minted
           from it is the only credential that reaches organization Projects v2 and issue
           fields.
         required: false
@@ -114,8 +103,7 @@ on:
           the auth step's warning rather than arriving as an opaque registry 401.
         required: false
 
-# The built-in token does nothing here but check out the repository for the schema file and
-# the base ref. Everything that reads the store runs on the App token.
+# The built-in token does nothing here but check out the repository for the schema file. Everything that reads the store runs on the App token.
 permissions:
   contents: read
 
@@ -131,9 +119,9 @@ env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
 # `devkit/rules/reusable-workflows.md` §8. Keyed on the caller's ref, on the EVENT, and on
-# both inputs. Inside a called workflow `github.ref` resolves to the CALLER's ref, so on
+# `apply`. Inside a called workflow `github.ref` resolves to the CALLER's ref, so on
 # `main` a scheduled run, a push run and a dispatched `apply: false` run are all
-# `refs/heads/main` with the same mode and the same apply — one group, and with
+# `refs/heads/main` with the same apply — one group, and with
 # `cancel-in-progress` live on the non-apply side, one cancels another. A cancelled daily run
 # is a gate that stopped reporting without going red, so the event is part of the key.
 # `cancel-in-progress` is FALSE when applying — `schema apply --apply` creates real objects
@@ -141,7 +129,7 @@ env:
 # reason `gco-publish-npm.yml` refuses to cancel.
 concurrency:
   group: >-
-    gco-issues-schema-verify-${{ github.ref }}-${{ github.event_name }}-${{ inputs.mode }}-${{ inputs.apply }}
+    gco-issues-schema-verify-${{ github.ref }}-${{ github.event_name }}-${{ inputs.apply }}
   cancel-in-progress: ${{ !inputs.apply }}
 
 jobs:
@@ -180,41 +168,10 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
-      - name: Refuse an illegal mode, and refuse `pending` outside a pull request
-        env:
-          MODE: ${{ inputs.mode }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          case "$MODE" in
-            strict) ;;
-            pending)
-              if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "pull_request_target" ]; then
-                echo "::error::mode 'pending' was passed on a '${EVENT}' event. Only a pull_request caller may tolerate its own additions; on main nothing is tolerated."
-                exit 1
-              fi
-              ;;
-            *)
-              echo "::error::mode must be 'strict' or 'pending'; got '${MODE}'."
-              exit 1
-              ;;
-          esac
-          echo "mode=${MODE} on event=${EVENT}"
-
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          # A SHALLOW CHECKOUT IS ENOUGH, AND `pending` DOES NOT NEED A DEEPER ONE. The base
-          # commit is supplied by the explicit `git fetch` in the verify step below, which
-          # creates `refs/remotes/origin/<base>` for `git show <ref>:./issue-schema.yaml` to
-          # read; nothing here walks history, so there is no depth to buy.
-          #
-          # This used to be an expression of the form `(inputs.mode == 'pending' && 0) || 1`,
-          # which is DEAD: in a GitHub expression `0` is FALSY, so `true && 0` yields `0`,
-          # and `0 || 1` then falls
-          # through to `1`. It resolved to `1` in every mode — `pending` runs logged
-          # `fetch-depth: 1` (runs 35003499814 and 35003402306) — and the conditional only
-          # looked like it was doing something. Same falsy trap as
-          # `devkit/rules/reusable-workflows.md` §11's cache expression.
+          # Shallow: the job reads one file of this commit and walks no history.
           fetch-depth: 1
 
       - uses: pnpm/action-setup@v6
@@ -292,7 +249,7 @@ jobs:
           # (the only mutation replaces the whole option list — galanov-and-co/gco-portfolio#36),
           # `ApplyAction` has only `create_label` and `create_issue_field`, and `src/schema/`
           # names `ProjectV2` only inside read selections. THE TOKEN'S REACH IS WIDER THAN THAT
-          # CODE: write on EVERY organization project, on EVERY run — scheduled, pull request
+          # CODE: write on EVERY organization project, on EVERY run — scheduled, push
           # and dispatch — held as `GH_TOKEN` by a `pnpm dlx` process whose dependency tree
           # resolves at run time, so a compromised dependency could edit or delete any project.
           # The owner approved that reach (2026-09-25) for the measured reason above: GitHub
@@ -305,22 +262,14 @@ jobs:
       # package. The CODE comes from the registry — that is what consumers run — but the
       # SCHEMA must be this commit's, or a push that changes `issue-schema.yaml` would verify
       # the previously published copy and be blind to exactly the change that triggered it.
-      # `--pending` also resolves its base ref with `git show` beside the verified file, which
-      # only works inside the checkout.
       - name: schema verify
         if: ${{ !inputs.apply }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ inputs.version }}
-          MODE: ${{ inputs.mode }}
-          BASE_REF: ${{ github.base_ref }}
         run: |
           set -u
           ARGS=(schema verify --schema packages/issues/issue-schema.yaml)
-          if [ "$MODE" = "pending" ]; then
-            git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-            ARGS+=(--pending "origin/${BASE_REF}")
-          fi
           echo "Running: issues ${ARGS[*]}  (@galanov-and-co/issues@${VERSION})"
           set +e
           pnpm dlx "@galanov-and-co/issues@${VERSION}" "${ARGS[@]}"
