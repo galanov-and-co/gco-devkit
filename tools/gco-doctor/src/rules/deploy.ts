@@ -13,13 +13,15 @@ import type { Rule, RuleResult } from '../types.js';
  *
  * The shared deploys run `wrangler deploy --env staging|production`, and each one's
  * route guard compares the environment's declared routes with Cloudflare's. So each
- * of the two environments must declare its own routes, every route in the
+ * of the two environments declares its own routes, if any, every route in the
  * `{ pattern, zone_name }` form the guard reads, and no `*.workers.dev` host or preview
- * URL may publish the Worker beside them. `routes` is inheritable, so a top-level array
+ * URL may publish the Worker, with routes or without: a Worker reached only through
+ * bindings, a Durable Object host among them, declares none. `routes` is inheritable, so a top-level array
  * would hand the production hosts to staging. Other environments are not deployed by
  * the shared workflows and are not checked.
  *
- * A website's `PROD_SITE_URL` must be an origin a production route serves. The
+ * A website's `PROD_SITE_URL` must be an origin a production route serves, so a website,
+ * unlike a Worker, must declare production routes. The
  * production verify fetches it, or the `verify-url` its production caller passes, which
  * may carry the path a website serves when several share the host. Its
  * `STAGING_SITE_URL` is only a warning: a staging host may differ on purpose (gco-iam
@@ -143,17 +145,9 @@ function checkRoutes(context: Context, env: string, table: Table, line?: number)
     ...(Array.isArray(routes) ? (routes as unknown[]) : []),
     ...(table['route'] === undefined ? [] : [table['route']]),
   ];
-  if (entries.length === 0) {
-    if (routes === undefined || Array.isArray(routes)) {
-      report(
-        context,
-        `[env.${env}] declares no routes`,
-        `Add \`routes = [ { pattern = "<host>/*", zone_name = "<zone>" } ]\` to [env.${env}]`,
-        line,
-      );
-    }
-    return patterns;
-  }
+  // An environment may declare no route: a Worker reached only through bindings, a Durable Object host among them,
+  // deploys with none, and the route guard passes it (decision 86). `workers_dev = false` still keeps it unpublished.
+  if (entries.length === 0) return patterns;
   for (const route of entries) {
     if (typeof route === 'string') {
       report(
@@ -296,7 +290,7 @@ async function callerVerifyUrl(projectRoot: string, componentPath: string): Prom
 function checkProdSiteUrl(
   context: Context,
   config: Record<string, unknown>,
-  patterns: string[],
+  patterns: string[] | undefined,
   verifyUrl: VerifyUrl | undefined,
 ): void {
   const value = config['PROD_SITE_URL'];
@@ -316,8 +310,20 @@ function checkProdSiteUrl(
     packageResult(context, `config.PROD_SITE_URL ${value} is not an origin`, action);
     return;
   }
-  if (patterns.length === 0) return;
+  // A missing [env.production] is already reported as that.
+  if (patterns === undefined) return;
   const line = lineOf(context.text, '[env.production]');
+  if (patterns.length === 0) {
+    // A website always serves its site, so a production environment with no route is a defect: decision 86 lets only
+    // a Worker reached through bindings declare none.
+    report(
+      context,
+      `config.PROD_SITE_URL host ${url.hostname} is served by no [env.production] route`,
+      `Add \`routes = [ { pattern = "${url.hostname}/*", zone_name = "<zone>" } ]\` to [env.production]`,
+      line,
+    );
+    return;
+  }
   const onHost = patterns.filter((pattern) => hostMatches(pattern, url.hostname));
   if (onHost.length === 0) {
     report(
@@ -604,13 +610,13 @@ async function checkComponent(projectRoot: string, component: Component): Promis
   checkTopLevelRoutes(context, top);
 
   const envs = isTable(top['env']) ? top['env'] : {};
-  const patterns: Record<string, string[]> = {};
+  // An environment with no table has no entry: it is reported once, as missing.
+  const patterns: Partial<Record<string, string[]>> = {};
   for (const env of ENVIRONMENTS) {
     const table = envs[env];
     const line = lineOf(text, `[env.${env}]`);
     if (!isTable(table)) {
       report(context, `No [env.${env}]`, `Declare [env.${env}] with its own name and routes`);
-      patterns[env] = [];
       continue;
     }
     patterns[env] = checkRoutes(context, env, table, line);
@@ -621,7 +627,7 @@ async function checkComponent(projectRoot: string, component: Component): Promis
     const config = await siteUrls(componentDir);
     if (config) {
       const verifyUrl = await callerVerifyUrl(projectRoot, component.path);
-      checkProdSiteUrl(context, config, patterns['production'] ?? [], verifyUrl);
+      checkProdSiteUrl(context, config, patterns['production'], verifyUrl);
       checkStagingSiteUrl(context, config, patterns['staging'] ?? []);
     }
   }
