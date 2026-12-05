@@ -56,6 +56,7 @@ jobs:
     #   them. The token this job mints is narrowed to gco-devkit `contents: write`; the narrowing bounds what the job
     #   asks for, not what the runner is handed. The built-in token is read-only here.
     runs-on: ubuntu-latest
+    environment: prod
     # Stops a hung run: no run history yet, so derived analytically (reusable-workflows.md §13). Set up at most 16 s
     # (acceptance-parity's 43 green checks entries 2026-11-19/20); the full-history checkout of a 17 MB repository and
     # a fetch of one commit, at most 90 s together; the artifact download, the token mint, two runs of the check
