@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - 'packages/openapi/**'
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
+<% for (const comp of it.components.filter(it.isHttpWorker)) { -%>
       - '<%= comp.path %>/**/package.json'
 <% } -%>
 <% for (const comp of it.components.filter(c => c.type === 'go')) { -%>
@@ -19,7 +19,7 @@ on:
   pull_request:
     paths:
       - 'packages/openapi/**'
-<% for (const comp of it.components.filter(c => c.type === 'worker')) { -%>
+<% for (const comp of it.components.filter(it.isHttpWorker)) { -%>
       - '<%= comp.path %>/**/package.json'
 <% } -%>
 <% for (const comp of it.components.filter(c => c.type === 'go')) { -%>

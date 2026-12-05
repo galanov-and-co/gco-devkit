@@ -1,4 +1,8 @@
 <% const _productRoot = it.componentPath.split('/').map(() => '..').join('/'); -%>
+<%
+// A host of Durable Object classes serves no HTTP API: no OpenAPI document, client or bundle-size budget.
+const _host = it.role === 'durable-object';
+-%>
 {
   "name": "@worker/<%= it.componentName %>",
   "type": "module",
@@ -21,15 +25,21 @@
     "lint:code": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "lint:tsc": "tsc --noEmit",
+<% if (!_host) { -%>
     "openapi:codegen": "node scripts/orval-codegen.mjs",
     "openapi:codegen:check": "node scripts/generate-check.mjs",
+<% } -%>
     "test:unit": "pnpm run --if-present i18n:sync && vitest run --config vitest.unit.config.ts --coverage",
     "test:unit:related": "pnpm run --if-present i18n:sync && vitest related --run --config vitest.unit.config.ts tests/architecture.unit.test.ts",
     "test:unit:watch": "vitest --config vitest.unit.config.ts",
     "test:integration": "pnpm run --if-present i18n:sync && vitest run --config vitest.integration.config.ts --passWithNoTests",
     "test:all": "pnpm test:unit && pnpm test:integration",
+<% if (_host) { -%>
+    "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run test:all"
+<% } else { -%>
     "bundle-size:check": "node ./scripts/check-bundle-size.js",
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all"
+<% } -%>
   },
   "dependencies": {
 <% if (it.i18n) { -%>
@@ -40,7 +50,9 @@
     "@galanov-and-co/i18n": "catalog:",
 <% } -%>
     "@galanov-and-co/workers-logging": "catalog:",
+<% if (!_host) { -%>
     "hono": "catalog:",
+<% } -%>
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -48,7 +60,9 @@
     "@cloudflare/workers-types": "catalog:",
 <%= it.slot('package-dev-dependency', { indent: '    ' }) -%>
     "@eslint/js": "catalog:",
+<% if (!_host) { -%>
     "@hono/zod-validator": "catalog:",
+<% } -%>
     "@galanov-and-co/config-eslint": "catalog:",
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
@@ -56,7 +70,9 @@
 <% if (it.i18n) { -%>
     "@galanov-and-co/i18n-cli": "catalog:",
 <% } -%>
+<% if (!_host) { -%>
     "@galanov-and-co/openapi-toolkit": "catalog:",
+<% } -%>
     "@vitest/coverage-istanbul": "catalog:",
 <% if ((it.bindings || []).length > 0) { -%>
     "drizzle-orm": "catalog:",
@@ -66,8 +82,10 @@
     "eslint-plugin-import-x": "catalog:",
     "eslint-plugin-promise": "catalog:",
     "globals": "catalog:",
+<% if (!_host) { -%>
     "openapi-typescript": "catalog:",
     "orval": "catalog:",
+<% } -%>
     "prettier": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",

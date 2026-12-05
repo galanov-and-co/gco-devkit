@@ -172,6 +172,8 @@ export function resolveReusable(raw: string): string | undefined {
 
 interface ParsedWorkflow {
   readonly jobs: Record<string, ParsedJob>;
+  /** `on.workflow_call.inputs.<name>.default`, as text: what an input the caller omits holds. */
+  readonly inputDefaults: Record<string, string>;
 }
 
 interface ParsedJob {
@@ -181,6 +183,8 @@ interface ParsedJob {
   readonly steps: ParsedStep[];
   /** Job-level `defaults.run.working-directory`, post-substitution. */
   readonly workingDirectory?: string;
+  /** The job's `if:`, as written. */
+  readonly if?: string;
 }
 
 interface ParsedStep {
@@ -189,6 +193,8 @@ interface ParsedStep {
   readonly run?: string;
   /** Step-level `working-directory`, post-substitution. */
   readonly workingDirectory?: string;
+  /** The step's `if:`, as written. */
+  readonly if?: string;
 }
 
 /** Read + YAML-parse a workflow file into the shape this analyzer needs. */
@@ -204,7 +210,39 @@ async function parseWorkflowFile(absPath: string): Promise<ParsedWorkflow> {
       }
     }
   }
-  return { jobs };
+  return { jobs, inputDefaults: readInputDefaults(doc) };
+}
+
+/** `on.workflow_call.inputs.<name>.default` of a reusable workflow's document, each as text. */
+function readInputDefaults(doc: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  const record = (v: unknown): Record<string, unknown> | undefined =>
+    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+  const inputs = record(record(record(record(doc)?.['on'])?.['workflow_call'])?.['inputs']);
+  for (const [name, spec] of Object.entries(inputs ?? {})) {
+    const value = record(spec)?.['default'];
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') out[name] = String(value);
+  }
+  return out;
+}
+
+/** `${{ inputs.<name> }}`, `inputs.<name>` and their `!` negation: an `if:` that reads one input alone. */
+const INPUT_CONDITION = /^(?:\$\{\{\s*)?(!?)\s*inputs\.([A-Za-z0-9_-]+)\s*(?:\}\})?$/;
+
+/**
+ * Whether a step or job whose `if:` is `condition` runs, given the reusable's `inputs` (the caller's `with:` over the
+ * reusable's defaults). An `if:` that reads one input, bare or in `${{ }}`, possibly negated, is evaluated: an input
+ * holding `false`, the empty text or nothing is false, as a boolean input the caller sets `false` (or `"false"`) is.
+ * Any other `if:` reads something but inputs (a step's outcome, the event, a matrix value): it is kept, as a step that
+ * may run.
+ */
+export function runsOnInputs(condition: string | undefined, inputs: Record<string, string>): boolean {
+  if (condition === undefined) return true;
+  const match = INPUT_CONDITION.exec(condition.trim());
+  if (match === null) return true;
+  const value = inputs[match[2]!];
+  const truthy = value !== undefined && value !== '' && value !== 'false';
+  return match[1] === '!' ? !truthy : truthy;
 }
 
 function parseJob(raw: unknown): ParsedJob {
@@ -212,6 +250,7 @@ function parseJob(raw: unknown): ParsedJob {
   const job = raw as Record<string, unknown>;
   const uses = typeof job['uses'] === 'string' ? job['uses'] : undefined;
   const workingDirectory = readDefaultWorkingDir(job['defaults']);
+  const condition = typeof job['if'] === 'string' || typeof job['if'] === 'boolean' ? String(job['if']) : undefined;
   const steps: ParsedStep[] = [];
   const rawSteps = job['steps'];
   if (Array.isArray(rawSteps)) {
@@ -226,10 +265,11 @@ function parseJob(raw: unknown): ParsedJob {
           typeof step['working-directory'] === 'string'
             ? step['working-directory']
             : undefined,
+        ...(typeof step['if'] === 'string' || typeof step['if'] === 'boolean' ? { if: String(step['if']) } : {}),
       });
     }
   }
-  return { uses, steps, workingDirectory };
+  return { uses, steps, workingDirectory, ...(condition !== undefined ? { if: condition } : {}) };
 }
 
 /** Pull `defaults.run.working-directory` out of a job's `defaults:` block. */
@@ -510,8 +550,12 @@ async function collectRunStepsFromFile(
 
   const parsed = await parseWorkflowFile(absPath);
   out.usesRefs.push(...extractUses(parsed, fromLabel));
+  // What each `if:` reads: the caller's `with:` over this workflow's input defaults (`runsOnInputs`).
+  const conditionInputs = { ...parsed.inputDefaults, ...inputs };
 
   for (const [jobKey, job] of Object.entries(parsed.jobs)) {
+    // A job or step the inputs turn off runs no command: its steps map to no script.
+    if (!runsOnInputs(job.if, conditionInputs)) continue;
     // A `uses:` job — recurse into the reusable workflow.
     if (job.uses) {
       const resolved = resolveReusable(job.uses);
@@ -542,6 +586,7 @@ async function collectRunStepsFromFile(
     const jobWd = substituteInputs(job.workingDirectory, inputs);
     for (const step of job.steps) {
       if (step.run === undefined) continue;
+      if (!runsOnInputs(step.if, conditionInputs)) continue;
       const { kind, check, pnpmFilter, ifPresent } = classifyRunStep(step.run);
       const stepWd =
         substituteInputs(step.workingDirectory, inputs) ?? jobWd;

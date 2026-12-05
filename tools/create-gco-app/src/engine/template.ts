@@ -47,6 +47,29 @@ export function roleContext(component: Pick<Component, 'type' | 'role' | 'classe
   return { role: workerRole(component), classes: [...(component.classes ?? [])] };
 }
 
+/**
+ * The context's `hasComponentType` for `components`: whether each type is present, `worker` counting HTTP workers
+ * only. It is the one HTTP-worker test of every OpenAPI site: `packages/openapi`, its CI and hook, the root OpenAPI
+ * scripts and the clients a caller generates are for a component that serves an HTTP API, which a host does not.
+ */
+export function componentTypesPresent(
+  components: readonly Pick<Component, 'type' | 'role'>[],
+): { website: boolean; worker: boolean; go: boolean } {
+  return {
+    website: components.some((c) => c.type === 'website'),
+    worker: components.some(isHttpWorker),
+    go: components.some((c) => c.type === 'go'),
+  };
+}
+
+/**
+ * A worker that serves HTTP: one of role `http`. The test every OpenAPI site makes of a worker, templates included
+ * (`it.isHttpWorker`): an HTTP worker owns or shares the edge OpenAPI surface, a host has none.
+ */
+export function isHttpWorker(component: Pick<Component, 'type' | 'role'>): boolean {
+  return component.type === 'worker' && !isHost(component);
+}
+
 /** A worker of role `durable-object`: it holds classes and serves no HTTP. */
 export function isHost(component: Pick<Component, 'type' | 'role'>): boolean {
   return component.type === 'worker' && workerRole(component) === 'durable-object';
@@ -115,6 +138,10 @@ export interface TemplateContext {
   /** Schema-scoped rendering: the schema name (e.g. "public", "users") */
   schemaName?: string;
   dependencies?: TemplateDependencies;
+  /**
+   * Which component types the project holds (`componentTypesPresent`). `worker` counts HTTP workers only: every
+   * reader gates an OpenAPI piece on it, and a host of Durable Object classes serves no HTTP API.
+   */
   hasComponentType?: Partial<{
     website: boolean;
     worker: boolean;
@@ -223,6 +250,8 @@ export async function renderTemplate(
       goRoutePrefix,
       // The module file of a host's class, without its extension (`../manifest/classes.ts`).
       classModuleStem,
+      // Whether a component is a worker that serves HTTP, the test of every OpenAPI site (`isHttpWorker`).
+      isHttpWorker,
     });
     return rendered;
   }

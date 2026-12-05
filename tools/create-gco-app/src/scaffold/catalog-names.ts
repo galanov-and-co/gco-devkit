@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { renderTemplate } from '../engine/template.js';
+import { componentTypesPresent, renderTemplate } from '../engine/template.js';
 import type { Component, TemplateContext } from '../engine/template.js';
 import type { DatabaseResource } from '../manifest/read.js';
 import { componentParts, componentTemplateFiles } from './layers.js';
@@ -66,15 +66,16 @@ const ROOT_ISSUES_ENTRY = '@galanov-and-co/issues';
 
 /**
  * The names an `add` of `component` writes at the project root: the root `package.json` entries
- * `updateRootPackageJson` adds where they are absent, and, while the project after the add holds a worker or a Go
+ * `updateRootPackageJson` adds where they are absent, and, while the project after the add holds an HTTP worker or a Go
  * service and has no `packages/openapi/`, the whole `packages/openapi/package.json` `renderOpenapiPackage` writes.
  */
 export async function rootCatalogNames(
   projectRoot: string,
-  component: Pick<Component, 'type'>,
+  component: Pick<Component, 'type' | 'role'>,
   context: TemplateContext,
 ): Promise<string[]> {
-  const openapi = component.type === 'worker' || component.type === 'go';
+  const present = componentTypesPresent([component]);
+  const openapi = present.worker || present.go;
   const rootFile = path.join(projectRoot, 'package.json');
   const rootDevDependencies = existsSync(rootFile)
     ? ((

@@ -6,13 +6,15 @@
  * re-export and an `[exports.<Class>]` table in the wrangler region, inherited by every environment, and the host
  * carries no HTTP app and no route. Render-only, on the create and add entry points. Each row fails when no scenario
  * holds a host, so a matrix that loses its hosts cannot pass them vacuously. A host with the i18n part holds its
- * renderer and the shared sync step and assets entries; one without holds no piece of the part.
+ * renderer and the shared sync step and assets entries; one without holds no piece of the part. A host has no OpenAPI
+ * or bundle-size script, its CI caller turns both steps off, and OpenAPI's component graph never lists it.
  */
 
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
+import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classModuleFile, classModuleStem } from '../../src/manifest/classes.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK } from '../../src/generated/marks.js';
@@ -172,6 +174,43 @@ describe('structure — a host of Durable Object classes [structure]', () => {
   it('holds no HTTP app file', async () => {
     for (const { dir, label } of await eachHost()) {
       expect(HTTP_ONLY.filter((rel) => existsSync(path.join(dir, rel))), `${label}: HTTP-only files`).toEqual([]);
+    }
+  });
+
+  it('gives a host no OpenAPI or bundle-size script, and a CI caller that turns both steps off', async () => {
+    for (const { scaffold, host, dir, label } of await eachHost()) {
+      const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as {
+        scripts: Record<string, string>;
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      const scripts = Object.keys(pkg.scripts);
+      // The HTTP parts are gated by role: no Hono and no OpenAPI tooling; zod stays for the env schema.
+      expect(
+        [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})].filter((name) =>
+          /hono|openapi|orval/.test(name),
+        ),
+        `${label}: Hono and OpenAPI dependencies`,
+      ).toEqual([]);
+      expect(pkg.dependencies?.['zod'], `${label}: zod`).toBe('catalog:');
+      expect(
+        scripts.filter((name) => name.startsWith('openapi:') || name === 'bundle-size:check'),
+        `${label}: OpenAPI and bundle-size scripts`,
+      ).toEqual([]);
+      expect(pkg.scripts['quality:local'], `${label}: quality:local`).not.toMatch(/openapi|bundle-size/);
+      const caller = parseYaml(
+        await readFile(path.join(scaffold.projectDir, '.github/workflows', `worker-${host.name}-ci.yml`), 'utf-8'),
+      ) as { jobs: { ci: { with: Record<string, unknown> } } };
+      expect(caller.jobs.ci.with, `${label}: the CI caller's inputs`).toMatchObject({
+        'has-openapi': false,
+        'has-bundle-size': false,
+      });
+      const config = parseYaml(
+        await readFile(path.join(scaffold.projectDir, 'packages/openapi/config.yaml'), 'utf-8').catch(() => '{}'),
+      ) as { components?: { name: string }[] } | null;
+      expect((config?.components ?? []).map((c) => c.name), `${label}: OpenAPI's component graph`).not.toContain(
+        `worker-${host.name}`,
+      );
     }
   });
 

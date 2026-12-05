@@ -20,6 +20,8 @@ import {
   expoBearingCatalogs,
 } from '../../gco-doctor/src/rules/expo-notifier.js';
 import { distConsumingScripts } from '../acceptance/harness/dist-consumers.js';
+import { checkCiMapping } from '../acceptance/harness/ci-mapping.js';
+import { findDanglingComposeBuildRefs } from '../acceptance/harness/structural.js';
 // The workspace toolkit's selector, the code the scaffold's root `openapi:codegen` runs.
 import { selectSelfCodegenComponents } from '../../../packages/openapi-toolkit/src/run-codegen-lib.js';
 
@@ -3035,4 +3037,103 @@ describe('createProject — durableObjects', () => {
       expect(await fileExists(targetDir)).toBe(false);
     }
   });
+});
+
+describe('createProject — a project whose only worker is a host, then an HTTP worker added', () => {
+  /** What the project holds of the OpenAPI wiring an HTTP worker or a go service brings. */
+  async function openapiWiring(root: string): Promise<Record<string, unknown>> {
+    const pkg = (await readJson(path.join(root, 'package.json'))) as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    const lefthook = parseYaml(await readText(path.join(root, 'lefthook.yml'))) as {
+      'pre-commit'?: { commands?: Record<string, unknown> };
+    };
+    return {
+      package: await fileExists(path.join(root, 'packages/openapi')),
+      workspace: (await readText(path.join(root, 'pnpm-workspace.yaml'))).includes('packages/openapi'),
+      ci: await fileExists(path.join(root, '.github/workflows/openapi-ci.yml')),
+      scripts: Object.keys(pkg.scripts).filter((name) => name.startsWith('openapi:')).length > 0,
+      toolkit: pkg.devDependencies['@galanov-and-co/openapi-toolkit'] !== undefined,
+      hook: lefthook['pre-commit']?.commands?.['openapi-codegen-check'] !== undefined,
+      client: (await readText(path.join(root, 'mobile/app/src/utils/api-clients.ts'))).includes('generated/clients/'),
+    };
+  }
+
+  /** Every check the project's CI runs maps to a script, and every `COPY` source its Dockerfiles name exists. */
+  async function expectCiAndCopiesHold(root: string): Promise<void> {
+    expect((await checkCiMapping(root)).violations).toEqual([]);
+    expect(await findDanglingComposeBuildRefs(root)).toEqual([]);
+  }
+
+  it('gives a host-only project no OpenAPI package, CI or client, and an HTTP worker added after it all of them', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'hosts',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { website: ['main'], mobile: ['app'] },
+      durableObjects: ['tenant'],
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+
+    expect(await openapiWiring(targetDir)).toEqual({
+      package: false,
+      workspace: false,
+      ci: false,
+      scripts: false,
+      toolkit: false,
+      hook: false,
+      client: false,
+    });
+    expect(await fileExists(path.join(targetDir, 'packages/README.md'))).toBe(true);
+    const host = path.join(targetDir, 'edge/workers/tenant');
+    const hostPkg = (await readJson(path.join(host, 'package.json'))) as {
+      scripts: object;
+      dependencies: object;
+      devDependencies: object;
+    };
+    const hostScripts = Object.keys(hostPkg.scripts);
+    expect(hostScripts.filter((name) => name.startsWith('openapi:') || name === 'bundle-size:check')).toEqual([]);
+    // The HTTP parts are gated by role: no Hono and no OpenAPI tooling; zod stays for the env schema.
+    expect(
+      [...Object.keys(hostPkg.dependencies), ...Object.keys(hostPkg.devDependencies)].filter((name) =>
+        /hono|openapi|orval/.test(name),
+      ),
+    ).toEqual([]);
+    expect(Object.keys(hostPkg.dependencies)).toContain('zod');
+    const caller = parseYaml(await readText(path.join(targetDir, '.github/workflows/worker-tenant-ci.yml'))) as {
+      jobs: { ci: { with: Record<string, unknown> } };
+    };
+    expect(caller.jobs.ci.with).toMatchObject({ 'has-openapi': false, 'has-bundle-size': false });
+    await expectCiAndCopiesHold(targetDir);
+
+    await addComponent('worker', 'api', { projectRoot: targetDir, skipInstall: true });
+
+    expect(await openapiWiring(targetDir)).toEqual({
+      package: true,
+      workspace: true,
+      ci: true,
+      scripts: true,
+      toolkit: true,
+      hook: true,
+      client: true,
+    });
+    const config = parseYaml(await readText(path.join(targetDir, 'packages/openapi/config.yaml'))) as {
+      components: { name: string; api?: { openapi: string } }[];
+    };
+    expect(config.components.find((c) => c.api?.openapi === 'edge.yaml')?.name).toBe('worker-api');
+    expect(config.components.map((c) => c.name)).not.toContain('worker-tenant');
+    const apiCaller = parseYaml(await readText(path.join(targetDir, '.github/workflows/worker-api-ci.yml'))) as {
+      jobs: { ci: { with: Record<string, unknown> } };
+    };
+    expect(apiCaller.jobs.ci.with['has-openapi']).toBeUndefined();
+    expect(apiCaller.jobs.ci.with['has-bundle-size']).toBeUndefined();
+    await expectCiAndCopiesHold(targetDir);
+  }, 240_000);
 });

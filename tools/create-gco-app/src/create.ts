@@ -41,7 +41,7 @@ import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { renderTemplate } from './engine/template.js';
+import { componentTypesPresent, renderTemplate } from './engine/template.js';
 import { nodeReleaseAgeDeps } from './release-age/node-deps.js';
 import { installWithReleaseAgeRetry, type InstallResult, type ReleaseAgeDeps } from './release-age/retry.js';
 import type { Component, TemplateContext } from './engine/template.js';
@@ -718,11 +718,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     componentPath: '',
     components: requestedComponents,
     databases: requestedDatabases,
-    hasComponentType: {
-      website: requestedComponents.some((c) => c.type === 'website'),
-      worker: requestedComponents.some((c) => c.type === 'worker'),
-      go: requestedComponents.some((c) => c.type === 'go'),
-    },
+    hasComponentType: componentTypesPresent(requestedComponents),
     unboundComponents: unboundComponents.map((u) => ({
       type: u.component.type,
       name: u.component.name,

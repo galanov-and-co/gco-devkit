@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { overridesFor } from './dependencies/sources.js';
 import {
   assertGoRouteNames,
@@ -83,7 +83,15 @@ import {
 import { planClassModules } from './scaffold/project-files/host-classes.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
-import { isHost, roleContext, workerRole, type Component, type TemplateContext } from './engine/template.js';
+import { TEMPLATES_DIR } from './scaffold/templates-dir.js';
+import {
+  componentTypesPresent,
+  isHost,
+  roleContext,
+  workerRole,
+  type Component,
+  type TemplateContext,
+} from './engine/template.js';
 import { BINDING_KINDS } from './scaffold/binding-kinds.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 import { assertProductSyncable, requireMaxTierShape, syncProduct } from './i18n/product.js';
@@ -161,6 +169,7 @@ async function afterAdd(
   kind: AfterAddKind,
   payload: AfterAddComponentPayload | null,
 ): Promise<AfterAddResult> {
+  await writePackagesReadme(projectRoot);
   if (kind === 'component') {
     if (!payload) {
       throw new Error('afterAdd("component", ...) requires a payload');
@@ -171,6 +180,20 @@ async function afterAdd(
   // place so future enrollment (e.g. release-please for D1 schema packages)
   // requires changing only this dispatch.
   return { workflowFiles: [], releaseLabelWarning: null };
+}
+
+/** `packages/README.md`, relative to the project root and to the root templates. */
+const PACKAGES_README = path.join('packages', 'README.md');
+
+/**
+ * Write `packages/README.md` when the project lacks it, as `create` writes it: the worker and D1 Dockerfiles copy
+ * `packages/` whole, so the directory exists in a project with no package yet. A README the product holds is kept.
+ */
+async function writePackagesReadme(projectRoot: string): Promise<void> {
+  const dest = path.join(projectRoot, PACKAGES_README);
+  if (existsSync(dest)) return;
+  await mkdir(path.dirname(dest), { recursive: true });
+  await copyFile(path.join(TEMPLATES_DIR, 'root', PACKAGES_README), dest);
 }
 
 /** The `openapi-codegen-check` hook's manifest, relative to the project root. */
@@ -569,11 +592,7 @@ export async function addComponent(
   // Build template context
   const allComponentsAfterAdd = [...manifest.spec.components, component];
 
-  const hasComponentType = {
-    website: allComponentsAfterAdd.some((c) => c.type === 'website'),
-    worker: allComponentsAfterAdd.some((c) => c.type === 'worker'),
-    go: allComponentsAfterAdd.some((c) => c.type === 'go'),
-  };
+  const hasComponentType = componentTypesPresent(allComponentsAfterAdd);
 
   const componentDatabases = resolveComponentDatabases(
     component,
@@ -682,9 +701,9 @@ export async function addComponent(
     );
 
     // 7. Cross-cutting hooks (release-please / lefthook / workflows)
-    const hadWorkerOrGoBefore = manifest.spec.components.some(
-      (c) => c.type === 'worker' || c.type === 'go',
-    );
+    // An HTTP worker or a go service: what consumes `packages/openapi` (`componentTypesPresent`).
+    const before = componentTypesPresent(manifest.spec.components);
+    const hadWorkerOrGoBefore = before.worker || before.go;
     const { workflowFiles, releaseLabelWarning } = await afterAdd(projectRoot, 'component', {
       component,
       hadWorkerOrGoBefore,
@@ -818,8 +837,9 @@ function staleAfterRebase(
 
 /**
  * Re-render the API-client files of every PRE-EXISTING mobile app when the project gains its first Go service or its
- * first Worker: a mobile app calls exactly those two surfaces (`config.yaml`'s `calls`), and lists them in
- * `MOBILE_API_CLIENTS_ETA`. A later Go service or Worker changes neither, so nothing is re-rendered for it.
+ * first HTTP worker: a mobile app calls exactly those two surfaces (`config.yaml`'s `calls`), and lists them in
+ * `MOBILE_API_CLIENTS_ETA`. A later Go service or HTTP worker changes neither, and a host serves neither, so nothing is
+ * re-rendered for them.
  */
 async function rewireMobileApiClients(
   projectRoot: string,
@@ -827,8 +847,10 @@ async function rewireMobileApiClients(
   componentsBefore: readonly Component[],
   context: TemplateContext,
 ): Promise<string[]> {
-  if (added.type !== 'go' && added.type !== 'worker') return [];
-  if (componentsBefore.some((c) => c.type === added.type)) return [];
+  // An HTTP worker or a go service: a host serves no surface a mobile app calls (`componentTypesPresent`).
+  const kind = added.type === 'go' ? 'go' : 'worker';
+  if (!componentTypesPresent([added])[kind]) return [];
+  if (componentTypesPresent(componentsBefore)[kind]) return [];
   const rewired: string[] = [];
   for (const mobile of componentsBefore.filter((c) => c.type === 'mobile')) {
     rewired.push(
@@ -1033,11 +1055,7 @@ export async function addDatabase(
     dbPath,
     databases: databasesAfterAdd,
     components: manifest.spec.components,
-    hasComponentType: {
-      website: manifest.spec.components.some((c) => c.type === 'website'),
-      worker: manifest.spec.components.some((c) => c.type === 'worker'),
-      go: manifest.spec.components.some((c) => c.type === 'go'),
-    },
+    hasComponentType: componentTypesPresent(manifest.spec.components),
   };
 
   // Only a database that brings the dependency floors on its own reads or
@@ -1239,11 +1257,7 @@ export async function addSchema(
     schemaName,
     databases: manifest.spec.databases,
     components: manifest.spec.components,
-    hasComponentType: {
-      website: manifest.spec.components.some((c) => c.type === 'website'),
-      worker: manifest.spec.components.some((c) => c.type === 'worker'),
-      go: manifest.spec.components.some((c) => c.type === 'go'),
-    },
+    hasComponentType: componentTypesPresent(manifest.spec.components),
   };
 
   // The templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first, or
@@ -1322,11 +1336,7 @@ function componentRenderContext(
     bindings: typedBindings(component),
     i18n: takesI18n(component),
     ...roleContext(component),
-    hasComponentType: {
-      website: components.some((c) => c.type === 'website'),
-      worker: components.some((c) => c.type === 'worker'),
-      go: components.some((c) => c.type === 'go'),
-    },
+    hasComponentType: componentTypesPresent(components),
   };
 }
 

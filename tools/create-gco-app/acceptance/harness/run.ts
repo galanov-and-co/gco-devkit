@@ -27,6 +27,7 @@ import path from 'node:path';
 import type { CommandResult, VitestJsonResult } from './exec.js';
 import { extractJson, jsonReportText } from './exec.js';
 import type { Scenario } from '../scenarios.js';
+import { isHttpWorker } from '../../src/engine/template.js';
 
 // ─── Path conventions (mirror the scaffolder) ────────────────────────────────
 
@@ -1799,11 +1800,9 @@ function isPerInstanceFamily(type: string): type is PerInstanceFamily {
 export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
   const checks: RunTierCheck[] = [];
 
-  // Root-level checks — present for every scenario that has a worker/go (the
-  // openapi family) or always (deps:overrides:check, scan:*).
-  const hasWorkerOrGo = scenario.components.some(
-    (c) => c.type === 'worker' || c.type === 'go',
-  );
+  // Root-level checks — present for every scenario that has an HTTP worker or go (the
+  // openapi family; a host of Durable Object classes has none) or always (deps:overrides:check, scan:*).
+  const hasWorkerOrGo = scenario.components.some((c) => isHttpWorker(c) || c.type === 'go');
   for (const check of [
     'deps:overrides:check',
     'scan:semgrep',

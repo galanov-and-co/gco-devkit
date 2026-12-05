@@ -614,6 +614,24 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
     expect(generate!.if).toContain('inputs.has-openapi');
   });
 
+  it('`gco-workers-ci.yml` gates the Bundle Size Check job on `has-bundle-size` (default true)', () => {
+    const input = workersCi.inputs.get('has-bundle-size');
+    expect(input, 'no has-bundle-size input').toBeDefined();
+    expect(input!.type).toBe('boolean');
+    expect(
+      input!.default,
+      'the default MUST stay true — every scaffolded HTTP worker ships bundle-size:check, ' +
+        'and a false default would silently stop running it for all of them',
+    ).toBe(true);
+    expect(input!.required).toBe(false);
+
+    const jobs = asRecord(asRecord(parseYaml(workersCi.raw))?.['jobs']);
+    const bundleSize = asRecord(jobs?.['bundle-size']);
+    expect(bundleSize, 'no `bundle-size` job').toBeDefined();
+    expect(str(bundleSize!['if'])).toContain('inputs.has-bundle-size');
+    expect(workersCi.steps.find((s) => s.name === 'Check bundle size')?.run).toContain('bundle-size:check');
+  });
+
   // ── Negatives — every guard must reject the known-bad input ────────────────
 
   it('negative — the guards reject the PRE-FIX workflow (both bugs)', () => {

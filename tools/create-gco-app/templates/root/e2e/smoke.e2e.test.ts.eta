@@ -2,7 +2,7 @@
 <% const website = components.find((c) => c.type === 'website'); -%>
 <% const severalWebsites = components.filter((c) => c.type === 'website').length > 1; -%>
 <% const backend = components.find((c) => c.type === 'go'); -%>
-<% const worker = components.find((c) => c.type === 'worker'); -%>
+<% const worker = components.find(it.isHttpWorker); -%>
 <% const hasHttpComponent = Boolean(website || backend || worker); -%>
 <% if (hasHttpComponent) { -%>
 import { expect, test } from '@playwright/test';

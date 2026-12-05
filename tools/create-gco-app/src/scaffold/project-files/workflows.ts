@@ -2,7 +2,7 @@ import { readdir, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderTemplate } from '../../engine/template.js';
+import { componentTypesPresent, renderTemplate, roleContext } from '../../engine/template.js';
 import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
 import { resolveBoundDatabases } from '../../manifest/bindings.js';
@@ -58,13 +58,6 @@ async function collectFiles(dir: string): Promise<string[]> {
   return results.sort();
 }
 
-function hasComponent(
-  components: Component[],
-  type: Component['type'],
-): boolean {
-  return components.some((component) => component.type === type);
-}
-
 function shouldRenderCommonWorkflow(
   fileName: string,
   components: Component[],
@@ -80,7 +73,8 @@ function shouldRenderCommonWorkflow(
     return ships || !hasMobileComponent(components);
   }
   if (fileName === 'openapi-ci.yml.eta') {
-    return hasComponent(components, 'go') || hasComponent(components, 'worker');
+    const present = componentTypesPresent(components);
+    return present.go || present.worker;
   }
   // The adoptable-SDK notifier. It reads the workspace-level `catalogs.expo`
   // block, and it belongs in `common/` rather than `mobile/` precisely because
@@ -123,12 +117,7 @@ function buildWorkflowContext(
   return {
     ...context,
     components,
-    hasComponentType: {
-      ...context.hasComponentType,
-      website: hasComponent(components, 'website'),
-      worker: hasComponent(components, 'worker'),
-      go: hasComponent(components, 'go'),
-    },
+    hasComponentType: { ...context.hasComponentType, ...componentTypesPresent(components) },
   };
 }
 
@@ -218,6 +207,7 @@ async function planWorkflows(context: TemplateContext): Promise<PlannedWorkflow[
             componentName: component.name,
             componentPath: component.path,
             componentDatabases: resolveBoundDatabases(component, databases),
+            ...roleContext(component),
             workflowFileName: name,
           },
         });
