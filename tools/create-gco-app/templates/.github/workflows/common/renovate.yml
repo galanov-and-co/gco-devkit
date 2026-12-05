@@ -47,7 +47,7 @@ jobs:
           fi
 
       # Renovate's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
-      # the `GH__CI__RENOVATE_RW_TOKEN` PAT (hub host plan 58.1). Narrowed to the repositories
+      # the `GH__CI__RENOVATE_RW_TOKEN` PAT. Narrowed to the repositories
       # Renovate reads, this repository, where it writes, and gco-devkit, whose
       # shared preset `renovate.json` extends. And to what
       # Renovate does: branches and commits (contents), workflow files in action bumps (workflows),

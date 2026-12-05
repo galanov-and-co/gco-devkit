@@ -61,7 +61,7 @@ jobs:
           echo 'RENOVATE_FORCE={"schedule": null}' >> "$GITHUB_ENV"
 
       # Renovate's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
-      # the `GH__CI__RENOVATE_RW_TOKEN` PAT (hub host plan 58.1). Narrowed to this repository, where
+      # the `GH__CI__RENOVATE_RW_TOKEN` PAT. Narrowed to this repository, where
       # Renovate writes and whose shared preset `renovate.json` extends, and to what Renovate does:
       # branches and commits (contents), workflow files in action bumps (workflows), its pull
       # requests, the Dependency Dashboard (issues), its status checks (statuses), and checks read

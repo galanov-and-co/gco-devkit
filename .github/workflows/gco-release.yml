@@ -89,7 +89,7 @@ jobs:
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
       # release-please's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
-      # the `GH__CI__RELEASE_PLEASE_RW_TOKEN` PAT (hub host plan 58.1), narrowed to this repository and to
+      # the `GH__CI__RELEASE_PLEASE_RW_TOKEN` PAT, narrowed to this repository and to
       # what release-please writes: the release commit, tags and releases (contents), the release pull
       # request, and its `autorelease:` labels (issues). Like the PAT, and unlike the built-in token, its
       # events start workflows, so the release pull request runs CI. It expires within the hour.

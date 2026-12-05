@@ -32,7 +32,7 @@ import { isDevkitAction, resolveReusable } from './workflows.js';
  * (`portfolio/rules/secrets.md` §7), from those the registry (`infra/overview/shared-config-and-secrets.md`) lists.
  * `GH__CI__ORG_BOT_PRIVATE_KEY` is the GCO App's key, from which `common/renovate.yml` mints Renovate's token, and
  * `gco-release.yml` and `gco-check-overrides.yml` receive it through the caller's `secrets: inherit`. The Renovate
- * and release-please PATs it replaced (hub host plan 58.1) are named by no scaffolded file.
+ * and release-please PATs it replaced are named by no scaffolded file.
  * Each is ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate.
  *
