@@ -809,40 +809,6 @@ describe('scanner image pins — Renovate reachability', () => {
     }
   });
 
-  it('holds the osv-scanner image below v2.4.0 by the name its manager reports', async () => {
-    // From v2.4.0 osv-scanner reports Go stdlib advisories only with a top-level
-    // `ScanGoModVersion = true`, which v2.3.8 rejects, so the preset holds the image
-    // until one PR per repo can bump it and add the key (gco-devkit#1148). The rule
-    // must name the dep exactly as the osv manager's `depNameTemplate` reports it,
-    // on the docker datasource; a mistyped name holds nothing and stays silent.
-    const managers = await readCustomManagers();
-    const depName = managers.find((m) => m.depNameTemplate === 'ghcr.io/google/osv-scanner')
-      ?.depNameTemplate;
-    expect(depName, 'no customManager reports ghcr.io/google/osv-scanner').toBeDefined();
-
-    const preset = JSON.parse(
-      await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8'),
-    ) as {
-      packageRules?: {
-        matchDepNames?: string[];
-        matchDatasources?: string[];
-        allowedVersions?: string;
-      }[];
-    };
-    const holds = (preset.packageRules ?? []).filter(
-      (rule) =>
-        rule.matchDepNames?.includes(depName!) === true &&
-        rule.matchDatasources?.includes('docker') === true &&
-        rule.allowedVersions === '<2.4.0',
-    );
-    expect(
-      holds,
-      `expected exactly one packageRule holding ${depName} at "<2.4.0" via matchDepNames ` +
-        'on the docker datasource — without it Renovate proposes an osv-scanner bump ' +
-        'that silently drops Go stdlib advisories',
-    ).toHaveLength(1);
-  });
-
   describe('holds the blocked majors (gco-devkit#1513)', () => {
     // A lost cap can stay quiet: Renovate's reopened PR is green wherever the suite
     // that would fail skips catalog and lockfile changes. Retiring a cap removes its
@@ -960,7 +926,7 @@ describe('scanner image pins — Renovate reachability', () => {
       expect(reenabled, 'a preset rule sets enabled: true').toBe(0);
     });
 
-    it('sets allowedVersions on no other rule but eslint and osv-scanner', async () => {
+    it('sets allowedVersions on no other rule but eslint', async () => {
       const others = (await readRules()).filter(
         (rule) =>
           rule.allowedVersions !== undefined &&
@@ -970,7 +936,6 @@ describe('scanner image pins — Renovate reachability', () => {
       );
       expect(others.map((rule) => rule.matchPackageNames ?? rule.matchDepNames)).toEqual([
         ['eslint', '@eslint/js'],
-        ['ghcr.io/google/osv-scanner'],
       ]);
     });
 
