@@ -111,12 +111,19 @@ config names as object code, flags what keeps one awake:
 
 | Flagged | Why | Instead |
 | ------- | --- | ------- |
-| `setTimeout`, `setInterval`: global, through `globalThis` or `self`, or imported from `timers`, `timers/promises` or their `node:` forms | a pending timer holds the object awake until it fires | the object's alarm, which lets it sleep until the time comes |
-| a no-argument `.accept()` call: the standard WebSocket accept | the socket holds the object awake while it is open | `ctx.acceptWebSocket()`, the hibernation API, which lets it sleep between messages |
-| `new WebSocket(...)`: an outbound WebSocket | it can never hibernate | nothing; keep it only with the exception |
+| the runtime's `setTimeout`, `setInterval`: bare, through `globalThis` or `self`, or destructured from them; or imported from `timers`, `timers/promises` or their `node:` forms (`promises.setTimeout` included) | a pending timer holds the object awake until it fires | the object's alarm, which lets it sleep until the time comes |
+| the runtime's `scheduler.wait(ms)` | the same: the object waits awake | the alarm |
+| an `.accept()` call with no argument or one object literal, `accept({ allowHalfOpen: true })`: the standard WebSocket accept | the socket holds the object awake while it is open | for a server socket from `WebSocketPair`, `ctx.acceptWebSocket()`, the hibernation API, which lets it sleep between messages; a client socket has none, so it needs the exception |
+| an outbound WebSocket: `new WebSocket(...)`, or a `fetch` upgrade's socket at its `.webSocket.accept()` | it can never hibernate | nothing; keep it only with the exception |
 
-An outbound socket opened by a `fetch` upgrade is flagged at its `accept()`. A timer's type
-(`ReturnType<typeof setTimeout>`) and `clearTimeout` pass.
+A runtime global is one no declaration in the file shadows: a lint config that declares the runtime's globals, as a
+host's does with `globals.serviceworker`, does not hide it. A timer's type (`ReturnType<typeof setTimeout>`) and
+`clearTimeout` pass.
+
+Plain AST cannot tell every case. An `.accept()` with a variable for its options (`accept(opts)`) passes. A method of
+another kind that is named `accept` and takes no argument (`invite.accept()`) is flagged: silence it with
+`// eslint-disable-next-line local/keep-objects-asleep -- not a WebSocket`, not with `keep-awake`, so the
+`keep-awake` grep lists only real exceptions.
 
 **The exception.** The rule sets a default, not a ban. A line that genuinely needs one of these carries
 `// keep-awake: <reason>` on the line directly above it, alone on that line. The comment passes only with a reason,
@@ -129,7 +136,9 @@ rule on for those files only. No config in gco-devkit names it.
 ```typescript
 setTimeout(() => this.tick(), 1000); // Error: use the alarm
 server.accept(); // Error: use ctx.acceptWebSocket(server)
-const feed = new WebSocket(url); // Error
+await scheduler.wait(1000); // Error: use the alarm
+const feed = new WebSocket(url); // Error: outbound
+res.webSocket.accept(); // Error: outbound, from a fetch upgrade
 
 // keep-awake: batch sends every 50 ms while messages flow
 this.flush = setInterval(() => this.send(), 50); // Valid
