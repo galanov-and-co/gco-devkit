@@ -1,5 +1,5 @@
 /**
- * UNIT — `gco-frontend-ci.yml#deploy_dry_run` runs the deploy step the way a release deploy
+ * UNIT — `gco-website-ci.yml#deploy_dry_run` runs the deploy step the way a release deploy
  * runs it: a checkout with nothing installed, no package token, and wrangler's dry run.
  *
  * The job proves a Worker deploys from a checkout with no install, so each of its three
@@ -21,7 +21,7 @@ import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
-const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
+const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-website-ci.yml');
 const MODE_RULE = path.join(
   DEVKIT_ROOT,
   'tools/create-gco-app/templates/components/website/scripts/frontend-mode.ts',
@@ -129,7 +129,7 @@ describe('deploy_dry_run config step', () => {
     if (script === undefined) throw new Error(`${WORKFLOW}: deploy_dry_run has no config step`);
     const stdout = execFileSync('bash', ['-e', '-c', script], {
       cwd: dir,
-      env: { PATH: process.env['PATH'], FRONTEND_PATH: 'apps/frontend', GITHUB_OUTPUT: outputFile },
+      env: { PATH: process.env['PATH'], WEBSITE_PATH: 'apps/frontend', GITHUB_OUTPUT: outputFile },
       encoding: 'utf-8',
     });
     return { output: readFileSync(outputFile, 'utf-8'), stdout };

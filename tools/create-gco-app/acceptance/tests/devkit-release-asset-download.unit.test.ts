@@ -9,7 +9,7 @@
  *
  * Two defects compounded there, and every deploy path in the portfolio went
  * through them (`gco-workers-deploy.yml`, `gco-release-deploy-staging.yml`,
- * `gco-frontend-deploy-production.yml` all call this action):
+ * `gco-website-deploy-production.yml` all call this action):
  *
  *   1. `github.com/<repo>/releases/download/…` is only served for PUBLIC
  *      repositories. On a private one it answers 404 with the 9-byte body

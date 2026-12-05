@@ -69,7 +69,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       logins.push({ file: f, password: ghcrLoginPassword(text) });
     }
 
-    // No-op guard: the two frontend reusables and their website twins really do log in to ghcr.io, and so do
+    // No-op guard: the two website reusables really do log in to ghcr.io, and so do
     // devkit's own CI and its acceptance nightly, whose `acceptance-hosted` jobs run the scaffolds' `vrt:check`.
     expect(
       logins.map((l) => l.file).sort(),
@@ -77,8 +77,6 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     ).toEqual([
       'devkit-acceptance-nightly.yml',
       'devkit-ci.yml',
-      'gco-frontend-ci.yml',
-      'gco-frontend-vrt-baselines.yml',
       'gco-website-ci.yml',
       'gco-website-vrt-baselines.yml',
     ]);
@@ -129,10 +127,8 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       'galanov-and-co/gco-devkit/.github/workflows/gco-workers-ci.yml@v1',
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-ci.yml@v1',
       'galanov-and-co/gco-devkit/.github/workflows/gco-doctor.yml@v1',
-      // Installs only THROUGH the build-frontend composite — no direct
+      // Installs only THROUGH the build-website composite — no direct
       // setup-node-pnpm call site. The one the transitive walk exists to catch.
-      'galanov-and-co/gco-devkit/.github/workflows/gco-frontend-vrt-baselines.yml@v1',
-      // Its website twin, through the build-website composite.
       'galanov-and-co/gco-devkit/.github/workflows/gco-website-vrt-baselines.yml@v1',
     ];
     for (const ref of installing) {

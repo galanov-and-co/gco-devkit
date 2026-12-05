@@ -8,7 +8,7 @@
  *     release tag  = <release-please `component`>-v<version>
  *     archive name = <package.json `.name`>-<version>.tar.gz
  *
- * `gco-frontend-deploy-production.yml` conflated them. It read
+ * `gco-website-deploy-production.yml` conflated them. It read
  * `jq -r .name <frontend>/package.json`, split the tag on `-v`, and refused the
  * deploy unless the two were equal — then reused the TAG's half as the archive
  * stem. Both halves are wrong, and they are wrong in a way no repository can
@@ -50,7 +50,7 @@
  *
  * NON-VACUITY. Two directions, both required:
  *   - the gate must REFUSE a tag belonging to another component (delete the
- *     `if [[ "$TAG_COMPONENT" != "$FRONTEND_COMPONENT" ]]` block and that row
+ *     `if [[ "$TAG_COMPONENT" != "$WEBSITE_COMPONENT" ]]` block and that row
  *     reddens — it is the only thing standing between a wrong tag and three jobs
  *     of downstream resolution);
  *   - the gate must ACCEPT the tag the pre-fix comparison refused, which fails
@@ -66,18 +66,18 @@ import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
-const PRODUCTION_DEPLOY = '.github/workflows/gco-frontend-deploy-production.yml';
-const STAGING_DEPLOY = '.github/workflows/gco-frontend-deploy-staging.yml';
+const PRODUCTION_DEPLOY = '.github/workflows/gco-website-deploy-production.yml';
+const STAGING_DEPLOY = '.github/workflows/gco-website-deploy-staging.yml';
 const UPLOAD_ARTIFACTS = '.github/workflows/gco-release-upload-artifacts.yml';
 const FRONTEND_PKG_TEMPLATE = 'tools/create-gco-app/templates/components/website/package.json.eta';
 const PROD_CALLER_TEMPLATE =
   'tools/create-gco-app/templates/.github/workflows/website/deploy-production.yml.eta';
 
 /** The component lookup, in the exact spelling both deploy reusables use. */
-const COMPONENT_LOOKUP = `jq -r '.packages["'"$FRONTEND_PATH"'"].component' .github/release-please-config.json`;
+const COMPONENT_LOOKUP = `jq -r '.packages["'"$WEBSITE_PATH"'"].component' .github/release-please-config.json`;
 
 /** The manifest-name lookup, in the exact spelling both deploy reusables use. */
-const PACKAGE_NAME_LOOKUP = `jq -r '.name' "$FRONTEND_PATH/package.json"`;
+const PACKAGE_NAME_LOOKUP = `jq -r '.name' "$WEBSITE_PATH/package.json"`;
 
 /**
  * The gate. Deleting this line is the mutation the executable rows below are
@@ -85,7 +85,7 @@ const PACKAGE_NAME_LOOKUP = `jq -r '.name' "$FRONTEND_PATH/package.json"`;
  * validates nothing, and a `workers-iam-v3.0.0` tag resolves as a frontend
  * release.
  */
-const COMPONENT_GATE = 'if [[ "$TAG_COMPONENT" != "$FRONTEND_COMPONENT" ]]; then';
+const COMPONENT_GATE = 'if [[ "$TAG_COMPONENT" != "$WEBSITE_COMPONENT" ]]; then';
 
 /**
  * The pre-fix comparison, as it was literally spelled. This is a cheap belt and
@@ -95,7 +95,7 @@ const COMPONENT_GATE = 'if [[ "$TAG_COMPONENT" != "$FRONTEND_COMPONENT" ]]; then
  * which runs the step and fails on any comparison against the manifest name
  * however it is written.
  */
-const PRE_FIX_COMPARISON_RE = /(!=|==)\s*"?\$\{?FRONTEND_NAME\}?"?/;
+const PRE_FIX_COMPARISON_RE = /(!=|==)\s*"?\$\{?WEBSITE_NAME\}?"?/;
 
 function readDevkit(rel: string): string {
   return readFileSync(path.join(DEVKIT_ROOT, rel), 'utf-8');
@@ -194,7 +194,7 @@ let validateScript = '';
 let packageInfoScript = '';
 
 beforeAll(() => {
-  workdir = mkdtempSync(path.join(tmpdir(), 'gco-frontend-release-tag-'));
+  workdir = mkdtempSync(path.join(tmpdir(), 'gco-website-release-tag-'));
   validateScript = stepScript(PRODUCTION_DEPLOY, 'validate-inputs', 'validate');
   packageInfoScript = stepScript(PRODUCTION_DEPLOY, 'validate-inputs', 'package-info');
 });
@@ -210,15 +210,15 @@ afterAll(() => {
 function validate(tag: string, packageName: string, component: string): StepResult {
   const root = mkdtempSync(path.join(workdir, 'repo-'));
   writeRepoFixture(root, 'frontend', packageName, component);
-  const resolved = runStepScript(packageInfoScript, { FRONTEND_PATH: 'frontend' }, root);
+  const resolved = runStepScript(packageInfoScript, { WEBSITE_PATH: 'frontend' }, root);
   expect(resolved.exitCode, `name resolution failed: ${resolved.stdout}`).toBe(0);
   return runStepScript(
     validateScript,
     {
       RELEASE_TAG: tag,
-      FRONTEND_PATH: 'frontend',
-      FRONTEND_NAME: resolved.outputs['package-name'] ?? '',
-      FRONTEND_COMPONENT: resolved.outputs['component'] ?? '',
+      WEBSITE_PATH: 'frontend',
+      WEBSITE_NAME: resolved.outputs['package-name'] ?? '',
+      WEBSITE_COMPONENT: resolved.outputs['component'] ?? '',
     },
     root,
   );
@@ -228,7 +228,7 @@ describe('the validate job — the workflow’s own steps, executed', () => {
   it('resolves the component from release-please-config.json and the name from the manifest', () => {
     const root = mkdtempSync(path.join(workdir, 'repo-'));
     writeRepoFixture(root, 'frontend', 'frontend-template', 'frontend');
-    const r = runStepScript(packageInfoScript, { FRONTEND_PATH: 'frontend' }, root);
+    const r = runStepScript(packageInfoScript, { WEBSITE_PATH: 'frontend' }, root);
     expect(r.exitCode).toBe(0);
     expect(r.outputs['component']).toBe('frontend');
     expect(r.outputs['package-name']).toBe('frontend-template');
@@ -241,7 +241,7 @@ describe('the validate job — the workflow’s own steps, executed', () => {
       path.join(root, '.github/release-please-config.json'),
       JSON.stringify({ packages: { 'some/other/path': { component: 'other' } } }),
     );
-    const r = runStepScript(packageInfoScript, { FRONTEND_PATH: 'frontend' }, root);
+    const r = runStepScript(packageInfoScript, { WEBSITE_PATH: 'frontend' }, root);
     expect(r.exitCode).not.toBe(0);
   });
 
@@ -313,7 +313,7 @@ describe('the resolution contract, across the workflows that share it', () => {
     expect(
       readDevkit(PRODUCTION_DEPLOY).includes(COMPONENT_LOOKUP),
       `${PRODUCTION_DEPLOY} never reads the release-please component, so it cannot know ` +
-        'which tags are releases of this frontend',
+        'which tags are releases of this website',
     ).toBe(true);
   });
 
@@ -335,7 +335,7 @@ describe('the resolution contract, across the workflows that share it', () => {
     const text = readDevkit(PRODUCTION_DEPLOY);
     expect(text.includes(PACKAGE_NAME_LOOKUP)).toBe(true);
     expect(
-      text.includes('echo "package-name=$FRONTEND_NAME" >> $GITHUB_OUTPUT'),
+      text.includes('echo "package-name=$WEBSITE_NAME" >> $GITHUB_OUTPUT'),
       `${PRODUCTION_DEPLOY} publishes a \`package-name\` output that is not the manifest name`,
     ).toBe(true);
   });
@@ -370,24 +370,24 @@ describe('negative — the cheap text detector is not vacuous', () => {
   it('flags the PRE-FIX comparison and clears the fixed one', () => {
     // The line run 33157831962 actually executed, verbatim.
     expect(
-      PRE_FIX_COMPARISON_RE.test('          if [[ "$PACKAGE_NAME" != "$FRONTEND_NAME" ]]; then'),
+      PRE_FIX_COMPARISON_RE.test('          if [[ "$PACKAGE_NAME" != "$WEBSITE_NAME" ]]; then'),
     ).toBe(true);
     expect(
-      PRE_FIX_COMPARISON_RE.test('if [[ "${RELEASE_TAG%-v*}" != "${FRONTEND_NAME}" ]]; then'),
+      PRE_FIX_COMPARISON_RE.test('if [[ "${RELEASE_TAG%-v*}" != "${WEBSITE_NAME}" ]]; then'),
     ).toBe(true);
     // Stated limit, not a claim of completeness: an inlined lookup is NOT matched
     // here. `accepts the gco-iam release the pre-fix comparison refused` is what
     // catches that, by running the step.
     expect(
       PRE_FIX_COMPARISON_RE.test(
-        'if [[ "$TAG_COMPONENT" != "$(jq -r .name "$FRONTEND_PATH/package.json")" ]]; then',
+        'if [[ "$TAG_COMPONENT" != "$(jq -r .name "$WEBSITE_PATH/package.json")" ]]; then',
       ),
     ).toBe(false);
     // The fixed comparison and the two lines that legitimately carry the name.
     expect(PRE_FIX_COMPARISON_RE.test(COMPONENT_GATE)).toBe(false);
     expect(
-      PRE_FIX_COMPARISON_RE.test('echo "package-name=$FRONTEND_NAME" >> $GITHUB_OUTPUT'),
+      PRE_FIX_COMPARISON_RE.test('echo "package-name=$WEBSITE_NAME" >> $GITHUB_OUTPUT'),
     ).toBe(false);
-    expect(PRE_FIX_COMPARISON_RE.test('echo "Frontend package: $FRONTEND_NAME"')).toBe(false);
+    expect(PRE_FIX_COMPARISON_RE.test('echo "Website package: $WEBSITE_NAME"')).toBe(false);
   });
 });

@@ -118,13 +118,13 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // above. Either way the list must be re-derived deliberately, not silently.
     //
     // 13 -> 14: `gco-workers-deploy.yml` joined, through the same transitive
-    // branch as `gco-frontend-vrt-baselines.yml` below. `apply-d1-migrations`
+    // branch as `gco-website-vrt-baselines.yml` below. `apply-d1-migrations`
     // gained a `pnpm install`, because without one wrangler is absent, and
     // wrangler-action then falls back to `npm i wrangler@4` — which cannot parse
     // the workspace's `catalog:` specifiers and took the whole staging deploy
     // down. This test caught the arrival and is why the secret is declared.
     //
-    // 14 -> 15: `gco-frontend-deploy-production.yml` joined. Its opt-in pseudo-locale
+    // 14 -> 15: `gco-website-deploy-production.yml` joined. Its opt-in pseudo-locale
     // scan job installs the product to run `gco-i18n pseudo-scan`, so it declares the
     // secret; the deploy job beside it still installs nothing.
     //

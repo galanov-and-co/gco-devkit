@@ -28,11 +28,11 @@ description: Resolve a tool's exact version from the calling repository's pnpm l
 # (`.github/workflows/devkit-ci.yml`, the npm-userconfig step's notes).
 #
 # A CONCURRENCY ARGUMENT WOULD NOT HOLD HERE, and is deliberately not made: a
-# runner process executes one job at a time, and all four callers of
-# `deploy-workers` are pinned `ubuntu-latest` anyway — `gco-release-deploy-staging.yml:56`,
-# `gco-workers-deploy.yml:206`, `gco-frontend-deploy-staging.yml:102`,
-# `gco-frontend-deploy-production.yml:182` — because they carry
-# `CLOUDFLARE_API_TOKEN` and `portfolio/rules/devops/cicd.md` §7 keeps a
+# runner process executes one job at a time, and all four deploying callers of
+# `deploy-workers` are pinned `ubuntu-latest` anyway — `gco-release-deploy-staging.yml:78`,
+# `gco-workers-deploy.yml:358`, `gco-website-deploy-staging.yml:127`,
+# `gco-website-deploy-production.yml:404` — because they carry
+# `CLOUDFLARE__CI__WORKERS_RW_TOKEN` and `portfolio/rules/devops/cicd.md` §7 keeps a
 # credential-bearing job off the self-hosted fleet.
 #
 # THE READER'S OWN VERSION IS OWNED BY RENOVATE'S NATIVE npm MANAGER. The

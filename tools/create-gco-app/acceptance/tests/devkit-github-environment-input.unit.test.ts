@@ -78,11 +78,7 @@ function jobTexts(text: string): Record<string, string> {
 const readsMoving = (jobText: string) =>
   MOVING.some((name) => jobText.includes(`secrets.${name}`)) || jobText.includes('secrets[inputs.');
 
-/** The `gco-frontend-deploy-*` twins are left out: `devkit-website-frontend-pair.unit.test.ts` holds each equal to
- * its website reusable, which this file checks. */
-const reusables = readdirSync(WORKFLOWS).filter(
-  (f) => /^gco-.*\.yml$/.test(f) && !f.startsWith('gco-frontend-'),
-);
+const reusables = readdirSync(WORKFLOWS).filter((f) => /^gco-.*\.yml$/.test(f));
 /** Each job that reads a moving secret, with the environment it binds: what the binding cases hold to `binding`. */
 function boundEnvironments(text: string): Record<string, unknown> {
   const jobs = (parseYaml(text) as Workflow).jobs;

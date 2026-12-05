@@ -1,8 +1,8 @@
 /**
  * THE ARTIFACT SUFFIX IS DERIVED TWICE, and the halves must agree.
  *
- * The `build-frontend` composite names what it uploads from its own `artifact-suffix`
- * step; `gco-frontend-ci.yml`'s `setup` job derives the suffix every other job
+ * The `build-website` composite names what it uploads from its own `artifact-suffix`
+ * step; `gco-website-ci.yml`'s `setup` job derives the suffix every other job
  * downloads by. Each site carries only a prose comment saying the other must match.
  * Drift never fails devkit's own CI: it fails a CONSUMER's, as a missing artifact
  * (gco-devkit#209). So the two steps are compared here, and so are the names on
@@ -16,8 +16,8 @@ import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
-const COMPOSITE = path.join(DEVKIT_ROOT, '.github/actions/build-frontend/action.yml');
-const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
+const COMPOSITE = path.join(DEVKIT_ROOT, '.github/actions/build-website/action.yml');
+const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-website-ci.yml');
 
 const UPLOADED_SUFFIX = '${{ steps.artifact-suffix.outputs.value }}';
 const DOWNLOADED_SUFFIX = '${{ needs.setup.outputs.artifact-suffix }}';
@@ -30,7 +30,7 @@ interface Step {
   uses?: string;
   run?: string;
   env?: Record<string, string>;
-  with?: { name?: string; 'frontend-path'?: string };
+  with?: { name?: string; 'website-path'?: string };
 }
 
 interface Job {
@@ -63,7 +63,7 @@ describe('the artifact suffix the composite uploads by and the workflow download
     const workflow = stepWithId(setup?.steps ?? [], 'suffix');
     // The build job derives it again for the served pages: from the composite's output, a run of the workflow at a
     // ref other than `v1` would read an output the `@v1` composite may lack.
-    const build = stepWithId((await workflowJobs())['build_frontend']?.steps ?? [], 'suffix');
+    const build = stepWithId((await workflowJobs())['build_website']?.steps ?? [], 'suffix');
 
     expect(composite.run).toBeDefined();
     expect(workflow.run).toBe(composite.run);
@@ -74,21 +74,21 @@ describe('the artifact suffix the composite uploads by and the workflow download
     expect(setup?.outputs?.['artifact-suffix']).toBe('${{ steps.suffix.outputs.value }}');
   });
 
-  it('feeds both derivations the same frontend path', async () => {
-    // The identical `env` reads `inputs.frontend-path` in two contexts: the workflow's inputs in
-    // `setup`, the composite's own (defaulting to `frontend`) inside it. They agree only if the
+  it('feeds both derivations the same website path', async () => {
+    // The identical `env` reads `inputs.website-path` in two contexts: the workflow's inputs in
+    // `setup`, the composite's own (defaulting to `website`) inside it. They agree only if the
     // workflow hands its input to the composite unchanged.
     const jobs = await workflowJobs();
     const calls = Object.values(jobs)
       .flatMap((job) => job.steps ?? [])
-      .filter((step) => (step.uses ?? '').includes('/.github/actions/build-frontend@'));
+      .filter((step) => (step.uses ?? '').includes('/.github/actions/build-website@'));
     expect(calls).toHaveLength(1);
     const derivation = stepWithId(jobs['setup']?.steps ?? [], 'suffix');
-    expect(derivation.env?.['FRONTEND_PATH']).toBe('${{ inputs.frontend-path }}');
-    expect(calls[0]?.with?.['frontend-path']).toBe(derivation.env?.['FRONTEND_PATH']);
+    expect(derivation.env?.['WEBSITE_PATH']).toBe('${{ inputs.website-path }}');
+    expect(calls[0]?.with?.['website-path']).toBe(derivation.env?.['WEBSITE_PATH']);
   });
 
-  it('turns the frontend path into a slash-free name', async () => {
+  it('turns the website path into a slash-free name', async () => {
     const { run, env } = stepWithId(await compositeSteps(), 'artifact-suffix');
     const dir = await mkdtemp(path.join(tmpdir(), 'gco-artifact-suffix-'));
     try {
@@ -98,11 +98,11 @@ describe('the artifact suffix the composite uploads by and the workflow download
         env: {
           PATH: process.env['PATH'] ?? '',
           GITHUB_OUTPUT: output,
-          FRONTEND_PATH: 'apps/web/main',
+          WEBSITE_PATH: 'apps/web/main',
         },
       });
       expect(result.status, result.stderr).toBe(0);
-      expect(Object.keys(env ?? {})).toEqual(['FRONTEND_PATH']);
+      expect(Object.keys(env ?? {})).toEqual(['WEBSITE_PATH']);
       expect(await readFile(output, 'utf-8')).toBe('value=apps-web-main\n');
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -137,7 +137,7 @@ describe('the artifact suffix the composite uploads by and the workflow download
       .filter((step) => (step.uses ?? '').startsWith('actions/upload-artifact'))
       .map((step) => step.with?.name ?? '')
       .filter((name) => name.endsWith(BUILD_JOB_SUFFIX));
-    expect(buildJobUploads).toEqual([`frontend-served-pages-${BUILD_JOB_SUFFIX}`]);
+    expect(buildJobUploads).toEqual([`website-served-pages-${BUILD_JOB_SUFFIX}`]);
     for (const name of buildJobUploads) {
       const prefix = name.slice(0, -BUILD_JOB_SUFFIX.length);
       expect(downloaded, `no job downloads \`${prefix}*\``).toContain(`${prefix}${DOWNLOADED_SUFFIX}`);

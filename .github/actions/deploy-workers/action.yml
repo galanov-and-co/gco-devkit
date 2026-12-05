@@ -30,7 +30,7 @@ inputs:
     description: >-
       'true' runs `wrangler deploy --dry-run` and stops: nothing is uploaded,
       no Cloudflare API is called, and the route guard and read-back are skipped, so no token is
-      needed. `gco-frontend-ci.yml` runs it on the CI-built `dist/` in a checkout with nothing
+      needed. `gco-website-ci.yml` runs it on the CI-built `dist/` in a checkout with nothing
       installed, the conditions a release deploy runs under.
     required: false
     default: 'false'
@@ -76,8 +76,8 @@ runs:
     # This pair of steps used to be `cloudflare/wrangler-action@v4` with only
     # `apiToken`, `workingDirectory` and `command`. No caller installs
     # dependencies before it — `gco-release-deploy-staging.yml`,
-    # `gco-workers-deploy.yml`, `gco-frontend-deploy-staging.yml` and
-    # `gco-frontend-deploy-production.yml` all check the repository out, download
+    # `gco-workers-deploy.yml`, `gco-website-deploy-staging.yml` and
+    # `gco-website-deploy-production.yml` all check the repository out, download
     # the released artifact and extract it into `dist/`, nothing more. So
     # `workingDirectory` had no `node_modules` and wrangler-action:
     #
@@ -94,16 +94,18 @@ runs:
     # WHY NOT INSTALL, THE WAY `apply-d1-migrations` DOES. That sibling fixes the same
     # class of bug with `setup-node-pnpm` + a workspace install, and it can, because its
     # only caller already carries the credential: `gco-workers-deploy.yml` declares
-    # `PACKAGES_READ_TOKEN` (:43) and maps it to `GH_PACKAGES_TOKEN` at workflow level
-    # (:53), precisely so that sibling can install.
+    # `GH__CI__PACKAGES_R_TOKEN` (:86) and maps it to `GH_PACKAGES_TOKEN` at workflow level
+    # (:102), precisely so that sibling can install.
     #
-    # That caller is one of the four listed above; the OTHER THREE declare and map
-    # nothing. A workspace install here pulls the private `@galanov-and-co/*` tarballs,
-    # so it would have to add `PACKAGES_READ_TOKEN` to all three — declared on each
-    # reusable, mapped at workflow level, and passed by every consumer's thin caller.
-    # `t1-ci-born-compliance.acceptance.test.ts` asserts that whole chain end to end and
-    # `devkit-reusable-workflow-contract.unit.test.ts` pins the installing set at 14, so
-    # the cost is three reusables plus every caller in every repo, not one line here.
+    # That caller is one of the four listed above. Of the OTHER THREE, only
+    # `gco-website-deploy-production.yml` maps the credential, for its pseudo-scan job;
+    # the other two declare and map nothing. A workspace install here pulls the private
+    # `@galanov-and-co/*` tarballs, so it would have to add the credential to both —
+    # declared on each reusable, mapped at workflow level, and passed by every consumer's
+    # thin caller. `structure-ci-born-compliance.acceptance.test.ts` asserts that whole
+    # chain end to end and `devkit-reusable-workflow-contract.unit.test.ts` pins the
+    # installing set, so the cost is two reusables plus every caller in every repo, not
+    # one line here.
     # (The scope at stake is the npm registry credential. It is NOT `packages: read`:
     # `gco-release-deploy-staging.yml` already declares that one, for the GHCR manifest
     # read on its Go deploy path — that reusable is not workers-only.)
@@ -200,7 +202,7 @@ runs:
     # A dry run is `wrangler deploy --dry-run`, with `--outdir` so the summary can list what
     # would upload: wrangler resolves and bundles as either command would here, and stops before
     # the API, so it writes no route. It stays `deploy` because `versions upload --dry-run` logs no
-    # asset-directory read, which the no-install row (t2-frontend-no-install-deploy) checks.
+    # asset-directory read, which the no-install row (build-website-no-install-deploy) checks.
     - name: Deploy to ${{ inputs.environment }}
       shell: bash
       working-directory: ${{ inputs.service-path }}

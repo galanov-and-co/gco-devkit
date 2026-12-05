@@ -342,8 +342,8 @@ export async function reusableReadsPackages(ref: string): Promise<boolean> {
     const text = await readFile(file, 'utf-8');
     reads = readsPrivatePackages(text);
     if (!reads) {
-      // The install may hide in a devkit composite action (e.g. build-frontend,
-      // which is how gco-frontend-vrt-baselines installs without a direct
+      // The install may hide in a devkit composite action (e.g. build-website,
+      // which is how gco-website-vrt-baselines installs without a direct
       // setup-node-pnpm call site).
       for (const m of text.matchAll(/uses:\s*(\S+)/g)) {
         const actionFile = resolveDevkitAction(m[1]!);
