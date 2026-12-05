@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.0.0...i18n-v4.0.1) (2026-12-05)
+
+
+### Dependencies
+
+* **create-gco-app:** Update formatjs ([#1672](https://github.com/galanov-and-co/gco-devkit/issues/1672)) ([e80cd29](https://github.com/galanov-and-co/gco-devkit/commit/e80cd29f1acad3ed70fc980ca606522d759bd08a))
+
 ## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.9.0...i18n-v4.0.0) (2026-12-01)
 
 
