@@ -94,8 +94,8 @@ runs:
     # WHY NOT INSTALL, THE WAY `apply-d1-migrations` DOES. That sibling fixes the same
     # class of bug with `setup-node-pnpm` + a workspace install, and it can, because its
     # only caller already carries the credential: `gco-workers-deploy.yml` declares
-    # `PACKAGES_READ_TOKEN` (:43) and maps it to `GH_PACKAGES_TOKEN` at workflow level
-    # (:53), precisely so that sibling can install.
+    # `GH__CI__PACKAGES_R_TOKEN` (:86) and maps it to `GH_PACKAGES_TOKEN` at workflow level
+    # (:102), precisely so that sibling can install.
     #
     # That caller is one of the four listed above. Of the OTHER THREE, only
     # `gco-website-deploy-production.yml` maps the credential, for its pseudo-scan job;
