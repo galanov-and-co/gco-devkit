@@ -11,6 +11,7 @@
 
 import * as tsParser from '@typescript-eslint/parser';
 import { RuleTester } from 'eslint';
+import globals from 'globals';
 
 import rule from '../../dist/plugin/rules/keep-objects-asleep.js';
 
@@ -42,6 +43,12 @@ ruleTester.run('keep-objects-asleep', rule, {
     'const setInterval = (fn) => fn(); setInterval(run);',
     // A method of that name on another object is not the global timer
     'request.setTimeout(5000);',
+    // `self` bound to `this` is not the global object
+    'const self = this; self.setTimeout(5000);',
+    // A local `scheduler` is not the Workers runtime's
+    'const scheduler = makeQueue(); await scheduler.wait(10);',
+    // Destructuring from something other than the global object
+    'const { setTimeout } = options; setTimeout(run);',
     // `accept` with an argument is not the standard WebSocket accept
     'form.accept(file);',
     // Reading an `accept` property calls nothing
@@ -126,10 +133,42 @@ setTimeout(run, 50);`,
       code: "socket['accept']();",
       errors: [{ messageId: 'accept' }],
     },
-    // An outbound socket through a fetch upgrade is accepted the standard way
+    // The standard accept with its options
+    {
+      code: 'server.accept({ allowHalfOpen: true });',
+      errors: [{ messageId: 'accept' }],
+    },
+    {
+      code: 'server.accept({});',
+      errors: [{ messageId: 'accept' }],
+    },
+    // An outbound socket through a fetch upgrade is flagged at its accept, as outbound: it never hibernates
     {
       code: "const res = await fetch(url, { headers: { Upgrade: 'websocket' } }); res.webSocket.accept();",
-      errors: [{ messageId: 'accept' }],
+      errors: [{ messageId: 'outbound' }],
+    },
+    {
+      code: 'res.webSocket?.accept({ allowHalfOpen: true });',
+      errors: [{ messageId: 'outbound' }],
+    },
+    // The Workers runtime's own timer
+    {
+      code: 'await scheduler.wait(1000);',
+      errors: [{ messageId: 'timer', data: { name: 'scheduler.wait' } }],
+    },
+    // Destructured from the global object
+    {
+      code: 'const { setTimeout } = globalThis; setTimeout(run, 5);',
+      errors: [{ messageId: 'timer', data: { name: 'setTimeout' } }],
+    },
+    {
+      code: 'const { setInterval: every } = self; every(run, 5);',
+      errors: [{ messageId: 'timer', data: { name: 'setInterval' } }],
+    },
+    // Through node's `timers` `promises` export
+    {
+      code: "import { promises } from 'node:timers'; await promises.setTimeout(5);",
+      errors: [{ messageId: 'timer', data: { name: 'setTimeout' } }],
     },
     // An outbound WebSocket
     {
@@ -254,6 +293,72 @@ tsRuleTester.run('keep-objects-asleep (TypeScript)', rule, {
     {
       code: 'const ws = new WebSocket(url) as WebSocket;',
       errors: [{ messageId: 'outbound' }],
+    },
+  ],
+});
+
+// A host's lint config declares the runtime's globals: the worker template passes `globals.serviceworker`, which
+// holds `setTimeout`, `setInterval` and `WebSocket`. A declared global is still the runtime's timer.
+const workerGlobalsRuleTester = new RuleTester({
+  languageOptions: {
+    ecmaVersion: 2022,
+    sourceType: 'module',
+    globals: { ...globals.serviceworker, scheduler: 'readonly' },
+  },
+});
+
+workerGlobalsRuleTester.run('keep-objects-asleep (worker globals)', rule, {
+  valid: [
+    'await this.ctx.storage.setAlarm(Date.now() + 60_000);',
+    // A local declaration still shadows the global
+    'function setTimeout(fn) { return fn(); } setTimeout(run);',
+    'const setInterval = (fn) => fn(); setInterval(run);',
+    'const scheduler = makeQueue(); await scheduler.wait(10);',
+    `// keep-awake: batch sends every 50 ms while messages flow
+this.flush = setInterval(() => this.send(), 50);`,
+  ],
+  invalid: [
+    {
+      code: 'this.t = setTimeout(run, 5); this.i = setInterval(run, 5);',
+      errors: [
+        { messageId: 'timer', data: { name: 'setTimeout' } },
+        { messageId: 'timer', data: { name: 'setInterval' } },
+      ],
+    },
+    {
+      code: 'globalThis.setTimeout(run, 5);',
+      errors: [{ messageId: 'timer', data: { name: 'setTimeout' } }],
+    },
+    {
+      code: 'await scheduler.wait(1000);',
+      errors: [{ messageId: 'timer', data: { name: 'scheduler.wait' } }],
+    },
+    {
+      code: "const ws = new WebSocket('wss://feed.example.com');",
+      errors: [{ messageId: 'outbound' }],
+    },
+  ],
+});
+
+// A script, as a `/* global */` comment or a classic worker would declare them, resolves globals in the global scope
+const scriptRuleTester = new RuleTester({
+  languageOptions: {
+    ecmaVersion: 2022,
+    sourceType: 'script',
+    globals: globals.serviceworker,
+  },
+});
+
+scriptRuleTester.run('keep-objects-asleep (script)', rule, {
+  valid: ['function setTimeout(fn) { return fn(); } setTimeout(run);'],
+  invalid: [
+    {
+      code: '/* global setInterval */ setInterval(run, 5);',
+      errors: [{ messageId: 'timer', data: { name: 'setInterval' } }],
+    },
+    {
+      code: 'setTimeout(run, 5);',
+      errors: [{ messageId: 'timer', data: { name: 'setTimeout' } }],
     },
   ],
 });
