@@ -1069,3 +1069,121 @@ describe('checkProject', () => {
     expect(found[0]!.fix).toBe('In .gco.spec.json, write "type": "website" for "web"; its "path" stays as it is.');
   });
 });
+
+describe('readManifest — a worker\'s role and a host\'s classes', () => {
+  const host = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    name: 'tenant',
+    type: 'worker',
+    path: 'edge/workers/tenant',
+    role: 'durable-object',
+    classes: ['Tenant'],
+    ...extra,
+  });
+
+  it('reads a host with its classes, an HTTP worker with no role, and one that writes "http"', async () => {
+    const dir = await projectWith([
+      host({ classes: ['Tenant', 'ChatRoom'] }),
+      { name: 'api', type: 'worker', path: 'edge/workers/api' },
+      { name: 'gateway', type: 'worker', path: 'edge/workers/gateway', role: 'http' },
+      host({ name: 'empty', path: 'edge/workers/empty', classes: [] }),
+    ]);
+    const { spec } = await readManifest(dir);
+    expect(spec.components.map((c) => [c.name, c.role, c.classes])).toEqual([
+      ['tenant', 'durable-object', ['Tenant', 'ChatRoom']],
+      ['api', undefined, undefined],
+      ['gateway', 'http', undefined],
+      ['empty', 'durable-object', []],
+    ]);
+  });
+
+  it.each([
+    [
+      'a role on a website',
+      [{ name: 'web', type: 'website', path: 'website/web', role: 'http' }],
+      'Component "website/web" in .gco.spec.json has "role", which only a worker holds. Remove "role" from "web" in .gco.spec.json.',
+    ],
+    [
+      'classes on a Go service',
+      [{ name: 'billing', type: 'go', path: 'server/go/billing', classes: ['Billing'] }],
+      'Component "go/billing" in .gco.spec.json has "classes", which only a worker holds. Remove "classes" from "billing" in .gco.spec.json.',
+    ],
+    [
+      'an unknown role',
+      [{ name: 'api', type: 'worker', path: 'edge/workers/api', role: 'queue' }],
+      'Worker "api" in .gco.spec.json has "role": "queue", a role this version does not know. Write "role": ' +
+        '"durable-object" for a host of Durable Object classes, or remove the key for an HTTP worker.',
+    ],
+    [
+      'classes on an HTTP worker',
+      [{ name: 'api', type: 'worker', path: 'edge/workers/api', classes: ['Api'] }],
+      'Worker "api" in .gco.spec.json lists "classes" and is not a host: only a worker of "role": "durable-object" ' +
+        'holds classes. Remove "classes" from "api" in .gco.spec.json; `create-gco-app add durable-object <host> ' +
+        '--class <Class>` puts a class in a host.',
+    ],
+    [
+      'a host with no classes key',
+      [host({ classes: undefined })],
+      'Host "tenant" in .gco.spec.json records no "classes". Write "classes": ["Tenant"] on "tenant", or the names ' +
+        'its classes have.',
+    ],
+    [
+      'a host whose classes is a string',
+      [host({ classes: 'Tenant' })],
+      'Host "tenant" in .gco.spec.json has "classes": "Tenant", which is not a list of class names. Write "classes" ' +
+        'on "tenant" as a list of unique PascalCase class names.',
+    ],
+    [
+      'a class name that is not PascalCase',
+      [host({ classes: ['tenant'] })],
+      'Host "tenant" in .gco.spec.json lists a class it cannot hold: "tenant" is not a class name: write it in ' +
+        'PascalCase, a capital letter then letters and digits.',
+    ],
+    [
+      'a reserved class name',
+      [host({ classes: ['Env'] })],
+      'Host "tenant" in .gco.spec.json lists a class it cannot hold: "Env" is a name every host already uses.',
+    ],
+    [
+      'a class listed twice',
+      [host({ classes: ['Tenant', 'Tenant'] })],
+      'Host "tenant" in .gco.spec.json lists "Tenant" twice, or two classes sharing a module name.',
+    ],
+  ])('refuses %s, naming the fix', async (_what, components, message) => {
+    const dir = await projectWith(components);
+    await expect(readManifest(dir)).rejects.toThrow(message);
+  });
+});
+
+describe('checkProject — a host\'s classes module', () => {
+  async function hostProject(classesModule: string | undefined): Promise<string> {
+    const dir = await projectWith([
+      { name: 'tenant', type: 'worker', path: 'edge/workers/tenant', role: 'durable-object', classes: ['Tenant'] },
+    ]);
+    await mkdir(path.join(dir, 'edge/workers/tenant/src'), { recursive: true });
+    const at = (rel: string): string => path.join(dir, 'edge/workers/tenant', rel);
+    await writeFile(at('src/worker.generated.ts'), `${GENERATED_TS_MARK}\nexport const classes = ['Tenant'] as const;\n`);
+    await writeFile(at('wrangler.toml'), `name = "tenant"\n\n${BINDINGS_BEGIN_MARK}\n${BINDINGS_END_MARK}\n`);
+    if (classesModule !== undefined) await writeFile(at('src/classes.generated.ts'), classesModule);
+    return dir;
+  }
+
+  it('finds nothing in a host whose classes module opens with its mark', async () => {
+    const dir = await hostProject(`${GENERATED_TS_MARK}\nexport { Tenant } from './tenant.js';\n`);
+    expect(await checkProject(dir, await readManifest(dir))).toEqual([]);
+  });
+
+  it('names a host whose classes module is missing or unmarked, and the add that writes it', async () => {
+    for (const [text, state] of [
+      [undefined, 'missing'],
+      ["export { Tenant } from './tenant.js';\n", `not opened by "${GENERATED_TS_MARK}"`],
+    ] as const) {
+      const dir = await hostProject(text);
+      expect(await checkProject(dir, await readManifest(dir))).toEqual([
+        {
+          mismatch: `Host "tenant" has no generated classes module: edge/workers/tenant/src/classes.generated.ts is ${state}.`,
+          fix: "Run `create-gco-app add durable-object tenant`, which writes it from the host's \"classes\".",
+        },
+      ]);
+    }
+  });
+});

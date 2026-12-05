@@ -1,11 +1,12 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Component } from '../engine/template.js';
+import { WORKER_ROLES, isHost, type Component } from '../engine/template.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { regionState } from '../generated/region.js';
 import { workflowMarkProblem } from '../generated/workflow.js';
 import { plannedWorkflowNames } from '../scaffold/project-files/workflows.js';
 import { bindableDbType, boundDatabaseNames, findBoundDatabase, onePostgresMismatch, quotedList } from './bindings.js';
+import { CLASSES_FILE, classModuleStem, classNameProblem, hostClassName } from './classes.js';
 import { SPEC_FILENAME } from './find.js';
 import { D1_MIGRATIONS_TABLE, type DatabaseResource, type ProjectManifest } from './read.js';
 
@@ -211,6 +212,72 @@ const workerI18nIsTrue: ManifestExpectation = (components) =>
         'people text.',
     }));
 
+/** Only a worker has a role, and only a worker of role `durable-object` lists classes. */
+const roleAndClassesOnWorkers: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type !== 'worker' && (c.role !== undefined || c.classes !== undefined))
+    .map((c) => {
+      const keys = [c.role !== undefined ? '"role"' : '', c.classes !== undefined ? '"classes"' : ''].filter(Boolean);
+      return {
+        mismatch: `Component "${c.type}/${c.name}" in ${SPEC_FILENAME} has ${keys.join(' and ')}, which only a worker holds.`,
+        fix: `Remove ${keys.join(' and ')} from "${c.name}" in ${SPEC_FILENAME}.`,
+      };
+    });
+
+/** A worker's `role` is one this version knows, or absent for `http`. */
+const workerRoleKnown: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type === 'worker' && c.role !== undefined && !(WORKER_ROLES as readonly unknown[]).includes(c.role))
+    .map((c) => ({
+      mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} has "role": ${JSON.stringify(c.role)}, a role this version does not know.`,
+      fix: `Write "role": "durable-object" for a host of Durable Object classes, or remove the key for an HTTP worker.`,
+    }));
+
+/** An HTTP worker lists no classes: a class lives in a host. */
+const noClassesOnHttpWorkers: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type === 'worker' && (c.role ?? 'http') === 'http' && c.classes !== undefined)
+    .map((c) => ({
+      mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} lists "classes" and is not a host: only a worker of "role": "durable-object" holds classes.`,
+      fix:
+        `Remove "classes" from "${c.name}" in ${SPEC_FILENAME}; ` +
+        '`create-gco-app add durable-object <host> --class <Class>` puts a class in a host.',
+    }));
+
+/** Why a host's `classes` cannot be read, or undefined when it is a list of unique class names. */
+function hostClassesProblem(classes: unknown): string | undefined {
+  if (classes === undefined) return 'records no "classes"';
+  if (!Array.isArray(classes) || classes.some((n) => typeof n !== 'string')) {
+    return `has "classes": ${JSON.stringify(classes)}, which is not a list of class names`;
+  }
+  const names = classes as string[];
+  const bad = names.map(classNameProblem).filter((p): p is string => p !== undefined);
+  if (bad.length > 0) return `lists a class it cannot hold: ${bad.join('; ')}`;
+  const stems = names.map(classModuleStem);
+  const repeated = names.filter((_, i) => stems.indexOf(stems[i]!) !== i);
+  if (repeated.length > 0) return `lists ${quotedList([...new Set(repeated)])} twice, or two classes sharing a module name`;
+  return undefined;
+}
+
+/** A host lists its classes, each a class name, once; an empty list is a host whose classes the product removed. */
+const hostClassesReadable: ManifestExpectation = (components) =>
+  components
+    .filter((c) => isHost(c))
+    .flatMap((c) => {
+      const problem = hostClassesProblem(c.classes);
+      if (problem === undefined) return [];
+      const fallback = c.classes === undefined ? [hostClassName(c.name)] : [];
+      return [
+        {
+          mismatch: `Host "${c.name}" in ${SPEC_FILENAME} ${problem}.`,
+          fix:
+            c.classes === undefined
+              ? `Write "classes": ${JSON.stringify(fallback)} on "${c.name}", or the names its classes have.`
+              : `Write "classes" on "${c.name}" as a list of unique PascalCase class names.`,
+        },
+      ];
+    });
+
 const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   noFrontendComponents,
   onePostgresDatabase,
@@ -224,6 +291,10 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   uniqueWorkerBindings,
   bindingsResolve,
   workerI18nIsTrue,
+  roleAndClassesOnWorkers,
+  workerRoleKnown,
+  noClassesOnHttpWorkers,
+  hostClassesReadable,
 ];
 
 function manifestMismatches(components: Component[], databases: DatabaseResource[]): Mismatch[] {
@@ -277,8 +348,11 @@ async function readIfExists(file: string): Promise<string | undefined> {
   }
 }
 
-/** Each worker holds its generated file, opened by its mark, and a closed bindings region in its `wrangler.toml`. */
-async function workerGeneratedParts(root: string, components: Component[]): Promise<Mismatch[]> {
+/**
+ * Each worker holds its generated file, opened by its mark, and a closed bindings region in its `wrangler.toml`; a
+ * host holds its classes module too.
+ */
+async function workerGeneratedParts(root: string, components: Component[], renderingHost?: string): Promise<Mismatch[]> {
   const found: Mismatch[] = [];
   for (const worker of components.filter((c) => c.type === 'worker')) {
     if (!(await isDirectory(root, worker.path))) continue;
@@ -291,6 +365,16 @@ async function workerGeneratedParts(root: string, components: Component[]): Prom
           `Write ${generated} as this version renders it for the worker (a fresh scaffold of the same manifest ` +
           'holds it), and read the env schema, the lint config and the test env from it.',
       });
+    }
+    if (isHost(worker) && worker.name !== renderingHost) {
+      const classes = path.posix.join(worker.path, CLASSES_FILE);
+      const reexports = await readIfExists(path.join(root, classes));
+      if (reexports === undefined || (reexports.split('\n')[0] ?? '').trimEnd() !== GENERATED_TS_MARK) {
+        found.push({
+          mismatch: `Host "${worker.name}" has no generated classes module: ${classes} is ${reexports === undefined ? 'missing' : `not opened by "${GENERATED_TS_MARK}"`}.`,
+          fix: `Run \`create-gco-app add durable-object ${worker.name}\`, which writes it from the host's "classes".`,
+        });
+      }
     }
     const wrangler = path.posix.join(worker.path, 'wrangler.toml');
     const config = await readIfExists(path.join(root, wrangler));
@@ -391,6 +475,11 @@ export interface CheckOptions {
    * worker's own `add i18n` to fix.
    */
   fillingI18n?: true;
+  /**
+   * `add durable-object` is about to rewrite this host's generated parts from its "classes": its classes module is not
+   * read, which the command writes.
+   */
+  renderingHost?: string;
 }
 
 /** Every way the manifest and the project structure differ from what this version expects. */
@@ -404,7 +493,7 @@ export async function checkProject(
   const structure = [...(await recordedPathsExist(root, manifest))];
   // The structure the manifest implies is read only from a manifest this version reads.
   if (unread.length === 0) {
-    structure.push(...(await workerGeneratedParts(root, components)));
+    structure.push(...(await workerGeneratedParts(root, components, options.renderingHost)));
     if (options.fillingI18n !== true) structure.push(...(await workerI18nParts(root, components)));
     structure.push(...(await workflowMarks(root, components, databases)));
   }
