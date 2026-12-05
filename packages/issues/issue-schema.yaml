@@ -9,9 +9,8 @@
 # THIS FILE DESCRIBES THE STORE AS IT IS, not as a later plan phase will leave it. A
 # declaration that disagrees with the store is drift whichever side is aspirational, so a
 # change to the store and the change to this file land together. The ONE window where they
-# do not is a pull request that adds or relocates an object: `schema verify --pending <base>`
-# tolerates exactly what the branch itself adds, because the apply always follows the merge
-# (D17). A removal is never tolerated while the store still carries the object.
+# do not is between merging an addition and dispatching `schema apply` on `main`: the check
+# runs on `main` alone, so its run after that merge reports the addition until the apply lands.
 #
 # RESOLUTION IS BY NAME, NEVER BY STORED ID. `name` is GitHub's display string and is what
 # the live store is matched against; `key` is what code references. No field, option, node

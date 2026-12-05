@@ -10,15 +10,9 @@ the procedures are in `portfolio/how-to/track-work.md`. This README covers the p
 ## Node-only
 
 This is a **tooling library**, not a runtime library (`portfolio/rules/packages/shared-packages.md` §1
-in the `gco-wiki` corpus). It spawns two binaries from `PATH` and cannot run without them:
-
-| Binary | What it is used for |
-|---|---|
-| `gh` | every call to the GitHub API — the verbs, and both schema commands (`src/gh.ts`) |
-| `git` | `schema verify --pending <base-ref>` only: it reads the base schema with `git show` (`src/git.ts`) |
-
-Neither is bundled or version-pinned here; `gh` must already be authenticated (`gh auth status`).
-A binary that is missing is reported as such rather than as an API failure.
+in the `gco-wiki` corpus). It spawns `gh` from `PATH` for every call to the GitHub API, the verbs and both schema commands
+(`src/gh.ts`), and cannot run without it. It is not bundled or version-pinned here, and must already
+be authenticated (`gh auth status`). A missing `gh` is reported as such rather than as an API failure.
 
 Because it spawns processes it depends on Node built-ins, so it never runs in a Cloudflare Worker or
 on Hermes. **Requires Node >= 26.5.0** — the floor this repository already targets: the root
@@ -174,20 +168,6 @@ place, without the parenthesis for an item with no `Status`. An open issue with 
 reads only; it never writes a `Status`.
 
 - `--schema <path>` verifies or applies that file instead of the bundled one.
-- `schema verify --pending <base-ref>` reads the base's schema with `git show <base-ref>:./<file>`,
-  run in the directory of the file being verified, so pair it with a `--schema` path inside the
-  repository. Identity is the key, and the base is checked against the JSON Schema and the key
-  rules only — never this package's writer or reference checks — so a base written for older code
-  still loads. Relative to the base:
-  - A field, option, issue type or label the file adds may be absent from the store.
-  - A field whose only change is its `location` (and `pinned_to`) may be absent at its new location
-    while its old object still stands.
-  - A declaration the file removes is a `removed` finding while the store still carries the object,
-    and no finding once the object is gone.
-  - A field whose `key` changes while its `name` and `location` stay the same is a `key_changed`
-    finding naming both keys, not a removal.
-  - A name rename, a type change, an option-set change, and any change riding along with a
-    relocation are drift.
 
 `schema verify` reports these findings, each naming what the schema says and what the store has:
 
@@ -198,8 +178,6 @@ reads only; it never writes a `Status`.
 | `label_missing` | A declared label is absent from a repository in scope |
 | `undeclared_project_field` / `undeclared_issue_field` | A custom field nothing declares |
 | `bot_label_missing` | A label a bot configuration names does not exist in that repository |
-| `removed` | `--pending` only: the file drops a declaration the base has, and the store still carries it |
-| `key_changed` | `--pending` only: a base field's `key` changed while its `name` and `location` did not |
 | `workflow_enabled_mismatch` | A declared built-in project workflow is on where the schema says off, or the reverse |
 | `workflow_missing` / `workflow_undeclared` | A declared workflow the API does not list, or a listed one the schema does not declare |
 | `workflow_duplicate` | The API lists one workflow name more than once |
@@ -221,8 +199,7 @@ and after creations have landed.
 
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
-| `schema verify` | the store matches and no item's `Status` drifted | schema drift or status drift, both sides printed | could not run: the schema did not load, `gh` or `git` failed, a listing was truncated, the item scan passed 50 pages, or a drifted item's history could not be read |
-| `schema verify --pending <ref>` | nothing is absent except what the file adds or relocates, and nothing it removes is still live; status drift is printed, not failed | any other schema drift | as above, or an item's content could not be read |
+| `schema verify` | the store matches and no item's `Status` drifted | schema drift or status drift, both sides printed | could not run: the schema did not load, `gh` failed, a listing was truncated, the item scan passed 50 pages, or a drifted item's history could not be read |
 | `schema apply` | the plan closes every finding | the plan leaves a refused or reported finding | as above |
 | `schema apply --apply` | every planned creation landed, and nothing was refused or reported | a refused or reported finding remains, whether or not creations landed | as above, or a creation failed (the report says what landed; a re-run skips what exists) |
 

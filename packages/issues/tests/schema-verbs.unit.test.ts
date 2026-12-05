@@ -7,10 +7,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EXIT_CANNOT_RUN, EXIT_OK, EXIT_REFUSED, type GhResult } from '../src/gh.js';
-import { parseSchema, SchemaError } from '../src/schema/load.js';
 import { mutations, refusedReply } from './helpers.js';
 import { cleanStore, runSchema, type Store } from './schema-double.js';
-import { rawStatus, schemaText } from './schema-fixtures.js';
+import { schemaText } from './schema-fixtures.js';
 
 let sandbox: string;
 beforeEach(() => {
@@ -257,162 +256,13 @@ describe('schema verify', () => {
   });
 });
 
-describe('schema verify --pending <base-ref>', () => {
-  /** A branch that adds a label, an option and a field, verified against the store. */
-  function addingBranch(): string {
-    return schemaText((raw) => {
-      raw.fields.push({ name: 'Customer', key: 'customer', location: 'issue_field', type: 'text', verify: 'exists' });
-      rawStatus(raw).options.push({ name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] });
-      raw.labels.push({ name: 'awaiting-customer', key: 'awaiting-customer', scope: 'all', color: 'D93F0B', verify: 'exists' });
-    });
-  }
-
-  it('exits 0 when every absence is an addition the branch makes, and lists them as pending', async () => {
-    const file = schemaFile(addingBranch());
-    const { code, text, gitCalls } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
-      base: schemaText(),
-    });
-    expect(code).toBe(EXIT_OK);
-    expect(gitCalls).toEqual([{ args: ['show', 'origin/main:./issue-schema.yaml'], cwd: sandbox }]);
-    expect(text.match(/pending \(this branch adds or moves it\)/g)).toHaveLength(5); // field, option, label × 3 repos
-  });
-
-  it('exits 1 on the same branch without --pending — strict mode tolerates nothing', async () => {
-    const file = schemaFile(addingBranch());
-    const { code } = await runSchema(['schema', 'verify', '--schema', file], cleanStore());
+describe('schema --pending', () => {
+  // The check runs on `main` alone, so no run has a branch whose own additions it could
+  // tolerate: `--pending` is gone, and either subcommand refuses it before reading anything.
+  it.each(['verify', 'apply'])('refuses %s --pending before any gh call', async (subcommand) => {
+    const { code, calls } = await runSchema(['schema', subcommand, '--pending', 'origin/main'], cleanStore());
     expect(code).toBe(EXIT_REFUSED);
-  });
-
-  it('exits 1 when the base already declared what is absent — nothing the branch added', async () => {
-    const file = schemaFile(addingBranch());
-    const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
-      base: addingBranch(),
-    });
-    expect(code).toBe(EXIT_REFUSED);
-    expect(text).not.toContain('pending (this branch adds or moves it)');
-  });
-
-  it('exits 1 on a removal, which pending never tolerates', async () => {
-    // Every shipped Status option is now read by code (`Done` is the terminal pick since
-    // galanov-and-co/gco-portfolio#151), so the base declares the option the branch removes,
-    // and the store carries it: the same removal, of a different option.
-    const store = cleanStore();
-    store.projectFields.find((field) => field.name === 'Status')!.options!.push({ id: 'opt_in_review', name: 'In Review' });
-    const { code, text } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], store, {
-      base: schemaText((raw) => {
-        rawStatus(raw).options.push({ name: 'In Review', key: 'in-review', color: 'GRAY', written_by: ['hand'] });
-      }),
-    });
-    expect(code).toBe(EXIT_REFUSED);
-    expect(text).toContain('option_extra: `Status` option `In Review`');
-  });
-
-  it('exits 1 on a removed label still live, naming where it stands', async () => {
-    const file = schemaFile(schemaText((raw) => {
-      raw.labels = raw.labels.filter((label) => label['key'] !== 'dependencies');
-    }));
-    const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
-      base: schemaText(),
-    });
-    expect(code).toBe(EXIT_REFUSED);
-    expect(text).toContain(
-      'removed: label `dependencies` — base: declared · branch: not declared · live: present in gco-portfolio, gco-wiki, gco-devkit',
-    );
-  });
-
-  it('exits 0 on a removed label already absent from every repository', async () => {
-    const file = schemaFile(schemaText((raw) => {
-      raw.labels = raw.labels.filter((label) => label['key'] !== 'dependencies');
-    }));
-    const store = cleanStore();
-    for (const repository of store.repositories) repository.labels = repository.labels.filter((label) => label !== 'dependencies');
-    const { code } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], store, { base: schemaText() });
-    expect(code).toBe(EXIT_OK);
-  });
-
-  it('exits 1 on a removed issue type still live', async () => {
-    const file = schemaFile(schemaText((raw) => {
-      // Three fields pin to the issue types since step 4.3, and `pinned_to` must name a
-      // declared type — so the branch that drops `feature` has to unpin it as well.
-      raw.issue_types = raw.issue_types.filter((type) => type['key'] !== 'feature');
-      for (const field of raw.fields) {
-        if (Array.isArray(field['pinned_to'])) field['pinned_to'] = field['pinned_to'].filter((pin) => pin !== 'feature');
-      }
-    }));
-    const { code, text } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], cleanStore(), {
-      base: schemaText(),
-    });
-    expect(code).toBe(EXIT_REFUSED);
-    expect(text).toContain('removed: issue type `Feature`');
-  });
-
-  // Step 4.3's relocation of `Effort` HAS landed, so the branch under test is the shipped
-  // schema and the base is the schema as it stood before the move — read against the store
-  // as it stands mid-window: the project field is still there and the issue field is not.
-  it('exits 0 on a pure relocation before the new field exists, and 1 on the same branch in strict mode', async () => {
-    const base = schemaText((raw) => {
-      const effort = raw.fields.find((field) => field['key'] === 'effort')!;
-      effort['location'] = 'project_field';
-      delete effort['pinned_to'];
-    });
-    const file = schemaFile(schemaText());
-    const beforeTheMove = (): ReturnType<typeof cleanStore> => {
-      const store = cleanStore();
-      const effort = store.issueFields.find((field) => field.name === 'Effort')!;
-      store.issueFields = store.issueFields.filter((field) => field.name !== 'Effort');
-      store.projectFields.push({
-        __typename: 'ProjectV2SingleSelectField',
-        id: 'PVTF_effort',
-        name: effort.name,
-        dataType: effort.dataType,
-        options: (effort.options ?? []).map((option) => ({ id: `opt_${option.name.toLowerCase()}`, name: option.name })),
-      });
-      return store;
-    };
-    const pending = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/main'], beforeTheMove(), { base });
-    expect(pending.code).toBe(EXIT_OK);
-    expect(pending.text).toContain('pending (this branch adds or moves it): unresolved: issue field `Effort`');
-    const strict = await runSchema(['schema', 'verify', '--schema', file], beforeTheMove());
-    expect(strict.code).toBe(EXIT_REFUSED);
-  });
-
-  it('loads a base the branch code would refuse: the base is checked against the JSON Schema and key rules, not writers', async () => {
-    // The base names a writer flag this branch's `set` does not accept — as if the branch had
-    // removed it. The JSON Schema admits the shape, so the base loads and verify runs.
-    const base = schemaText((raw) => {
-      raw.fields.find((field) => field['key'] === 'effort')!.options![0]!['written_by'] = ['set --effort --parent'];
-    });
-    expect(() => parseSchema({ text: base, source: 'base' })).toThrow(SchemaError);
-    const { code } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], cleanStore(), {
-      base,
-    });
-    expect(code).toBe(EXIT_OK);
-  });
-
-  it('still refuses a base that breaks the JSON Schema', async () => {
-    const base = schemaText((raw) => {
-      raw.labels[0]!['applied_by'] = ['hub'];
-    });
-    const { code, text } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], cleanStore(), {
-      base,
-    });
-    expect(code).toBe(EXIT_CANNOT_RUN);
-    expect(text).toMatch(/origin\/main:\.\/issue-schema\.yaml is not a valid issue schema/);
-  });
-
-  it('exits 2 when the base ref cannot be read, before any gh call', async () => {
-    const file = schemaFile(addingBranch());
-    const { code, text, calls } = await runSchema(['schema', 'verify', '--schema', file, '--pending', 'origin/nope'], cleanStore(), {
-      base: null,
-    });
-    expect(code).toBe(EXIT_CANNOT_RUN);
-    expect(text).toContain("fatal: invalid object name 'origin/nope'.");
     expect(calls).toEqual([]);
-  });
-
-  it('refuses --pending with no ref', async () => {
-    const { code } = await runSchema(['schema', 'verify', '--pending'], cleanStore());
-    expect(code).toBe(EXIT_REFUSED);
   });
 });
 
@@ -599,11 +449,5 @@ describe('schema apply', () => {
     const { code, calls } = await runSchema(['schema', 'apply', '--apply'], store);
     expect(code).toBe(EXIT_OK);
     expect(mutations(calls)).toHaveLength(4);
-  });
-
-  it('refuses --pending: apply closes strict drift only', async () => {
-    const { code, calls } = await runSchema(['schema', 'apply', '--pending', 'origin/main'], cleanStore());
-    expect(code).toBe(EXIT_REFUSED);
-    expect(calls).toEqual([]);
   });
 });
