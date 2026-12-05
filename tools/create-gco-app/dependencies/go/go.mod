@@ -13,7 +13,7 @@ require (
 	// testcontainers-go 0.43.0 requires go-archive 0.2.0 (GO-2026-6253, fixed in 0.3.0). Drop this line once
 	// testcontainers-go requires 0.3.0 or later itself (0.45.0 does).
 	github.com/moby/go-archive v0.3.3
-	github.com/oapi-codegen/runtime v1.4.2
+	github.com/oapi-codegen/runtime v1.9.1
 	github.com/pressly/goose/v3 v3.27.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
