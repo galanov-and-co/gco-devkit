@@ -1,7 +1,11 @@
 FormatJS locale data (MIT, the FormatJS contributors; https://github.com/formatjs/formatjs) for gn, pap, ts and tpi,
 which the FormatJS majors on CLDR 49 no longer ship.
 
-Each <package>/<code>.js is that tarball's locale-data/<code>.js, copied byte for byte. Fetched with `npm pack` on
+Each <package>/<code>.js is that tarball's locale-data/<code>.js, copied byte for byte, with one edit: in each
+intl-datetimeformat file the day-period-only skeletons `B`, `BBBB` and `BBBBB` are moved, in that order, from the
+start of `formats.gregory` to its end, where intl-datetimeformat 8.2.2's own data lists them. On a 24-hour clock 8.2.2
+takes the first of tied skeletons, so listed first they made `{hour: 'numeric', dayPeriod: 'short'}` print the day
+period without its hour in pap and ts. Nothing else in the files changed. Fetched with `npm pack` on
 2026-11-27; each tarball's sha512 matches the registry's dist.integrity:
 
   @formatjs/intl-datetimeformat@7.9.0     sha512-C17ilxM6zJO1wAYDwoW4E0Oy8K6krEC7MjcZAArW/wEthBb3Lab0LBTh0G7liLOGEj74iCTWm2TYHtLv+SbtYg==

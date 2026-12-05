@@ -156,8 +156,17 @@ describe('the registration check refuses what the constructed check refused', ()
   it('data held under the code but not its canonical form (V8’s ku for kmr): constructed, as before', () => {
     expect(Intl.getCanonicalLocales('kmr')).toEqual(['ku']);
     const { Class, constructed } = counted();
-    const [entry] = readPayload('date', 'kmr') as { locale: string }[];
-    const verdict = register('kmr', [{ ...entry, locale: 'kmr' }], Class);
+    // FormatJS 8.2.2 adds data under the canonical form alone, so the data it parsed for `ku` is moved to `kmr`.
+    const { localeData, availableLocales } = Class as Required<FormatJsClass>;
+    Class.__addLocaleData(...readPayload('date', 'kmr'));
+    const held = localeData['ku'];
+    for (const key of Object.keys(localeData).filter((key) => localeData[key] === held)) {
+      delete localeData[key];
+      availableLocales.delete(key);
+    }
+    localeData['kmr'] = held;
+    availableLocales.add('kmr');
+    const verdict = register('kmr', [], Class);
     expect(constructed()).toBe(1);
     expect(verdict === 'ok' ? 'ok' : 'refused').toBe(constructedVerdict('kmr'));
   });

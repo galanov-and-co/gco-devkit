@@ -93,18 +93,33 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('keeps the clock asked for, over every combination of fields on every clock: the same hour12 or hourCycle, any 24-hour one, else the 12-hour one; the language’s own without an hour; but a 12-hour one for h11 or h12 beside an era or fractions of a second, and for a day period with a zone name alone', () => {
+  it('keeps the clock asked for, over every combination of fields on every clock: the same hour12 or hourCycle, any 24-hour one, else the 12-hour one; the language’s own without an hour; but a 12-hour one for h11 or h12 beside an era or fractions of a second, and for a day period asked with no hour', () => {
     const wrong = [...everyCombination(), ...everyCombination(WORDED)].flatMap((options) => {
       const kept = keptFallback(options);
       const asked = dateFields(options).has('hour') ? clockOf(options) : 'own';
       const exact = clockOf(kept) === asked;
       // No kept set holds an era or fractional seconds on an h11 or h12 clock: the language's 12-hour one does.
       const twelve = ['h11', 'h12'].includes(asked) && TWELVE.includes(clockOf(kept)) && (options.era !== undefined || options.fractionalSecondDigits !== undefined);
-      // A day period and a zone name alone print together only on a 12-hour clock: FormatJS drops the period otherwise.
-      const periodAndZone = [...dateFields(options)].sort().join() === 'dayPeriod,timeZoneName' && TWELVE.includes(clockOf(kept));
-      return exact || twelve || periodAndZone ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}`];
+      // A day period asked with no hour takes a kept set printing one on every clock: where none without an hour holds
+      // the other fields (a zone name, an era), one with an hour on a 12-hour clock.
+      const period = dateFields(options).has('dayPeriod') && !dateFields(options).has('hour') && TWELVE.includes(clockOf(kept));
+      return exact || twelve || period ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}`];
     });
     expect(wrong.slice(0, 10)).toEqual([]);
+  });
+
+  it('sends a day period asked with no hour only to a kept set that prints one on every clock: one with no hour, or its hour on a 12-hour clock, over every combination of fields on every clock', () => {
+    const wrong = [...everyCombination(), ...everyCombination(LONG)].flatMap((options) => {
+      const asked = dateFields(options);
+      if (!asked.has('dayPeriod') || asked.has('hour')) return [];
+      const kept = keptFallback(options);
+      const printed = dateFields(kept);
+      return printed.has('dayPeriod') && (!printed.has('hour') || TWELVE.includes(clockOf(kept))) ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}`];
+    });
+    expect(wrong.slice(0, 10)).toEqual([]);
+    for (const dayPeriod of ['narrow', 'short', 'long'] as const) {
+      expect(keptFallback({ dayPeriod })).toEqual({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', dayPeriod: 'long' });
+    }
   });
 
   it('adds no era, fraction of a second or zone name not asked for, nor a day period not asked for beside an hour on a 24-hour or the language’s own clock, and drops no field dateFields counts, over the 294,911 sets of optionSpace', () => {

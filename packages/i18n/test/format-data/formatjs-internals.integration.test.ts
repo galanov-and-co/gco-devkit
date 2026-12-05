@@ -4,7 +4,7 @@
  * static `localeData` and `availableLocales`, and frees `DateTimeFormat`'s module-private `rawLocaleData` and
  * `processedLocales` entries by adding a small entry under the locale, which replaces them and every `localeData` key
  * that held the old one. A Worker formats a zone FormatJS has no data for split, which it reads off the static
- * `tzData` being empty.
+ * `tzData` holding no zone but the 26 `Etc/GMT±N` ones FormatJS 8.2.2 starts with.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
@@ -56,6 +56,20 @@ describe('FormatJS’s locale fields, on each of the four classes', () => {
   });
 });
 
+describe('a language FormatJS holds under its canonical form (kmr, under the engine’s ku)', () => {
+  it('date: dropFormatData frees it under both, and FormatJS claims neither', () => {
+    const Class = DateTimeFormat as unknown as Internals;
+    const aliased = (keys: Iterable<string>): string[] => [...keys].filter((key) => /^(?:kmr|ku)(?:-|$)/u.test(key));
+    expect(Intl.getCanonicalLocales('kmr')).toEqual(['ku']);
+    registerFormatData('kmr', readFormatData('kmr', ['date']), { date: Class as unknown as FormatJsClass });
+    expect(aliased(Object.keys(Class.localeData))).not.toEqual([]);
+    dropFormatData('kmr');
+    expect(aliased(Object.keys(Class.localeData))).toEqual([]);
+    expect(aliased(Class.availableLocales)).toEqual([]);
+    expect(Class.supportedLocalesOf(['kmr', 'ku'])).toEqual([]);
+  });
+});
+
 describe('DateTimeFormat’s module-private maps', () => {
   it('adding a locale again replaces the parsed data at every localeData key that held it', () => {
     const Class = DateTimeFormat as unknown as Internals;
@@ -103,9 +117,10 @@ describe('DateTimeFormat’s module-private maps', () => {
 });
 
 describe('DateTimeFormat’s time-zone data', () => {
-  it('is a static object, empty until __addTZData: what the split reads', () => {
+  it('is a static object holding only the 26 Etc/GMT±N zones until __addTZData: what the split reads', () => {
     const { tzData } = DateTimeFormat as unknown as { tzData: unknown };
     expect(tzData).toBeTypeOf('object');
-    expect(Object.keys(tzData as object)).toEqual([]);
+    const hours = [...Array.from({ length: 12 }, (_, i) => `+${12 - i}`), ...Array.from({ length: 14 }, (_, i) => `-${i + 1}`)];
+    expect(Object.keys(tzData as object)).toEqual(hours.map((hour) => `Etc/GMT${hour}`));
   });
 });

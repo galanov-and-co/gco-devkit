@@ -72,11 +72,11 @@ Where the flag holds (another registry, or the package installed from its worksp
 ones a project's entry points use need installing, and a web page that formats only what its browser already has, with
 no generated module, needs none.
 
-**FormatJS versions tested:** intl-datetimeformat 8.2.0, intl-numberformat 10.1.0, intl-relativetimeformat 13.0.3,
-intl-listformat 9.1.0, intl-pluralrules 7.1.0, intl-locale 5.4.3 and intl-getcanonicallocales 3.3.1, the package's
-devDependencies, all on CLDR 49. The five majors on CLDR 49 start their peer ranges at the tested release (`^8.2.0`,
-`^10.1.0`, `^13.0.3`, `^9.1.0`, `^7.1.0`): no earlier release of those majors was measured, and the data this package
-carries for gn, pap, ts and tpi (see "Languages FormatJS no longer ships") was measured loading only into these.
+**FormatJS versions tested:** intl-datetimeformat 8.2.2, intl-numberformat 10.1.2, intl-relativetimeformat 13.0.5,
+intl-listformat 9.1.2, intl-pluralrules 7.1.2, intl-locale 5.5.2 and intl-getcanonicallocales 3.4.2, the package's
+devDependencies, all on CLDR 49. The five majors on CLDR 49 start their peer ranges at the first release tested
+(`^8.2.0`, `^10.1.0`, `^13.0.3`, `^9.1.0`, `^7.1.0`): no earlier release of those majors was measured, and the data this
+package carries for gn, pap, ts and tpi (see "Languages FormatJS no longer ships") was measured loading only into these.
 intl-getcanonicallocales and intl-locale, which only `./react-native` uses, keep `^3.0.0` and `^5.0.0`. Each range
 refuses the next major, which no release here was measured on.
 
@@ -359,7 +359,8 @@ handled one of two ways:
   FormatJS packages, so a FormatJS release that drops or restores a language's file shows as `registry:check` drift.
 - **Carried.** gn, pap, ts and tpi keep their own data: `vendor/formatjs-data/<package>/<code>.js` holds the files of
   intl-datetimeformat 7.9.0, intl-numberformat 9.5.0, intl-listformat 8.4.0 and intl-relativetimeformat 12.4.0, byte
-  for byte (`vendor/formatjs-data/SOURCE`). `writeFormatData`, `loadFormatData` and `mobileLocaleData` read one only
+  for byte but for the date files' day-period-only skeletons, listed last as 8.2.2's own data lists them
+  (`vendor/formatjs-data/SOURCE`). `writeFormatData`, `loadFormatData` and `mobileLocaleData` read one only
   where the install has no file on the language's chain. A React Native app requires one through the package's export,
   `@galanov-and-co/i18n/formatjs-data/<package>/<code>.js`, after the polyfill. `carriedPayload(set, locale, from)`
   (`./build`) returns a carried payload where one is read; `gco-i18n`'s preflight registers each one a component gets
@@ -415,10 +416,12 @@ languages, measured in Node.
 In `production` an add-on language prints other options as a kept set (`keptFallback` in
 `src/shared/format/kept-dates.ts`). Of the kept sets holding every field `dateFields` counts in the options (each field
 option, each style's fields and `Intl`'s default year, month and day, without a day period asked beside a zone name and
-another field, and then with the clock's day period for an hour on a 12-hour clock), it takes:
+another field, and then with the clock's day period for an hour on a 12-hour clock), and, for a day period asked with
+no hour, only those printing one on every clock (asking for no hour, or for an hour on a 12-hour clock), it takes:
 
 1. the one keeping the clock: the same `hour12` or `hourCycle` (any 24-hour one for `hour12: false`, `h23` or `h24`),
-   else a 12-hour one for a 12-hour ask; the language's own clock when the options ask for no hour;
+   else a 12-hour one for a 12-hour ask; the language's own clock when the options ask for no hour (a 12-hour one for
+   a day period with no hour where no kept set without an hour holds the other fields);
 2. then the one losing the fewest of the forms asked: a numeric year printed with two digits, a month asked in words
    printed as a number, and a weekday, month, era or day period asked in words printed narrower (`long`, then `short`,
    then `narrow`; a style's fields count as long where it prints them in words: `dateStyle: 'full'`'s weekday and
@@ -434,9 +437,12 @@ another field, and then with the clock's day period for an hour on a 12-hour clo
   digits, a `short` zone name), on seven clocks where an hour is asked: no era, fraction of a second or zone name not
   asked for, nor a day period not asked for beside an hour on a 24-hour or the language's own clock, and every field
   `dateFields` counts, which `test/format-data/kept-dates.integration.test.ts` checks each kept set prints in every
-  add-on language;
+  add-on language, a day period beside an hour where its clock is 12-hour (the language's own where that is `h11` or
+  `h12`), never on a 24-hour one;
 - over every combination of fields on every clock, the clock asked for (step 1), but a 12-hour one for `h11` or `h12`
-  beside an era or fractions of a second, and for a day period with a zone name alone;
+  beside an era or fractions of a second, and for a day period asked with no hour;
+- over every combination of fields on every clock, a day period asked with no hour taken to a kept set printing one
+  on every clock: `{dayPeriod}` alone prints a long date with its weekday and a long day period;
 - over every combination of fields with a `numeric` year and a `short` month, on every clock, neither the four-digit
   year nor the month in words lost (step 2);
 - over every combination of fields with each field in words long, and again short, on every clock, none narrower than
@@ -456,7 +462,8 @@ So a date set that formats through FormatJS never guesses a zone:
 - A date given no `timeZone` is formatted in the engine's own zone, passed explicitly.
 - UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
   `Etc/Universal`, `Universal`) and offsets (`+04:00`) format through FormatJS alone, with no time-zone data.
-- Any other zone FormatJS's time-zone data does not hold, every zone where none is loaded, formats **split**: the
+- Any other zone FormatJS's time-zone data does not hold, every zone where none is loaded (the `Etc/GMT±N` zones
+  FormatJS holds before any is added among them), formats **split**: the
   engine's own `Intl` gives the wall-clock time in the zone and FormatJS writes it out as UTC. Where FormatJS would
   print the zone's name (`timeZoneName`, `timeStyle` `full` or `long`), the engine's offset label stands in its place
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
@@ -741,8 +748,9 @@ tag, each cut back one subtag at a time. FormatJS's default best fit can pick an
 does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 selects `one`; on React Native it takes
 `pt-PT`'s rules, where 0 selects `other`.
 
-A tag with no plural file on that path takes CLDR root's rules, `other` for every count, which the entry registers as
-FormatJS's default locale. FormatJS has no file for a language without CLDR plural rules (`ba`), and its
+A tag with no plural file on that path takes the rules of the device's default locale where that locale's plural
+file is loaded, as ECMA-402's default locale and the engines do, and otherwise CLDR root's rules, `other` for every
+count, which the entry registers as FormatJS's default locale. FormatJS has no file for a language without CLDR plural rules (`ba`), and its
 `RelativeTimeFormat` and `NumberFormat` select a plural form through `Intl.PluralRules`: without a default they throw
 in an app started cold in such a language. They build that `Intl.PluralRules` with the locale they format as, so a
 language whose numbers or relative times format as another's (`kbd` as `ru`) needs that locale's plural file too;

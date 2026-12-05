@@ -14,8 +14,14 @@ import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 import { isKeptDateShape, keptFallback } from './kept-dates.js';
 
-/** FormatJS's `DateTimeFormat`: its zone data is a static map, empty until time-zone data is added. */
+/**
+ * FormatJS's `DateTimeFormat`: its zone data is a static map, holding only {@link STATIC_ZONE}'s zones (8.2.2; none
+ * on 8.2.0 and 8.2.1) until time-zone data is added.
+ */
 type FormatJsDateTimeFormat = typeof Intl.DateTimeFormat & { tzData?: Record<string, unknown> };
+
+/** The `Etc/GMT±N` zones FormatJS 8.2.2's `tzData` holds before any time-zone data is added: no data loaded. */
+const STATIC_ZONE = /^Etc\/GMT[+-]\d{1,2}$/u;
 
 /** The IANA names of UTC, any case, which FormatJS resolves to no zone or throws on: formatted as `UTC`. */
 export const UTC_ALIAS = /^(etc\/)?(utc|gmt|uct|zulu|universal)$/i;
@@ -88,7 +94,8 @@ class ZoneSplit implements Intl.DateTimeFormat {
 
 /**
  * On the FormatJS path, a zone FormatJS formats itself is UTC or a name of it, an offset, or one its loaded time-zone
- * data holds; any other is split (`ZoneSplit`). Where the language's data is kept to `KEPT_DATE_OPTIONS`, another
+ * data holds; any other is split (`ZoneSplit`), and every named zone while no data is loaded, 8.2.2's static
+ * `Etc/GMT±N` zones among them. Where the language's data is kept to `KEPT_DATE_OPTIONS`, another
  * option set formats as `keptFallback`'s kept set.
  */
 const cachedDateTimeFormat = memoizeFormatter((tag, given: Intl.DateTimeFormatOptions | undefined) => {
@@ -100,7 +107,7 @@ const cachedDateTimeFormat = memoizeFormatter((tag, given: Intl.DateTimeFormatOp
   if (UTC_ALIAS.test(zone)) return new FormatJs(locale, { ...options, timeZone: 'UTC' });
   if (zone === '' || OFFSET.test(zone)) return new FormatJs(locale, options);
   const { tzData = {} } = FormatJs;
-  if (Object.keys(tzData).length > 0) {
+  if (Object.keys(tzData).some((name) => !STATIC_ZONE.test(name))) {
     try {
       const format = new FormatJs(locale, options);
       if (Object.hasOwn(tzData, format.resolvedOptions().timeZone)) return format;

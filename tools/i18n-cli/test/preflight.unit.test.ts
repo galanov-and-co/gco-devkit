@@ -548,9 +548,10 @@ describe('preflight', () => {
     });
 
     it('clears every refusal once the component installs exactly what the fix names, with i18n\'s pin below the tool\'s writer', async () => {
-      // A consumer: i18n's devDependency pin (8.1.0 here) is older than the tool's resolved writer (8.2.0), and the
-      // component installs date, number and relativeTime but not list, so sync writes its data from the tool's install.
-      expect(DATA_PACKAGES.find((e) => e.pkg === '@formatjs/intl-datetimeformat')!.version).toBe('8.2.0');
+      // A consumer: i18n's devDependency pin (8.1.0 here) is older than the tool's resolved writer (its installed
+      // release), and the component installs date, number and relativeTime but not list, so sync writes its data from
+      // the tool's install.
+      expect(DATA_PACKAGES.find((e) => e.pkg === '@formatjs/intl-datetimeformat')!.version).toBe(version);
       vi.resetModules();
       vi.doMock('node:fs', async (importOriginal) => {
         const fs = await importOriginal<typeof NodeFs>();

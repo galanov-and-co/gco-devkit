@@ -161,7 +161,8 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
     expect(heldCatalogBytes()).toBe(hyCatalog + hyData);
     expect(at(HELD_ZONE.zone)).toBe(at(HELD_ZONE.offset));
     expect(at(HELD_ZONE.zone)).not.toBe(at('UTC'));
-    expect(Object.keys((DateTimeFormat as unknown as { tzData: object }).tzData)).toEqual([]);
+    // No time-zone data loaded: `tzData` holds only the `Etc/GMT±N` zones FormatJS 8.2.2 starts with.
+    expect(Object.keys((DateTimeFormat as unknown as { tzData: object }).tzData).filter((zone) => !/^Etc\/GMT[+-]\d{1,2}$/u.test(zone))).toEqual([]);
   });
 
   it('reads no time-zone data for a language whose date is the engine’s own: de', async () => {

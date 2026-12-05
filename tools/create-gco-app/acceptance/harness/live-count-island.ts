@@ -66,9 +66,10 @@ export async function installLiveCountIsland(websiteRoot: string, defaultLocale:
 
 /**
  * Adds (or, with `present` false, removes) the FormatJS `hy` page's own `performance-budgets.json` entry. Its
- * `script` budget, 60 KB, is the FormatJS page's measured JavaScript rounded up: the island's 54,305 B plus the
- * site's language-picker module's 2,289 B, 56,594 B transfer, measured 2026-11-21; `total` is the sum of the
- * categories. The compiled `hy` page and the `de` page stay under the `/*` default.
+ * `script` budget, 72 KB, is the FormatJS page's measured JavaScript with the entry's first headroom (60 KB over
+ * 56,594 B): the island's 64,875 B plus the site's language-picker module's 2,417 B, 67,292 B transfer, measured
+ * in CI on 2026-12-05 with intl-numberformat 10.1.2; `total` is the sum of the categories. The compiled `hy` page
+ * and the `de` page stay under the `/*` default.
  */
 export async function setLiveCountBudget(websiteRoot: string, defaultLocale: string, present: boolean): Promise<void> {
   const budgetsPath = path.join(websiteRoot, 'performance-budgets.json');
