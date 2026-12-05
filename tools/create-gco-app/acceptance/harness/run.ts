@@ -1718,7 +1718,8 @@ export interface FamilyInstance {
 export function familyInstances(scenario: Scenario, family: PerInstanceFamily): FamilyInstance[] {
   const soFar = new Map<boolean, number>();
   return scenario.components
-    .filter((comp) => comp.type === family)
+    // A host of Durable Object classes runs none of an HTTP worker's checks; its rows come with Phase 32.
+    .filter((comp) => comp.type === family && comp.role === undefined)
     .map((comp) => {
       const localized = family !== 'worker' || comp.localized === true;
       const ordinal = soFar.get(localized) ?? 0;
@@ -1841,7 +1842,10 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
   for (const comp of scenario.components) {
     if (!isPerInstanceFamily(comp.type)) continue;
     const family = comp.type;
-    const { battery, localized } = instances.get(`${family}/${comp.name}`)!;
+    // A host has no instance (`familyInstances`): it runs none of an HTTP worker's battery.
+    const instance = instances.get(`${family}/${comp.name}`);
+    if (instance === undefined) continue;
+    const { battery, localized } = instance;
     for (const check of batteryChecks(family, battery, localized)) {
       checks.push({ id: `${family}:${comp.name}:${check}`, family, check, instance: comp.name });
     }

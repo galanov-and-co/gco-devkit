@@ -100,6 +100,7 @@ const STRUCTURE = [
   'structure-full-stack-structural',
   'structure-generated-bindings',
   'structure-go-image-architecture',
+  'structure-host',
   'structure-i18n-sync-scope',
   'structure-lefthook-globs',
   'structure-lint-scripts',
