@@ -104,6 +104,53 @@ const raw = c.env.DB_MAIN; // Error
 const legacy = c.env.DB; // Error
 ```
 
+### `keep-objects-asleep` Rule
+
+Keeps Durable Objects asleep: a Durable Object bills for every second it is awake. In the files a host's lint
+config names as object code, flags what keeps one awake:
+
+| Flagged | Why | Instead |
+| ------- | --- | ------- |
+| the runtime's `setTimeout`, `setInterval`: bare, through `globalThis` or `self`, or destructured from them; or imported from `timers`, `timers/promises` or their `node:` forms (`promises.setTimeout` included) | a pending timer holds the object awake until it fires | the object's alarm, which lets it sleep until the time comes |
+| the runtime's `scheduler.wait(ms)` | the same: the object waits awake | the alarm |
+| an `.accept()` call with no argument or one object literal, `accept({ allowHalfOpen: true })`: the standard WebSocket accept | the socket holds the object awake while it is open | for a server socket from `WebSocketPair`, `ctx.acceptWebSocket()`, the hibernation API, which lets it sleep between messages; a client socket has none, so it needs the exception |
+| an outbound WebSocket: `new WebSocket(...)`, or a `fetch` upgrade's socket at its accept: `resp.webSocket.accept()` where `resp` is an awaited `fetch` call (`fetch(…)` or `x.fetch(…)`) or declared from one (`const resp = await fetch(url)`, `await env.FEED.fetch(request)`, `await stub.fetch(request)`), or `ws.accept()` with `ws` declared from such a `resp.webSocket` (`const ws = resp.webSocket`, `const { webSocket } = resp`) | it can never hibernate | nothing; keep it only with the exception |
+
+A runtime global is one no declaration in the file shadows: a lint config that declares the runtime's globals, as a
+host's does with `globals.serviceworker`, does not hide it. A timer's type (`ReturnType<typeof setTimeout>`) and
+`clearTimeout` pass.
+
+Plain AST cannot tell every case. An `.accept()` with a variable for its options (`accept(opts)`) passes. A socket
+the rule cannot trace to a fetch response gets the accept message, which names both remedies: a server socket kept in
+a `webSocket` property (`this.webSocket.accept()`) is one, so is one on a session an awaited helper returns
+(`const session = await this.getSession(id)`), and so is a client socket from a helper that wraps the fetch
+(`await this.connect(url)`) or traced back further than one declaration. The object's own `this.accept()` passes. A method of another kind that is named `accept` and takes no
+argument or one object literal (`invite.accept()`, `this.invites.accept({ userId })`) is flagged: silence it with
+`// eslint-disable-next-line local/keep-objects-asleep -- not a WebSocket`, not with `keep-awake`, so the
+`keep-awake` grep lists only real exceptions.
+
+**The exception.** The rule sets a default, not a ban. A line that genuinely needs one of these carries
+`// keep-awake: <reason>` on the line directly above it, alone on that line. The comment passes only with a reason,
+so every exception shows in review and one grep finds them all; without a reason it fails with its own message, and
+a comment anywhere else (a blank line between, the end of a line, a block comment) does not count.
+
+**Options:** none. The rule is plain AST: which files are object code is the host's lint config, which turns the
+rule on for those files only. No config in gco-devkit names it.
+
+```typescript
+setTimeout(() => this.tick(), 1000); // Error: use the alarm
+server.accept(); // Error: use ctx.acceptWebSocket(server)
+await scheduler.wait(1000); // Error: use the alarm
+const feed = new WebSocket(url); // Error: outbound
+res.webSocket.accept(); // Error: outbound, from a fetch upgrade
+
+// keep-awake: batch sends every 50 ms while messages flow
+this.flush = setInterval(() => this.send(), 50); // Valid
+
+// keep-awake:
+setTimeout(run, 50); // Error: the comment needs a reason
+```
+
 ### `module-boundary` Rule
 
 Enforces barrel-only imports for cross-module access in a modulith architecture. Prevents deep imports into another
@@ -352,6 +399,7 @@ packages/eslint-local/
 │   ├── plugin/
 │   │   ├── index.ts                    # Plugin entry point
 │   │   └── rules/
+│   │       ├── keep-objects-asleep.ts  # No timer or awake-holding WebSocket in Durable Object code
 │   │       ├── module-boundary.ts      # Barrel-only cross-module import enforcement
 │   │       ├── no-hardcoded-user-string.ts  # User-facing copy must resolve through the catalog
 │   │       ├── no-physical-direction-class.ts  # Logical direction classes; locale-aware case on mobile
@@ -364,6 +412,7 @@ packages/eslint-local/
 ├── dist/                               # Compiled output (generated)
 ├── tests/
 │   └── rules/
+│       ├── keep-objects-asleep.unit.test.ts
 │       ├── module-boundary.unit.test.ts
 │       ├── no-hardcoded-user-string.unit.test.ts
 │       ├── no-physical-direction-class.unit.test.ts
