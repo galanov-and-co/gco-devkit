@@ -77,18 +77,38 @@ test('maturity guard stops without a verdict on an unparseable instant', () => {
   }
 });
 
-test('the shipped exception list holds only the dated cross-spawn fix', () => {
+test('the shipped exception list holds only the dated cross-spawn and minimatch fixes', () => {
   const CROSS_SPAWN = 'cross-spawn@7.1.2';
-  const clears = Date.parse('2026-12-06T03:58:00Z');
-  assert.deepEqual([...temporaryExceptions], [[CROSS_SPAWN, clears]]);
-  const shipped = ['@galanov-and-co/*', CROSS_SPAWN];
-  assert.deepEqual(validateWorkspace(workspace(shipped), clears - 1), shipped);
-  assert.throws(() => validateWorkspace(workspace(shipped), clears), /cross-spawn@7\.1\.2 matured/);
-  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*']), clears), [
+  const MINIMATCH = 'minimatch@11.0.10';
+  const crossSpawnClears = Date.parse('2026-12-06T03:58:00Z');
+  const minimatchClears = Date.parse('2026-12-07T19:40:00Z');
+  assert.deepEqual(
+    [...temporaryExceptions],
+    [
+      [CROSS_SPAWN, crossSpawnClears],
+      [MINIMATCH, minimatchClears],
+    ],
+  );
+  const shipped = ['@galanov-and-co/*', CROSS_SPAWN, MINIMATCH];
+  assert.deepEqual(validateWorkspace(workspace(shipped), crossSpawnClears - 1), shipped);
+  assert.throws(
+    () => validateWorkspace(workspace(shipped), crossSpawnClears),
+    /cross-spawn@7\.1\.2 matured/,
+  );
+  const afterCrossSpawn = ['@galanov-and-co/*', MINIMATCH];
+  assert.deepEqual(
+    validateWorkspace(workspace(afterCrossSpawn), minimatchClears - 1),
+    afterCrossSpawn,
+  );
+  assert.throws(
+    () => validateWorkspace(workspace(afterCrossSpawn), minimatchClears),
+    /minimatch@11\.0\.10 matured/,
+  );
+  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*']), minimatchClears), [
     '@galanov-and-co/*',
   ]);
   assert.throws(
-    () => validateWorkspace(workspace(baseEntries), clears - 1),
+    () => validateWorkspace(workspace(baseEntries), crossSpawnClears - 1),
     /extra \[eslint-plugin-import-x@4\.18\.1\]/,
   );
 });
