@@ -3,7 +3,7 @@ name: Acceptance nightly
 # The acceptance suite's full run on `main`: the fleet shards, the visual and Hermes files on one hosted runner and the
 # ledger check over their union. `devkit-ci.yml` runs the suite on pull requests out of draft and never on `push`; this covers
 # `main`. It runs only when `main` moved since its last green nightly (the planner's lookup), and a green run uploads
-# `acceptance-full-<tree>`, which a create-gco-app release's lookup reads.
+# `acceptance-full-<tree>`, which its next night's lookup reads.
 #
 # The `acceptance`, `acceptance-hosted` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step
 # for step, with the pull-request part of each `if` dropped; `devkit-test-shards-contract.unit.test.ts` holds them equal.

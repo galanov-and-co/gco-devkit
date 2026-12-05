@@ -2,7 +2,16 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"],
   "gitIgnoredAuthors": ["329586839+galanov-and-co-bot[bot]@users.noreply.github.com"],
+  "description": [
+    "gco-devkit's own Renovate config (devkit-renovate.yml runs it); configs/renovate/default.json is the preset product repositories consume, and none of this reaches them.",
+    "ONE WEEKLY BATCH, OPENED AS DRAFTS (owner 2026-12-05, after a ~500 USD runner bill: 538 Renovate PR runs in 17 days, 356 of them on renovate/npm-non-major). A PR run costs about 846 fleet minutes, almost all of it in the Acceptance jobs, and devkit-ci.yml runs those only on a PR out of draft. `draftPR: true` opens every Renovate PR as a draft, so a push to it runs the planner, parity and the unit shards but not the suite. Renovate reads `draftPR` only when it creates a PR, so marking one ready sticks. `updateNotScheduled: false` keeps Renovate off an existing branch outside its schedule: third-party branches are rebased (the preset's `rebaseWhen: conflicted`) and refreshed on Monday only, not after every merge to main. A rebase you ask for (the PR body's rebase checkbox) bypasses the schedule and lands on the next run.",
+    "MERGE PROCEDURE: a conflicted PR, tick its rebase checkbox and wait for the next run (the daily 08:00 UTC cron); wait for the branch's `Renovate records` run (and the records commit `devkit-renovate-records-push.yml` may add) to finish; then `gh pr ready <n>` starts the Acceptance jobs (`ready_for_review`); merge once `Build & Test` is green. Renovate does not rebase or refresh the PR again before the next Monday, so its acceptance run stays the merge run.",
+    "EXCEPTIONS, NEVER DRAFTS: a security update (`vulnerabilityAlerts`, which Renovate force-applies over every rule and schedules at any time) opens ready, so its acceptance run starts with the PR. Renovate learns of a vulnerability only from the repository's Dependabot alerts, which are off on gco-devkit as of 2026-12-05, so none arrives until they are enabled. The `first-party pins` rule below opens ready and automerges, since a release waits on it."
+  ],
   "schedule": ["on monday"],
+  "draftPR": true,
+  "updateNotScheduled": false,
+  "vulnerabilityAlerts": { "draftPR": false },
   "packageRules": [
     {
       "description": "One weekly branch for create-gco-app's non-npm minors (portfolio/planning/2026/11/20261108-durable-objects-first-class, decision 79). Each create-gco-app Renovate branch pays for an acceptance run of its own, the whole suite whenever it touches `dependencies/`, `src/` or the common workflow templates, so the gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on create-gco-app's files share one branch and one run, not one each; a component-only move such as `alpine` rides the group's run. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's gomod, github-actions and dockerfile non-major groups on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. It names no npm manager, so no preset npm group (npm non-major, playwright) overlaps it. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch as before. Majors stay one PR each. The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix.",
@@ -147,14 +156,15 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "First-party pins move on any run once they publish, a major in the same PR, and merge themselves once green. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets the run a publish dispatches open the PR outside the Monday window; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes. `groupSlug` because the preset's npm non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
+      "description": "First-party pins move on any run once they publish, a major in the same PR, and merge themselves once green. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets the run a publish dispatches open the PR outside the Monday window; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes. `groupSlug` because the preset's npm non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `draftPR: false` over the repository's drafts: the PR must run its acceptance and merge itself, since create-gco-app's release gate waits on the pin. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@galanov-and-co/**"],
       "groupName": "first-party pins",
       "groupSlug": "first-party-pins",
       "schedule": ["at any time"],
       "separateMajorMinor": false,
-      "automerge": true
+      "automerge": true,
+      "draftPR": false
     },
     {
       "description": "One prettier PR across create-gco-app's catalog and its own `package.json`: the template format gate (`check-template-formatting.ts`) formats the templates with the prettier and plugins create-gco-app installs, which `check-template-formatting.unit.test.ts` holds equal to the catalog's, so one side moving alone would be red. All update types. The `deps(create-gco-app):` prefix and branch prefix over both files, so the PR releases create-gco-app.",

@@ -20,7 +20,10 @@ import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-s
 import {
   CGA_RELEASE_BRANCH,
   nonReleaseFiles,
-  RELEASE_FILES,
+  RELEASE_CONFIG,
+  RELEASE_BRANCH_PREFIX,
+  releaseComponent,
+  releaseFiles,
   scaffoldListAt,
   checkClosure,
   classify,
@@ -313,6 +316,9 @@ function prEnv(head: string, extra: Record<string, string> = {}): Record<string,
   return { GITHUB_EVENT_NAME: 'pull_request', PR_HEAD_SHA: head, GITHUB_REPOSITORY: 'o/r', ...extra };
 }
 
+/** devkit's release-please config, which a release branch's decision reads at the base. */
+const RELEASE_CONFIG_TEXT = readFileSync(path.join(DEVKIT_ROOT, RELEASE_CONFIG), 'utf8');
+
 /** The decision for a pull request writing `files`. */
 function decideFiles(files: string[]) {
   const { repo, head } = mergeRepo({ write: Object.fromEntries(files.map((f) => [f, `${f}\n`])) });
@@ -380,7 +386,10 @@ describe('a release of a package the templates do not link', () => {
   ];
 
   it("skips the suite on agent-pi's release, #1179", () => {
-    const { repo, head } = mergeRepo({ write: Object.fromEntries(agentPiRelease.map((f) => [f, `${f}\n`])) });
+    const { repo, head } = mergeRepo({
+      base: { [RELEASE_CONFIG]: RELEASE_CONFIG_TEXT },
+      write: Object.fromEntries(agentPiRelease.map((f) => [f, `${f}\n`])),
+    });
     const d = decide(
       repo,
       prEnv(head, { PR_HEAD_REF: 'release-please--branches--main--components--agent-pi' }),
@@ -389,7 +398,7 @@ describe('a release of a package the templates do not link', () => {
     expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
   });
 
-  it('still runs the suite on a release of a package the templates link: agent, config-eslint', () => {
+  it("still runs the suite when a linked package's release files arrive on any other branch: agent, config-eslint", () => {
     expect(decideFiles(['.release-please-manifest.json', 'packages/agent/CHANGELOG.md', 'packages/agent/package.json']).run).toBe(true);
     expect(decideFiles(['configs/eslint/package.json']).run).toBe(true);
   });
@@ -907,74 +916,38 @@ describe('the nightly', () => {
   });
 });
 
-describe("create-gco-app's release pull request", () => {
-  const release = () => {
-    const { repo, head } = mergeRepo({
-      base: { 'tools/create-gco-app/package.json': '{"version":"1.0.0"}\n' },
+describe('a release-please pull request', () => {
+  const release = (dir = 'tools/create-gco-app', extra: Record<string, string> = {}) =>
+    mergeRepo({
+      base: { [RELEASE_CONFIG]: RELEASE_CONFIG_TEXT, [`${dir}/package.json`]: '{"name":"x","version":"1.0.0"}\n' },
       write: {
-        'tools/create-gco-app/package.json': '{"version":"1.1.0"}\n',
-        'tools/create-gco-app/CHANGELOG.md': '# 1.1.0\n',
+        [`${dir}/package.json`]: '{"name":"x","version":"1.1.0"}\n',
+        [`${dir}/CHANGELOG.md`]: '# 1.1.0\n',
         '.release-please-manifest.json': '{}\n',
+        ...extra,
       },
     });
-    return { repo, head, tree: sh(repo, ['rev-parse', 'HEAD^1^{tree}']) };
-  };
-
-  it('skips the suite when a green full run tested the base tree', () => {
-    const { repo, head, tree } = release();
-    const calls: string[] = [];
-    const ghApi = (p: string): unknown => {
-      calls.push(p);
-      if (p.includes('/artifacts?'))
-        return { artifacts: [{ name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 7 } }] };
-      return { conclusion: 'success', html_url: 'https://example.invalid/7' };
-    };
-    const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }));
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: true });
-    expect({ hermes: d.hermes, selected: d.selected }).toEqual({ hermes: false, selected: [] });
-    expect(calls[0]).toContain(encodeURIComponent(fullRunArtifactName(tree)));
-    expect(summary(d)).toContain('run 7 already ran the suite green');
-  });
-
-  it('runs the suite when the only run for the tree failed or its artifact expired', () => {
-    const { repo, head, tree } = release();
-    const ghApi = (p: string): unknown =>
-      p.includes('/artifacts?')
-        ? {
-            artifacts: [
-              { name: fullRunArtifactName(tree), expired: true, workflow_run: { id: 1 } },
-              { name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 2 } },
-            ],
-          }
-        : { conclusion: 'failure' };
-    const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }));
-    expect(d.run).toBe(true);
-    // Its changelog and package.json select everything; the manifest alone would select nothing.
-    expect(d.selection?.all).toBe(true);
-    expect(d.selected).toEqual(suiteFiles());
-    expect({ visual: d.visual, hermes: d.hermes }).toEqual({ visual: true, hermes: true });
-  });
-
-  it('fails on an API error instead of reading it as no run', () => {
-    const { repo, head } = release();
-    const ghApi = (): unknown => {
-      throw new Error('HTTP 502');
-    };
-    expect(() => decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), deps({ ghApi }))).toThrow('HTTP 502');
-  });
-
   const noLookup = () => deps({ ghApi: () => { throw new Error('no lookup'); } });
 
+  it("runs no acceptance work on create-gco-app's release, and looks nothing up", () => {
+    const { repo, head } = release();
+    const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), noLookup());
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect({ hermes: d.hermes, selected: d.selected, selection: d.selection }).toEqual({ hermes: false, selected: [], selection: undefined });
+    expect(summary(d)).toContain('create-gco-app release: only its release files changed');
+  });
+
+  it('runs no acceptance work on the release of a package the templates link: i18n, agent', () => {
+    for (const [component, dir] of [['i18n', 'packages/i18n'], ['agent', 'packages/agent']] as const) {
+      const { repo, head } = release(dir);
+      const d = decide(repo, prEnv(head, { PR_HEAD_REF: `${RELEASE_BRANCH_PREFIX}${component}` }), noLookup());
+      expect(flags(d), component).toEqual({ run: false, visual: false, parity: false });
+      expect(d.reason).toContain(`${component} release: only its release files changed`);
+    }
+  });
+
   it('runs the suite when the release branch also carries a hand edit to a template', () => {
-    const { repo, head } = mergeRepo({
-      base: { 'tools/create-gco-app/package.json': '{"version":"1.0.0"}\n' },
-      write: {
-        'tools/create-gco-app/package.json': '{"version":"1.1.0"}\n',
-        'tools/create-gco-app/CHANGELOG.md': '# 1.1.0\n',
-        '.release-please-manifest.json': '{}\n',
-        'tools/create-gco-app/templates/base/README.md.eta': 'hand edit\n',
-      },
-    });
+    const { repo, head } = release('tools/create-gco-app', { 'tools/create-gco-app/templates/base/README.md.eta': 'hand edit\n' });
     const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), noLookup());
     expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
     expect(d.reason).toContain('changes more than a release (tools/create-gco-app/templates/base/README.md.eta)');
@@ -982,7 +955,10 @@ describe("create-gco-app's release pull request", () => {
 
   it('runs the suite when its package.json changes more than the version', () => {
     const { repo, head } = mergeRepo({
-      base: { 'tools/create-gco-app/package.json': '{"version":"1.0.0","dependencies":{"a":"1.0.0"}}\n' },
+      base: {
+        [RELEASE_CONFIG]: RELEASE_CONFIG_TEXT,
+        'tools/create-gco-app/package.json': '{"version":"1.0.0","dependencies":{"a":"1.0.0"}}\n',
+      },
       write: {
         'tools/create-gco-app/package.json': '{"version":"1.1.0","dependencies":{"a":"2.0.0"}}\n',
         'tools/create-gco-app/CHANGELOG.md': '# 1.1.0\n',
@@ -993,24 +969,36 @@ describe("create-gco-app's release pull request", () => {
     expect(d.reason).toContain('changes more than a release (tools/create-gco-app/package.json)');
   });
 
-  it('reads a version-only package.json change and the release files as a release', () => {
-    const { repo } = release();
-    expect(nonReleaseFiles(repo, ['tools/create-gco-app/package.json', ...RELEASE_FILES])).toEqual([]);
-    expect(nonReleaseFiles(repo, ['README.md'])).toEqual(['README.md']);
+  it("follows the path rule when a release branch changes another component's files", () => {
+    const { repo, head } = release();
+    const d = decide(repo, prEnv(head, { PR_HEAD_REF: `${RELEASE_BRANCH_PREFIX}i18n` }), noLookup());
+    expect(d.run).toBe(true);
+    expect(d.reason).toContain('i18n release branch, but it changes more than a release');
   });
 
-  it("follows the path rule for another component's release", () => {
+  it('follows the path rule for a component the config does not name', () => {
     const { repo, head } = release();
-    const d = decide(
-      repo,
-      prEnv(head, { PR_HEAD_REF: 'release-please--branches--main--components--i18n' }),
-      deps({ ghApi: () => { throw new Error('no lookup'); } }),
-    );
-    expect(d.run).toBe(true);
+    expect(releaseComponent(repo, `${RELEASE_BRANCH_PREFIX}no-such-component`)).toBeUndefined();
+    const d = decide(repo, prEnv(head, { PR_HEAD_REF: `${RELEASE_BRANCH_PREFIX}no-such-component` }), noLookup());
+    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+  });
+
+  it('fails on a release branch whose base has no release-please config, instead of guessing', () => {
+    const { repo, head } = mergeRepo({ write: { 'tools/create-gco-app/CHANGELOG.md': '# 1.1.0\n' } });
+    expect(() => decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), noLookup())).toThrow(RELEASE_CONFIG);
+  });
+
+  it('reads a version-only package.json change and the release files as a release, per component', () => {
+    const { repo } = release();
+    expect(releaseComponent(repo, CGA_RELEASE_BRANCH)).toEqual({ component: 'create-gco-app', dir: 'tools/create-gco-app' });
+    expect(releaseComponent(repo, 'renovate/x')).toBeUndefined();
+    const dir = 'tools/create-gco-app';
+    expect(nonReleaseFiles(repo, [`${dir}/package.json`, ...releaseFiles(dir)], dir)).toEqual([]);
+    expect(nonReleaseFiles(repo, ['README.md', 'packages/i18n/CHANGELOG.md'], dir)).toEqual(['README.md', 'packages/i18n/CHANGELOG.md']);
   });
 });
 
-describe('the API call the release lookup makes', () => {
+describe("the API call the nightly's full-run lookup makes", () => {
   // A stand-in API in its own process: the call is synchronous and would block a server in this one.
   const server = `
     const http = require('node:http');
