@@ -152,7 +152,7 @@ jobs:
           EXPO_OFFLINE: '1'
         run: |
           set -euo pipefail
-          pnpm dlx expo-doctor@1.20.2 --verbose 2>&1 | tee "${RUNNER_TEMP}/expo-doctor.log"
+          pnpm dlx expo-doctor@1.21.9 --verbose 2>&1 | tee "${RUNNER_TEMP}/expo-doctor.log"
 
       # POSITIVE EVIDENCE that the SDK-match check graded the packages this job
       # claims to protect. expo-doctor's own verdict line is a COUNT ("21/21
