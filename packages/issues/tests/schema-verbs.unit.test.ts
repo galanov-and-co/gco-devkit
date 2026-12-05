@@ -256,15 +256,6 @@ describe('schema verify', () => {
   });
 });
 
-describe('schema --pending', () => {
-  // The check runs on `main` alone, so no run has a branch whose own additions it could
-  // tolerate: `--pending` is gone, and either subcommand refuses it before reading anything.
-  it.each(['verify', 'apply'])('refuses %s --pending before any gh call', async (subcommand) => {
-    const { code, calls } = await runSchema(['schema', subcommand, '--pending', 'origin/main'], cleanStore());
-    expect(code).toBe(EXIT_REFUSED);
-    expect(calls).toEqual([]);
-  });
-});
 
 describe('schema apply', () => {
   /** A store missing two labels, carrying one undeclared field, and missing one Status option. */

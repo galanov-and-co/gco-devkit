@@ -84,17 +84,17 @@ on:
         required: true
       github-environment:
         description: >-
-          The GitHub environment the verify job binds, whose secrets it reads: `prod` once the caller
-          holds its copy there. Empty (default) binds none, as before.
+          The GitHub environment the verify job binds, whose secrets it reads (`prod` for devkit's
+          caller). Empty (default) binds none.
         required: false
         type: string
         default: ''
     secrets:
       GH__CI__ORG_BOT_PRIVATE_KEY:
         description: >-
-          The GCO App's private key, a secret of the environment `github-environment` names. The installation token minted
-          from it is the only credential that reaches organization Projects v2 and issue
-          fields.
+          The GCO App's private key, a secret of the environment `github-environment` names (the
+          organization copy when unbound). The installation token minted from it is the only
+          credential that reaches organization Projects v2 and issue fields.
         required: false
       GH__CI__PACKAGES_R_TOKEN:
         description: >-
@@ -135,7 +135,7 @@ concurrency:
 jobs:
   verify:
     name: Issues Schema Verify
-    # runner-class: credential-bearing — pinned by a WRITE-CAPABLE ORGANIZATION SECRET,
+    # runner-class: credential-bearing — pinned by a WRITE-CAPABLE SECRET read from `prod`,
     # `GH__CI__ORG_BOT_PRIVATE_KEY` (`devkit/rules/reusable-workflows.md` §10,
     # `portfolio/rules/devops/cicd.md` §7).
     #

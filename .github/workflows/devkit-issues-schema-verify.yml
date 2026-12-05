@@ -46,7 +46,8 @@ on:
   schedule:
     - cron: "0 2 * * *" # Daily 09:00 Bangkok
 
-  # Post-merge. An addition reads as drift here until `schema apply` is dispatched on `main`.
+  # Post-merge. An addition reads as drift here until the store change lands: `schema apply`
+  # (dispatched on `main`, or run locally) for what it creates, by hand for the rest.
   push:
     branches: ["main"]
     paths: ["packages/issues/**", ".github/workflows/gco-issues-schema-verify.yml"]

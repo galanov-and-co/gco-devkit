@@ -17,7 +17,7 @@ be authenticated (`gh auth status`). A missing `gh` is reported as such rather t
 Because it spawns processes it depends on Node built-ins, so it never runs in a Cloudflare Worker or
 on Hermes. **Requires Node >= 26.5.0** — the floor this repository already targets: the root
 `package.json` declares `"node": ">=26.5.0"` and every workflow that runs this package, including
-`gco-issues-schema-verify.yml`, sets `node-version: 26.5.0`.
+`gco-issues-schema-verify.yml`, sets `node-version: 26.9.0`.
 
 ## Install
 

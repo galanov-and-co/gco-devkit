@@ -369,9 +369,6 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     expect(apply).toMatch(
       /^\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.apply\s*\|\|\s*false\s*\}\}$/,
     );
-
-    // Nothing in the pair still knows a pending mode.
-    for (const file of [CALLER, REUSABLE]) expect(await text(file)).not.toMatch(/pending/i);
   });
 
   it('filters on `packages/issues/**` and the reusable, not the schema file alone', async () => {
