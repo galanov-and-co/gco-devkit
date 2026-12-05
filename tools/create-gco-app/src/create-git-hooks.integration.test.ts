@@ -43,6 +43,11 @@ const LEFTHOOK_BIN = (lefthookRequire('./get-exe.js') as { getExePath: () => str
 // and `rebase --exec`, and the two that pass config) go, so a `git rebase -x "pnpm test"` cannot point this file's
 // own git calls at the repository being rebased.
 const GLOBAL_CONFIG = path.join(tmpdir(), `cga-hooks-gitconfig-${process.pid}`);
+// From git 2.54 a commit starts a detached `git maintenance run --auto` whose geometric repack writes packs and a
+// multi-pack-index into `.git/objects` after the commit has returned, so `afterEach` deleting the tree races it and
+// fails with ENOTEMPTY. Every config file this file points GIT_CONFIG_GLOBAL at turns it off, so no git process
+// outlives the test.
+const NO_AUTO_MAINTENANCE = '[maintenance]\n\tauto = false\n';
 const ENV_OVERRIDES: Record<string, string | undefined> = {
   GCO_WIKI_PATH: undefined,
   GIT_CONFIG_GLOBAL: GLOBAL_CONFIG,
@@ -55,7 +60,7 @@ const ENV_OVERRIDES: Record<string, string | undefined> = {
 };
 const SAVED_ENV: Record<string, string | undefined> = {};
 beforeAll(async () => {
-  await writeFile(GLOBAL_CONFIG, '', 'utf-8');
+  await writeFile(GLOBAL_CONFIG, NO_AUTO_MAINTENANCE, 'utf-8');
   for (const [key, value] of Object.entries(ENV_OVERRIDES)) {
     SAVED_ENV[key] = process.env[key];
     if (value === undefined) delete process.env[key];
@@ -326,7 +331,7 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
         tempDirs.push(elsewhere);
         // The user's own config refuses a guessed identity, and the environment names none.
         const userConfig = path.join(elsewhere, 'user-gitconfig');
-        await writeFile(userConfig, '[user]\n\tuseConfigOnly = true\n');
+        await writeFile(userConfig, `[user]\n\tuseConfigOnly = true\n${NO_AUTO_MAINTENANCE}`);
         const entries: [string, string][] = [
           ...(hooksPath ? [['core.hooksPath', path.join(repo, '.git', 'hooks')] as [string, string]] : []),
           ...(identity ? IDENTITY : []),
