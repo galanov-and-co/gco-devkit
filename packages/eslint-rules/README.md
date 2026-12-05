@@ -114,7 +114,7 @@ config names as object code, flags what keeps one awake:
 | the runtime's `setTimeout`, `setInterval`: bare, through `globalThis` or `self`, or destructured from them; or imported from `timers`, `timers/promises` or their `node:` forms (`promises.setTimeout` included) | a pending timer holds the object awake until it fires | the object's alarm, which lets it sleep until the time comes |
 | the runtime's `scheduler.wait(ms)` | the same: the object waits awake | the alarm |
 | an `.accept()` call with no argument or one object literal, `accept({ allowHalfOpen: true })`: the standard WebSocket accept | the socket holds the object awake while it is open | for a server socket from `WebSocketPair`, `ctx.acceptWebSocket()`, the hibernation API, which lets it sleep between messages; a client socket has none, so it needs the exception |
-| an outbound WebSocket: `new WebSocket(...)`, or a `fetch` upgrade's socket at its accept: `resp.webSocket.accept()` where `resp` is an awaited call or declared from one (`const resp = await fetch(url)`, a binding's `await env.FEED.fetch(request)` too), or `ws.accept()` with `ws` declared from such a `resp.webSocket` (`const ws = resp.webSocket`, `const { webSocket } = resp`) | it can never hibernate | nothing; keep it only with the exception |
+| an outbound WebSocket: `new WebSocket(...)`, or a `fetch` upgrade's socket at its accept: `resp.webSocket.accept()` where `resp` is an awaited `fetch` call (`fetch(…)` or `x.fetch(…)`) or declared from one (`const resp = await fetch(url)`, `await env.FEED.fetch(request)`, `await stub.fetch(request)`), or `ws.accept()` with `ws` declared from such a `resp.webSocket` (`const ws = resp.webSocket`, `const { webSocket } = resp`) | it can never hibernate | nothing; keep it only with the exception |
 
 A runtime global is one no declaration in the file shadows: a lint config that declares the runtime's globals, as a
 host's does with `globals.serviceworker`, does not hide it. A timer's type (`ReturnType<typeof setTimeout>`) and
@@ -122,8 +122,9 @@ host's does with `globals.serviceworker`, does not hide it. A timer's type (`Ret
 
 Plain AST cannot tell every case. An `.accept()` with a variable for its options (`accept(opts)`) passes. A socket
 the rule cannot trace to a fetch response gets the accept message, which names both remedies: a server socket kept in
-a `webSocket` property (`this.webSocket.accept()`) is one, and so is a client socket traced back further than one
-declaration. The object's own `this.accept()` passes. A method of another kind that is named `accept` and takes no
+a `webSocket` property (`this.webSocket.accept()`) is one, so is one on a session an awaited helper returns
+(`const session = await this.getSession(id)`), and so is a client socket from a helper that wraps the fetch
+(`await this.connect(url)`) or traced back further than one declaration. The object's own `this.accept()` passes. A method of another kind that is named `accept` and takes no
 argument or one object literal (`invite.accept()`, `this.invites.accept({ userId })`) is flagged: silence it with
 `// eslint-disable-next-line local/keep-objects-asleep -- not a WebSocket`, not with `keep-awake`, so the
 `keep-awake` grep lists only real exceptions.

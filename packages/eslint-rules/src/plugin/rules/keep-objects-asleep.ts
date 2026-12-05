@@ -14,10 +14,12 @@
  *     can use the hibernation API (`ctx.acceptWebSocket()`) instead;
  *   - an outbound WebSocket, which can never hibernate: `new WebSocket(...)`,
  *     or a `fetch` upgrade's socket at its accept: `resp.webSocket.accept()`
- *     with `resp` an awaited call or declared from one, or `ws.accept()` where
- *     `ws` is declared from such a `resp.webSocket`. Any other socket, a server
- *     socket kept in `this.webSocket` included, keeps the accept message, which
- *     names both remedies. `this.accept()` is the object's own method and passes.
+ *     with `resp` an awaited fetch (`await fetch(url)`, `await x.fetch(req)`)
+ *     or declared from one, or `ws.accept()` where `ws` is declared from such
+ *     a `resp.webSocket`. Any other socket keeps the accept message, which
+ *     names both remedies: a server socket in `this.webSocket`, or on a session
+ *     an awaited helper returns (`await this.getSession(id)`), included.
+ *     `this.accept()` is the object's own method and passes.
  *
  * The rule sets a default, not a ban: a line that genuinely needs one carries
  * `// keep-awake: <reason>` on the line directly above it, alone on that line.
@@ -54,10 +56,11 @@ interface Shape {
   object?: Shape;
   property?: Shape;
   argument?: Shape;
+  callee?: Shape;
 }
 
-/** TypeScript wrappers that leave the value as it is: `x!`, `x as T`, `x satisfies T`. */
-const VALUE_WRAPPERS = new Set(['TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression']);
+/** Wrappers that leave the value as it is: `x!`, `x as T`, `x satisfies T`, and an optional chain's `a?.b()`. */
+const VALUE_WRAPPERS = new Set(['TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'ChainExpression']);
 
 /** `node` with any TypeScript value wrappers taken off. */
 function unwrap(node: Shape | null | undefined): Shape | null | undefined {
@@ -66,10 +69,20 @@ function unwrap(node: Shape | null | undefined): Shape | null | undefined {
   return current;
 }
 
-/** Whether `node` is an awaited call, `await fetch(url)` or `await stub.fetch(request)`: a response. */
-function isAwaitedCall(node: Shape | null | undefined): boolean {
+/**
+ * Whether `node` is an awaited fetch, a response: `await fetch(url)`, or a
+ * `fetch` method's, `await env.FEED.fetch(request)` or `await stub.fetch(request)`.
+ * Any other awaited call, a helper that wraps a fetch included, is not traced.
+ */
+function isAwaitedFetch(node: Shape | null | undefined): boolean {
   const awaited = unwrap(node);
-  return awaited?.type === 'AwaitExpression' && unwrap(awaited.argument)?.type === 'CallExpression';
+  if (awaited?.type !== 'AwaitExpression') return false;
+  const call = unwrap(awaited.argument);
+  if (call?.type !== 'CallExpression') return false;
+  const callee = unwrap(call.callee);
+  if (callee?.type === 'Identifier') return callee.name === 'fetch';
+  if (callee?.type !== 'MemberExpression' || callee.property === undefined) return false;
+  return propertyName(callee as unknown as EsMemberExpression) === 'fetch';
 }
 
 /** The property name a member expression reads when it is written out: `a.b`, `a['b']`. */
@@ -203,13 +216,13 @@ const rule: Rule.RuleModule = {
       return { declarator: def.node as unknown as Shape, binding: def.name as unknown as Shape };
     }
 
-    /** Whether `node` is a fetch response: an awaited call, or a name declared from one (`const resp = await fetch(url)`). */
+    /** Whether `node` is a fetch response: an awaited fetch, or a name declared from one (`const resp = await fetch(url)`). */
     function isFetchResponse(node: Shape | null | undefined): boolean {
       const target = unwrap(node);
-      if (isAwaitedCall(target)) return true;
+      if (isAwaitedFetch(target)) return true;
       if (target?.type !== 'Identifier') return false;
       const declaration = declarationOf(target);
-      return declaration?.declarator.id === declaration?.binding && isAwaitedCall(declaration?.declarator.init);
+      return declaration?.declarator.id === declaration?.binding && isAwaitedFetch(declaration?.declarator.init);
     }
 
     /** Whether `node` reads a fetch response's socket, `resp.webSocket`, written out. */
