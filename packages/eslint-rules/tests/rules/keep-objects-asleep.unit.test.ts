@@ -151,6 +151,24 @@ setTimeout(run, 50);`,
       code: 'res.webSocket?.accept({ allowHalfOpen: true });',
       errors: [{ messageId: 'outbound' }],
     },
+    // ...also when the upgrade's socket is held in a variable first, as Cloudflare's outbound example does
+    {
+      code: "const resp = await fetch(url, { headers: { Upgrade: 'websocket' } }); const ws = resp.webSocket; ws.accept();",
+      errors: [{ messageId: 'outbound' }],
+    },
+    {
+      code: 'const { webSocket } = resp; webSocket.accept();',
+      errors: [{ messageId: 'outbound' }],
+    },
+    {
+      code: 'const { webSocket: ws } = resp; ws?.accept();',
+      errors: [{ messageId: 'outbound' }],
+    },
+    // A socket from anywhere else keeps the accept message, which names both remedies
+    {
+      code: 'const ws = getSocket(); ws.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
     // The Workers runtime's own timer
     {
       code: 'await scheduler.wait(1000);',
@@ -289,6 +307,15 @@ tsRuleTester.run('keep-objects-asleep (TypeScript)', rule, {
     {
       code: '(server as WebSocket).accept();',
       errors: [{ messageId: 'accept' }],
+    },
+    // A non-null or type assertion on the upgrade's socket is still that socket
+    {
+      code: 'const ws = resp.webSocket!; ws.accept();',
+      errors: [{ messageId: 'outbound' }],
+    },
+    {
+      code: 'const ws = resp.webSocket as WebSocket; ws.accept();',
+      errors: [{ messageId: 'outbound' }],
     },
     {
       code: 'const ws = new WebSocket(url) as WebSocket;',
