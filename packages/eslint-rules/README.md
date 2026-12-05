@@ -104,6 +104,40 @@ const raw = c.env.DB_MAIN; // Error
 const legacy = c.env.DB; // Error
 ```
 
+### `keep-objects-asleep` Rule
+
+Keeps Durable Objects asleep: a Durable Object bills for every second it is awake. In the files a host's lint
+config names as object code, flags what keeps one awake:
+
+| Flagged | Why | Instead |
+| ------- | --- | ------- |
+| `setTimeout`, `setInterval`: global, through `globalThis` or `self`, or imported from `timers`, `timers/promises` or their `node:` forms | a pending timer holds the object awake until it fires | the object's alarm, which lets it sleep until the time comes |
+| a no-argument `.accept()` call: the standard WebSocket accept | the socket holds the object awake while it is open | `ctx.acceptWebSocket()`, the hibernation API, which lets it sleep between messages |
+| `new WebSocket(...)`: an outbound WebSocket | it can never hibernate | nothing; keep it only with the exception |
+
+An outbound socket opened by a `fetch` upgrade is flagged at its `accept()`. A timer's type
+(`ReturnType<typeof setTimeout>`) and `clearTimeout` pass.
+
+**The exception.** The rule sets a default, not a ban. A line that genuinely needs one of these carries
+`// keep-awake: <reason>` on the line directly above it, alone on that line. The comment passes only with a reason,
+so every exception shows in review and one grep finds them all; without a reason it fails with its own message, and
+a comment anywhere else (a blank line between, the end of a line, a block comment) does not count.
+
+**Options:** none. The rule is plain AST: which files are object code is the host's lint config, which turns the
+rule on for those files only. No config in gco-devkit names it.
+
+```typescript
+setTimeout(() => this.tick(), 1000); // Error: use the alarm
+server.accept(); // Error: use ctx.acceptWebSocket(server)
+const feed = new WebSocket(url); // Error
+
+// keep-awake: batch sends every 50 ms while messages flow
+this.flush = setInterval(() => this.send(), 50); // Valid
+
+// keep-awake:
+setTimeout(run, 50); // Error: the comment needs a reason
+```
+
 ### `module-boundary` Rule
 
 Enforces barrel-only imports for cross-module access in a modulith architecture. Prevents deep imports into another
@@ -352,6 +386,7 @@ packages/eslint-local/
 │   ├── plugin/
 │   │   ├── index.ts                    # Plugin entry point
 │   │   └── rules/
+│   │       ├── keep-objects-asleep.ts  # No timer or awake-holding WebSocket in Durable Object code
 │   │       ├── module-boundary.ts      # Barrel-only cross-module import enforcement
 │   │       ├── no-hardcoded-user-string.ts  # User-facing copy must resolve through the catalog
 │   │       ├── no-physical-direction-class.ts  # Logical direction classes; locale-aware case on mobile
@@ -364,6 +399,7 @@ packages/eslint-local/
 ├── dist/                               # Compiled output (generated)
 ├── tests/
 │   └── rules/
+│       ├── keep-objects-asleep.unit.test.ts
 │       ├── module-boundary.unit.test.ts
 │       ├── no-hardcoded-user-string.unit.test.ts
 │       ├── no-physical-direction-class.unit.test.ts
