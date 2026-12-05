@@ -111,7 +111,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["mt","Maltese","Malti",2,"Latn","ltr","cldr",null,31,[63,1,1,63,63,31,63],"mlt_Latn","on",["mlt_Latn"]],
   ["nn","Norwegian Nynorsk","Norsk nynorsk",2,"Latn","ltr","cldr",null,31,[63,1,1,55,63,63,63],"nno_Latn","on",["nno_Latn"]],
   ["nso","Sepedi (Northern Sotho)","Sepedi",2,"Latn","ltr","cldr",null,31,[47,1,1,63,63,31,63],"nso_Latn","on",["nso_Latn"]],
-  ["ny","Chichewa","Chichewa",2,"Latn","ltr","cldr","en",27,[1,1,1,27,0,33,1],"nya_Latn","on",["nya_Latn"]],
+  ["ny","Chichewa","Chichewa",2,"Latn","ltr","cldr","en",27,[1,1,1,3,0,33,1],"nya_Latn","on",["nya_Latn"]],
   ["om","Oromo","Afaan Oromoo",2,"Latn","ltr","cldr",null,31,[47,1,1,63,63,63,63],"gaz_Latn","on",["gaz_Latn"]],
   ["pap","Papiamento","Papiamentu / Papiamento",2,"Latn","ltr","cldr",null,31,[1,1,1,0,0,31,31],"pap_Latn","on",["pap_Latn"]],
   ["qu","Quechua (Southern)","Runasimi / Qhichwa",2,"Latn","ltr","other","es",31,[30,0,0,31,31,62,62],"quz_Latn","on",["quy_Latn","quz_Latn","ayr_Latn"]],
@@ -156,7 +156,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["fur","Friulian","Furlan",3,"Latn","ltr","cldr",null,31,[31,1,1,31,31,63,63],"fur_Latn","on",["fur_Latn"]],
   ["fy","West Frisian","Frysk",3,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"fry_Latn","on",["fry_Latn"]],
   ["gd","Scottish Gaelic","Gàidhlig",3,"Latn","ltr","cldr",null,31,[31,1,1,31,31,63,63],"gla_Latn","on",["gla_Latn"]],
-  ["gn","Guarani (Paraguayan)","Avañe'ẽ",3,"Latn","ltr","other","es",31,[0,0,0,31,0,62,30],"gug_Latn","on",["gug_Latn"]],
+  ["gn","Guarani (Paraguayan)","Avañe'ẽ",3,"Latn","ltr","other","es",31,[0,0,0,1,0,62,30],"gug_Latn","on",["gug_Latn"]],
   ["haw","Hawaiian","ʻŌlelo Hawaiʻi",3,"Latn","ltr","cldr",null,31,[47,1,1,63,63,63,63],"haw_Latn","on",["haw_Latn","smo_Latn"]],
   ["hmn","Hmong","Hmoob",3,"Latn","ltr","other","en",0,[0,0,0,0,0,0,0],"mww_Latn","on",["mww_Latn"]],
   ["iba","Iban","Jaku Iban",3,"Latn","ltr","other","ms",0,[0,0,0,0,0,0,0],"iba_Latn","on",["iba_Latn"]],
@@ -335,13 +335,13 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 ];
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
-  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-11-30T14:10:58.826Z"],
-  ["workerd","workerd 2026-11-12 (compatibility date 2026-11-12)","2026-11-30T14:11:05.424Z"],
-  ["chromium","chromium 158.0.8127.18","2026-11-30T14:11:13.942Z"],
-  ["webkit","webkit 27.2 (playwright webkit v2388)","2026-11-30T14:11:24.752Z"],
-  ["gecko","firefox 159.0","2026-11-30T14:11:35.464Z"],
-  ["hermes-ios","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-11-27T03:13:00.987Z"],
-  ["hermes-android","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-11-27T05:50:51.678Z"],
+  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-12-04T18:24:09.380Z"],
+  ["workerd","workerd 2026-11-12 (compatibility date 2026-11-12)","2026-12-04T18:24:26.394Z"],
+  ["chromium","chromium 158.0.8127.18","2026-12-04T18:25:17.916Z"],
+  ["webkit","webkit 27.2 (playwright webkit v2388)","2026-12-04T18:25:46.482Z"],
+  ["gecko","firefox 159.0","2026-12-04T18:26:14.691Z"],
+  ["hermes-ios","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-12-04T23:16:56.918Z"],
+  ["hermes-android","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-12-05T02:24:53.443Z"],
 ];
 
 export const BROWSER_ALLOWLIST: Readonly<Record<string, readonly DataSet[]>> = {

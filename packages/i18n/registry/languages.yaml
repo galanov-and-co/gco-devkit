@@ -2169,7 +2169,7 @@ languages:
       node: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
+      webkit: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-ios: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: true }
       hermes-android: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
@@ -3134,7 +3134,7 @@ languages:
       node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
+      webkit: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: false }
@@ -4736,22 +4736,22 @@ excluded:
 probed:
   - engine: node
     build: node v26.9.0 (ICU 78.3, CLDR 48.0)
-    measured: 2026-11-30T14:10:58.826Z
+    measured: 2026-12-04T18:24:09.380Z
   - engine: workerd
     build: workerd 2026-11-12 (compatibility date 2026-11-12)
-    measured: 2026-11-30T14:11:05.424Z
+    measured: 2026-12-04T18:24:26.394Z
   - engine: chromium
     build: chromium 158.0.8127.18
-    measured: 2026-11-30T14:11:13.942Z
+    measured: 2026-12-04T18:25:17.916Z
   - engine: webkit
     build: webkit 27.2 (playwright webkit v2388)
-    measured: 2026-11-30T14:11:24.752Z
+    measured: 2026-12-04T18:25:46.482Z
   - engine: gecko
     build: firefox 159.0
-    measured: 2026-11-30T14:11:35.464Z
+    measured: 2026-12-04T18:26:14.691Z
   - engine: hermes-ios
-    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-11-27T03:13:00.987Z
+    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
+    measured: 2026-12-04T23:16:56.918Z
   - engine: hermes-android
-    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.p57probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-11-27T05:50:51.678Z
+    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
+    measured: 2026-12-05T02:24:53.443Z
