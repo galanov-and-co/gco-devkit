@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.0.0...eslint-rules-v4.1.0) (2026-12-05)
+
+
+### Features
+
+* **eslint-rules:** add keep-objects-asleep for Durable Object code ([#1744](https://github.com/galanov-and-co/gco-devkit/issues/1744)) ([993be35](https://github.com/galanov-and-co/gco-devkit/commit/993be351d84ad5423bc1f4a20bbda2843622c24c))
+
 ## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v3.0.0...eslint-rules-v4.0.0) (2026-11-27)
 
 
