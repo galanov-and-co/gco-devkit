@@ -211,10 +211,11 @@ const anyComponentOrDatabase = (
 ): boolean => components.length > 0 || databases.length > 0;
 
 const MINIMATCH_REASON =
-  'minimatch 11.0.8 is the first release clear of GHSA-g3hv-75wg-m249 (inefficient regular ' +
+  'minimatch 11.0.10 is the first release clear of GHSA-g3hv-75wg-m249 (inefficient regular ' +
   'expression complexity, below 11.0.1), GHSA-cf2h-pxjq-68xw (quadratic wildcard compile time, ' +
   '11.0.0 below 11.0.7), GHSA-hqmv-qgp3-jx75 (pattern cache memory exhaustion, 11.0.3 below ' +
-  '11.0.8) and GHSA-c859-jr93-m5j4 (`escape()` mismatch, 7.4.0 below 11.0.8), and no 10.x fix ' +
+  '11.0.8), GHSA-c859-jr93-m5j4 (`escape()` mismatch, 7.4.0 below 11.0.8) and GHSA-3924-r96c-gp9w ' +
+  "(proto key bypassing the shared matcher cache's weighting, 11.0.6 below 11.0.10), and no 10.x fix " +
   'exists. The parent ranges admit 10 only. Scoped to parents that call nothing minimatch 11 removed (`makeRe`, ' +
   '`Minimatch#regexp`, `AST`, `debug`): a bare `minimatch` key would also move ' +
   'eslint-plugin-import-x 4.17.1, which calls `makeRe` (gco-devkit#1172).';
@@ -227,19 +228,19 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   ...['eslint@10', '@eslint/config-array@0.23', '@typescript-eslint/typescript-estree'].map(
     (parent): DependencyOverride => ({
       selector: `${parent}>minimatch`,
-      floor: '^11.0.8',
+      floor: '^11.0.10',
       reason: MINIMATCH_REASON,
-      expiry: `retire when a fresh, gated, override-free scaffold resolves ${parent} with minimatch >= 11.0.8.`,
+      expiry: `retire when a fresh, gated, override-free scaffold resolves ${parent} with minimatch >= 11.0.10.`,
       appliesTo: anyComponentOrDatabase,
     }),
   ),
   {
     selector: '@expo/fingerprint>minimatch',
-    floor: '^11.0.8',
+    floor: '^11.0.10',
     reason: MINIMATCH_REASON,
     expiry:
       'retire when a fresh, gated, override-free scaffold with a mobile app resolves ' +
-      '@expo/fingerprint with minimatch >= 11.0.8.',
+      '@expo/fingerprint with minimatch >= 11.0.10.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   // The mobile app's Jest 30 and Sentry parents, which declare glob below 14:
@@ -272,11 +273,12 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   {
     // `@7`: test-exclude 6 in the same tree calls minimatch 3's default export.
     selector: 'test-exclude@7>minimatch',
-    floor: '^11.0.8',
+    floor: '^11.0.10',
     reason: MINIMATCH_REASON,
     expiry:
       'retire when a fresh, gated, override-free scaffold with a mobile app resolves no minimatch ' +
-      'from 7.0.0 below 11.0.8 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) as a direct dependency ' +
+      'from 7.0.0 below 11.0.10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w) as a ' +
+      'direct dependency ' +
       'of any test-exclude; ' +
       'the minimatch 3 of test-exclude 6 is outside that range, and the minimatch 9 that glob 10 ' +
       'brings under test-exclude 7 belongs to the glob floor. test-exclude 7.0.2 and 8.0.0 both ' +

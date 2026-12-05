@@ -114,9 +114,9 @@ function overridesBlock(content: string, entries: number): string[] {
 
 /** ESLint's three minimatch floors: every component and every database. */
 const ESLINT_FLOORS = {
-  'eslint@10>minimatch': '^11.0.8',
-  '@eslint/config-array@0.23>minimatch': '^11.0.8',
-  '@typescript-eslint/typescript-estree>minimatch': '^11.0.8',
+  'eslint@10>minimatch': '^11.0.10',
+  '@eslint/config-array@0.23>minimatch': '^11.0.10',
+  '@typescript-eslint/typescript-estree>minimatch': '^11.0.10',
 };
 
 /** A website, a worker and a D1 add the ws 8 floor: wrangler's miniflare pins ws 8.21.0. */
@@ -1207,13 +1207,13 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       { mobile: ['app'] },
       {
         ...ESLINT_FLOORS,
-        '@expo/fingerprint>minimatch': '^11.0.8',
+        '@expo/fingerprint>minimatch': '^11.0.10',
         '@jest/reporters@30>glob': '^14.0.3',
         'jest-config@30>glob': '^14.0.3',
         'jest-runtime@30>glob': '^14.0.3',
         '@sentry/bundler-plugins@10>glob': '^14.0.3',
         'test-exclude@7>glob': '^14.0.3',
-        'test-exclude@7>minimatch': '^11.0.8',
+        'test-exclude@7>minimatch': '^11.0.10',
       },
     ],
   ])('emits exactly the expected floor overrides for %s project', async (_label, components, expected) => {
