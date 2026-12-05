@@ -8,8 +8,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { renderTemplate } from '../../engine/template.js';
-import type { TemplateContext } from '../../engine/template.js';
+import { renderTemplate, workerRole } from '../../engine/template.js';
+import type { Component, TemplateContext } from '../../engine/template.js';
 import { keepIds, replaceRegion, splitRegion } from '../../generated/region.js';
 import { componentTemplateFiles } from '../layers.js';
 import { templateDestPath } from '../template-path.js';
@@ -155,24 +155,25 @@ export async function writeWorkerBindingFiles(workerDir: string, files: Map<stri
  */
 export async function planWorkerI18nFiles(
   write: WorkerBindingWrite,
-  worker: { name: string; path: string },
+  worker: Pick<Component, 'name' | 'path' | 'role'>,
   filling: boolean,
 ): Promise<{ files: Map<string, string>; kept: string[] }> {
   const files = new Map<string, string>();
   const kept: string[] = [];
-  // The part's files: each template the part adds, or ships in place of the worker's own.
-  const without = await componentTemplateFiles('worker', { role: 'http', i18n: false });
-  for (const [rel, source] of await componentTemplateFiles('worker', { role: 'http', i18n: true })) {
-    const role = without.get(rel);
-    if (role === source) continue;
+  // The part's files for the worker's role: each template the part adds, or ships in place of the worker's own.
+  const role = workerRole(worker);
+  const without = await componentTemplateFiles('worker', { role, i18n: false });
+  for (const [rel, source] of await componentTemplateFiles('worker', { role, i18n: true })) {
+    const plain = without.get(rel);
+    if (plain === source) continue;
     const dest = path.join(write.workerDir, templateDestPath(rel));
     if (existsSync(dest)) {
       // A file only the part has is the product's; one the part replaces is, when filling, if it differs from the
       // role's render. It is named only if it differs from the part's render too.
-      if (role === undefined) continue;
+      if (plain === undefined) continue;
       if (filling) {
         const held = await readFile(dest, 'utf-8');
-        if (held !== (await renderPart(rel, role, write.previous))) {
+        if (held !== (await renderPart(rel, plain, write.previous))) {
           if (held !== (await renderPart(rel, source, write.next))) kept.push(templateDestPath(rel));
           continue;
         }

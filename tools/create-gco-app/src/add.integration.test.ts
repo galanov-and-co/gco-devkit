@@ -3540,6 +3540,52 @@ describe('add i18n', () => {
     expect(await treeOf(viaAdd)).toEqual(await treeOf(viaCreate));
   }, 240_000);
 
+  it('gives a host the same files as create --i18n <host>: its renderer and assets entries, no HTTP piece', async () => {
+    /** A created project with worker `api` and host `ledger`, `localizedWorkers` taking the i18n part. */
+    async function withHost(dir: string, localizedWorkers: string[]): Promise<string> {
+      await createProject({
+        projectName: 'test-project',
+        org: 'test-org',
+        domain: 'test.example.com',
+        targetDir: dir,
+        components: { worker: ['api'] },
+        databases: {},
+        durableObjects: ['ledger'],
+        localizedWorkers,
+        install: false,
+        git: false,
+        seedWiki: false,
+      });
+      return dir;
+    }
+    const HOST = path.join('edge', 'workers', 'ledger');
+    const viaCreate = await withHost(path.join(tmpDir, 'via-create'), ['ledger']);
+    const viaAdd = await withHost(path.join(tmpDir, 'via-add'), []);
+    expect(existsSync(path.join(viaAdd, HOST, 'src', 'i18n'))).toBe(false);
+
+    const first = await addI18n('ledger', { projectRoot: viaAdd });
+    expect(first.changed).toBe(true);
+    expect(first.component).toMatchObject({ role: 'durable-object', i18n: true });
+    expect(await treeOf(viaAdd)).toEqual(await treeOf(viaCreate));
+    const host = path.join(viaAdd, HOST);
+    expect(existsSync(path.join(host, 'src', 'i18n', 'render.ts'))).toBe(true);
+    expect(existsSync(path.join(host, 'src', 'i18n', 'negotiate.ts'))).toBe(false);
+    expect(existsSync(path.join(host, 'src', 'i18n-message.ts'))).toBe(false);
+    const config = parseToml(await readText(path.join(host, 'wrangler.toml'))) as {
+      assets?: { binding?: string };
+      env: Record<string, { assets?: unknown; routes?: unknown }>;
+    };
+    expect(config.assets?.binding).toBe('ASSETS');
+    for (const env of ['staging', 'production']) {
+      expect(config.env[env]?.assets).toEqual({ directory: './dist/assets', binding: 'ASSETS' });
+      expect(config.env[env]?.routes).toBeUndefined();
+    }
+
+    const second = await addI18n('ledger', { projectRoot: viaAdd });
+    expect(second.changed).toBe(false);
+    expect(await treeOf(viaAdd)).toEqual(await treeOf(viaCreate));
+  }, 240_000);
+
   it('gives the same files as add worker --i18n', async () => {
     // A copy of the fresh fixture project beside it: one takes `add worker --i18n`, the other `add worker`, then
     // `add i18n`.

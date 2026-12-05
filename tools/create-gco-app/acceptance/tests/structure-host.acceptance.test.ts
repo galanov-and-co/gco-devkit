@@ -5,7 +5,8 @@
  * `src/classes.generated.ts` and keeps an empty default export, each class in its "classes" has its own module, a
  * re-export and an `[exports.<Class>]` table in the wrangler region, inherited by every environment, and the host
  * carries no HTTP app and no route. Render-only, on the create and add entry points. Each row fails when no scenario
- * holds a host, so a matrix that loses its hosts cannot pass them vacuously.
+ * holds a host, so a matrix that loses its hosts cannot pass them vacuously. A host with the i18n part holds its
+ * renderer and the shared sync step and assets entries; one without holds no piece of the part.
  */
 
 import { existsSync } from 'node:fs';
@@ -23,6 +24,7 @@ interface SpecComponent {
   path: string;
   role?: string;
   classes?: string[];
+  i18n?: boolean;
 }
 
 interface ObservabilityLogs {
@@ -30,6 +32,8 @@ interface ObservabilityLogs {
 }
 
 interface EnvTable {
+  assets?: { directory?: string; binding?: string };
+  vars?: Record<string, unknown>;
   routes?: unknown;
   route?: unknown;
   workers_dev?: boolean;
@@ -45,6 +49,12 @@ interface WranglerConfig extends EnvTable {
 
 /** The HTTP app's own files, which the `http/` overlay renders and a host never holds. */
 const HTTP_ONLY = ['src/greeting', 'src/middleware', 'src/errors.ts', 'src/i18n-message.ts', 'tests/greeting'];
+
+/** The i18n part's own files in a host, which an HTTP worker's part (`i18n/http/`) never ships. */
+const HOST_I18N_FILES = ['src/i18n/render.ts', 'tests/i18n/render.unit.test.ts'];
+
+/** The HTTP worker's i18n part's files, which a host never holds. */
+const HTTP_I18N_FILES = ['src/i18n/request.ts', 'src/i18n/negotiate.ts', 'tests/i18n/localized-errors.integration.test.ts'];
 
 /** Scenarios holding a host, by their scenario components. */
 const HOST_SCENARIOS = SCENARIOS.filter((s) => s.components.some((c) => c.role === 'durable-object'));
@@ -165,4 +175,50 @@ describe('structure — a host of Durable Object classes [structure]', () => {
     }
   });
 
+  /** Each host of every scaffold, split by whether it records "i18n": true; fails when either side is empty. */
+  async function hostsByI18n() {
+    const hosts = await eachHost();
+    const localized = hosts.filter(({ host }) => host.i18n === true);
+    const plain = hosts.filter(({ host }) => host.i18n !== true);
+    // Denominator: a matrix that loses its localized host, or its plain one, cannot pass either row vacuously.
+    expect(localized.length, 'a host with the i18n part').toBeGreaterThanOrEqual(HOST_SCENARIOS.length * 2);
+    expect(plain.length, 'a host without the i18n part').toBeGreaterThanOrEqual(HOST_SCENARIOS.length * 2);
+    for (const { scaffold, host, label } of hosts) {
+      const wanted = scaffold.scenario.components.find((c) => c.name === host.name);
+      expect(host.i18n === true, `${label}: "i18n" as the scenario gives it`).toBe(wanted?.localized === true);
+    }
+    return { localized, plain };
+  }
+
+  it('gives a host with the i18n part its renderer, the shared sync step and its assets entries, and no HTTP piece', async () => {
+    for (const { dir, label } of (await hostsByI18n()).localized) {
+      expect(HOST_I18N_FILES.filter((rel) => !existsSync(path.join(dir, rel))), `${label}: the host's part`).toEqual([]);
+      expect(HTTP_I18N_FILES.filter((rel) => existsSync(path.join(dir, rel))), `${label}: the HTTP part`).toEqual([]);
+      const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as {
+        scripts?: Record<string, string>;
+      };
+      expect(pkg.scripts?.['i18n:sync'], `${label}: the sync step`).toBeDefined();
+      const config = parseToml(await readFile(path.join(dir, 'wrangler.toml'), 'utf-8')) as WranglerConfig;
+      expect(config.assets?.binding, `${label}: top-level ASSETS`).toBe('ASSETS');
+      expect(config.vars?.['I18N_MODE'], `${label}: top-level I18N_MODE`).toBe('development');
+      for (const env of ['staging', 'production']) {
+        expect(config.env?.[env]?.assets, `${label}: ${env} assets`).toEqual({ directory: './dist/assets', binding: 'ASSETS' });
+        expect(config.env?.[env]?.vars?.['I18N_MODE'], `${label}: ${env} I18N_MODE`).toBe(env);
+      }
+    }
+  });
+
+  it('gives a host without the i18n part no piece of it', async () => {
+    for (const { dir, label } of (await hostsByI18n()).plain) {
+      expect(existsSync(path.join(dir, 'src/i18n')), `${label}: src/i18n`).toBe(false);
+      expect(existsSync(path.join(dir, 'tests/i18n')), `${label}: tests/i18n`).toBe(false);
+      const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as {
+        scripts?: Record<string, string>;
+      };
+      expect(pkg.scripts?.['i18n:sync'], `${label}: the sync step`).toBeUndefined();
+      const config = parseToml(await readFile(path.join(dir, 'wrangler.toml'), 'utf-8')) as WranglerConfig;
+      expect(config.assets, `${label}: top-level assets`).toBeUndefined();
+      expect(config.vars?.['I18N_MODE'], `${label}: I18N_MODE`).toBeUndefined();
+    }
+  });
 });

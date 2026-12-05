@@ -30,7 +30,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--mobile <name>` | Add an Expo/React Native app component (repeatable) | `--mobile app` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
 | `--postgres <name>` | Add the project's Postgres database (one per project; a new module is a schema in it) | `--postgres core` |
-| `--i18n [worker]` | Give a worker the i18n part, for one that shows people text: bare, every `--worker`; with a name, that worker (repeatable) | `--i18n api` |
+| `--i18n [worker]` | Give a worker the i18n part, for one that shows people text: bare, every `--worker`; with a name, that worker or `--durable-object` host (repeatable) | `--i18n api` |
 | `--max-tier <n>` | Ship English and every language of tiers 0 to n (0–3, default 1); sets the spec's `i18n.maxTier` | `--max-tier 2` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |

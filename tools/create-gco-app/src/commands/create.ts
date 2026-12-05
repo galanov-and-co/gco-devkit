@@ -32,7 +32,7 @@ export function registerCreate(program: Command): void {
     .option('--postgres <name>', 'Add the Postgres database (one per project)', collect, [])
     .option(
       '--i18n [worker]',
-      'Give a worker the i18n part, for one that shows people text: bare, every --worker; with a name, that worker (repeatable)',
+      'Give a worker the i18n part, for one that shows people text: bare, every --worker; with a name, that worker or --durable-object host (repeatable)',
       collectI18n,
       [],
     )
@@ -192,7 +192,7 @@ export function registerCreate(program: Command): void {
 
       let localizedWorkers: string[];
       try {
-        localizedWorkers = resolveLocalizedWorkers(opts.i18n, workerNames);
+        localizedWorkers = resolveLocalizedWorkers(opts.i18n, workerNames, opts.durableObject ?? []);
       } catch (err) {
         p.log.error(err instanceof Error ? err.message : String(err));
         process.exit(1);
@@ -283,16 +283,20 @@ export function installOutsideAnyRepositoryNotice(targetDir: string): string {
 }
 
 /**
- * The workers `--i18n` gives the i18n part: with no value, every worker the command names (`true`); with values,
- * each one named, which must be one of `workers`.
+ * The workers `--i18n` gives the i18n part: with no value, every HTTP worker the command names (`true`); with values,
+ * each one named, which must be one of `workers` or of `hosts` (the `--durable-object` hosts).
  */
-export function resolveLocalizedWorkers(flag: true | string[] | undefined, workers: readonly string[]): string[] {
+export function resolveLocalizedWorkers(
+  flag: true | string[] | undefined,
+  workers: readonly string[],
+  hosts: readonly string[] = [],
+): string[] {
   if (flag === undefined || (Array.isArray(flag) && flag.length === 0)) return [];
-  if (workers.length === 0) {
+  if (flag === true && workers.length === 0) {
     throw new Error('--i18n gives the i18n part to a worker this command creates, and it creates none.');
   }
   if (flag === true) return [...workers];
-  const unknown = flag.find((name) => !workers.includes(name));
+  const unknown = flag.find((name) => !workers.includes(name) && !hosts.includes(name));
   if (unknown !== undefined) {
     throw new Error(`--i18n names "${unknown}", which is not a worker this command creates.`);
   }

@@ -24,6 +24,7 @@ import {
   addBinding,
   addComponent,
   addDurableObject,
+  addI18n,
   addDatabase,
   addSchema,
   type BindingTarget,
@@ -259,6 +260,7 @@ export async function generateViaAdd(
   for (const comp of scenario.components) {
     if (comp.role === 'durable-object') {
       await addDurableObject(comp.name, { projectRoot: projectDir });
+      if (comp.localized === true) await addI18n(comp.name, { projectRoot: projectDir });
       continue;
     }
     await addComponent(comp.type, comp.name, {

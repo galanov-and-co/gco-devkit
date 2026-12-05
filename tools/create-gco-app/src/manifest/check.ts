@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { WORKER_ROLES, isHost, type Component } from '../engine/template.js';
+import { WORKER_ROLES, isHost, workerRole, type Component, type WorkerRole } from '../engine/template.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { regionState } from '../generated/region.js';
 import { workflowMarkProblem } from '../generated/workflow.js';
@@ -418,8 +418,14 @@ async function workflowMarks(root: string, components: Component[], databases: D
   return found;
 }
 
-/** The i18n part's pieces `checkProject` reads in a worker, relative to its directory. */
-const I18N_PART_FILES = ['src/i18n/request.ts', 'src/i18n/negotiate.ts'];
+/**
+ * The i18n part's pieces `checkProject` reads in a worker, relative to its directory, by role: an HTTP worker's locale
+ * negotiation, a host's renderer.
+ */
+const I18N_PART_FILES: Record<WorkerRole, readonly string[]> = {
+  http: ['src/i18n/request.ts', 'src/i18n/negotiate.ts'],
+  'durable-object': ['src/i18n/render.ts'],
+};
 const I18N_SYNC_SCRIPT = 'i18n:sync';
 
 /** `a`, `a and b`, `a, b and c`. */
@@ -430,7 +436,7 @@ function inProse(items: string[]): string {
 /** Each piece of the i18n part `checkProject` reads in `worker`, by its name in a message, and whether it is there. */
 export async function i18nPartPieces(root: string, worker: Component): Promise<{ name: string; present: boolean }[]> {
   const pieces: { name: string; present: boolean }[] = [];
-  for (const rel of I18N_PART_FILES) {
+  for (const rel of I18N_PART_FILES[workerRole(worker)]) {
     const file = path.posix.join(worker.path, rel);
     pieces.push({ name: file, present: (await readIfExists(path.join(root, file))) !== undefined });
   }

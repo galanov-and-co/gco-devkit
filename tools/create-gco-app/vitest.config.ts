@@ -82,8 +82,13 @@ function templateSrcAlias(): Plugin {
       // The importer's own layer and the ones under it that a component taking it composes (`layerChain`): a test in a
       // role overlay runs against a component without the later parts, which may replace one of its modules, and
       // without the other role's overlay.
-      const importerDir = importer.split(path.sep).join('/').slice(owner.length + 1).split('/')[0];
-      const own = layers.findIndex(({ dir }) => dir === importerDir);
+      // The longest layer `dir` the importer sits under: `i18n/http/…` is the `i18n/http` layer, not `i18n`.
+      const rel = importer.split(path.sep).join('/').slice(owner.length + 1);
+      const own = layers.reduce(
+        (best, { dir }, i) =>
+          dir !== '' && rel.startsWith(`${dir}/`) && dir.length > (layers[best]?.dir.length ?? -1) ? i : best,
+        -1,
+      );
       const targets = (own === -1 ? layers : layerChain(layers, own)).map(({ dir }) =>
         path.posix.join(owner, dir, 'src', source.slice(2)),
       );

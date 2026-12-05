@@ -1155,9 +1155,16 @@ describe('readManifest — a worker\'s role and a host\'s classes', () => {
 });
 
 describe('checkProject — a host\'s classes module', () => {
-  async function hostProject(classesModule: string | undefined): Promise<string> {
+  async function hostProject(classesModule: string | undefined, i18n = false): Promise<string> {
     const dir = await projectWith([
-      { name: 'tenant', type: 'worker', path: 'edge/workers/tenant', role: 'durable-object', classes: ['Tenant'] },
+      {
+        name: 'tenant',
+        type: 'worker',
+        path: 'edge/workers/tenant',
+        role: 'durable-object',
+        classes: ['Tenant'],
+        ...(i18n ? { i18n: true } : {}),
+      },
     ]);
     await mkdir(path.join(dir, 'edge/workers/tenant/src'), { recursive: true });
     const at = (rel: string): string => path.join(dir, 'edge/workers/tenant', rel);
@@ -1185,5 +1192,29 @@ describe('checkProject — a host\'s classes module', () => {
         },
       ]);
     }
+  });
+  it("reads a host's i18n part by its role: the renderer, not an HTTP worker's locale negotiation", async () => {
+    const classes = `${GENERATED_TS_MARK}\nexport { Tenant } from './tenant.js';\n`;
+    const at = (dir: string, rel: string): string => path.join(dir, 'edge/workers/tenant', rel);
+    const localized = await hostProject(classes, true);
+    await writeFile(at(localized, 'package.json'), JSON.stringify({ scripts: { 'i18n:sync': 'gco-i18n sync' } }));
+    expect(await checkProject(localized, await readManifest(localized))).toEqual([
+      {
+        mismatch:
+          'Worker "tenant" records "i18n": true and lacks the i18n part\'s edge/workers/tenant/src/i18n/render.ts.',
+        fix: 'Run `create-gco-app add i18n tenant`, which writes the missing pieces.',
+      },
+    ]);
+    await mkdir(path.dirname(at(localized, 'src/i18n/render.ts')), { recursive: true });
+    await writeFile(at(localized, 'src/i18n/render.ts'), '');
+    expect(await checkProject(localized, await readManifest(localized))).toEqual([]);
+
+    const plain = await hostProject(classes);
+    await mkdir(path.dirname(at(plain, 'src/i18n/render.ts')), { recursive: true });
+    await writeFile(at(plain, 'src/i18n/render.ts'), '');
+    expect((await checkProject(plain, await readManifest(plain))).map((m) => m.mismatch)).toEqual([
+      'Worker "tenant" holds the i18n part (edge/workers/tenant/src/i18n/render.ts), and .gco.spec.json does not ' +
+        'record "i18n": true for it.',
+    ]);
   });
 });

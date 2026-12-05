@@ -24,7 +24,7 @@ COMMANDS
       --postgres <name>      Add the Postgres database (one per project)
       --i18n [worker]        Give a worker the i18n part, for one that shows
                              people text: bare, every --worker; with a name,
-                             that worker (repeatable)
+                             that worker or --durable-object host (repeatable)
       --max-tier <n>         Ship English and every language of tiers 0 to n
                              (0-3; default 1): the spec's i18n.maxTier
       --no-install           Skip pnpm install
@@ -49,7 +49,8 @@ COMMANDS
                    [--type d1|postgres]   Which one, when a D1 and a Postgres share the name
       add binding  <worker> d1 <db> | <go-service> <db>
                                           Bind a worker to a D1, or a go service to its one postgres
-      add i18n     <worker>               Give a worker the i18n part: catalogs, the sync step, localized error messages
+      add i18n     <worker>               Give a worker the i18n part: catalogs and the sync step; an HTTP worker's
+                                          localized error messages, a host's renderer
 
   dev use-local-deps
     Point @galanov-and-co/* dependencies at a local gco-devkit checkout.

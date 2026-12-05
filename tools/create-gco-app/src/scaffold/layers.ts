@@ -29,15 +29,18 @@ export interface ComponentParts {
  * The component types whose templates are layered, and their layers in composition order: the base, the role
  * overlays, then each part, which a component takes only when it takes the part. A component takes the overlay of its
  * role alone: an HTTP worker `http/`, a host `durable-object/`, which both write the entry and so never compose as one
- * chain. A worker takes the `i18n` part when it opts in to i18n; the part replaces the HTTP role's no-op
- * localized-message hook. A type not listed keeps its templates directly in `templates/components/<type>/`.
+ * chain. A worker takes the `i18n` part when it opts in to i18n, by role: an HTTP worker `i18n/http/`, locale
+ * negotiation and the localized-message hook that replaces the HTTP role's no-op one; a host `i18n/durable-object/`,
+ * a renderer its caller names the language to. What both roles share (the catalogs' sync step, env vars, `ASSETS`
+ * entry and packages) the base renders for a worker that takes the part. A type not listed keeps its templates directly in `templates/components/<type>/`.
  */
 export const COMPONENT_LAYERS: Readonly<Partial<Record<Component['type'], readonly TemplateLayer[]>>> = {
   worker: [
     { dir: 'base' },
     { dir: 'http', role: 'http' },
     { dir: 'durable-object', role: 'durable-object' },
-    { dir: 'i18n', part: 'i18n', role: 'http', replaces: ['src/i18n-message.ts'] },
+    { dir: 'i18n/http', part: 'i18n', role: 'http', replaces: ['src/i18n-message.ts'] },
+    { dir: 'i18n/durable-object', part: 'i18n', role: 'durable-object' },
   ],
 };
 

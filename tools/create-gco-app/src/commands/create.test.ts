@@ -108,6 +108,12 @@ describe('--i18n', () => {
     expect(resolveLocalizedWorkers(['edge', 'edge'], ['api', 'edge'])).toEqual(['edge']);
   });
 
+  it('gives a named host the part, and leaves hosts out of the bare flag', () => {
+    expect(resolveLocalizedWorkers(['ledger'], ['api'], ['ledger'])).toEqual(['ledger']);
+    expect(resolveLocalizedWorkers(['ledger'], [], ['ledger'])).toEqual(['ledger']);
+    expect(resolveLocalizedWorkers(true, ['api'], ['ledger'])).toEqual(['api']);
+  });
+
   it('refuses a name that is not a worker this command creates', () => {
     expect(() => resolveLocalizedWorkers(['web'], ['api'])).toThrow(
       new Error('--i18n names "web", which is not a worker this command creates.'),

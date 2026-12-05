@@ -30,7 +30,7 @@ const REQUIRED_SCENARIO_SHAPES = [
   },
   {
     slug: 'multi-worker',
-    components: ['worker:api', 'worker:edge', 'worker:tenant:durable-object'],
+    components: ['worker:api', 'worker:edge', 'worker:tenant:durable-object', 'worker:ledger:durable-object:localized'],
     databases: [],
   },
   { slug: 'go-only', components: ['go:api'], databases: [] },
@@ -111,12 +111,14 @@ describe('the acceptance scenario matrix', () => {
     }
   });
 
-  it('gives a role to workers alone, and holds a host in some scenario', () => {
+  it('gives a role to workers alone, and holds a host with the i18n part and one without', () => {
     for (const scenario of [...SCENARIOS, ...REFUSED_SCENARIOS]) {
       const withRole = scenario.components.filter((c) => c.role !== undefined);
       expect(withRole.filter((c) => c.type !== 'worker'), scenario.slug).toEqual([]);
     }
-    expect(SCENARIOS.some((s) => s.components.some((c) => c.role === 'durable-object'))).toBe(true);
+    const hosts = SCENARIOS.flatMap((s) => s.components.filter((c) => c.role === 'durable-object'));
+    expect(hosts.some((c) => c.localized === true), 'a host with the i18n part').toBe(true);
+    expect(hosts.some((c) => c.localized !== true), 'a host without it').toBe(true);
   });
 
   it('gives no scaffolded scenario a second Postgres database', () => {

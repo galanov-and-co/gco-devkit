@@ -329,7 +329,7 @@ describe('golden diffs per family', () => {
     const worker = select([GOLDENS['worker']!.path]).files;
     for (const changed of [
       p('templates/components/worker/base/wrangler.toml.eta'),
-      p('templates/components/worker/i18n/src/i18n/negotiate.ts'),
+      p('templates/components/worker/i18n/http/src/i18n/negotiate.ts'),
       p('templates/bindings/d1/wrangler-staging.toml.eta'),
     ]) {
       expect(select([changed]).files, changed).toEqual(worker);

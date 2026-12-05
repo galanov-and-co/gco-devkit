@@ -122,12 +122,13 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     slug: 'multi-worker',
     description:
-      'Two HTTP workers — per-instance CI/check invocation — and a host of Durable Object classes, ' +
-      '`tenant`, which the structure host rows read.',
+      'Two HTTP workers — per-instance CI/check invocation — and two hosts of Durable Object classes, which ' +
+      'the structure host rows read: `tenant` without the i18n part, `ledger` with it.',
     components: [
       { type: 'worker', name: 'api' },
       { type: 'worker', name: 'edge' },
       { type: 'worker', name: 'tenant', role: 'durable-object' },
+      { type: 'worker', name: 'ledger', role: 'durable-object', localized: true },
     ],
     databases: [],
     isMultiInstance: true,

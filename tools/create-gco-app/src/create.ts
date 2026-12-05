@@ -91,7 +91,10 @@ export interface CreateOptions {
    * shape: the templates read their languages from what `gco-i18n sync` writes.
    */
   i18n?: I18nBlock;
-  /** The workers, of `components.worker`, that take the i18n part (`--i18n`); every other worker carries no i18n. */
+  /**
+   * The workers, of `components.worker` or `durableObjects`, that take the i18n part (`--i18n`); every other worker
+   * carries no i18n.
+   */
   localizedWorkers?: string[];
   /**
    * The hosts of Durable Object classes to create (`--durable-object`), each a worker of role `durable-object` with
@@ -654,7 +657,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // The workers that take the i18n part: each must be one this project creates.
   const localized = new Set(options.localizedWorkers ?? []);
   for (const name of localized) {
-    if (!(components.worker ?? []).includes(name)) {
+    if (!(components.worker ?? []).includes(name) && !hosts.includes(name)) {
       throw new Error(`localizedWorkers names "${name}", which is not among the workers this project creates.`);
     }
   }
