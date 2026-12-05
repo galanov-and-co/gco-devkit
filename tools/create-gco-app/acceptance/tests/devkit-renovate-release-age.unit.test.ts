@@ -355,7 +355,12 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       name: 'formatjs',
       slug: 'formatjs',
       names: ['@formatjs/intl-*'],
-      files: [CATALOG, 'packages/i18n/package.json', 'tools/i18n-cli/package.json'],
+      files: [
+        CATALOG,
+        'packages/i18n/package.json',
+        'tools/i18n-cli/package.json',
+        'configs/renovate/default.json',
+      ],
     },
     {
       name: 'openapi-toolkit pins',

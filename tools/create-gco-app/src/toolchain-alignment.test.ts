@@ -831,11 +831,17 @@ describe('scanner image pins — Renovate reachability', () => {
       matchDepNames?: string[];
       matchCurrentValue?: string;
       matchUpdateTypes?: string[];
+      matchFileNames?: string[];
       allowedVersions?: string;
       groupName?: string;
       enabled?: boolean;
       matchRepositories?: string[];
     }
+
+    // The FormatJS ties (`<=x.y.z`, after the caps) hold a product at the release packages/i18n tests;
+    // `sources.unit.test.ts` holds their versions. They are not caps.
+    const isTie = (rule: CapRule): boolean =>
+      rule.allowedVersions?.startsWith('<=') === true && rule.matchFileNames !== undefined;
 
     const readRules = async (): Promise<CapRule[]> => {
       const preset = JSON.parse(
@@ -847,7 +853,9 @@ describe('scanner image pins — Renovate reachability', () => {
     const readCapRules = async (name: string): Promise<CapRule[]> =>
       (await readRules()).filter(
         (rule) =>
-          rule.allowedVersions !== undefined && rule.matchPackageNames?.includes(name) === true,
+          rule.allowedVersions !== undefined &&
+          !isTie(rule) &&
+          rule.matchPackageNames?.includes(name) === true,
       );
 
     it.each(Object.entries(CAPS))('caps %s at %s in exactly one rule', async (name, bound) => {
@@ -924,6 +932,33 @@ describe('scanner image pins — Renovate reachability', () => {
         },
       );
       expect(reenabled, 'a preset rule sets enabled: true').toBe(0);
+    });
+
+    // gco-devkit's own copies (the catalog, packages/i18n, i18n-cli, the preset) are left out by file, and its lock
+    // file with them: Renovate matches matchFileNames against the lock file too, so without that negation the tie
+    // would also match packages/i18n and i18n-cli through it and freeze gco-devkit's own `formatjs` group.
+    it('ties each locale-data FormatJS package once, after the caps, outside the gco-devkit copies', async () => {
+      const rules = await readRules();
+      const ties = rules.filter(isTie);
+      const names = Object.keys(CAPS).filter((name) => name.startsWith('@formatjs/intl-'));
+      expect(ties.map((rule) => rule.matchPackageNames)).toEqual(names.map((name) => [name]));
+      const lastCap = Math.max(...names.map((name) => rules.findIndex((rule) => rule.allowedVersions === CAPS[name])));
+      for (const tie of ties) {
+        expect(rules.indexOf(tie)).toBeGreaterThan(lastCap);
+        expect(tie.allowedVersions).toMatch(/^<=\d+\.\d+\.\d+$/);
+        expect(tie.matchFileNames).toEqual([
+          '!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml',
+          '!packages/i18n/package.json',
+          '!tools/i18n-cli/package.json',
+          '!configs/renovate/default.json',
+          '!pnpm-lock.yaml',
+        ]);
+        expect(
+          Object.keys(tie)
+            .filter((key) => key !== 'description')
+            .sort(),
+        ).toEqual(['allowedVersions', 'matchFileNames', 'matchPackageNames']);
+      }
     });
 
     it('sets allowedVersions on no other rule but eslint', async () => {

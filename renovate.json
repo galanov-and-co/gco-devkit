@@ -179,11 +179,12 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "One FormatJS PR across create-gco-app's catalog, `packages/i18n` and `tools/i18n-cli`: `sources.unit.test.ts` holds each catalog pin equal to the version `packages/i18n` tests and inside the ranges i18n-cli and i18n declare. All update types. The i18n README's \"FormatJS versions tested\" line is a hand edit the test also reads, so the PR stays red until a session edits it on the branch. The `deps(create-gco-app):` prefix and branch prefix over all three files: the commit releases create-gco-app, and i18n (and i18n-cli on a major) through the paths it changes.",
+      "description": "One FormatJS PR across create-gco-app's catalog, `packages/i18n` and `tools/i18n-cli`, and the shared preset's FormatJS ties (the regex manager below): `sources.unit.test.ts` holds each catalog pin and tie equal to the version `packages/i18n` tests, and each catalog pin inside the ranges i18n-cli and i18n declare. All update types. The i18n README's \"FormatJS versions tested\" line is a hand edit the test also reads, so the PR stays red until a session edits it on the branch. The `deps(create-gco-app):` prefix and branch prefix over all three files: the commit releases create-gco-app, and i18n (and i18n-cli on a major) through the paths it changes.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
         "packages/i18n/package.json",
-        "tools/i18n-cli/package.json"
+        "tools/i18n-cli/package.json",
+        "configs/renovate/default.json"
       ],
       "matchPackageNames": ["@formatjs/intl-*"],
       "groupName": "formatjs",
@@ -232,6 +233,16 @@
       "packageNameTemplate": "docker.io/renovate/renovate",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The shared preset's FormatJS ties (`allowedVersions: \"<=x.y.z\"`), one per package that carries locale data. Each names the release `packages/i18n` tests, so the `formatjs` group above moves it in the same PR as the catalog and packages/i18n's devDependencies, and products follow on their next run. `sources.unit.test.ts` holds each tie equal to the devDependency.",
+      "managerFilePatterns": ["/^configs/renovate/default\\.json$/"],
+      "matchStrings": [
+        "\"matchPackageNames\": \\[\"(?<depName>@formatjs/intl-[a-z]+)\"\\],\\s*\"allowedVersions\": \"<=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm"
     }
   ]
 }
