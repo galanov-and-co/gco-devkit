@@ -14,10 +14,10 @@ jobs:
     name: Renovate
     # runner-class: credential-bearing (write-capable organisation secret)
     #   LITERAL, and it is emitted literal so a scaffolded project is BORN classified rather
-    #   than acquiring the classification in a later sweep. `GH__CI__RENOVATE_RW_TOKEN` is a fine-grained
-    #   PAT carrying Workflows R/W across every repository Renovate manages, hand-rotated and
-    #   unbounded until somebody rotates it. The `contents: write` in the block above would pin
-    #   this job in any case (`portfolio/rules/devops/cicd.md` §7).
+    #   than acquiring the classification in a later sweep. `GH__CI__ORG_BOT_PRIVATE_KEY` is the GCO
+    #   App's key, which mints write tokens on every repository: the token minted below is narrowed,
+    #   the key is not. The `contents: write` in the block above would pin this job in any case
+    #   (`portfolio/rules/devops/cicd.md` §7).
     runs-on: ubuntu-latest
     environment: prod
     # 30 MINUTES: twice the longest measured run, the way devkit/rules/reusable-workflows.md §13
@@ -47,6 +47,29 @@ jobs:
             echo "GH__CI__PACKAGES_R_TOKEN is set."
           fi
 
+      # Renovate's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
+      # the `GH__CI__RENOVATE_RW_TOKEN` PAT. Narrowed to the repositories
+      # Renovate reads, this repository, where it writes, and gco-devkit, whose
+      # shared preset `renovate.json` extends. And to what
+      # Renovate does: branches and commits (contents), workflow files in action bumps (workflows),
+      # its pull requests, the Dependency Dashboard (issues), its status checks (statuses), and
+      # checks read for automerge. It expires within the hour. The App holds no Dependabot alerts
+      # read, so Renovate raises no vulnerability-alert pull requests.
+      - name: Mint the Renovate token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.GCO_APP_ID }}
+          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }},gco-devkit
+          permission-checks: read
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-workflows: write
+
       - name: Run Renovate
         uses: renovatebot/github-action@v46.3.3
         with:
@@ -57,14 +80,14 @@ jobs:
           # manager opens the PR that moves it, after the 7-day release-age gate, and
           # `renovate-config.yml` holds a new major red until gco-devkit runs it.
           renovate-version: "45.3.0"
-          token: ${{ secrets.GH__CI__RENOVATE_RW_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_GIT_AUTHOR: "gco-renovate-bot <gco-renovate-bot@users.noreply.github.com>"
           RENOVATE_REPORT_TYPE: logging
           # Registry read for the `@galanov-and-co/*` packages on npm.pkg.github.com and the
-          # shared preset's `ghcr.io/galanov-and-co/vrt-runner` pin. GH__CI__RENOVATE_RW_TOKEN is a
-          # fine-grained PAT with no `read:packages` equivalent, so without these rules every
+          # shared preset's `ghcr.io/galanov-and-co/vrt-runner` pin. The App token cannot
+          # read GitHub Packages at all, so without these rules every
           # first-party lookup fails and the project is never offered a first-party update.
           RENOVATE_HOST_RULES: |
             [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"},

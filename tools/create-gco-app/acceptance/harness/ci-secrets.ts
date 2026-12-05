@@ -28,10 +28,11 @@ import { isDevkitAction, resolveReusable } from './workflows.js';
 // ─── The convention, as data ─────────────────────────────────────────────────
 
 /**
- * The organization secrets a scaffolded repo's workflows may consume: 8 of the 9 the registry
- * (`infra/overview/shared-config-and-secrets.md`) lists, under their full names (`portfolio/rules/secrets.md`
- * §7). The ninth, `GH__CI__ORG_BOT_PRIVATE_KEY`, is named by no scaffolded file: `gco-check-overrides.yml`, which
- * every scaffold calls, receives it through the caller's `secrets: inherit`.
+ * The organization secrets a scaffolded repo's workflows may consume, under their full names
+ * (`portfolio/rules/secrets.md` §7), from those the registry (`infra/overview/shared-config-and-secrets.md`) lists.
+ * `GH__CI__ORG_BOT_PRIVATE_KEY` is the GCO App's key, from which `common/renovate.yml` mints Renovate's token, and
+ * `gco-release.yml` and `gco-check-overrides.yml` receive it through the caller's `secrets: inherit`. The Renovate
+ * and release-please PATs it replaced are named by no scaffolded file.
  * Each is ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate.
  *
@@ -42,8 +43,7 @@ export const SHARED_SECRETS = [
   'CLOUDFLARE__CI__WORKERS_RW_TOKEN',
   'EXPO__CI__RW_TOKEN',
   'SENTRY__CI__RW_TOKEN',
-  'GH__CI__RENOVATE_RW_TOKEN',
-  'GH__CI__RELEASE_PLEASE_RW_TOKEN',
+  'GH__CI__ORG_BOT_PRIVATE_KEY',
   'GOOGLE__CI__PSI_R_TOKEN',
   'GH__CI__LIGHTHOUSE_CI_TOKEN',
   'GH__CI__PACKAGES_R_TOKEN',
