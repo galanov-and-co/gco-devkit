@@ -202,6 +202,37 @@ setTimeout(run, 50);`,
       code: 'res.webSocket.accept();',
       errors: [{ messageId: 'accept' }],
     },
+    // An awaited call that is not a fetch returns no fetch response: a session's server socket keeps accept
+    {
+      code: 'const session = await this.getSession(id); session.webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    {
+      code: 'const { webSocket } = await this.loadSession(id); webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    {
+      code: 'const room = await this.ctx.blockConcurrencyWhile(() => this.load()); room.webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    {
+      code: '(await loadRoom(id)).webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    // ...a helper that wraps a fetch included: the rule reads only the call it sees
+    {
+      code: 'const resp = await this.connect(url); resp.webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    // A stub's fetch, held in a variable, is a fetch
+    {
+      code: 'const resp = await stub.fetch(request); const { webSocket: ws } = resp; ws.accept();',
+      errors: [{ messageId: 'outbound' }],
+    },
+    {
+      code: "const resp = await stub['fetch'](request); resp.webSocket.accept();",
+      errors: [{ messageId: 'outbound' }],
+    },
     // A socket from anywhere else keeps the accept message, which names both remedies
     {
       code: 'const ws = getSocket(); ws.accept();',
