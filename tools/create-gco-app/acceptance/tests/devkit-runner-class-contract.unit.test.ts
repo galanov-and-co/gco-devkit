@@ -97,6 +97,10 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release-gate.yml#release-gate-decide",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
+  // A rotation's CI verify: credential-bearing, pinned by the write-capable secrets it reads to print their sha256
+  // prefixes, and the door job by the environment's deploy door token.
+  "gco-secret-verify.yml#prefix",
+  "gco-secret-verify.yml#door",
   "gco-website-deploy-production.yml#validate-inputs",
   "gco-website-deploy-production.yml#check-release-exists",
   "gco-website-deploy-production.yml#deploy-website-production",
@@ -373,7 +377,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 76 -> 77: `devkit-ci.yml#acceptance-stop` joined, hosted for its `actions: write` token (recorded beside its
     // entry above).
     // 77 -> 68: the nine hosted jobs of the frontend reusables left with them; the website ones stay.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(68);
+    // 68 -> 70: `gco-secret-verify.yml`'s `#prefix` and `#door` joined, pinned by the secrets they read (recorded
+    // beside their entries above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(70);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -433,9 +439,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
   // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (RFC §6 rename step 1).
   // 35 -> 30: the five frontend reusables deleted once no repository called them.
-  it("all 30 reusables expose no runner-selection input", async () => {
+  // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra (hub host plan 58.8a).
+  it("all 31 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(30);
+    expect(files).toHaveLength(31);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(
