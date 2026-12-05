@@ -47,7 +47,7 @@ on:
   # still fails. No `branches:` filter: a schema change is worth checking whatever it
   # targets.
   pull_request:
-    paths: ["packages/issues/**"]
+    paths: ["packages/issues/**", ".github/workflows/gco-issues-schema-verify.yml"]
 
   # Post-merge, in `strict` mode. Restricted to `main` so a push to a pull-request branch
   # does not also run strict and go red on exactly the additions the `pull_request` run is
@@ -55,7 +55,7 @@ on:
   # schema.
   push:
     branches: ["main"]
-    paths: ["packages/issues/**"]
+    paths: ["packages/issues/**", ".github/workflows/gco-issues-schema-verify.yml"]
 
   workflow_dispatch:
     inputs:

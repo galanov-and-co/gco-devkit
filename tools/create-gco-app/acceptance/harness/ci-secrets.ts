@@ -35,11 +35,11 @@ import { isDevkitAction, resolveReusable } from './workflows.js';
  * Each is ONE organization secret; a scaffolded repo consumes it BY NAME
  * and never holds a duplicate.
  *
- * `CLOUDFLARE_API_TOKEN` keeps its old name: its full-name copy is visible only to the repositories selected for
- * it, so a newly scaffolded repository cannot read it yet.
+ * `CLOUDFLARE__CI__WORKERS_RW_TOKEN` is shared only with the repositories selected for it, so a newly scaffolded
+ * repository that deploys Workers joins that list (gco-infra's `ansible/vars/ci-secrets.yml`) before its first deploy.
  */
 export const SHARED_SECRETS = [
-  'CLOUDFLARE_API_TOKEN',
+  'CLOUDFLARE__CI__WORKERS_RW_TOKEN',
   'EXPO__CI__RW_TOKEN',
   'SENTRY__CI__RW_TOKEN',
   'GH__CI__RENOVATE_RW_TOKEN',

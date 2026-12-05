@@ -867,6 +867,8 @@ describe('scanner image pins — Renovate reachability', () => {
       matchUpdateTypes?: string[];
       allowedVersions?: string;
       groupName?: string;
+      enabled?: boolean;
+      matchRepositories?: string[];
     }
 
     const readRules = async (): Promise<CapRule[]> => {
@@ -916,6 +918,46 @@ describe('scanner image pins — Renovate reachability', () => {
           .filter((key) => key !== 'description')
           .sort(),
       ).toEqual(['groupName', 'groupSlug', 'matchPackageNames', 'matchUpdateTypes']);
+    });
+
+    // intl-datetimeformat 8.2.2 changes what dates print, and the i18n releases before the one that
+    // re-baselines to it are tested on 8.2.0. Until that release publishes, products take none of
+    // the five; gco-devkit takes 8.2.2 with the re-baseline. `enabled: false` and no `allowedVersions`,
+    // so no `allowedVersions` rule before or after it loosens it. Retiring the hold removes this case.
+    it("turns off products' updates of the five FormatJS packages that carry locale data", async () => {
+      const five = [
+        '@formatjs/intl-datetimeformat',
+        '@formatjs/intl-listformat',
+        '@formatjs/intl-numberformat',
+        '@formatjs/intl-pluralrules',
+        '@formatjs/intl-relativetimeformat',
+      ];
+      const holds = (await readRules()).filter(
+        (rule) =>
+          rule.enabled !== undefined &&
+          five.some((name) => rule.matchPackageNames?.includes(name) === true),
+      );
+      expect(holds).toHaveLength(1);
+      const [hold] = holds;
+      expect(hold?.matchPackageNames).toEqual(five);
+      expect(hold?.enabled).toBe(false);
+      expect(hold?.matchRepositories).toEqual(['!galanov-and-co/gco-devkit']);
+      expect(
+        Object.keys(hold ?? {})
+          .filter((key) => key !== 'description')
+          .sort(),
+      ).toEqual(['enabled', 'matchPackageNames', 'matchRepositories']);
+      // A later rule wins, and one matching by glob, regex, dep name or update type turns the five
+      // back on without naming them, so no rule in the preset may set `enabled: true`, at any depth.
+      let reenabled = 0;
+      JSON.parse(
+        await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8'),
+        (key: string, value: unknown) => {
+          if (key === 'enabled' && value === true) reenabled += 1;
+          return value;
+        },
+      );
+      expect(reenabled, 'a preset rule sets enabled: true').toBe(0);
     });
 
     it('sets allowedVersions on no other rule but eslint and osv-scanner', async () => {

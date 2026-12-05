@@ -255,7 +255,7 @@ runs:
             if [[ "$status" -ne 0 ]]; then
               if grep -Eq '/(workers/scripts/[^/)]+|zones/[^/)]+/workers)/routes\)' "$log" &&
                 grep -q '\[code: 10000\]' "$log"; then
-                echo "::error::The route publish was refused (Cloudflare authentication error 10000): this token cannot write the Worker's routes. The new version is uploaded but serves on the old routes. Re-dispatch with a CLOUDFLARE_API_TOKEN that has Zone › Workers Routes › Edit on the zone (the shared org token has it), or apply the route change through the admin path first."
+                echo "::error::The route publish was refused (Cloudflare authentication error 10000): this token cannot write the Worker's routes. The new version is uploaded but serves on the old routes. Re-dispatch with a CLOUDFLARE_API_TOKEN that has Zone › Workers Routes › Edit on the zone (the shared organization token CLOUDFLARE__CI__WORKERS_RW_TOKEN has it), or apply the route change through the admin path first."
               fi
             fi
             exit "$status"

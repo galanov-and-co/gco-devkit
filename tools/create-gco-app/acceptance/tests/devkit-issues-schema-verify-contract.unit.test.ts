@@ -15,9 +15,9 @@
  *   2. Only `pull_request` passes `mode: pending` — `schedule`, `push` and
  *      `workflow_dispatch` all pass `strict`. D17's tolerance is a property of the review
  *      window, and this is what stops it leaking onto `main`.
- *   3. The path filter is `packages/issues/**`, not the schema file alone. The verifier's
- *      own code decides what drift means, so a filter narrower than the check is how the
- *      two drift apart.
+ *   3. The path filter is `packages/issues/**`, not the schema file alone, plus the reusable it
+ *      calls. The verifier's own code and the reusable decide what drift means, so a filter
+ *      narrower than the check is how the two drift apart.
  *
  * WHY A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or reads a
  * scaffold; every assertion reads `DEVKIT_ROOT`. `devkit/how-to/update-acceptance-suite.md`:
@@ -89,11 +89,11 @@ function triggers(root: Record<string, unknown> | undefined): Record<string, unk
 }
 
 describe('gco-issues-schema-verify — the reusable', () => {
-  it('declares the three inputs and the two secrets, and no runner-selection input', async () => {
+  it('declares the four inputs and the two secrets, and no runner-selection input', async () => {
     const parsed = await doc(REUSABLE);
     const iface = extractInterface(parsed);
 
-    expect([...iface.inputs.keys()].sort()).toEqual(['apply', 'mode', 'version']);
+    expect([...iface.inputs.keys()].sort()).toEqual(['apply', 'github-environment', 'mode', 'version']);
     // `version` is required and has no default ON PURPOSE. A default would let a caller
     // silently float, and the pinned version is the whole reason the gate verifies what
     // consumers run rather than whatever the registry served that morning.
@@ -394,9 +394,9 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     expect(body).toMatch(/mode 'pending' was passed on a/);
   });
 
-  it('filters on `packages/issues/**`, not the schema file alone', async () => {
+  it('filters on `packages/issues/**` and the reusable, not the schema file alone', async () => {
     const on = triggers(asRecord(await doc(CALLER)));
-    const FILTER = ['packages/issues/**'];
+    const FILTER = ['packages/issues/**', '.github/workflows/gco-issues-schema-verify.yml'];
     expect(asRecord(on['pull_request'])?.['paths']).toEqual(FILTER);
     expect(asRecord(on['push'])?.['paths']).toEqual(FILTER);
     // `push` is restricted to `main`: an unrestricted push trigger would run STRICT on every

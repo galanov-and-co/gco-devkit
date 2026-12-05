@@ -1,7 +1,7 @@
 /**
  * UNIT — the second of 13.1's two gco-devkit releases (hub host plan; `portfolio/rules/secrets.md` §7): every
- * `gco-*` reusable declares and reads each renamed CI secret under its full name alone, with no old-name fallback save
- * the ones `KEPT` names (each in its listed reusables, until its hub plan step), and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
+ * `gco-*` reusable declares and reads each renamed CI secret under its full name alone, with no old-name fallback (the
+ * last, `CLOUDFLARE_API_TOKEN`, dropped at hub plan step 13.6(b)), and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
  * `secrets: inherit`, was measured once: a one-off proof run in gco-devkit on 2026-11-13 (the PR that added this
  * file cites the run) read both an undeclared and a declared stub of the environment its job bound. The proof
  * workflows were then removed; this file holds the read shape that relies on it.
@@ -15,11 +15,9 @@ import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 import {
   FULL_NAMES,
-  KEPT,
   SECRET_NAME_INPUTS,
   declarationProblems,
   expressions,
-  keptIn,
   oldNamesUsed,
   readProblems,
 } from '../harness/secret-full-names.js';
@@ -58,12 +56,12 @@ describe('every gco-* reusable reads a renamed secret by its full name alone', (
     expect(declaring.length).toBeGreaterThan(15);
   });
 
-  it.each(reusables)('%s declares no old name it may not keep, and each name optional', (file) => {
-    expect(declarationProblems(read(file), keptIn(file))).toEqual([]);
+  it.each(reusables)('%s declares no old name, and each full name optional', (file) => {
+    expect(declarationProblems(read(file))).toEqual([]);
   });
 
-  it.each(reusables)('%s reads no old name, save a kept one in its fallback shape', (file) => {
-    expect(readProblems(read(file), keptIn(file))).toEqual([]);
+  it.each(reusables)('%s reads no old name, not even as a fallback', (file) => {
+    expect(readProblems(read(file))).toEqual([]);
   });
 
   it("keeps AUTH_SECRET's name: one caller supplies it", () => {
@@ -72,47 +70,36 @@ describe('every gco-* reusable reads a renamed secret by its full name alone', (
   });
 });
 
-describe(`the old names kept until ${KEPT.step} are exactly those KEPT lists`, () => {
-  it('keeps CLOUDFLARE_API_TOKEN alone, until 13.6(b)', () => {
-    expect(KEPT.step).toBe('13.6(b)');
-    expect(Object.keys(KEPT.files)).toEqual(['CLOUDFLARE_API_TOKEN']);
-  });
-
-  it('every listed reusable exists, declares the kept name optional and reads it as a fallback', () => {
-    for (const [old, files] of Object.entries(KEPT.files)) {
-      for (const file of files) {
-        expect(reusables, file).toContain(file);
-        expect(load(file).on.workflow_call?.secrets?.[old], `${file} declares ${old}`).toEqual({
-          required: false,
-        });
-        expect(
-          expressions(read(file)).filter((e) => e.endsWith(` || secrets.${old}`)).length,
-          `${file} reads ${old} as a fallback`,
-        ).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  it('no other reusable declares or reads a kept name, and none reads another old name', () => {
+describe('no reusable keeps an old name after 13.6(b)', () => {
+  it('no reusable declares or reads an old name', () => {
     const using = Object.fromEntries(
       reusables
         .map((f) => [f, oldNamesUsed(read(f))] as const)
         .filter(([, names]) => names.length > 0),
     );
-    const expected = Object.fromEntries(
-      reusables.map((f) => [f, keptIn(f)] as const).filter(([, names]) => names.length > 0),
-    );
-    expect(using).toEqual(expected);
+    expect(using).toEqual({});
   });
 
-  it('gco-workers-deploy.yml keeps the token fallback, never the account-id one', () => {
+  it('gco-workers-deploy.yml reads its token and account id through its inputs alone', () => {
     const exprs = expressions(read('gco-workers-deploy.yml'));
     expect(exprs.filter((e) => e.includes('secrets[inputs.cloudflare-api-token-secret]'))).toEqual(
-      Array(3).fill('secrets[inputs.cloudflare-api-token-secret] || secrets.CLOUDFLARE_API_TOKEN'),
+      Array(3).fill('secrets[inputs.cloudflare-api-token-secret]'),
     );
     expect(exprs.filter((e) => e.includes('secrets[inputs.cloudflare-account-id-secret]'))).toEqual(
       Array(2).fill('secrets[inputs.cloudflare-account-id-secret]'),
     );
+  });
+
+  it.each([
+    'gco-frontend-deploy-production.yml',
+    'gco-frontend-deploy-staging.yml',
+    'gco-release-deploy-staging.yml',
+    'gco-website-deploy-production.yml',
+    'gco-website-deploy-staging.yml',
+  ])('%s reads the Workers token by its full name alone', (file) => {
+    const reads = expressions(read(file)).filter((e) => e.includes('CLOUDFLARE'));
+    expect(reads.length).toBeGreaterThan(0);
+    for (const e of reads) expect(e).toBe('secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN');
   });
 });
 
@@ -246,7 +233,7 @@ describe('gco-workers-deploy.yml reads its Cloudflare secrets by a name its call
       .filter(([, job]) => JSON.stringify(job.steps ?? []).includes('secrets[inputs.'))
       .map(([id, job]) => {
         expect(job.environment, `${id} indexes secrets without binding an environment`).toBe(
-          '${{ inputs.environment }}',
+          '${{ inputs.github-environment || inputs.environment }}',
         );
         return id;
       });

@@ -93,6 +93,13 @@ on:
           run, and a floating version would silently change what the gate means.
         type: string
         required: true
+      github-environment:
+        description: >-
+          The GitHub environment the verify job binds, whose secrets it reads: `prod` once the caller
+          holds its copy there. Empty (default) binds none, as before.
+        required: false
+        type: string
+        default: ''
     secrets:
       GH__CI__ORG_BOT_PRIVATE_KEY:
         description: >-
@@ -157,6 +164,7 @@ jobs:
     # measured on the fleet, not inferred from the Dockerfile (run 35002465480).
     # Either reason alone pins this job hosted.
     runs-on: ubuntu-latest
+    environment: ${{ inputs.github-environment }}
     timeout-minutes: 20
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the

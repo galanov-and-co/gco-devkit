@@ -66,7 +66,7 @@ export const FETCH_TIMEOUT_MS = 15_000;
 
 const ROUTE_CHANGE_HELP =
   'Re-dispatch with `route-change: true`, using a CLOUDFLARE_API_TOKEN that has ' +
-  'Zone › Workers Routes › Edit on the zone (the shared org token has it).';
+  'Zone › Workers Routes › Edit on the zone (the shared organization token CLOUDFLARE__CI__WORKERS_RW_TOKEN has it).';
 
 /**
  * The Worker name and routes of one environment, as wrangler's own reader resolves them:
