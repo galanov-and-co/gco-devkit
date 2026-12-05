@@ -317,7 +317,8 @@
       "checks / Project Standards Check",
       "issue-reference / Issue Reference",
       "packages",
-      "E2E Stub"
+      "E2E Stub",
+      "Slot CI"
     ],
     "freerun-oci-stack": ["Secret Scan", "Issue Reference", "Stack"]
   }
