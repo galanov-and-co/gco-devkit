@@ -154,6 +154,9 @@ beforeEach(async () => {
   await mustGit(['config', 'user.name', 'Index Writer Test']);
   await mustGit(['config', 'user.email', 'index-writer@local.test']);
   await mustGit(['config', 'commit.gpgsign', 'false']);
+  // From git 2.54 a commit starts a detached `git maintenance run --auto` whose repack writes into `.git/objects`
+  // after the commit has returned, racing `afterEach`'s deletion. Off in the one repository this file commits in.
+  await mustGit(['config', 'maintenance.auto', 'false']);
   await writeFile(path.join(repo, TOUCHED), '{}\n');
   await mustGit(['add', TOUCHED]);
   await mustGit(['commit', '-q', '--no-verify', '-m', 'baseline']);

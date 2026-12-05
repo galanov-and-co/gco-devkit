@@ -10,8 +10,11 @@
  * - the script's command line once per mode, so the step's `::error::` text, exit code
  *   and `routes` output are what CI would see.
  *
- * nightale's web `wrangler.toml` is copied in verbatim (origin/main 2bc7447): staging must
- * give its one route, and production, which declares none, must fail.
+ * nightale's web `wrangler.toml` is copied in with comments trimmed (origin/main 2bc7447): staging
+ * gives its one route, and production, which declares none, passes with no route. nightale's `api` config
+ * (main 64bc2d2, trimmed to what the guard reads) holds routes and legacy `[[migrations]]` and
+ * takes the path it always took; a Durable Object host with no route, a class, a `scheduled`
+ * handler and `triggers.crons` passes.
  *
  * The script is loaded through a computed `import()`: it is plain JavaScript run by node in
  * the composite, outside this package's TypeScript project.
@@ -95,6 +98,135 @@ name = "nightale-web-production"
 workers_dev = false
 preview_urls = false
 # NO routes. Going live adds { pattern = "nightale.co/*", zone_name = "nightale.co" } — owner-only (README § Go-live).
+`;
+
+/** nightale `edge/workers/api/wrangler.toml` at main 64bc2d2, trimmed to what the guard reads: role `http`, routes, legacy `[[migrations]]`. */
+const NIGHTALE_API = `name = "nightale-api"
+main = "src/index.ts"
+upload_source_maps = true
+minify = true
+compatibility_date = "2026-02-24"
+compatibility_flags = ["nodejs_compat"]
+
+[[rules]]
+type = "Text"
+globs = ["**/*.md"]
+fallthrough = true
+
+[dev]
+port = 8787
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "development"
+
+[[durable_objects.bindings]]
+name = "HOUSEHOLD"
+class_name = "Household"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Household"]
+
+[env.staging]
+name = "nightale-api-staging"
+main = "dist/index.js"
+no_bundle = true
+minify = false
+workers_dev = false
+preview_urls = false
+routes = [
+    { pattern = "staging.nightale.co/api/*", zone_name = "nightale.co" }
+]
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+
+[[env.staging.durable_objects.bindings]]
+name = "HOUSEHOLD"
+class_name = "Household"
+script_name = "nightale-api-staging"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Household"]
+
+[[env.staging.services]]
+binding = "IAM"
+service = "gco-iam-api-staging"
+
+[env.production]
+name = "nightale-api-production"
+main = "dist/index.js"
+no_bundle = true
+minify = false
+workers_dev = false
+preview_urls = false
+routes = [
+    { pattern = "nightale.co/api/*", zone_name = "nightale.co" }
+]
+
+[env.production.vars]
+ENVIRONMENT = "production"
+
+[[env.production.durable_objects.bindings]]
+name = "HOUSEHOLD"
+class_name = "Household"
+script_name = "nightale-api-production"
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Household"]
+
+[[env.production.services]]
+binding = "IAM"
+service = "gco-iam-api-production"
+`;
+
+/**
+ * A Durable Object host (role `durable-object`): no route, one class, a `scheduled` handler with
+ * `triggers.crons`, and `exports` in the generated region, which every environment inherits. The
+ * shape freerun deploys as `edge/workers/tenant` (main c1f5c8a), plus the crons.
+ */
+const HOST = `name = "host"
+main = "src/index.ts"
+compatibility_date = "2026-11-17"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[env.staging]
+name = "host-staging"
+workers_dev = false
+preview_urls = false
+
+[env.production]
+name = "host-production"
+workers_dev = false
+preview_urls = false
+
+# BEGIN generated: bindings — change with \`create-gco-app add\`; edit only the ids it leaves for you
+[exports.Tenant]
+type = "durable-object"
+storage = "sqlite"
+# END generated: bindings
+`;
+
+/** The host's entry: its class, a `scheduled` handler and no `fetch`. The guard reads only the config. */
+const HOST_ENTRY = `import { DurableObject } from 'cloudflare:workers';
+export class Tenant extends DurableObject {}
+export default { async scheduled() {} };
 `;
 
 /** The workspace's own wrangler, the one `packages/i18n` declares. */
@@ -258,8 +390,11 @@ describe('checkForms', () => {
     expect(guard.checkForms([R('example.com/*')])).toEqual({ ok: [R('example.com/*')], errors: [] });
   });
 
+  it('accepts no route at all', () => {
+    expect(guard.checkForms([])).toEqual({ ok: [], errors: [] });
+  });
+
   it.each([
-    ['zero routes', [], /declares no route/],
     ['custom_domain', [{ pattern: 'example.com', custom_domain: true }], /custom domain/],
     ['zone_id', [{ pattern: 'example.com/*', zone_id: 'abc' }], /zone_id/],
     ['a bare string', ['example.com/*'], /bare string/],
@@ -338,11 +473,29 @@ const TWO_ENVS = [
 ].join('\n');
 
 describe('pre mode', () => {
-  it('nightale web production fails before upload: it declares no route', async () => {
-    await expect(run('pre', 'production', config('nightale-web-pre', NIGHTALE_WEB))).rejects.toThrow(
-      /nightale-web-production \(--env production\) cannot be deployed:[\s\S]*declares no route/,
-    );
+  it('nightale web production declares no route: passes, wrangler deploy, no Cloudflare read', async () => {
+    const result = await run('pre', 'production', config('nightale-web-pre', NIGHTALE_WEB));
+    expect(result.routes).toEqual([]);
+    expect(result.command).toBe('deploy');
+    expect(result.lines).toEqual([
+      'Worker: nightale-web-production (--env production)',
+      'No route declared, so live routes were not compared.',
+      'Deploy: wrangler deploy (no route declared, so no zone names the account whose cron schedules and workers.dev state would be read).',
+    ]);
     expect(requests).toEqual([]);
+  });
+
+  it('a production config that drops one of its live routes is refused without route-change', async () => {
+    zones['example.com'] = {
+      id: 'z1',
+      routes: [
+        { pattern: 'example.com/*', script: 'w-production' },
+        { pattern: 'example.com/old/*', script: 'w-production' },
+      ],
+    };
+    await expect(run('pre', 'production', config('prod-drop-one', TWO_ENVS))).rejects.toThrow(
+      /To remove: example\.com\/old\/\* \(example\.com\)[\s\S]*The production routes would change[\s\S]*route-change: true/,
+    );
   });
 
   it('a production difference fails without route-change, naming what to do', async () => {
@@ -575,6 +728,102 @@ describe('post mode', () => {
   });
 });
 
+// ---- no route: a Durable Object host, or any config that declares none -------------------------
+
+describe('a config with no route', () => {
+  function host(name: string, toml = HOST): string {
+    const file = config(name, toml);
+    mkdirSync(path.join(path.dirname(file), 'src'), { recursive: true });
+    writeFileSync(path.join(path.dirname(file), 'src', 'index.ts'), HOST_ENTRY);
+    return file;
+  }
+
+  it.each(['staging', 'production'])(
+    'a host with a class, a scheduled handler and crons, %s pre: passes with wrangler deploy and no Cloudflare read',
+    async (env) => {
+      const result = await run('pre', env, host(`host-pre-${env}`));
+      expect(result.routes).toEqual([]);
+      expect(result.command).toBe('deploy');
+      expect(result.lines).toEqual([
+        `Worker: host-${env} (--env ${env})`,
+        'No route declared, so live routes were not compared.',
+        'Deploy: wrangler deploy (1 Durable Object export(s) declared).',
+      ]);
+      expect(requests).toEqual([]);
+    },
+  );
+
+  it('a host, post: passes, saying live routes were not compared', async () => {
+    const result = await run('post', 'production', host('host-post'));
+    expect(result.routes).toEqual([]);
+    expect(result.lines.at(-1)).toBe('No route declared, so live routes were not compared.');
+    expect(requests).toEqual([]);
+  });
+
+  it('neither route nor export: passes, with wrangler deploy', async () => {
+    const bare = HOST.replace(/\[exports\.Tenant\]\ntype = "durable-object"\nstorage = "sqlite"\n/, '');
+    const result = await run('pre', 'staging', host('host-bare', bare));
+    expect(result.command).toBe('deploy');
+    expect(result.lines.at(-1)).toMatch(/^Deploy: wrangler deploy \(no route declared/);
+    expect(requests).toEqual([]);
+  });
+
+  // The guard reads live routes only in the zones the config names. A config that now names none
+  // reads none, so the routes it dropped are not seen here: `wrangler deploy` with no route publishes
+  // none (wrangler 4.160.1) and leaves them bound. route-guard.mjs's header states the limit.
+  it('limit: a config that declares no route is not compared with live routes, so production dropping every route passes', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'example.com/*', script: 'w-production' }] };
+    const none = TWO_ENVS.replace('routes = [ { pattern = "example.com/*", zone_name = "example.com" } ]\n', '');
+    const result = await run('pre', 'production', config('prod-drop-all', none));
+    expect(result.command).toBe('deploy');
+    expect(result.lines).toContain('No route declared, so live routes were not compared.');
+    expect(result.lines).not.toContain('Live routes already match.');
+    expect(requests).toEqual([]);
+  });
+
+  it('limit, post: a route still bound to a Worker that now declares none is not reported, and no match is claimed', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'example.com/*', script: 'w-production' }] };
+    const none = TWO_ENVS.replace('routes = [ { pattern = "example.com/*", zone_name = "example.com" } ]\n', '');
+    const result = await run('post', 'production', config('prod-drop-all-post', none));
+    expect(result.routes).toEqual([]);
+    expect(result.lines.at(-1)).toBe('No route declared, so live routes were not compared.');
+    expect(result.lines).not.toContain('Live routes match the declared routes.');
+    expect(requests).toEqual([]);
+  });
+
+  it('a host that declares a route is checked as any routed Worker', async () => {
+    const routed = HOST.replace('[env.staging]\n', '[env.staging]\nroutes = [ { pattern = "staging.example.com/*", zone_name = "example.com" } ]\n');
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'someone-else' }] };
+    await expect(run('pre', 'staging', host('host-routed', routed))).rejects.toThrow(/bound to someone-else, not host-staging/);
+  });
+});
+
+describe("nightale's api config takes the same path as before", () => {
+  it('staging, routes unchanged: wrangler deploy for its legacy migration', async () => {
+    zones['nightale.co'] = { id: 'zn', routes: [{ pattern: 'staging.nightale.co/api/*', script: 'nightale-api-staging' }] };
+    const result = await run('pre', 'staging', config('nightale-api-stg', NIGHTALE_API));
+    expect(result.routes).toEqual([R('staging.nightale.co/api/*', 'nightale.co')]);
+    expect(result.command).toBe('deploy');
+    expect(result.lines).toEqual([
+      'Worker: nightale-api-staging (--env staging)',
+      'Declared: staging.nightale.co/api/* (nightale.co)',
+      'Live routes already match.',
+      'Deploy: wrangler deploy (1 Durable Object migration(s) declared).',
+    ]);
+    expect(requests.map((r) => r.url)).toEqual(['/zones?name=nightale.co', '/zones/zn/workers/routes']);
+  });
+
+  it('production: a route change still needs route-change, and post still compares', async () => {
+    zones['nightale.co'] = { id: 'zn', routes: [] };
+    await expect(run('pre', 'production', config('nightale-api-prod', NIGHTALE_API))).rejects.toThrow(
+      /To add: nightale\.co\/api\/\* \(nightale\.co\)[\s\S]*Nothing has been uploaded/,
+    );
+    await expect(run('post', 'production', config('nightale-api-prod-post', NIGHTALE_API))).rejects.toThrow(
+      /not bound to nightale-api-production: nightale\.co\/api\/\*/,
+    );
+  });
+});
+
 // ---- the command line the composite runs ----------------------------------------------------
 
 describe('route-guard.mjs as the composite runs it', () => {
@@ -632,6 +881,13 @@ describe('route-guard.mjs as the composite runs it', () => {
     expect(r.status, r.out).toBe(0);
     expect(r.out).toMatch(/config read by wrangler \d+\.\d+\.\d+/);
     expect(r.outputs).toBe('routes=staging.example.com/*\n');
+  });
+
+  it('pre on a host with no route: exits 0, an empty routes output and command deploy', async () => {
+    const r = await cli('pre', 'staging', HOST);
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('No route declared, so live routes were not compared.');
+    expect(r.outputs).toBe('routes=\ncommand=deploy\n');
   });
 
   it('an SSR release: WRANGLER_CONFIG is read with no environment, over the wrangler.toml beside it', async () => {

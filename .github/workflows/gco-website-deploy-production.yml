@@ -508,6 +508,6 @@ jobs:
           echo "**Version:** $VERSION" >> $GITHUB_STEP_SUMMARY
           echo "**Release Tag:** $RELEASE_TAG" >> $GITHUB_STEP_SUMMARY
           echo "**Version id:** $VERSION_ID" >> $GITHUB_STEP_SUMMARY
-          echo "**Routes:** $ROUTES" >> $GITHUB_STEP_SUMMARY
+          echo "**Routes:** ${ROUTES:-(none declared; live routes not compared)}" >> $GITHUB_STEP_SUMMARY
           echo "**Deployed At:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
           echo "- [Release Notes](https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG)" >> $GITHUB_STEP_SUMMARY

@@ -238,8 +238,10 @@ function hostEnvironment(root: string): Record<string, string> {
   return { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: root, GIT_CONFIG_NOSYSTEM: '1' };
 }
 
+// `maintenance.auto=false`: from git 2.54 a commit starts a detached `git maintenance run --auto` whose repack writes
+// into `.git/objects` after the commit has returned, racing `afterEach`'s deletion of the sandbox.
 function git(sandbox: Sandbox, args: string[], cwd = sandbox.repo): string {
-  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'maintenance.auto=false', ...args], {
     cwd,
     env: hostEnvironment(sandbox.root),
     encoding: 'utf8',

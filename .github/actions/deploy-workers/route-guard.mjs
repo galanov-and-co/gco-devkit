@@ -13,8 +13,9 @@
  * release's config from deploy-target.mjs, read with no environment (empty: wrangler.toml with
  * ENVIRONMENT).
  *
- * Both modes refuse a config the guard cannot check: no route at all, a `custom_domain`, a
- * route given by `zone_id` or as a bare string, and a declared pattern another script holds.
+ * Both modes refuse a config the guard cannot check: a `custom_domain`, a route given by
+ * `zone_id` or as a bare string, and a declared pattern another script holds. A config with no
+ * route passes (a Durable Object host or a binding-only Worker has no route).
  *
  * `pre` lists the live routes of every declared zone and compares those bound to this
  * script with the declared set. On production (`production` or `prod`, per
@@ -32,9 +33,11 @@
  *             runs `wrangler versions upload` and `wrangler versions deploy <id>@100%`, which
  *             write no trigger, so a token with Workers Scripts Edit and only Workers Routes
  *             Read (a deploy token that cannot change routes) deploys.
- *   deploy    anything else. `wrangler deploy` writes every trigger, routes included, so the
- *             token needs Workers Routes Edit. A Worker that declares any Durable Object
- *             migration takes this path on every deploy, applied or not.
+ *   deploy    anything else, and always a config that declares no route. `wrangler deploy`
+ *             writes every trigger, and the routes whenever the config declares any, so a
+ *             routed Worker's token needs Workers Routes Edit. A config that declares no route
+ *             writes no route: its earlier routes stay bound. A Worker that declares any
+ *             Durable Object migration takes this path on every deploy, applied or not.
  *
  * The schedule and workers.dev reads use the account of the declared zone and need Workers
  * Scripts Read on the Worker; `pre` makes them only when the rest already allows `versions`.
@@ -42,7 +45,9 @@
  * `post` requires live to equal declared. wrangler's zone-API fallback adds routes and never
  * deletes them, so a removed route can survive the deploy; that case names the route to
  * delete. Only the declared zones are read: a route in a zone the config has dropped
- * entirely is not seen.
+ * entirely is not seen. A config that declares no route is not compared with live routes at
+ * all, and `wrangler deploy` with no route publishes none, leaving the Worker's earlier
+ * routes bound: both modes then say the routes were not compared, never that they match.
  */
 
 import { appendFileSync } from 'node:fs';
@@ -79,18 +84,18 @@ export function readRoutes(read, configPath, env) {
 }
 
 /**
+ * Live routes are read only in declared zones, so a config with no route reads none and its
+ * live routes are never compared.
+ */
+const NOT_COMPARED = 'No route declared, so live routes were not compared.';
+
+/**
  * Splits declared routes into the checkable `{ pattern, zone_name }` pairs and the reasons
- * the rest are refused. An empty input is itself refused.
+ * the rest are refused. An empty input gives neither.
  */
 export function checkForms(routes) {
   const ok = [];
   const errors = [];
-  if (routes.length === 0) {
-    errors.push(
-      'declares no route, so the deploy would succeed while serving nothing. ' +
-        'Add a `routes` entry with `pattern` and `zone_name` for this environment.',
-    );
-  }
   for (const route of routes) {
     if (typeof route === 'string') {
       errors.push(
@@ -296,7 +301,8 @@ export async function runGuard({
   const accounts = new Set();
   const live = await listLiveRoutes(declared, { fetch, token, base, accounts });
   const diff = diffRoutes(declared, live, script);
-  const lines = [`Worker: ${script} (${source})`, `Declared: ${list(declared)}`];
+  const lines = [`Worker: ${script} (${source})`];
+  if (declared.length > 0) lines.push(`Declared: ${list(declared)}`);
   if (diff.foreign.length > 0) {
     throw new GuardError(
       diff.foreign
@@ -319,8 +325,14 @@ export async function runGuard({
           `Nothing has been uploaded. ${ROUTE_CHANGE_HELP}`,
       );
     }
-    lines.push(changed ? 'The deploy applies this difference.' : 'Live routes already match.');
+    if (declared.length === 0) lines.push(NOT_COMPARED);
+    else lines.push(changed ? 'The deploy applies this difference.' : 'Live routes already match.');
     let reason = deployReason({ changed, config });
+    if (reason === undefined && declared.length === 0) {
+      // `wrangler deploy` with no route publishes none, so it needs no Workers Routes Edit.
+      reason =
+        'no route declared, so no zone names the account whose cron schedules and workers.dev state would be read';
+    }
     if (reason === undefined) {
       if (accounts.size !== 1) {
         throw new GuardError(
@@ -351,7 +363,7 @@ export async function runGuard({
         'Cloudflare dashboard (the zone › Workers Routes), then re-run the deploy to confirm.',
     );
   }
-  lines.push('Live routes match the declared routes.');
+  lines.push(declared.length === 0 ? NOT_COMPARED : 'Live routes match the declared routes.');
   return { lines, routes: declared };
 }
 

@@ -19,6 +19,7 @@ jobs:
     #   the key is not. The `contents: write` in the block above would pin this job in any case
     #   (`portfolio/rules/devops/cicd.md` §7).
     runs-on: ubuntu-latest
+    environment: prod
     # 30 MINUTES: twice the longest measured run, the way devkit/rules/reusable-workflows.md §13
     # derives a budget (it binds gco-* reusables; this job applies its method). Sample: n = 3 freerun
     # runs on 2026-11-22 and 2026-11-23, each killed at the former 15-minute budget before it

@@ -118,6 +118,10 @@ beforeEach(() => {
   git(['config', 'user.name', 'Media Lab Test']);
   git(['config', 'user.email', 'media-lab@example.invalid']);
   git(['config', 'commit.gpgsign', 'false']);
+  // From git 2.54 a commit starts a detached `git maintenance run --auto` whose geometric repack writes packs into
+  // `.git/objects` after the commit has returned, so `afterEach` deleting the repository races it and fails with
+  // ENOTEMPTY. Off in this repository, the only one any test or helper commits in.
+  git(['config', 'maintenance.auto', 'false']);
 });
 
 afterEach(() => {

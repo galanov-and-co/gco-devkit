@@ -706,9 +706,11 @@ const INSTALL_MODE = cliE2eInstallMode(process.env);
 
 /** The git environment both modes run under: an identity, and no config of this machine's. */
 async function isolatedGitEnv(): Promise<Record<string, string>> {
-  // A `core.hooksPath` in this machine's config would move where any hook is written.
+  // A `core.hooksPath` in this machine's config would move where any hook is written. `maintenance.auto` is off: from
+  // git 2.54 the scaffold's commit starts a detached `git maintenance run --auto` whose repack writes into
+  // `.git/objects` after the commit has returned, racing the deletion of the temp directory.
   const globalConfig = path.join(tmpDir, 'gitconfig');
-  await writeFile(globalConfig, '');
+  await writeFile(globalConfig, '[maintenance]\n\tauto = false\n');
   return {
     GIT_CONFIG_GLOBAL: globalConfig,
     GIT_CONFIG_NOSYSTEM: '1',

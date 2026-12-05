@@ -40,6 +40,7 @@ jobs:
     #   The workflow-level `contents: write` in the block above would pin this job in any case
     #   (`portfolio/rules/devops/cicd.md` §7); the key is the sharper of the two.
     runs-on: ubuntu-latest
+    environment: prod
     # 30 MINUTES: twice the longest measured run, the way devkit/rules/reusable-workflows.md §13
     # derives a budget (it binds gco-* reusables; this job applies its method). Sample: n = 12 runs,
     # 2026-08-31 to 2026-11-23. Ten ended green, the longest in 626 s; two were killed at the

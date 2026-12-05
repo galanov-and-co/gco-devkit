@@ -107,8 +107,17 @@ describe('the staging validate-inputs step refuses a tag that does not exist', (
     if (step?.run === undefined) throw new Error(`${STAGING}: no validate step`);
     script = step.run;
 
+    // From git 2.54 a commit or push starts a detached `git maintenance run --auto` whose repack writes into
+    // `.git/objects` after the command has returned, racing `afterAll`'s deletion. The global config file turns it
+    // off, and reaches the origin's receive-pack, which config passed by `-c` does not.
+    const globalConfig = path.join(work, 'gitconfig');
+    writeFileSync(globalConfig, '[maintenance]\n\tauto = false\n');
     const git = (cwd: string, ...args: string[]) =>
-      execFileSync('git', args, { cwd, stdio: 'pipe', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
+      execFileSync('git', args, {
+        cwd,
+        stdio: 'pipe',
+        env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: globalConfig },
+      });
     const origin = path.join(work, 'origin.git');
     const clone = path.join(work, 'clone');
     git(work, 'init', '--bare', '-q', origin);

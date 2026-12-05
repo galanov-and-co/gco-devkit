@@ -49,10 +49,9 @@ export {
 
 export { Resolver } from './resolve.js';
 export { deriveKey, KEY_PATTERN } from './schema/key.js';
-export { diffPending, diffSchema, FINDING_KINDS, partitionPending, pendingAdditions, pendingRemovals } from './schema/diff.js';
-export type { Finding, FindingKind, LiveStore, PendingAdditions } from './schema/diff.js';
+export { diffSchema, FINDING_KINDS } from './schema/diff.js';
+export type { Finding, FindingKind, LiveStore } from './schema/diff.js';
 export { JSON_SCHEMA_PATH, loadSchema, parseSchema, SCHEMA_PATH, SchemaError } from './schema/load.js';
-export type { SchemaChecks } from './schema/load.js';
 export { planApply } from './schema/apply.js';
 export { readLiveStore } from './schema/read-live.js';
 export { CODE_KEYS, ROLES } from './schema/types.js';
