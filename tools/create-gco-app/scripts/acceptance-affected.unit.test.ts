@@ -70,8 +70,13 @@ describe('the scaffold lists: the merge base against the working tree', () => {
   const entry = (emitted: string, c: string) => `${emitted} 100644 ${c.repeat(64)}`;
   const listText = (osv: string) => `${JSON.stringify({ 'root-only': [entry('compose.yaml', 'a'), entry('osv-scanner.toml', osv)] })}\n`;
 
+  // `maintenance.auto=false`: from git 2.54 a commit starts a detached `git maintenance run --auto` whose repack writes
+  // into `.git/objects` after the commit has returned, racing the deletion of the scratch directory.
   function git(cwd: string, args: string[]): void {
-    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd, stdio: 'ignore' });
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'maintenance.auto=false', ...args], {
+      cwd,
+      stdio: 'ignore',
+    });
   }
   function write(repo: string, file: string, text: string): void {
     mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
@@ -116,7 +121,10 @@ describe('the catalog: the merge base against the working tree', () => {
   const LINKED = [KEY];
 
   function git(cwd: string, args: string[]): void {
-    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { cwd, stdio: 'ignore' });
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'maintenance.auto=false', ...args], {
+      cwd,
+      stdio: 'ignore',
+    });
   }
 
   /** A repository whose `main` holds the catalog, on a branch whose working tree holds `head` (`null`: deleted). */

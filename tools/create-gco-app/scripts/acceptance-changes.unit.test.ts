@@ -245,8 +245,10 @@ function deps(extra: Partial<Deps> = {}): Deps {
   return { readWorkspace: () => workspace, linkedPackageDirs: () => linked, devkitPackages, ...extra };
 }
 
+// `maintenance.auto=false`: from git 2.54 a commit or merge starts a detached `git maintenance run --auto` whose repack
+// writes into `.git/objects` after the command has returned, racing the deletion of the scratch directory.
 function sh(cwd: string, args: string[]): string {
-  return execFileSync('git', args, {
+  return execFileSync('git', ['-c', 'maintenance.auto=false', ...args], {
     cwd,
     encoding: 'utf8',
     env: {

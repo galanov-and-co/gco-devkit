@@ -2,7 +2,7 @@ import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach } from 'vitest';
+import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { check } from '../src/check/index.js';
 import { readLock, writeLock } from '../src/lock/format.js';
@@ -23,6 +23,24 @@ export const FIXTURE_NAMES = readdirSync(FIXTURES).sort();
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+// From git 2.54 a commit, merge or fetch starts a detached `git maintenance run --auto` whose geometric repack writes
+// packs and a multi-pack-index into `.git/objects` after the command has returned, so `afterEach` deleting a fixture
+// races it and fails with ENOTEMPTY. Git that inherits this process's environment, the tests' and the product's, reads
+// the config file GIT_CONFIG_GLOBAL names, and that file turns it off, so no git process outlives the test.
+let gitConfigDir = '';
+let savedGitConfig: string | undefined;
+beforeAll(() => {
+  gitConfigDir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-gitconfig-'));
+  writeFileSync(path.join(gitConfigDir, 'gitconfig'), '[maintenance]\n\tauto = false\n');
+  savedGitConfig = process.env['GIT_CONFIG_GLOBAL'];
+  process.env['GIT_CONFIG_GLOBAL'] = path.join(gitConfigDir, 'gitconfig');
+});
+afterAll(() => {
+  if (savedGitConfig === undefined) delete process.env['GIT_CONFIG_GLOBAL'];
+  else process.env['GIT_CONFIG_GLOBAL'] = savedGitConfig;
+  rmSync(gitConfigDir, { recursive: true, force: true });
 });
 
 /** Every `gitignore` under `dir`, as the scaffolder renames a template's to `.gitignore`. */

@@ -11,7 +11,7 @@
  * and the initial commit are real, against a throwaway directory under the OS temp dir.
  */
 
-import { rm } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
@@ -32,27 +32,35 @@ const execFileAsync = promisify(execFile);
 // that relies on the ambient config passes locally and fails in CI — which is exactly how
 // this file first landed. These four variables outrank any config file, so the commit is
 // attributable without writing to the runner's global git state.
+//
+// From git 2.54 a commit starts a detached `git maintenance run --auto` whose geometric repack writes packs and a
+// multi-pack-index into `.git/objects` after the commit has returned, so `afterEach` deleting the tree races it and
+// fails with ENOTEMPTY. The config file GIT_CONFIG_GLOBAL names turns it off, so no git process outlives the test.
+const GLOBAL_CONFIG = path.join(tmpdir(), `cga-schema-gitconfig-${process.pid}`);
 const ENV_OVERRIDES: Record<string, string | undefined> = {
   GCO_WIKI_PATH: undefined,
+  GIT_CONFIG_GLOBAL: GLOBAL_CONFIG,
   GIT_AUTHOR_NAME: 'create-gco-app tests',
   GIT_AUTHOR_EMAIL: 'tests@example.invalid',
   GIT_COMMITTER_NAME: 'create-gco-app tests',
   GIT_COMMITTER_EMAIL: 'tests@example.invalid',
 };
 const SAVED_ENV: Record<string, string | undefined> = {};
-beforeAll(() => {
+beforeAll(async () => {
+  await writeFile(GLOBAL_CONFIG, '[maintenance]\n\tauto = false\n', 'utf-8');
   for (const [key, value] of Object.entries(ENV_OVERRIDES)) {
     SAVED_ENV[key] = process.env[key];
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
 });
-afterAll(() => {
+afterAll(async () => {
   for (const key of Object.keys(ENV_OVERRIDES)) {
     const saved = SAVED_ENV[key];
     if (saved === undefined) delete process.env[key];
     else process.env[key] = saved;
   }
+  await rm(GLOBAL_CONFIG, { force: true });
 });
 
 const tempDirs: string[] = [];

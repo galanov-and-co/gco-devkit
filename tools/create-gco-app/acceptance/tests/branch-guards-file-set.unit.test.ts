@@ -35,8 +35,8 @@
  * HERMETIC ON PURPOSE. Which cells skip before the fix depends on the machine's
  * git config (measured: C7 skips under `push.default=simple` and fires under
  * `current`), and the installed hook silently exits 0 when it cannot find
- * lefthook. So every spawn runs with `GIT_CONFIG_GLOBAL=/dev/null`,
- * `GIT_CONFIG_NOSYSTEM=1`, every inherited `GIT_*` and `LEFTHOOK*` variable
+ * lefthook. So every spawn runs with `GIT_CONFIG_GLOBAL` naming a file that
+ * holds only `maintenance.auto = false`, `GIT_CONFIG_NOSYSTEM=1`, every inherited `GIT_*` and `LEFTHOOK*` variable
  * removed, `push.default` pinned per repository, and `LEFTHOOK_BIN` set to the
  * platform binary resolved exactly as the `lefthook` package's own `get-exe.js`
  * resolves it — whose version must equal the lockfile's.
@@ -49,7 +49,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
 
 const ROOT_LEFTHOOK = path.join(DEVKIT_ROOT, 'lefthook.yml');
@@ -95,7 +95,7 @@ function hermeticEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   }
   return {
     ...env,
-    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_GLOBAL: globalConfig,
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 'guard-test',
     GIT_AUTHOR_EMAIL: 'guard-test@example.invalid',
@@ -151,6 +151,17 @@ function guardsOnlyConfig(guards: { commit: Command; push: Command }): string {
 // ─── fixture: a bare remote, a seeded main + feat/x, and a clone ─────────────
 
 const created: string[] = [];
+
+// From git 2.54 a commit, or the receive-pack behind a local push, starts a detached `git maintenance run --auto`
+// whose repack writes into `.git/objects` after the command has returned, racing `afterAll`'s deletion. The global
+// config file turns it off; config passed by `-c` would not reach the remote's receive-pack.
+let globalConfig = '';
+beforeAll(async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'gco-branch-guards-config-'));
+  created.push(dir);
+  globalConfig = path.join(dir, 'gitconfig');
+  await writeFile(globalConfig, '[maintenance]\n\tauto = false\n');
+});
 
 afterAll(async () => {
   for (const dir of created.splice(0)) await rm(dir, { recursive: true, force: true });
