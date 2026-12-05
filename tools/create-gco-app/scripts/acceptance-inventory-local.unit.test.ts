@@ -10,11 +10,15 @@ import { prepareBase } from './acceptance-inventory-local.js';
 const scratch = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-inventory-local-unit-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** Git with the host's global and system config shut out, so a signing or hook setting cannot reach the fixture. */
+/**
+ * Git with the host's global and system config shut out, so a signing or hook setting cannot reach the fixture.
+ * `maintenance.auto` is off: from git 2.54 a commit or fetch starts a detached `git maintenance run --auto` whose
+ * repack writes into `.git/objects` after the command has returned, racing the deletion of an origin or the scratch.
+ */
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
     'git',
-    ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+    ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...args],
     {
       cwd,
       encoding: 'utf8',
@@ -35,7 +39,8 @@ function originAndClone(name: string): { origin: string; clone: string } {
   const clone = path.join(scratch, `${name}-clone`);
   git(scratch, 'init', '-q', '-b', 'main', origin);
   commit(origin, 'a');
-  git(scratch, 'clone', '-q', origin, clone);
+  // Written to the clone's own config, so `prepareBase`'s fetch there starts no maintenance either.
+  git(scratch, 'clone', '-q', '--config', 'maintenance.auto=false', origin, clone);
   return { origin, clone };
 }
 

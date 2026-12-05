@@ -933,7 +933,16 @@ describe("release-gate.mjs decide: the release PR's latest CI run (decision 82)"
 });
 
 describe('release-gate.mjs decide against real git', () => {
-  const quiet = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  // `maintenance.auto` off: from git 2.54 a commit or fetch, the gate's own included, starts a detached
+  // `git maintenance run --auto` whose repack writes into `.git/objects` after the command has returned, racing the
+  // deletion of the scratch directory.
+  const quiet = {
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'maintenance.auto',
+    GIT_CONFIG_VALUE_0: 'false',
+  };
   const git = (cwd: string, ...args: string[]): string => {
     const r = spawnSync(
       'git',

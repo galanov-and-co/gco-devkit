@@ -64,19 +64,29 @@ async function runScriptExpectFailure(
 describe('create-worktree script', () => {
   let tempDir: string;
   let repoDir: string;
+  let savedGitConfig: string | undefined;
 
+  // From git 2.54 a commit, a fetch, or the receive-pack behind a push starts a detached `git maintenance run --auto`
+  // whose geometric repack writes packs into `.git/objects` after the command has returned, so `afterEach` deleting
+  // the tree races it and fails with ENOTEMPTY. Every git these tests start, the tool's included, reads the config
+  // file GIT_CONFIG_GLOBAL names, and that file turns it off, so no git process outlives the test.
   beforeEach(async () => {
     // Create a temp directory that mimics the repo's parent structure:
     //   tempDir/
     //     my-project/       <-- repoDir (git init here)
     //     my-project-worktree-*  <-- worktrees land here
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'worktree-test-'));
+    await fs.writeFile(path.join(tempDir, 'gitconfig'), '[maintenance]\n\tauto = false\n');
+    savedGitConfig = process.env['GIT_CONFIG_GLOBAL'];
+    process.env['GIT_CONFIG_GLOBAL'] = path.join(tempDir, 'gitconfig');
     repoDir = path.join(tempDir, 'my-project');
     await fs.mkdir(repoDir);
     initGitRepo(repoDir);
   });
 
   afterEach(async () => {
+    if (savedGitConfig === undefined) delete process.env['GIT_CONFIG_GLOBAL'];
+    else process.env['GIT_CONFIG_GLOBAL'] = savedGitConfig;
     await fs.rm(tempDir, { recursive: true, force: true });
   });
 

@@ -212,9 +212,12 @@ beforeAll(() => {
   mkdirSync(SHIM_DIR);
   writeFileSync(path.join(SHIM_DIR, 'git'), SHIM);
   chmodSync(path.join(SHIM_DIR, 'git'), 0o755);
+  // `maintenance.auto = false`: from git 2.54 a commit or push starts a detached `git maintenance run --auto` whose
+  // repack writes into `.git/objects` after the command has returned, racing the deletion of the case's repositories.
   writeFileSync(
     GLOBAL_CONFIG,
-    '[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n',
+    '[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n' +
+      '[maintenance]\n\tauto = false\n',
   );
   const seed = path.join(scratch, 'seed');
   mkdirSync(seed);
