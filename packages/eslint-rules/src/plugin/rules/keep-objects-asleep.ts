@@ -13,9 +13,11 @@
  *     one object literal, its options. A server socket from `WebSocketPair`
  *     can use the hibernation API (`ctx.acceptWebSocket()`) instead;
  *   - an outbound WebSocket, which can never hibernate: `new WebSocket(...)`,
- *     or a `fetch` upgrade's socket at its accept: `resp.webSocket.accept()`,
- *     or `ws.accept()` where `ws` is declared from `resp.webSocket`. A socket
- *     traced no further keeps the accept message, which names both remedies.
+ *     or a `fetch` upgrade's socket at its accept: `resp.webSocket.accept()`
+ *     with `resp` an awaited call or declared from one, or `ws.accept()` where
+ *     `ws` is declared from such a `resp.webSocket`. Any other socket, a server
+ *     socket kept in `this.webSocket` included, keeps the accept message, which
+ *     names both remedies. `this.accept()` is the object's own method and passes.
  *
  * The rule sets a default, not a ban: a line that genuinely needs one carries
  * `// keep-awake: <reason>` on the line directly above it, alone on that line.
@@ -51,6 +53,7 @@ interface Shape {
   expression?: Shape;
   object?: Shape;
   property?: Shape;
+  argument?: Shape;
 }
 
 /** TypeScript wrappers that leave the value as it is: `x!`, `x as T`, `x satisfies T`. */
@@ -63,11 +66,10 @@ function unwrap(node: Shape | null | undefined): Shape | null | undefined {
   return current;
 }
 
-/** Whether `node` reads a `fetch` upgrade's client socket: `resp.webSocket`, written out. */
-function isUpgradeMember(node: Shape | null | undefined): boolean {
-  const member = unwrap(node);
-  if (member?.type !== 'MemberExpression' || member.property === undefined) return false;
-  return propertyName(member as unknown as EsMemberExpression) === 'webSocket';
+/** Whether `node` is an awaited call, `await fetch(url)` or `await stub.fetch(request)`: a response. */
+function isAwaitedCall(node: Shape | null | undefined): boolean {
+  const awaited = unwrap(node);
+  return awaited?.type === 'AwaitExpression' && unwrap(awaited.argument)?.type === 'CallExpression';
 }
 
 /** The property name a member expression reads when it is written out: `a.b`, `a['b']`. */
@@ -193,28 +195,55 @@ const rule: Rule.RuleModule = {
       return key !== undefined && TIMERS.has(key) && isGlobalObject(declarator.init) ? key : undefined;
     }
 
+    /** The declarator and binding of the one `const`/`let`/`var` declaration `node`, a name, resolves to. */
+    function declarationOf(node: Shape): { declarator: Shape; binding: Shape } | undefined {
+      const variable = resolve(node as unknown as EsIdentifier);
+      const def = variable?.defs.length === 1 ? variable.defs[0] : undefined;
+      if (def?.type !== 'Variable') return undefined;
+      return { declarator: def.node as unknown as Shape, binding: def.name as unknown as Shape };
+    }
+
+    /** Whether `node` is a fetch response: an awaited call, or a name declared from one (`const resp = await fetch(url)`). */
+    function isFetchResponse(node: Shape | null | undefined): boolean {
+      const target = unwrap(node);
+      if (isAwaitedCall(target)) return true;
+      if (target?.type !== 'Identifier') return false;
+      const declaration = declarationOf(target);
+      return declaration?.declarator.id === declaration?.binding && isAwaitedCall(declaration?.declarator.init);
+    }
+
+    /** Whether `node` reads a fetch response's socket, `resp.webSocket`, written out. */
+    function isUpgradeMember(node: Shape | null | undefined): boolean {
+      const member = unwrap(node);
+      if (member?.type !== 'MemberExpression' || member.property === undefined) return false;
+      return (
+        propertyName(member as unknown as EsMemberExpression) === 'webSocket' && isFetchResponse(member.object)
+      );
+    }
+
     /**
-     * Whether `node` is a `fetch` upgrade's client socket: `resp.webSocket`, or a
-     * variable declared from it, `const ws = resp.webSocket` or
-     * `const { webSocket } = resp`. One step back only; a socket passed further
-     * keeps the accept message, which names the remedy for each kind.
+     * Whether `node` is a `fetch` upgrade's client socket: `resp.webSocket` with
+     * `resp` a fetch response, or a name declared from it, `const ws =
+     * resp.webSocket` or `const { webSocket } = resp`. One step back only, so a
+     * server socket kept in a `webSocket` property (`this.webSocket`) is not
+     * taken for one; anything not traced keeps the accept message, which names
+     * the remedy for each kind.
      */
     function isUpgradeSocket(node: Shape): boolean {
       const target = unwrap(node);
       if (isUpgradeMember(target)) return true;
       if (target?.type !== 'Identifier') return false;
-      const variable = resolve(target as unknown as EsIdentifier);
-      const def = variable?.defs.length === 1 ? variable.defs[0] : undefined;
-      if (def?.type !== 'Variable') return false;
-      const declarator = def.node as unknown as Shape;
-      const binding = def.name as unknown as Shape;
+      const declaration = declarationOf(target);
+      if (!declaration) return false;
+      const { declarator, binding } = declaration;
       if (declarator.id === binding) return isUpgradeMember(declarator.init);
       const property = binding.parent;
       return (
         property?.type === 'Property' &&
         !property.computed &&
         property.parent === declarator.id &&
-        property.key?.name === 'webSocket'
+        property.key?.name === 'webSocket' &&
+        isFetchResponse(declarator.init)
       );
     }
 
@@ -265,6 +294,8 @@ const rule: Rule.RuleModule = {
       CallExpression(node) {
         const { callee } = node;
         if (callee.type !== 'MemberExpression' || propertyName(callee) !== 'accept') return;
+        // An object is never itself a WebSocket: `this.accept()` is its own method
+        if (callee.object.type === 'ThisExpression') return;
         const [options, ...rest] = node.arguments;
         if (rest.length > 0 || (options !== undefined && options.type !== 'ObjectExpression')) return;
         // A `fetch` upgrade's socket, `res.webSocket`, is a client: it can never hibernate
