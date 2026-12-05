@@ -137,10 +137,17 @@ interface StepResult {
   readonly stdout: string;
 }
 
-/** An environment with no user or system git config, so the fixture is the same everywhere. */
+/**
+ * An environment with no user or system git config, so the fixture is the same everywhere. `maintenance.auto` is
+ * off: from git 2.54 a commit starts a detached `git maintenance run --auto` whose repack writes into `.git/objects`
+ * after the commit has returned, racing `afterAll`'s deletion of the work directory.
+ */
 const GIT_ENV = {
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'maintenance.auto',
+  GIT_CONFIG_VALUE_0: 'false',
   GIT_AUTHOR_NAME: 'fixture',
   GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
   GIT_COMMITTER_NAME: 'fixture',

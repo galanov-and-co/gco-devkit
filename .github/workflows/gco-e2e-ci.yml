@@ -7,12 +7,6 @@ on:
         required: false
         type: string
         default: 'e2e'
-      # `website-path` is the renamed `frontend-path` (RFC §6 rename step 1): a caller sets one of the two, and every
-      # step reads whichever is set. `frontend-path` goes when no caller passes it.
-      frontend-path:
-        required: false
-        type: string
-        default: ''
       website-path:
         required: false
         type: string
@@ -40,7 +34,7 @@ on:
       # Off by default: every caller that passes nothing runs the job as before.
       # devkit-e2e-production-server.unit.test.ts checks the three steps this input turns on.
       production-port:
-        description: 'Port on which the job serves the production build in `website-path` or `frontend-path` (its `dist/`) with `pnpm exec wrangler dev --local`, and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. The port must be free: the job fails if something already answers on it. Empty: no server, no variable.'
+        description: 'Port on which the job serves the production build in `website-path` (its `dist/`) with `pnpm exec wrangler dev --local`, and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. The port must be free: the job fails if something already answers on it. Empty: no server, no variable.'
         required: false
         type: string
         default: ''
@@ -78,15 +72,14 @@ env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
   AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
 
-# Keyed on `frontend-path` and `website-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8). Inside a
+# Keyed on `website-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8). Inside a
 # called workflow `github.ref` is the CALLER's ref, identical across every `strategy.matrix` leg —
 # and this is a LIVE shape, not a hypothetical: the scaffolder's `common/e2e-ci.yml.eta` emits
-# `strategy.matrix.include` over every frontend component, so a two-frontend project calls this twice
-# in one run, one matrix job per frontend, and the ref alone would let the second leg cancel the
-# first. Both path inputs are in the key, each in its own slot, so a caller passing `frontend-path: a` and one
-# passing `website-path: a` never share a group.
+# `strategy.matrix.include` over every website component, so a two-website project calls this twice
+# in one run, one matrix job per website, and the ref alone would let the second leg cancel the
+# first.
 concurrency:
-  group: e2e-${{ inputs.frontend-path }}-${{ inputs.website-path }}-${{ github.ref }}
+  group: e2e-${{ inputs.website-path }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -221,8 +214,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build frontend
-        if: inputs.website-path != '' || inputs.frontend-path != ''
-        working-directory: ${{ inputs.website-path || inputs.frontend-path }}
+        if: inputs.website-path != ''
+        working-directory: ${{ inputs.website-path }}
         run: pnpm build
 
       - name: Start full stack
@@ -359,7 +352,7 @@ jobs:
       # mapping on "Run E2E Tests" would exist with the input unset too, as an empty string.
       - name: Serve production build
         if: inputs.production-port != ''
-        working-directory: ${{ inputs.website-path || inputs.frontend-path }}
+        working-directory: ${{ inputs.website-path }}
         env:
           PRODUCTION_PORT: ${{ inputs.production-port }}
         run: |
@@ -369,7 +362,7 @@ jobs:
             '' | *[!0-9]*) echo "production-port must be a port number: got '$PRODUCTION_PORT'"; exit 1 ;;
           esac
           [ -d dist ] \
-            || { echo "production-port is set and $PWD has no dist/: set website-path (or frontend-path) to the website whose build writes it"; exit 1; }
+            || { echo "production-port is set and $PWD has no dist/: set website-path to the website whose build writes it"; exit 1; }
 
           # Any HTTP answer counts, a redirect or a 404 included.
           answers() {

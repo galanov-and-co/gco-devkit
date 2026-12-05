@@ -6,10 +6,10 @@ export const CREATE_GCO_APP: string;
 export const REQUIRED_IN_CLOSURE: string[];
 export const RELEASE_MANIFEST: string;
 export const ROOT_LOCKFILE: string;
+export const RELEASE_BRANCH_PREFIX: string;
 export const CGA_RELEASE_BRANCH: string;
+export const RELEASE_CONFIG: string;
 export const NIGHTLY_WORKFLOW: string;
-export const RELEASE_FILES: string[];
-export const RELEASE_PACKAGE_JSON: string;
 
 export interface Workspace {
   /** Every workspace package directory, relative to the root; `.` is the root importer. */
@@ -31,7 +31,7 @@ export interface Decision {
   readonly run: boolean;
   readonly visual: boolean;
   readonly hermes: boolean;
-  /** The selected acceptance files, package-relative; empty when the path rule or a reusable run skips the suite. */
+  /** The selected acceptance files, package-relative; empty when the path rule, a release pull request or a green nightly skips the suite. */
   readonly selected: string[];
   readonly parity: boolean;
   readonly files: FileClass[];
@@ -61,7 +61,9 @@ export function scaffoldListAt(root: string, rev: string): ScaffoldList;
 export function catalogAt(root: string, rev: string): string | undefined;
 export function devkitPackageNames(root: string): Promise<string[]>;
 export function changedFiles(cwd: string, headSha: string): string[];
-export function nonReleaseFiles(root: string, files: readonly string[]): string[];
+export function releaseFiles(dir: string): string[];
+export function nonReleaseFiles(root: string, files: readonly string[], dir: string): string[];
+export function releaseComponent(root: string, headRef: string | undefined): { component: string; dir: string } | undefined;
 export function pnpmPackageDirs(root: string, filterArgs: readonly string[]): string[];
 export function readWorkspace(root: string): Workspace;
 export function templatePackageNames(root: string): string[];

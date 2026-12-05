@@ -78,11 +78,7 @@ function jobTexts(text: string): Record<string, string> {
 const readsMoving = (jobText: string) =>
   MOVING.some((name) => jobText.includes(`secrets.${name}`)) || jobText.includes('secrets[inputs.');
 
-/** The `gco-frontend-deploy-*` twins are left out: `devkit-website-frontend-pair.unit.test.ts` holds each equal to
- * its website reusable, which this file checks. */
-const reusables = readdirSync(WORKFLOWS).filter(
-  (f) => /^gco-.*\.yml$/.test(f) && !f.startsWith('gco-frontend-'),
-);
+const reusables = readdirSync(WORKFLOWS).filter((f) => /^gco-.*\.yml$/.test(f));
 /** Each job that reads a moving secret, with the environment it binds: what the binding cases hold to `binding`. */
 function boundEnvironments(text: string): Record<string, unknown> {
   const jobs = (parseYaml(text) as Workflow).jobs;
@@ -131,10 +127,10 @@ describe('every gco-* reusable job reading a moving secret binds the caller-name
   });
 
   it('binds gco-release-deploy-staging.yml by its environment input, apart from its wrangler environment', () => {
-    const text = read('gco-release-deploy-staging.yml');
-    const jobs = (parseYaml(text) as Workflow).jobs;
-    for (const [name, jobText] of Object.entries(jobTexts(text)))
-      if (readsMoving(jobText)) expect(jobs[name]?.environment).toBe('${{ inputs.environment }}');
+    const bound = Object.values(boundEnvironments(read('gco-release-deploy-staging.yml')));
+    // A file that stopped reading a moving secret would pass the check below vacuously.
+    expect(bound.length).toBeGreaterThan(0);
+    for (const environment of bound) expect(environment).toBe('${{ inputs.environment }}');
   });
 
   it('fails a reading job that binds a fixed environment', () => {

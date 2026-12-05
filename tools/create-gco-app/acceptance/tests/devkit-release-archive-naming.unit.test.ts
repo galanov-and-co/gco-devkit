@@ -46,8 +46,8 @@ const ARCHIVE_NAME_SITES = [
   '.github/actions/verify-artifact-integrity/action.yml',
   '.github/workflows/gco-release-deploy-staging.yml',
   '.github/workflows/gco-workers-deploy.yml',
-  '.github/workflows/gco-frontend-deploy-staging.yml',
-  '.github/workflows/gco-frontend-deploy-production.yml',
+  '.github/workflows/gco-website-deploy-staging.yml',
+  '.github/workflows/gco-website-deploy-production.yml',
 ] as const;
 
 /** The pre-fix bug: the raw `.name` interpolated straight into a `.tar.gz` name. */

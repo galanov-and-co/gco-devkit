@@ -809,40 +809,6 @@ describe('scanner image pins — Renovate reachability', () => {
     }
   });
 
-  it('holds the osv-scanner image below v2.4.0 by the name its manager reports', async () => {
-    // From v2.4.0 osv-scanner reports Go stdlib advisories only with a top-level
-    // `ScanGoModVersion = true`, which v2.3.8 rejects, so the preset holds the image
-    // until one PR per repo can bump it and add the key (gco-devkit#1148). The rule
-    // must name the dep exactly as the osv manager's `depNameTemplate` reports it,
-    // on the docker datasource; a mistyped name holds nothing and stays silent.
-    const managers = await readCustomManagers();
-    const depName = managers.find((m) => m.depNameTemplate === 'ghcr.io/google/osv-scanner')
-      ?.depNameTemplate;
-    expect(depName, 'no customManager reports ghcr.io/google/osv-scanner').toBeDefined();
-
-    const preset = JSON.parse(
-      await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8'),
-    ) as {
-      packageRules?: {
-        matchDepNames?: string[];
-        matchDatasources?: string[];
-        allowedVersions?: string;
-      }[];
-    };
-    const holds = (preset.packageRules ?? []).filter(
-      (rule) =>
-        rule.matchDepNames?.includes(depName!) === true &&
-        rule.matchDatasources?.includes('docker') === true &&
-        rule.allowedVersions === '<2.4.0',
-    );
-    expect(
-      holds,
-      `expected exactly one packageRule holding ${depName} at "<2.4.0" via matchDepNames ` +
-        'on the docker datasource — without it Renovate proposes an osv-scanner bump ' +
-        'that silently drops Go stdlib advisories',
-    ).toHaveLength(1);
-  });
-
   describe('holds the blocked majors (gco-devkit#1513)', () => {
     // A lost cap can stay quiet: Renovate's reopened PR is green wherever the suite
     // that would fail skips catalog and lockfile changes. Retiring a cap removes its
@@ -865,11 +831,17 @@ describe('scanner image pins — Renovate reachability', () => {
       matchDepNames?: string[];
       matchCurrentValue?: string;
       matchUpdateTypes?: string[];
+      matchFileNames?: string[];
       allowedVersions?: string;
       groupName?: string;
       enabled?: boolean;
       matchRepositories?: string[];
     }
+
+    // The FormatJS ties (`<=x.y.z`, after the caps) hold a product at the release packages/i18n tests;
+    // `sources.unit.test.ts` holds their versions. They are not caps.
+    const isTie = (rule: CapRule): boolean =>
+      rule.allowedVersions?.startsWith('<=') === true && rule.matchFileNames !== undefined;
 
     const readRules = async (): Promise<CapRule[]> => {
       const preset = JSON.parse(
@@ -881,7 +853,9 @@ describe('scanner image pins — Renovate reachability', () => {
     const readCapRules = async (name: string): Promise<CapRule[]> =>
       (await readRules()).filter(
         (rule) =>
-          rule.allowedVersions !== undefined && rule.matchPackageNames?.includes(name) === true,
+          rule.allowedVersions !== undefined &&
+          !isTie(rule) &&
+          rule.matchPackageNames?.includes(name) === true,
       );
 
     it.each(Object.entries(CAPS))('caps %s at %s in exactly one rule', async (name, bound) => {
@@ -960,7 +934,34 @@ describe('scanner image pins — Renovate reachability', () => {
       expect(reenabled, 'a preset rule sets enabled: true').toBe(0);
     });
 
-    it('sets allowedVersions on no other rule but eslint and osv-scanner', async () => {
+    // gco-devkit's own copies (the catalog, packages/i18n, i18n-cli, the preset) are left out by file, and its lock
+    // file with them: Renovate matches matchFileNames against the lock file too, so without that negation the tie
+    // would also match packages/i18n and i18n-cli through it and freeze gco-devkit's own `formatjs` group.
+    it('ties each locale-data FormatJS package once, after the caps, outside the gco-devkit copies', async () => {
+      const rules = await readRules();
+      const ties = rules.filter(isTie);
+      const names = Object.keys(CAPS).filter((name) => name.startsWith('@formatjs/intl-'));
+      expect(ties.map((rule) => rule.matchPackageNames)).toEqual(names.map((name) => [name]));
+      const lastCap = Math.max(...names.map((name) => rules.findIndex((rule) => rule.allowedVersions === CAPS[name])));
+      for (const tie of ties) {
+        expect(rules.indexOf(tie)).toBeGreaterThan(lastCap);
+        expect(tie.allowedVersions).toMatch(/^<=\d+\.\d+\.\d+$/);
+        expect(tie.matchFileNames).toEqual([
+          '!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml',
+          '!packages/i18n/package.json',
+          '!tools/i18n-cli/package.json',
+          '!configs/renovate/default.json',
+          '!pnpm-lock.yaml',
+        ]);
+        expect(
+          Object.keys(tie)
+            .filter((key) => key !== 'description')
+            .sort(),
+        ).toEqual(['allowedVersions', 'matchFileNames', 'matchPackageNames']);
+      }
+    });
+
+    it('sets allowedVersions on no other rule but eslint', async () => {
       const others = (await readRules()).filter(
         (rule) =>
           rule.allowedVersions !== undefined &&
@@ -970,7 +971,6 @@ describe('scanner image pins — Renovate reachability', () => {
       );
       expect(others.map((rule) => rule.matchPackageNames ?? rule.matchDepNames)).toEqual([
         ['eslint', '@eslint/js'],
-        ['ghcr.io/google/osv-scanner'],
       ]);
     });
 

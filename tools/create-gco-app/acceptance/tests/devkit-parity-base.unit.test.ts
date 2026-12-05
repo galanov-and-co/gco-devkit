@@ -45,6 +45,13 @@ const stepRun = ((): string => {
   return step?.run ?? '';
 })();
 
+/**
+ * From git 2.54 a commit, merge or fetch starts a detached `git maintenance run --auto` whose repack writes into
+ * `.git/objects` after the command has returned, racing `afterAll`'s deletion of the scratch directory. Off for every
+ * git here and in the step.
+ */
+const NO_AUTO_MAINTENANCE = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false' };
+
 /** A git command that ignores the developer's own git config, so hooks and signing never run here. */
 function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, {
@@ -54,6 +61,7 @@ function git(cwd: string, args: string[]): string {
       ...process.env,
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
+      ...NO_AUTO_MAINTENANCE,
       GIT_AUTHOR_NAME: 't',
       GIT_AUTHOR_EMAIL: 't@example.invalid',
       GIT_COMMITTER_NAME: 't',
@@ -119,7 +127,7 @@ function runStep(dir: string, env: Record<string, string>): { status: number; ou
       cwd: dir,
       encoding: 'utf-8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env },
+      env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...NO_AUTO_MAINTENANCE, ...env },
     });
   } catch (error) {
     const e = error as { status?: number; stdout?: string };

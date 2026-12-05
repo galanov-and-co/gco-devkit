@@ -172,8 +172,12 @@ describe('the staging reusable deploys the docker route through the deploy actio
     let script: string;
     let shapeScript: string;
     let root: string;
+    // From git 2.54 a commit or fetch starts a detached `git maintenance run --auto` whose repack writes into
+    // `.git/objects` after the command has returned, racing `afterAll`'s deletion. Off for every git here and in the
+    // steps; config passed this way does not reach the `file://` origin's upload-pack, which starts none.
+    const noAutoMaintenance = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false' };
     const git = (cwd: string, ...args: string[]): string => {
-      const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+      const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...noAutoMaintenance } });
       if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
       return r.stdout.trim();
     };
@@ -227,7 +231,7 @@ describe('the staging reusable deploys the docker route through the deploy actio
       const r = spawnSync('bash', ['-e', '-c', body], {
         cwd,
         encoding: 'utf8',
-        env: { ...process.env, SHA: sha },
+        env: { ...process.env, ...noAutoMaintenance, SHA: sha },
       });
       return { status: r.status, out: r.stdout + r.stderr };
     };

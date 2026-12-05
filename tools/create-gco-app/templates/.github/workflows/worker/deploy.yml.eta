@@ -57,4 +57,5 @@ jobs:
       route-change: ${{ inputs.route-change }}
       # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
       enable-pseudo-scan: true
+      github-environment: ${{ inputs.environment == 'production' && 'prod' || 'stg' }}
     secrets: inherit

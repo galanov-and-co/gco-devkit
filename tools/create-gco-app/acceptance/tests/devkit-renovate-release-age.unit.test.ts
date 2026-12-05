@@ -13,7 +13,9 @@
  * The `first-party pins` rule opens its PR on any run, a major in the same PR, and merges it once
  * green. Third-party branches open on Mondays (UTC): the preset and devkit both set
  * `schedule: ["on monday"]`, not a morning window, because GitHub starts the cron hours late. Only
- * `force` lifts every schedule.
+ * `force` lifts every schedule. devkit's own PRs open as drafts, which run no Acceptance job, and
+ * `updateNotScheduled: false` keeps a third-party branch untouched outside Monday unless its rebase is
+ * asked for; a security fix and the first-party pins PR open ready. The preset carries none of it.
  *
  * WHAT A COMMIT RELEASES. release-please releases a component for `feat`, `fix` and `deps` commits
  * only. Every move Renovate makes inside create-gco-app commits as `deps(create-gco-app):` on a
@@ -76,6 +78,7 @@ interface Rule {
   schedule?: string[];
   separateMajorMinor?: boolean;
   automerge?: boolean;
+  draftPR?: boolean;
   enabled?: boolean;
 }
 
@@ -91,6 +94,10 @@ interface CustomManager {
 
 interface RenovateConfig {
   schedule?: string[];
+  draftPR?: boolean;
+  updateNotScheduled?: boolean;
+  rebaseWhen?: string;
+  vulnerabilityAlerts?: Record<string, unknown>;
   packageRules: Rule[];
   customManagers?: CustomManager[];
 }
@@ -348,7 +355,12 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       name: 'formatjs',
       slug: 'formatjs',
       names: ['@formatjs/intl-*'],
-      files: [CATALOG, 'packages/i18n/package.json', 'tools/i18n-cli/package.json'],
+      files: [
+        CATALOG,
+        'packages/i18n/package.json',
+        'tools/i18n-cli/package.json',
+        'configs/renovate/default.json',
+      ],
     },
     {
       name: 'openapi-toolkit pins',
@@ -734,6 +746,7 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
       schedule: ['at any time'],
       separateMajorMinor: false,
       automerge: true,
+      draftPR: false,
     });
     const later = DEVKIT_RULES.slice(i + 1).filter(
       (r) =>
@@ -742,6 +755,7 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
         (r.schedule !== undefined ||
           r.separateMajorMinor !== undefined ||
           r.automerge !== undefined ||
+          r.draftPR !== undefined ||
           r.groupName !== undefined),
     );
     expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
@@ -749,6 +763,21 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
 
   it("devkit's own third-party schedule is on monday", () => {
     expect(devkit.schedule).toEqual(['on monday']);
+  });
+
+  it("devkit's own PRs open as drafts and stay untouched outside Monday; security fixes open ready; the preset sets none", () => {
+    expect({
+      draftPR: devkit.draftPR,
+      updateNotScheduled: devkit.updateNotScheduled,
+      vulnerabilityAlerts: devkit.vulnerabilityAlerts,
+    }).toStrictEqual({ draftPR: true, updateNotScheduled: false, vulnerabilityAlerts: { draftPR: false } });
+    // `rebaseWhen` stays the preset's `conflicted`: `updateNotScheduled: false` is what keeps the rebases to Monday.
+    expect(devkit.rebaseWhen).toBeUndefined();
+    expect(preset.rebaseWhen).toBe('conflicted');
+    // Only the first-party pins rule leaves the drafts.
+    expect(DEVKIT_RULES.filter((r) => r.draftPR !== undefined).map((r) => r.groupName)).toEqual(['first-party pins']);
+    const presetKeys = JSON.stringify(preset);
+    for (const key of ['draftPR', 'updateNotScheduled', 'vulnerabilityAlerts']) expect(presetKeys).not.toContain(`"${key}"`);
   });
 
   // GitHub starts the Monday cron hours late, so a morning window can close before the run starts.

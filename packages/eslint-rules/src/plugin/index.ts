@@ -6,6 +6,7 @@
 
 import type { ESLint } from "eslint";
 
+import keepObjectsAsleepRule from "./rules/keep-objects-asleep.js";
 import moduleBoundaryRule from "./rules/module-boundary.js";
 import noGlobalRegexTestPredicateRule from "./rules/no-global-regex-test-predicate.js";
 import noHardcodedUserStringRule from "./rules/no-hardcoded-user-string.js";
@@ -20,6 +21,7 @@ const plugin: ESLint.Plugin = {
     version: "1.0.0",
   },
   rules: {
+    "keep-objects-asleep": keepObjectsAsleepRule,
     "module-boundary": moduleBoundaryRule,
     "no-global-regex-test-predicate": noGlobalRegexTestPredicateRule,
     "no-hardcoded-user-string": noHardcodedUserStringRule,

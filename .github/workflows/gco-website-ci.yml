@@ -1,9 +1,6 @@
-# The website twin of the same-named `gco-frontend-` reusable (RFC §6 rename step 1): the same jobs, inputs and
-# outputs, with `frontend` renamed `website` in every key and value but `src/config/frontend-mode.ts`. Change both
-# files together until the frontend one is deleted; `devkit-website-frontend-pair.unit.test.ts` fails when they
-# drift. The run ids, samples and incidents cited in the comments below were measured on the frontend twin and its
-# callers; each job's timeout-minutes is its twin's, derived per `devkit/rules/reusable-workflows.md` §13 from the
-# steps the two share, which are all of them.
+# The run ids, samples and incidents cited in the comments below were measured on the same jobs under their earlier
+# `frontend` names and on those jobs' callers; each job's timeout-minutes was derived per
+# `devkit/rules/reusable-workflows.md` §13 from those runs.
 name: Website - CI
 
 on:
@@ -116,7 +113,7 @@ jobs:
     # §13, re-derived. Sample: every caller's Build Frontend job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=177, longest 749s (job 115540199540);
     #   n=70, longest 346s. No timeout kills; every cancel was runner-less or a concurrency cancel. Install is timed
-    #   from each success's log, `pnpm install` inside the `build-frontend` composite (614s in job 115540199540).
+    #   from each success's log, `pnpm install` inside the build composite (614s in job 115540199540).
     #   Basis: worst case = install 632s (job 115889902387) + longest outside install 199s (job 115091540212) = 831s,
     #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
     timeout-minutes: 30

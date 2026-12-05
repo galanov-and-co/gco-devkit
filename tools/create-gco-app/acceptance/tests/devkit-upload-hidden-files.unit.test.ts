@@ -6,7 +6,7 @@
  * so such a step uploads nothing. With `if-no-files-found: warn` or `ignore` the job stays green. The Phase 7 sizing
  * run (gco-devkit#1301, run 44068909591) uploaded none of `acceptance/.out/`'s times and ledgers that way.
  *
- * A segment written as an expression (`${{ inputs.frontend-path }}`) cannot be judged here and counts as visible;
+ * A segment written as an expression (`${{ inputs.website-path }}`) cannot be judged here and counts as visible;
  * the rule reads the literal text of each `path` line.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process signal handlers and would turn this
@@ -104,7 +104,7 @@ describe('devkit .github — an upload of a hidden path includes hidden files', 
       '.github/workflows/gco-mobile-e2e-android.yml#android-e2e#Upload Maestro artifacts',
     );
     expect(locations).toContain(
-      '.github/actions/build-frontend/action.yml#Upload Astro types artifact',
+      '.github/actions/build-website/action.yml#Upload Astro types artifact',
     );
   });
 

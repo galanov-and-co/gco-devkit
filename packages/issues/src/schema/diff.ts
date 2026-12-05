@@ -7,11 +7,9 @@
 // the organization's issue fields and no labels (RFC §13), so it passes those two and gets
 // no label findings, rather than a false "every label is missing".
 //
-// `diffSchema` raises TWELVE FINDING CLASSES and no thirteenth; pending mode adds `removed` and
-// `key_changed`, which need the base schema and so never come out of `diffSchema`. There is NO
-// undeclared-label finding: a label nothing declares is not drift (D18), so a repository's own
-// labels are its business — which is why a removed label is judged against the base, in
-// pending mode.
+// `diffSchema` raises TWELVE FINDING CLASSES and no thirteenth. There is NO undeclared-label
+// finding: a label nothing declares is not drift (D18), so a repository's own labels are its
+// business.
 
 import type { IssueSchema, SchemaField } from './types.js';
 
@@ -74,25 +72,7 @@ export type Finding =
   | { kind: 'workflow_enabled_mismatch'; name: string; expected: boolean; actual: boolean }
   | { kind: 'workflow_missing'; name: string; expected: boolean }
   | { kind: 'workflow_undeclared'; name: string; enabled: boolean }
-  | { kind: 'workflow_duplicate'; name: string; count: number }
-  /**
-   * Pending mode only: a declaration the base has and the branch drops, while the store still
-   * carries it. An option's `key` is `<field key>/<option key>`; a label names every
-   * repository still carrying it.
-   */
-  | {
-      kind: 'removed';
-      surface: 'project_field' | 'issue_field' | 'option' | 'issue_type' | 'label';
-      key: string;
-      name: string;
-      repositories?: string[];
-    }
-  /**
-   * Pending mode only: a base field's `key` is gone from the branch, but a branch field on
-   * the same surface carries the base field's `name` under a different key — a key-only
-   * rename, not a removal, and the store still carries the object under that name either way.
-   */
-  | { kind: 'key_changed'; surface: SchemaField['location']; fromKey: string; toKey: string; name: string };
+  | { kind: 'workflow_duplicate'; name: string; count: number };
 
 export type FindingKind = Finding['kind'];
 
@@ -110,8 +90,6 @@ export const FINDING_KINDS: readonly FindingKind[] = [
   'workflow_missing',
   'workflow_undeclared',
   'workflow_duplicate',
-  'removed',
-  'key_changed',
 ];
 
 /**
@@ -280,195 +258,4 @@ export function diffSchema(spec: IssueSchema, live: LiveStore): Finding[] {
     ...workflowFindings(spec, live),
   ];
   return FINDING_KINDS.flatMap((kind) => findings.filter((finding) => finding.kind === kind));
-}
-
-// ─── Pending mode (D17) ─────────────────────────────────────────────────────────────────────
-//
-// `schema verify --pending <base-ref>` holds TWO schemas, the base's and the branch's, and
-// judges the store against the branch's with what the pull request itself changed in view.
-// Identity is the KEY; a field's `location` is compared separately.
-//
-// | The branch, relative to its base | Pending mode |
-// |---|---|
-// | adds a field, option, issue type, label or workflow | its absence from the store is tolerated |
-// | moves a field to the other `location` and changes nothing else | its absence at the new location, and the old object still standing, are tolerated |
-// | removes a declaration the store still carries | a `removed` finding |
-// | removes a declaration the store no longer carries | consistent: no finding |
-// | changes a field's `key` while its `name` and `location` stay the same | a `key_changed` finding naming both keys |
-// | renames, retypes, or changes an option set, or a workflow's `enabled` | never tolerated |
-//
-// A relocation IGNORES `pinned_to`, which only an issue field carries: plan step 4.3 moves
-// `Priority`, `Effort` and `Groomed` to `location: issue_field` with `pinned_to` in the same
-// edit, and step 4.7 merges that pull request before step 4.8 creates the fields.
-
-/**
- * What a branch's schema adds or relocates relative to its base: the identities
- * `schema verify --pending` treats as expected-absent (D17).
- *
- * An object is added when no object with its KEY exists in the base. A name changed under an
- * unchanged key is a CHANGE, not an addition, so it is never tolerated.
- */
-export interface PendingAdditions {
-  fields: Set<string>;
-  /** `<field key>/<option key>`, including every option of an added field. */
-  options: Set<string>;
-  issueTypes: Set<string>;
-  labels: Set<string>;
-  /** Workflow names: a workflow has no key, and its name is what the API lists. */
-  workflows: Set<string>;
-  /** Field key → where it was and what it was called at base, for a pure relocation. */
-  relocations: Map<string, { from: SchemaField['location']; name: string }>;
-}
-
-/** A field with its location stripped, for comparing everything a relocation must not change. */
-function withoutLocation(field: SchemaField): string {
-  // `JSON.stringify` drops a key whose value is `undefined`.
-  return JSON.stringify({ ...field, location: undefined, pinnedTo: undefined });
-}
-
-export function pendingAdditions({ base, branch }: { base: IssueSchema; branch: IssueSchema }): PendingAdditions {
-  const baseFields = new Map(base.fields.map((field) => [field.key, field]));
-  const additions: PendingAdditions = {
-    fields: new Set(),
-    options: new Set(),
-    issueTypes: new Set(),
-    labels: new Set(),
-    workflows: new Set(),
-    relocations: new Map(),
-  };
-  for (const field of branch.fields) {
-    const before = baseFields.get(field.key);
-    if (before === undefined) additions.fields.add(field.key);
-    else if (before.location !== field.location && withoutLocation(before) === withoutLocation(field)) {
-      additions.relocations.set(field.key, { from: before.location, name: before.name });
-    }
-    const baseOptions = new Set((before?.options ?? []).map((option) => option.key));
-    for (const option of field.options ?? []) {
-      if (!baseOptions.has(option.key)) additions.options.add(`${field.key}/${option.key}`);
-    }
-  }
-  const baseTypes = new Set(base.issueTypes.map((type) => type.key));
-  for (const type of branch.issueTypes) if (!baseTypes.has(type.key)) additions.issueTypes.add(type.key);
-  const baseLabels = new Set(base.labels.map((label) => label.key));
-  for (const label of branch.labels) if (!baseLabels.has(label.key)) additions.labels.add(label.key);
-  const baseWorkflows = new Set(base.workflows.map((workflow) => workflow.name));
-  for (const workflow of branch.workflows) if (!baseWorkflows.has(workflow.name)) additions.workflows.add(workflow.name);
-  return additions;
-}
-
-/** Whether a relocated field's OLD live object is the one this undeclared finding names. */
-function isRelocationLeftover(
-  additions: PendingAdditions,
-  { from, name }: { from: SchemaField['location']; name: string },
-): boolean {
-  return [...additions.relocations.values()].some((relocation) => relocation.from === from && relocation.name === name);
-}
-
-/** Whether one finding is exactly the absence of something the branch adds or relocates. */
-export function isPendingAddition(finding: Finding, additions: PendingAdditions): boolean {
-  switch (finding.kind) {
-    case 'unresolved':
-      if (finding.surface === 'issue_type') return additions.issueTypes.has(finding.key);
-      return additions.fields.has(finding.key) || additions.relocations.has(finding.key);
-    case 'option_missing':
-      return additions.options.has(`${finding.field}/${finding.option}`);
-    case 'label_missing':
-      return additions.labels.has(finding.label);
-    case 'undeclared_project_field':
-      return isRelocationLeftover(additions, { from: 'project_field', name: finding.name });
-    case 'undeclared_issue_field':
-      return isRelocationLeftover(additions, { from: 'issue_field', name: finding.name });
-    case 'workflow_missing':
-      return additions.workflows.has(finding.name);
-    default:
-      // An extra option, a missing bot label, a removal, a key change: never an addition.
-      // None is tolerated in either mode.
-      return false;
-  }
-}
-
-/** Split findings into what still fails and what the branch's own additions account for. */
-export function partitionPending({
-  findings,
-  additions,
-}: {
-  findings: readonly Finding[];
-  additions: PendingAdditions;
-}): { drift: Finding[]; tolerated: Finding[] } {
-  return {
-    drift: findings.filter((finding) => !isPendingAddition(finding, additions)),
-    tolerated: findings.filter((finding) => isPendingAddition(finding, additions)),
-  };
-}
-
-/** The live surface a field at `location` sits on, or undefined when the caller did not read it. */
-function surfaceOf(live: LiveStore, location: SchemaField['location']): readonly LiveField[] | undefined {
-  return location === 'project_field' ? live.projectFields : live.issueFields;
-}
-
-function removedFieldFindings({ base, branch, live }: { base: IssueSchema; branch: IssueSchema; live: LiveStore }): Finding[] {
-  const branchFields = new Map(branch.fields.map((field) => [field.key, field]));
-  return base.fields.flatMap((before): Finding[] => {
-    const after = branchFields.get(before.key);
-    if (after === undefined) {
-      const surface = surfaceOf(live, before.location);
-      if (surface === undefined || resolveField(before, surface) === undefined) return [];
-      const renamedTo = branch.fields.find(
-        (field) => field.location === before.location && field.name === before.name && field.key !== before.key,
-      );
-      if (renamedTo !== undefined) {
-        return [{ kind: 'key_changed', surface: before.location, fromKey: before.key, toKey: renamedTo.key, name: before.name }];
-      }
-      return [{ kind: 'removed', surface: before.location, key: before.key, name: before.name }];
-    }
-    const surface = surfaceOf(live, after.location);
-    const found = surface === undefined ? undefined : resolveField(after, surface);
-    if (found === undefined) return [];
-    const kept = new Set((after.options ?? []).map((option) => option.key));
-    const liveOptions = new Set((found.options ?? []).map((option) => option.name));
-    return (before.options ?? [])
-      .filter((option) => !kept.has(option.key) && liveOptions.has(option.name))
-      .map((option): Finding => ({ kind: 'removed', surface: 'option', key: `${after.key}/${option.key}`, name: `${after.name}: ${option.name}` }));
-  });
-}
-
-/**
- * Every declaration present at base and absent at branch that the store STILL CARRIES, as a
- * `removed` finding. A removal whose object is already gone from the store is consistent —
- * "removal means the store still carries an object nothing declares" (D17) — so the pull
- * request that drops a declaration after its object was deleted by hand passes.
- *
- * A surface the caller did not read is not judged, as in `diffSchema`.
- */
-export function pendingRemovals({ base, branch, live }: { base: IssueSchema; branch: IssueSchema; live: LiveStore }): Finding[] {
-  const typeKeys = new Set(branch.issueTypes.map((type) => type.key));
-  const liveTypes = new Set((live.issueTypes ?? []).map((type) => type.name));
-  const types = live.issueTypes === undefined
-    ? []
-    : base.issueTypes
-        .filter((type) => !typeKeys.has(type.key) && liveTypes.has(type.name))
-        .map((type): Finding => ({ kind: 'removed', surface: 'issue_type', key: type.key, name: type.name }));
-  const labelKeys = new Set(branch.labels.map((label) => label.key));
-  const repositories = live.repositories ?? [];
-  const labels = live.repositories === undefined
-    ? []
-    : base.labels.flatMap((label): Finding[] => {
-        if (labelKeys.has(label.key)) return [];
-        const carrying = repositories.filter((repository) => repository.labels.includes(label.name)).map((repository) => repository.name);
-        return carrying.length === 0 ? [] : [{ kind: 'removed', surface: 'label', key: label.key, name: label.name, repositories: carrying }];
-      });
-  return [...removedFieldFindings({ base, branch, live }), ...types, ...labels];
-}
-
-/**
- * Pending mode end to end: the branch's strict findings, less what its additions and
- * relocations account for, plus every removal the store still carries.
- */
-export function diffPending({ base, branch, live }: { base: IssueSchema; branch: IssueSchema; live: LiveStore }): {
-  drift: Finding[];
-  tolerated: Finding[];
-} {
-  const { drift, tolerated } = partitionPending({ findings: diffSchema(branch, live), additions: pendingAdditions({ base, branch }) });
-  const all = [...drift, ...pendingRemovals({ base, branch, live })];
-  return { drift: FINDING_KINDS.flatMap((kind) => all.filter((finding) => finding.kind === kind)), tolerated };
 }

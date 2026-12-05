@@ -51,10 +51,6 @@ const WORKFLOW_TEMPLATES = path.join(
  * known to be incomplete (gco-devkit#793).
  */
 const HOSTED_ROUTE_CONTRACT = new Set([
-  "gco-frontend-ci.yml#performance_checks",
-  "gco-frontend-ci.yml#visual_regression_tests",
-  "gco-frontend-vrt-baselines.yml#generate_baselines",
-  // The website twins of the three frontend entries above (RFC §6 rename step 1), hosted for the same reasons.
   "gco-website-ci.yml#performance_checks",
   "gco-website-ci.yml#visual_regression_tests",
   "gco-website-vrt-baselines.yml#generate_baselines",
@@ -101,18 +97,11 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release-gate.yml#release-gate-decide",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
-  "gco-frontend-deploy-production.yml#validate-inputs",
-  "gco-frontend-deploy-production.yml#check-release-exists",
-  "gco-frontend-deploy-production.yml#deploy-frontend-production",
-  // The opt-in pseudo-locale scans before a production deploy: pinned with every other job of
-  // their workflows by `CLOUDFLARE__CI__WORKERS_RW_TOKEN`, and jobs of their own so the deploy job installs nothing.
-  "gco-frontend-deploy-production.yml#pseudo-scan",
-  "gco-frontend-deploy-staging.yml#validate-inputs",
-  "gco-frontend-deploy-staging.yml#deploy-frontend-staging",
-  // The website twins of the six frontend deploy entries above (RFC §6 rename step 1), pinned by the same token.
   "gco-website-deploy-production.yml#validate-inputs",
   "gco-website-deploy-production.yml#check-release-exists",
   "gco-website-deploy-production.yml#deploy-website-production",
+  // The opt-in pseudo-locale scan before a production deploy: pinned with every other job of
+  // its workflow by `CLOUDFLARE__CI__WORKERS_RW_TOKEN`, and a job of its own so the deploy job installs nothing.
   "gco-website-deploy-production.yml#pseudo-scan",
   "gco-website-deploy-staging.yml#validate-inputs",
   "gco-website-deploy-staging.yml#deploy-website-staging",
@@ -308,7 +297,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 54 -> 55: `devkit-renovate-records.yml#write` joined, which writes a Renovate branch's acceptance records.
     // 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, which merges the E2E shards' reports.
     // 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, the E2E suite's shard matrix.
-    expect(fleet).toHaveLength(57);
+    // 57 -> 47: the ten fleet jobs of the frontend CI and PSI reusables left with them.
+    expect(fleet).toHaveLength(47);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -324,12 +314,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 56 -> 57 and 54 -> 55: `devkit-renovate-records.yml#write` joined, a local fleet job holding no secret.
   // 57 -> 58 and 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, a local fleet job holding no secret.
   // 58 -> 59 and 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, a local fleet job, the E2E suite's shard matrix.
-  it("pins the complete 59-job fleet map and re-derives all 57 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(59);
+  // 59 -> 49 and 57 -> 47: the ten fleet jobs of the frontend reusables left with them; the website ones stay.
+  it("pins the complete 49-job fleet map and re-derives all 47 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(49);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(57);
+    expect(expectedLocal.size).toBe(47);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -381,7 +372,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 75 -> 76: `gco-check-overrides.yml#open-pr` joined, pinned by the App key (recorded beside its entry above).
     // 76 -> 77: `devkit-ci.yml#acceptance-stop` joined, hosted for its `actions: write` token (recorded beside its
     // entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(77);
+    // 77 -> 68: the nine hosted jobs of the frontend reusables left with them; the website ones stay.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(68);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -393,12 +385,12 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
 
     const pageWeight = routings.find(
       (routing) =>
-        routing.workflowFile === "gco-frontend-ci.yml" &&
+        routing.workflowFile === "gco-website-ci.yml" &&
         routing.jobKey === "page_weight_budgets",
     );
     const lighthouse = routings.find(
       (routing) =>
-        routing.workflowFile === "gco-frontend-ci.yml" &&
+        routing.workflowFile === "gco-website-ci.yml" &&
         routing.jobKey === "performance_checks",
     );
     expect(pageWeight?.jobName).toBe("Page Weight Budgets");
@@ -440,9 +432,10 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // rather than slipping past every assertion below it.
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
   // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (RFC §6 rename step 1).
-  it("all 35 reusables expose no runner-selection input", async () => {
+  // 35 -> 30: the five frontend reusables deleted once no repository called them.
+  it("all 30 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(35);
+    expect(files).toHaveLength(30);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

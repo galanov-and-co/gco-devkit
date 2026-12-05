@@ -1,6 +1,3 @@
-# The website twin of `build-frontend` (RFC §6 rename step 1): the same inputs, steps and outputs, with `frontend`
-# renamed `website` throughout. Change both actions together until the frontend one is deleted;
-# `devkit-website-frontend-pair.unit.test.ts` fails when they drift.
 name: 'Build Website'
 description: 'Complete website build process with dependency installation, building, and artifact upload'
 

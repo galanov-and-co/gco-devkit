@@ -35,10 +35,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { renderTemplate } from '../../src/engine/template.js';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
 
-const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
+const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-website-ci.yml');
 
-/** Where each guard runs. `${{ inputs.frontend-path }}`, or the guard is inert. */
-const REQUIRED_WORKING_DIRECTORY = '${{ inputs.frontend-path }}';
+/** Where each guard runs. `${{ inputs.website-path }}`, or the guard is inert. */
+const REQUIRED_WORKING_DIRECTORY = '${{ inputs.website-path }}';
 
 /**
  * The guarded steps, and what each one's skip message must name. A guard that
@@ -391,7 +391,7 @@ describe.each(GUARDED_STEPS)('the template’s own `$step` step', ({ step, scrip
  * order of the job's own steps are read from the workflow.
  */
 describe('the downloaded dist artifact, and the steps that read it', () => {
-  const DIST_ARTIFACT = 'frontend-dist-${{ needs.setup.outputs.artifact-suffix }}';
+  const DIST_ARTIFACT = 'website-dist-${{ needs.setup.outputs.artifact-suffix }}';
 
   interface DownloadStep {
     name?: string;
@@ -475,17 +475,17 @@ describe('the downloaded dist artifact, and the steps that read it', () => {
  * is no `dist/` and the tests fail on a missing directory rather than on a page.
  */
 describe('the built-output tests run on the build they test', () => {
-  it('follows the `Build Frontend` step in the same job', async () => {
+  it('follows the `Build Website` step in the same job', async () => {
     const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
     const owners = Object.entries(doc.jobs).filter(([, body]) =>
       (body.steps ?? []).some((step) => step.name === 'Built-output tests'),
     );
-    expect(owners.map(([job]) => job)).toEqual(['build_frontend']);
+    expect(owners.map(([job]) => job)).toEqual(['build_website']);
     const steps = owners[0]![1].steps ?? [];
     const names = steps.map((step) => step.name);
-    const build = names.indexOf('Build Frontend');
-    expect(build, 'build_frontend has no `Build Frontend` step').toBeGreaterThanOrEqual(0);
-    expect(steps[build]!.uses ?? '').toMatch(/\/\.github\/actions\/build-frontend@/);
+    const build = names.indexOf('Build Website');
+    expect(build, 'build_website has no `Build Website` step').toBeGreaterThanOrEqual(0);
+    expect(steps[build]!.uses ?? '').toMatch(/\/\.github\/actions\/build-website@/);
     expect(names.indexOf('Built-output tests')).toBeGreaterThan(build);
   });
 });

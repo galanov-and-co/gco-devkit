@@ -30,7 +30,7 @@ inputs:
     description: >-
       'true' runs `wrangler deploy --dry-run` and stops: nothing is uploaded,
       no Cloudflare API is called, and the route guard and read-back are skipped, so no token is
-      needed. `gco-frontend-ci.yml` runs it on the CI-built `dist/` in a checkout with nothing
+      needed. `gco-website-ci.yml` runs it on the CI-built `dist/` in a checkout with nothing
       installed, the conditions a release deploy runs under.
     required: false
     default: 'false'
@@ -40,7 +40,7 @@ outputs:
     description: 'The Worker version this deploy uploaded and now routes at 100%'
     value: ${{ steps.read-back.outputs.version-id }}
   routes:
-    description: 'The route patterns bound to the Worker after the deploy, comma-separated'
+    description: 'The declared route patterns, comma-separated, checked live after the deploy; empty for a config that declares no route, whose live routes are not compared'
     value: ${{ steps.guard-post.outputs.routes }}
 
 runs:
@@ -76,8 +76,8 @@ runs:
     # This pair of steps used to be `cloudflare/wrangler-action@v4` with only
     # `apiToken`, `workingDirectory` and `command`. No caller installs
     # dependencies before it — `gco-release-deploy-staging.yml`,
-    # `gco-workers-deploy.yml`, `gco-frontend-deploy-staging.yml` and
-    # `gco-frontend-deploy-production.yml` all check the repository out, download
+    # `gco-workers-deploy.yml`, `gco-website-deploy-staging.yml` and
+    # `gco-website-deploy-production.yml` all check the repository out, download
     # the released artifact and extract it into `dist/`, nothing more. So
     # `workingDirectory` had no `node_modules` and wrangler-action:
     #
@@ -94,16 +94,18 @@ runs:
     # WHY NOT INSTALL, THE WAY `apply-d1-migrations` DOES. That sibling fixes the same
     # class of bug with `setup-node-pnpm` + a workspace install, and it can, because its
     # only caller already carries the credential: `gco-workers-deploy.yml` declares
-    # `PACKAGES_READ_TOKEN` (:43) and maps it to `GH_PACKAGES_TOKEN` at workflow level
-    # (:53), precisely so that sibling can install.
+    # `GH__CI__PACKAGES_R_TOKEN` (:86) and maps it to `GH_PACKAGES_TOKEN` at workflow level
+    # (:102), precisely so that sibling can install.
     #
-    # That caller is one of the four listed above; the OTHER THREE declare and map
-    # nothing. A workspace install here pulls the private `@galanov-and-co/*` tarballs,
-    # so it would have to add `PACKAGES_READ_TOKEN` to all three — declared on each
-    # reusable, mapped at workflow level, and passed by every consumer's thin caller.
-    # `t1-ci-born-compliance.acceptance.test.ts` asserts that whole chain end to end and
-    # `devkit-reusable-workflow-contract.unit.test.ts` pins the installing set at 14, so
-    # the cost is three reusables plus every caller in every repo, not one line here.
+    # That caller is one of the four listed above. Of the OTHER THREE, only
+    # `gco-website-deploy-production.yml` maps the credential, for its pseudo-scan job;
+    # the other two declare and map nothing. A workspace install here pulls the private
+    # `@galanov-and-co/*` tarballs, so it would have to add the credential to both —
+    # declared on each reusable, mapped at workflow level, and passed by every consumer's
+    # thin caller. `structure-ci-born-compliance.acceptance.test.ts` asserts that whole
+    # chain end to end and `devkit-reusable-workflow-contract.unit.test.ts` pins the
+    # installing set, so the cost is two reusables plus every caller in every repo, not
+    # one line here.
     # (The scope at stake is the npm registry credential. It is NOT `packages: read`:
     # `gco-release-deploy-staging.yml` already declares that one, for the GHCR manifest
     # read on its Go deploy path — that reusable is not workers-only.)
@@ -163,9 +165,9 @@ runs:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
       run: bash "$GITHUB_ACTION_PATH/install-wrangler-reader.sh"
 
-    # Fails before anything uploads on a config with no route, a custom domain, a zone_id
-    # or bare-string route, a pattern another Worker holds, or a production route change
-    # the dispatch did not declare with `route-change`. Writes `command`, the deploy the
+    # Fails before anything uploads on a custom domain, a zone_id or bare-string route, a
+    # pattern another Worker holds, or a production route change the dispatch did not
+    # declare with `route-change`; a config with no route passes. Writes `command`, the deploy the
     # next step runs (route-guard.mjs says when each is chosen).
     - name: Check routes before the deploy
       id: guard-pre
@@ -184,12 +186,14 @@ runs:
     # (`command` = versions; route-guard.mjs lists what it compares: routes, cron schedules,
     # workers.dev state, and what only `wrangler deploy` applies), the deploy is
     # `wrangler versions upload` then `wrangler versions deploy <id>@100%`. Neither writes a
-    # trigger. `wrangler deploy` always PUTs the Worker's routes, even unchanged ones, so a
-    # deploy token that holds Workers Scripts Edit and only Workers Routes Read is refused on
-    # that PUT after the upload (gco-platform staging-leg run 41750120590). Anything else
-    # (`command` = deploy) still runs `wrangler deploy`, which needs Workers Routes Edit; where
-    # routes change only through an admin path, that path runs first and this deploy then
-    # reads the routes unchanged.
+    # trigger. `wrangler deploy` PUTs the Worker's routes whenever the config declares any,
+    # even unchanged ones, so a deploy token that holds Workers Scripts Edit and only Workers
+    # Routes Read is refused on that PUT after the upload (gco-platform staging-leg run
+    # 41750120590). Anything else (`command` = deploy) still runs `wrangler deploy`, which then
+    # needs Workers Routes Edit; where routes change only through an admin path, that path runs
+    # first and this deploy then reads the routes unchanged. A config that declares no route
+    # always takes `wrangler deploy`, which then writes no route, so its earlier routes stay
+    # bound.
     #
     # On the deploy path a route publish refused with Cloudflare's authentication error (code
     # 10000) is named. The match is on the routes call, because a refused upload also returns
@@ -198,7 +202,7 @@ runs:
     # A dry run is `wrangler deploy --dry-run`, with `--outdir` so the summary can list what
     # would upload: wrangler resolves and bundles as either command would here, and stops before
     # the API, so it writes no route. It stays `deploy` because `versions upload --dry-run` logs no
-    # asset-directory read, which the no-install row (t2-frontend-no-install-deploy) checks.
+    # asset-directory read, which the no-install row (build-website-no-install-deploy) checks.
     - name: Deploy to ${{ inputs.environment }}
       shell: bash
       working-directory: ${{ inputs.service-path }}
@@ -281,7 +285,8 @@ runs:
         WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: node "$GITHUB_ACTION_PATH/read-back.mjs"
 
-    # Live must now equal declared; a route wrangler's fallback left behind is named.
+    # Live must now equal declared; a route wrangler's fallback left behind is named. A config
+    # that declares no route is not compared (route-guard.mjs says why).
     - name: Check routes after the deploy
       id: guard-post
       if: inputs.dry-run != 'true'
@@ -304,14 +309,22 @@ runs:
         VERSION_ID: ${{ steps.read-back.outputs.version-id }}
         TARGETS: ${{ steps.read-back.outputs.targets }}
         ROUTES: ${{ steps.guard-post.outputs.routes }}
+        COMMAND: ${{ steps.guard-pre.outputs.command }}
       run: |
         echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
         echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
         echo "**Environment:** $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
         echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
         echo "**Version:** $VERSION_ID (100%)" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Routes:** $ROUTES" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Targets:** ${TARGETS:-(none: versions deploy publishes no targets; routes above)}" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Routes:** ${ROUTES:-(none declared; live routes not compared)}" >> "$GITHUB_STEP_SUMMARY"
+        # Only `versions deploy` publishes no targets by design; `wrangler deploy` with no route,
+        # crons or workers.dev publishes none either.
+        if [ "$COMMAND" = versions ]; then
+          NO_TARGETS='(none: versions deploy publishes no targets; routes above)'
+        else
+          NO_TARGETS='(none published)'
+        fi
+        echo "**Targets:** ${TARGETS:-$NO_TARGETS}" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Publish dry-run summary
       if: inputs.dry-run == 'true'

@@ -25,9 +25,17 @@ describe('branch creation', () => {
   let originDir: string;
   let originMain: string;
   let logs: string[];
+  let savedGitConfig: string | undefined;
 
+  // From git 2.54 a commit, a fetch, or the receive-pack behind a push starts a detached `git maintenance run --auto`
+  // whose geometric repack writes packs into `.git/objects` after the command has returned, so `afterEach` deleting
+  // the tree races it and fails with ENOTEMPTY. Every git these tests start, the tool's included, reads the config
+  // file GIT_CONFIG_GLOBAL names, and that file turns it off, so no git process outlives the test.
   beforeEach(() => {
     tempDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'worktree-unit-')));
+    fs.writeFileSync(path.join(tempDir, 'gitconfig'), '[maintenance]\n\tauto = false\n');
+    savedGitConfig = process.env['GIT_CONFIG_GLOBAL'];
+    process.env['GIT_CONFIG_GLOBAL'] = path.join(tempDir, 'gitconfig');
     repoDir = path.join(tempDir, 'my-project');
     originDir = path.join(tempDir, 'origin.git');
     fs.mkdirSync(repoDir);
@@ -50,6 +58,8 @@ describe('branch creation', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    if (savedGitConfig === undefined) delete process.env['GIT_CONFIG_GLOBAL'];
+    else process.env['GIT_CONFIG_GLOBAL'] = savedGitConfig;
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
