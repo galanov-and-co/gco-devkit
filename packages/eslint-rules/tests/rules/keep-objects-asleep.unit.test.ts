@@ -51,6 +51,9 @@ ruleTester.run('keep-objects-asleep', rule, {
     'const { setTimeout } = options; setTimeout(run);',
     // `accept` with an argument is not the standard WebSocket accept
     'form.accept(file);',
+    // An object is never itself a WebSocket: its own `accept` method is not the standard accept
+    'await this.accept();',
+    'this.accept({ userId });',
     // Reading an `accept` property calls nothing
     'const header = request.headers.accept;',
     // A computed `accept` key is a variable, not the method name
@@ -148,7 +151,16 @@ setTimeout(run, 50);`,
       errors: [{ messageId: 'outbound' }],
     },
     {
-      code: 'res.webSocket?.accept({ allowHalfOpen: true });',
+      code: 'const res = await fetch(url); res.webSocket?.accept({ allowHalfOpen: true });',
+      errors: [{ messageId: 'outbound' }],
+    },
+    {
+      code: '(await fetch(url)).webSocket.accept();',
+      errors: [{ messageId: 'outbound' }],
+    },
+    // A service binding's or stub's fetch is a fetch too
+    {
+      code: 'const resp = await this.env.FEED.fetch(request); resp.webSocket.accept();',
       errors: [{ messageId: 'outbound' }],
     },
     // ...also when the upgrade's socket is held in a variable first, as Cloudflare's outbound example does
@@ -157,12 +169,38 @@ setTimeout(run, 50);`,
       errors: [{ messageId: 'outbound' }],
     },
     {
-      code: 'const { webSocket } = resp; webSocket.accept();',
+      code: 'const resp = await fetch(url); const { webSocket } = resp; webSocket.accept();',
       errors: [{ messageId: 'outbound' }],
     },
     {
-      code: 'const { webSocket: ws } = resp; ws?.accept();',
+      code: 'const resp = await fetch(url); const { webSocket: ws } = resp; ws?.accept();',
       errors: [{ messageId: 'outbound' }],
+    },
+    {
+      code: 'const { webSocket } = await fetch(url); webSocket.accept();',
+      errors: [{ messageId: 'outbound' }],
+    },
+    // A server socket kept in a property named webSocket is not outbound: it can hibernate with ctx.acceptWebSocket()
+    {
+      code: 'this.webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    {
+      code: 'session.webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    {
+      code: 'const server = this.webSocket; server.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    {
+      code: 'const { webSocket } = session; webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
+    },
+    // A response not awaited from a call is not traced: the accept message names both remedies
+    {
+      code: 'res.webSocket.accept();',
+      errors: [{ messageId: 'accept' }],
     },
     // A socket from anywhere else keeps the accept message, which names both remedies
     {
@@ -310,11 +348,11 @@ tsRuleTester.run('keep-objects-asleep (TypeScript)', rule, {
     },
     // A non-null or type assertion on the upgrade's socket is still that socket
     {
-      code: 'const ws = resp.webSocket!; ws.accept();',
+      code: 'const resp = await fetch(url); const ws = resp.webSocket!; ws.accept();',
       errors: [{ messageId: 'outbound' }],
     },
     {
-      code: 'const ws = resp.webSocket as WebSocket; ws.accept();',
+      code: 'const resp = (await fetch(url)) as Response; const ws = resp.webSocket as WebSocket; ws.accept();',
       errors: [{ messageId: 'outbound' }],
     },
     {
