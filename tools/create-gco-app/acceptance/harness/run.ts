@@ -27,6 +27,7 @@ import path from 'node:path';
 import type { CommandResult, VitestJsonResult } from './exec.js';
 import { extractJson, jsonReportText } from './exec.js';
 import type { Scenario } from '../scenarios.js';
+import { isHttpWorker } from '../../src/engine/template.js';
 
 // ─── Path conventions (mirror the scaffolder) ────────────────────────────────
 
@@ -1718,7 +1719,8 @@ export interface FamilyInstance {
 export function familyInstances(scenario: Scenario, family: PerInstanceFamily): FamilyInstance[] {
   const soFar = new Map<boolean, number>();
   return scenario.components
-    .filter((comp) => comp.type === family)
+    // A host of Durable Object classes runs none of an HTTP worker's checks; its rows come with Phase 32.
+    .filter((comp) => comp.type === family && comp.role === undefined)
     .map((comp) => {
       const localized = family !== 'worker' || comp.localized === true;
       const ordinal = soFar.get(localized) ?? 0;
@@ -1798,11 +1800,9 @@ function isPerInstanceFamily(type: string): type is PerInstanceFamily {
 export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
   const checks: RunTierCheck[] = [];
 
-  // Root-level checks — present for every scenario that has a worker/go (the
-  // openapi family) or always (deps:overrides:check, scan:*).
-  const hasWorkerOrGo = scenario.components.some(
-    (c) => c.type === 'worker' || c.type === 'go',
-  );
+  // Root-level checks — present for every scenario that has an HTTP worker or go (the
+  // openapi family; a host of Durable Object classes has none) or always (deps:overrides:check, scan:*).
+  const hasWorkerOrGo = scenario.components.some((c) => isHttpWorker(c) || c.type === 'go');
   for (const check of [
     'deps:overrides:check',
     'scan:semgrep',
@@ -1841,7 +1841,10 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
   for (const comp of scenario.components) {
     if (!isPerInstanceFamily(comp.type)) continue;
     const family = comp.type;
-    const { battery, localized } = instances.get(`${family}/${comp.name}`)!;
+    // A host has no instance (`familyInstances`): it runs none of an HTTP worker's battery.
+    const instance = instances.get(`${family}/${comp.name}`);
+    if (instance === undefined) continue;
+    const { battery, localized } = instance;
     for (const check of batteryChecks(family, battery, localized)) {
       checks.push({ id: `${family}:${comp.name}:${check}`, family, check, instance: comp.name });
     }

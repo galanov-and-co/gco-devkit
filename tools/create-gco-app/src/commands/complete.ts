@@ -6,15 +6,17 @@ export const COMPLETE_SUBCOMMAND = '__complete';
 
 const TOP_LEVEL = ['create', 'add', 'dev', 'completion', 'help'];
 const COMPLETION_SHELLS = ['bash', 'zsh'];
-const ADD_VERBS = ['website', 'worker', 'go', 'mobile', 'database', 'schema', 'binding', 'i18n'];
+const ADD_VERBS = ['website', 'worker', 'go', 'mobile', 'database', 'schema', 'binding', 'durable-object', 'i18n'];
 const DATABASE_TYPES = ['d1', 'postgres'];
 const ADD_SCHEMA_FLAGS = ['--type'];
 const ADD_WORKER_FLAGS = ['--i18n'];
+const ADD_DURABLE_OBJECT_FLAGS = ['--class'];
 const CREATE_FLAGS = [
   '--org',
   '--domain',
   '--website',
   '--worker',
+  '--durable-object',
   '--go',
   '--mobile',
   '--d1',
@@ -61,6 +63,12 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
     // (which bash splits into `--type`, `=`, `d1`); it is never a positional.
     const { positional, typed } = withoutTypeFlag(prev);
     const verb = positional[1];
+    // `add durable-object <host> [--class <Class>]`: the class is a new name, so nothing completes it.
+    if (verb === 'durable-object') {
+      if (prev.at(-1) === '--class') return [];
+      if (cur.startsWith('--')) return prev.includes('--class') ? [] : ADD_DURABLE_OBJECT_FLAGS;
+      return positional.length === 2 ? await listHostNames() : [];
+    }
     const takesType = verb === undefined || verb === 'schema';
     if (prev.at(-1) === '--type' || (prev.at(-1) === '=' && prev.at(-2) === '--type')) {
       return takesType ? DATABASE_TYPES : [];
@@ -167,6 +175,17 @@ async function listWorkerNames(): Promise<string[]> {
     const root = await findProjectRoot(process.cwd());
     const manifest = await readManifest(root);
     return manifest.spec.components.filter((c) => c.type === 'worker').map((c) => c.name);
+  } catch {
+    return [];
+  }
+}
+
+/** The hosts: `add durable-object` adds a class to one, or re-renders it. */
+async function listHostNames(): Promise<string[]> {
+  try {
+    const root = await findProjectRoot(process.cwd());
+    const manifest = await readManifest(root);
+    return manifest.spec.components.filter((c) => c.type === 'worker' && c.role === 'durable-object').map((c) => c.name);
   } catch {
     return [];
   }

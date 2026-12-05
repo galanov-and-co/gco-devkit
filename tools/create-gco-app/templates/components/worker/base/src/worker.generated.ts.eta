@@ -39,3 +39,11 @@ export const assets = [{ name: 'ASSETS', part: 'i18n' }] as const;
 <% } else { -%>
 export const assets = [] as const;
 <% } -%>
+<% if (it.role === 'durable-object') { -%>
+
+/**
+ * This host's Durable Object classes, as `.gco.spec.json` records them in "classes". `create-gco-app
+ * add durable-object` rewrites this list, `src/classes.generated.ts` and the wrangler region from it.
+ */
+export const classes = [<%= (it.classes || []).map((c) => `'${c}'`).join(', ') %>] as const;
+<% } -%>

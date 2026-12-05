@@ -14,13 +14,17 @@ COMMANDS
       --domain <domain>      Root domain (e.g. my-product.dev)
       --website <name>      Add website component (repeatable)
       --worker <name>        Add worker component (repeatable)
+      --durable-object <host>
+                             Add a host of Durable Object classes: a worker
+                             with no route and one class named after it
+                             (repeatable)
       --go <name>            Add Go server component (repeatable)
       --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
       --d1 <name>            Add D1 database (repeatable)
       --postgres <name>      Add the Postgres database (one per project)
       --i18n [worker]        Give a worker the i18n part, for one that shows
                              people text: bare, every --worker; with a name,
-                             that worker (repeatable)
+                             that worker or --durable-object host (repeatable)
       --max-tier <n>         Ship English and every language of tiers 0 to n
                              (0-3; default 1): the spec's i18n.maxTier
       --no-install           Skip pnpm install
@@ -29,11 +33,14 @@ COMMANDS
                              gco-wiki checkout
 
   add <verb> <arg1> [arg2]
-    Add a component, database, schema, binding, or a worker's i18n to an existing project.
+    Add a component, database, schema, binding, Durable Object class, or a worker's i18n to an existing project.
     Run from anywhere inside the project tree.
     Forms:
       add website <name>                 Astro/React website at website/<name>/
       add worker   <name> [--i18n]        Cloudflare Worker at edge/workers/<name>/; --i18n gives it the i18n part
+      add durable-object <host> [--class <Class>]
+                                          A host of Durable Object classes at edge/workers/<host>/, or a class added
+                                          to it; with no --class on an existing host, re-render it from its classes
       add go       <name>                 Go service at server/<name>/
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
       add database <d1|postgres> <name>   New database: D1 with a public schema, Postgres with a schema named <name>.
@@ -42,7 +49,8 @@ COMMANDS
                    [--type d1|postgres]   Which one, when a D1 and a Postgres share the name
       add binding  <worker> d1 <db> | <go-service> <db>
                                           Bind a worker to a D1, or a go service to its one postgres
-      add i18n     <worker>               Give a worker the i18n part: catalogs, the sync step, localized error messages
+      add i18n     <worker>               Give a worker the i18n part: catalogs and the sync step; an HTTP worker's
+                                          localized error messages, a host's renderer
 
   dev use-local-deps
     Point @galanov-and-co/* dependencies at a local gco-devkit checkout.

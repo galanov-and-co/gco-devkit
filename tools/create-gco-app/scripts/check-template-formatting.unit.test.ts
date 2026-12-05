@@ -42,7 +42,15 @@ describe('findTemplateFormatWorkspaces', () => {
   it('checks the worker overlay layers under the base layer, and no other workspace has layers', async () => {
     const workspaces = await findTemplateFormatWorkspaces();
     expect(workspaces.filter((w) => w.layers.length > 0).map((w) => [w.dir, w.layers])).toEqual([
-      ['components/worker/base', ['components/worker/http', 'components/worker/i18n']],
+      [
+        'components/worker/base',
+        [
+          'components/worker/http',
+          'components/worker/durable-object',
+          'components/worker/i18n/http',
+          'components/worker/i18n/durable-object',
+        ],
+      ],
     ]);
   });
 
@@ -60,10 +68,10 @@ describe('findTemplateFormatWorkspaces', () => {
     const workspace = {
       dir: 'components/worker/base',
       script: TEMPLATE_FORMAT_CHECK_SCRIPT,
-      layers: ['components/worker/http', 'components/worker/i18n'],
+      layers: ['components/worker/http', 'components/worker/i18n/http'],
     };
     const http = (await prettierCheckArgs(workspace, 'components/worker/http'))?.slice(3) ?? [];
-    const i18n = (await prettierCheckArgs(workspace, 'components/worker/i18n'))?.slice(3) ?? [];
+    const i18n = (await prettierCheckArgs(workspace, 'components/worker/i18n/http'))?.slice(3) ?? [];
     expect(http).toContain('src/i18n-message.ts');
     expect(i18n).toContain('src/i18n-message.ts');
   });
@@ -121,7 +129,7 @@ describe('an overlay layer under the base layer\'s ignore file', () => {
       'components/worker/base/package.json.eta': '{ "scripts": { "format:check": "prettier --check ." } }\n',
       'components/worker/base/prettier.config.cjs': 'module.exports = {};\n',
       'components/worker/base/.prettierignore': 'src/generated/orval/\n/src/i18n/locales.ts\n',
-      'components/worker/i18n/README.md': '# i18n\n',
+      'components/worker/i18n/http/README.md': '# i18n\n',
       ...files,
     };
     for (const [rel, content] of Object.entries(all)) {

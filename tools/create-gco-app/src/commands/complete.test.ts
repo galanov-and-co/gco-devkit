@@ -96,13 +96,14 @@ describe('computeCompletions — completion <shell>', () => {
 });
 
 describe('computeCompletions — create', () => {
-  it('emits all 12 flags for "--"', async () => {
+  it('emits all 13 flags for "--"', async () => {
     const result = await computeCompletions(['create', '--']);
     expect(result).toEqual([
       '--org',
       '--domain',
       '--website',
       '--worker',
+      '--durable-object',
       '--go',
       '--mobile',
       '--d1',
@@ -132,10 +133,10 @@ describe('computeCompletions — create', () => {
 });
 
 describe('computeCompletions — add', () => {
-  it('emits the 8 verbs at the verb position', async () => {
+  it('emits the 9 verbs at the verb position', async () => {
     const result = await computeCompletions(['add', '']);
     expect(result.sort()).toEqual(
-      ['binding', 'database', 'i18n', 'website', 'go', 'mobile', 'schema', 'worker'].sort(),
+      ['binding', 'database', 'durable-object', 'i18n', 'website', 'go', 'mobile', 'schema', 'worker'].sort(),
     );
   });
 
@@ -187,7 +188,7 @@ describe('computeCompletions — add', () => {
   });
 
   it('does not count --type and its value as positionals', async () => {
-    const verbs = ['binding', 'database', 'go', 'i18n', 'mobile', 'schema', 'website', 'worker'];
+    const verbs = ['binding', 'database', 'durable-object', 'go', 'i18n', 'mobile', 'schema', 'website', 'worker'];
     expect((await computeCompletions(['add', '--type', 'd1', ''])).sort()).toEqual(verbs);
     expect((await computeCompletions(['add', '--type=d1', ''])).sort()).toEqual(verbs);
     // bash splits --type=d1 at the "=" into three words.
@@ -375,6 +376,7 @@ describe('computeCompletions — add binding and add i18n (dynamic)', () => {
         components: [
           { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [] },
           { name: 'edge', type: 'worker', path: 'edge/workers/edge', i18n: true },
+          { name: 'tenant', type: 'worker', path: 'edge/workers/tenant', role: 'durable-object', classes: ['Tenant'] },
           { name: 'svc', type: 'go', path: 'server/go/svc', databases: [] },
         ],
         databases: [
@@ -394,11 +396,11 @@ describe('computeCompletions — add binding and add i18n (dynamic)', () => {
   });
 
   it('offers the components a binding can go on', async () => {
-    expect((await computeCompletions(['add', 'binding', ''])).sort()).toEqual(['api', 'edge', 'svc']);
+    expect((await computeCompletions(['add', 'binding', ''])).sort()).toEqual(['api', 'edge', 'svc', 'tenant']);
   });
 
   it('offers add i18n every worker', async () => {
-    expect(await computeCompletions(['add', 'i18n', ''])).toEqual(['api', 'edge']);
+    expect(await computeCompletions(['add', 'i18n', ''])).toEqual(['api', 'edge', 'tenant']);
     expect(await computeCompletions(['add', 'i18n', 'api', ''])).toEqual([]);
   });
 
@@ -414,6 +416,14 @@ describe('computeCompletions — add binding and add i18n (dynamic)', () => {
 
   it('offers nothing for a component the manifest does not hold', async () => {
     expect(await computeCompletions(['add', 'binding', 'web', ''])).toEqual([]);
+  });
+
+  it('offers add durable-object the hosts alone, then --class until it is given', async () => {
+    expect(await computeCompletions(['add', 'durable-object', ''])).toEqual(['tenant']);
+    expect(await computeCompletions(['add', 'durable-object', 'tenant', ''])).toEqual([]);
+    expect(await computeCompletions(['add', 'durable-object', 'tenant', '--'])).toEqual(['--class']);
+    expect(await computeCompletions(['add', 'durable-object', 'tenant', '--class', ''])).toEqual([]);
+    expect(await computeCompletions(['add', 'durable-object', 'tenant', '--class', 'Room', '--'])).toEqual([]);
   });
 });
 
@@ -466,6 +476,7 @@ describe('__complete (CLI end-to-end)', () => {
       '--domain',
       '--website',
       '--worker',
+      '--durable-object',
       '--go',
       '--mobile',
       '--d1',

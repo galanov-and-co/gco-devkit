@@ -7,6 +7,7 @@ import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { bindingFragmentPath, bindingTarget, isKnownSlot } from '../scaffold/binding-kinds.js';
+import { classModuleStem } from '../manifest/classes.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
@@ -25,6 +26,53 @@ export interface Component {
   bindings?: Binding[];
   /** A worker that takes the i18n part (`.gco.spec.json` `"i18n": true`). Missing means none. */
   i18n?: true;
+  /** A worker's role; missing means `http`. Only a worker records one. */
+  role?: WorkerRole;
+  /** A host's Durable Object class names, in `.gco.spec.json` order. Only a host records them. */
+  classes?: string[];
+}
+
+/** What a worker is: an HTTP worker serves requests, a host holds Durable Object classes. */
+export const WORKER_ROLES = ['http', 'durable-object'] as const;
+export type WorkerRole = (typeof WORKER_ROLES)[number];
+
+/** A worker's role, `http` unless the manifest writes one. */
+export function workerRole(component: Pick<Component, 'role'>): WorkerRole {
+  return component.role ?? 'http';
+}
+
+/** The render-context fields of a worker's role: its role and, for a host, its classes; none for another type. */
+export function roleContext(component: Pick<Component, 'type' | 'role' | 'classes'>): Pick<TemplateContext, 'role' | 'classes'> {
+  if (component.type !== 'worker') return {};
+  return { role: workerRole(component), classes: [...(component.classes ?? [])] };
+}
+
+/**
+ * The context's `hasComponentType` for `components`: whether each type is present, `worker` counting HTTP workers
+ * only. It is the one HTTP-worker test of every OpenAPI site: `packages/openapi`, its CI and hook, the root OpenAPI
+ * scripts and the clients a caller generates are for a component that serves an HTTP API, which a host does not.
+ */
+export function componentTypesPresent(
+  components: readonly Pick<Component, 'type' | 'role'>[],
+): { website: boolean; worker: boolean; go: boolean } {
+  return {
+    website: components.some((c) => c.type === 'website'),
+    worker: components.some(isHttpWorker),
+    go: components.some((c) => c.type === 'go'),
+  };
+}
+
+/**
+ * A worker that serves HTTP: one of role `http`. The test every OpenAPI site makes of a worker, templates included
+ * (`it.isHttpWorker`): an HTTP worker owns or shares the edge OpenAPI surface, a host has none.
+ */
+export function isHttpWorker(component: Pick<Component, 'type' | 'role'>): boolean {
+  return component.type === 'worker' && !isHost(component);
+}
+
+/** A worker of role `durable-object`: it holds classes and serves no HTTP. */
+export function isHost(component: Pick<Component, 'type' | 'role'>): boolean {
+  return component.type === 'worker' && workerRole(component) === 'durable-object';
 }
 
 /** Context passed to every template render. */
@@ -70,6 +118,15 @@ export interface TemplateContext {
    * branch on. Undefined outside a worker's rendering.
    */
   i18n?: boolean;
+  /**
+   * Component-scoped rendering: the worker's role (`workerRole`), which its base templates branch on. Undefined
+   * outside a worker's rendering.
+   */
+  role?: WorkerRole;
+  /** Component-scoped rendering: a host's class names, in `.gco.spec.json` order; empty for an HTTP worker. */
+  classes?: string[];
+  /** Class-module rendering (`add durable-object --class`): the class the module declares. */
+  className?: string;
   /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
   binding?: DatabaseResource;
   /** The worker `deploy.yml` rendering: the D1 database its inputs default to (`planWorkflows`). */
@@ -81,6 +138,10 @@ export interface TemplateContext {
   /** Schema-scoped rendering: the schema name (e.g. "public", "users") */
   schemaName?: string;
   dependencies?: TemplateDependencies;
+  /**
+   * Which component types the project holds (`componentTypesPresent`). `worker` counts HTTP workers only: every
+   * reader gates an OpenAPI piece on it, and a host of Durable Object classes serves no HTTP API.
+   */
   hasComponentType?: Partial<{
     website: boolean;
     worker: boolean;
@@ -187,6 +248,10 @@ export async function renderTemplate(
       postgresDev,
       // Where a Go component serves its API routes (`./go-route-prefix.ts`).
       goRoutePrefix,
+      // The module file of a host's class, without its extension (`../manifest/classes.ts`).
+      classModuleStem,
+      // Whether a component is a worker that serves HTTP, the test of every OpenAPI site (`isHttpWorker`).
+      isHttpWorker,
     });
     return rendered;
   }

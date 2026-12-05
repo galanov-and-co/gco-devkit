@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import type { WorkerRole } from '../engine/template.js';
 import { TEMPLATES_DIR } from './templates-dir.js';
 
 /**
@@ -10,6 +11,8 @@ import { TEMPLATES_DIR } from './templates-dir.js';
  */
 export interface BindingKindEntry {
   dir: string;
+  /** The worker roles that may hold a binding of this kind: `add binding` refuses it on any other. */
+  roles: readonly WorkerRole[];
   /** The resource a binding of this kind names by its `to`, among the project's databases; `undefined` when none. */
   target: (databases: readonly DatabaseResource[], to: string) => DatabaseResource | undefined;
   /** How a message names the resource this kind binds. */
@@ -25,6 +28,7 @@ export interface BindingKindEntry {
 export const BINDING_KINDS: Readonly<Record<Binding['kind'], BindingKindEntry>> = {
   d1: {
     dir: 'd1',
+    roles: ['http', 'durable-object'],
     target: (databases, to) => databases.find((d) => d.type === 'd1' && d.name === to),
     targetNoun: 'D1 database',
     fragments: {

@@ -42,12 +42,14 @@ it) warns. A project with no Postgres database, or no go.mod requiring goose, ha
 check.
 
 `deploy` reads the `wrangler.toml` of each website and Worker. `[env.staging]` and
-`[env.production]` must each declare routes, every one written `{ pattern, zone_name }`
-in `routes` or as a one-entry `route` table, never both (never a bare string, a custom
-domain, `zone_id` or an empty `zone_name`), and `workers_dev` and `preview_urls` must be
-`false` in each, set there or at the top level. A top-level `route` or `routes` is an
-error, since every environment inherits it. A website's `config.PROD_SITE_URL` must be an
-origin whose host a production route serves (an error). The production verify fetches the
+`[env.production]` each declare their own routes, if any: a Worker reached only through
+bindings, a Durable Object host among them, declares none. Every route is written
+`{ pattern, zone_name }` in `routes` or as a one-entry `route` table, never both (never a
+bare string, a custom domain, `zone_id` or an empty `zone_name`), and `workers_dev` and
+`preview_urls` must be `false` in each, with routes or without, set there or at the top
+level. A top-level `route` or `routes` is an error, since every environment inherits it. A
+website must declare a production route that serves its `config.PROD_SITE_URL`, an origin
+(an error otherwise). The production verify fetches the
 literal `verify-url` its production caller in `.github/workflows/` passes, else
 `PROD_SITE_URL`: a `verify-url` on an unrouted host, or with a query or fragment, is an
 error, and a path no production route serves warns. Its `STAGING_SITE_URL` host is matched

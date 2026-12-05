@@ -30,7 +30,7 @@ const REQUIRED_SCENARIO_SHAPES = [
   },
   {
     slug: 'multi-worker',
-    components: ['worker:api', 'worker:edge'],
+    components: ['worker:api', 'worker:edge', 'worker:tenant:durable-object', 'worker:ledger:durable-object:localized'],
     databases: [],
   },
   { slug: 'go-only', components: ['go:api'], databases: [] },
@@ -79,8 +79,8 @@ const REQUIRED_SCENARIO_SHAPES = [
 ] as const;
 
 /** A scenario component as the inventory above writes it: `type:name`, then `:localized` for the i18n part. */
-const shapeOf = ({ type, name, localized }: { type: string; name: string; localized?: true }): string =>
-  `${type}:${name}${localized === true ? ':localized' : ''}`;
+const shapeOf = ({ type, name, localized, role }: { type: string; name: string; localized?: true; role?: string }): string =>
+  `${type}:${name}${role === undefined ? '' : `:${role}`}${localized === true ? ':localized' : ''}`;
 
 describe('the acceptance scenario matrix', () => {
   it('carries 13 scenarios: the 12 §9 verification shapes the scaffolder accepts plus full-multi-stack', () => {
@@ -109,6 +109,16 @@ describe('the acceptance scenario matrix', () => {
       const localized = scenario.components.filter((c) => c.localized === true);
       expect(localized.filter((c) => c.type !== 'worker'), scenario.slug).toEqual([]);
     }
+  });
+
+  it('gives a role to workers alone, and holds a host with the i18n part and one without', () => {
+    for (const scenario of [...SCENARIOS, ...REFUSED_SCENARIOS]) {
+      const withRole = scenario.components.filter((c) => c.role !== undefined);
+      expect(withRole.filter((c) => c.type !== 'worker'), scenario.slug).toEqual([]);
+    }
+    const hosts = SCENARIOS.flatMap((s) => s.components.filter((c) => c.role === 'durable-object'));
+    expect(hosts.some((c) => c.localized === true), 'a host with the i18n part').toBe(true);
+    expect(hosts.some((c) => c.localized !== true), 'a host without it').toBe(true);
   });
 
   it('gives no scaffolded scenario a second Postgres database', () => {

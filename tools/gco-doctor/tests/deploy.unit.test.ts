@@ -108,6 +108,21 @@ describe('deploy rule — a conforming config', () => {
     expect(await run(WEBSITE, WORKER)).toEqual([]);
   });
 
+  it('reports nothing for a Worker with no route in either environment: an HTTP worker, and a host (decision 86)', async () => {
+    const noRoutes = wrangler({ staging: 'workers_dev = false\npreview_urls = false', production: 'workers_dev = false\npreview_urls = false\nroutes = []' });
+    write(WORKER, 'wrangler.toml', noRoutes);
+    expect(await run(WORKER)).toEqual([]);
+
+    const HOST: Component = { type: 'worker', name: 'tenant', path: 'edge/workers/tenant' };
+    write(HOST, 'wrangler.toml', `${noRoutes}\n[exports.Tenant]\ntype = "durable-object"\nstorage = "sqlite"\n`);
+    expect(await run(HOST)).toEqual([]);
+  });
+
+  it('still refuses a route-less environment that publishes the Worker on workers.dev', async () => {
+    write(WORKER, 'wrangler.toml', wrangler({ staging: 'workers_dev = true\npreview_urls = false' }));
+    expect(errors(await run(WORKER))).toEqual(['[env.staging] workers_dev is true']);
+  });
+
   it('accepts several routes, and a wildcard host and path matching the site root', async () => {
     write(
       WEBSITE,
@@ -176,18 +191,7 @@ describe('deploy rule — each listed violation is an error', () => {
     ]);
   });
 
-  it('an environment with no routes, or with no table at all', async () => {
-    write(WEBSITE, 'wrangler.toml', wrangler({ staging: 'workers_dev = false\npreview_urls = false' }));
-    write(WEBSITE, 'package.json', sitePackage());
-    expect(errors(await run(WEBSITE))).toEqual(['[env.staging] declares no routes']);
-
-    write(
-      WEBSITE,
-      'wrangler.toml',
-      wrangler({ staging: 'workers_dev = false\npreview_urls = false\nroutes = []' }),
-    );
-    expect(errors(await run(WEBSITE))).toEqual(['[env.staging] declares no routes']);
-
+  it('an environment with no table at all', async () => {
     write(WORKER, 'wrangler.toml', 'name = "api"\nworkers_dev = false\npreview_urls = false\n');
     expect(errors(await run(WORKER))).toEqual(['No [env.staging]', 'No [env.production]']);
   });
@@ -242,6 +246,14 @@ describe('deploy rule — each listed violation is an error', () => {
     expect(errors(results)).toEqual([
       'config.PROD_SITE_URL host www.demo.dev is served by no [env.production] route (demo.dev/*)',
     ]);
+    expect(results[0]?.line).toBe(16);
+  });
+
+  it('a website whose production environment declares no route: PROD_SITE_URL is served by none', async () => {
+    write(WEBSITE, 'wrangler.toml', wrangler({ production: 'workers_dev = false\npreview_urls = false' }));
+    write(WEBSITE, 'package.json', sitePackage());
+    const results = await run(WEBSITE);
+    expect(errors(results)).toEqual(['config.PROD_SITE_URL host demo.dev is served by no [env.production] route']);
     expect(results[0]?.line).toBe(16);
   });
 
@@ -407,12 +419,6 @@ describe('deploy rule — route forms and published hosts', () => {
     );
     write(WEBSITE, 'package.json', sitePackage('https://Demo.DEV'));
     expect(await run(WEBSITE)).toEqual([]);
-  });
-
-  it('a production environment with no routes is an error', async () => {
-    write(WEBSITE, 'wrangler.toml', wrangler({ production: 'workers_dev = false\npreview_urls = false' }));
-    write(WEBSITE, 'package.json', sitePackage());
-    expect(errors(await run(WEBSITE))).toEqual(['[env.production] declares no routes']);
   });
 
   it('staging workers_dev or preview_urls not false, a quoted string named as written', async () => {

@@ -46,7 +46,7 @@
  *                             gco-doctor's "negative" IS this lifecycle.
  *  - `openapi:codegen:check` (root) — generated artifacts non-empty (§6.4).
  *                             Negative: edit a generated consumer artifact.
- *  - `openapi:manifest:check` — runs, and its summary covers every worker and Go service the scaffold holds.
+ *  - `openapi:manifest:check` — runs, and its summary covers every HTTP worker and Go service the scaffold holds.
  *
  * THREE PHASES (§6.1): Phase 1 generate+install; positive + no-op
  * proof; negative mutation on a FRESH COPY (`withMutatedCopy`).
@@ -99,6 +99,8 @@ import {
   overridesFor,
 } from '../../src/dependencies/sources.js';
 import { readManifest } from '../../src/manifest/read.js';
+import { isHttpWorker } from '../../src/engine/template.js';
+import type { ScenarioComponent } from '../scenarios.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -271,12 +273,12 @@ const LEDGER_NOTICE_HAND_AUTHORED =
 const LEDGER_STALE_PROBE = 'gco-ledger-firing-stale-probe';
 
 /**
- * Where root `openapi:codegen` writes each Worker's and Go service's generated code, relative to the project: it
+ * Where root `openapi:codegen` writes each HTTP worker's and Go service's generated code, relative to the project: it
  * regenerates every one of them (gco-devkit#1142), not only the first of each type.
  */
-function generatedDirs(components: readonly { type: string; name: string }[]): string[] {
+function generatedDirs(components: readonly ScenarioComponent[]): string[] {
   return components.flatMap((c) =>
-    c.type === 'worker'
+    isHttpWorker(c)
       ? [`${workerDir(c.name)}/src/generated/`]
       : c.type === 'go'
         ? [`${goDir(c.name)}/pkg/api/`]
@@ -1308,12 +1310,12 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           result.output.slice(-2000),
       ).toBe(0);
       // Proof of work: the check's own summary, naming every service it
-      // discovered — each worker and Go service of the scaffold, all COVERED.
+      // discovered — each HTTP worker and Go service of the scaffold, all COVERED; a host serves no API.
       // pnpm's echo carries only the command, so an emptied or missing check
       // prints none of it.
       const services = scaffold.scenario.components
         .flatMap((c) =>
-          c.type === 'worker' ? [workerDir(c.name)] : c.type === 'go' ? [goDir(c.name)] : [],
+          isHttpWorker(c) ? [workerDir(c.name)] : c.type === 'go' ? [goDir(c.name)] : [],
         )
         .sort();
       const summary = manifestCoverageSummary(result.output);

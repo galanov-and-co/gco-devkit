@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { COMPONENT_LAYERS, componentParts, componentTemplateFiles, composeLayers, takesI18n } from './layers.js';
+import { COMPONENT_LAYERS, componentParts, componentTemplateFiles, composeLayers, layerChain, takesI18n } from './layers.js';
 import type { TemplateLayer } from './layers.js';
 
 const tempDirs: string[] = [];
@@ -107,8 +107,33 @@ describe('composeLayers', () => {
 });
 
 describe('the worker template layers', () => {
-  it('compose base, the http role overlay and the i18n part, in that order', () => {
-    expect(COMPONENT_LAYERS.worker?.map((layer) => layer.dir)).toEqual(['base', 'http', 'i18n']);
+  it('compose base, the role overlays and the i18n part, in that order', () => {
+    expect(COMPONENT_LAYERS.worker?.map((layer) => layer.dir)).toEqual([
+      'base',
+      'http',
+      'durable-object',
+      'i18n/http',
+      'i18n/durable-object',
+    ]);
+  });
+
+  it('give a host the durable-object overlay alone: its plain entry and its classes module, no HTTP file', async () => {
+    const host = await componentTemplateFiles('worker', { role: 'durable-object', i18n: false });
+    const http = await componentTemplateFiles('worker', { role: 'http', i18n: false });
+    expect(host.get('src/index.ts')).toMatch(/components\/worker\/durable-object\/src\/index\.ts$/);
+    expect(host.get('src/classes.generated.ts.eta')).toMatch(/components\/worker\/durable-object\/src\/classes\.generated\.ts\.eta$/);
+    expect([...host.values()].filter((source) => source.includes('/components/worker/http/'))).toEqual([]);
+    expect(http.has('src/classes.generated.ts.eta')).toBe(false);
+  });
+
+  it('chain a layer with the role-free layers and those of its own role only', () => {
+    const layers = COMPONENT_LAYERS.worker!;
+    const dirs = (index: number) => layerChain(layers, index).map((layer) => layer.dir);
+    expect(dirs(0)).toEqual(['base']);
+    expect(dirs(1)).toEqual(['base', 'http']);
+    expect(dirs(2)).toEqual(['base', 'durable-object']);
+    expect(dirs(3)).toEqual(['base', 'http', 'i18n/http']);
+    expect(dirs(4)).toEqual(['base', 'durable-object', 'i18n/durable-object']);
   });
 
   it('compose without an undeclared overlap and keep .prettierignore in base', async () => {
@@ -117,24 +142,25 @@ describe('the worker template layers', () => {
     expect(files.get('src/worker.generated.ts.eta')).toMatch(/components\/worker\/base\/src\/worker\.generated\.ts\.eta$/);
     expect(files.get('.prettierignore')).toMatch(/components\/worker\/base\/\.prettierignore$/);
     expect(files.get('src/index.ts.eta')).toMatch(/components\/worker\/http\/src\/index\.ts\.eta$/);
-    expect(files.get('src/i18n/negotiate.ts')).toMatch(/components\/worker\/i18n\/src\/i18n\/negotiate\.ts$/);
+    expect(files.get('src/i18n/negotiate.ts')).toMatch(/components\/worker\/i18n\/http\/src\/i18n\/negotiate\.ts$/);
   });
 
   it('take the i18n part only with it: the http overlay ships the no-op localized-message hook the part replaces', async () => {
-    const plain = await componentTemplateFiles('worker', { i18n: false });
-    const localized = await componentTemplateFiles('worker', { i18n: true });
+    const plain = await componentTemplateFiles('worker', { role: 'http', i18n: false });
+    const localized = await componentTemplateFiles('worker', { role: 'http', i18n: true });
     expect([...plain.keys()].filter((rel) => rel.startsWith('src/i18n/') || rel.startsWith('tests/i18n/'))).toEqual([]);
     expect(plain.get('src/i18n-message.ts')).toMatch(/components\/worker\/http\/src\/i18n-message\.ts$/);
-    expect(localized.get('src/i18n-message.ts')).toMatch(/components\/worker\/i18n\/src\/i18n-message\.ts$/);
-    expect(localized.get('src/i18n/negotiate.ts')).toMatch(/components\/worker\/i18n\/src\/i18n\/negotiate\.ts$/);
+    expect(localized.get('src/i18n-message.ts')).toMatch(/components\/worker\/i18n\/http\/src\/i18n-message\.ts$/);
+    expect(localized.get('src/i18n/negotiate.ts')).toMatch(/components\/worker\/i18n\/http\/src\/i18n\/negotiate\.ts$/);
     expect(await componentTemplateFiles('worker')).toEqual(localized);
   });
 
   it('give the i18n part to a worker that records "i18n": true, and no other component', () => {
     expect(takesI18n({ type: 'worker', i18n: true })).toBe(true);
-    expect(componentParts({ type: 'worker', i18n: true })).toEqual({ i18n: true });
+    expect(componentParts({ type: 'worker', i18n: true })).toEqual({ role: 'http', i18n: true });
     expect(takesI18n({ type: 'worker' })).toBe(false);
-    expect(componentParts({ type: 'worker' })).toEqual({ i18n: false });
+    expect(componentParts({ type: 'worker' })).toEqual({ role: 'http', i18n: false });
+    expect(componentParts({ type: 'worker', role: 'durable-object' })).toEqual({ role: 'durable-object', i18n: false });
     expect(takesI18n({ type: 'website', i18n: true })).toBe(false);
   });
 

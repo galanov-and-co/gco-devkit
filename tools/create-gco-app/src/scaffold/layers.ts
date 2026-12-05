@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { Component } from '../engine/template.js';
+import { workerRole, type Component, type WorkerRole } from '../engine/template.js';
 import { templateDestPath } from './template-path.js';
 import { TEMPLATES_DIR } from './templates-dir.js';
 
@@ -15,39 +15,63 @@ export interface TemplateLayer {
   replaces?: readonly string[];
   /** The part this layer is: a component takes it only when it takes the part (`takesI18n`). */
   part?: 'i18n';
+  /** The role this layer serves: a component takes it only in that role (`workerRole`). Missing: every role. */
+  role?: WorkerRole;
 }
 
-/** The parts a component takes, each layer's `part`. */
+/** The role a component takes and the parts it takes, each layer's `role` and `part`. */
 export interface ComponentParts {
+  role: WorkerRole;
   i18n: boolean;
 }
 
 /**
- * The component types whose templates are layered, and their layers in composition order: the base, the role overlay,
- * then each part, which a component takes only when it takes the part. A worker takes the `http` role, and the `i18n`
- * part when it opts in to i18n; the part replaces the role's no-op localized-message hook. A type not listed keeps
- * its templates directly in `templates/components/<type>/`.
+ * The component types whose templates are layered, and their layers in composition order: the base, the role
+ * overlays, then each part, which a component takes only when it takes the part. A component takes the overlay of its
+ * role alone: an HTTP worker `http/`, a host `durable-object/`, which both write the entry and so never compose as one
+ * chain. A worker takes the `i18n` part when it opts in to i18n, by role: an HTTP worker `i18n/http/`, locale
+ * negotiation and the localized-message hook that replaces the HTTP role's no-op one; a host `i18n/durable-object/`,
+ * a renderer its caller names the language to. What both roles share (the catalogs' sync step, env vars, `ASSETS`
+ * entry and packages) the base renders for a worker that takes the part. A type not listed keeps its templates directly in `templates/components/<type>/`.
  */
 export const COMPONENT_LAYERS: Readonly<Partial<Record<Component['type'], readonly TemplateLayer[]>>> = {
-  worker: [{ dir: 'base' }, { dir: 'http' }, { dir: 'i18n', part: 'i18n', replaces: ['src/i18n-message.ts'] }],
+  worker: [
+    { dir: 'base' },
+    { dir: 'http', role: 'http' },
+    { dir: 'durable-object', role: 'durable-object' },
+    { dir: 'i18n/http', part: 'i18n', role: 'http', replaces: ['src/i18n-message.ts'] },
+    { dir: 'i18n/durable-object', part: 'i18n', role: 'durable-object' },
+  ],
 };
 
-/** Every part, taken: the whole composed tree. */
-export const ALL_PARTS: ComponentParts = { i18n: true };
+/** An HTTP worker with every part: the composed tree a layer-blind reader reads. */
+export const ALL_PARTS: ComponentParts = { role: 'http', i18n: true };
 
 /** Whether `component` takes the i18n part: a worker whose manifest entry records `"i18n": true`. */
 export function takesI18n(component: Pick<Component, 'type' | 'i18n'>): boolean {
   return component.type === 'worker' && component.i18n === true;
 }
 
-/** The parts `component` takes. */
-export function componentParts(component: Pick<Component, 'type' | 'i18n'>): ComponentParts {
-  return { i18n: takesI18n(component) };
+/** The role and the parts `component` takes. */
+export function componentParts(component: Pick<Component, 'type' | 'i18n' | 'role'>): ComponentParts {
+  return { role: workerRole(component), i18n: takesI18n(component) };
 }
 
-/** `layers` without each part `parts` does not take. */
+/** `layers` without each layer of a role other than `parts.role`, or of a part `parts` does not take. */
 export function selectLayers(layers: readonly TemplateLayer[], parts: ComponentParts): TemplateLayer[] {
-  return layers.filter((layer) => layer.part === undefined || parts[layer.part]);
+  return layers.filter(
+    (layer) => (layer.role === undefined || layer.role === parts.role) && (layer.part === undefined || parts[layer.part]),
+  );
+}
+
+/**
+ * The layers a component composes up to and including `layers[index]`, as a component that takes it does: the
+ * role-free layers before it, and those of its role when it has one. A role-free layer composes with the role-free
+ * layers alone, which every role takes.
+ */
+export function layerChain(layers: readonly TemplateLayer[], index: number): TemplateLayer[] {
+  const { role } = layers[index]!;
+  return layers.slice(0, index + 1).filter((layer) => layer.role === undefined || layer.role === role);
 }
 
 /** The prettier ignore file: the formatting gate reads every layer under the base layer's copy. */

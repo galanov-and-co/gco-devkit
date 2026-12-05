@@ -41,6 +41,7 @@
     "acceptance/tests/structure-full-stack-structural.acceptance.test.ts": 9.5,
     "acceptance/tests/structure-generated-bindings.acceptance.test.ts": 24.7,
     "acceptance/tests/structure-go-image-architecture.acceptance.test.ts": 45.0,
+    "acceptance/tests/structure-host.acceptance.test.ts": 8.9,
     "acceptance/tests/structure-i18n-sync-scope.acceptance.test.ts": 86.5,
     "acceptance/tests/structure-lefthook-globs.acceptance.test.ts": 23.0,
     "acceptance/tests/structure-lint-scripts.acceptance.test.ts": 14.5,

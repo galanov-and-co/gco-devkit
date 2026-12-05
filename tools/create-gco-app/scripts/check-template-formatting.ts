@@ -59,7 +59,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { getDependencySources } from '../src/dependencies/sources.js';
-import { COMPONENT_LAYERS, composeLayers } from '../src/scaffold/layers.js';
+import { COMPONENT_LAYERS, composeLayers, layerChain } from '../src/scaffold/layers.js';
 import { templateDestPath } from '../src/scaffold/template-path.js';
 
 /** `tools/create-gco-app` — the package this script belongs to. */
@@ -125,11 +125,12 @@ async function overlayFilesToCheck(
   const prettier = await import('prettier');
   const plugins = (await prettier.resolveConfig(path.join(base, 'prettier.config.cjs')))?.plugins ?? [];
   const files: string[] = [];
-  // The tree up to and including this layer: a later part may replace one of its files, which a component without
-  // that part still takes, so each layer is checked on its own files.
+  // The tree up to and including this layer, as a component that takes it composes it (`layerChain`): a later part may
+  // replace one of its files, which a component without that part still takes, so each layer is checked on its own
+  // files, and two role overlays never compose together.
   const index = layers.findIndex((layer) => `components/${type}/${layer.dir}` === dir);
   if (index === -1) throw new Error(`templates/${dir} is not a layer of templates/${workspace.dir}.`);
-  for (const [rel, file] of await composeLayers(typeDir, layers.slice(0, index + 1))) {
+  for (const [rel, file] of await composeLayers(typeDir, layerChain(layers, index))) {
     if (!file.startsWith(overlay + path.sep)) continue;
     const { ignored } = await prettier.getFileInfo(path.join(base, templateDestPath(rel)), {
       ignorePath: path.join(base, '.prettierignore'),

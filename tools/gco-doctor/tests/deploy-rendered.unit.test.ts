@@ -168,7 +168,6 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
     );
     expect(errors(await run(TEMPLATE))).toEqual([
       'deploy/gco-home-prod/gateway: Top-level `routes` is inherited by every environment, so staging would claim the production hosts',
-      'deploy/gco-home-stg/gateway: [env.stg] declares no routes',
       'deploy/gco-home-stg/gateway: [env.stg] workers_dev is true',
     ]);
   });

@@ -23,6 +23,8 @@ import { createProject } from '../../src/create.js';
 import {
   addBinding,
   addComponent,
+  addDurableObject,
+  addI18n,
   addDatabase,
   addSchema,
   type BindingTarget,
@@ -199,6 +201,7 @@ export async function generateViaCreate(
     domain: DOMAIN,
     targetDir: projectDir,
     components: groupComponents(scenario),
+    durableObjects: hostNames(scenario),
     databases: groupDatabases(scenario),
     localizedWorkers: localizedWorkers(scenario),
     ...(opts.i18n ? { i18n: opts.i18n } : {}),
@@ -255,6 +258,11 @@ export async function generateViaAdd(
   // Step 3: add components incrementally. `skipWorkflowRender` is left false so
   // the add-path workflow emission is exercised (a §6.7 add-only concern).
   for (const comp of scenario.components) {
+    if (comp.role === 'durable-object') {
+      await addDurableObject(comp.name, { projectRoot: projectDir });
+      if (comp.localized === true) await addI18n(comp.name, { projectRoot: projectDir });
+      continue;
+    }
     await addComponent(comp.type, comp.name, {
       projectRoot: projectDir,
       skipInstall: true,
@@ -366,7 +374,7 @@ function groupComponents(scenario: Scenario): {
     mobile: [],
   };
   for (const comp of scenario.components) {
-    grouped[comp.type].push(comp.name);
+    if (comp.role === undefined) grouped[comp.type].push(comp.name);
   }
   return {
     ...(grouped.website.length > 0 ? { website: grouped.website } : {}),
@@ -393,6 +401,11 @@ export async function requireLocalizedWorker(projectDir: string, name: string): 
   }
 }
 
+/** The scenario's hosts of Durable Object classes: `createProject()`'s `durableObjects`, the CLI's `--durable-object`. */
+function hostNames(scenario: Scenario): string[] {
+  return scenario.components.filter((c) => c.type === 'worker' && c.role === 'durable-object').map((c) => c.name);
+}
+
 /** The scenario's workers that take the i18n part: `createProject()`'s `localizedWorkers`, the CLI's `--i18n`. */
 function localizedWorkers(scenario: Scenario): string[] {
   return scenario.components.filter((c) => c.type === 'worker' && c.localized === true).map((c) => c.name);
@@ -417,7 +430,7 @@ function groupDatabases(scenario: Scenario): {
 function componentFlags(scenario: Scenario): string[] {
   const flags: string[] = [];
   for (const comp of scenario.components) {
-    flags.push(`--${comp.type}`, comp.name);
+    flags.push(comp.role === 'durable-object' ? '--durable-object' : `--${comp.type}`, comp.name);
   }
   for (const db of scenario.databases) {
     flags.push(`--${db.type}`, db.name);

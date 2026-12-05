@@ -25,11 +25,12 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--domain <domain>` | Root domain for the project | `--domain myproduct.dev` |
 | `--website <name>` | Add a website component (repeatable) | `--website main` |
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
+| `--durable-object <host>` | Add a host of Durable Object classes: a worker with no route and one class named after it (repeatable) | `--durable-object tenant` |
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
 | `--mobile <name>` | Add an Expo/React Native app component (repeatable) | `--mobile app` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
 | `--postgres <name>` | Add the project's Postgres database (one per project; a new module is a schema in it) | `--postgres core` |
-| `--i18n [worker]` | Give a worker the i18n part, for one that shows people text: bare, every `--worker`; with a name, that worker (repeatable) | `--i18n api` |
+| `--i18n [worker]` | Give a worker the i18n part, for one that shows people text: bare, every `--worker`; with a name, that worker or `--durable-object` host (repeatable) | `--i18n api` |
 | `--max-tier <n>` | Ship English and every language of tiers 0 to n (0–3, default 1); sets the spec's `i18n.maxTier` | `--max-tier 2` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
@@ -176,6 +177,7 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 |---|---|---|
 | `website` | `website/<name>/` | Astro/React website application |
 | `worker` | `edge/workers/<name>/` | Cloudflare Worker (Hono) |
+| `durable-object` | `edge/workers/<host>/` | A host of Durable Object classes: no route, no HTTP app; `--class <Class>` adds a class, or on a host that does not exist yet, its only class |
 | `go` | `server/<name>/` | Go service |
 | `d1` | `edge/d1/<name>/` | Cloudflare D1 database |
 
@@ -187,6 +189,10 @@ npx @galanov-and-co/create-gco-app add website admin
 
 # Add a Cloudflare Worker
 npx @galanov-and-co/create-gco-app add worker notifications
+
+# Add a host of Durable Object classes, then a second class in it
+npx @galanov-and-co/create-gco-app add durable-object tenant
+npx @galanov-and-co/create-gco-app add durable-object tenant --class Room
 
 # Give a Worker that shows people text the i18n part (or add it with `add worker <name> --i18n`)
 npx @galanov-and-co/create-gco-app add i18n notifications

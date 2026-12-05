@@ -24,6 +24,14 @@ on:
         required: false
         type: boolean
         default: true
+      has-bundle-size:
+        description: >-
+          Whether this worker holds a bundle-size budget (runs the Bundle Size Check job's bundle-size:check).
+          Default true preserves the behaviour every scaffolded HTTP worker relies on; a host of Durable Object
+          classes, which serves no HTTP and ships no budget script, sets false.
+        required: false
+        type: boolean
+        default: true
       enable-pseudo-scan:
         description: >-
           Scan a production-env wrangler dry run of the built Worker for a pseudo-locale (gco-i18n pseudo-scan).
@@ -291,6 +299,7 @@ jobs:
   bundle-size:
     name: Bundle Size Check
     needs: build
+    if: ${{ inputs.has-bundle-size }}
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # §13, re-derived. Sample: every caller's Bundle Size Check job (nightale `worker-api-ci.yml`, gco-iam
     #   `workers-iam-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=102, longest 453s (job

@@ -44,6 +44,7 @@
 
 import type { ComponentType } from '../src/add.js';
 import type { DatabaseType } from '../src/manifest/read.js';
+import type { WorkerRole } from '../src/engine/template.js';
 
 /** A single component to scaffold (programmatic create input shape). */
 export interface ScenarioComponent {
@@ -54,6 +55,11 @@ export interface ScenarioComponent {
    * `GenerateOptions.i18n`, the spec's language block.
    */
   localized?: true;
+  /**
+   * A worker's role when it is not `http`: `durable-object` makes it a host of Durable Object classes
+   * (`create --durable-object <host>`, `add durable-object <host>`), its one class named after it.
+   */
+  role?: Exclude<WorkerRole, 'http'>;
 }
 
 /** A single database to scaffold. */
@@ -115,10 +121,14 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     slug: 'multi-worker',
-    description: 'Two workers — per-instance CI/check invocation.',
+    description:
+      'Two HTTP workers — per-instance CI/check invocation — and two hosts of Durable Object classes, which ' +
+      'the structure host rows read: `tenant` without the i18n part, `ledger` with it.',
     components: [
       { type: 'worker', name: 'api' },
       { type: 'worker', name: 'edge' },
+      { type: 'worker', name: 'tenant', role: 'durable-object' },
+      { type: 'worker', name: 'ledger', role: 'durable-object', localized: true },
     ],
     databases: [],
     isMultiInstance: true,

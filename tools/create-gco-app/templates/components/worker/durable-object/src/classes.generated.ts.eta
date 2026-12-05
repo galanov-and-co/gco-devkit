@@ -1,0 +1,11 @@
+<%= it.marks.generatedTs %>
+/**
+ * This host's Durable Object classes, one re-export each, from `.gco.spec.json`'s "classes".
+ * `create-gco-app add durable-object` rewrites this file whole; the entry re-exports it.
+ */
+<% if ((it.classes || []).length === 0) { -%>
+export {};
+<% } -%>
+<% for (const cls of it.classes || []) { -%>
+export { <%= cls %> } from './<%= it.classModuleStem(cls) %>.js';
+<% } -%>

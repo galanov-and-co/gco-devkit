@@ -1,5 +1,5 @@
 <% const comps = it.components || []; -%>
-<% const workers = comps.filter((c) => c.type === 'worker'); -%>
+<% const workers = comps.filter(it.isHttpWorker); -%>
 <% const gos = comps.filter((c) => c.type === 'go'); -%>
 <% const websites = comps.filter((c) => c.type === 'website'); -%>
 <% const mobiles = comps.filter((c) => c.type === 'mobile'); -%>

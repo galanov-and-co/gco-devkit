@@ -3,6 +3,7 @@ import {
   addBinding,
   addComponent,
   addDatabase,
+  addDurableObject,
   addI18n,
   addI18nNotice,
   addSchema,
@@ -28,6 +29,7 @@ const ADD_CODEGEN_PENDING_NOTICE =
 const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
   binding: { max: 3, text: 'add binding <worker> d1 <dbName> | add binding <goService> <postgresDbName>' },
   database: { max: 2, text: 'add database <d1|postgres> <name>' },
+  'durable-object': { max: 1, text: 'add durable-object <host> [--class <Class>]' },
   i18n: { max: 1, text: 'add i18n <worker>' },
   schema: { max: 2, text: 'add schema <dbName> <schemaName> [--type d1|postgres]' },
 };
@@ -35,11 +37,18 @@ const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
 export function registerAdd(program: Command): void {
   program
     .command('add <verb> <args...>')
-    .description('Add a component, database, schema, binding, or a worker\'s i18n to an existing project')
+    .description(
+      'Add a component, database, schema, binding, Durable Object class, or a worker\'s i18n to an existing project',
+    )
     .option('--type <d1|postgres>', 'add schema: the database type, when a D1 and a Postgres database share the name')
     .option('--i18n', 'add worker: give the worker the i18n part, for one that shows people text')
-    .action(async (verb: string, args: string[], options: { type?: string; i18n?: boolean }) => {
+    .option('--class <Class>', 'add durable-object: the class to add to the host')
+    .action(async (verb: string, args: string[], options: { type?: string; i18n?: boolean; class?: string }) => {
       const [arg1, arg2] = args as [string, string | undefined];
+      if (options.class !== undefined && verb !== 'durable-object') {
+        console.error('--class applies to add durable-object alone: add durable-object <host> [--class <Class>]');
+        process.exit(1);
+      }
       if (options.i18n === true && verb !== 'worker') {
         console.error(
           '--i18n applies to add worker alone: only a worker takes it; add i18n <worker> gives it to a worker that exists',
@@ -73,6 +82,27 @@ export function registerAdd(program: Command): void {
             `\nBound ${result.component.type}/${result.component.name} → ${result.db.type}/${result.db.name} in ${result.projectRoot}`,
           );
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`Error: ${message}`);
+          process.exit(1);
+        }
+      } else if (verb === 'durable-object') {
+        try {
+          const result = await addDurableObject(arg1, options.class === undefined ? {} : { className: options.class });
+          const classes = result.host.classes ?? [];
+          if (result.created) {
+            console.log(`\nAdded host ${result.host.name} with class ${classes.join(', ')} to ${result.projectRoot}`);
+            console.log(`  Component path: ${result.host.path}`);
+            console.log(`  Scaffolded ${result.writtenFiles.length} files`);
+          } else if (result.addedClass !== undefined) {
+            console.log(`\nAdded class ${result.addedClass} to host ${result.host.name} in ${result.projectRoot}`);
+          } else {
+            const listed = classes.length === 0 ? 'no class' : classes.join(', ');
+            console.log(`\nRe-rendered host ${result.host.name} from its classes (${listed}) in ${result.projectRoot}`);
+          }
+          if (!result.created) for (const file of result.writtenFiles) console.log(`  ${file}`);
+          for (const file of result.keptFiles) console.log(`  kept ${file}: already on disk, now the class's module`);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -255,7 +285,7 @@ export function registerAdd(program: Command): void {
         }
       } else {
         console.error(
-          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema | binding | i18n`,
+          `Unknown: "${verb}". Valid: ${COMPONENT_TYPES.join('|')} | database | schema | binding | durable-object | i18n`,
         );
         process.exit(1);
       }

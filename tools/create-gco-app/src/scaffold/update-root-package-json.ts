@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Component } from '../engine/template.js';
+import { componentTypesPresent, type Component } from '../engine/template.js';
 
 /**
  * Scripts gated on `hasComponentType.worker || hasComponentType.go` in
@@ -101,7 +101,8 @@ interface PackageJson {
  * @param projectRoot absolute path to the project root (the dir holding
  *                    `package.json` and `.gco.spec.json`).
  * @param component   the component being added — its type selects the OpenAPI
- *                    half only.
+ *                    half only, an HTTP worker's or a go service's
+ *                    (`componentTypesPresent`); a host's does not.
  */
 export async function updateRootPackageJson(
   projectRoot: string,
@@ -116,7 +117,8 @@ export async function updateRootPackageJson(
 
   let mutated = false;
 
-  if (component.type === 'worker' || component.type === 'go') {
+  const present = componentTypesPresent([component]);
+  if (present.worker || present.go) {
     for (const [name, command] of Object.entries(OPENAPI_SCRIPTS)) {
       if (scripts[name] === undefined) {
         scripts[name] = command;

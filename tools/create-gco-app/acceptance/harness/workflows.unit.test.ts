@@ -1,10 +1,11 @@
 /**
  * UNIT — `substituteInputs` turns a reusable's `working-directory` expression into the directory a caller's
  * `with:` names, so a run step is checked against the right `package.json`. `classifyRunStep` tells a pnpm
- * built-in, which runs locally as written, from a `package.json` script.
+ * built-in, which runs locally as written, from a `package.json` script. `runsOnInputs` turns a step or job off on
+ * the inputs its `if:` reads.
  */
 import { describe, expect, it } from 'vitest';
-import { classifyRunStep, substituteInputs } from './workflows.js';
+import { classifyRunStep, runsOnInputs, substituteInputs } from './workflows.js';
 
 describe('substituteInputs', () => {
   it('substitutes a single input, and its quoted fallback when the caller passes none', () => {
@@ -38,5 +39,33 @@ describe('classifyRunStep', () => {
       check: 'i18n:sync',
       ifPresent: true,
     });
+  });
+});
+
+describe('runsOnInputs', () => {
+  it('reads an input bare or in ${{ }}, and its negation', () => {
+    for (const condition of ['inputs.has-openapi', '${{ inputs.has-openapi }}', '${{inputs.has-openapi}}']) {
+      expect(runsOnInputs(condition, { 'has-openapi': 'true' }), condition).toBe(true);
+      expect(runsOnInputs(condition, { 'has-openapi': 'false' }), condition).toBe(false);
+    }
+    expect(runsOnInputs('${{ !inputs.has-openapi }}', { 'has-openapi': 'false' })).toBe(true);
+    expect(runsOnInputs('!inputs.has-openapi', { 'has-openapi': 'true' })).toBe(false);
+  });
+
+  it('counts an input that holds nothing as false, and a step with no if: as running', () => {
+    expect(runsOnInputs('${{ inputs.has-bundle-size }}', {})).toBe(false);
+    expect(runsOnInputs('${{ inputs.has-bundle-size }}', { 'has-bundle-size': '' })).toBe(false);
+    expect(runsOnInputs(undefined, {})).toBe(true);
+  });
+
+  it('keeps a step whose if: reads anything but inputs', () => {
+    for (const condition of [
+      "${{ steps.route.outputs.deploy == 'true' }}",
+      'always()',
+      "${{ inputs.has-openapi && github.event_name == 'push' }}",
+      "github.ref == 'refs/heads/main'",
+    ]) {
+      expect(runsOnInputs(condition, { 'has-openapi': 'false' }), condition).toBe(true);
+    }
   });
 });
