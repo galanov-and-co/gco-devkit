@@ -45,7 +45,7 @@
  *
  * `run-record` writes what one CI run's ledgers show it ran: `{ "full": true|false, "tree": <tree>, "missing": [...] }`.
  * A run is full when every file a full run holds (`fullRunFiles`) has a ledger entry. CI uploads the record as
- * `acceptance-full-<tree>` or `acceptance-partial-<tree>`, and a release's lookup reads the first name
+ * `acceptance-full-<tree>` or `acceptance-partial-<tree>`, and the nightly's lookup reads the first name
  * (`acceptance-changes.mjs`).
  */
 

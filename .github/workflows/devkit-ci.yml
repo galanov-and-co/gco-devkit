@@ -513,8 +513,11 @@ jobs:
   # selected files and sets `run` when they hold a fleet file, `visual` and `hermes` when they hold that hosted file. It
   # throws rather than guessing. `acceptance-shards.mjs` packs the selected files alone into entries by their seconds in
   # `acceptance/durations.json`. Neither needs an install: the
-  # closure comes from `pnpm ls` over the lockfile. `actions: read` is for the release route's lookup of a green full
-  # run (the artifacts API); the job writes nothing.
+  # closure comes from `pnpm ls` over the lockfile. A release-please pull request that changes only its component's
+  # release files gets every flag false, parity's included: no Acceptance job runs on it, while the `test` shards and the
+  # expo-doctor canary, which create-gco-app's release gate reads, run as on any pull request. `actions: read` and
+  # `GH_TOKEN` keep this planner the nightly's shape, whose lookup of a green full run (the artifacts API) uses them;
+  # a pull request's decision looks nothing up. The job writes nothing.
   planner:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
@@ -896,7 +899,7 @@ jobs:
   # required CI step a selected file pins ran in no entry (the planner's `selected`: a run that selected no
   # `run-ci-execution` file requires none), or a discovered one in none. The record then says what the run covered: it is
   # uploaded as `acceptance-full-<tree>` when every file a full run holds has a ledger entry, else as
-  # `acceptance-partial-<tree>`, and a create-gco-app release's lookup reads the first (`acceptance-changes.mjs`).
+  # `acceptance-partial-<tree>`: the names the nightly's job uploads too, whose lookup counts only its own runs.
   # It runs whenever any suite job was due (`run`, `visual` or `hermes`), a red entry included, so a ledger missing from a
   # red run is named too.
   acceptance-ledger:

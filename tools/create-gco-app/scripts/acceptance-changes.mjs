@@ -31,12 +31,14 @@
  * its second parent must be the head sha, and the list is `git diff --no-renames --name-only HEAD^1 HEAD`. On `push`
  * nothing is diffed: `parity` is true, `run` and `visual` false, since the nightly covers `main`.
  *
- * create-gco-app's own release-please pull request does not follow the path rule for `run` and `visual` while it changes
- * only the changelog, the manifest and the `version` of create-gco-app's `package.json`: the suite then runs only when
- * no green full run exists for the tree it releases, the base commit's. Any other file on that branch, such as a hand
- * edit to a template or a dependency beside the version, makes it an ordinary pull request under the path rule. A full
- * run uploads `acceptance-full-<tree>`; the lookup reads the artifacts API with `GH_TOKEN`, and an API error fails the
- * step.
+ * A release-please pull request (`release-please--branches--main--components--<component>`) runs no acceptance work
+ * at all, neither the suite nor parity, while it changes only its component's release files: the component's
+ * `CHANGELOG.md`, `.release-please-manifest.json` and the `version` of the component's `package.json`, the component
+ * mapped to its directory through the base's `.github/release-please-config.json` (owner 2026-12-05). The code it
+ * releases ran full CI on its own pull request, and the push to `main` runs parity again. create-gco-app's release gate
+ * reads only the release PR's `test` shard (cli.e2e) and expo-doctor canary, jobs outside this decision. Any other file
+ * on that branch, such as a hand edit to a template, a records commit or a `version.ts`, and a component the config
+ * does not name, make it an ordinary pull request under the path rule.
  *
  * The nightly (`schedule` or `workflow_dispatch`, `devkit-acceptance-nightly.yml`) runs a full run unless a green nightly
  * of the checked-out sha already uploaded `acceptance-full-<tree>`: it runs only when `main` moved since its last green
@@ -64,11 +66,15 @@ export const RELEASE_MANIFEST = '.release-please-manifest.json';
  * dependencies resolve from it, so a lockfile-only change (Renovate's lockfile maintenance) can break a scaffold.
  */
 export const ROOT_LOCKFILE = 'pnpm-lock.yaml';
-export const CGA_RELEASE_BRANCH = 'release-please--branches--main--components--create-gco-app';
+/** The head-ref prefix of every release-please pull request, one per component (`separate-pull-requests`). */
+export const RELEASE_BRANCH_PREFIX = 'release-please--branches--main--components--';
+export const CGA_RELEASE_BRANCH = `${RELEASE_BRANCH_PREFIX}create-gco-app`;
+export const RELEASE_CONFIG = '.github/release-please-config.json';
 export const NIGHTLY_WORKFLOW = '.github/workflows/devkit-acceptance-nightly.yml';
-/** The files create-gco-app's release changes whole; its `package.json` may change only its `version`. */
-export const RELEASE_FILES = [`${CREATE_GCO_APP}/CHANGELOG.md`, RELEASE_MANIFEST];
-export const RELEASE_PACKAGE_JSON = `${CREATE_GCO_APP}/package.json`;
+/** The files the release of the component in `dir` changes whole; its `package.json` may change only its `version`. */
+export function releaseFiles(dir) {
+  return [`${dir}/CHANGELOG.md`, RELEASE_MANIFEST];
+}
 const INTERNAL_SCOPE = '@galanov-and-co/';
 /** The files that name the internal packages a scaffold installs: the scaffold's catalogs, and its manifests. */
 const TEMPLATE_CATALOG = `${CREATE_GCO_APP}/dependencies/pnpm/pnpm-workspace.yaml`;
@@ -264,15 +270,29 @@ function versionOnlyChange(root, file) {
 }
 
 /**
- * The changed files that are not create-gco-app's release's own: anything but `RELEASE_FILES` and a `package.json`
- * change confined to `version`. Reads both sides of the checked-out merge commit.
+ * The changed files that are not the release's own, for the component in `dir`: anything but `releaseFiles(dir)` and
+ * a change to `<dir>/package.json` confined to `version`. Reads both sides of the checked-out merge commit.
  */
-export function nonReleaseFiles(root, files) {
+export function nonReleaseFiles(root, files, dir) {
+  const own = releaseFiles(dir);
   return files.filter((file) => {
-    if (RELEASE_FILES.includes(file)) return false;
-    if (file === RELEASE_PACKAGE_JSON) return !versionOnlyChange(root, file);
+    if (own.includes(file)) return false;
+    if (file === `${dir}/package.json`) return !versionOnlyChange(root, file);
     return true;
   });
+}
+
+/**
+ * The component a release-please head ref releases and its directory, read from the base's (`HEAD^1`) release-please
+ * config; `undefined` for any other ref, and for a component the config does not name. Throws when the config cannot
+ * be read or parsed, so a release branch never falls back to a guess.
+ */
+export function releaseComponent(root, headRef) {
+  if (typeof headRef !== 'string' || !headRef.startsWith(RELEASE_BRANCH_PREFIX)) return undefined;
+  const component = headRef.slice(RELEASE_BRANCH_PREFIX.length);
+  const config = JSON.parse(git(root, ['show', `HEAD^1:${RELEASE_CONFIG}`]));
+  const entry = Object.entries(config.packages ?? {}).find(([, value]) => value?.component === component);
+  return entry === undefined ? undefined : { component, dir: entry[0] };
 }
 
 /** Throws unless the closure holds every package in `REQUIRED_IN_CLOSURE`. */
@@ -309,7 +329,7 @@ export function greenFullRunExists(tree, ghApi, repository, only = {}) {
  * a network error, so a failed lookup is never read as "no run".
  */
 export function githubApi(apiPath, env = process.env) {
-  if (!env.GH_TOKEN) throw new Error('GH_TOKEN is not set: the release lookup needs the job token');
+  if (!env.GH_TOKEN) throw new Error('GH_TOKEN is not set: the nightly lookup needs the job token');
   const script = `
     const res = await fetch(process.argv[2] + '/' + process.argv[1], {
       headers: { authorization: 'Bearer ' + process.env.GH_TOKEN, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
@@ -379,18 +399,24 @@ export function decide(root, env, deps = {}) {
   const files = changedFiles(root, headSha).map((file) => classify(file, { ...workspace, linked }));
   const parity = files.some((f) => !f.skip);
 
-  let run = files.some((f) => f.run);
+  const run = files.some((f) => f.run);
   let reason = run ? 'a changed file sets run' : 'no changed file sets run';
-  const extra = env.PR_HEAD_REF === CGA_RELEASE_BRANCH ? nonReleaseFiles(root, files.map((f) => f.file)) : [];
-  if (extra.length > 0) {
-    reason = `create-gco-app release branch, but it changes more than a release (${extra.join(', ')}): ${reason}`;
-  } else if (env.PR_HEAD_REF === CGA_RELEASE_BRANCH) {
-    const tree = git(root, ['rev-parse', 'HEAD^1^{tree}']);
-    const found = greenFullRunExists(tree, deps.ghApi ?? ((apiPath) => githubApi(apiPath, env)), env.GITHUB_REPOSITORY);
-    run = found === undefined;
-    reason = found
-      ? `create-gco-app release: run ${found.runId} already ran the suite green on base tree ${tree}`
-      : `create-gco-app release: no green full run of base tree ${tree}`;
+  const release = releaseComponent(root, env.PR_HEAD_REF);
+  if (release !== undefined) {
+    const extra = nonReleaseFiles(root, files.map((f) => f.file), release.dir);
+    if (extra.length === 0) {
+      return {
+        event,
+        ...flagsFor([]),
+        parity: false,
+        files,
+        closure: workspace.closure,
+        linked,
+        selection: undefined,
+        reason: `${release.component} release: only its release files changed, and the code it releases ran full CI on its own pull request`,
+      };
+    }
+    reason = `${release.component} release branch, but it changes more than a release (${extra.join(', ')}): ${reason}`;
   }
   // A file in the parity skip set that sets no run (Markdown outside the package, a package outside the closure the
   // templates do not link) never reaches the map: it matches no rule, so it would select everything. A skip-set file
