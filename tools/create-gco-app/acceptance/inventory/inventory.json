@@ -2001,6 +2001,7 @@
       "scaffolder|acceptance/tests/devkit-release-please-exclude-paths.unit.test.ts > .github/release-please-config.json exclude-paths > tools/start-stack: every unshipped top-level folder is excluded or a declared build input",
       "scaffolder|acceptance/tests/devkit-release-please-exclude-paths.unit.test.ts > .github/release-please-config.json exclude-paths > tools/start-stack: no excluded path is, contains or sits under a build input",
       "scaffolder|acceptance/tests/devkit-release-please-exclude-paths.unit.test.ts > .github/release-please-config.json exclude-paths > tools/start-stack: nothing under an excluded path ships",
+      "scaffolder|acceptance/tests/devkit-release-please-sections.unit.test.ts > gco-devkit's release-please changelog sections > are release-please's defaults with deps added as a visible Dependencies section",
       "scaffolder|acceptance/tests/devkit-release-publish-ref.unit.test.ts > Release runs — serialized, re-triggerable, and only ever from main > declares one workflow-level group that never cancels a run in progress",
       "scaffolder|acceptance/tests/devkit-release-publish-ref.unit.test.ts > Release runs — serialized, re-triggerable, and only ever from main > release-please runs only at refs/heads/main, and every later job needs it",
       "scaffolder|acceptance/tests/devkit-release-publish-ref.unit.test.ts > Release runs — serialized, re-triggerable, and only ever from main > runs on a push to main and on a manual dispatch",
