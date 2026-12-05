@@ -13,8 +13,10 @@ name: Renovate
 # (renovate.json's `draftPR`), which runs no Acceptance job (devkit-ci.yml). To merge one:
 # 1. Conflicted? Tick the rebase checkbox in its body; the next run rebases it even outside Monday
 #    (this cron, or `gh workflow run devkit-renovate.yml` when the merge cannot wait for it).
-# 2. `gh pr ready <n> --repo galanov-and-co/gco-devkit`: `ready_for_review` starts the Acceptance jobs.
-# 3. Merge once `Build & Test` is green. Mark ready only the PRs you mean to merge that week: a
+# 2. Wait for the branch's `Renovate records` run to finish: `devkit-renovate-records-push.yml` may push a
+#    records commit to it, and a push after step 3 would run the suite again.
+# 3. `gh pr ready <n> --repo galanov-and-co/gco-devkit`: `ready_for_review` starts the Acceptance jobs.
+# 4. Merge once `Build & Test` is green. Mark ready only the PRs you mean to merge that week: a
 #    ready PR's next Monday rebase runs the suite again.
 on:
   schedule:

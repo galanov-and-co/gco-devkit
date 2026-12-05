@@ -35,7 +35,8 @@
  * at all, neither the suite nor parity, while it changes only its component's release files: the component's
  * `CHANGELOG.md`, `.release-please-manifest.json` and the `version` of the component's `package.json`, the component
  * mapped to its directory through the base's `.github/release-please-config.json` (owner 2026-12-05). The code it
- * releases ran full CI on its own pull request, and the push to `main` runs parity again. create-gco-app's release gate
+ * releases passed its own pull request's CI and is on `main`, where the nightly runs the whole suite, and the push to
+ * `main` runs parity again; a red nightly does not hold the release PR. create-gco-app's release gate
  * reads only the release PR's `test` shard (cli.e2e) and expo-doctor canary, jobs outside this decision. Any other file
  * on that branch, such as a hand edit to a template, a records commit or a `version.ts`, and a component the config
  * does not name, make it an ordinary pull request under the path rule.
@@ -413,7 +414,7 @@ export function decide(root, env, deps = {}) {
         closure: workspace.closure,
         linked,
         selection: undefined,
-        reason: `${release.component} release: only its release files changed, and the code it releases ran full CI on its own pull request`,
+        reason: `${release.component} release: only its release files changed, and the code it releases passed CI on its own pull request`,
       };
     }
     reason = `${release.component} release branch, but it changes more than a release (${extra.join(', ')}): ${reason}`;

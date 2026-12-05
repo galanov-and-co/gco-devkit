@@ -516,8 +516,8 @@ jobs:
   # closure comes from `pnpm ls` over the lockfile. A release-please pull request that changes only its component's
   # release files gets every flag false, parity's included: no Acceptance job runs on it, while the `test` shards and the
   # expo-doctor canary, which create-gco-app's release gate reads, run as on any pull request. `actions: read` and
-  # `GH_TOKEN` keep this planner the nightly's shape, whose lookup of a green full run (the artifacts API) uses them;
-  # a pull request's decision looks nothing up. The job writes nothing.
+  # `GH_TOKEN` keep this planner the nightly's shape (the test-shards contract pins both), whose lookup of a green full
+  # run (the artifacts API) uses them; a pull request's decision looks nothing up. The job writes nothing.
   planner:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
