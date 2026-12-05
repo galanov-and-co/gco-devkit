@@ -42,7 +42,7 @@ describe('findTemplateFormatWorkspaces', () => {
   it('checks the worker overlay layers under the base layer, and no other workspace has layers', async () => {
     const workspaces = await findTemplateFormatWorkspaces();
     expect(workspaces.filter((w) => w.layers.length > 0).map((w) => [w.dir, w.layers])).toEqual([
-      ['components/worker/base', ['components/worker/http', 'components/worker/i18n']],
+      ['components/worker/base', ['components/worker/http', 'components/worker/durable-object', 'components/worker/i18n']],
     ]);
   });
 

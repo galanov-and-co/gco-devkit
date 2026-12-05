@@ -3,7 +3,12 @@
  * Worker names are `<project>-<component>`, `-staging` and `-production`, so two projects in
  * one Cloudflare account never claim the same Worker. `it.workerPrefix` is computed in
  * `src/engine/template.ts` from `src/engine/worker-names.ts`, which also checks the length.
+ *
+ * A host (`"role": "durable-object"`) serves no route: callers reach its classes through bindings. Its
+ * invocation logs are off, since every call into an object would log one, and its classes are
+ * `[exports.<Class>]` tables in the generated region, which every environment inherits.
  */
+const _host = it.role === 'durable-object';
 -%>
 name = "<%= it.workerPrefix %>-<%= it.componentName %>"
 main = "src/index.ts"
@@ -34,6 +39,9 @@ enabled = true
 
 [observability.logs]
 head_sampling_rate = 1
+<% if (_host) { -%>
+invocation_logs = false
+<% } -%>
 
 [observability.traces]
 enabled = true
@@ -47,9 +55,11 @@ main = "dist/index.js"
 no_bundle = true
 workers_dev = false
 preview_urls = false
+<% if (!_host) { -%>
 routes = [
     { pattern = "staging.<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
+<% } -%>
 <% if (it.i18n) { -%>
 vars = { I18N_MODE = "staging" }
 # A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
@@ -61,6 +71,9 @@ enabled = true
 
 [env.staging.observability.logs]
 head_sampling_rate = 1
+<% if (_host) { -%>
+invocation_logs = false
+<% } -%>
 
 [env.staging.observability.traces]
 enabled = true
@@ -72,9 +85,11 @@ main = "dist/index.js"
 no_bundle = true
 workers_dev = false
 preview_urls = false
+<% if (!_host) { -%>
 routes = [
     { pattern = "<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
+<% } -%>
 <% if (it.i18n) { -%>
 vars = { I18N_MODE = "production" }
 # A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
@@ -86,6 +101,9 @@ enabled = true
 
 [env.production.observability.logs]
 head_sampling_rate = 1
+<% if (_host) { -%>
+invocation_logs = false
+<% } -%>
 
 [env.production.observability.traces]
 enabled = true
@@ -96,6 +114,12 @@ head_sampling_rate = 1
 # of this file and rewrites it whole, keeping each `database_id` filled in there. Write your own
 # bindings above it.
 
+<% if (_host) { -%>
+# Each class in `.gco.spec.json`'s "classes" is an `[exports.<Class>]` table in the region, which
+# `create-gco-app add durable-object` writes from that list. A class you delete or rename keeps a
+# tombstone, an `[exports.<OldName>]` table you write here, above the region; `add` never touches it.
+
+<% } -%>
 # [kv_namespaces]
 # binding = "MY_KV"
 # id = "xxx"
@@ -105,6 +129,12 @@ head_sampling_rate = 1
 # bucket_name = "my-bucket"
 
 <%= it.marks.bindingsBegin %>
+<% for (const cls of it.classes || []) { -%>
+[exports.<%= cls %>]
+type = "durable-object"
+storage = "sqlite"
+
+<% } -%>
 <%= it.slot('wrangler-bindings') -%>
 <%= it.slot('wrangler-staging') -%>
 <%= it.slot('wrangler-production') -%>

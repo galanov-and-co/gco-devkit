@@ -13,6 +13,7 @@ import type { TemplateContext } from '../../engine/template.js';
 import { keepIds, replaceRegion, splitRegion } from '../../generated/region.js';
 import { componentTemplateFiles } from '../layers.js';
 import { templateDestPath } from '../template-path.js';
+import { CLASSES_FILE } from '../../manifest/classes.js';
 import { setI18nWranglerKeys } from './wrangler.js';
 
 /** The worker files `add binding` writes, relative to the worker's directory. */
@@ -27,7 +28,8 @@ type PackageJson = Record<string, unknown>;
 type Section = Record<string, string>;
 
 async function renderWorkerTemplate(rel: string, context: TemplateContext): Promise<string> {
-  const template = (await componentTemplateFiles('worker')).get(`${rel}.eta`);
+  const parts = { role: context.role ?? 'http', i18n: context.i18n === true };
+  const template = (await componentTemplateFiles('worker', parts)).get(`${rel}.eta`);
   if (template === undefined) throw new Error(`The worker templates hold no ${rel}.eta: this is a create-gco-app bug.`);
   return renderTemplate(template, context);
 }
@@ -97,30 +99,41 @@ export interface WorkerBindingWrite {
 }
 
 /**
- * The files `add binding` will write for a worker, as text, refusing before any write a
- * `wrangler.toml` whose bindings region is missing or unclosed (naming it).
+ * The generated parts of a worker as `context` renders them, as text: the generated file, a host's classes module,
+ * both written whole, and `wrangler.toml` with its bindings region rewritten, keeping each hand-filled
+ * `database_id`. Refuses before any write a `wrangler.toml` whose region is missing or unclosed (naming it).
+ */
+export async function planWorkerGeneratedFiles(
+  workerDir: string,
+  workerPath: string,
+  context: TemplateContext,
+): Promise<Map<string, string>> {
+  const wranglerName = path.posix.join(workerPath, WRANGLER_FILE);
+  const wrangler = await readFile(path.join(workerDir, WRANGLER_FILE), 'utf-8');
+  const { region: oldRegion } = splitRegion(wrangler, wranglerName);
+  const { region: newRegion } = splitRegion(await renderWorkerTemplate(WRANGLER_FILE, context), wranglerName);
+  const files = new Map([[GENERATED_FILE, await renderWorkerTemplate(GENERATED_FILE, context)]]);
+  if (context.role === 'durable-object') files.set(CLASSES_FILE, await renderWorkerTemplate(CLASSES_FILE, context));
+  files.set(WRANGLER_FILE, replaceRegion(wrangler, keepIds(oldRegion, newRegion), wranglerName));
+  return files;
+}
+
+/**
+ * The files `add binding` will write for a worker, as text: its generated parts (`planWorkerGeneratedFiles`) and
+ * `package.json`'s entries by key.
  */
 export async function planWorkerBindingFiles(
   write: WorkerBindingWrite,
   workerPath: string,
 ): Promise<Map<string, string>> {
-  const wranglerPath = path.join(write.workerDir, WRANGLER_FILE);
-  const wranglerName = path.posix.join(workerPath, WRANGLER_FILE);
-  const wrangler = await readFile(wranglerPath, 'utf-8');
-  const { region: oldRegion } = splitRegion(wrangler, wranglerName);
-  const { region: newRegion } = splitRegion(await renderWorkerTemplate(WRANGLER_FILE, write.next), wranglerName);
-
+  const files = await planWorkerGeneratedFiles(write.workerDir, workerPath, write.next);
   const pkg = await readFile(path.join(write.workerDir, PACKAGE_FILE), 'utf-8');
   const [previousPkg, nextPkg] = await Promise.all([
     renderWorkerTemplate(PACKAGE_FILE, write.previous),
     renderWorkerTemplate(PACKAGE_FILE, write.next),
   ]);
-
-  return new Map([
-    [GENERATED_FILE, await renderWorkerTemplate(GENERATED_FILE, write.next)],
-    [WRANGLER_FILE, replaceRegion(wrangler, keepIds(oldRegion, newRegion), wranglerName)],
-    [PACKAGE_FILE, mergePackageJson(pkg, previousPkg, nextPkg)],
-  ]);
+  files.set(PACKAGE_FILE, mergePackageJson(pkg, previousPkg, nextPkg));
+  return files;
 }
 
 /** Write the planned files under the worker's directory. */
@@ -148,8 +161,8 @@ export async function planWorkerI18nFiles(
   const files = new Map<string, string>();
   const kept: string[] = [];
   // The part's files: each template the part adds, or ships in place of the worker's own.
-  const without = await componentTemplateFiles('worker', { i18n: false });
-  for (const [rel, source] of await componentTemplateFiles('worker', { i18n: true })) {
+  const without = await componentTemplateFiles('worker', { role: 'http', i18n: false });
+  for (const [rel, source] of await componentTemplateFiles('worker', { role: 'http', i18n: true })) {
     const role = without.get(rel);
     if (role === source) continue;
     const dest = path.join(write.workerDir, templateDestPath(rel));

@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { WORKER_ROLES } from '../engine/template.js';
 import { BINDING_KIND_NAMES } from '../manifest/bindings.js';
 import { BINDING_KINDS, bindingFragmentPath } from './binding-kinds.js';
 import { TEMPLATES_DIR } from './templates-dir.js';
@@ -48,6 +49,15 @@ describe('BINDING_KINDS', () => {
     for (const kind of BINDING_KIND_NAMES) {
       expect([...called].sort(), `slots "${kind}" fills`).toEqual(Object.keys(BINDING_KINDS[kind].fragments).sort());
     }
+  });
+
+  it.each(BINDING_KIND_NAMES)('names the roles that may bind "%s", each a role a worker takes', (kind) => {
+    expect(BINDING_KINDS[kind].roles.length).toBeGreaterThan(0);
+    for (const role of BINDING_KINDS[kind].roles) expect(WORKER_ROLES).toContain(role);
+  });
+
+  it('lets a worker of either role bind a D1 database', () => {
+    expect([...BINDING_KINDS.d1.roles].sort()).toEqual(['durable-object', 'http']);
   });
 
   it('throws on a slot a kind does not fill', () => {
