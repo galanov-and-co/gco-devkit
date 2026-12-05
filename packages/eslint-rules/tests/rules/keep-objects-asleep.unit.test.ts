@@ -146,9 +146,9 @@ setTimeout(run, 50);`,
 setTimeout(run, 50);`,
       errors: [{ messageId: 'missingReason' }],
     },
+    // Only spaces after the colon is no reason
     {
-      code: `// keep-awake:
-setTimeout(run, 50);`,
+      code: '// keep-awake:    \nsetTimeout(run, 50);',
       errors: [{ messageId: 'missingReason' }],
     },
     {
