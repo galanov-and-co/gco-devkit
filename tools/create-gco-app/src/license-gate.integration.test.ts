@@ -190,12 +190,9 @@ async function expectScanGoModVersionWhereNeeded(root: string): Promise<void> {
     `scan:osv pins osv-scanner v${major}.${minor}.x. ` +
       'From v2.4.0 osv-scanner skips the Go stdlib version in go.mod unless ' +
       'ScanGoModVersion = true, so every Go stdlib advisory is silently dropped and ' +
-      'the stdlib licence override never fires. In this same PR, set ' +
-      '`ScanGoModVersion = true` at the top of templates/root/osv-scanner.toml.eta ' +
-      "and of gco-devkit's root osv-scanner.toml, above the first table. v2.3.8 " +
-      'rejects the key, so every other repo adds it in its own bump PR, never ahead ' +
-      'of it. Lifting the osv-scanner hold in configs/renovate/default.json is ' +
-      'galanov-and-co/gco-devkit#1148.',
+      'the stdlib licence override never fires. Set `ScanGoModVersion = true` at ' +
+      "the top of templates/root/osv-scanner.toml.eta and of gco-devkit's root " +
+      'osv-scanner.toml, above the first table.',
   ).toBe(true);
 }
 
@@ -488,10 +485,13 @@ describe('scan:osv — the emitted gate', () => {
     // Never `latest` — the scan must be reproducible CI <-> local.
     expect(scanOsv).toMatch(/ghcr\.io\/google\/osv-scanner:v\d+\.\d+\.\d+/);
     expect(scanOsv).not.toContain('osv-scanner:latest');
-    // The image's Go is fixed at build time and runs with GOTOOLCHAIN=local, so a
-    // go.mod declaring a newer Go makes call analysis (govulncheck) fail and the
-    // scan exit 127. `auto` fetches the toolchain go.mod declares when it is newer.
-    expect(scanOsv).toContain('docker run --rm -e GOTOOLCHAIN=auto ');
+    // Go call analysis (govulncheck) stays off. It downgrades an advisory it finds
+    // no call path to as uncalled, which never fails the scan, so on a go.mod with
+    // no Go packages of its own (create-gco-app's dependencies/go) every advisory
+    // vanished under v2.3.8. From v2.7.1 govulncheck errors on such a module and
+    // the scan exits 127 even when the advisory is ignored. Off, every Go advisory
+    // fails until fixed or ignored, the same as every npm advisory.
+    expect(scanOsv).toContain(' scan --recursive ./ --no-call-analysis=go ');
 
     // A gate nobody runs locally is found broken in CI. `quality:local` fans
     // out across workspaces recursively, and the scan is appended LAST on
@@ -513,10 +513,6 @@ describe('scan:osv — the emitted gate', () => {
    * template: the key is top-level only. Placed after the first table header it
    * parses into that table, and v2.7.0 then rejects the whole file
    * (`unknown keys in config file: PackageOverrides.ScanGoModVersion`).
-   *
-   * The shared Renovate preset holds the image below v2.4.0 because v2.3.8 also
-   * rejects the key, so it cannot be added ahead of the bump. Lifting the hold
-   * and adding the key is one change, made in each repo's own bump PR.
    */
   it('turns on ScanGoModVersion whenever the pinned osv-scanner is v2.4.0 or later', async () => {
     const targetDir = makeTargetDir();
@@ -562,7 +558,7 @@ describe('scan:osv — the emitted gate', () => {
     expect(scanOsv).toContain(`--licenses="${LICENSE_ALLOWLIST}"`);
     expect(scanOsv).toMatch(/ghcr\.io\/google\/osv-scanner:v\d+\.\d+\.\d+/);
     expect(scanOsv).not.toContain('osv-scanner:latest');
-    expect(scanOsv).toContain('docker run --rm -e GOTOOLCHAIN=auto ');
+    expect(scanOsv).toContain(' scan --recursive ./ --no-call-analysis=go ');
     // devkit's root ledger is hand-maintained and carries a Go baseline entry, so
     // it needs the key on the same terms as the template.
     await expectScanGoModVersionWhereNeeded(repoRoot);

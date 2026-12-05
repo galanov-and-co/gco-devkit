@@ -27,6 +27,12 @@
 # propagation channel in either direction: a template change lands here only
 # because someone brings it. See `devkit/overview/repository-structure.md`.
 
+# Top-level, above every table: placed after a table header it parses into that
+# table and osv-scanner rejects the whole file. From v2.4.0 osv-scanner skips the
+# Go stdlib version in go.mod unless this is true, which silently drops every Go
+# stdlib advisory and the `stdlib` licence override.
+ScanGoModVersion = true
+
 # --- BEGIN template-managed overrides (generated first-party + baseline; do not hand-edit) ---
 #
 # Mirrored from the scaffolder template. Change the template first, then bring
@@ -249,7 +255,7 @@ reason = "esbuild@0.18.20 via drizzle-kit -> @esbuild-kit/esm-loader -> @esbuild
 
 [[IgnoredVulns]]
 id = "GO-2026-5932"
-ignoreUntil = 2026-12-31T00:00:00Z
+effectiveUntil = 2026-12-31T00:00:00Z
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
 # --- END template-managed overrides. Hand-authored entries below. ---
@@ -278,7 +284,7 @@ reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/cr
 #
 # [[IgnoredVulns]]
 # id = "GHSA-xxxx-xxxx-xxxx"          # OSV / GHSA / CVE identifier to ignore
-# ignoreUntil = 2026-01-01T00:00:00Z  # RFC 3339 date; the ignore expires after this
+# effectiveUntil = 2026-01-01T00:00:00Z  # RFC 3339 date; the ignore expires after this
 # reason = "Why this vulnerability is acceptable to ignore for now."
 
 # `individual@3.0.0`, reached only as
