@@ -20,6 +20,12 @@ export function registerCreate(program: Command): void {
     .option('--domain <domain>', 'Root domain (e.g. my-product.dev)')
     .option('--website <name>', 'Add website component (repeatable)', collect, [])
     .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
+    .option(
+      '--durable-object <host>',
+      'Add a host of Durable Object classes, with the class of its name: tenant gives Tenant (repeatable)',
+      collect,
+      [],
+    )
     .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
     .option('--mobile <name>', 'Add mobile (Expo/React Native) component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
@@ -215,6 +221,7 @@ export function registerCreate(program: Command): void {
             postgres: postgresNames.length > 0 ? postgresNames : undefined,
           },
           localizedWorkers,
+          ...((opts.durableObject?.length ?? 0) > 0 ? { durableObjects: opts.durableObject } : {}),
           install: opts.install ?? true,
           git: opts.git ?? true,
           seedWiki: opts.seedWiki ?? true,
@@ -309,6 +316,8 @@ interface CliOptions {
   maxTier?: string;
   website?: string[];
   worker?: string[];
+  /** `--durable-object`: the hosts to create. */
+  durableObject?: string[];
   go?: string[];
   mobile?: string[];
   d1?: string[];
@@ -336,6 +345,7 @@ function hasAnyComponent(opts: CliOptions): boolean {
   return (
     (opts.website?.length ?? 0) > 0 ||
     (opts.worker?.length ?? 0) > 0 ||
+    (opts.durableObject?.length ?? 0) > 0 ||
     (opts.go?.length ?? 0) > 0 ||
     (opts.mobile?.length ?? 0) > 0 ||
     (opts.d1?.length ?? 0) > 0 ||

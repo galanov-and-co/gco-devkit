@@ -55,7 +55,8 @@ import {
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import { assertOnePostgresDatabase, withBoundDatabases } from './manifest/bindings.js';
-import { withI18n } from './manifest/write.js';
+import { withHostClasses, withI18n } from './manifest/write.js';
+import { classNameProblem, hostClassName } from './manifest/classes.js';
 import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
@@ -92,6 +93,11 @@ export interface CreateOptions {
   i18n?: I18nBlock;
   /** The workers, of `components.worker`, that take the i18n part (`--i18n`); every other worker carries no i18n. */
   localizedWorkers?: string[];
+  /**
+   * The hosts of Durable Object classes to create (`--durable-object`), each a worker of role `durable-object` with
+   * the class of its own name (`tenant` → `Tenant`). Their names are unique with every other component's.
+   */
+  durableObjects?: string[];
   components: {
     website?: string[];
     worker?: string[];
@@ -582,7 +588,12 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // Validate: a component name is unique across types. The language spec keys components by name (`gco-i18n sync`
   // refuses a duplicate), and `add --binding` looks a component up by name alone.
   const seenAt = new Map<string, ComponentType>();
-  for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
+  const hosts = options.durableObjects ?? [];
+  const named = [...(Object.entries(components) as [ComponentType, string[]][]), ['worker', hosts]] as [
+    ComponentType,
+    string[] | undefined,
+  ][];
+  for (const [type, names] of named) {
     if (!names) continue;
     for (const name of names) {
       const first = seenAt.get(name);
@@ -597,6 +608,11 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       seenAt.set(name, type);
       assertNotReservedRouteName(type, name);
     }
+  }
+  // A host's class takes its name: refuse one that cannot be a class before anything is written.
+  for (const host of hosts) {
+    const problem = classNameProblem(hostClassName(host));
+    if (problem !== undefined) throw new Error(`--durable-object ${host}: its class would be ${problem}.`);
   }
   // A later Go component's `/server/<name>` must not take a route the first serves.
   assertGoRouteNames(
@@ -630,6 +646,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   const componentEntries: [ComponentType, string][] = [
     ...((components.website ?? []).map((name) => ['website', name] as [ComponentType, string])),
     ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
+    ...hosts.map((name) => ['worker', name] as [ComponentType, string]),
     ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
     ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
   ];
@@ -668,7 +685,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // lets the README render (step 5) and the F15 notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
     const bindings = inferImplicitBinding(type, requestedDatabases);
-    const plain: Component = { type, name, path: resolveComponentPath(type, name) };
+    const bare: Component = { type, name, path: resolveComponentPath(type, name) };
+    const plain = hosts.includes(name) ? withHostClasses(bare, [hostClassName(name)]) : bare;
     const unbound = type === 'worker' && localized.has(name) ? withI18n(plain) : plain;
     return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
@@ -738,6 +756,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       skipI18nSync: true,
       skipGoModTidy: !(options.goModTidy ?? true),
       ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
+      ...(hosts.includes(name) ? { classes: [hostClassName(name)] } : {}),
     });
   }
 

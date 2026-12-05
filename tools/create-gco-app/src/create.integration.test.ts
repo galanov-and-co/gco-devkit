@@ -2979,3 +2979,60 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
     expect(await expoNotifierRule.run(targetDir, {} as never)).toEqual([]);
   }, 180_000);
 });
+
+describe('createProject — durableObjects', () => {
+  it('creates each host beside the HTTP workers, with the class named after it', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'hosts',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      durableObjects: ['tenant', 'chat-room'],
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const spec = (await readJson(path.join(targetDir, '.gco.spec.json'))) as { components: unknown[] };
+    expect(spec.components).toEqual([
+      { type: 'worker', name: 'api', path: 'edge/workers/api' },
+      { type: 'worker', name: 'tenant', path: 'edge/workers/tenant', role: 'durable-object', classes: ['Tenant'] },
+      { type: 'worker', name: 'chat-room', path: 'edge/workers/chat-room', role: 'durable-object', classes: ['ChatRoom'] },
+    ]);
+    const room = path.join(targetDir, 'edge/workers/chat-room');
+    expect(await readText(path.join(room, 'src/classes.generated.ts'))).toContain(
+      "export { ChatRoom } from './chat-room.js';",
+    );
+    expect(await readText(path.join(room, 'src/chat-room.ts'))).toContain('export class ChatRoom extends DurableObject<Env> {}');
+    expect(await readText(path.join(room, 'wrangler.toml'))).toContain('[exports.ChatRoom]');
+    expect(await readText(path.join(targetDir, 'edge/workers/api/src/index.ts'))).not.toContain('classes.generated');
+  });
+
+  it('refuses a host named like another component, or one whose class cannot be, before writing anything', async () => {
+    for (const [durableObjects, message] of [
+      [['api'], 'Duplicate component name "api" for type "worker".'],
+      [['env'], '--durable-object env: its class would be "Env" is a name every host already uses.'],
+    ] as const) {
+      const targetDir = makeTargetDir();
+      tempDirs.push(targetDir);
+      await expect(
+        createProject({
+          projectName: 'hosts',
+          org: 'test-org',
+          domain: 'test.dev',
+          targetDir,
+          components: { worker: ['api'] },
+          durableObjects: [...durableObjects],
+          databases: {},
+          install: false,
+          git: false,
+        }),
+      ).rejects.toThrow(message);
+      expect(await fileExists(targetDir)).toBe(false);
+    }
+  });
+});

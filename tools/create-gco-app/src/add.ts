@@ -10,15 +10,18 @@ import {
 } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
+import { classModuleFile, classModuleStem, classNameProblem, hostClassName } from './manifest/classes.js';
 import { journalFor, readCheckedManifest, readManifest } from './manifest/read.js';
 import { i18nPartPieces } from './manifest/check.js';
-import { BINDING_KIND_NAMES, assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBoundDatabases } from './manifest/bindings.js';
+import { BINDING_KIND_NAMES, type Binding, assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
   appendSchemaToDatabase,
   recordComponentI18n,
+  recordHostClasses,
   updateComponentBindings,
+  withHostClasses,
   withI18n,
 } from './manifest/write.js';
 import {
@@ -73,12 +76,15 @@ import { assertWorkflowsWritable, renderWorkflows } from './scaffold/project-fil
 import {
   PACKAGE_FILE,
   planWorkerBindingFiles,
+  planWorkerGeneratedFiles,
   planWorkerI18nFiles,
   writeWorkerBindingFiles,
 } from './scaffold/project-files/worker-bindings.js';
+import { planClassModules } from './scaffold/project-files/host-classes.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
-import type { Component, TemplateContext } from './engine/template.js';
+import { isHost, roleContext, workerRole, type Component, type TemplateContext } from './engine/template.js';
+import { BINDING_KINDS } from './scaffold/binding-kinds.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
 import { assertProductSyncable, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import {
@@ -357,6 +363,12 @@ export interface AddComponentOptions {
    * that shows people no text leaves it off. For a worker alone: the CLI refuses `--i18n` on any other type.
    */
   i18n?: boolean;
+  /**
+   * Make the worker a host of these Durable Object classes (`create --durable-object`, `add durable-object`): its
+   * manifest entry records `"role": "durable-object"` and `classes`, and each class gets its module. For a worker
+   * alone.
+   */
+  classes?: string[];
 }
 
 export interface AddComponentResult {
@@ -549,7 +561,8 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  const plain: Component = { type, name, path: componentPath };
+  const bare: Component = { type, name, path: componentPath };
+  const plain = options.classes === undefined ? bare : withHostClasses(bare, options.classes);
   const unbound = options.i18n === true ? withI18n(plain) : plain;
   const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
@@ -579,6 +592,7 @@ export async function addComponent(
     componentDatabases,
     bindings: typedBindings(component),
     i18n: takesI18n(component),
+    ...roleContext(component),
     hasComponentType,
   };
 
@@ -618,6 +632,12 @@ export async function addComponent(
       component,
       context,
     );
+    // 5. A host's class modules, one per class: each written once, here or by `add durable-object --class`.
+    if (isHost(component)) {
+      const modules = await planClassModules(path.join(projectRoot, componentPath), component.classes ?? [], context);
+      await writeWorkerBindingFiles(path.join(projectRoot, componentPath), modules);
+      componentFiles.push(...[...modules.keys()].map((rel) => path.join(componentPath, rel)));
+    }
 
     // 5a. A second website takes the project off the root base, so the websites
     // that were rendered as the sole one have to be re-rendered, and the build
@@ -1301,6 +1321,7 @@ function componentRenderContext(
     componentDatabases: resolveComponentDatabases(component, manifest.spec.databases),
     bindings: typedBindings(component),
     i18n: takesI18n(component),
+    ...roleContext(component),
     hasComponentType: {
       website: components.some((c) => c.type === 'website'),
       worker: components.some((c) => c.type === 'worker'),
@@ -1326,6 +1347,10 @@ function assertBindingTargetShape(component: Component, target: BindingTarget): 
       throw new Error(
         `A worker binds a ${BINDING_KIND_NAMES.join(' or a ')}, not a ${target.kind}.`,
       );
+    }
+    const role = workerRole(component);
+    if (!BINDING_KINDS[target.kind as Binding['kind']].roles.includes(role)) {
+      throw new Error(`A worker of role ${role} cannot bind a ${target.kind}: "${component.name}" is one.`);
     }
     return;
   }
@@ -1554,5 +1579,105 @@ export async function addI18n(workerName: string, options: AddI18nOptions = {}):
     changed: true,
     kept: kept.map((file) => path.posix.join(component.path, file)),
     catalogChanges: catalogPlan.changes,
+  };
+}
+
+export interface AddDurableObjectOptions {
+  /** Override the project root (defaults to walking up from cwd) */
+  projectRoot?: string;
+  /** The class to add (`--class`); without it, a new host takes its own name's class and an existing one none. */
+  className?: string;
+}
+
+export interface AddDurableObjectResult {
+  projectRoot: string;
+  host: Component;
+  /** Whether this run created the host. */
+  created: boolean;
+  /** The class this run added to the host's "classes", if any. */
+  addedClass?: string;
+  /** Every file written, relative to the project root. */
+  writtenFiles: string[];
+  /** The added class's module when one was already on disk: kept as it is, and now the class's module. */
+  keptFiles: string[];
+}
+
+/**
+ * `add durable-object <host> [--class <Class>]`: create the host if it is missing, with the class `--class` names or,
+ * without it, the class of its own name (`tenant` → `Tenant`). On an existing host, add the class `--class` names to
+ * its "classes", writing its module when the host lacks one; then rewrite the generated file, the classes module and
+ * the wrangler region from "classes", and nothing else. Without `--class`, an existing host is only re-rendered, so a
+ * class removed from "classes" leaves those three; its module stays, as every class module does.
+ */
+export async function addDurableObject(
+  hostName: string,
+  options: AddDurableObjectOptions = {},
+): Promise<AddDurableObjectResult> {
+  const projectRoot = options.projectRoot ?? (await findProjectRoot(process.cwd()));
+  const { className } = options;
+  if (className !== undefined) {
+    const problem = classNameProblem(className);
+    if (problem !== undefined) throw new Error(`add durable-object ${hostName} --class ${className}: ${problem}.`);
+  }
+
+  const unchecked = await readManifest(projectRoot);
+  const existing = unchecked.spec.components.find((c) => c.name === hostName);
+  if (existing === undefined) {
+    const classes = [className ?? hostClassName(hostName)];
+    const problem = classNameProblem(classes[0]!);
+    if (problem !== undefined) {
+      throw new Error(`add durable-object ${hostName}: its class would be ${problem}; name one with --class.`);
+    }
+    const result = await addComponent('worker', hostName, { projectRoot, classes });
+    return {
+      projectRoot,
+      host: result.component,
+      created: true,
+      ...(className === undefined ? {} : { addedClass: className }),
+      writtenFiles: result.scaffoldedFiles,
+      keptFiles: [],
+    };
+  }
+  if (!isHost(existing)) {
+    throw new Error(
+      `Component "${existing.type}/${hostName}" is not a host of Durable Object classes` +
+        (existing.type === 'worker' ? ': it is an HTTP worker.' : '.') +
+        ' Name a host, or a name no component has to create one.',
+    );
+  }
+
+  const manifest = await readCheckedManifest(projectRoot, { renderingHost: hostName });
+  const host = manifest.spec.components.find((c) => c.name === hostName)!;
+  const classes = [...(host.classes ?? [])];
+  const adding = className !== undefined && !classes.includes(className);
+  if (adding) {
+    const stem = classModuleStem(className);
+    const clash = classes.find((c) => classModuleStem(c) === stem);
+    if (clash !== undefined) {
+      throw new Error(
+        `add durable-object ${hostName} --class ${className}: class "${clash}" already lives in ${classModuleFile(clash)}, ` +
+          'the module this class would take. Pick another name.',
+      );
+    }
+    classes.push(className);
+  }
+  const updated = withHostClasses(host, classes);
+  const components = manifest.spec.components.map((c) => (c.name === hostName ? updated : c));
+  const context = componentRenderContext(manifest, updated, components);
+
+  // Every refusal before the first write: the host's region.
+  const hostDir = path.join(projectRoot, host.path);
+  const files = await planWorkerGeneratedFiles(hostDir, host.path, context);
+  const modules = adding ? await planClassModules(hostDir, [className], context) : new Map<string, string>();
+
+  if (adding) await recordHostClasses(projectRoot, manifest, hostName, classes);
+  await writeWorkerBindingFiles(hostDir, new Map([...modules, ...files]));
+  return {
+    projectRoot,
+    host: updated,
+    created: false,
+    ...(adding ? { addedClass: className } : {}),
+    writtenFiles: [...modules.keys(), ...files.keys()].map((rel) => path.join(host.path, rel)),
+    keptFiles: adding && modules.size === 0 ? [path.join(host.path, classModuleFile(className))] : [],
   };
 }

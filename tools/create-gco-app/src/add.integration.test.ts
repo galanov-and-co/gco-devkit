@@ -14,7 +14,7 @@ import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { scriptBlock } from '@galanov-and-co/issues';
-import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from './add.js';
+import { addBinding, addComponent, addDatabase, addDurableObject, addI18n, addI18nNotice, addSchema } from './add.js';
 import { createProject } from './create.js';
 import { readCheckedManifest } from './manifest/read.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
@@ -880,6 +880,177 @@ describe('add worker notifications', () => {
 // ──────────────────────────────────────────────────────────────
 // 2b. worker + D1 database wiring
 // ──────────────────────────────────────────────────────────────
+
+describe('add durable-object', () => {
+  const hostDir = () => path.join(tmpDir, 'edge', 'workers', 'tenant');
+  const hostFile = (rel: string) => readText(path.join(hostDir(), rel));
+
+  /** The `[exports.<Class>]` tables `wrangler.toml` declares, by class name, parsed whole. */
+  async function exportedClasses(): Promise<string[]> {
+    const config = parseToml(await hostFile('wrangler.toml')) as { exports?: Record<string, unknown> };
+    return Object.keys(config.exports ?? {});
+  }
+
+  /** The region of `wrangler.toml` between the bindings marks. */
+  async function region(): Promise<string> {
+    const text = await hostFile('wrangler.toml');
+    return text.slice(text.indexOf(BINDINGS_BEGIN_MARK), text.indexOf(BINDINGS_END_MARK));
+  }
+
+  it('creates a missing host with the class named after it, no HTTP app and no route', async () => {
+    const result = await addDurableObject('tenant', { projectRoot: tmpDir });
+
+    expect(result.created).toBe(true);
+    expect(result.host).toEqual({
+      type: 'worker',
+      name: 'tenant',
+      path: 'edge/workers/tenant',
+      role: 'durable-object',
+      classes: ['Tenant'],
+    });
+    expect(await hostFile('src/index.ts')).toContain("export * from './classes.generated.js';");
+    expect(await hostFile('src/index.ts')).toContain('export default {} satisfies ExportedHandler<Env>;');
+    expect(await hostFile('src/classes.generated.ts')).toContain("export { Tenant } from './tenant.js';");
+    expect(await hostFile('src/tenant.ts')).toContain('export class Tenant extends DurableObject<Env> {}');
+    expect(await hostFile('src/worker.generated.ts')).toContain("export const classes = ['Tenant'] as const;");
+    expect(await exportedClasses()).toEqual(['Tenant']);
+    const config = parseToml(await hostFile('wrangler.toml')) as {
+      exports: Record<string, unknown>;
+      env: Record<string, Record<string, unknown>>;
+    };
+    expect(config.exports['Tenant']).toEqual({ type: 'durable-object', storage: 'sqlite' });
+    expect(config.env['staging']?.['routes']).toBeUndefined();
+    expect(config.env['production']?.['routes']).toBeUndefined();
+    expect(await fileExists(path.join(hostDir(), 'src/greeting'))).toBe(false);
+    expect(await fileExists(path.join(hostDir(), 'src/index.ts.eta'))).toBe(false);
+  });
+
+  it('creates a missing host with --class as its only class: no class named after the host', async () => {
+    const result = await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
+
+    expect(result).toMatchObject({ created: true, addedClass: 'Room' });
+    expect(result.host.classes).toEqual(['Room']);
+    expect(await hostFile('src/room.ts')).toContain('export class Room extends DurableObject<Env> {}');
+    expect(await fileExists(path.join(hostDir(), 'src/tenant.ts'))).toBe(false);
+    expect(await exportedClasses()).toEqual(['Room']);
+  });
+
+  it('adds a class to an existing host, changing only the class module, the generated file, the classes module and the region', async () => {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    const before = await treeOf(tmpDir);
+    const regionBefore = await region();
+
+    const result = await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
+
+    expect(result).toMatchObject({ created: false, addedClass: 'Room' });
+    expect([...result.writtenFiles].sort()).toEqual(
+      [
+        'edge/workers/tenant/src/classes.generated.ts',
+        'edge/workers/tenant/src/room.ts',
+        'edge/workers/tenant/src/worker.generated.ts',
+        'edge/workers/tenant/wrangler.toml',
+      ].sort(),
+    );
+    const after = await treeOf(tmpDir);
+    const changed = Object.keys({ ...before, ...after }).filter((rel) => before[rel] !== after[rel]);
+    expect(changed.sort()).toEqual(
+      [
+        '.gco.spec.json',
+        'edge/workers/tenant/src/classes.generated.ts',
+        'edge/workers/tenant/src/room.ts',
+        'edge/workers/tenant/src/worker.generated.ts',
+        'edge/workers/tenant/wrangler.toml',
+      ].sort(),
+    );
+    const outside = (text: string) => text.replace(text.slice(text.indexOf(BINDINGS_BEGIN_MARK), text.indexOf(BINDINGS_END_MARK)), '');
+    const wranglerRel = 'edge/workers/tenant/wrangler.toml';
+    expect(outside(after[wranglerRel]!)).toBe(outside(before[wranglerRel]!));
+    expect(await region()).not.toBe(regionBefore);
+    expect(await exportedClasses()).toEqual(['Tenant', 'Room']);
+    expect(await hostFile('src/room.ts')).toContain('export class Room extends DurableObject<Env> {}');
+  });
+
+  it("keeps a module already at the added class's path, and names it as kept", async () => {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    const own = "export { Room } from './rooms/room.js';\n";
+    await writeFile(path.join(hostDir(), 'src/room.ts'), own);
+
+    const result = await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
+
+    expect(result.keptFiles).toEqual(['edge/workers/tenant/src/room.ts']);
+    expect(result.writtenFiles).not.toContain('edge/workers/tenant/src/room.ts');
+    expect(await hostFile('src/room.ts')).toBe(own);
+  });
+
+  it('keeps an [exports.OldRoom] tombstone written outside the region, and the file parses', async () => {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    const wranglerPath = path.join(hostDir(), 'wrangler.toml');
+    const text = await readText(wranglerPath);
+    const tombstone = '[exports.OldRoom]\ntype = "durable-object"\nstorage = "sqlite"\n\n';
+    await writeFile(wranglerPath, text.replace(BINDINGS_BEGIN_MARK, `${tombstone}${BINDINGS_BEGIN_MARK}`), 'utf-8');
+
+    await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
+
+    const next = await readText(wranglerPath);
+    expect(next.indexOf(tombstone)).toBeGreaterThan(-1);
+    expect(next.indexOf(tombstone)).toBeLessThan(next.indexOf(BINDINGS_BEGIN_MARK));
+    expect((await exportedClasses()).sort()).toEqual(['OldRoom', 'Room', 'Tenant']);
+  });
+
+  it('drops a class removed from "classes" from the generated file, the classes module and the region, keeping its module', async () => {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
+    const specPath = path.join(tmpDir, '.gco.spec.json');
+    const spec = (await readJson(specPath)) as { components: { name: string; classes?: string[] }[] };
+    spec.components.find((c) => c.name === 'tenant')!.classes = ['Room'];
+    await writeFile(specPath, JSON.stringify(spec, null, 2), 'utf-8');
+    const tenantModule = await hostFile('src/tenant.ts');
+
+    const result = await addDurableObject('tenant', { projectRoot: tmpDir });
+
+    expect(result.addedClass).toBeUndefined();
+    expect(result.host.classes).toEqual(['Room']);
+    expect(await exportedClasses()).toEqual(['Room']);
+    expect(await hostFile('src/classes.generated.ts')).not.toContain('Tenant');
+    expect(await hostFile('src/worker.generated.ts')).toContain("export const classes = ['Room'] as const;");
+    expect(await hostFile('src/tenant.ts')).toBe(tenantModule);
+    const reread = (await readJson(specPath)) as { components: { name: string; classes?: string[] }[] };
+    expect(reread.components.find((c) => c.name === 'tenant')!.classes).toEqual(['Room']);
+  });
+
+  it('leaves every class module byte-identical on a re-run, with or without --class', async () => {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
+    const edited = "import { DurableObject } from 'cloudflare:workers';\n\nexport class Tenant extends DurableObject {\n  // the product's own\n}\n";
+    await writeFile(path.join(hostDir(), 'src/tenant.ts'), edited, 'utf-8');
+    const room = await hostFile('src/room.ts');
+
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
+
+    expect(await hostFile('src/tenant.ts')).toBe(edited);
+    expect(await hostFile('src/room.ts')).toBe(room);
+    expect(await exportedClasses()).toEqual(['Tenant', 'Room']);
+  });
+
+  it('refuses an HTTP worker, a bad class name and a class whose module another class holds, before writing', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await addDurableObject('tenant', { projectRoot: tmpDir, className: 'HttpCache' });
+    const before = await treeOf(tmpDir);
+
+    await expect(addDurableObject('api', { projectRoot: tmpDir })).rejects.toThrow(/it is an HTTP worker/);
+    await expect(addDurableObject('tenant', { projectRoot: tmpDir, className: 'room' })).rejects.toThrow(
+      /"room" is not a class name/,
+    );
+    await expect(addDurableObject('tenant', { projectRoot: tmpDir, className: 'Env' })).rejects.toThrow(
+      /"Env" is a name every host already uses/,
+    );
+    await expect(addDurableObject('tenant', { projectRoot: tmpDir, className: 'HTTPCache' })).rejects.toThrow(
+      /class "HttpCache" already lives in src\/http-cache\.ts/,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+});
 
 describe('worker wrangler.toml gets DB binding when D1 database exists', () => {
   it('wrangler.toml references the D1 database by name', async () => {

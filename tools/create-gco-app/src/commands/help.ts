@@ -14,6 +14,10 @@ COMMANDS
       --domain <domain>      Root domain (e.g. my-product.dev)
       --website <name>      Add website component (repeatable)
       --worker <name>        Add worker component (repeatable)
+      --durable-object <host>
+                             Add a host of Durable Object classes: a worker
+                             with no route and one class named after it
+                             (repeatable)
       --go <name>            Add Go server component (repeatable)
       --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
       --d1 <name>            Add D1 database (repeatable)
@@ -29,11 +33,14 @@ COMMANDS
                              gco-wiki checkout
 
   add <verb> <arg1> [arg2]
-    Add a component, database, schema, binding, or a worker's i18n to an existing project.
+    Add a component, database, schema, binding, Durable Object class, or a worker's i18n to an existing project.
     Run from anywhere inside the project tree.
     Forms:
       add website <name>                 Astro/React website at website/<name>/
       add worker   <name> [--i18n]        Cloudflare Worker at edge/workers/<name>/; --i18n gives it the i18n part
+      add durable-object <host> [--class <Class>]
+                                          A host of Durable Object classes at edge/workers/<host>/, or a class added
+                                          to it; with no --class on an existing host, re-render it from its classes
       add go       <name>                 Go service at server/<name>/
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
       add database <d1|postgres> <name>   New database: D1 with a public schema, Postgres with a schema named <name>.

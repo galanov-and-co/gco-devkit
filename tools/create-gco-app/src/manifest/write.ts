@@ -99,6 +99,31 @@ export function withI18n(component: Component): Component {
   return { type, name, path: componentPath, i18n: true, ...rest };
 }
 
+/** `component` as a host of `classes`: `"role": "durable-object"` and its class names. */
+export function withHostClasses(component: Component, classes: readonly string[]): Component {
+  // A key `component` already has keeps its place, so a re-run writes no key-order diff; a missing one is appended.
+  return { ...component, role: 'durable-object', classes: [...classes] };
+}
+
+/**
+ * Record `classes` on the host named `hostName` and write the manifest back.
+ * Throws if no component with the given name exists.
+ */
+export async function recordHostClasses(
+  projectRoot: string,
+  manifest: ProjectManifest,
+  hostName: string,
+  classes: readonly string[],
+): Promise<ProjectManifest> {
+  if (!manifest.spec.components.some((c) => c.name === hostName)) {
+    throw new Error(`No component named "${hostName}" found in the manifest.`);
+  }
+  const components = manifest.spec.components.map((c) => (c.name === hostName ? withHostClasses(c, classes) : c));
+  const updated: ProjectManifest = { ...manifest, spec: { ...manifest.spec, components } };
+  await writeManifest(projectRoot, updated);
+  return updated;
+}
+
 /**
  * Record `"i18n": true` on the component named `componentName` and write the manifest back.
  * Throws if no component with the given name exists.
