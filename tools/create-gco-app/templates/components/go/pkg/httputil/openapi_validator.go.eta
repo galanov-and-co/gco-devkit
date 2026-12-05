@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
+	"unicode"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -93,14 +95,32 @@ type nextKey struct{}
 var pathParam = regexp.MustCompile(`\{[.;?]?([^{}*]+)\*?\}`)
 
 // muxPath is the ServeMux path oapi-codegen v2's stdhttp template registers for
-// a spec path, its SwaggerUriToStdHttpUri: "/" becomes "/{$}", since "/"
-// would match every path, and each parameter becomes a plain `{name}`.
+// a spec path, its SwaggerUriToStdHttpUri: each parameter becomes a plain
+// `{name}` under its muxName, and a path ending in "/" gains "{$}", since
+// "/foo/" would match every path below it.
 func muxPath(specPath string) string {
-	if specPath == "/" {
-		return "/{$}"
+	path := pathParam.ReplaceAllStringFunc(specPath, func(match string) string {
+		return "{" + muxName(pathParam.FindStringSubmatch(match)[1]) + "}"
+	})
+	if strings.HasSuffix(path, "/") {
+		path += "{$}"
 	}
 
-	return pathParam.ReplaceAllString(specPath, "{$1}")
+	return path
+}
+
+// muxName is the wildcard name oapi-codegen registers for a path parameter,
+// its SanitizeGoIdentifier: each rune that cannot stand at its place in a Go
+// identifier becomes `_`.
+func muxName(name string) string {
+	runes := []rune(name)
+	for i, r := range runes {
+		if (!unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '_') || (i == 0 && unicode.IsNumber(r)) {
+			runes[i] = '_'
+		}
+	}
+
+	return string(runes)
 }
 
 // handleOperation registers route on operations as oapi-codegen registers it,
@@ -123,7 +143,7 @@ func handleOperation(operations *http.ServeMux, route *routers.Route, authentica
 	operations.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		pathParams := make(map[string]string, len(names))
 		for _, name := range names {
-			pathParams[name] = r.PathValue(name)
+			pathParams[name] = r.PathValue(muxName(name))
 		}
 
 		requestInput := &openapi3filter.RequestValidationInput{
