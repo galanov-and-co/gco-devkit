@@ -155,13 +155,12 @@ describe('schema verify: the built-in workflows', () => {
   it.each([
     ['verify, strict', (): string[] => ['schema', 'verify']],
     ['verify, strict, no workflows block', (): string[] => ['schema', 'verify', '--schema', schemaFile(withoutWorkflows())]],
-    ['verify --pending', (): string[] => ['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main']],
     ['apply, dry run', (): string[] => ['schema', 'apply']],
     ['apply --apply', (): string[] => ['schema', 'apply', '--apply']],
   ])('exits 2 on a refused workflows read (%s), naming the workflows, the permission and GitHub\'s cause', async (_what, argv) => {
     const store = cleanStore();
     store.refuseWorkflows = REFUSED;
-    const { code, lines, calls } = await runSchema(argv(), store, { base: schemaText() });
+    const { code, lines, calls } = await runSchema(argv(), store);
     expect(code).toBe(EXIT_CANNOT_RUN);
     expect(lines).toEqual(REFUSAL_LINES);
     // The fields were read on their own request, and came back.
@@ -251,44 +250,6 @@ describe('schema verify: the built-in workflows', () => {
       '    project workflow `Pull request linked to issue` is on, declared off; apply never changes a workflow — set it on the project\'s Workflows page',
     );
     expect(mutations(calls)).toEqual([]);
-  });
-});
-
-describe('schema verify --pending: the built-in workflows', () => {
-  it('loads a base with no workflows block, and tolerates nothing for a store that already matches', async () => {
-    const base = schemaText((raw) => {
-      delete raw['workflows'];
-    });
-    const { code, lines } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], cleanStore(), {
-      base,
-    });
-    expect(code).toBe(EXIT_OK);
-    expect(lines).toContain('  match — the store is what the schema declares.');
-  });
-
-  it('tolerates a workflow the branch newly declares that the API does not list yet', async () => {
-    const branch = schemaText((raw) => {
-      (raw['workflows'] as Record<string, boolean>)['Auto-archive items'] = false;
-    });
-    const { code, lines } = await runSchema(['schema', 'verify', '--schema', schemaFile(branch), '--pending', 'origin/main'], cleanStore(), {
-      base: schemaText(),
-    });
-    expect(code).toBe(EXIT_OK);
-    expect(lines).toContain(
-      '  pending (this branch adds or moves it): workflow_missing: project workflow `Auto-archive items` — schema: declared (enabled: false) · live: absent',
-    );
-  });
-
-  it('still exits 1 on a workflow difference the branch did not add', async () => {
-    const store = cleanStore();
-    workflow(store, 'Pull request linked to issue').enabled = true;
-    const { code, lines } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], store, {
-      base: schemaText(),
-    });
-    expect(code).toBe(EXIT_REFUSED);
-    expect(lines).toContain(
-      '    workflow_enabled_mismatch: project workflow `Pull request linked to issue` — schema: enabled: false · live: enabled: true',
-    );
   });
 });
 
@@ -552,20 +513,5 @@ describe('schema verify: status drift', () => {
     expect(code).toBe(EXIT_CANNOT_RUN);
     expect(lines).toContain(line);
     expect(lines.some((entry) => entry.startsWith('  status:'))).toBe(false);
-  });
-
-  it('under --pending prints the status drift and exits 0 for it', async () => {
-    const store = cleanStore();
-    store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress' }));
-    const { code, lines, calls } = await runSchema(['schema', 'verify', '--schema', schemaFile(schemaText()), '--pending', 'origin/main'], store, {
-      base: schemaText(),
-    });
-    expect(code).toBe(EXIT_OK);
-    expect(lines).toContain(
-      '    gco-portfolio#152: CLOSED at In Progress, expected Done (closed 2026-09-23T15:23:13Z; ' +
-        'Status last written by: actor not yet recorded) — remedy: reopen, then re-close with the same reason',
-    );
-    expect(lines).toContain('  status drift is reported, not failed, under --pending: a pull request can neither cause nor fix it.');
-    expect(mutations(calls)).toEqual([]);
   });
 });

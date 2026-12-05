@@ -15,7 +15,6 @@ import {
   type GhResult,
   type GhRunner,
 } from './gh.js';
-import { runGit, type GitRunner } from './git.js';
 import { Resolver } from './resolve.js';
 import { loadSchema } from './schema/load.js';
 import type { IssueSchema } from './schema/types.js';
@@ -29,8 +28,6 @@ export interface VerbContext {
   /** The issue schema every vocabulary is read from; the organization and project come from it. */
   schema: IssueSchema;
   gh: GhRunner;
-  /** The `git` runner `schema verify --pending` reads the base ref's schema with. */
-  git: GitRunner;
   log: Logger;
   owner: string;
   projectNumber: number;
@@ -51,7 +48,6 @@ export interface VerbContextOptions {
   schema?: IssueSchema;
   /** The `gh` runner. Defaults to spawning the real `gh`. */
   gh?: GhRunner;
-  git?: GitRunner;
   log?: Logger;
   today?: () => string;
   cwd?: string;
@@ -77,7 +73,6 @@ export function createVerbContext(options: VerbContextOptions = {}): VerbContext
     positionals: options.positionals ?? [],
     schema,
     gh: options.gh ?? runGh,
-    git: options.git ?? runGit,
     log: options.log ?? ((line = '') => console.log(line)),
     owner,
     projectNumber,

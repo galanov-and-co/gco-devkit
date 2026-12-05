@@ -342,23 +342,8 @@ function derivedKeyProblems(schema: IssueSchema): string[] {
     );
 }
 
-/**
- * How much `parseSchema` checks.
- *
- * - `full` — every check in the file header. What a schema this package's code acts on needs.
- * - `data` — the JSON Schema and the key checks (the derived pattern and uniqueness), and none
- *   of the checks against THIS package's code: writers, code keys, `Status` picks. For a
- *   schema written against other code — the base ref's copy `schema verify --pending` reads.
- */
-export type SchemaChecks = 'full' | 'data';
-
-/**
- * Parse and validate schema text. Throws `SchemaError` naming every problem.
- *
- * `source` names the text in the error — a path, or `<base-ref>:issue-schema.yaml` for the
- * copy `schema verify --pending` reads out of git.
- */
-export function parseSchema({ text, source, checks = 'full' }: { text: string; source: string; checks?: SchemaChecks }): IssueSchema {
+/** Parse and validate schema text. Throws `SchemaError` naming every problem; `source` names the text in it. */
+export function parseSchema({ text, source }: { text: string; source: string }): IssueSchema {
   let raw: unknown;
   try {
     raw = parseYaml(text) as unknown;
@@ -371,7 +356,7 @@ export function parseSchema({ text, source, checks = 'full' }: { text: string; s
   }
   const schema = normalise(raw as RawSchema);
   const keyProblems = [...derivedKeyProblems(schema), ...duplicateKeys(schema)];
-  const problems = checks === 'data' ? keyProblems : [...keyProblems, ...writerProblems(schema), ...referenceProblems(schema)];
+  const problems = [...keyProblems, ...writerProblems(schema), ...referenceProblems(schema)];
   if (problems.length > 0) throw new SchemaError({ source, problems });
   return schema;
 }

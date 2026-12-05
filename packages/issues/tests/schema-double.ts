@@ -4,7 +4,6 @@
 import { main } from '../src/cli.js';
 import type { GhResult, GhRunner } from '../src/gh.js';
 import type { ExitCode } from '../src/gh.js';
-import type { GitRunner } from '../src/git.js';
 import { loadSchema } from '../src/schema/load.js';
 import { BOT_CONFIG_FILES } from '../src/schema/read-live.js';
 import { decode, refusedReply, type Call } from './helpers.js';
@@ -370,43 +369,26 @@ export function makeSchemaGh(store: Store): { gh: GhRunner; calls: Call[] } {
   return { gh, calls };
 }
 
-/** A `git` double answering `git show <ref>:./issue-schema.yaml` with `base`, or failing. */
-export function makeGit(base: string | null): { git: GitRunner; calls: { args: string[]; cwd: string }[] } {
-  const calls: { args: string[]; cwd: string }[] = [];
-  const git: GitRunner = ({ args, cwd }) => {
-    calls.push({ args, cwd });
-    return Promise.resolve(
-      base === null
-        ? { code: 128, stdout: '', stderr: "fatal: invalid object name 'origin/nope'.", spawnError: null }
-        : { code: 0, stdout: base, stderr: '', spawnError: null },
-    );
-  };
-  return { git, calls };
-}
-
 export interface SchemaRun {
   code: ExitCode;
   text: string;
   lines: string[];
   calls: Call[];
-  gitCalls: { args: string[]; cwd: string }[];
 }
 
 /** Run `issues schema …` against a store. */
 export async function runSchema(
   argv: readonly string[],
   store: Store,
-  options: { base?: string | null; cwd?: string } = {},
+  options: { cwd?: string } = {},
 ): Promise<SchemaRun> {
   const { gh, calls } = makeSchemaGh(store);
-  const { git, calls: gitCalls } = makeGit(options.base ?? null);
   const lines: string[] = [];
   const code = await main({
     argv,
     gh,
-    git,
     log: (line = '') => lines.push(String(line)),
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
   });
-  return { code, text: lines.join('\n'), lines, calls, gitCalls };
+  return { code, text: lines.join('\n'), lines, calls };
 }

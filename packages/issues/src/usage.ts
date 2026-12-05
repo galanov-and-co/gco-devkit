@@ -52,7 +52,7 @@ export const VERB_FLAGS: Record<Verb, readonly string[]> = {
   link: ['issue', 'parent'],
   list: ['role', 'not', 'limit'],
   'install-scripts': ['check'],
-  schema: ['schema', 'pending', 'apply'],
+  schema: ['schema', 'apply'],
 };
 
 /**
@@ -111,7 +111,7 @@ export function usage(schema: IssueSchema): string {
     '  link             --issue <ref> --parent <ref>',
     '  list             --role <role>[,<role>] [--not <role>[,<role>]] [--limit N]',
     '  install-scripts  [--check]',
-    '  schema verify    [--schema <path>] [--pending <base-ref>]',
+    '  schema verify    [--schema <path>]',
     '  schema apply     [--schema <path>] [--apply]',
     '',
     '  <ref> is owner/repo#N, repo#N, or an issue URL.',

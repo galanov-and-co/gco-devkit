@@ -5,16 +5,16 @@
  * for it, so none of the scaffold-facing guards reach it. `structure-reusable-workflow-contract`
  * validates emitted callers; `devkit-reusable-workflow-contract` derives its set from the
  * workflow TEMPLATES. Neither would notice if this caller grew a `run:` step, dropped its
- * path filter, or started passing `pending` on `push`. The runner-class inventory covers
+ * path filter, or started running off `main`. The runner-class inventory covers
  * the route and nothing else. So the pair's own properties are asserted here.
  *
  * The three that are load-bearing, in the order the plan's Definition of Done states them:
  *
  *   1. The caller INLINES NO LOGIC and PASSES NO RUNNER (`devkit/rules/reusable-workflows.md`
  *      §5, §10). A thin caller that grows a step is the migration §5 exists to avoid.
- *   2. Only `pull_request` passes `mode: pending` — `schedule`, `push` and
- *      `workflow_dispatch` all pass `strict`. D17's tolerance is a property of the review
- *      window, and this is what stops it leaking onto `main`.
+ *   2. It runs on `main` alone — `schedule`, `push` to `main` and `workflow_dispatch` — and
+ *      binds `prod`, the environment holding the organization key, which takes runs from
+ *      `main` only. No pull-request run reads the key.
  *   3. The path filter is `packages/issues/**`, not the schema file alone, plus the reusable it
  *      calls. The verifier's own code and the reusable decide what drift means, so a filter
  *      narrower than the check is how the two drift apart.
@@ -89,16 +89,15 @@ function triggers(root: Record<string, unknown> | undefined): Record<string, unk
 }
 
 describe('gco-issues-schema-verify — the reusable', () => {
-  it('declares the four inputs and the two secrets, and no runner-selection input', async () => {
+  it('declares the three inputs and the two secrets, and no runner-selection input', async () => {
     const parsed = await doc(REUSABLE);
     const iface = extractInterface(parsed);
 
-    expect([...iface.inputs.keys()].sort()).toEqual(['apply', 'github-environment', 'mode', 'version']);
+    expect([...iface.inputs.keys()].sort()).toEqual(['apply', 'github-environment', 'version']);
     // `version` is required and has no default ON PURPOSE. A default would let a caller
     // silently float, and the pinned version is the whole reason the gate verifies what
     // consumers run rather than whatever the registry served that morning.
     expect(iface.inputs.get('version')).toEqual({ required: true, hasDefault: false });
-    expect(iface.inputs.get('mode')?.hasDefault).toBe(true);
     expect(iface.inputs.get('apply')?.hasDefault).toBe(true);
 
     // Two credentials, declared separately because neither can do the other's job: the npm
@@ -126,10 +125,9 @@ describe('gco-issues-schema-verify — the reusable', () => {
     // so the second would cancel the first. The group must also carry what distinguishes the
     // invocations.
     expect(group as string).toContain('github.ref');
-    expect(group as string).toContain('inputs.mode');
     expect(group as string).toContain('inputs.apply');
     // AND the event. On `main` a `schedule` run, a `push` run and a dispatched `apply: false`
-    // run all carry the same ref, the same mode and the same apply, so without this they
+    // run all carry the same ref and the same apply, so without this they
     // share one group — and with `cancel-in-progress` live on the non-apply side, one
     // cancels another. A cancelled daily run is a gate that silently stopped reporting.
     // The caller keys on it too; the callee needs its own because a second caller could not
@@ -296,7 +294,7 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     // are invisible until something triggers the workflow, which for a `schedule` caller is
     // the next morning.
     expect(validateInterface(call, extractInterface(await doc(REUSABLE)))).toEqual([]);
-    expect(call.withKeys).toEqual(new Set(['mode', 'apply', 'version']));
+    expect(call.withKeys).toEqual(new Set(['apply', 'version', 'github-environment']));
   });
 
   it('pins a concrete published version, never a range or an expression', async () => {
@@ -355,53 +353,29 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     ).toContain(version);
   });
 
-  it('passes `pending` on pull_request ALONE — strict everywhere else (D17)', async () => {
+  it('runs on `main` alone, from the `prod` environment', async () => {
     const parsed = await doc(CALLER);
     const on = triggers(asRecord(parsed));
-    // All four triggers present, or the claim below is about a workflow that does not run.
-    expect(Object.keys(on).sort()).toEqual([
-      'pull_request',
-      'push',
-      'schedule',
-      'workflow_dispatch',
-    ]);
+    // No `pull_request`: a pull-request run cannot bind `prod`, which takes runs from `main`
+    // only, and so cannot read the organization key.
+    expect(Object.keys(on).sort()).toEqual(['push', 'schedule', 'workflow_dispatch']);
 
     const job = asRecord(asRecord(asRecord(parsed)?.['jobs'])?.['issues-schema-verify']);
-    const mode = withInput(job, 'mode');
+    expect(withInput(job, 'github-environment')).toBe('prod');
 
-    // The expression must key on `github.event_name` and name `pull_request` as the only
-    // branch reaching `pending`. Asserted structurally rather than by substring: the ternary
-    // has to be the right way round, and `'pending'` must sit on the pull-request side.
-    const ternary =
-      /^\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*'pending'\s*\|\|\s*'strict'\s*\}\}$/;
-    expect(
-      mode,
-      'mode must be `pending` only when github.event_name == pull_request; the inverse ' +
-        'ordering tolerates additions on main, which is exactly what D17 forbids',
-    ).toMatch(ternary);
-
-    // Apply is dispatch-only, and by the same construction: on any other event the
-    // expression is false whatever `inputs` holds, so a scheduled run cannot mutate the store.
+    // Apply is dispatch-only: on any other event the expression is false whatever `inputs`
+    // holds, so a scheduled run cannot mutate the store.
     const apply = withInput(job, 'apply');
     expect(apply).toMatch(
       /^\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.apply\s*\|\|\s*false\s*\}\}$/,
     );
-
-    // The callee's own second guard, independent of the caller: it refuses `pending` on a
-    // non-pull-request event. A caller is one file; this is the one that cannot be edited
-    // around by a future second caller.
-    const body = await text(REUSABLE);
-    expect(body).toMatch(/mode 'pending' was passed on a/);
   });
 
   it('filters on `packages/issues/**` and the reusable, not the schema file alone', async () => {
     const on = triggers(asRecord(await doc(CALLER)));
     const FILTER = ['packages/issues/**', '.github/workflows/gco-issues-schema-verify.yml'];
-    expect(asRecord(on['pull_request'])?.['paths']).toEqual(FILTER);
     expect(asRecord(on['push'])?.['paths']).toEqual(FILTER);
-    // `push` is restricted to `main`: an unrestricted push trigger would run STRICT on every
-    // pull-request branch and go red on exactly the additions the `pull_request` run exists
-    // to tolerate.
+    // `push` is restricted to `main`: a run on any other branch could not bind `prod`.
     expect(asRecord(on['push'])?.['branches']).toEqual(['main']);
     // The daily run is the gate Phases 4 and 5 depend on; without it drift surfaces whenever
     // a human next reads a board.
