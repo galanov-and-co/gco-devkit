@@ -632,6 +632,29 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
     expect(workersCi.steps.find((s) => s.name === 'Check bundle size')?.run).toContain('bundle-size:check');
   });
 
+  it('`gco-workers-ci.yml` runs `db:check-base` in Lint on `has-object-migrations` (default false), at depth 2', () => {
+    const input = workersCi.inputs.get('has-object-migrations');
+    expect(input, 'no has-object-migrations input').toBeDefined();
+    expect(input!.type).toBe('boolean');
+    expect(
+      input!.default,
+      'the default MUST stay false — only a host of Durable Object classes ships db:check-base, ' +
+        'and a true default would fail every other caller on a missing script',
+    ).toBe(false);
+    expect(input!.required).toBe(false);
+
+    const lint = asRecord(asRecord(asRecord(parseYaml(workersCi.raw))?.['jobs'])?.['lint']);
+    const steps = (lint?.['steps'] as unknown[] | undefined)?.map((s) => asRecord(s) ?? {}) ?? [];
+    const checkout = steps.find((s) => str(s['uses'])?.startsWith('actions/checkout@'));
+    // The merge commit and both its parents: the base tip db:check-base compares with, and the PR head.
+    expect(asRecord(checkout?.['with'])?.['fetch-depth'], 'Lint checkout depth').toBe(2);
+    const check = steps.find((s) => str(s['run'])?.includes('db:check-base'));
+    expect(check, 'no db:check-base step in Lint').toBeDefined();
+    expect(str(check!['run'])).toBe('pnpm run db:check-base');
+    expect(str(check!['if'])).toContain('inputs.has-object-migrations');
+    expect(asRecord(check!['env'])?.['GITHUB_HEAD_SHA']).toBe('${{ github.event.pull_request.head.sha }}');
+  });
+
   // ── Negatives — every guard must reject the known-bad input ────────────────
 
   it('negative — the guards reject the PRE-FIX workflow (both bugs)', () => {
