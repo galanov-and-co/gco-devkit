@@ -1,3 +1,9 @@
+/**
+ * Each bound class's lifecycle, run on its real host: createObject and eraseObject run the class's `setup` and
+ * `deleteExternal`. The host runs here with its vars and its own classes only (`helpers/host-workers.ts`), so a class
+ * whose `setup` or `deleteExternal` reaches anything but its own storage fails here. Name such a class in
+ * `OUT_OF_REACH`: its host's own `classes.integration.test.ts` covers its lifecycle.
+ */
 import { OBJECT_BINDING_NAMES } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -20,18 +26,21 @@ function freshObject(name: string): ShellMethods {
   return stub as unknown as ShellMethods;
 }
 
-describe.skipIf(OBJECT_BINDING_NAMES.length === 0)('bound Durable Object classes', () => {
-  it.each(OBJECT_BINDING_NAMES)(
-    'creates, reads and erases a %s object on its host',
-    async (name) => {
-      const object = freshObject(name);
-      const notSetUp = { notSetUp: true, method: 'objectStatus' };
+/** The env names of bound classes whose `setup` or `deleteExternal` reaches beyond their own storage. */
+const OUT_OF_REACH: readonly string[] = [];
 
-      expect(await object.objectStatus()).toStrictEqual(notSetUp);
-      await object.createObject();
-      expect(await object.objectStatus()).not.toStrictEqual(notSetUp);
-      await object.eraseObject();
-      expect(await object.objectStatus()).toStrictEqual(notSetUp);
-    },
-  );
+/** The bound classes this test runs. */
+const REACHED = OBJECT_BINDING_NAMES.filter((name) => !OUT_OF_REACH.includes(name));
+
+describe.skipIf(REACHED.length === 0)('bound Durable Object classes', () => {
+  it.each(REACHED)('creates, reads and erases a %s object on its host', async (name) => {
+    const object = freshObject(name);
+    const notSetUp = { notSetUp: true, method: 'objectStatus' };
+
+    expect(await object.objectStatus()).toStrictEqual(notSetUp);
+    await object.createObject();
+    expect(await object.objectStatus()).not.toStrictEqual(notSetUp);
+    await object.eraseObject();
+    expect(await object.objectStatus()).toStrictEqual(notSetUp);
+  });
 });

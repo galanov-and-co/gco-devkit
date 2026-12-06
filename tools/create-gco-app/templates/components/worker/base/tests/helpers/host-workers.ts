@@ -10,7 +10,9 @@
  *
  * A host runs here with its vars and its own classes only. Its D1 databases, the other scripts it binds and its
  * `ASSETS` are not given to it, so a host method that reads one finds it undefined and fails inside the host's
- * code. Test that behaviour in the host's own suite, and fake the method in the caller (`fake-objects.ts`).
+ * code. Test that behaviour in the host's own suite, and fake the method in the caller (`fake-objects.ts`). The same
+ * holds for a class whose `setup` or `deleteExternal` reaches past its own storage: name it in `OUT_OF_REACH` in
+ * `bound-objects.integration.test.ts`, whose lifecycle run would fail on it.
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
