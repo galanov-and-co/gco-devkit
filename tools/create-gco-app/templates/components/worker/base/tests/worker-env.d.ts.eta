@@ -16,7 +16,21 @@ declare namespace Cloudflare {
   type GeneratedAssets = (typeof import('../src/worker.generated.js').assets)[number];
   type GeneratedAssetsEnv = Record<GeneratedAssets['name'], Fetcher>;
 
+<% if (it.role === 'durable-object') { -%>
+  // eslint-disable-next-line @typescript-eslint/consistent-type-imports -- import() required to keep this file as a global script
+  type TestObjects = typeof import('./helpers/test-objects.js').TEST_OBJECTS;
+  /** Each test-only class's binding (`tests/helpers/test-objects.ts`), a namespace of its class. */
+  type TestObjectsEnv = {
+    [Binding in keyof TestObjects]: DurableObjectNamespace<
+      // eslint-disable-next-line @typescript-eslint/consistent-type-imports -- import() required to keep this file as a global script
+      InstanceType<(typeof import('./entry.js'))[TestObjects[Binding]]>
+    >;
+  };
+
+  interface Env extends GeneratedD1Env, GeneratedAssetsEnv, TestObjectsEnv {
+<% } else { -%>
   interface Env extends GeneratedD1Env, GeneratedAssetsEnv {
+<% } -%>
     /** Each D1 binding's own migrations, by its env name (`tests/helpers/vitest-runtime-helpers.ts`). */
     TEST_MIGRATIONS: Record<
       keyof GeneratedD1Env,

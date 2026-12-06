@@ -3009,7 +3009,7 @@ describe('createProject — durableObjects', () => {
     expect(await readText(path.join(room, 'src/classes.generated.ts'))).toContain(
       "export { ChatRoom } from './chat-room.js';",
     );
-    expect(await readText(path.join(room, 'src/chat-room.ts'))).toContain('export class ChatRoom extends DurableObject<Env> {}');
+    expect(await readText(path.join(room, 'src/chat-room.ts'))).toContain('export class ChatRoom extends ObjectShell {');
     expect(await readText(path.join(room, 'wrangler.toml'))).toContain('[exports.ChatRoom]');
     expect(await readText(path.join(targetDir, 'edge/workers/api/src/index.ts'))).not.toContain('classes.generated');
   });
@@ -3110,7 +3110,11 @@ describe('createProject — a project whose only worker is a host, then an HTTP 
     const caller = parseYaml(await readText(path.join(targetDir, '.github/workflows/worker-tenant-ci.yml'))) as {
       jobs: { ci: { with: Record<string, unknown> } };
     };
-    expect(caller.jobs.ci.with).toMatchObject({ 'has-openapi': false, 'has-bundle-size': false });
+    expect(caller.jobs.ci.with).toMatchObject({
+      'has-openapi': false,
+      'has-bundle-size': false,
+      'has-object-migrations': true,
+    });
     await expectCiAndCopiesHold(targetDir);
 
     await addComponent('worker', 'api', { projectRoot: targetDir, skipInstall: true });
@@ -3134,6 +3138,7 @@ describe('createProject — a project whose only worker is a host, then an HTTP 
     };
     expect(apiCaller.jobs.ci.with['has-openapi']).toBeUndefined();
     expect(apiCaller.jobs.ci.with['has-bundle-size']).toBeUndefined();
+    expect(apiCaller.jobs.ci.with['has-object-migrations']).toBeUndefined();
     await expectCiAndCopiesHold(targetDir);
   }, 240_000);
 });

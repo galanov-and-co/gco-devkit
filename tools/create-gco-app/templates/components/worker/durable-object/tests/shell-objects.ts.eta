@@ -1,0 +1,117 @@
+import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
+
+import type { Env } from '@/env';
+import { ObjectShell, type ClassMigrations } from '@/object-shell';
+
+/**
+ * The shell tests' classes: test-only, exported by `tests/entry.ts` and bound by the test config. The test and the
+ * objects share this module under the vitest pool, so the tests read and set its state directly.
+ */
+
+/** What each `HookedObject` made outside itself, by its name; `deleteExternal` removes the entry. */
+export const external = new Map<string, string>();
+
+/** How often each `HookedObject`'s setup ran, and the names whose alarm ran. */
+export const calls = { setup: new Map<string, number>(), alarms: [] as string[] };
+
+/**
+ * An object whose product hooks the tests drive by its name: `setup-throws-*` makes external data then throws,
+ * `spend-cap-*` throws the spend-limit message from its setup, any other counts its setup.
+ */
+export class HookedObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    const name = ctx.id.name ?? ctx.id.toString();
+    super(ctx, env, {
+      name: 'HookedObject',
+      migrations: exampleMigrations,
+      setup: () => {
+        if (name.startsWith('setup-throws')) {
+          external.set(name, 'made');
+          throw new Error('setup failed');
+        }
+        if (name.startsWith('spend-cap')) {
+          throw new Error("Exceeded the account's spending cap for Durable Objects");
+        }
+        calls.setup.set(name, (calls.setup.get(name) ?? 0) + 1);
+      },
+      deleteExternal: () => {
+        external.delete(name);
+      },
+      alarm: () => {
+        calls.alarms.push(name);
+      },
+    });
+  }
+
+  /** A domain write. */
+  write(value: string): number {
+    this.ctx.storage.sql.exec(
+      'INSERT INTO example__item (id, name, created_at) VALUES (?, ?, ?)',
+      crypto.randomUUID(),
+      value,
+      0,
+    );
+    return this.ctx.storage.sql.exec('SELECT 1 FROM example__item').toArray().length;
+  }
+}
+
+/** The migrations the next `UpgradeObject` to start is constructed with; a test sets them before it starts one. */
+export const upgrade: { migrations: ClassMigrations } = { migrations: exampleMigrations };
+
+/** An object whose class's migrations the test chooses, as a deploy changes them. */
+export class UpgradeObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'UpgradeObject', migrations: upgrade.migrations });
+  }
+}
+
+/** A class-field function: an instance field, which RPC refuses. */
+export class FieldFunctionObject extends ObjectShell {
+  helper = (): number => 1;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'FieldFunctionObject', migrations: exampleMigrations });
+  }
+}
+
+// A prototype value that is not a function, which the wrapper leaves as it is.
+Object.defineProperty(FieldFunctionObject.prototype, 'label', { value: 'field-function' });
+
+/* eslint-disable @typescript-eslint/class-literal-property-style -- the accessors are what these classes test */
+
+/** A `get` accessor on the prototype. */
+export class GetAccessorObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'GetAccessorObject', migrations: exampleMigrations });
+  }
+
+  get secret(): string {
+    return 'unguarded';
+  }
+}
+
+/** A `set` accessor on the prototype. */
+export class SetAccessorObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'SetAccessorObject', migrations: exampleMigrations });
+  }
+
+  set secret(value: string) {
+    this.ctx.storage.kv.put('secret', value);
+  }
+}
+
+/** A method declared before an accessor: the accessor check runs before any wrapping, so the method stays unwrapped. */
+export class MethodBeforeAccessorObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'MethodBeforeAccessorObject', migrations: exampleMigrations });
+  }
+
+  ping(): string {
+    return 'pong';
+  }
+
+  get secret(): string {
+    return 'unguarded';
+  }
+}

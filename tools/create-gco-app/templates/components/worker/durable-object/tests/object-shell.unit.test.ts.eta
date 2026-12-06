@@ -1,0 +1,420 @@
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
+import {
+  calls,
+  external,
+  FieldFunctionObject,
+  MethodBeforeAccessorObject,
+  upgrade,
+} from './shell-objects.js';
+
+import {
+  AccessorOnObjectClassError,
+  GUARDED,
+  isNotSetUp,
+  ObjectShell,
+  shellHooks,
+  SpendLimitError,
+  type ClassMigrations,
+} from '@/object-shell';
+import { <%= it.classes[0] %> } from '@/<%= it.classModuleStem(it.classes[0]) %>';
+
+/** The example class's namespace, which the runtime builds from `[exports.<%= it.classes[0] %>]`. */
+const examples = (exports as unknown as { <%= it.classes[0] %>: DurableObjectNamespace<<%= it.classes[0] %>> }).<%= it.classes[0] %>;
+
+/** What the test's hooks saw: each start's class, and each migration a start applied. */
+const starts: string[] = [];
+const migrated: string[] = [];
+
+/** Assigns the test's hooks before each test of the calling block, and deletes them after it. */
+function useHooks(): void {
+  beforeEach(() => {
+    starts.length = 0;
+    migrated.length = 0;
+    shellHooks.onStart = (className) => starts.push(className);
+    shellHooks.onMigration = (className, tag) => migrated.push(`${className}:${tag}`);
+  });
+  afterEach(() => {
+    delete shellHooks.onStart;
+    delete shellHooks.onMigration;
+  });
+}
+
+afterEach(() => {
+  upgrade.migrations = exampleMigrations;
+  vi.restoreAllMocks();
+});
+
+/** The tables the object's storage holds, its own (not Cloudflare's `_cf_` ones), with their `strict` flag. */
+async function tablesOf(stub: DurableObjectStub): Promise<Record<string, number>> {
+  return runInDurableObject(stub, (_instance, state) =>
+    Object.fromEntries(
+      state.storage.sql
+        .exec<{ name: string; strict: number; schema: string }>('PRAGMA table_list')
+        .toArray()
+        .filter(
+          (t) => t.schema === 'main' && !t.name.startsWith('sqlite_') && !t.name.startsWith('_cf_'),
+        )
+        .map((t) => [t.name, t.strict]),
+    ),
+  );
+}
+
+/** The tags the object's migrations table records, by their `created_at`. */
+async function appliedTags(
+  stub: DurableObjectStub,
+  migrations: ClassMigrations,
+): Promise<string[]> {
+  return runInDurableObject(stub, (_instance, state) =>
+    state.storage.sql
+      .exec<{ created_at: number }>(
+        'SELECT created_at FROM __drizzle_migrations ORDER BY created_at',
+      )
+      .toArray()
+      .map((row) => migrations.journal.entries.find((e) => e.when === Number(row.created_at))!.tag),
+  );
+}
+
+const [first, second] = exampleMigrations.journal.entries;
+
+/** The class's migrations cut to the first `count` journal entries, as an older deploy shipped them. */
+function cut(count: number): ClassMigrations {
+  const entries = exampleMigrations.journal.entries.slice(0, count);
+  const migrations: Record<string, string> = {};
+  for (const e of entries) {
+    const key = `m${String(e.idx).padStart(4, '0')}`;
+    migrations[key] = exampleMigrations.migrations[key]!;
+  }
+  return { journal: { ...exampleMigrations.journal, entries }, migrations };
+}
+
+/** The class's migrations plus a third that fails. */
+function withFailingThird(): ClassMigrations {
+  const failing = {
+    idx: 2,
+    version: '6',
+    when: second!.when + 1000,
+    tag: '0002_failing',
+    breakpoints: true,
+  };
+  return {
+    journal: {
+      ...exampleMigrations.journal,
+      entries: [...exampleMigrations.journal.entries, failing],
+    },
+    migrations: {
+      ...exampleMigrations.migrations,
+      m0002: 'SELECT * FROM no_such_table;',
+    },
+  };
+}
+
+describe('upgrade', () => {
+  useHooks();
+
+  it('a fresh object reaches the newest migration, and a re-run is a no-op', async () => {
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-fresh'));
+    await stub.createObject();
+    expect(await appliedTags(stub, exampleMigrations)).toEqual([first!.tag, second!.tag]);
+
+    await evictDurableObject(stub);
+    migrated.length = 0;
+    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    expect(migrated).toEqual([]);
+  });
+
+  it('a row seeded at the first migration survives the upgrade, and the start reports the new one alone', async () => {
+    upgrade.migrations = cut(1);
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-seeded'));
+    await stub.createObject();
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO example__item (id, name, created_at) VALUES ('seed', 'kept', 1)",
+      );
+    });
+
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    migrated.length = 0;
+    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    expect(migrated).toEqual([`UpgradeObject:${second!.tag}`]);
+    expect(await appliedTags(stub, exampleMigrations)).toEqual([first!.tag, second!.tag]);
+    const rows = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql.exec('SELECT id, name, created_at FROM example__item').toArray(),
+    );
+    expect(rows).toEqual([{ id: 'seed', name: 'kept', created_at: 1 }]);
+  });
+
+  it('an object set up with a migrations table with no row takes every migration on its next start and stays set up', async () => {
+    upgrade.migrations = cut(0);
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-empty-table'));
+    await stub.createObject();
+    expect(await appliedTags(stub, exampleMigrations)).toEqual([]);
+    expect(await tablesOf(stub)).toEqual({ __drizzle_migrations: 0 });
+
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    migrated.length = 0;
+    const status = await stub.objectStatus();
+    expect(status).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    expect(migrated).toEqual([`UpgradeObject:${first!.tag}`, `UpgradeObject:${second!.tag}`]);
+    expect(await appliedTags(stub, exampleMigrations)).toEqual([first!.tag, second!.tag]);
+  });
+
+  it('a failing migration logs the object and the migrations being applied, reports none and leaves the previous version', async () => {
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-failing'));
+    await stub.createObject();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    upgrade.migrations = withFailingThird();
+    await evictDurableObject(stub);
+    migrated.length = 0;
+    await expect(stub.objectStatus()).rejects.toThrow();
+    expect(migrated).toEqual([]);
+    const logged = JSON.stringify(errors.mock.calls);
+    expect(logged).toContain('object_schema_upgrade_failed');
+    expect(logged).toContain('0002_failing');
+    expect(logged).toContain('upgrade-failing');
+
+    upgrade.migrations = exampleMigrations;
+    const next = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-failing'));
+    expect(await next.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+  });
+
+  it('a set-up object with no migrations table runs nothing on its start', async () => {
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-no-table'));
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.kv.put('__object_set_up', true);
+    });
+    await evictDurableObject(stub);
+    migrated.length = 0;
+    expect(await stub.objectStatus()).toEqual({ schema: null });
+    expect(migrated).toEqual([]);
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('a schema newer than the code is accepted as it is: nothing applied, the newest known version reported', async () => {
+    upgrade.migrations = withFailingThird();
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-newer'));
+    upgrade.migrations = cut(2);
+    await stub.createObject();
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        'INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)',
+        '',
+        second!.when + 1000,
+      );
+    });
+    await evictDurableObject(stub);
+    migrated.length = 0;
+    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when + 1000, tag: null } });
+    expect(migrated).toEqual([]);
+  });
+});
+
+describe('create', () => {
+  it('createObject() twice sets up once', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('create-twice'));
+    await stub.createObject();
+    await stub.createObject();
+    expect(calls.setup.get('create-twice')).toBe(1);
+    expect(await stub.write('a')).toBe(1);
+  });
+
+  it('a throwing product setup leaves the object not set up and its external data deleted', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('setup-throws-1'));
+    await expect(stub.createObject()).rejects.toThrow('setup failed');
+    expect(external.has('setup-throws-1')).toBe(false);
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('the spend-cap message from SQL in createObject() becomes the typed, logged error, and the object stays not set up', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('spend-cap-1'));
+    const thrown = await runInDurableObject(stub, (instance) =>
+      instance.createObject().catch((e: unknown) => e),
+    );
+    expect(thrown).toBeInstanceOf(SpendLimitError);
+    expect(JSON.stringify(errors.mock.calls)).toContain('object_spend_limit');
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+  });
+
+  it('a failing schema creation leaves the object not set up', async () => {
+    upgrade.migrations = withFailingThird();
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('create-failing'));
+    await expect(stub.createObject()).rejects.toThrow();
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+  });
+});
+
+describe('guard', () => {
+  useHooks();
+
+  // The object vanishes: it stores nothing, so Cloudflare keeps nothing of it once evicted. The pool's
+  // `listDurableObjectIds` lists every object that ran, even one that stored nothing, so the test reads its storage.
+  it('a call to an object never created writes nothing and returns "not set up"; the object vanishes', async () => {
+    const stub = examples.get(examples.idFromName('guard-never-created'));
+    expect(await stub.addItem('x')).toEqual({ notSetUp: true, method: 'addItem' });
+    expect(await stub.objectStatus()).toEqual({ notSetUp: true, method: 'objectStatus' });
+    const response = await stub.fetch('https://object/');
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ notSetUp: true, method: 'fetch' });
+    const viaSocket = await runInDurableObject(stub, (instance) =>
+      instance.webSocketMessage({ send: () => undefined } as unknown as WebSocket, 'x'),
+    );
+    expect(viaSocket).toEqual({ notSetUp: true, method: 'webSocketMessage' });
+    expect(await tablesOf(stub)).toEqual({});
+    expect(
+      await runInDurableObject(stub, (_instance, state) => [...state.storage.kv.list()]),
+    ).toEqual([]);
+    await evictDurableObject(stub);
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('createObject() passes the guard and creates the class schema, every table STRICT', async () => {
+    const stub = examples.get(examples.idFromName('guard-created'));
+    await stub.createObject();
+    expect(await stub.addItem('first')).toMatchObject({ name: 'first' });
+    expect(await stub.listItems()).toMatchObject([{ name: 'first' }]);
+    expect(await tablesOf(stub)).toEqual({ __drizzle_migrations: 0, example__item: 1 });
+    await expect(
+      runInDurableObject(stub, (_instance, state) =>
+        state.storage.sql.exec(
+          "INSERT INTO example__item (id, name, created_at) VALUES ('t', 'n', 'not a number')",
+        ),
+      ),
+    ).rejects.toThrow(/cannot store TEXT value in INTEGER column/);
+  });
+
+  it('a synchronous helper on a set-up object returns a non-promise', async () => {
+    const stub = examples.get(examples.idFromName('guard-sync'));
+    await stub.createObject();
+    await stub.addItem('one');
+    const result = await runInDurableObject(stub, (instance) => {
+      const count: unknown = instance.countItems();
+      return { isPromise: count instanceof Promise, count };
+    });
+    expect(result).toEqual({ isPromise: false, count: 1 });
+  });
+
+  it('fetch and webSocketMessage reach a set-up object', async () => {
+    const stub = examples.get(examples.idFromName('guard-socket'));
+    await stub.createObject();
+    const response = await stub.fetch('https://object/', { headers: { Upgrade: 'websocket' } });
+    const socket = response.webSocket!;
+    socket.accept();
+    const answer = new Promise<string>((resolve) => {
+      socket.addEventListener('message', (event) => resolve(String(event.data)));
+    });
+    socket.send('from socket');
+    expect(await answer).toBe('1');
+    socket.close();
+    const binary = await runInDurableObject(stub, async (instance) => {
+      const sent: string[] = [];
+      await instance.webSocketMessage(
+        { send: (m: string) => sent.push(m) } as unknown as WebSocket,
+        new TextEncoder().encode('bytes').buffer as ArrayBuffer,
+      );
+      return sent;
+    });
+    expect(binary).toEqual(['2']);
+    const list = await (await stub.fetch('https://object/')).json();
+    expect(list).toMatchObject([{ name: 'from socket' }, { name: 'bytes' }]);
+  });
+
+  it('a second instance of the class does not wrap twice', async () => {
+    await examples.get(examples.idFromName('guard-wrap-1')).objectStatus();
+    const once = Object.getOwnPropertyDescriptor(<%= it.classes[0] %>.prototype, 'addItem')!.value as object;
+    await examples.get(examples.idFromName('guard-wrap-2')).objectStatus();
+    const twice = Object.getOwnPropertyDescriptor(<%= it.classes[0] %>.prototype, 'addItem')!.value as object;
+    expect(twice).toBe(once);
+    expect(GUARDED in once).toBe(true);
+  });
+
+  it('the names wrapped on the shell prototype are exactly its entry points', async () => {
+    await examples.get(examples.idFromName('guard-names')).objectStatus();
+    const wrapped = Reflect.ownKeys(ObjectShell.prototype).filter((key) => {
+      const value = Object.getOwnPropertyDescriptor(ObjectShell.prototype, key)!.value as unknown;
+      return typeof value === 'function' && GUARDED in value;
+    });
+    expect(wrapped.sort()).toEqual(['createObject', 'eraseObject', 'objectStatus']);
+  });
+
+  it('a class-field function is refused over RPC; a prototype value is left as it is', async () => {
+    const stub = env.FIELD_FUNCTION_OBJECT.get(env.FIELD_FUNCTION_OBJECT.idFromName('guard-field'));
+    await stub.createObject();
+    expect((FieldFunctionObject.prototype as unknown as { label: string }).label).toBe(
+      'field-function',
+    );
+    await expect((stub as unknown as { helper(): Promise<number> }).helper()).rejects.toThrow();
+  });
+
+  it('alarm() on an object not set up writes nothing and runs no product alarm', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('guard-alarm'));
+    await runInDurableObject(stub, (instance) => instance.alarm());
+    expect(calls.alarms).not.toContain('guard-alarm');
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it.each([
+    ['GET_ACCESSOR_OBJECT', 'GetAccessorObject'],
+    ['SET_ACCESSOR_OBJECT', 'SetAccessorObject'],
+    ['METHOD_BEFORE_ACCESSOR_OBJECT', 'MethodBeforeAccessorObject'],
+  ] as const)(
+    '%s fails its constructor with AccessorOnObjectClassError and runs no start and no migration',
+    async (binding, className) => {
+      const namespace = env[binding] as DurableObjectNamespace;
+      for (let i = 0; i < 3; i++) {
+        const stub = namespace.get(namespace.idFromName(`accessor-${i}`));
+        await expect(
+          (stub as unknown as { createObject(): Promise<void> }).createObject(),
+        ).rejects.toThrow(`${className}.secret is an accessor`);
+      }
+      expect(starts).toEqual([]);
+      expect(migrated).toEqual([]);
+    },
+  );
+
+  it('a class whose method precedes its accessor has that method unwrapped after three constructions', () => {
+    const ping = Object.getOwnPropertyDescriptor(MethodBeforeAccessorObject.prototype, 'ping')!
+      .value as object;
+    expect(GUARDED in ping).toBe(false);
+    expect(new AccessorOnObjectClassError('A', 'b').name).toBe('AccessorOnObjectClassError');
+  });
+});
+
+describe('erase', () => {
+  it('after eraseObject() a late call or alarm finds the object not set up and cannot bring it back', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('erase-1'));
+    await stub.createObject();
+    await stub.write('a');
+    await runInDurableObject(stub, (instance) => instance.alarm());
+    expect(calls.alarms).toContain('erase-1');
+    calls.alarms.length = 0;
+
+    await stub.eraseObject();
+    expect(await stub.write('b')).toEqual({ notSetUp: true, method: 'write' });
+    await runInDurableObject(stub, (instance) => instance.alarm());
+    expect(calls.alarms).toEqual([]);
+    expect(await tablesOf(stub)).toEqual({});
+    await evictDurableObject(stub);
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+    expect(await stub.eraseObject()).toEqual({ notSetUp: true, method: 'eraseObject' });
+  });
+
+  it('objectStatus() reports the schema version', async () => {
+    const stub = examples.get(examples.idFromName('erase-status'));
+    await stub.createObject();
+    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+  });
+});
+
+describe('guard: the start hook holds nothing in production', () => {
+  it('shellHooks has no key in a test that assigns none, after the hook tests deleted theirs', () => {
+    expect(Object.keys(shellHooks)).toEqual([]);
+  });
+});

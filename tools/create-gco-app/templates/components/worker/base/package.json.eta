@@ -8,6 +8,11 @@ const _host = it.role === 'durable-object';
   "type": "module",
   "version": "0.0.0",
   "private": true,
+<% if (_host) { -%>
+  "imports": {
+    "#schema/*": "./src/*/schema.ts"
+  },
+<% } -%>
   "scripts": {
     "dev": "pnpm run --if-present i18n:sync && wrangler dev --persist-to ../../.wrangler",
     "build": "node ./scripts/build.js bundle && pnpm run --if-present i18n:bundle-inputs && node ./scripts/build.js assets",
@@ -35,6 +40,8 @@ const _host = it.role === 'durable-object';
     "test:integration": "pnpm run --if-present i18n:sync && vitest run --config vitest.integration.config.ts --passWithNoTests",
     "test:all": "pnpm test:unit && pnpm test:integration",
 <% if (_host) { -%>
+    "db:generate": "node ./scripts/db-generate.mjs",
+    "db:check-base": "node ./scripts/check-migrations-base.mjs",
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run test:all"
 <% } else { -%>
     "bundle-size:check": "node ./scripts/check-bundle-size.js",
@@ -66,6 +73,9 @@ const _host = it.role === 'durable-object';
     "@galanov-and-co/config-eslint": "catalog:",
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
+<% if (_host) { -%>
+    "@galanov-and-co/d1-migrate": "catalog:",
+<% } -%>
     "@galanov-and-co/eslint-rules": "catalog:",
 <% if (it.i18n) { -%>
     "@galanov-and-co/i18n-cli": "catalog:",
@@ -74,7 +84,10 @@ const _host = it.role === 'durable-object';
     "@galanov-and-co/openapi-toolkit": "catalog:",
 <% } -%>
     "@vitest/coverage-istanbul": "catalog:",
-<% if ((it.bindings || []).length > 0) { -%>
+<% if (_host) { -%>
+    "drizzle-kit": "catalog:",
+<% } -%>
+<% if (_host || (it.bindings || []).length > 0) { -%>
     "drizzle-orm": "catalog:",
 <% } -%>
     "eslint": "catalog:",

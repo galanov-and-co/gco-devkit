@@ -9,3 +9,6 @@ CHANGELOG.md
 /src/worker.generated.ts
 # Wrangler's local state, and the build's metafile (`.wrangler/build/meta.json`)
 .wrangler/
+# Written by drizzle-kit on each `db:generate`, one migration set per Durable Object class
+/drizzle/*/migrations.js
+/drizzle/*/meta/
