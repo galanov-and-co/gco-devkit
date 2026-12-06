@@ -1999,6 +1999,11 @@ describe('addBinding — cross-script bindings', () => {
     const others = (services: Record<string, unknown>): Record<string, unknown> =>
       Object.fromEntries(Object.entries(services).filter(([name]) => name !== 'worker-api'));
     expect(others(compose.services)).toEqual(others(beforeCompose.services));
+    // A change under the host runs the caller's CI, from the binding on.
+    const ciPaths = (tree: Record<string, string>): string[] =>
+      (parseYaml(tree['.github/workflows/worker-api-ci.yml']!) as { on: { push: { paths: string[] } } }).on.push.paths;
+    expect(ciPaths(before)).not.toContain('edge/workers/tenant/**');
+    expect(ciPaths(after)).toContain('edge/workers/tenant/**');
 
     const generated = after['edge/workers/api/src/worker.generated.ts']!;
     expect(generated).toContain("import type { Tenant } from '@worker/tenant';");
