@@ -413,6 +413,15 @@ describe('the post-step output under an object', () => {
     });
   });
 
+  it('keeps a value seeded in a column an earlier migration added, through a rewritten rebuild', async () => {
+    await applyCase('added-column-then-rebuild', 'post', (sql, seeded) => {
+      expect(seeded.get('parent')?.map((row) => row['x'])).toEqual(['x-1', 'x-2']);
+      const parents = sql.exec<{ x: string }>(`SELECT x FROM parent ORDER BY id`).toArray();
+      expect(parents.map((row) => row.x)).toEqual(['x-1', 'x-2']);
+      expect(sql.exec<{ n: number }>(`SELECT count(*) AS n FROM child`).one().n).toBe(2);
+    });
+  });
+
   it("drizzle-kit's own X3 file empties the cascade child; the post-step's keeps it", async () => {
     await applyCase('key-added-first-x3', 'kit', (sql) => {
       expect(sql.exec<{ n: number }>(`SELECT count(*) AS n FROM child`).one().n).toBe(0);

@@ -154,6 +154,15 @@ const CASES = {
       ],
     ]),
   ),
+  // A parent column an earlier migration adds (`ALTER TABLE … ADD`), then the parent's rewritten rebuild: the pool
+  // seeds a value in it after 0001 and reads it back after 0002.
+  'added-column-then-rebuild': {
+    steps: [
+      P() + C('cascade'),
+      P("text('n'), x: text('x')") + C('cascade'),
+      P("text('n').notNull(), x: text('x')") + C('cascade'),
+    ],
+  },
   'child-gains-column': { steps: [P() + C('cascade'), PNN + C('cascade', ", x: text('x')")] },
   'child-loses-column': { steps: [P() + C('cascade', ", x: text('x')"), PNN + C('cascade')] },
   'child-gains-index': {

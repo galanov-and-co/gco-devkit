@@ -308,12 +308,14 @@ describe('the foreign-key rewrite', () => {
     },
   );
 
-  it.each(['self-referencing-cascade', 'grandchild-cascade', 'key-added-first-x3'])(
-    '%s is rewritten',
-    async (name) => {
-      expect(await last(name)).toMatch(/REFERENCES `__new_\w+`\(`id`\)/);
-    },
-  );
+  it.each([
+    'self-referencing-cascade',
+    'grandchild-cascade',
+    'key-added-first-x3',
+    'added-column-then-rebuild',
+  ])('%s is rewritten', async (name) => {
+    expect(await last(name)).toMatch(/REFERENCES `__new_\w+`\(`id`\)/);
+  });
 
   it('drops a referenced dropped table after the rebuild that removes the reference', async () => {
     const text = await last('dropped-parent-cascade');
