@@ -55,6 +55,7 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["devkit-ci.yml#acceptance-ledger", "FLEET"],
   ["devkit-ci.yml#release-gate", "FLEET"],
   ["devkit-acceptance-nightly.yml#planner", "FLEET"],
+  ["devkit-acceptance-nightly.yml#test", "FLEET"],
   ["devkit-acceptance-nightly.yml#acceptance", "FLEET"],
   ["devkit-acceptance-nightly.yml#acceptance-ledger", "FLEET"],
   ["devkit-renovate-records.yml#write", "FLEET"],

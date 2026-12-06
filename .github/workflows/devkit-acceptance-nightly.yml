@@ -1,12 +1,14 @@
 name: Acceptance nightly
 
-# The acceptance suite's full run on `main`: the fleet shards, the visual and Hermes files on one hosted runner and the
-# ledger check over their union. `devkit-ci.yml` runs the suite on pull requests out of draft and never on `push`; this covers
-# `main`. It runs only when `main` moved since its last green nightly (the planner's lookup), and a green run uploads
-# `acceptance-full-<tree>`, which its next night's lookup reads.
+# The full run on `main`: the workspace test shards, the acceptance suite's fleet shards, the visual and Hermes files on
+# one hosted runner and the ledger check over their union. `devkit-ci.yml` runs the test shards and the suite on pull
+# requests (the suite out of draft) and neither on `push`; this covers `main`. It runs only when `main` moved since its
+# last green nightly (the planner's lookup), and a green run uploads `acceptance-full-<tree>`, which its next night's
+# lookup reads. A red run of this workflow on `main` fires gco-infra's `GcoWorkflowFailed-gco-devkit` alert.
 #
-# The `acceptance`, `acceptance-hosted` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step
-# for step, with the pull-request part of each `if` dropped; `devkit-test-shards-contract.unit.test.ts` holds them equal.
+# The `test`, `acceptance`, `acceptance-hosted` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step for step, with
+# the pull-request part of each `if` dropped, and `test` and `acceptance-hosted` needing the planner alone;
+# `devkit-test-shards-contract.unit.test.ts` holds them equal.
 
 on:
   # 02:00 Bangkok, outside the working day's pull request load on the fleet.
@@ -77,6 +79,226 @@ jobs:
           matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200 --select "$SELECTED")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
+
+  test:
+    name: Test shard (${{ matrix.shard }})
+    # `devkit-ci.yml`'s `test` job, step for step, on `main`: a push there runs no shard. It runs on the night the
+    # planner finds no green nightly of `main`'s sha (`run`), so only when `main` moved, and a red shard reds the run,
+    # which the workflow alerts page on and which keeps the next night's lookup from skipping.
+    needs: planner
+    if: ${{ needs.planner.outputs.run == 'true' }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
+    # Sample: every shard execution started up to 2026-11-15 (UTC) in runs created after this shard layout's
+    # landing (#1150, 2026-11-09), every branch and event, a re-run's carried copies counted once: n=1,970, 1,880
+    # green, 81 failed and 9 cancelled mid-run. The longest is 1,384 s (the `others` shard on main, 2026-11-13),
+    # 46.1 min doubled, so 50.
+    # Departure from §13: the window's 6 timeout kills at the then 35 minutes (2026-11-12 to 15) are not counted as
+    # 35-minute runs. Each hung in "Install dependencies" for 2,054-2,099 s, a step whose median is 158 s and longest
+    # 430 s across the sample, before ci-install.mjs's stall watchdog (gco-devkit#1243) existed. They measure an
+    # install hang, the thing this budget exists to stop, not test duration.
+    timeout-minutes: 50
+    strategy:
+      # Every shard reports, so one red shard does not hide another.
+      fail-fast: false
+      matrix:
+        # The keys of ci-test-shards.json; devkit-test-shards-contract.unit.test.ts holds them equal.
+        shard: [create-gco-app-1, create-gco-app-2, create-gco-app-cli-e2e, i18n-1, i18n-2, agent-pi-i18n-cli, d1-migrate, others]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
+      # its pnpm store from the host, so a cache there only restores and tars
+      # what is already on disk.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.9.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      # The create-gco-app e2e tests scaffold a project into a temp dir and run a
+      # real `pnpm install` there; that project pulls @galanov-and-co/* from GitHub
+      # Packages. This step is the only thing that authenticates that install.
+      #
+      # The credential is the GH__CI__PACKAGES_R_TOKEN organization secret (a classic PAT
+      # with read:packages). The built-in GITHUB_TOKEN cannot read these packages: they
+      # are `repository: null` (unlinked), so a repo-scoped token has no route to them.
+      #
+      # WHY NOT ~/.npmrc, WHICH IS WHAT THIS USED TO WRITE (#304). On this self-hosted
+      # fleet ~/.npmrc is /root/.npmrc inside the runner container, and that path is on
+      # the fleet's periodic credential-reclaim list (RUNNER_ROOT_CREDENTIAL_PATHS in
+      # gco-infra's github-runner-stack.sh) precisely BECAUSE a job-written credential
+      # there outlives the job. A job that depends on it is depending on a file the
+      # fleet is designed to delete, and the symptom is the most expensive one
+      # available: public deps install for minutes and only the private tarballs 401,
+      # with pnpm reporting "No authorization header was set for the request".
+      #
+      # $RUNNER_TEMP is job-owned: the job-completed hook empties it unconditionally and
+      # nothing sweeps it mid-job. It is also where `actions/setup-node`'s `registry-url`
+      # puts the npm userconfig, so this is the location the runner image's own threat
+      # model already assumes for this credential.
+      #
+      # EXPORTING NPM_CONFIG_USERCONFIG IS THE HALF THAT MATTERS HERE. The install that
+      # needs the credential is not this job's own — it is nested four processes deep
+      # (`pnpm -r run test` -> vitest -> tsx -> `create` -> `pnpm install` in a temp
+      # dir). Pointing npm's userconfig at the file this job wrote makes every one of
+      # them read exactly that file, independent of $HOME and of anything else on the
+      # box. A composite action cannot do this — it cannot read `secrets` — which is why
+      # the credential is written here and not in setup-node-pnpm.
+      #
+      # THE LEADING NEWLINE IS NOT COSMETIC. `actions/setup-node` writes its npmrc with
+      # no trailing newline, so a bare `echo … >>` SPLICES the credential onto the end of
+      # its last line and yields a corrupt registry URL and no _authToken at all. Only a
+      # printf with a leading \n is safe (acceptance/harness/ci-secrets.ts).
+      #
+      # An absent secret interpolates to the EMPTY STRING, so branch on -z and never
+      # write a bare `_authToken=` line — that turns a clear 403 into an anonymous 401
+      # buried in the pnpm log. The github.token fallback is the backout, and it
+      # announces itself.
+      - name: Authenticate to GitHub Packages (npm)
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+        run: |
+          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
+          TOKEN="${GH_PACKAGES_TOKEN:-}"
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+            TOKEN="$FALLBACK_TOKEN"
+          else
+            echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN."
+          fi
+          touch "$NPMRC_PATH"
+          chmod 0600 "$NPMRC_PATH"
+          printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
+          echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
+          echo "npm userconfig for this job and every process it spawns: ${NPMRC_PATH}"
+
+      # A quick answer to the question the e2e otherwise asks slowly and badly
+      # (#304). It fetches ONE private tarball with the credential just written,
+      # in a throwaway directory, before anything expensive runs.
+      #
+      # It exists because the two failure modes are indistinguishable from the e2e's
+      # output and have completely different owners, and pnpm's own wording separates
+      # them in one line:
+      #
+      #   "No authorization header was set"  -> no credential reached pnpm. CI plumbing:
+      #                                          this repo's problem, start with the path
+      #                                          printed by the step above.
+      #   "An authorization header was used" -> the credential was sent and the registry
+      #                                          rejected it. The secret is expired,
+      #                                          revoked, out of scope, or has been
+      #                                          "modernized" into a fine-grained PAT or
+      #                                          an App token, neither of which GitHub
+      #                                          Packages accepts. Rotate it as a CLASSIC
+      #                                          PAT; nothing in this repo can fix it.
+      #
+      # NOT a gate and deliberately not fatal: `continue-on-error` keeps a registry blip
+      # from failing a run whose tests would have passed. Its whole job is to put the
+      # diagnosis at the top of the log instead of deep inside it.
+      - name: Preflight — can this job read a private tarball?
+        continue-on-error: true
+        run: |
+          probe="$(mktemp -d)"
+          cd "$probe"
+          printf '@galanov-and-co:registry=https://npm.pkg.github.com\n' > .npmrc
+          printf '{"name":"packages-auth-probe","private":true}\n' > package.json
+          if pnpm add --ignore-scripts --ignore-workspace '@galanov-and-co/capture-animation@2.0.1' > probe.log 2>&1; then
+            echo "Private registry read OK."
+          else
+            echo "::error title=GitHub Packages auth::Could not read a private @galanov-and-co tarball. pnpm's output follows; the 'authorization header' line names the owner of the fault."
+            cat probe.log
+            cd / && rm -rf "$probe"
+            exit 1
+          fi
+          cd / && rm -rf "$probe"
+
+      # Pin Go to the version the scaffolded services declare
+      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.11`) so the
+      # go the scaffolder tests run (the generated Makefile's `go list`, and
+      # go-stand-in.test.ts's comparisons against the real go) never
+      # triggers a slow GOTOOLCHAIN download. Their `go mod tidy` is a stand-in
+      # that downloads nothing (tools/create-gco-app/test-support/go-stand-in/go).
+      # The Go module cache is an Actions cache only on a hosted runner (§11).
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/create-gco-app/dependencies/go/go.mod
+          # go.sum here is an untracked byproduct; key the module cache on the
+          # tracked go.mod so the path always resolves in CI.
+          cache-dependency-path: tools/create-gco-app/dependencies/go/go.mod
+          # §11: setup-go's cache is on by default; the fleet keeps its Go caches in the runner.
+          cache: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Install dependencies
+        run: node ci-install.mjs --frozen-lockfile
+
+      # The tests of packages/agent and of its harness packages read process start times with `ps`. The fleet image is
+      # bookworm-slim, which ships no procps until gco-infra#474; the hosted fallback has it.
+      - name: Install procps (if ps is absent)
+        run: |
+          if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
+
+      # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
+      # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
+      # of its box (no cpu.max quota, so Node's availableParallelism() is 4), while four
+      # slots share those CPUs. Uncapped, that is up to 12 workers on about one core, and
+      # cases that take a fraction of a second alone ran past their timeouts on pull
+      # requests that did not touch them.
+      #
+      # The measurements that chose cap 1 are on gco-devkit#654. Revisit when gco-infra#426
+      # gives each slot a CPU quota: availableParallelism() then sizes pnpm and vitest to the
+      # slot and this cap becomes redundant.
+      #
+      # Do not set VITEST_MAX_WORKERS above 1 instead: vitest applies it after
+      # `fileParallelism: false` has forced one worker, so it silently parallelises the
+      # integration suites that serialise on purpose. A `--maxWorkers` above 1 undoes this
+      # cap from inside each package. acceptance/tests/devkit-test-fanout-contract.unit.test.ts
+      # holds the cap on every recursive test command in this file, and bans both levers.
+      - name: Run tests (if test scripts exist)
+        env:
+          SHARD: ${{ matrix.shard }}
+          # Where cli.e2e's registry path, on create-gco-app's release PR, writes its marker.
+          GCO_CLI_E2E_REGISTRY_MARKER: ${{ runner.temp }}/cli-e2e-registry-install.json
+        # GCO_VITEST_SHARD is set only for a split package's shard, whose test script hands it to vitest --shard.
+        # GCO_VITEST_FILE is set only for a `<dir>:<file>` shard, whose test script hands it to vitest as the positional
+        # file filter, so the shard runs that file alone. GCO_VITEST_EXCLUDE is set to that file in every other shard
+        # holding its dir, whose vitest config leaves it out of the project that holds it (ci-test-shards.mjs header).
+        run: |
+          SHARD_FILTER="$(node ci-test-shards.mjs filter "$SHARD")"
+          GCO_VITEST_SHARD="$(node ci-test-shards.mjs vitest-shard "$SHARD")"
+          GCO_VITEST_FILE="$(node ci-test-shards.mjs vitest-file "$SHARD")"
+          GCO_VITEST_EXCLUDE="$(node ci-test-shards.mjs vitest-exclude "$SHARD")"
+          export GCO_VITEST_SHARD GCO_VITEST_FILE GCO_VITEST_EXCLUDE
+          pnpm -r --workspace-concurrency=1 --filter "$SHARD_FILTER" --if-present run test
+
+      # THE EVIDENCE THE RELEASE GATE READS. Every other PR's cli.e2e links the checkout; on
+      # create-gco-app's release PR it installs the catalog's pins from the registry, and only that path writes the
+      # marker, once its install and tsc have passed. `release-gate.mjs` reads this step's conclusion from the jobs
+      # API, by its name: `skipped` or red means the release PR's cli.e2e did not take the registry path. A log line
+      # would not do: the shard's reporter prints none for a passing test. The marker sits in $RUNNER_TEMP, outside
+      # the test's temp directory, which `afterEach` removes.
+      - name: Check that cli.e2e installed from the registry
+        if: matrix.shard == 'create-gco-app-cli-e2e' && github.head_ref == 'release-please--branches--main--components--create-gco-app'
+        env:
+          GCO_CLI_E2E_REGISTRY_MARKER: ${{ runner.temp }}/cli-e2e-registry-install.json
+        run: |
+          node -e '
+            const marker = process.env.GCO_CLI_E2E_REGISTRY_MARKER;
+            const { readFileSync } = require("node:fs");
+            let install;
+            try { install = JSON.parse(readFileSync(marker, "utf8")).install; } catch (error) { install = String(error.message); }
+            if (install !== "registry") {
+              console.log(`::error title=cli.e2e registry path::${marker} does not record a registry install: ${install}`);
+              process.exit(1);
+            }
+            console.log(`cli.e2e installed from the registry: ${marker}`);
+          '
 
   acceptance:
     name: Acceptance (${{ matrix.name }})

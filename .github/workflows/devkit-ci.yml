@@ -38,7 +38,9 @@ env:
 # warning, type-check and the i18n benchmark. `test` runs the workspace's tests as parallel shards, one per key of
 # ci-test-shards.json, which assigns every package with a test script to exactly one shard. `ci` keeps
 # the name `Build & Test` that the ruleset requires, and fails unless `setup` and every shard
-# succeeded. Each job's `pnpm install` builds the whole workspace: every package with a `build` script
+# succeeded. A push to `main` runs no shard: every change reached `main` through a pull request whose run held them
+# green, and devkit-acceptance-nightly.yml runs them on `main` whenever `main` moved (owner decision 2026-12-06, to cut
+# fleet minutes). Each job's `pnpm install` builds the whole workspace: every package with a `build` script
 # runs it as its `prepare` script, and a failed build fails the install. The shards' tests import other
 # packages' built `dist/`, so their install must keep running scripts. Before the split, one job did
 # all of it serially.
@@ -153,6 +155,10 @@ jobs:
 
   test:
     name: Test shard (${{ matrix.shard }})
+    # Pull requests only. A push to `main` skips the shards, which `Build & Test` allows on `push` alone, and the
+    # nightly runs this job, step for step, on `main` (devkit-acceptance-nightly.yml). In 12 push runs on `main` of
+    # 2026-12-05 to 06 (UTC) the eight shards took 118.8 runner-minutes a push on average.
+    if: ${{ github.event_name == 'pull_request' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
@@ -999,8 +1005,8 @@ jobs:
 
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
-  # never a skipped one. `setup`, the test shards and the planner must succeed; acceptance parity may be skipped only
-  # when the planner's `parity` is false. `acceptance` and the ledger job may be skipped only on `push`, on a draft, or
+  # never a skipped one. `setup` and the planner must succeed, and the test shards too, but on `push`, where they are
+  # skipped; acceptance parity may be skipped only when the planner's `parity` is false. `acceptance` and the ledger job may be skipped only on `push`, on a draft, or
   # when the planner's `run` is false (the ledger job: when `run`, `visual` and `hermes` all are); `acceptance-hosted`
   # only on `push`, on a draft, or when `visual` and `hermes` are both false. Any other result fails, a skip with a flag the planner never wrote included.
   # A draft whose planner set `run`, `visual` or `hermes` fails and names `gh pr ready`: its green check would stand on
@@ -1036,7 +1042,11 @@ jobs:
           echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
           problems=()
           [ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")
-          [ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")
+          case "$TEST_RESULT" in
+            success) ;;
+            skipped) [ "$EVENT_NAME" = push ] || problems+=("the test shards are skipped on ${EVENT_NAME}") ;;
+            *) problems+=("the test shards are ${TEST_RESULT}") ;;
+          esac
           [ "$PLANNER_RESULT" = success ] || problems+=("the planner is ${PLANNER_RESULT}")
           case "$PARITY_RESULT" in
             success) ;;
