@@ -53,8 +53,8 @@ jobs:
       # shared preset `renovate.json` extends. And to what
       # Renovate does: branches and commits (contents), workflow files in action bumps (workflows),
       # its pull requests, the Dependency Dashboard (issues), its status checks (statuses), and
-      # checks read for automerge. It expires within the hour. The App holds no Dependabot alerts
-      # read, so Renovate raises no vulnerability-alert pull requests.
+      # checks read for automerge. It expires within the hour. And it reads Dependabot alerts
+      # (vulnerability-alerts), from which Renovate raises security-fix pull requests.
       - name: Mint the Renovate token
         id: app-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -68,6 +68,7 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
           permission-statuses: write
+          permission-vulnerability-alerts: read
           permission-workflows: write
 
       - name: Run Renovate
