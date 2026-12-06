@@ -1,0 +1,79 @@
+{
+  "drizzleKit": "0.31.11",
+  "listed": ["Room"],
+  "classes": {
+    "Room": {
+      "journal": {
+        "version": "7",
+        "dialect": "sqlite",
+        "entries": [
+          {
+            "idx": 0,
+            "version": "6",
+            "when": 1796513484713,
+            "tag": "0000_lovely_enchantress",
+            "breakpoints": true
+          },
+          {
+            "idx": 1,
+            "version": "6",
+            "when": 1796513485397,
+            "tag": "0001_redundant_jubilee",
+            "breakpoints": true
+          },
+          {
+            "idx": 2,
+            "version": "6",
+            "when": 1796513488513,
+            "tag": "0002_chunky_raider",
+            "breakpoints": true
+          }
+        ]
+      },
+      "snapshots": {
+        "0000_snapshot.json": "{\n  \"version\": \"6\",\n  \"dialect\": \"sqlite\",\n  \"id\": \"0f5f5dbb-aaad-44a3-9140-6ed6bd5a8a0b\",\n  \"prevId\": \"00000000-0000-0000-0000-000000000000\",\n  \"tables\": {\n    \"t\": {\n      \"name\": \"t\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    }\n  },\n  \"views\": {},\n  \"enums\": {},\n  \"_meta\": {\n    \"schemas\": {},\n    \"tables\": {},\n    \"columns\": {}\n  },\n  \"internal\": {\n    \"indexes\": {}\n  }\n}",
+        "0001_snapshot.json": "{\n  \"version\": \"6\",\n  \"dialect\": \"sqlite\",\n  \"id\": \"7a0c5321-fce3-46bb-98cc-e27a6362ece7\",\n  \"prevId\": \"0f5f5dbb-aaad-44a3-9140-6ed6bd5a8a0b\",\n  \"tables\": {\n    \"t\": {\n      \"name\": \"t\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    },\n    \"u\": {\n      \"name\": \"u\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    }\n  },\n  \"views\": {},\n  \"enums\": {},\n  \"_meta\": {\n    \"schemas\": {},\n    \"tables\": {},\n    \"columns\": {}\n  },\n  \"internal\": {\n    \"indexes\": {}\n  }\n}",
+        "0002_snapshot.json": "{\n  \"version\": \"6\",\n  \"dialect\": \"sqlite\",\n  \"id\": \"bbbe6e34-db59-49cc-b1c4-481db97403ed\",\n  \"prevId\": \"7a0c5321-fce3-46bb-98cc-e27a6362ece7\",\n  \"tables\": {\n    \"t\": {\n      \"name\": \"t\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        },\n        \"x\": {\n          \"name\": \"x\",\n          \"type\": \"text\",\n          \"primaryKey\": false,\n          \"notNull\": false,\n          \"autoincrement\": false\n        },\n        \"y\": {\n          \"name\": \"y\",\n          \"type\": \"text\",\n          \"primaryKey\": false,\n          \"notNull\": false,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    },\n    \"u\": {\n      \"name\": \"u\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    }\n  },\n  \"views\": {},\n  \"enums\": {},\n  \"_meta\": {\n    \"schemas\": {},\n    \"tables\": {},\n    \"columns\": {}\n  },\n  \"internal\": {\n    \"indexes\": {}\n  }\n}"
+      },
+      "sqls": {
+        "0000_lovely_enchantress.sql": "-- gco:object-post-step v1\nCREATE TABLE `t` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n",
+        "0001_redundant_jubilee.sql": "-- gco:object-post-step v1\nCREATE TABLE `u` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n",
+        "0002_chunky_raider.sql": "-- gco:object-post-step v1\nALTER TABLE `t` ADD `x` text;--> statement-breakpoint\nALTER TABLE `t` ADD `y` text;"
+      },
+      "module": {
+        "journal": {
+          "version": "7",
+          "dialect": "sqlite",
+          "entries": [
+            {
+              "idx": 0,
+              "version": "6",
+              "when": 1796513484713,
+              "tag": "0000_lovely_enchantress",
+              "breakpoints": true
+            },
+            {
+              "idx": 1,
+              "version": "6",
+              "when": 1796513485397,
+              "tag": "0001_redundant_jubilee",
+              "breakpoints": true
+            },
+            {
+              "idx": 2,
+              "version": "6",
+              "when": 1796513488513,
+              "tag": "0002_chunky_raider",
+              "breakpoints": true
+            }
+          ]
+        },
+        "migrations": {
+          "m0000": "-- gco:object-post-step v1\nCREATE TABLE `t` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n",
+          "m0001": "-- gco:object-post-step v1\nCREATE TABLE `u` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n",
+          "m0002": "-- gco:object-post-step v1\nALTER TABLE `t` ADD `x` text;--> statement-breakpoint\nALTER TABLE `t` ADD `y` text;"
+        }
+      }
+    }
+  }
+}

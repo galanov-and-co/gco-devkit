@@ -1,0 +1,62 @@
+{
+  "drizzleKit": "0.31.11",
+  "listed": ["Room"],
+  "classes": {
+    "Room": {
+      "journal": {
+        "version": "7",
+        "dialect": "sqlite",
+        "entries": [
+          {
+            "idx": 0,
+            "version": "6",
+            "when": 1796513484713,
+            "tag": "0000_lovely_enchantress",
+            "breakpoints": true
+          },
+          {
+            "idx": 1,
+            "version": "6",
+            "when": 1796513490010,
+            "tag": "0001_narrow_hitman",
+            "breakpoints": true
+          }
+        ]
+      },
+      "snapshots": {
+        "0000_snapshot.json": "{\n  \"version\": \"6\",\n  \"dialect\": \"sqlite\",\n  \"id\": \"0f5f5dbb-aaad-44a3-9140-6ed6bd5a8a0b\",\n  \"prevId\": \"00000000-0000-0000-0000-000000000000\",\n  \"tables\": {\n    \"t\": {\n      \"name\": \"t\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    }\n  },\n  \"views\": {},\n  \"enums\": {},\n  \"_meta\": {\n    \"schemas\": {},\n    \"tables\": {},\n    \"columns\": {}\n  },\n  \"internal\": {\n    \"indexes\": {}\n  }\n}",
+        "0001_snapshot.json": "{\n  \"version\": \"6\",\n  \"dialect\": \"sqlite\",\n  \"id\": \"865fa59c-684b-44e1-b6e4-7e4bc076518f\",\n  \"prevId\": \"0f5f5dbb-aaad-44a3-9140-6ed6bd5a8a0b\",\n  \"tables\": {\n    \"t\": {\n      \"name\": \"t\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    },\n    \"u\": {\n      \"name\": \"u\",\n      \"columns\": {\n        \"id\": {\n          \"name\": \"id\",\n          \"type\": \"integer\",\n          \"primaryKey\": true,\n          \"notNull\": true,\n          \"autoincrement\": false\n        }\n      },\n      \"indexes\": {},\n      \"foreignKeys\": {},\n      \"compositePrimaryKeys\": {},\n      \"uniqueConstraints\": {},\n      \"checkConstraints\": {}\n    }\n  },\n  \"views\": {},\n  \"enums\": {},\n  \"_meta\": {\n    \"schemas\": {},\n    \"tables\": {},\n    \"columns\": {}\n  },\n  \"internal\": {\n    \"indexes\": {}\n  }\n}"
+      },
+      "sqls": {
+        "0000_lovely_enchantress.sql": "-- gco:object-post-step v1\nCREATE TABLE `t` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n",
+        "0001_narrow_hitman.sql": "CREATE TABLE `u` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n"
+      },
+      "module": {
+        "journal": {
+          "version": "7",
+          "dialect": "sqlite",
+          "entries": [
+            {
+              "idx": 0,
+              "version": "6",
+              "when": 1796513484713,
+              "tag": "0000_lovely_enchantress",
+              "breakpoints": true
+            },
+            {
+              "idx": 1,
+              "version": "6",
+              "when": 1796513490010,
+              "tag": "0001_narrow_hitman",
+              "breakpoints": true
+            }
+          ]
+        },
+        "migrations": {
+          "m0000": "-- gco:object-post-step v1\nCREATE TABLE `t` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n",
+          "m0001": "CREATE TABLE `u` (\n\t`id` integer PRIMARY KEY NOT NULL\n);\n"
+        }
+      }
+    }
+  }
+}
