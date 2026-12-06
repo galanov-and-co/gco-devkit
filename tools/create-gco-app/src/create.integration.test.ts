@@ -3007,7 +3007,7 @@ describe('createProject — durableObjects', () => {
     ]);
     const room = path.join(targetDir, 'edge/workers/chat-room');
     expect(await readText(path.join(room, 'src/classes.generated.ts'))).toContain(
-      "export { ChatRoom } from './chat-room.js';",
+      "export { ChatRoom } from '#/chat-room.js';",
     );
     expect(await readText(path.join(room, 'src/chat-room.ts'))).toContain('export class ChatRoom extends ObjectShell {');
     expect(await readText(path.join(room, 'wrangler.toml'))).toContain('[exports.ChatRoom]');

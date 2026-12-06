@@ -11,15 +11,16 @@ import {
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { classModuleFile, classModuleStem, classNameProblem, hostClassName } from './manifest/classes.js';
-import { journalFor, readCheckedManifest, readManifest } from './manifest/read.js';
-import { i18nPartPieces } from './manifest/check.js';
-import { BINDING_KIND_NAMES, type Binding, assertOnePostgresDatabase, bindableDbType, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBoundDatabases } from './manifest/bindings.js';
+import { journalFor, readCheckedManifest, readManifest, type ProjectManifest } from './manifest/read.js';
+import { crossScriptProblem, i18nPartPieces } from './manifest/check.js';
+import { BINDING_KIND_NAMES, type Binding, assertOnePostgresDatabase, bindableDbType, bindingEnvName, boundDatabaseNames, findBoundDatabase, resolveBoundDatabases, typedBindings, withBinding, withBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
   appendSchemaToDatabase,
   recordComponentI18n,
   recordHostClasses,
+  replaceComponent,
   updateComponentBindings,
   withHostClasses,
   withI18n,
@@ -1300,7 +1301,10 @@ export interface AddBindingOptions {
 export interface AddBindingResult {
   projectRoot: string;
   component: Component;
-  db: DatabaseResource;
+  /** The database bound, for a `d1` binding or a Go service's Postgres one; none for a cross-script binding. */
+  db?: DatabaseResource;
+  /** What was bound, as the CLI prints it: `d1/audit`, `durable-object/tenant Tenant`, `worker/api`. */
+  bound: string;
   /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
   /**
@@ -1317,6 +1321,19 @@ export interface AddBindingResult {
 export interface BindingTarget {
   kind?: string;
   to: string;
+  /** A `durable-object` binding's class: `add binding api durable-object tenant Tenant`. */
+  class?: string;
+}
+
+/** Every form `add binding` takes, one per kind and one for a Go service. */
+export const ADD_BINDING_USAGE =
+  'add binding <worker> d1 <dbName> | add binding <worker> durable-object <host> <Class> | ' +
+  'add binding <worker> worker <httpWorker> | add binding <goService> <postgresDbName>';
+
+/** `a d1, a durable-object or a worker`. */
+function kindList(): string {
+  const kinds = BINDING_KIND_NAMES.map((k) => `a ${k}`);
+  return `${kinds.slice(0, -1).join(', ')} or ${kinds.at(-1)!}`;
 }
 
 /** The render context of `component` among `components`, for a project read from its manifest. */
@@ -1346,9 +1363,7 @@ function componentRenderContext(
 function assertBindingTargetShape(component: Component, target: BindingTarget): void {
   if (component.type === 'worker') {
     if (target.kind === undefined && (BINDING_KIND_NAMES as readonly string[]).includes(target.to)) {
-      throw new Error(
-        `add binding ${component.name} ${target.to} names no target. Usage: add binding <worker> ${BINDING_KIND_NAMES.join('|')} <dbName>`,
-      );
+      throw new Error(`add binding ${component.name} ${target.to} names no target. Usage: ${ADD_BINDING_USAGE}`);
     }
     if (target.kind === undefined) {
       throw new Error(
@@ -1356,13 +1371,19 @@ function assertBindingTargetShape(component: Component, target: BindingTarget): 
       );
     }
     if (!(BINDING_KIND_NAMES as readonly string[]).includes(target.kind)) {
-      throw new Error(
-        `A worker binds a ${BINDING_KIND_NAMES.join(' or a ')}, not a ${target.kind}.`,
-      );
+      throw new Error(`A worker binds ${kindList()}, not a ${target.kind}.`);
     }
     const role = workerRole(component);
     if (!BINDING_KINDS[target.kind as Binding['kind']].roles.includes(role)) {
       throw new Error(`A worker of role ${role} cannot bind a ${target.kind}: "${component.name}" is one.`);
+    }
+    if (target.kind === 'durable-object' && target.class === undefined) {
+      throw new Error(
+        `A durable-object binding names its class: run \`create-gco-app add binding ${component.name} durable-object ${target.to} <Class>\`.`,
+      );
+    }
+    if (target.kind !== 'durable-object' && target.class !== undefined) {
+      throw new Error(`A ${target.kind} binding names no class: run \`create-gco-app add binding ${component.name} ${target.kind} ${target.to}\`.`);
     }
     return;
   }
@@ -1407,6 +1428,14 @@ export async function addBinding(
     );
   }
   assertBindingTargetShape(component, target);
+  if (component.type === 'worker' && target.kind !== 'd1') {
+    const binding: Binding = {
+      kind: target.kind as Binding['kind'],
+      to: target.to,
+      ...(target.class === undefined ? {} : { class: target.class }),
+    };
+    return addCrossScriptBinding(projectRoot, manifest, component, binding);
+  }
 
   const db =
     findBoundDatabase(component.type, manifest.spec.databases, dbName) ??
@@ -1481,7 +1510,65 @@ export async function addBinding(
   // its bound Postgres packages too.
   await renderWorkflows(projectRoot, rerenderContext);
 
-  return { projectRoot, component: updatedComponent, db, ...withPostgresMigrateChange(catalogPlan.changes) };
+  return {
+    projectRoot,
+    component: updatedComponent,
+    db,
+    bound: `${db.type}/${db.name}`,
+    ...withPostgresMigrateChange(catalogPlan.changes),
+  };
+}
+
+/**
+ * Bind a worker to a host's Durable Object class (`add binding api durable-object tenant Tenant`) or to an HTTP worker
+ * through a service binding (`add binding gateway worker api`). It writes only what RFC D4 lists: `.gco.spec.json`,
+ * the worker's generated file, its `wrangler.toml` bindings region, its `package.json` entries by key, and the
+ * workflow files' generated parts. A missing host or class, a worker of the wrong role, the worker itself and a second
+ * binding under one env name are refused before anything is written.
+ */
+async function addCrossScriptBinding(
+  projectRoot: string,
+  manifest: ProjectManifest,
+  component: Component,
+  binding: Binding,
+): Promise<AddBindingResult> {
+  const bound = `${binding.kind}/${binding.to}${binding.class === undefined ? '' : ` ${binding.class}`}`;
+  const problem = crossScriptProblem(component, binding, manifest.spec.components);
+  if (problem !== undefined) {
+    throw new Error(`Cannot bind worker "${component.name}" to ${bound}: the binding ${problem}.`);
+  }
+  const envName = bindingEnvName(binding);
+  const clash = typedBindings(component).find((b) => bindingEnvName(b) === envName);
+  if (clash !== undefined) {
+    const same = clash.kind === binding.kind && clash.to === binding.to && clash.class === binding.class;
+    throw new Error(
+      same
+        ? `Component "worker/${component.name}" is already bound to ${bound}.`
+        : `Component "worker/${component.name}" already binds ${envName} (${clash.kind} "${clash.to}"): ` +
+            `${bound} would take the same env name.`,
+    );
+  }
+
+  const updatedComponent = withBinding(component, binding);
+  const allComponents = manifest.spec.components.map((c) => (c.name === updatedComponent.name ? updatedComponent : c));
+  const previousContext = componentRenderContext(manifest, component, manifest.spec.components);
+  const rerenderContext = componentRenderContext(manifest, updatedComponent, allComponents);
+
+  // Every refusal before the first write: the worker's region, then every workflow file's marks.
+  const workerDir = path.join(projectRoot, component.path);
+  const workerFiles = await planWorkerBindingFiles(
+    { workerDir, previous: previousContext, next: rerenderContext },
+    component.path,
+  );
+  await assertWorkflowsWritable(projectRoot, rerenderContext);
+  const catalogPlan = await checkedCatalogPlan(projectRoot, plannedPackageNames(workerFiles));
+
+  await replaceComponent(projectRoot, manifest, updatedComponent);
+  await writeWorkerBindingFiles(workerDir, workerFiles);
+  await applyCatalogPlan(projectRoot, catalogPlan);
+  await renderWorkflows(projectRoot, rerenderContext);
+
+  return { projectRoot, component: updatedComponent, bound, ...withPostgresMigrateChange(catalogPlan.changes) };
 }
 
 export interface AddI18nOptions {

@@ -337,6 +337,19 @@ describe('golden diffs per family', () => {
     expect(matchPath(p('templates/bindings/d1/wrangler-staging.toml.eta'))).toMatchObject({ match: p('templates/bindings/d1/') });
   });
 
+  it.each([
+    ['durable-object', 'wrangler-production.toml.eta'],
+    ['durable-object', 'package-dev-dependency.json.eta'],
+    ['worker', 'wrangler-bindings.toml.eta'],
+  ])('a %s binding fragment (%s) selects the worker family', (kind, file) => {
+    const changed = p(`templates/bindings/${kind}/${file}`);
+    expect(select([changed]).files).toEqual([
+      ...GOLDENS['worker']!.files.map(acceptanceFile),
+      ...STRUCTURE,
+    ].sort());
+    expect(matchPath(changed)).toMatchObject({ match: p(`templates/bindings/${kind}/`) });
+  });
+
   it("the d1 binding's worker-manifest fragment selects as the worker manifest does", () => {
     expect(select([p('templates/bindings/d1/package-dev-dependency.json.eta')]).files).toEqual(
       select([p('templates/components/worker/base/package.json.eta')]).files,

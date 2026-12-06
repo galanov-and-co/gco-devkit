@@ -1,0 +1,1 @@
+{ name: '<%= it.binding.envName %>', kind: 'worker', to: '<%= it.binding.to %>' },

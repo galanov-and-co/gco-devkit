@@ -115,13 +115,13 @@ describe('structure — a host of Durable Object classes [structure]', () => {
   it('exports each class through the plain entry, its classes module and its own module', async () => {
     for (const { host, dir, label } of await eachHost()) {
       const entry = await readFile(path.join(dir, 'src/index.ts'), 'utf-8');
-      expect(entry, `${label}: the entry re-exports the classes`).toContain("export * from './classes.generated.js';");
+      expect(entry, `${label}: the entry re-exports the classes`).toContain("export * from '#/classes.generated.js';");
       expect(entry, `${label}: the empty default export`).toContain('export default {} satisfies ExportedHandler<Env>;');
       const classesModule = await readFile(path.join(dir, 'src/classes.generated.ts'), 'utf-8');
       const generated = await readFile(path.join(dir, 'src/worker.generated.ts'), 'utf-8');
       for (const cls of host.classes ?? []) {
         expect(classesModule, `${label}: re-exports ${cls}`).toContain(
-          `export { ${cls} } from './${classModuleStem(cls)}.js';`,
+          `export { ${cls} } from '#/${classModuleStem(cls)}.js';`,
         );
         expect(await readFile(path.join(dir, classModuleFile(cls)), 'utf-8'), `${label}: ${cls}'s module`).toContain(
           `export class ${cls} extends ObjectShell {`,

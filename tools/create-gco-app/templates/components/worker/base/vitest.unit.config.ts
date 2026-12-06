@@ -3,6 +3,7 @@
 import { defineConfig } from 'vitest/config';
 
 import {
+  scanAliasImports,
   scanArchitecturalImports,
   scanModuleImports,
   scanSqlStrings,
@@ -32,6 +33,7 @@ export default defineConfig({
   define: {
     __ARCH_IMPORTS__: JSON.stringify(scanArchitecturalImports()),
     __MODULE_IMPORTS__: JSON.stringify(scanModuleImports()),
+    __ALIAS_IMPORTS__: JSON.stringify(scanAliasImports()),
     __SQL_STRINGS__: JSON.stringify(scanSqlStrings()),
     __PRODUCT_MESSAGE_KEYS__: JSON.stringify(productMessageKeys(import.meta.dirname)),
   },

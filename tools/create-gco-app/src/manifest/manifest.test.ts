@@ -580,6 +580,55 @@ describe('readManifest — a worker binds through typed bindings', () => {
     await expect(readManifest(dir)).rejects.toThrow(`Component "${type}/api" has "bindings", which only a worker holds`);
   });
 
+  describe('cross-script bindings', () => {
+    const host = { name: 'tenant', type: 'worker', path: 'edge/workers/tenant', role: 'durable-object', classes: ['Tenant'] };
+    const web = { name: 'web', type: 'worker', path: 'edge/workers/web' };
+    const api = (bindings: unknown[]) => ({ name: 'api', type: 'worker', path: 'edge/workers/api', bindings });
+
+    it('reads a durable-object binding to a host class and a worker binding to an HTTP worker', async () => {
+      const bindings = [
+        { kind: 'durable-object', to: 'tenant', class: 'Tenant' },
+        { kind: 'worker', to: 'web' },
+      ];
+      const dir = await projectWith([host, web, api(bindings)]);
+
+      expect((await readManifest(dir)).spec.components.find((c) => c.name === 'api')!.bindings).toEqual(bindings);
+    });
+
+    it.each([
+      ['a durable-object binding with no class', [{ kind: 'durable-object', to: 'tenant' }]],
+      ['a durable-object binding whose class is not a class name', [{ kind: 'durable-object', to: 'tenant', class: 'tenant' }]],
+      ['a worker binding with a class', [{ kind: 'worker', to: 'web', class: 'Web' }]],
+    ])('refuses %s', async (_label, bindings) => {
+      const dir = await projectWith([host, web, api(bindings)]);
+
+      await expect(readManifest(dir)).rejects.toThrow('Worker "api" in .gco.spec.json has "bindings"');
+    });
+
+    it.each([
+      ['a missing host', { kind: 'durable-object', to: 'ghost', class: 'Ghost' }, 'names host "ghost", which the manifest does not have'],
+      ['a class the host does not hold', { kind: 'durable-object', to: 'tenant', class: 'Other' }, 'names class "Other", which host "tenant" does not hold'],
+      ['a host as a service', { kind: 'worker', to: 'tenant' }, 'names "tenant", a host'],
+      ['itself', { kind: 'worker', to: 'api' }, 'binds itself'],
+    ])('refuses a binding to %s, naming the fix', async (_label, binding, problem) => {
+      const dir = await projectWith([host, web, api([binding])]);
+
+      await expect(readManifest(dir)).rejects.toThrow(problem);
+      await expect(readManifest(dir)).rejects.toThrow(`Remove it from "api"'s "bindings" in .gco.spec.json`);
+    });
+
+    it('refuses two bindings under one env name', async () => {
+      const other = { ...host, name: 'other', path: 'edge/workers/other' };
+      const bindings = [
+        { kind: 'durable-object', to: 'tenant', class: 'Tenant' },
+        { kind: 'durable-object', to: 'other', class: 'Tenant' },
+      ];
+      const dir = await projectWith([host, other, api(bindings)]);
+
+      await expect(readManifest(dir)).rejects.toThrow('under one env name (TENANT)');
+    });
+  });
+
   it('keeps a go service on databases', async () => {
     const server = { name: 'server', type: 'go', path: 'server/server', databases: ['main'] };
     const dir = await projectWith([server], [postgres('main')]);

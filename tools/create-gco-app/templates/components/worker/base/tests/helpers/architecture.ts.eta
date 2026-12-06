@@ -10,20 +10,23 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { bindings } from '../../src/worker.generated.js';
+import {
+  moduleImports,
+  sourceFilesUnder,
+  srcAliasImports,
+  stripComments,
+  type AliasImportEntry,
+  type ModuleImportEntry,
+  type SourceFile,
+} from './import-scan.js';
+
+export type { AliasImportEntry, ModuleImportEntry } from './import-scan.js';
 
 /** A single domain file's schema import data. */
 export interface ArchImportEntry {
   domain: string;
   file: string;
   imports: string[];
-}
-
-/** A cross-module import entry (for cycle detection and deep-import checks). */
-export interface ModuleImportEntry {
-  sourceModule: string;
-  sourceFile: string;
-  targetModule: string;
-  isDeepImport: boolean;
 }
 
 /** A SQL string entry (for cross-domain SQL checks). */
@@ -37,43 +40,20 @@ export interface SqlStringEntry {
 const INFRASTRUCTURE_DIRS = new Set(['generated', 'i18n', 'middleware']);
 
 /** The generated list, read through its common shape: an empty list's element type is `never`. */
-const listed: readonly { readonly kind: string; readonly package: string }[] = bindings;
+const listed: readonly { readonly kind: string; readonly package?: string }[] = bindings;
 
 /** Pattern matchers — one per bound D1 schema package (`worker.generated.ts`). */
-const SCHEMA_IMPORT_PATTERNS: RegExp[] = listed
-  .filter((binding) => binding.kind === 'd1')
-  .map(
-    (binding) =>
-      new RegExp(`${binding.package.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/schema\\S*`, 'g'),
-  );
+const SCHEMA_IMPORT_PATTERNS: RegExp[] = listed.flatMap((binding) =>
+  binding.kind === 'd1' && binding.package !== undefined
+    ? [new RegExp(`${binding.package.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/schema\\S*`, 'g')]
+    : [],
+);
 
 const SRC_DIR = resolve(import.meta.dirname, '../../src');
 
-/**
- * Recursively list all `.ts` source files (excluding tests and declarations)
- * within a directory. Returns paths relative to `baseDir`.
- */
-function listSourceFiles(dir: string, baseDir: string = dir): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const fullPath = resolve(dir, entry);
-    if (statSync(fullPath).isDirectory()) {
-      results.push(...listSourceFiles(fullPath, baseDir));
-    } else if (entry.endsWith('.ts') && !entry.endsWith('.test.ts') && !entry.endsWith('.d.ts')) {
-      // Return path relative to baseDir (e.g., 'orders/repository.ts')
-      results.push(fullPath.slice(baseDir.length + 1));
-    }
-  }
-  return results;
-}
-
-/**
- * Strip single-line (`// ...`) and multi-line (`/* ... *​/`) comments from
- * TypeScript source content so that regex-based scanners do not produce
- * false positives from import-like text inside comments.
- */
-function stripComments(content: string): string {
-  return content.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+/** Every `.ts` source file under `dir` (tests and declarations aside), by its path relative to `dir`. */
+function listSourceFiles(dir: string): string[] {
+  return sourceFilesUnder(dir).map((file) => file.path);
 }
 
 /**
@@ -142,62 +122,28 @@ export function scanArchitecturalImports(): ArchImportEntry[] {
   return entries;
 }
 
-/**
- * Pattern matching `@/{module}` imports in import statements.
- * Captures: group 1 = module name, group 2 = optional sub-path (deep import).
- *
- * Examples:
- *   `import { foo } from '@/orders';`        -> module='orders', sub=undefined
- *   `import { bar } from '@/orders/utils';`  -> module='orders', sub='/utils'
- */
-const MODULE_IMPORT_PATTERN = /from\s+['"]@\/(\w+)(\/\S+)?['"]/g;
+/** Every source file under `src/`, a file directly under it included, outside the infrastructure directories. */
+function sourceFiles(): SourceFile[] {
+  return sourceFilesUnder(SRC_DIR).filter(
+    (file) => !INFRASTRUCTURE_DIRS.has(file.path.split('/')[0] ?? ''),
+  );
+}
 
 /**
- * Scan all domain module source files for `@/{module}` imports.
- *
- * Returns entries for every cross-module or deep import found.
- * Skips `@/env` (shared infrastructure, not a module-to-module import).
+ * Every import from one module into another, through `@/{module}` or `#/{module}/index.js` (a barrel) or a path
+ * under either (a deep import), from every file under `src/`: an import over several lines, a side-effect import
+ * and an `export … from` re-export included. A file directly under `src/` (`@/env`, `#/env.js`) is no module.
  */
 export function scanModuleImports(): ModuleImportEntry[] {
-  const domains = discoverDomainDirs();
-  const domainSet = new Set(domains);
-  const entries: ModuleImportEntry[] = [];
+  return moduleImports(sourceFiles(), new Set(discoverDomainDirs()));
+}
 
-  for (const domain of domains) {
-    const domainDir = resolve(SRC_DIR, domain);
-    const files = listSourceFiles(domainDir);
-
-    for (const file of files) {
-      const filePath = resolve(domainDir, file);
-      const content = stripComments(readFileSync(filePath, 'utf-8'));
-
-      for (const line of content.split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('import ')) continue;
-        if (!trimmed.includes('@/')) continue;
-
-        // Reset regex state for each line
-        MODULE_IMPORT_PATTERN.lastIndex = 0;
-        let match;
-        while ((match = MODULE_IMPORT_PATTERN.exec(trimmed)) !== null) {
-          const targetModule = match[1] ?? '';
-          const subPath = match[2];
-
-          // Skip shared infrastructure imports (e.g., @/env)
-          if (!domainSet.has(targetModule)) continue;
-
-          entries.push({
-            sourceModule: domain,
-            sourceFile: file,
-            targetModule,
-            isDeepImport: subPath !== undefined,
-          });
-        }
-      }
-    }
-  }
-
-  return entries;
+/**
+ * Every `@/` import in any file under `src/`, the infrastructure directories included, a dynamic import and an
+ * `import('…')` type too: a host's source never holds one, as each caller compiles it with its own `@/`.
+ */
+export function scanAliasImports(): AliasImportEntry[] {
+  return srcAliasImports(SRC_DIR);
 }
 
 /**

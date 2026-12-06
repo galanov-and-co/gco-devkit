@@ -405,8 +405,14 @@ describe('computeCompletions — add binding and add i18n (dynamic)', () => {
   });
 
   it("offers a worker the binding kinds, then that kind's targets", async () => {
-    expect(await computeCompletions(['add', 'binding', 'api', ''])).toEqual(['d1']);
+    expect(await computeCompletions(['add', 'binding', 'api', ''])).toEqual(['d1', 'durable-object', 'worker']);
     expect((await computeCompletions(['add', 'binding', 'api', 'd1', ''])).sort()).toEqual(['audit', 'main']);
+  });
+
+  it("offers a durable-object binding the hosts, then the host's classes; a worker binding the other HTTP workers", async () => {
+    expect(await computeCompletions(['add', 'binding', 'api', 'durable-object', ''])).toEqual(['tenant']);
+    expect(await computeCompletions(['add', 'binding', 'api', 'durable-object', 'tenant', ''])).toEqual(['Tenant']);
+    expect(await computeCompletions(['add', 'binding', 'api', 'worker', ''])).toEqual(['edge']);
   });
 
   it('offers a Go service its Postgres database and nothing after it', async () => {

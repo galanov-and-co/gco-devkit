@@ -6,7 +6,7 @@ import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
-import { bindingFragmentPath, bindingTarget, isKnownSlot } from '../scaffold/binding-kinds.js';
+import { bindingFragmentPath, bindingTarget, isKnownSlot, kindFillsSlot, type BindingTargetValue } from '../scaffold/binding-kinds.js';
 import { classModuleStem } from '../manifest/classes.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
@@ -130,7 +130,7 @@ export interface TemplateContext {
   /** Class-file rendering: the class module's stem, `ChatRoom` giving `chat-room`. */
   stem?: string;
   /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
-  binding?: DatabaseResource;
+  binding?: BindingTargetValue;
   /** The worker `deploy.yml` rendering: the D1 database its inputs default to (`planWorkflows`). */
   deployDatabase?: DatabaseResource;
   /** DB-scoped rendering: the database name (e.g. "main") */
@@ -292,7 +292,8 @@ async function slotsFor(source: string, context: TemplateContext): Promise<Slot>
     if (!isKnownSlot(name!)) throw new Error(`no binding kind fills slot "${name}".`);
     const parts: string[] = [];
     for (const binding of context.bindings ?? []) {
-      const target = bindingTarget(binding, context.databases ?? []);
+      if (!kindFillsSlot(binding.kind, name!)) continue;
+      const target = bindingTarget(binding, { databases: context.databases ?? [], components: context.components });
       parts.push(await renderTemplate(bindingFragmentPath(binding.kind, name!), { ...context, binding: target }));
     }
     rendered.set(name!, parts);

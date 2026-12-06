@@ -9,7 +9,13 @@ const _host = it.role === 'durable-object';
   "version": "0.0.0",
   "private": true,
 <% if (_host) { -%>
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    }
+  },
   "imports": {
+    "#/*": "./src/*",
     "#schema/*": "./src/*/schema.ts"
   },
 <% } -%>
@@ -87,7 +93,7 @@ const _host = it.role === 'durable-object';
 <% if (_host) { -%>
     "drizzle-kit": "catalog:",
 <% } -%>
-<% if (_host || (it.bindings || []).length > 0) { -%>
+<% if (_host || (it.bindings || []).some((b) => b.kind === 'd1')) { -%>
     "drizzle-orm": "catalog:",
 <% } -%>
     "eslint": "catalog:",

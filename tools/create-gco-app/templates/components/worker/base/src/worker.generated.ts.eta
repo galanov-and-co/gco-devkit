@@ -1,9 +1,17 @@
 <%= it.marks.generatedTs %>
+<% const objectBindings = (it.bindings || []).filter((b) => b.kind === 'durable-object'); -%>
+<% const objectHosts = [...new Set(objectBindings.map((b) => b.to))].sort(); -%>
+<% for (const host of objectHosts) { -%>
+import type { <%= [...new Set(objectBindings.filter((b) => b.to === host).map((b) => b.class))].sort().join(', ') %> } from '@worker/<%= host %>';
+<% } -%>
+<% if (objectHosts.length > 0) { -%>
+
+<% } -%>
 /**
- * This worker's bindings, as `.gco.spec.json` records them: each one's env name, kind and,
- * for a D1 database, its package. `create-gco-app add binding` rewrites this file whole; the
- * env schema, the app types, the lint config, the test env and the tests read it, so a new
- * binding reaches them with no edit to any of them.
+ * This worker's bindings, as `.gco.spec.json` records them: each one's env name, kind and, for a
+ * D1 database or a Durable Object, its package (and the object's class). `create-gco-app add
+ * binding` rewrites this file whole; the env schema, the app types, the lint config, the test env
+ * and the tests read it, so a new binding reaches them with no edit to any of them.
  */
 <% if ((it.bindings || []).length === 0) { -%>
 export const bindings = [] as const;
@@ -11,6 +19,18 @@ export const bindings = [] as const;
 export const bindings = [
 <%= it.slot('generated-binding', { indent: '  ' }) -%>
 ] as const;
+<% } -%>
+
+/**
+ * The class each Durable Object binding reaches, by its env name: the host's own class, read as a
+ * type from the host's package, so a call to the object is typed by the class's methods.
+ */
+<% if (objectBindings.length === 0) { -%>
+export type BoundClasses = Record<never, never>;
+<% } else { -%>
+export interface BoundClasses {
+<%= it.slot('generated-bound-class', { indent: '  ' }) -%>
+}
 <% } -%>
 
 /**

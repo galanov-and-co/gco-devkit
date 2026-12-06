@@ -138,7 +138,7 @@ describe('the worker template layers', () => {
 
   it('compose without an undeclared overlap and keep .prettierignore in base', async () => {
     const files = await componentTemplateFiles('worker');
-    expect(files.size).toBe(56);
+    expect(files.size).toBe(64);
     expect(files.get('src/worker.generated.ts.eta')).toMatch(/components\/worker\/base\/src\/worker\.generated\.ts\.eta$/);
     expect(files.get('.prettierignore')).toMatch(/components\/worker\/base\/\.prettierignore$/);
     expect(files.get('src/index.ts.eta')).toMatch(/components\/worker\/http\/src\/index\.ts\.eta$/);

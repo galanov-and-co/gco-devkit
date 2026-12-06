@@ -93,6 +93,21 @@ export async function updateComponentBindings(
   return updated;
 }
 
+/** Replace the component of `component`'s name with `component`, and write the manifest back. */
+export async function replaceComponent(
+  projectRoot: string,
+  manifest: ProjectManifest,
+  component: Component,
+): Promise<ProjectManifest> {
+  if (!manifest.spec.components.some((c) => c.name === component.name)) {
+    throw new Error(`No component named "${component.name}" found in the manifest.`);
+  }
+  const components = manifest.spec.components.map((c) => (c.name === component.name ? component : c));
+  const updated: ProjectManifest = { ...manifest, spec: { ...manifest.spec, components } };
+  await writeManifest(projectRoot, updated);
+  return updated;
+}
+
 /** `component` recording `"i18n": true`, written after its `path`, where `create --i18n` writes it. */
 export function withI18n(component: Component): Component {
   const { type, name, path: componentPath, ...rest } = component;

@@ -15,21 +15,33 @@
  */
 import { describe, expect, it } from 'vitest';
 
+<% if (it.role === 'durable-object') { -%>
+import type {
+  AliasImportEntry,
+  ArchImportEntry,
+  ModuleImportEntry,
+  SqlStringEntry,
+} from './helpers/architecture';
+<% } else { -%>
 import type { ArchImportEntry, ModuleImportEntry, SqlStringEntry } from './helpers/architecture';
+<% } -%>
 
 import { bindings } from '@/worker.generated.js';
 
 declare const __ARCH_IMPORTS__: ArchImportEntry[];
 declare const __MODULE_IMPORTS__: ModuleImportEntry[];
+<% if (it.role === 'durable-object') { -%>
+declare const __ALIAS_IMPORTS__: AliasImportEntry[];
+<% } -%>
 declare const __SQL_STRINGS__: SqlStringEntry[];
 
 /** The generated list, read through its common shape: an empty list's element type is `never`. */
-const listed: readonly { readonly kind: string; readonly package: string }[] = bindings;
+const listed: readonly { readonly kind: string; readonly package?: string }[] = bindings;
 
 /** Schema package paths owned by this worker (one per bound D1, from `worker.generated.ts`). */
-const SCHEMA_PACKAGES = listed
-  .filter((binding) => binding.kind === 'd1')
-  .map((binding) => `${binding.package}/schema`);
+const SCHEMA_PACKAGES = listed.flatMap((binding) =>
+  binding.kind === 'd1' && binding.package !== undefined ? [`${binding.package}/schema`] : [],
+);
 
 describe('architectural fitness: schema ownership', () => {
   it('should have schema import data (zero or more entries)', () => {
@@ -146,16 +158,35 @@ describe('architectural fitness: no deep imports', () => {
 
     if (violations.length > 0) {
       const details = violations
-        .map((v) => `  ${v.sourceModule}/${v.sourceFile} deep-imports @/${v.targetModule}/...`)
+        .map((v) => `  ${v.sourceFile} deep-imports ${v.targetModule}/...`)
         .join('\n');
       expect.fail(
         `Deep cross-module imports detected:\n${details}\n` +
-          'Use barrel imports (@/{module}) instead (see portfolio/rules/edge/modulith.md §2).',
+          'Use barrel imports (@/{module}, or #/{module}/index.js in a host) instead ' +
+          '(see portfolio/rules/edge/modulith.md §2).',
       );
     }
   });
 });
 
+<% if (it.role === 'durable-object') { -%>
+// ---------------------------------------------------------------------------
+// A host's source imports its own files through #/, never @/ (portfolio/rules/edge/modulith.md §2): each caller
+// compiles the host's source to read its classes' types, and reads @/ as its own src/.
+// ---------------------------------------------------------------------------
+
+describe('architectural fitness: a host imports through #/', () => {
+  it('should have no @/ import in any src/ file', () => {
+    const details = __ALIAS_IMPORTS__.map((entry) => `  ${entry.file} imports ${entry.specifier}`);
+    expect(
+      details,
+      'A host imports its own files through #/ (#/{module}/index.js for a module, #/env.js for a file ' +
+        'directly under src/), never @/ (see portfolio/rules/edge/modulith.md §2).',
+    ).toEqual([]);
+  });
+});
+
+<% } -%>
 // ---------------------------------------------------------------------------
 // Cross-domain SQL strings — modules reference only own tables (portfolio/rules/edge/modulith.md §6)
 // ---------------------------------------------------------------------------

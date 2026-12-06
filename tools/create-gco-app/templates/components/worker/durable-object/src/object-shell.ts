@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { drizzle, type DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite';
 import { migrate } from 'drizzle-orm/durable-sqlite/migrator';
 
-import type { Env } from './env.js';
+import type { Env } from '#/env.js';
 
 /**
  * The lifecycle every Durable Object class of this host shares: each class module extends `ObjectShell`, passing its

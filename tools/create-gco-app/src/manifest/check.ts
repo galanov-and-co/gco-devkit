@@ -5,7 +5,17 @@ import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../ge
 import { regionState } from '../generated/region.js';
 import { workflowMarkProblem } from '../generated/workflow.js';
 import { plannedWorkflowNames } from '../scaffold/project-files/workflows.js';
-import { bindableDbType, boundDatabaseNames, findBoundDatabase, onePostgresMismatch, quotedList } from './bindings.js';
+import {
+  BINDING_KIND_NAMES,
+  bindableDbType,
+  bindingEnvName,
+  boundDatabaseNames,
+  findBoundDatabase,
+  onePostgresMismatch,
+  quotedList,
+  typedBindings,
+  type Binding,
+} from './bindings.js';
 import { CLASSES_FILE, classModuleStem, classNameProblem, hostClassName } from './classes.js';
 import { SPEC_FILENAME } from './find.js';
 import { D1_MIGRATIONS_TABLE, type DatabaseResource, type ProjectManifest } from './read.js';
@@ -83,7 +93,8 @@ const noWorkerDatabases: ManifestExpectation = (components, databases) =>
       const names = [...new Set([...boundDatabaseNames(c), ...named])];
       const kept = names.filter((n) => findBoundDatabase('worker', databases, n));
       const missing = names.filter((n) => !kept.includes(n));
-      const bindings = JSON.stringify(kept.map((to) => ({ kind: 'd1', to })));
+      const others = typedBindings(c).filter((b) => b.kind !== 'd1');
+      const bindings = JSON.stringify([...kept.map((to) => ({ kind: 'd1', to })), ...others]);
       const leftOut = missing.length > 0 ? leaveOut(missing, 'd1') : '';
       return {
         mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} binds through "databases", which create-gco-app no longer reads.`,
@@ -91,19 +102,26 @@ const noWorkerDatabases: ManifestExpectation = (components, databases) =>
       };
     });
 
-function isD1Binding(entry: unknown): boolean {
+/** Whether `entry` is a binding this version reads: a known kind and a target, and a class for a Durable Object. */
+function isReadableBinding(entry: unknown): boolean {
   if (typeof entry !== 'object' || entry === null) return false;
-  const { kind, to } = entry as { kind?: unknown; to?: unknown };
-  return kind === 'd1' && typeof to === 'string' && to.length > 0;
+  const { kind, to, class: className } = entry as { kind?: unknown; to?: unknown; class?: unknown };
+  if (!(BINDING_KIND_NAMES as readonly unknown[]).includes(kind) || typeof to !== 'string' || to.length === 0) {
+    return false;
+  }
+  if (kind === 'durable-object') return typeof className === 'string' && classNameProblem(className) === undefined;
+  return className === undefined;
 }
 
 const workerBindingsReadable: ManifestExpectation = (components) =>
   components
     .filter((c) => c.type === 'worker' && c.bindings !== undefined)
-    .filter((c) => !Array.isArray(c.bindings) || !c.bindings.every(isD1Binding))
+    .filter((c) => !Array.isArray(c.bindings) || !c.bindings.every(isReadableBinding))
     .map((c) => ({
       mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} has "bindings" this version cannot read: ${JSON.stringify(c.bindings)}.`,
-      fix: 'Write them as a list of {"kind":"d1","to":"<database>"}; d1 is the one kind this version knows.',
+      fix:
+        'Write them as a list of {"kind":"d1","to":"<database>"}, {"kind":"durable-object","to":"<host>","class":"<Class>"} ' +
+        'and {"kind":"worker","to":"<worker>"}; those are the kinds this version knows.',
     }));
 
 const onlyWorkersHoldBindings: ManifestExpectation = (components) =>
@@ -165,21 +183,62 @@ const journalTableKnown: ManifestExpectation = (_components, databases) =>
           : `Remove "migrationsTable" from "${d.name}".`,
     }));
 
-/** A second entry for one database renders its binding name twice in `wrangler.toml`, which wrangler rejects. */
+/** Two bindings with one env name render it twice in `wrangler.toml` and the generated file, which wrangler rejects. */
 const uniqueWorkerBindings: ManifestExpectation = (components) =>
   components
     .filter((c) => c.type === 'worker')
     .flatMap((c) => {
-      const names = boundDatabaseNames(c);
+      const names = typedBindings(c).map(bindingEnvName);
       const repeated = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
       if (repeated.length === 0) return [];
+      const targets = typedBindings(c)
+        .filter((b) => repeated.includes(bindingEnvName(b)))
+        .map((b) => (b.class === undefined ? b.to : `${b.to} ${b.class}`));
       return [
         {
-          mismatch: `Worker "${c.name}" in ${SPEC_FILENAME} binds ${quotedList(repeated)} more than once.`,
+          mismatch:
+            `Worker "${c.name}" in ${SPEC_FILENAME} binds ${quotedList([...new Set(targets)])} more than once` +
+            (new Set(targets).size > 1 ? `, under one env name (${repeated.join(', ')}).` : '.'),
           fix: 'Keep one entry for each in its "bindings".',
         },
       ];
     });
+
+/** Why a cross-script binding names no worker it can bind, or undefined when it does; `add binding` refuses on it too. */
+export function crossScriptProblem(component: Component, binding: Binding, components: Component[]): string | undefined {
+  if (binding.to === component.name) return 'binds itself: a worker reaches its own classes and code directly';
+  const target = components.find((c) => c.type === 'worker' && c.name === binding.to);
+  if (binding.kind === 'durable-object') {
+    if (target === undefined) return `names host "${binding.to}", which the manifest does not have`;
+    if (!isHost(target)) return `names "${binding.to}", which is not a host of Durable Object classes`;
+    if (!(target.classes ?? []).includes(binding.class ?? '')) {
+      return `names class "${binding.class ?? ''}", which host "${binding.to}" does not hold`;
+    }
+    return undefined;
+  }
+  if (target === undefined) return `names worker "${binding.to}", which the manifest does not have`;
+  if (isHost(target)) return `names "${binding.to}", a host: bind its class with kind "durable-object" instead`;
+  return undefined;
+}
+
+/** Every Durable Object and service binding names another worker that holds what it binds. */
+const crossScriptBindingsResolve: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.type === 'worker')
+    .flatMap((component) =>
+      typedBindings(component)
+        .filter((b) => b.kind !== 'd1')
+        .flatMap((binding) => {
+          const problem = crossScriptProblem(component, binding, components);
+          if (problem === undefined) return [];
+          return [
+            {
+              mismatch: `Worker "${component.name}"'s ${binding.kind} binding ${problem}.`,
+              fix: `Remove it from "${component.name}"'s "bindings" in ${SPEC_FILENAME}: every command refuses this project until then.`,
+            },
+          ];
+        }),
+    );
 
 /** Every bound name resolves to a database of the type the component binds; `add` never writes one that does not. */
 const bindingsResolve: ManifestExpectation = (components, databases) =>
@@ -290,6 +349,7 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   journalTableKnown,
   uniqueWorkerBindings,
   bindingsResolve,
+  crossScriptBindingsResolve,
   workerI18nIsTrue,
   roleAndClassesOnWorkers,
   workerRoleKnown,

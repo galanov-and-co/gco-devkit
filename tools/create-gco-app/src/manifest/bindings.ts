@@ -2,12 +2,35 @@ import type { Component } from '../engine/template.js';
 import type { DatabaseResource, DatabaseType } from './read.js';
 
 /** The binding kinds a manifest accepts. Each has an entry in the binding-kind table (`src/scaffold/binding-kinds.ts`). */
-export const BINDING_KIND_NAMES = ['d1'] as const;
+export const BINDING_KIND_NAMES = ['d1', 'durable-object', 'worker'] as const;
 
-/** A worker's typed binding: `kind` names what `to` points at. */
+/**
+ * A worker's typed binding: `kind` names what `to` points at. A `d1` names a D1 database, a `durable-object` a host
+ * and the class it holds (`class`), a `worker` an HTTP worker it calls through a service binding.
+ */
 export interface Binding {
   kind: (typeof BINDING_KIND_NAMES)[number];
   to: string;
+  /** A `durable-object` binding's class, always named: nothing infers it. */
+  class?: string;
+}
+
+/** `chat-room` → `CHAT_ROOM`; `ChatRoom` → `CHAT_ROOM`. */
+function upperSnake(name: string): string {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/-/g, '_')
+    .toUpperCase();
+}
+
+/**
+ * The env name a binding takes in the worker: `DB_<DATABASE>` for a D1, the class in upper snake case for a
+ * Durable Object (`Tenant` → `TENANT`), and the called worker's name in upper snake case for a service (`api` → `API`).
+ */
+export function bindingEnvName(binding: Binding): string {
+  if (binding.kind === 'd1') return `DB_${binding.to.toUpperCase()}`;
+  if (binding.kind === 'durable-object') return upperSnake(binding.class ?? '');
+  return upperSnake(binding.to);
 }
 
 /** The database names a component binds: a worker's `d1` bindings, any other component's `databases`. */
@@ -32,10 +55,21 @@ export function typedBindings(component: Component): Binding[] {
     : [];
 }
 
-/** The component bound to `names`, in the shape its type records them. */
+/**
+ * The component bound to the databases `names`, in the shape its type records them. A worker keeps its bindings of
+ * every other kind, and each D1 binding still named, in place; a name it did not bind is appended.
+ */
 export function withBoundDatabases(component: Component, names: string[]): Component {
   if (component.type !== 'worker') return { ...component, databases: names };
-  return { ...component, bindings: names.map((to) => ({ kind: 'd1', to })) };
+  const kept = typedBindings(component).filter((b) => b.kind !== 'd1' || names.includes(b.to));
+  const present = new Set(kept.filter((b) => b.kind === 'd1').map((b) => b.to));
+  const added = names.filter((to) => !present.has(to)).map((to): Binding => ({ kind: 'd1', to }));
+  return { ...component, bindings: [...kept, ...added] };
+}
+
+/** The worker with `binding` appended to its bindings. */
+export function withBinding(component: Component, binding: Binding): Component {
+  return { ...component, bindings: [...typedBindings(component), binding] };
 }
 
 /**

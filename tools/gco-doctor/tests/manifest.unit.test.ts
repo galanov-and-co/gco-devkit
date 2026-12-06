@@ -166,6 +166,18 @@ describe('readManifest — a worker binds through typed bindings', () => {
     );
   });
 
+  it('keeps its Durable Object and service bindings in the printed fix, after its d1 databases', async () => {
+    const bindings = [
+      { kind: 'durable-object', to: 'tenant', class: 'Tenant' },
+      { kind: 'worker', to: 'gateway' },
+    ];
+    writeSpec(spec([{ name: 'api', type: 'worker', path: 'edge/workers/api', bindings, databases: ['main'] }]));
+    await expect(readManifest(tmpRoot)).rejects.toThrow(
+      'Replace its "databases" with "bindings": [{"kind":"d1","to":"main"},' +
+        '{"kind":"durable-object","to":"tenant","class":"Tenant"},{"kind":"worker","to":"gateway"}].',
+    );
+  });
+
   const none = 'the manifest has no d1 database of';
   it.each([
     ['a name the manifest does not hold', {}, ['ghost'], `[]. Leave out "ghost": ${none} that name.`],

@@ -7,5 +7,5 @@
 export {};
 <% } -%>
 <% for (const cls of it.classes || []) { -%>
-export { <%= cls %> } from './<%= it.classModuleStem(cls) %>.js';
+export { <%= cls %> } from '#/<%= it.classModuleStem(cls) %>.js';
 <% } -%>

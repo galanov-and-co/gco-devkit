@@ -192,18 +192,22 @@ async function listHostNames(): Promise<string[]> {
 }
 
 /**
- * The next token of `add binding <component> …`: a worker takes a binding kind, then a database of that kind; a Go
- * service takes its Postgres database alone.
+ * The next token of `add binding <component> …`: a worker takes a binding kind, then a D1 database, a host and its
+ * class, or an HTTP worker; a Go service takes its Postgres database alone.
  */
 async function listBindingCandidates(after: string[]): Promise<string[]> {
   try {
     const root = await findProjectRoot(process.cwd());
     const { spec } = await readManifest(root);
-    const [componentName, kind] = after;
+    const [componentName, kind, to] = after;
     const component = spec.components.find((c) => c.name === componentName);
     if (component?.type === 'worker') {
       if (after.length === 1) return [...BINDING_KIND_NAMES];
-      if (after.length === 2) return spec.databases.filter((d) => d.type === kind).map((d) => d.name);
+      const others = spec.components.filter((c) => c.type === 'worker' && c.name !== componentName);
+      if (after.length === 2 && kind === 'd1') return spec.databases.filter((d) => d.type === 'd1').map((d) => d.name);
+      if (after.length === 2 && kind === 'durable-object') return others.filter((c) => c.role === 'durable-object').map((c) => c.name);
+      if (after.length === 2 && kind === 'worker') return others.filter((c) => (c.role ?? 'http') === 'http').map((c) => c.name);
+      if (after.length === 3 && kind === 'durable-object') return [...(others.find((c) => c.name === to)?.classes ?? [])];
     }
     if (component?.type === 'go' && after.length === 1) {
       return spec.databases.filter((d) => d.type === 'postgres').map((d) => d.name);

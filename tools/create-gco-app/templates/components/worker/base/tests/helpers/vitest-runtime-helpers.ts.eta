@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { ViteUserConfig } from 'vitest/config';
 
 import { bindings } from '../../src/worker.generated.js';
+import { hostWorkerOptions, hostWorkers, standInWorkers } from './host-workers.js';
 <% if (it.role === 'durable-object') { -%>
 import { objectErrorsPlugin } from './object-errors.js';
 import { TEST_OBJECTS } from './test-objects.js';
@@ -14,7 +15,17 @@ import { TEST_OBJECTS } from './test-objects.js';
 interface WorkersRuntimeConfigOptions {
   projectRoot: string;
   wranglerConfigPath?: string;
+  /**
+   * Runs each bound Durable Object host as an auxiliary worker (`tests/helpers/host-workers.ts`); the integration
+   * config sets it, with the global setup that builds the hosts' scripts. Unit tests reach no host: each bound script
+   * runs as a stand-in.
+   */
+  withHosts?: boolean;
 }
+
+/** An auxiliary worker the pool runs beside the worker under test: a bound host, or a stand-in. */
+type AuxiliaryWorker =
+  ReturnType<typeof hostWorkerOptions> | ReturnType<typeof standInWorkers>[number];
 
 type WorkersMigrations = Awaited<ReturnType<typeof readD1Migrations>>;
 
@@ -30,8 +41,15 @@ export async function createWorkersRuntimeConfig(
   const migrations = await getWorkersMigrations(options.projectRoot);
   const wranglerConfigPath = options.wranglerConfigPath ?? './wrangler.toml';
 
+  const hosts =
+    options.withHosts === true ? hostWorkers(options.projectRoot).map(hostWorkerOptions) : [];
+  const standIns = standInWorkers(
+    path.resolve(options.projectRoot, wranglerConfigPath),
+    hosts.map((host) => host.name),
+  );
+
   return {
-    plugins: createCloudflarePlugins(wranglerConfigPath, migrations),
+    plugins: createCloudflarePlugins(wranglerConfigPath, migrations, [...hosts, ...standIns]),
     resolve: {
       alias: {
         '@': path.resolve(options.projectRoot, 'src'),
@@ -45,7 +63,7 @@ export async function createWorkersRuntimeConfig(
 const listed: readonly {
   readonly name: string;
   readonly kind: string;
-  readonly package: string;
+  readonly package?: string;
 }[] = bindings;
 
 /**
@@ -56,7 +74,11 @@ const listed: readonly {
 async function getWorkersMigrations(projectRoot: string): Promise<MigrationsByBinding> {
   if (!workersMigrationsPromise) {
     workersMigrationsPromise = (async () => {
-      const d1 = listed.filter((binding) => binding.kind === 'd1');
+      const d1 = listed.flatMap((binding) =>
+        binding.kind === 'd1' && binding.package !== undefined
+          ? [{ name: binding.name, package: binding.package }]
+          : [],
+      );
       const perDatabase = await Promise.all(
         d1.map((binding) => readDatabaseMigrations(projectRoot, binding.package)),
       );
@@ -94,8 +116,10 @@ async function readDatabaseMigrations(
 function createCloudflarePlugins(
   wranglerConfigPath: string,
   migrations: MigrationsByBinding,
+  workers: AuxiliaryWorker[],
 ): NonNullable<ViteUserConfig['plugins']> {
-  const cachedPlugins = cloudflarePluginsByConfigPath.get(wranglerConfigPath);
+  const cacheKey = `${wranglerConfigPath}:${workers.map((worker) => worker.name).join(',')}`;
+  const cachedPlugins = cloudflarePluginsByConfigPath.get(cacheKey);
   if (cachedPlugins) {
     return cachedPlugins;
   }
@@ -110,6 +134,7 @@ function createCloudflarePlugins(
       wrangler: { configPath: wranglerConfigPath },
       miniflare: {
         bindings: { TEST_MIGRATIONS: migrations },
+        workers,
         durableObjects: Object.fromEntries(
           Object.entries(TEST_OBJECTS).map(([binding, className]) => [
             binding,
@@ -123,11 +148,12 @@ function createCloudflarePlugins(
       wrangler: { configPath: wranglerConfigPath },
       miniflare: {
         bindings: { TEST_MIGRATIONS: migrations },
+        workers,
       },
     }),
 <% } -%>
   ];
 
-  cloudflarePluginsByConfigPath.set(wranglerConfigPath, plugins);
+  cloudflarePluginsByConfigPath.set(cacheKey, plugins);
   return plugins;
 }

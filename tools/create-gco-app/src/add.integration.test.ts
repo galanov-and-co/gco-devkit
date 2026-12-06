@@ -908,9 +908,9 @@ describe('add durable-object', () => {
       role: 'durable-object',
       classes: ['Tenant'],
     });
-    expect(await hostFile('src/index.ts')).toContain("export * from './classes.generated.js';");
+    expect(await hostFile('src/index.ts')).toContain("export * from '#/classes.generated.js';");
     expect(await hostFile('src/index.ts')).toContain('export default {} satisfies ExportedHandler<Env>;');
-    expect(await hostFile('src/classes.generated.ts')).toContain("export { Tenant } from './tenant.js';");
+    expect(await hostFile('src/classes.generated.ts')).toContain("export { Tenant } from '#/tenant.js';");
     expect(await hostFile('src/tenant.ts')).toContain('export class Tenant extends ObjectShell {');
     expect(await hostFile('src/tenant.ts')).toContain('async addItem(name: string)');
     expect(await hostFile('drizzle/Tenant.config.ts')).toContain("schema: ['./src/example/schema.ts']");
@@ -1595,7 +1595,8 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
 
     const result = await addBinding('api', { kind: 'd1', to: 'audit' }, { projectRoot: tmpDir });
     expect(result.component.bindings).toEqual([{ kind: 'd1', to: 'audit' }]);
-    expect(result.db.name).toBe('audit');
+    expect(result.db?.name).toBe('audit');
+    expect(result.bound).toBe('d1/audit');
 
     spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
       components: { name: string; bindings?: unknown[] }[];
@@ -1828,13 +1829,13 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
     expect(await treeOf(tmpDir)).toEqual(before);
   });
 
-  it('add binding refuses a kind this version does not know, naming the kind it takes, and writes nothing', async () => {
+  it('add binding refuses a kind this version does not know, naming the kinds it takes, and writes nothing', async () => {
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     await addComponent('worker', 'api', { projectRoot: tmpDir });
     const before = await treeOf(tmpDir);
 
     await expect(addBinding('api', { kind: 'kv', to: 'main' }, { projectRoot: tmpDir })).rejects.toThrow(
-      /^A worker binds a d1, not a kv\.$/,
+      /^A worker binds a d1, a durable-object or a worker, not a kv\.$/,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });
@@ -1845,7 +1846,7 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
     const before = await treeOf(tmpDir);
 
     await expect(addBinding('api', { to: 'd1' }, { projectRoot: tmpDir })).rejects.toThrow(
-      /^add binding api d1 names no target\. Usage: add binding <worker> d1 <dbName>$/,
+      /^add binding api d1 names no target\. Usage: add binding <worker> d1 <dbName> \| add binding <worker> durable-object <host> <Class> \| /,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });
@@ -1929,6 +1930,178 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
 // ──────────────────────────────────────────────────────────────
 // 3. add go payments
 // ──────────────────────────────────────────────────────────────
+
+describe('addBinding — cross-script bindings', () => {
+  interface Toml {
+    durable_objects?: { bindings: { name: string; class_name: string; script_name: string }[] };
+    services?: { binding: string; service: string }[];
+    env: Record<
+      string,
+      {
+        durable_objects?: { bindings: { name: string; class_name: string; script_name: string }[] };
+        services?: { binding: string; service: string }[];
+      }
+    >;
+  }
+  const apiFile = (rel: string): string => path.join(tmpDir, 'edge', 'workers', 'api', rel);
+  const tomlOf = async (worker: string): Promise<Toml> =>
+    parseToml(await readText(path.join(tmpDir, 'edge', 'workers', worker, 'wrangler.toml'))) as unknown as Toml;
+  const apiToml = (): Promise<Toml> => tomlOf('api');
+
+  /** The project's tree, less the files `add binding` may write for worker `api`. */
+  function outsideBindingFiles(tree: Record<string, string>): Record<string, string> {
+    const written = new Set([
+      '.gco.spec.json',
+      'edge/workers/api/src/worker.generated.ts',
+      'edge/workers/api/wrangler.toml',
+      'edge/workers/api/package.json',
+    ]);
+    return Object.fromEntries(
+      Object.entries(tree).filter(([file]) => !written.has(file) && !file.startsWith('.github/workflows/')),
+    );
+  }
+
+  async function hostAndWorker(): Promise<void> {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+  }
+
+  it('binds a class on a host: only the generated file, the region, the package and the workflows change', async () => {
+    await hostAndWorker();
+    const before = await treeOf(tmpDir);
+
+    const result = await addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir });
+
+    expect(result.bound).toBe('durable-object/tenant Tenant');
+    expect(result.component.bindings).toEqual([{ kind: 'durable-object', to: 'tenant', class: 'Tenant' }]);
+    const after = await treeOf(tmpDir);
+    expect(outsideBindingFiles(after)).toEqual(outsideBindingFiles(before));
+    expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+    expect(after['compose.yaml']).toBe(before['compose.yaml']);
+
+    const generated = after['edge/workers/api/src/worker.generated.ts']!;
+    expect(generated).toContain("import type { Tenant } from '@worker/tenant';");
+    expect(generated).toContain(
+      "{ name: 'TENANT', kind: 'durable-object', to: 'tenant', class: 'Tenant', package: '@worker/tenant' },",
+    );
+    expect(generated).toContain('readonly TENANT: Tenant;');
+    const pkg = JSON.parse(after['edge/workers/api/package.json']!) as { devDependencies: Record<string, string> };
+    expect(pkg.devDependencies['@worker/tenant']).toBe('workspace:*');
+    // A caller bound to a class alone queries no D1, so it takes no drizzle-orm.
+    expect(pkg.devDependencies['drizzle-orm']).toBeUndefined();
+  });
+
+  it("names the host's script in every environment", async () => {
+    await hostAndWorker();
+    await addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir });
+
+    const toml = await apiToml();
+    const prefix = toml.durable_objects!.bindings[0]!.script_name.replace(/-tenant$/, '');
+    expect(toml.durable_objects!.bindings).toEqual([
+      { name: 'TENANT', class_name: 'Tenant', script_name: `${prefix}-tenant` },
+    ]);
+    expect(toml.env['staging']!.durable_objects!.bindings).toEqual([
+      { name: 'TENANT', class_name: 'Tenant', script_name: `${prefix}-tenant-staging` },
+    ]);
+    expect(toml.env['production']!.durable_objects!.bindings).toEqual([
+      { name: 'TENANT', class_name: 'Tenant', script_name: `${prefix}-tenant-production` },
+    ]);
+    const host = parseToml(await readText(path.join(tmpDir, 'edge', 'workers', 'tenant', 'wrangler.toml'))) as {
+      name: string;
+      env: Record<string, { name: string }>;
+    };
+    expect([host.name, host.env['staging']!.name, host.env['production']!.name]).toEqual([
+      `${prefix}-tenant`,
+      `${prefix}-tenant-staging`,
+      `${prefix}-tenant-production`,
+    ]);
+  });
+
+  it('binds another HTTP worker as a service in every environment', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await addComponent('worker', 'gateway', { projectRoot: tmpDir });
+
+    const result = await addBinding('gateway', { kind: 'worker', to: 'api' }, { projectRoot: tmpDir });
+
+    expect(result.bound).toBe('worker/api');
+    const toml = await tomlOf('gateway');
+    const prefix = toml.services![0]!.service.replace(/-api$/, '');
+    expect(toml.services).toEqual([{ binding: 'API', service: `${prefix}-api` }]);
+    expect(toml.env['staging']!.services).toEqual([{ binding: 'API', service: `${prefix}-api-staging` }]);
+    expect(toml.env['production']!.services).toEqual([{ binding: 'API', service: `${prefix}-api-production` }]);
+    expect(await readText(path.join(tmpDir, 'edge', 'workers', 'gateway', 'src', 'worker.generated.ts'))).toContain(
+      "{ name: 'API', kind: 'worker', to: 'api' },",
+    );
+  });
+
+  it('a D1 bound after a Durable Object keeps the Durable Object binding', async () => {
+    await hostAndWorker();
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    await addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir });
+    await addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir });
+
+    const spec = (await readJson(path.join(tmpDir, '.gco.spec.json'))) as {
+      components: { name: string; bindings?: unknown[] }[];
+    };
+    expect(spec.components.find((c) => c.name === 'api')!.bindings).toEqual([
+      { kind: 'durable-object', to: 'tenant', class: 'Tenant' },
+      { kind: 'd1', to: 'main' },
+    ]);
+    const toml = await apiToml();
+    expect(toml.durable_objects!.bindings.map((b) => b.name)).toEqual(['TENANT']);
+    const generated = await readText(apiFile('src/worker.generated.ts'));
+    expect(generated).toContain("kind: 'durable-object'");
+    expect(generated).toContain("name: 'DB_MAIN'");
+    const pkg = (await readJson(apiFile('package.json'))) as { devDependencies: Record<string, string> };
+    expect(pkg.devDependencies['drizzle-orm']).toBe('catalog:');
+  });
+
+  it.each([
+    ['a missing host', { kind: 'durable-object', to: 'ghost', class: 'Ghost' }, 'names host "ghost", which the manifest does not have'],
+    ['a class the host does not hold', { kind: 'durable-object', to: 'tenant', class: 'Other' }, 'names class "Other", which host "tenant" does not hold'],
+    ['an HTTP worker as a host', { kind: 'durable-object', to: 'web', class: 'Web' }, 'names "web", which is not a host of Durable Object classes'],
+    ['a host as a service', { kind: 'worker', to: 'tenant' }, 'names "tenant", a host: bind its class with kind "durable-object" instead'],
+    ['a missing worker', { kind: 'worker', to: 'ghost' }, 'names worker "ghost", which the manifest does not have'],
+    ['itself', { kind: 'worker', to: 'api' }, 'binds itself'],
+  ])('refuses %s and writes nothing', async (_label, target, message) => {
+    await hostAndWorker();
+    await addComponent('worker', 'web', { projectRoot: tmpDir });
+    const before = await treeOf(tmpDir);
+
+    await expect(addBinding('api', target, { projectRoot: tmpDir })).rejects.toThrow(message);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('refuses a durable-object binding with no class, naming the command, and writes nothing', async () => {
+    await hostAndWorker();
+    const before = await treeOf(tmpDir);
+
+    await expect(addBinding('api', { kind: 'durable-object', to: 'tenant' }, { projectRoot: tmpDir })).rejects.toThrow(
+      'add binding api durable-object tenant <Class>',
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('refuses a kind on a Go service and writes nothing', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
+    const before = await treeOf(tmpDir);
+
+    await expect(addBinding('payments', { kind: 'worker', to: 'api' }, { projectRoot: tmpDir })).rejects.toThrow();
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('refuses the same binding twice and writes nothing the second time', async () => {
+    await hostAndWorker();
+    await addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir });
+    const before = await treeOf(tmpDir);
+
+    await expect(
+      addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir }),
+    ).rejects.toThrow('is already bound to durable-object/tenant Tenant');
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+});
 
 describe('addComponent — a spec `gco-i18n sync` cannot read', () => {
   async function writeSpec(i18n: object | undefined): Promise<void> {

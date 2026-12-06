@@ -5,6 +5,8 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 
+import { fakeObjectNamespace } from './fake-objects';
+
 import type { AppBindings, Env } from '@/env';
 import { assets, bindings, vars } from '@/worker.generated.js';
 
@@ -22,6 +24,40 @@ const listed: readonly {
 export const D1_BINDING_NAMES: readonly string[] = listed
   .filter((binding) => binding.kind === 'd1')
   .map((binding) => binding.name);
+
+/** The env name of every binding the generated file lists, of every kind. */
+export const BINDING_NAMES: readonly string[] = listed.map((binding) => binding.name);
+
+/** The env name of each Durable Object binding the generated file lists. */
+export const OBJECT_BINDING_NAMES: readonly string[] = listed
+  .filter((binding) => binding.kind === 'durable-object')
+  .map((binding) => binding.name);
+
+/** The env name of each service binding the generated file lists. */
+const SERVICE_BINDING_NAMES = listed
+  .filter((binding) => binding.kind === 'worker')
+  .map((binding) => binding.name);
+
+/** Each Durable Object and service binding of `Env`, by its env name. */
+type CrossScriptEnv = Pick<
+  Env,
+  Extract<(typeof bindings)[number], { kind: 'durable-object' | 'worker' }>['name']
+>;
+
+/**
+ * A stand-in for each Durable Object and each service binding the generated file lists, for a test that never
+ * calls one: an object namespace whose stubs answer no method (`fakeObjectNamespace`), and a service that answers
+ * 404. A test that calls one passes its own fake, typed by the host's class, or the real binding, to `makeTestEnv`.
+ */
+export function stubCrossScriptBindings(): CrossScriptEnv {
+  const objects = OBJECT_BINDING_NAMES.map((name) => [name, fakeObjectNamespace({}).namespace]);
+  const service = {
+    fetch: () => Promise.resolve(new Response(null, { status: 404 })),
+  } as unknown as Fetcher;
+  const services = SERVICE_BINDING_NAMES.map((name) => [name, service]);
+  const standIns = Object.fromEntries([...objects, ...services]) as CrossScriptEnv;
+  return standIns;
+}
 
 /**
  * The table the D1 binding `name` journals its applied migrations in: the one the generated file lists, which every
@@ -86,7 +122,8 @@ function pick<K extends string, T>(
 
 /**
  * Creates a test env object for use in unit and integration tests: each env var's test value
- * (`testValues`), a stand-in for each D1 binding (`stubD1Bindings`), then `testEnv` (real bindings
+ * (`testValues`), a stand-in for each D1 binding (`stubD1Bindings`) and each Durable Object and service
+ * binding (`stubCrossScriptBindings`), then `testEnv` (real bindings
  * from `cloudflare:workers`), then `overrides`.
  *
  * Add project-specific secrets to `overrides` as needed.
@@ -95,6 +132,7 @@ export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> 
   return {
     ...testValues(vars),
     ...stubD1Bindings(),
+    ...stubCrossScriptBindings(),
     ...testEnv,
     ...overrides,
   };

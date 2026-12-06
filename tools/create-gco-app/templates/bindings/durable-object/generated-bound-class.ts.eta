@@ -1,0 +1,1 @@
+readonly <%= it.binding.envName %>: <%= it.binding.class %>;
