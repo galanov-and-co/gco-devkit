@@ -7,6 +7,7 @@ import type { ViteUserConfig } from 'vitest/config';
 
 import { bindings } from '../../src/worker.generated.js';
 <% if (it.role === 'durable-object') { -%>
+import { objectErrorsPlugin } from './object-errors.js';
 import { TEST_OBJECTS } from './test-objects.js';
 <% } -%>
 
@@ -101,6 +102,7 @@ function createCloudflarePlugins(
 
   const plugins: NonNullable<ViteUserConfig['plugins']> = [
 <% if (it.role === 'durable-object') { -%>
+    objectErrorsPlugin(),
     cloudflareTest({
       // The host's entry plus the test-only classes (`tests/entry.ts`), each bound on SQLite beside the wrangler
       // config's own.

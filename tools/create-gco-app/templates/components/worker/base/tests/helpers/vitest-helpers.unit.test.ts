@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { createWorkersTestConfig, isRemoteError } from './vitest-helpers';
+import { createWorkersTestConfig } from './vitest-helpers';
 import type { WorkersTestConfigOptions } from './vitest-helpers';
 
 describe('createWorkersTestConfig', () => {
@@ -154,16 +154,5 @@ describe('createWorkersTestConfig', () => {
     const config = createWorkersTestConfig(options);
 
     expect(config.test?.passWithNoTests).toBe(true);
-  });
-
-  it('should keep an error a Durable Object threw to its caller out of the unhandled errors', () => {
-    const config = createWorkersTestConfig({ include: ['**/*.test.ts'], reportsDirectory: './r' });
-    expect(config.test?.onUnhandledError).toBe(isRemoteError);
-    expect(isRemoteError(Object.assign(new Error('thrown'), { remote: true }))).toBe(false);
-    expect(isRemoteError(Object.assign(new Error('reset'), { durableObjectReset: true }))).toBe(
-      false,
-    );
-    expect(isRemoteError(new Error('local'))).toBeUndefined();
-    expect(isRemoteError('thrown string')).toBeUndefined();
   });
 });

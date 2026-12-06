@@ -38,18 +38,6 @@ export function createWorkersTestConfig(options: WorkersTestConfigOptions): Vite
       },
       testTimeout: options.testTimeout ?? 10000,
       globals: true,
-      onUnhandledError: isRemoteError,
     },
   };
-}
-
-/**
- * Keeps an error a Durable Object threw to its caller out of vitest's unhandled errors: the vitest pool reports each
- * such error (`remote: true`, or `durableObjectReset: true` from a failed start) beside the rejection the caller
- * awaits, and a caller that does not await it leaves an unhandled rejection of its own, which vitest still counts.
- */
-export function isRemoteError(error: unknown): boolean | void {
-  if (typeof error !== 'object' || error === null) return;
-  const flags = error as { remote?: unknown; durableObjectReset?: unknown };
-  if (flags.remote === true || flags.durableObjectReset === true) return false;
 }
