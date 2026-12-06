@@ -1,0 +1,55 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "6dd1c6fc-e8e1-4182-ab3b-998c7942f0fe",
+  "prevId": "890238e6-d07c-4b95-8ba9-91b92b292ca9",
+  "tables": {
+    "mother": {
+      "name": "mother",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "n": {
+          "name": "n",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "mother_n_idx": {
+          "name": "mother_n_idx",
+          "columns": ["n"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "mother_id_positive": {
+          "name": "mother_id_positive",
+          "value": "\"mother\".\"id\" > 0"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {
+      "\"parent\"": "\"mother\""
+    },
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

@@ -558,6 +558,11 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     reason: 'the ledger-firing unit tests read it; no acceptance file does',
   },
   {
+    match: pkg('acceptance/fixtures/object-post-step/'),
+    select: [],
+    reason: 'the object post-step unit tests read it; no acceptance file does',
+  },
+  {
     match: pkg('scripts/sync-issues-scripts.ts'),
     select: ['build-issues-scripts'],
     reason: "the generator of the scaffold's issues:* block",

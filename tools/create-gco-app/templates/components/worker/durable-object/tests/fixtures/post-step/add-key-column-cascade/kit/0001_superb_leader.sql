@@ -1,0 +1,1 @@
+ALTER TABLE `child` ADD `pid` integer REFERENCES parent(id);

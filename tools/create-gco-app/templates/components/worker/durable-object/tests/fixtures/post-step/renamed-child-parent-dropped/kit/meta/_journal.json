@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796513857404,
+      "tag": "0000_previous_queen_noir",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796513857946,
+      "tag": "0001_adorable_lightspeed",
+      "breakpoints": true
+    }
+  ]
+}
