@@ -38,6 +38,17 @@ interface HostConfig {
 /** The generated list, read through its common shape: an empty list's element type is `never`. */
 const listed: readonly { readonly kind: string; readonly package?: string }[] = bindings;
 
+/** The host package's directory, through this worker's `node_modules`; a host not installed there is named. */
+function installedHost(projectRoot: string, packageName: string): string {
+  try {
+    return realpathSync(path.join(projectRoot, 'node_modules', ...packageName.split('/')));
+  } catch {
+    throw new Error(
+      `The host "${packageName}" this worker binds is not installed in its node_modules: run pnpm install.`,
+    );
+  }
+}
+
 /** Each host package a `durable-object` binding names, once, resolved through this worker's `node_modules`. */
 export function hostWorkers(projectRoot: string): HostWorker[] {
   const packages = [
@@ -48,7 +59,7 @@ export function hostWorkers(projectRoot: string): HostWorker[] {
     ),
   ];
   return packages.map((packageName) => {
-    const dir = realpathSync(path.join(projectRoot, 'node_modules', ...packageName.split('/')));
+    const dir = installedHost(projectRoot, packageName);
     const { rawConfig } = experimental_readRawConfig({ config: path.join(dir, 'wrangler.toml') });
     const config = rawConfig as unknown as HostConfig;
     return {
