@@ -9,7 +9,8 @@
  * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`,
  * `acceptance-hosted` and `acceptance-ledger`, runs whatever they returned and fails unless each
  * succeeded or was skipped where the Design allows it: the two acceptance jobs and the ledger job on `push`, on a draft, or with the
- * planner's flags false, and `acceptance-parity` with the planner's `parity` false alone. The ledger job checks the
+ * planner's flags false, and `acceptance-parity` with the planner's `parity` false alone. A draft whose planner selected
+ * acceptance fails, naming `gh pr ready`, so its green draft check never stands in for the acceptance run. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
  * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s three suite jobs step for step,
  * each without the pull-request part of its condition, the hosted one needing its planner alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
@@ -43,11 +44,12 @@ const MAP = 'ci-test-shards.json';
 const GATE_STEP = 'Require every job to succeed or to be skipped where allowed';
 /**
  * The gate step's `env`, pinned whole: each result read from `needs`, the planner's two flags, and the event and
- * draft state that decide whether a skipped acceptance job is allowed.
+ * draft state that decide whether a skipped acceptance job is allowed, and the pull request's number for `gh pr ready`.
  */
 const GATE_ENV: Readonly<Record<string, string>> = {
   EVENT_NAME: '${{ github.event_name }}',
   DRAFT: '${{ github.event.pull_request.draft }}',
+  PR_NUMBER: '${{ github.event.pull_request.number }}',
   SETUP_RESULT: '${{ needs.setup.result }}',
   TEST_RESULT: '${{ needs.test.result }}',
   PARITY_RESULT: '${{ needs.acceptance-parity.result }}',
@@ -89,6 +91,7 @@ const GATE_RUN = [
   'esac',
   'exempt=false',
   'if [ "$EVENT_NAME" = push ] || [ "$DRAFT" = true ]; then exempt=true; fi',
+  'if [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi',
   'case "$ACCEPTANCE_RESULT" in',
   '  success) ;;',
   '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;',
@@ -1304,10 +1307,13 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
   });
 });
 
-/** The pinned gate run under `bash -e`, as the runner runs it, with `env` over the pinned variables. */
+/**
+ * The pinned gate run under `bash -e`, as the runner runs it, with `env` over the pinned variables and the runner's
+ * own `GITHUB_REPOSITORY`.
+ */
 function runGate(env: Readonly<Record<string, string>>): { status: number | null; out: string } {
   const result = spawnSync('bash', ['-e', '-c', GATE_RUN], {
-    env: { PATH: process.env['PATH'] ?? '', ...env },
+    env: { PATH: process.env['PATH'] ?? '', GITHUB_REPOSITORY: 'galanov-and-co/gco-devkit', ...env },
     encoding: 'utf8',
   });
   return { status: result.status, out: `${result.stdout}${result.stderr}` };
@@ -1317,6 +1323,7 @@ function runGate(env: Readonly<Record<string, string>>): { status: number | null
 const ALL_GREEN: Readonly<Record<string, string>> = {
   EVENT_NAME: 'pull_request',
   DRAFT: 'false',
+  PR_NUMBER: '42',
   SETUP_RESULT: 'success',
   TEST_RESULT: 'success',
   PARITY_RESULT: 'success',
@@ -1347,8 +1354,8 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       { EVENT_NAME: 'push', DRAFT: '', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
     [
-      'a draft: both acceptance jobs skipped with run and visual true',
-      { DRAFT: 'true', ...skipped },
+      'a draft that selects no acceptance: run, visual and hermes false',
+      { DRAFT: 'true', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
     [
       'a ready pull request with run and visual false',
@@ -1384,6 +1391,11 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
   });
 
   const fails: [string, Record<string, string>, string][] = [
+    [
+      'a draft whose planner selected acceptance: the ready run must decide',
+      { DRAFT: 'true', ...skipped },
+      'a draft runs no acceptance: gh pr ready 42 --repo galanov-and-co/gco-devkit',
+    ],
     [
       'a skipped acceptance with run true on a ready pull request',
       { ACCEPTANCE_RESULT: 'skipped' },

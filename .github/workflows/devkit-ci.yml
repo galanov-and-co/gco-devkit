@@ -1003,6 +1003,8 @@ jobs:
   # when the planner's `parity` is false. `acceptance` and the ledger job may be skipped only on `push`, on a draft, or
   # when the planner's `run` is false (the ledger job: when `run`, `visual` and `hermes` all are); `acceptance-hosted`
   # only on `push`, on a draft, or when `visual` and `hermes` are both false. Any other result fails, a skip with a flag the planner never wrote included.
+  # A draft whose planner set `run`, `visual` or `hermes` fails and names `gh pr ready`: its green check would stand on
+  # the head until the ready run's Build & Test reports, so a merge could land without acceptance.
   ci:
     name: Build & Test
     needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-hosted, acceptance-ledger]
@@ -1017,6 +1019,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           SETUP_RESULT: ${{ needs.setup.result }}
           TEST_RESULT: ${{ needs.test.result }}
           PARITY_RESULT: ${{ needs.acceptance-parity.result }}
@@ -1042,6 +1045,7 @@ jobs:
           esac
           exempt=false
           if [ "$EVENT_NAME" = push ] || [ "$DRAFT" = true ]; then exempt=true; fi
+          if [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi
           case "$ACCEPTANCE_RESULT" in
             success) ;;
             skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;
