@@ -230,6 +230,28 @@ function plannedPackageNames(files: Map<string, string>): string[] {
   return next === undefined ? [] : writtenCatalogNames(next);
 }
 
+/**
+ * The root `.dockerignore` entries a worker image needs. Its dev stage copies the whole `edge/` tree, so without them
+ * every worker's local `node_modules/` would be laid over the image's install and its `.wrangler/` local state would
+ * seed the container's state volume. The template ships both; a project made before it gains them on its next `add`.
+ */
+export const DOCKERIGNORE_ENTRIES = ['**/node_modules/', '**/.wrangler/'] as const;
+
+/**
+ * Write each of `DOCKERIGNORE_ENTRIES` the project's root `.dockerignore` lacks at its end, creating the file when
+ * there is none, and return what was written; a file that has both is left unchanged.
+ */
+export async function ensureDockerIgnoreEntries(projectRoot: string): Promise<string[]> {
+  const file = path.join(projectRoot, '.dockerignore');
+  const content = existsSync(file) ? await readFile(file, 'utf-8') : '';
+  const present = new Set(content.split('\n').map((line) => line.trim()));
+  const missing = DOCKERIGNORE_ENTRIES.filter((entry) => !present.has(entry));
+  if (missing.length === 0) return [];
+  const separator = content === '' || content.endsWith('\n') ? '' : '\n';
+  await writeFile(file, `${content}${separator}${missing.join('\n')}\n`, 'utf-8');
+  return missing;
+}
+
 /** Resolve a component's bound DBs (manifest names → DatabaseResource entries); see `resolveBoundDatabases`. */
 export function resolveComponentDatabases(
   component: Component,
@@ -1523,7 +1545,7 @@ export async function addBinding(
  * Bind a worker to a host's Durable Object class (`add binding api durable-object tenant Tenant`) or to an HTTP worker
  * through a service binding (`add binding gateway worker api`). It writes only what RFC D4 lists: `.gco.spec.json`,
  * the worker's generated file, its `wrangler.toml` bindings region, its `package.json` entries by key, and the
- * workflow files' generated parts. A missing host or class, a worker of the wrong role, the worker itself and a second
+ * workflow files' generated parts; and the worker's compose service, which runs each host it binds a class on. A missing host or class, a worker of the wrong role, the worker itself and a second
  * binding under one env name are refused before anything is written.
  */
 async function addCrossScriptBinding(
@@ -1563,7 +1585,14 @@ async function addCrossScriptBinding(
   await assertWorkflowsWritable(projectRoot, rerenderContext);
   const catalogPlan = await checkedCatalogPlan(projectRoot, plannedPackageNames(workerFiles));
 
-  await replaceComponent(projectRoot, manifest, updatedComponent);
+  const updatedManifest = await replaceComponent(projectRoot, manifest, updatedComponent);
+  // A caller of a host runs it in its own container: its service takes the host's config and a watch on its src.
+  await updateComposeForComponent(
+    projectRoot,
+    updatedComponent,
+    updatedManifest.spec.databases,
+    updatedManifest.spec.components,
+  );
   await writeWorkerBindingFiles(workerDir, workerFiles);
   await applyCatalogPlan(projectRoot, catalogPlan);
   await renderWorkflows(projectRoot, rerenderContext);

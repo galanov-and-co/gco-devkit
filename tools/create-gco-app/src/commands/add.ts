@@ -8,6 +8,7 @@ import {
   addI18n,
   addI18nNotice,
   addSchema,
+  ensureDockerIgnoreEntries,
   formatUnboundNotice,
 } from '../add.js';
 import type { ComponentType } from '../add.js';
@@ -34,6 +35,11 @@ const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
   i18n: { max: 1, text: 'add i18n <worker>' },
   schema: { max: 2, text: 'add schema <dbName> <schemaName> [--type d1|postgres]' },
 };
+
+/** Writes the root `.dockerignore` entries the project lacks (`ensureDockerIgnoreEntries`) and prints each. */
+async function writeDockerIgnoreEntries(projectRoot: string): Promise<void> {
+  for (const entry of await ensureDockerIgnoreEntries(projectRoot)) console.log(`  .dockerignore: added ${entry}`);
+}
 
 export function registerAdd(program: Command): void {
   program
@@ -89,6 +95,7 @@ export function registerAdd(program: Command): void {
             `\nBound ${result.component.type}/${result.component.name} → ${result.bound} in ${result.projectRoot}`,
           );
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -110,6 +117,7 @@ export function registerAdd(program: Command): void {
           }
           if (!result.created) for (const file of result.writtenFiles) console.log(`  ${file}`);
           for (const file of result.keptFiles) console.log(`  kept ${file}: already on disk, now the class's module`);
+          await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -120,6 +128,7 @@ export function registerAdd(program: Command): void {
           const result = await addI18n(arg1);
           console.log(`\n${addI18nNotice(result)}`);
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -142,6 +151,7 @@ export function registerAdd(program: Command): void {
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
           }
+          await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -175,6 +185,7 @@ export function registerAdd(program: Command): void {
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
           }
+          await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -285,6 +296,7 @@ export function registerAdd(program: Command): void {
           if (result.releaseLabelWarning) {
             console.warn(`\n${result.releaseLabelWarning}`);
           }
+          await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);

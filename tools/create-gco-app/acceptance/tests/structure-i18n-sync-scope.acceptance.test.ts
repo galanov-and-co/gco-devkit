@@ -1,8 +1,8 @@
 /**
  * structure — every component syncs its own i18n surfaces alone (decisions.md PD-114).
  *
- * A component's image builds from a context holding that component alone, and a plain `gco-i18n sync` there
- * refuses each absent web or Worker sibling. So every `i18n:sync` script and every `gco-i18n sync` in a Dockerfile
+ * A component's image builds from a context holding no website's or mobile app's manifest (a Worker's holds every
+ * Worker's), and a plain `gco-i18n sync` there refuses each absent sibling. So every `i18n:sync` script and every `gco-i18n sync` in a Dockerfile
  * names its component with `--component`, and the name is the one `.gco.spec.json` lists for that path: a name the
  * spec does not list exits 2. So does every script in the component, test files apart, that calls `gco-i18n sync`
  * itself; one that reaches it through `i18n:sync` inherits the script's scope. A Worker syncs only when its spec
@@ -146,7 +146,8 @@ async function assertScoped(scaffold: GeneratedScaffold, component: SpecComponen
     expect(viaScript.length, `${label}: dev sync and build`).toBe(2);
   } else {
     expect(viaScript, `${label}: one sync through the script`).toEqual([
-      `RUN pnpm --dir ${component.path} run --if-present i18n:sync`,
+      // Across the Worker's workspace closure, so a localized host it binds syncs in its image too.
+      `RUN pnpm --filter "{./${component.path}}..." run --if-present i18n:sync`,
     ]);
   }
   invocations += direct.length + viaScript.length;

@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema } from '../add.js';
+import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema, ensureDockerIgnoreEntries } from '../add.js';
 import type { AddBindingResult, AddComponentResult, AddDatabaseResult } from '../add.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
@@ -30,6 +30,7 @@ vi.mock('../add.js', () => ({
     }),
   ),
   formatUnboundNotice: vi.fn(() => []),
+  ensureDockerIgnoreEntries: vi.fn(() => Promise.resolve([])),
 }));
 
 class Exit extends Error {
@@ -349,5 +350,35 @@ describe('add — the catalog lines it wrote', () => {
     const result = await runAdd('binding', 'api', 'durable-object', 'tenant', 'Tenant', 'extra');
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Usage: add binding <usage>');
+  });
+});
+
+describe('add — the root .dockerignore entries', () => {
+  let logged = '';
+  beforeEach(() => {
+    logged = '';
+    vi.mocked(ensureDockerIgnoreEntries).mockClear();
+    vi.spyOn(console, 'log').mockImplementation((...parts: unknown[]) => {
+      logged += `${parts.join(' ')}\n`;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(ensureDockerIgnoreEntries).mockClear();
+  });
+
+  it('writes the missing entries into the project the add changed, and prints each', async () => {
+    vi.mocked(ensureDockerIgnoreEntries).mockResolvedValueOnce(['**/node_modules/', '**/.wrangler/']);
+    const r = await runAdd('i18n', 'api');
+    expect(r.exitCode).toBe(0);
+    expect(ensureDockerIgnoreEntries).toHaveBeenCalledExactlyOnceWith('/p');
+    expect(logged).toContain('  .dockerignore: added **/node_modules/\n  .dockerignore: added **/.wrangler/\n');
+  });
+
+  it('prints nothing for a file that has both', async () => {
+    const r = await runAdd('schema', 'main', 'ledger');
+    expect(r.exitCode).toBe(0);
+    expect(ensureDockerIgnoreEntries).toHaveBeenCalledExactlyOnceWith('/p');
+    expect(logged).not.toContain('.dockerignore');
   });
 });

@@ -2,8 +2,8 @@
  * run — each website and Worker image's `gco-i18n sync` succeeds on its own build context (decisions.md PD-114),
  * without Docker.
  *
- * The image copies the root manifests, `.gco.spec.json`, `i18n/` and its own component, never a sibling's
- * `package.json`, and a plain `sync` there refuses every web or Worker sibling it cannot version-check. Phase 11's
+ * The image copies the root manifests, `.gco.spec.json`, `i18n/` and every Worker's `package.json`, never a website's
+ * or mobile app's, and a plain `sync` there refuses every web sibling it cannot version-check. Phase 11's
  * first full run found that only by building the 12 images. This file rebuilds each image's context instead: it reads
  * the rendered Dockerfile, copies what its COPY lines name up to the stage that syncs, links the shared scaffold's
  * install in place of the image's, and runs that stage's sync command.
@@ -11,11 +11,13 @@
  * - Positive: the image's own sync exits 0 and writes the component's catalogs.
  * - Control: a plain `gco-i18n sync` on the same context is refused, naming an absent sibling, so the context is
  *   the image's and not the whole checkout.
- * - Scope: the run writes nothing outside the component but `i18n/`, the product-level files.
+ * - Scope: the run writes nothing outside the component but `i18n/`, the product-level files, and each localized
+ *   host the component binds, whose sync runs in the same image across the component's workspace closure.
  * - A Worker without `"i18n": true` has no `i18n:sync` script: its image's `--if-present` step is a no-op and writes
  *   nothing.
  */
 
+import { existsSync } from 'node:fs';
 import { cp, glob, mkdir, readFile, readdir, stat, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -60,6 +62,31 @@ function stageInstructions(dockerfile: string, stage: string): Instruction[] {
   }
   if (chain.length === 0) throw new Error(`no stage ${stage}`);
   return chain.flat();
+}
+
+/**
+ * `componentPath` and every workspace package it reaches through `workspace:` dependencies, as project-relative
+ * paths: the members a `pnpm --filter "{./<componentPath>}..."` selects.
+ */
+async function workspaceClosure(project: string, componentPath: string): Promise<string[]> {
+  const byName = new Map<string, string>();
+  for await (const manifest of glob(['packages/*/package.json', 'edge/*/*/package.json'], { cwd: project })) {
+    const { name } = JSON.parse(await readFile(path.join(project, manifest), 'utf-8')) as { name?: string };
+    if (name !== undefined) byName.set(name, path.dirname(manifest));
+  }
+  const members = [componentPath];
+  // The iterator reads the array's length each step, so a member pushed below is visited too.
+  for (const memberPath of members) {
+    const pkg = JSON.parse(await readFile(path.join(project, memberPath, 'package.json'), 'utf-8')) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
+      const member = byName.get(name);
+      if (spec.startsWith('workspace:') && member !== undefined && !members.includes(member)) members.push(member);
+    }
+  }
+  return members;
 }
 
 /** Every file under `dir` relative to it, `node_modules` skipped, with its mtime. */
@@ -109,7 +136,9 @@ async function imageSync(
   for (const { op, args } of stageInstructions(dockerfile, syncStage)) {
     if (op === 'WORKDIR') workdir = path.join(app, path.relative('/app', path.resolve('/app', args)));
     if (op === 'COPY' && !args.startsWith('--from')) {
-      const parts = args.split(/\s+/);
+      // `--parents` keeps each source's path under the destination, as BuildKit does.
+      const parents = args.startsWith('--parents ');
+      const parts = args.replace(/^--parents\s+/, '').split(/\s+/);
       const dest = parts.at(-1)!;
       // A wildcard source copies what it matches, and nothing when it matches nothing, as BuildKit does.
       const sources: string[] = [];
@@ -120,7 +149,9 @@ async function imageSync(
       for (const source of sources) {
         const from = path.join(project, source);
         const isDir = (await stat(from)).isDirectory();
-        const to = path.join(workdir, dest, isDir || !dest.endsWith('/') ? '' : path.basename(source));
+        const to = parents
+          ? path.join(workdir, dest, source)
+          : path.join(workdir, dest, isDir || !dest.endsWith('/') ? '' : path.basename(source));
         await cp(from, to, {
           recursive: true,
           // `node_modules/` is `.dockerignore`d. The compiled catalogs are gitignored, so a CI checkout has none:
@@ -134,9 +165,14 @@ async function imageSync(
       break;
     }
   }
-  // The image's install, in place: the shared scaffold's root and component installs.
+  // The image's install, in place: the shared scaffold's root install and that of each member of the component's
+  // workspace closure, which the image's filtered install covers and its sync runs across.
   await symlink(path.join(project, 'node_modules'), path.join(app, 'node_modules'));
-  await symlink(path.join(project, componentPath, 'node_modules'), path.join(app, componentPath, 'node_modules'));
+  for (const member of await workspaceClosure(project, componentPath)) {
+    if (existsSync(path.join(project, member, 'node_modules'))) {
+      await symlink(path.join(project, member, 'node_modules'), path.join(app, member, 'node_modules'));
+    }
+  }
 
   const before = await snapshot(app);
   const result = await runCommand('sh', ['-c', command!], { cwd: workdir, timeout: 5 * 60_000 });
@@ -183,8 +219,17 @@ describe('run — each image syncs its component alone, on its own build context
         expect(own, `${label}: the compiled English catalog`).toContain(
           path.join(component.path, 'public', '_i18n', 'en.json'),
         );
-        const outside = run.written.filter((file) => !file.startsWith(`${component.path}${path.sep}`) && !file.startsWith(`i18n${path.sep}`));
-        expect(outside, `${label}: wrote outside the component and i18n/`).toEqual([]);
+        // A bound localized host syncs in this image too; nothing else outside `i18n/` is written.
+        const closure = await workspaceClosure(scaffold.projectDir, component.path);
+        const localizedHosts = images.filter((c) => c.path !== component.path && syncs(c) && closure.includes(c.path));
+        const allowed = [component.path, ...localizedHosts.map((c) => c.path), 'i18n'];
+        const outside = run.written.filter((file) => !allowed.some((dir) => file.startsWith(`${dir}${path.sep}`)));
+        expect(outside, `${label}: wrote outside the component, its localized hosts and i18n/`).toEqual([]);
+        for (const host of localizedHosts) {
+          expect(run.written, `${label}: ${host.path}'s compiled English catalog`).toContain(
+            path.join(host.path, 'public', '_i18n', 'en.json'),
+          );
+        }
       } finally {
         await cleanupDir(run.context);
       }

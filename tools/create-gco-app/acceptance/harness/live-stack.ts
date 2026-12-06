@@ -542,9 +542,10 @@ async function emitOverlays(
  */
 async function pinDockerIgnore(projectDir: string): Promise<void> {
   const dockerignorePath = path.join(projectDir, '.dockerignore');
-  // A host-installed scaffold's component `node_modules/` holds links to the host's devkit checkout; the canonical
-  // `node_modules/` entry matches only the root one, so a component `COPY` would lay those dangling links over the
-  // image's install (`Could not resolve "@galanov-and-co/i18n/registry"` at `wrangler dev`).
+  // A host-installed scaffold's component `node_modules/` holds links to the host's devkit checkout, which a
+  // component `COPY` would lay over the image's install (`Could not resolve "@galanov-and-co/i18n/registry"` at
+  // `wrangler dev`). The template's `**/node_modules/` entry keeps them out; the sentinel repeats it, for a project
+  // whose file lacks it, right before the vendored packages' negation.
   const sentinel = '**/node_modules/\n!.devkit-vendored/';
   let content = '';
   try {

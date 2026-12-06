@@ -2,8 +2,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
-import type { Component } from '../../engine/template.js';
-import { boundDatabaseNames } from '../../manifest/bindings.js';
+import { workerRole, type Component } from '../../engine/template.js';
+import { boundDatabaseNames, typedBindings } from '../../manifest/bindings.js';
 import type { DatabaseResource } from '../../manifest/read.js';
 import { goRouterRule, pathSegmentRule } from '../../engine/go-route-prefix.js';
 import {
@@ -248,11 +248,43 @@ function buildWebsiteService(component: Component, sole: boolean): Record<string
   };
 }
 
+/** The port `wrangler dev` listens on in every worker's container. */
+const WRANGLER_DEV_PORT = 8787;
+
+/** The Dockerfile's dev-stage command, which a caller of a host extends with its configs. */
+const WRANGLER_DEV_COMMAND = ['pnpm', 'wrangler', 'dev', '--local', '--ip', '0.0.0.0', '--persist-to', '/app/edge/.wrangler'];
+
+/**
+ * The hosts a worker binds a class on, each once, in `.gco.spec.json` order. A host named by a binding but missing
+ * from `allComponents` is skipped: `readManifest` and `add binding` refuse such a binding before this point.
+ */
+function boundHosts(component: Component, allComponents: readonly Component[]): Component[] {
+  const names = [
+    ...new Set(typedBindings(component).filter((b) => b.kind === 'durable-object').map((b) => b.to)),
+  ];
+  return names
+    .map((name) => allComponents.find((c) => c.type === 'worker' && c.name === name))
+    .filter((c): c is Component => c !== undefined);
+}
+
+/**
+ * A worker's compose service, keyed on its role and bindings.
+ *
+ * - A host serves no fetch: no Traefik route, and a healthcheck that opens a TCP connection to its port.
+ * - A caller of a host runs each bound host in its own container: `wrangler dev` registers a worker in a dev
+ *   registry inside its container, at a loopback address, so a host in another container is unreachable. Its
+ *   `command` is the Dockerfile's plus `-c wrangler.toml` and one `-c` per bound host's config, and a watch rule
+ *   syncs each host's `src`. That container's copy of a host's objects is its own: two callers of one host share no
+ *   object state in the stack.
+ */
 function buildWorkerService(
   component: Component,
   d1ReadyKey: string | undefined,
+  allComponents: readonly Component[],
 ): Record<string, unknown> {
   const routerKey = serviceKeyFor(component);
+  const host = workerRole(component) === 'durable-object';
+  const hosts = boundHosts(component, allComponents);
   // A workerd process owns its complete Miniflare SQLite state directory.
   // Sharing it makes concurrent workers corrupt/lock each other, even when
   // they bind different D1 databases.
@@ -263,42 +295,52 @@ function buildWorkerService(
       dockerfile: `${component.path}/Dockerfile`,
       target: 'dev',
     }),
-    labels: [
+  };
+  if (hosts.length > 0) {
+    service['command'] = [
+      ...WRANGLER_DEV_COMMAND,
+      '-c',
+      'wrangler.toml',
+      ...hosts.flatMap((h) => ['-c', `${path.posix.relative(component.path, h.path)}/wrangler.toml`]),
+    ];
+  }
+  if (!host) {
+    service['labels'] = [
       'traefik.enable=true',
       `traefik.http.routers.${routerKey}.rule=${pathSegmentRule(`/edge/${component.name}`)}`,
-      `traefik.http.services.${routerKey}.loadbalancer.server.port=8787`,
+      `traefik.http.services.${routerKey}.loadbalancer.server.port=${WRANGLER_DEV_PORT}`,
+    ];
+  }
+  // `docker compose up --wait` only waits for a container to start unless
+  // it has a healthcheck. Wrangler starts asynchronously, so without this
+  // the live e2e smoke test can reach Traefik before the Worker accepts its
+  // own `/edge/<name>/health` route. A host has no fetch handler, so its
+  // check is that wrangler accepts a connection on its port.
+  const probe = host
+    ? `require('node:net').connect(${WRANGLER_DEV_PORT}, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))`
+    : `fetch('http://127.0.0.1:${WRANGLER_DEV_PORT}/edge/${component.name}/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`;
+  service['healthcheck'] = {
+    test: ['CMD', 'node', '-e', probe],
+    interval: '5s',
+    timeout: '3s',
+    retries: 12,
+    start_period: '10s',
+  };
+  service['volumes'] = [persistMount];
+  service['develop'] = {
+    watch: [
+      {
+        action: 'sync',
+        path: `./${component.path}/src`,
+        target: `/app/${component.path}/src`,
+      },
+      ...hosts.map((h) => ({ action: 'sync', path: `./${h.path}/src`, target: `/app/${h.path}/src` })),
+      {
+        action: 'rebuild',
+        path: `./${component.path}/package.json`,
+      },
+      ...I18N_REBUILD_WATCH,
     ],
-    // `docker compose up --wait` only waits for a container to start unless
-    // it has a healthcheck. Wrangler starts asynchronously, so without this
-    // the live e2e smoke test can reach Traefik before the Worker accepts its
-    // own `/edge/<name>/health` route.
-    healthcheck: {
-      test: [
-        'CMD',
-        'node',
-        '-e',
-        `fetch('http://127.0.0.1:8787/edge/${component.name}/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`,
-      ],
-      interval: '5s',
-      timeout: '3s',
-      retries: 12,
-      start_period: '10s',
-    },
-    volumes: [persistMount],
-    develop: {
-      watch: [
-        {
-          action: 'sync',
-          path: `./${component.path}/src`,
-          target: `/app/${component.path}/src`,
-        },
-        {
-          action: 'rebuild',
-          path: `./${component.path}/package.json`,
-        },
-        ...I18N_REBUILD_WATCH,
-      ],
-    },
   };
 
   if (d1ReadyKey) {
@@ -725,7 +767,7 @@ export async function updateCompose(
         services.add(
           new yaml.Pair(
             new yaml.Scalar(serviceKey),
-            toNode(buildWorkerService(component, d1ReadyKey)),
+            toNode(buildWorkerService(component, d1ReadyKey, allComponents)),
           ),
         );
       }
@@ -788,10 +830,10 @@ export async function updateCompose(
 }
 
 /**
- * Re-emit a component's compose service after its `databases` binding
- * changed. Today only the go branch consumes the binding — re-emission
- * swaps in (or removes) the postgres dependency and the PRIMARY_DB_URL secret
- * file.
+ * Re-emit a component's compose service after its bindings changed. A go
+ * service swaps in (or removes) the postgres dependency and the PRIMARY_DB_URL
+ * secret file; a worker gets its D1 migration chain, and for each host it binds
+ * a class on, that host's `-c` and `src` watch rule (`buildWorkerService`).
  */
 export async function updateComposeForComponent(
   projectRoot: string,
@@ -836,7 +878,7 @@ export async function updateComposeForComponent(
   } else if (component.type === 'worker') {
     const d1ReadyKey = ensureWorkerD1Migrations(services, volumes, component, allDatabases);
     const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);
-    const fresh = toNode(buildWorkerService(component, d1ReadyKey));
+    const fresh = toNode(buildWorkerService(component, d1ReadyKey, allComponents));
     if (idx >= 0) {
       services.items[idx] = new yaml.Pair(new yaml.Scalar(serviceKey), fresh);
     } else {

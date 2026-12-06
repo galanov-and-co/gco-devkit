@@ -49,12 +49,12 @@ COPY package.json pnpm-lock.yaml ./
 # Copy internal package manifests (workspace:* dependencies)
 COPY packages/ ./packages/
 # Copy every D1 database package, whichever this worker binds: the wildcard source matches nothing in a project
-# with no D1 database, where a literal `edge/d1/` would fail the build. `edge/` is never copied whole, which would
-# carry the checkout's `edge/.wrangler` state into the image.
+# with no D1 database, where a literal `edge/d1/` would fail the build.
 COPY edge/d1* ./edge/d1/
 
-# Copy worker manifest
-COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/
+# Copy every worker's manifest, each at its own path: a worker that binds a host's class depends on the host's
+# package, so the install below resolves the host as part of this worker's workspace closure.
+COPY --parents edge/workers/*/package.json ./
 
 # Install the worker and its workspace dependencies: pnpm applies `...` to a directory selector only in braces, which
 # installs a bound D1 package's `drizzle-orm`, the dependency of the schema source the worker reads.
@@ -69,28 +69,34 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
 
 # For a Worker with `"i18n": true`: the product's languages and messages, which `gco-i18n sync` reads to build the
 # Worker's catalogs and format data into `public/_i18n/`, which wrangler serves through ASSETS. The catalogs are
-# generated, never committed. Sync runs here, on this stage's install (the component's own devDependency provides
-# gco-i18n, since the install is filtered to it), before the component's sources are copied over it. `--component`
-# scopes it to this Worker: the context holds no other component's `package.json`, and a plain sync refuses each
-# sibling it cannot version-check. The step runs the component's own `i18n:sync` script, which passes `--component`,
-# so this line names no component and holds for any. A Worker without i18n has no `i18n:sync`, so `--if-present`
-# makes this step a no-op; `add i18n` adds the script, and the step then syncs.
+# generated, never committed. Sync runs here, on this stage's install (each component's own devDependency provides
+# gco-i18n, since the install is filtered to its closure), before the sources are copied over it, in this worker and
+# every host it binds: the dev stage runs a bound host in this container, and wrangler refuses a config whose assets
+# directory is missing. `--component` scopes each sync to its Worker: the context holds no website's or mobile app's
+# `package.json`, and a plain sync refuses each sibling it cannot version-check. The step runs each component's own
+# `i18n:sync` script, which passes `--component`, so this line names no component and holds for any. A Worker without
+# i18n has no `i18n:sync`, so `--if-present` makes it a no-op there; `add i18n` adds the script, and the step then
+# syncs.
 COPY .gco.spec.json ./
 COPY i18n/ ./i18n/
-RUN pnpm --dir <%= it.componentPath %> run --if-present i18n:sync
+RUN pnpm --filter "{./<%= it.componentPath %>}..." run --if-present i18n:sync
 
 # --- Dev stage: run wrangler dev server ---
 FROM base AS dev
 
-COPY <%= it.componentPath %>/ ./<%= it.componentPath %>/
+# The whole `edge/` tree, so a worker that binds a host's class holds the host's sources, config and migrations: its
+# compose service runs the host with one `-c` per bound host. The root `.dockerignore` keeps every `node_modules/`
+# and `.wrangler/` out, so the install above and the state volume below stand.
+COPY edge/ ./edge/
 
 WORKDIR /app/<%= it.componentPath %>
 
 EXPOSE 8787
 
+# `wrangler dev` writes `<config dir>/.wrangler/tmp` for every `-c` config, and compose watch syncs into each bound
+# host's `src`, so the container user owns the whole tree.
 RUN mkdir -p /app/edge/.wrangler && \
-    chown -R node:node /app/edge/.wrangler && \
-    chown -R node:node /app/<%= it.componentPath %>
+    chown -R node:node /app/edge
 
 USER node
 
