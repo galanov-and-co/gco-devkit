@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796513847393,
+      "tag": "0000_groovy_banshee",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796513847740,
+      "tag": "0001_unique_sunspot",
+      "breakpoints": true
+    }
+  ]
+}

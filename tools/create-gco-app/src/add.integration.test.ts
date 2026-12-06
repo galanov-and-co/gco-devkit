@@ -911,7 +911,11 @@ describe('add durable-object', () => {
     expect(await hostFile('src/index.ts')).toContain("export * from './classes.generated.js';");
     expect(await hostFile('src/index.ts')).toContain('export default {} satisfies ExportedHandler<Env>;');
     expect(await hostFile('src/classes.generated.ts')).toContain("export { Tenant } from './tenant.js';");
-    expect(await hostFile('src/tenant.ts')).toContain('export class Tenant extends DurableObject<Env> {}');
+    expect(await hostFile('src/tenant.ts')).toContain('export class Tenant extends ObjectShell {');
+    expect(await hostFile('src/tenant.ts')).toContain('async addItem(name: string)');
+    expect(await hostFile('drizzle/Tenant.config.ts')).toContain("schema: ['./src/example/schema.ts']");
+    expect((JSON.parse(await hostFile('drizzle/Tenant/meta/_journal.json')) as { entries: unknown[] }).entries).toHaveLength(2);
+    expect(await hostFile('src/object-shell.ts')).toContain('export class ObjectShell');
     expect(await hostFile('src/worker.generated.ts')).toContain("export const classes = ['Tenant'] as const;");
     expect(await exportedClasses()).toEqual(['Tenant']);
     const config = parseToml(await hostFile('wrangler.toml')) as {
@@ -930,12 +934,24 @@ describe('add durable-object', () => {
 
     expect(result).toMatchObject({ created: true, addedClass: 'Room' });
     expect(result.host.classes).toEqual(['Room']);
-    expect(await hostFile('src/room.ts')).toContain('export class Room extends DurableObject<Env> {}');
+    expect(await hostFile('src/room.ts')).toContain('export class Room extends ObjectShell {');
+    expect(await hostFile('src/room.ts')).toContain('async addItem(name: string)');
     expect(await fileExists(path.join(hostDir(), 'src/tenant.ts'))).toBe(false);
     expect(await exportedClasses()).toEqual(['Room']);
   });
 
-  it('adds a class to an existing host, changing only the class module, the generated file, the classes module and the region', async () => {
+  /** The files `add durable-object --class Room` writes for the class: its module, schema, drizzle files and test. */
+  const ROOM_CLASS_FILES = [
+    'edge/workers/tenant/src/room.ts',
+    'edge/workers/tenant/src/room/schema.ts',
+    'edge/workers/tenant/drizzle/Room.config.ts',
+    'edge/workers/tenant/drizzle/Room/meta/_journal.json',
+    'edge/workers/tenant/drizzle/Room/migrations.js',
+    'edge/workers/tenant/drizzle/Room/migrations.d.ts',
+    'edge/workers/tenant/tests/room.unit.test.ts',
+  ];
+
+  it('adds a class to an existing host, changing only the class files, the generated file, the classes module and the region', async () => {
     await addDurableObject('tenant', { projectRoot: tmpDir });
     const before = await treeOf(tmpDir);
     const regionBefore = await region();
@@ -946,7 +962,7 @@ describe('add durable-object', () => {
     expect([...result.writtenFiles].sort()).toEqual(
       [
         'edge/workers/tenant/src/classes.generated.ts',
-        'edge/workers/tenant/src/room.ts',
+        ...ROOM_CLASS_FILES,
         'edge/workers/tenant/src/worker.generated.ts',
         'edge/workers/tenant/wrangler.toml',
       ].sort(),
@@ -957,7 +973,11 @@ describe('add durable-object', () => {
       [
         '.gco.spec.json',
         'edge/workers/tenant/src/classes.generated.ts',
-        'edge/workers/tenant/src/room.ts',
+        ...ROOM_CLASS_FILES,
+        // The directories the class's files are the first in.
+        'edge/workers/tenant/drizzle/Room',
+        'edge/workers/tenant/drizzle/Room/meta',
+        'edge/workers/tenant/src/room',
         'edge/workers/tenant/src/worker.generated.ts',
         'edge/workers/tenant/wrangler.toml',
       ].sort(),
@@ -967,19 +987,26 @@ describe('add durable-object', () => {
     expect(outside(after[wranglerRel]!)).toBe(outside(before[wranglerRel]!));
     expect(await region()).not.toBe(regionBefore);
     expect(await exportedClasses()).toEqual(['Tenant', 'Room']);
-    expect(await hostFile('src/room.ts')).toContain('export class Room extends DurableObject<Env> {}');
+    expect(await hostFile('src/room.ts')).toContain('export class Room extends ObjectShell {');
+    expect(await hostFile('drizzle/Room.config.ts')).toContain("out: './drizzle/Room'");
+    expect(JSON.parse(await hostFile('drizzle/Room/meta/_journal.json'))).toMatchObject({ entries: [] });
   });
 
   it("keeps a module already at the added class's path, and names it as kept", async () => {
     await addDurableObject('tenant', { projectRoot: tmpDir });
     const own = "export { Room } from './rooms/room.js';\n";
     await writeFile(path.join(hostDir(), 'src/room.ts'), own);
+    await mkdir(path.join(hostDir(), 'drizzle'), { recursive: true });
+    await writeFile(path.join(hostDir(), 'drizzle/Room.config.ts'), '// own\n');
 
     const result = await addDurableObject('tenant', { projectRoot: tmpDir, className: 'Room' });
 
     expect(result.keptFiles).toEqual(['edge/workers/tenant/src/room.ts']);
     expect(result.writtenFiles).not.toContain('edge/workers/tenant/src/room.ts');
+    expect(result.writtenFiles).not.toContain('edge/workers/tenant/drizzle/Room.config.ts');
+    expect(result.writtenFiles).toContain('edge/workers/tenant/drizzle/Room/migrations.d.ts');
     expect(await hostFile('src/room.ts')).toBe(own);
+    expect(await hostFile('drizzle/Room.config.ts')).toBe('// own\n');
   });
 
   it('keeps an [exports.OldRoom] tombstone written outside the region, and the file parses', async () => {

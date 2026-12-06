@@ -7,7 +7,9 @@
  * carries no HTTP app and no route. Render-only, on the create and add entry points. Each row fails when no scenario
  * holds a host, so a matrix that loses its hosts cannot pass them vacuously. A host with the i18n part holds its
  * renderer and the shared sync step and assets entries; one without holds no piece of the part. A host has no OpenAPI
- * or bundle-size script, its CI caller turns both steps off, and OpenAPI's component graph never lists it.
+ * or bundle-size script, its CI caller turns both steps off, and OpenAPI's component graph never lists it. Each class
+ * extends the class shell and has its Drizzle config and migrations directory; the host's modules import schemas as
+ * `#schema/<module>`, which its lint config lists in `schemaPaths` (DO plan Phase 28).
  */
 
 import { existsSync } from 'node:fs';
@@ -122,12 +124,37 @@ describe('structure — a host of Durable Object classes [structure]', () => {
           `export { ${cls} } from './${classModuleStem(cls)}.js';`,
         );
         expect(await readFile(path.join(dir, classModuleFile(cls)), 'utf-8'), `${label}: ${cls}'s module`).toContain(
-          `export class ${cls} extends DurableObject<Env>`,
+          `export class ${cls} extends ObjectShell {`,
         );
       }
       expect(generated, `${label}: the generated class list`).toContain(
         `export const classes = [${(host.classes ?? []).map((c) => `'${c}'`).join(', ')}] as const;`,
       );
+    }
+  });
+
+  it('gives each class the shell, its Drizzle config and migrations, and the host its schema imports and scripts', async () => {
+    for (const { host, dir, label } of await eachHost()) {
+      expect(existsSync(path.join(dir, 'src/object-shell.ts')), `${label}: the class shell`).toBe(true);
+      for (const cls of host.classes ?? []) {
+        const config = await readFile(path.join(dir, `drizzle/${cls}.config.ts`), 'utf-8');
+        expect(config, `${label}: ${cls}'s migrations directory`).toContain(`out: './drizzle/${cls}'`);
+        expect(config, `${label}: ${cls}'s WITHOUT ROWID list`).toContain('export const withoutRowid');
+        const journal = JSON.parse(await readFile(path.join(dir, `drizzle/${cls}/meta/_journal.json`), 'utf-8')) as {
+          entries: unknown[];
+        };
+        expect(journal.entries.length, `${label}: ${cls}'s example migrations`).toBe(2);
+        expect(existsSync(path.join(dir, `drizzle/${cls}/migrations.js`)), `${label}: ${cls}'s migrations.js`).toBe(true);
+      }
+      const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as {
+        scripts?: Record<string, string>;
+        imports?: Record<string, string>;
+      };
+      expect(pkg.imports?.['#schema/*'], `${label}: the schema import path`).toBe('./src/*/schema.ts');
+      expect(pkg.scripts?.['db:generate'], `${label}: db:generate`).toBe('node ./scripts/db-generate.mjs');
+      expect(pkg.scripts?.['db:check-base'], `${label}: db:check-base`).toBe('node ./scripts/check-migrations-base.mjs');
+      const eslint = await readFile(path.join(dir, 'eslint.config.js'), 'utf-8');
+      expect(eslint, `${label}: the host's schemas in schemaPaths`).toMatch(/schemaPaths = \[\s*'#schema'/);
     }
   });
 
@@ -204,6 +231,7 @@ describe('structure — a host of Durable Object classes [structure]', () => {
       expect(caller.jobs.ci.with, `${label}: the CI caller's inputs`).toMatchObject({
         'has-openapi': false,
         'has-bundle-size': false,
+        'has-object-migrations': true,
       });
       const config = parseYaml(
         await readFile(path.join(scaffold.projectDir, 'packages/openapi/config.yaml'), 'utf-8').catch(() => '{}'),

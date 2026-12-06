@@ -32,6 +32,14 @@ on:
         required: false
         type: boolean
         default: true
+      has-object-migrations:
+        description: >-
+          Whether this worker hosts Durable Object classes with Drizzle migrations (runs the Lint job's
+          db:check-base, which fails a pull request that changes a migration the base branch already holds).
+          Default false: no other worker ships the script; a host's CI caller sets true.
+        required: false
+        type: boolean
+        default: false
       enable-pseudo-scan:
         description: >-
           Scan a production-env wrangler dry run of the built Worker for a pseudo-locale (gco-i18n pseudo-scan).
@@ -272,8 +280,12 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # Depth 2: on a pull_request event the checkout is the PR's merge commit, and db:check-base reads both its
+      # parents (the base tip and the PR head).
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
@@ -295,6 +307,13 @@ jobs:
 
       - name: Code lint
         run: pnpm run lint:code
+
+      # A change to a migration the base branch already holds; on any other event the script compares nothing.
+      - name: Migrations against the base
+        if: ${{ inputs.has-object-migrations }}
+        run: pnpm run db:check-base
+        env:
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
   bundle-size:
     name: Bundle Size Check

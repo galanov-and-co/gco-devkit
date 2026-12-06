@@ -1,0 +1,162 @@
+import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
+
+import type { Env } from '@/env';
+import { ObjectShell, type ClassMigrations } from '@/object-shell';
+
+/**
+ * The shell tests' classes: test-only, exported by `tests/entry.ts` and bound by the test config. The test and the
+ * objects share this module under the vitest pool, so the tests read and set its state directly.
+ */
+
+/** What each `HookedObject` made outside itself, by its name; `deleteExternal` removes the entry. */
+export const external = new Map<string, string>();
+
+/** How often each `HookedObject`'s setup ran, and the names whose alarm ran. */
+export const calls = { setup: new Map<string, number>(), alarms: [] as string[] };
+
+/**
+ * The outside calls held open, by object name: a `held-create-*` setup or a `held-erase-*` external delete awaits
+ * its entry, which the test settles from inside the object (`runInDurableObject`), `true` making it fail.
+ */
+export const held = new Map<string, (fails: boolean) => void>();
+
+/** The `flaky-*` objects whose setup, and whose external delete, have already failed once. */
+const failedOnce = { setup: new Set<string>(), deleteExternal: new Set<string>() };
+
+/** The spend-limit message Cloudflare's storage throws once the account's cap stops Durable Objects. */
+export const SPEND_CAP_MESSAGE = "Exceeded the account's spending cap for Durable Objects";
+
+/** An outside call the test holds open under `name`; resolves, or throws `failure` when the test fails it. */
+async function outsideCall(name: string, failure: string): Promise<void> {
+  const fails = await new Promise<boolean>((resolve) => held.set(name, resolve));
+  held.delete(name);
+  if (fails) throw new Error(failure);
+}
+
+/**
+ * An object whose product hooks the tests drive by its name: `setup-throws-*` makes external data then throws,
+ * `spend-cap-*` runs SQL that the test makes throw the spend-limit message, `held-create-*` holds its setup's outside
+ * call open and `held-erase-*` its external delete's, `flaky-*` fails its first setup and its first external delete;
+ * each counts the setups that finished.
+ */
+export class HookedObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    const name = ctx.id.name ?? ctx.id.toString();
+    super(ctx, env, {
+      name: 'HookedObject',
+      migrations: exampleMigrations,
+      setup: async () => {
+        if (
+          name.startsWith('setup-throws') ||
+          (name.startsWith('flaky') && !failedOnce.setup.has(name))
+        ) {
+          failedOnce.setup.add(name);
+          external.set(name, 'made');
+          throw new Error('setup failed');
+        }
+        if (name.startsWith('spend-cap')) {
+          ctx.storage.sql.exec(
+            "INSERT INTO example__item (id, name, created_at) VALUES ('setup', 'setup', 0)",
+          );
+        }
+        if (name.startsWith('held-create')) await outsideCall(name, 'setup failed');
+        calls.setup.set(name, (calls.setup.get(name) ?? 0) + 1);
+      },
+      deleteExternal: async () => {
+        if (name.startsWith('flaky') && !failedOnce.deleteExternal.has(name)) {
+          failedOnce.deleteExternal.add(name);
+          throw new Error('external delete failed');
+        }
+        if (name.startsWith('held-erase')) await outsideCall(name, 'external delete failed');
+        external.delete(name);
+      },
+      alarm: () => {
+        calls.alarms.push(name);
+      },
+    });
+  }
+
+  /** A domain write. */
+  write(value: string): number {
+    this.ctx.storage.sql.exec(
+      'INSERT INTO example__item (id, name, created_at) VALUES (?, ?, ?)',
+      crypto.randomUUID(),
+      value,
+      0,
+    );
+    return this.ctx.storage.sql.exec('SELECT 1 FROM example__item').toArray().length;
+  }
+}
+
+/** The migrations the next `UpgradeObject` to start is constructed with; a test sets them before it starts one. */
+export const upgrade: { migrations: ClassMigrations } = { migrations: exampleMigrations };
+
+/** An object whose class's migrations the test chooses, as a deploy changes them. */
+export class UpgradeObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'UpgradeObject', migrations: upgrade.migrations });
+  }
+}
+
+/** A class that declares its own `alarm()` in place of the shell's, which the guard must cover as any method. */
+export class OwnAlarmObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'OwnAlarmObject', migrations: exampleMigrations });
+  }
+
+  alarm(): Promise<void> {
+    this.ctx.storage.kv.put('alarmed', true);
+    return Promise.resolve();
+  }
+}
+
+/** A class-field function: an instance field, which RPC refuses. */
+export class FieldFunctionObject extends ObjectShell {
+  helper = (): number => 1;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'FieldFunctionObject', migrations: exampleMigrations });
+  }
+}
+
+// A prototype value that is not a function, which the wrapper leaves as it is.
+Object.defineProperty(FieldFunctionObject.prototype, 'label', { value: 'field-function' });
+
+/* eslint-disable @typescript-eslint/class-literal-property-style -- the accessors are what these classes test */
+
+/** A `get` accessor on the prototype. */
+export class GetAccessorObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'GetAccessorObject', migrations: exampleMigrations });
+  }
+
+  get secret(): string {
+    return 'unguarded';
+  }
+}
+
+/** A `set` accessor on the prototype. */
+export class SetAccessorObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'SetAccessorObject', migrations: exampleMigrations });
+  }
+
+  set secret(value: string) {
+    this.ctx.storage.kv.put('secret', value);
+  }
+}
+
+/** A method declared before an accessor: the accessor check runs before any wrapping, so the method stays unwrapped. */
+export class MethodBeforeAccessorObject extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'MethodBeforeAccessorObject', migrations: exampleMigrations });
+  }
+
+  ping(): string {
+    return 'pong';
+  }
+
+  get secret(): string {
+    return 'unguarded';
+  }
+}

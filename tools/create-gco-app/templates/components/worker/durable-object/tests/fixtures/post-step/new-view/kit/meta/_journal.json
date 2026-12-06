@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796513854423,
+      "tag": "0000_mysterious_gambit",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796513854736,
+      "tag": "0001_illegal_chimera",
+      "breakpoints": true
+    }
+  ]
+}

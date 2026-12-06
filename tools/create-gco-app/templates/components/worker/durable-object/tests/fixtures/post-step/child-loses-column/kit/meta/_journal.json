@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796513850467,
+      "tag": "0000_busy_thunderbird",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796513850851,
+      "tag": "0001_stale_agent_brand",
+      "breakpoints": true
+    }
+  ]
+}

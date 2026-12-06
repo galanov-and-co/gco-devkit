@@ -1,9 +1,0 @@
-import { DurableObject } from 'cloudflare:workers';
-
-import type { Env } from './env.js';
-
-/**
- * The <%= it.className %> Durable Object class. `create-gco-app add durable-object` wrote this
- * module once and never writes it again: it is yours.
- */
-export class <%= it.className %> extends DurableObject<Env> {}

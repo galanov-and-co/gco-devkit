@@ -125,8 +125,10 @@ export interface TemplateContext {
   role?: WorkerRole;
   /** Component-scoped rendering: a host's class names, in `.gco.spec.json` order; empty for an HTTP worker. */
   classes?: string[];
-  /** Class-module rendering (`add durable-object --class`): the class the module declares. */
+  /** Class-file rendering (`add durable-object --class`): the class the files belong to. */
   className?: string;
+  /** Class-file rendering: the class module's stem, `ChatRoom` giving `chat-room`. */
+  stem?: string;
   /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
   binding?: DatabaseResource;
   /** The worker `deploy.yml` rendering: the D1 database its inputs default to (`planWorkflows`). */

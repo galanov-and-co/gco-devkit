@@ -109,6 +109,9 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/worker/http/tests/middleware/d1-session.unit.test.ts':
     'imports `hono`, a generated Worker runtime dependency, and `src/worker.generated.ts`, which the scaffolder ' +
     'renders from its `.eta`',
+  'templates/components/worker/durable-object/tests/migrations.unit.test.ts':
+    'imports `src/worker.generated.ts`, which the scaffolder renders from its `.eta`, and reads the host\'s ' +
+    '`drizzle/<Class>/` through root-relative `import.meta.glob`',
   'templates/components/worker/i18n/http/tests/i18n/env.unit.test.ts':
     'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",

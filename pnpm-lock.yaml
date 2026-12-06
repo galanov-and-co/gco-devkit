@@ -922,6 +922,9 @@ importers:
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
+      '@galanov-and-co/d1-migrate':
+        specifier: workspace:*
+        version: link:../d1-migrate
       '@galanov-and-co/eslint-rules':
         specifier: workspace:*
         version: link:../../packages/eslint-rules
@@ -946,6 +949,9 @@ importers:
       astro-eslint-parser:
         specifier: ^3.0.0
         version: 3.2.0(supports-color@10.2.2)
+      drizzle-kit:
+        specifier: 0.31.11
+        version: 0.31.11
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261112.1)(@electric-sql/pglite@0.5.16)

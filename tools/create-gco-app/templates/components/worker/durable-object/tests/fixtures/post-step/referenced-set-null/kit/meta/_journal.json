@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796513838613,
+      "tag": "0000_plain_ser_duncan",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796513838950,
+      "tag": "0001_married_phil_sheldon",
+      "breakpoints": true
+    }
+  ]
+}

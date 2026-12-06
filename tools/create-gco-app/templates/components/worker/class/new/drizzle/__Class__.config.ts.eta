@@ -1,0 +1,15 @@
+import { defineConfig } from 'drizzle-kit';
+
+/**
+ * The <%= it.className %> class's tables: every schema of the modules its objects hold, one migration stream in `drizzle/<%= it.className %>/`.
+ * `pnpm db:generate` writes it and adds `STRICT` to every table. Paths are relative to the host's directory.
+ */
+export default defineConfig({
+  dialect: 'sqlite',
+  driver: 'durable-sqlite',
+  schema: ['./src/<%= it.stem %>/schema.ts'],
+  out: './drizzle/<%= it.className %>',
+});
+
+/** The tables of this class declared `WITHOUT ROWID`: each keyed by anything but one integer column, of small rows. */
+export const withoutRowid: string[] = [];

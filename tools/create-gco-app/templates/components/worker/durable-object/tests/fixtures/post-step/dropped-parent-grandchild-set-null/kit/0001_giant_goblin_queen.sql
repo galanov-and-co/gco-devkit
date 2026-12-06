@@ -1,0 +1,11 @@
+DROP TABLE `parent`;--> statement-breakpoint
+PRAGMA foreign_keys=OFF;--> statement-breakpoint
+CREATE TABLE `__new_child` (
+	`id` integer PRIMARY KEY NOT NULL,
+	`pid` integer
+);
+--> statement-breakpoint
+INSERT INTO `__new_child`("id", "pid") SELECT "id", "pid" FROM `child`;--> statement-breakpoint
+DROP TABLE `child`;--> statement-breakpoint
+ALTER TABLE `__new_child` RENAME TO `child`;--> statement-breakpoint
+PRAGMA foreign_keys=ON;

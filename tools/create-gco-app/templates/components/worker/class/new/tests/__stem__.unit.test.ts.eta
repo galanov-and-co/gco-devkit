@@ -1,0 +1,20 @@
+import { exports } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+
+import { isNotSetUp } from '@/object-shell';
+import type { <%= it.className %> } from '@/<%= it.stem %>';
+
+/** The class's namespace, which the runtime builds from `[exports.<%= it.className %>]`. */
+const namespace = (exports as unknown as { <%= it.className %>: DurableObjectNamespace<<%= it.className %>> }).<%= it.className %>;
+
+describe('<%= it.className %>', () => {
+  it('is created, reports its schema and is erased', async () => {
+    const stub = namespace.get(namespace.idFromName('<%= it.stem %>-lifecycle'));
+    expect(await stub.objectStatus()).toEqual({ notSetUp: true, method: 'objectStatus' });
+    await stub.createObject();
+    // The schema is null until the class's first `db:generate`, then its newest migration: either way, set up.
+    expect(isNotSetUp(await stub.objectStatus())).toBe(false);
+    await stub.eraseObject();
+    expect(await stub.objectStatus()).toEqual({ notSetUp: true, method: 'objectStatus' });
+  });
+});

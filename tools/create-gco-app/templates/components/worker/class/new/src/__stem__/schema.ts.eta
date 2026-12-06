@@ -1,0 +1,4 @@
+// The <%= it.stem %> module's tables, each named `<%= it.stem %>__<entity>`. drizzle-kit reads this file through
+// `drizzle/<%= it.className %>.config.ts`, so it imports relatively and nothing else. No table yet: add one, then run
+// `pnpm db:generate`.
+export {};

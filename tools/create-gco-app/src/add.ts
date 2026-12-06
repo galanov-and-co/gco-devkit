@@ -80,7 +80,7 @@ import {
   planWorkerI18nFiles,
   writeWorkerBindingFiles,
 } from './scaffold/project-files/worker-bindings.js';
-import { planClassModules } from './scaffold/project-files/host-classes.js';
+import { planClassModules, writesClassModule } from './scaffold/project-files/host-classes.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { TEMPLATES_DIR } from './scaffold/templates-dir.js';
@@ -653,7 +653,9 @@ export async function addComponent(
     );
     // 5. A host's class modules, one per class: each written once, here or by `add durable-object --class`.
     if (isHost(component)) {
-      const modules = await planClassModules(path.join(projectRoot, componentPath), component.classes ?? [], context);
+      const modules = await planClassModules(path.join(projectRoot, componentPath), component.classes ?? [], context, {
+        example: true,
+      });
       await writeWorkerBindingFiles(path.join(projectRoot, componentPath), modules);
       componentFiles.push(...[...modules.keys()].map((rel) => path.join(componentPath, rel)));
     }
@@ -1688,6 +1690,6 @@ export async function addDurableObject(
     created: false,
     ...(adding ? { addedClass: className } : {}),
     writtenFiles: [...modules.keys(), ...files.keys()].map((rel) => path.join(host.path, rel)),
-    keptFiles: adding && modules.size === 0 ? [path.join(host.path, classModuleFile(className))] : [],
+    keptFiles: adding && !writesClassModule(modules, className) ? [path.join(host.path, classModuleFile(className))] : [],
   };
 }

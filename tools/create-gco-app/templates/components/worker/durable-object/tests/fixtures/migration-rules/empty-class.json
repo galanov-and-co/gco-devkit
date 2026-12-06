@@ -1,0 +1,23 @@
+{
+  "drizzleKit": "0.31.11",
+  "listed": ["Room"],
+  "classes": {
+    "Room": {
+      "journal": {
+        "version": "7",
+        "dialect": "sqlite",
+        "entries": []
+      },
+      "snapshots": {},
+      "sqls": {},
+      "module": {
+        "journal": {
+          "version": "7",
+          "dialect": "sqlite",
+          "entries": []
+        },
+        "migrations": {}
+      }
+    }
+  }
+}

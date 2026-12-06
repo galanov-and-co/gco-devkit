@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796513866297,
+      "tag": "0000_happy_mandroid",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796513866693,
+      "tag": "0001_simple_cargill",
+      "breakpoints": true
+    }
+  ]
+}

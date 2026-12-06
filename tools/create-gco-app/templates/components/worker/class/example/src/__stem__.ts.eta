@@ -1,0 +1,46 @@
+import migrations from '../drizzle/<%= it.className %>/migrations.js';
+import type { Env } from './env.js';
+import { addItem, countItems, listItems, type Item } from './example/index.js';
+import { ObjectShell } from './object-shell.js';
+
+/**
+ * The <%= it.className %> Durable Object class, with the example module's methods. `create-gco-app` wrote this module once and
+ * never writes it again: it is yours. Every method is an entry point, guarded by the shell: on an object not set up it
+ * writes nothing and returns `NotSetUp` (a 404 from `fetch`). Declare methods only: an accessor fails the constructor.
+ */
+export class <%= it.className %> extends ObjectShell {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: '<%= it.className %>', migrations });
+  }
+
+  /** Adds an example item. */
+  async addItem(name: string): Promise<Item> {
+    return addItem(this.db, name);
+  }
+
+  /** Every example item, oldest first. */
+  async listItems(): Promise<Item[]> {
+    return listItems(this.db);
+  }
+
+  /** How many example items there are: a synchronous helper. */
+  countItems(): number {
+    return countItems(this.db);
+  }
+
+  /** Accepts a WebSocket on an upgrade request; any other request gets the item list. */
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade') !== 'websocket')
+      return Response.json(await listItems(this.db));
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server!);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Each message adds an item of that name and answers with the count. */
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const name = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    await addItem(this.db, name);
+    ws.send(String(countItems(this.db)));
+  }
+}

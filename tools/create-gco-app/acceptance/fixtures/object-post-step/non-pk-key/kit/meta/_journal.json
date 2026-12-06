@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796513869557,
+      "tag": "0000_nappy_luckman",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796513869969,
+      "tag": "0001_peaceful_cassandra_nova",
+      "breakpoints": true
+    }
+  ]
+}

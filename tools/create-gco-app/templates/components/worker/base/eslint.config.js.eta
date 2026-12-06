@@ -13,6 +13,17 @@ import { bindings } from './src/worker.generated.ts';
 /** The D1 bindings `src/worker.generated.ts` lists. */
 const d1Bindings = bindings.filter((binding) => binding.kind === 'd1');
 
+<% if (it.role === 'durable-object') { -%>
+/**
+ * The schemas each module's tables are imported through: the classes' module schemas as `#schema/<module>` (the
+ * `imports` map in `package.json`), and every bound database's.
+ */
+const schemaPaths = ['#schema', ...d1Bindings.map((binding) => `${binding.package}/schema`)];
+<% } else { -%>
+/** The schema each module's tables are imported through: every bound database's. */
+const schemaPaths = d1Bindings.map((binding) => `${binding.package}/schema`);
+<% } -%>
+
 export default defineConfig([
   {
     ignores: ['dist', 'coverage', '.unit-tests', 'node_modules', '.wrangler', 'src/generated'],
@@ -41,10 +52,11 @@ export default defineConfig([
   },
 
   // ============================================================================
-  // Architecture enforcement (local plugin rules), for a worker bound to a D1 database: every bound database's
-  // schema is checked, and `add binding` reaches this block through `src/worker.generated.ts`
+  // Architecture enforcement (local plugin rules): each module imports only its own schema, for a host of Durable
+  // Object classes and for a worker bound to a D1 database; `add binding` reaches this block through
+  // `src/worker.generated.ts`
   // ============================================================================
-  ...(d1Bindings.length === 0
+  ...(schemaPaths.length === 0
     ? []
     : [
         {
@@ -54,17 +66,21 @@ export default defineConfig([
             'local/schema-ownership': [
               'error',
               {
-                schemaPaths: d1Bindings.map((binding) => `${binding.package}/schema`),
+                schemaPaths,
                 // allowBareImport: ['module-name'] -- add modules here if they need bare schema access
                 exemptDirs: ['middleware'],
               },
             ],
-            'local/require-d1-session': [
-              'error',
-              {
-                exemptFiles: ['middleware/d1-session', '.test.ts'],
-              },
-            ],
+            ...(d1Bindings.length === 0
+              ? {}
+              : {
+                  'local/require-d1-session': [
+                    'error',
+                    {
+                      exemptFiles: ['middleware/d1-session', '.test.ts'],
+                    },
+                  ],
+                }),
           },
         },
       ]),
