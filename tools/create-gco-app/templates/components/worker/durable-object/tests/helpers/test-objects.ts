@@ -11,4 +11,5 @@ export const TEST_OBJECTS = {
   GET_ACCESSOR_OBJECT: 'GetAccessorObject',
   SET_ACCESSOR_OBJECT: 'SetAccessorObject',
   METHOD_BEFORE_ACCESSOR_OBJECT: 'MethodBeforeAccessorObject',
+  OWN_ALARM_OBJECT: 'OwnAlarmObject',
 } as const;

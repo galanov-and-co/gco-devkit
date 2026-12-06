@@ -7,7 +7,9 @@ import {
   calls,
   external,
   FieldFunctionObject,
+  held,
   MethodBeforeAccessorObject,
+  SPEND_CAP_MESSAGE,
   upgrade,
 } from './shell-objects.js';
 
@@ -232,15 +234,74 @@ describe('create', () => {
     expect(await tablesOf(stub)).toEqual({});
   });
 
+  /** Makes the object's SQL throw the spend-limit message for each statement `blocked` matches, as the cap does. */
+  function capSql(state: DurableObjectState, blocked: RegExp): void {
+    const sql = state.storage.sql;
+    const exec = sql.exec.bind(sql);
+    vi.spyOn(sql, 'exec').mockImplementation(((query: string, ...bindings: unknown[]) => {
+      if (blocked.test(query)) throw new Error(SPEND_CAP_MESSAGE);
+      return exec(query, ...bindings);
+    }) as typeof sql.exec);
+  }
+
   it('the spend-cap message from SQL in createObject() becomes the typed, logged error, and the object stays not set up', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('spend-cap-1'));
-    const thrown = await runInDurableObject(stub, (instance) =>
-      instance.createObject().catch((e: unknown) => e),
-    );
+    const thrown = await runInDurableObject(stub, (instance, state) => {
+      capSql(state, /^INSERT INTO example__item/);
+      return instance.createObject().catch((e: unknown) => e);
+    });
     expect(thrown).toBeInstanceOf(SpendLimitError);
     expect(JSON.stringify(errors.mock.calls)).toContain('object_spend_limit');
+    vi.restoreAllMocks();
     expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('the spend-cap message from the set-up mark write becomes the typed error, and the object stays not set up', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('spend-cap-mark'));
+    const thrown = await runInDurableObject(stub, (instance, state) => {
+      vi.spyOn(state.storage.kv, 'put').mockImplementation(() => {
+        throw new Error(SPEND_CAP_MESSAGE);
+      });
+      return instance.createObject().catch((e: unknown) => e);
+    });
+    expect(thrown).toBeInstanceOf(SpendLimitError);
+    vi.restoreAllMocks();
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  // drizzle-orm's migrator catches a statement's error and throws `DrizzleError: Rollback` in its place, so the
+  // spend-limit message is gone before the shell sees it: a cap hit inside the migrations is not typed.
+  it("the spend-cap message from a migration statement reaches the caller as drizzle's Rollback, untyped", async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('migration-cap'));
+    const thrown = await runInDurableObject(stub, (instance, state) => {
+      capSql(state, /CREATE TABLE `example__item`/);
+      return instance.createObject().catch((e: unknown) => e);
+    });
+    expect(thrown).not.toBeInstanceOf(SpendLimitError);
+    expect(String(thrown)).toContain('Rollback');
+    vi.restoreAllMocks();
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+  });
+
+  it('a setup that throws, then an external delete that throws, leaves the object not set up, and the next createObject() runs the setup again', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('flaky-1'));
+    const thrown = await runInDurableObject(stub, (instance) =>
+      instance.createObject().then(
+        () => undefined,
+        (e: Error) => ({ message: e.message, cause: (e.cause as Error | undefined)?.message }),
+      ),
+    );
+    expect(thrown).toEqual({ message: 'setup failed', cause: 'external delete failed' });
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+    expect(await tablesOf(stub)).toEqual({});
+
+    await stub.createObject();
+    expect(calls.setup.get('flaky-1')).toBe(1);
+    expect(await stub.write('a')).toBe(1);
   });
 
   it('a failing schema creation leaves the object not set up', async () => {
@@ -248,6 +309,71 @@ describe('create', () => {
     const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('create-failing'));
     await expect(stub.createObject()).rejects.toThrow();
     expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+  });
+});
+
+// durable-objects.md §6: each step whose outside call lets other requests in, tested with two concurrent calls while
+// that call is held open. A held call is settled from inside the object, as its own outside call would be.
+describe('create and erase across an outside call', () => {
+  /** Settles the outside call `name` holds open, once the object has made it. */
+  async function settle(stub: DurableObjectStub, name: string, fails: boolean): Promise<void> {
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    await runInDurableObject(stub, () => held.get(name)!(fails));
+  }
+
+  it('a second createObject() while the setup is held open waits for it, and a domain call is refused', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('held-create-1'));
+    const first = stub.createObject();
+    await vi.waitFor(() => expect(held.has('held-create-1')).toBe(true));
+    const second = stub.createObject();
+    expect(await stub.write('during')).toEqual({ notSetUp: true, method: 'write' });
+    await settle(stub, 'held-create-1', false);
+    await first;
+    await second;
+    expect(calls.setup.get('held-create-1')).toBe(1);
+    expect(await stub.write('after')).toBe(1);
+  });
+
+  it('a setup held open that then fails rejects both createObject() calls and leaves the object not set up', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('held-create-2'));
+    const first = stub.createObject().catch((e: unknown) => String(e));
+    await vi.waitFor(() => expect(held.has('held-create-2')).toBe(true));
+    const second = stub.createObject().catch((e: unknown) => String(e));
+    expect(await stub.write('during')).toEqual({ notSetUp: true, method: 'write' });
+    await settle(stub, 'held-create-2', true);
+    expect(await first).toContain('setup failed');
+    expect(await second).toContain('setup failed');
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('a createObject() while an erase holds its external delete open sets the object up again after the erase', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('held-erase-1'));
+    await stub.createObject();
+    await stub.write('before');
+    const erase = stub.eraseObject();
+    await vi.waitFor(() => expect(held.has('held-erase-1')).toBe(true));
+    const create = stub.createObject();
+    expect(await stub.write('during')).toEqual({ notSetUp: true, method: 'write' });
+    await settle(stub, 'held-erase-1', false);
+    await erase;
+    await create;
+    expect(calls.setup.get('held-erase-1')).toBe(2);
+    expect(await stub.write('after')).toBe(1);
+  });
+
+  it('an erase whose external delete fails leaves the object set up, and a createObject() waiting on it does nothing', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('held-erase-2'));
+    await stub.createObject();
+    await stub.write('before');
+    const erase = stub.eraseObject().catch((e: unknown) => String(e));
+    await vi.waitFor(() => expect(held.has('held-erase-2')).toBe(true));
+    const create = stub.createObject();
+    await settle(stub, 'held-erase-2', true);
+    expect(await erase).toContain('external delete failed');
+    await create;
+    expect(calls.setup.get('held-erase-2')).toBe(1);
+    expect(await stub.write('after')).toBe(2);
   });
 });
 
@@ -360,6 +486,17 @@ describe('guard', () => {
     expect(await tablesOf(stub)).toEqual({});
   });
 
+  it("a class's own alarm() is guarded as any method: on an object not set up it writes nothing", async () => {
+    const stub = env.OWN_ALARM_OBJECT.get(env.OWN_ALARM_OBJECT.idFromName('guard-own-alarm'));
+    await runInDurableObject(stub, (instance) => instance.alarm());
+    expect(await runInDurableObject(stub, (_i, state) => [...state.storage.kv.list()])).toEqual([]);
+    await stub.createObject();
+    await runInDurableObject(stub, (instance) => instance.alarm());
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.kv.get('alarmed'))).toBe(
+      true,
+    );
+  });
+
   it.each([
     ['GET_ACCESSOR_OBJECT', 'GetAccessorObject'],
     ['SET_ACCESSOR_OBJECT', 'SetAccessorObject'],
@@ -373,13 +510,25 @@ describe('guard', () => {
         await expect(
           (stub as unknown as { createObject(): Promise<void> }).createObject(),
         ).rejects.toThrow(`${className}.secret is an accessor`);
+        const direct = namespace.get(namespace.idFromName(`accessor-direct-${i}`));
+        await expect(runInDurableObject(direct, () => undefined)).rejects.toThrow(
+          `${className}.secret is an accessor`,
+        );
       }
       expect(starts).toEqual([]);
       expect(migrated).toEqual([]);
     },
   );
 
-  it('a class whose method precedes its accessor has that method unwrapped after three constructions', () => {
+  it('a class whose method precedes its accessor has that method unwrapped after three constructions', async () => {
+    for (let i = 0; i < 3; i++) {
+      const stub = env.METHOD_BEFORE_ACCESSOR_OBJECT.get(
+        env.METHOD_BEFORE_ACCESSOR_OBJECT.idFromName(`method-before-${i}`),
+      );
+      await expect(stub.createObject()).rejects.toThrow(
+        'MethodBeforeAccessorObject.secret is an accessor',
+      );
+    }
     const ping = Object.getOwnPropertyDescriptor(MethodBeforeAccessorObject.prototype, 'ping')!
       .value as object;
     expect(GUARDED in ping).toBe(false);

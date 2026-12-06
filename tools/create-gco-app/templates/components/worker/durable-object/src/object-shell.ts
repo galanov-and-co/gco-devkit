@@ -20,14 +20,20 @@ export interface ObjectShellOptions {
   /** The class's name, as `src/worker.generated.ts` lists it. */
   readonly name: string;
   readonly migrations: ClassMigrations;
-  /** The product's setup, run once by `createObject()` after the schema exists; it may write and call out. */
+  /**
+   * The product's setup, run once by `createObject()` after the schema exists; it may write and call out. It writes
+   * through storage, not the class's methods: until it returns the object is not set up, so they return `NotSetUp`.
+   */
   readonly setup?: () => Promise<void> | void;
   /**
    * Deletes what the object made outside itself. `eraseObject()` runs it first, and `createObject()` when the setup
    * throws, so it must accept data that was never created.
    */
   readonly deleteExternal?: () => Promise<void> | void;
-  /** The product's alarm handler; the shell runs it only on an object set up. */
+  /**
+   * The product's alarm handler; the shell runs it only on an object set up. A class that declares its own `alarm()`
+   * in place of this gets it guarded as any method.
+   */
   readonly alarm?: () => Promise<void> | void;
 }
 
@@ -88,6 +94,10 @@ interface ShellState {
   readonly migrations: ClassMigrations;
   readonly options: ObjectShellOptions;
   setUp: boolean;
+  /** The `createObject()` in flight, which a concurrent one awaits. */
+  creating?: Promise<void>;
+  /** The `eraseObject()` in flight, which a concurrent create awaits. */
+  erasing?: Promise<void>;
 }
 
 const states = new WeakMap<object, ShellState>();
@@ -95,8 +105,11 @@ const states = new WeakMap<object, ShellState>();
 /** The prototypes already wrapped. */
 const wrapped = new WeakSet<object>();
 
-/** The names the wrapper skips: the constructor, and `alarm()`, which checks the guard itself. */
-const UNWRAPPED = new Set<PropertyKey>(['constructor', 'alarm']);
+/** The names the wrapper skips on every prototype. */
+const UNWRAPPED = new Set<PropertyKey>(['constructor']);
+
+/** The shell's own `alarm()` checks the guard itself; a class's own `alarm()` is wrapped as any method. */
+const SHELL_ALARM = 'alarm';
 
 /** The method that passes the guard on an object not set up. */
 const CREATE = 'createObject';
@@ -123,34 +136,31 @@ export class ObjectShell extends DurableObject<Env> {
   }
 
   /**
-   * Sets the object up: creates its schema, marks it set up, then runs the product's setup. On an object already set
-   * up it does nothing. If the setup throws, the object is erased and stays not set up, and the error is rethrown.
+   * Sets the object up: creates its schema, runs the product's setup, then marks it set up. On an object already set
+   * up it does nothing; a call while another is in flight awaits that one, and a call during an erase sets the object
+   * up after it. Until it returns, other calls return `NotSetUp`. If the setup throws, the object is cleared and stays
+   * not set up, and the error is rethrown.
    */
   async createObject(): Promise<void> {
     const state = stateOf(this);
+    await state.erasing?.catch(() => undefined);
     if (state.setUp) return;
-    try {
-      await createSchema(this, this.ctx);
-      this.ctx.storage.kv.put(SET_UP_KEY, true);
-      state.setUp = true;
-    } catch (error) {
-      throw typed(state, error);
-    }
-    try {
-      await state.options.setup?.();
-    } catch (error) {
-      await this.eraseObject();
-      throw typed(state, error);
-    }
+    state.creating ??= setUpObject(state, this.ctx).finally(() => {
+      state.creating = undefined;
+    });
+    return state.creating;
   }
 
-  /** Deletes what the object made outside itself, its alarm and all its storage; it is then not set up. */
+  /**
+   * Deletes what the object made outside itself, its alarm and all its storage; it is then not set up. From its start
+   * other calls return `NotSetUp`, and a `createObject()` waits for it. If a delete throws, the object stays set up.
+   */
   async eraseObject(): Promise<void> {
     const state = stateOf(this);
-    await state.options.deleteExternal?.();
-    await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
-    state.setUp = false;
+    state.erasing = eraseAll(state, this.ctx).finally(() => {
+      state.erasing = undefined;
+    });
+    return state.erasing;
   }
 
   /** The object's schema version. */
@@ -172,6 +182,56 @@ export class ObjectShell extends DurableObject<Env> {
 
 function stateOf(instance: object): ShellState {
   return states.get(instance)!;
+}
+
+/** Creates the schema, runs the setup and writes the mark; on a failure clears the object and throws the error. */
+async function setUpObject(state: ShellState, ctx: DurableObjectState): Promise<void> {
+  try {
+    await createSchema(state, ctx);
+    await state.options.setup?.();
+    ctx.storage.kv.put(SET_UP_KEY, true);
+  } catch (error) {
+    throw await clearAfterFailure(state, ctx, typed(state, error));
+  }
+  state.setUp = true;
+}
+
+/**
+ * Clears an object whose set-up failed: its external data, its alarm and all its storage. Each runs whatever the one
+ * before did; a failing external delete is logged and becomes the cause of `error`, which is returned.
+ */
+async function clearAfterFailure(
+  state: ShellState,
+  ctx: DurableObjectState,
+  error: unknown,
+): Promise<unknown> {
+  try {
+    await state.options.deleteExternal?.();
+  } catch (deleteError) {
+    log.error('object_delete_external_failed', {
+      className: state.name,
+      objectId: ctx.id.toString(),
+      error: String(deleteError),
+    });
+    if (error instanceof Error && error.cause === undefined) error.cause = deleteError;
+  }
+  await ctx.storage.deleteAlarm();
+  await ctx.storage.deleteAll();
+  state.setUp = false;
+  return error;
+}
+
+/** Erases a set-up object; refuses other calls from its start, and on a failure leaves the object set up. */
+async function eraseAll(state: ShellState, ctx: DurableObjectState): Promise<void> {
+  state.setUp = false;
+  try {
+    await state.options.deleteExternal?.();
+    await ctx.storage.deleteAlarm();
+    await ctx.storage.deleteAll();
+  } catch (error) {
+    state.setUp = ctx.storage.kv.get(SET_UP_KEY) === true;
+    throw error;
+  }
 }
 
 function notSetUp(method: string): NotSetUp {
@@ -204,7 +264,7 @@ function guardPrototypes(instance: ObjectShell): void {
     if (wrapped.has(proto)) continue;
     wrapped.add(proto);
     for (const key of Reflect.ownKeys(proto)) {
-      if (UNWRAPPED.has(key)) continue;
+      if (UNWRAPPED.has(key) || (key === SHELL_ALARM && proto === ObjectShell.prototype)) continue;
       const descriptor = Object.getOwnPropertyDescriptor(proto, key)!;
       if (typeof descriptor.value !== 'function') continue;
       Object.defineProperty(proto, key, {
@@ -217,11 +277,15 @@ function guardPrototypes(instance: ObjectShell): void {
 
 type Method = (this: object, ...args: unknown[]) => unknown;
 
-/** The wrapper: on an object not set up, the typed result; otherwise the method, called directly. */
+/**
+ * The wrapper: on an object not set up, the typed result (a 404 for `fetch`, nothing for `alarm`); otherwise the
+ * method, called directly.
+ */
 function guard(name: string, method: Method): Method {
   const wrapper = function (this: object, ...args: unknown[]): unknown {
     if (name !== CREATE && !stateOf(this).setUp) {
-      return name === 'fetch' ? Response.json(notSetUp(name), { status: 404 }) : notSetUp(name);
+      if (name === 'fetch') return Response.json(notSetUp(name), { status: 404 });
+      return name === SHELL_ALARM ? Promise.resolve() : notSetUp(name);
     }
     return method.apply(this, args);
   };
@@ -230,8 +294,8 @@ function guard(name: string, method: Method): Method {
 }
 
 /** Runs every migration of the class on an object not set up. */
-async function createSchema(instance: ObjectShell, ctx: DurableObjectState): Promise<void> {
-  await migrate(drizzle(ctx.storage), stateOf(instance).migrations);
+async function createSchema(state: ShellState, ctx: DurableObjectState): Promise<void> {
+  await migrate(drizzle(ctx.storage), state.migrations);
 }
 
 /**

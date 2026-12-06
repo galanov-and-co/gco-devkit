@@ -8,6 +8,7 @@ export {
   GetAccessorObject,
   HookedObject,
   MethodBeforeAccessorObject,
+  OwnAlarmObject,
   SetAccessorObject,
   UpgradeObject,
 } from './shell-objects.js';
