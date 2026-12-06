@@ -28,6 +28,11 @@ minimumReleaseAgeExclude:
   # 7.1.2 is the newest 7.x. Remove after 2026-12-06T03:58:00Z, when 7.1.2 clears the
   # seven-day window.
   - "cross-spawn@7.1.2"
+  # Dated security exemption: minimatch 11.0.10 fixes GHSA-3924-r96c-gp9w (low, proto key
+  # bypassing the shared matcher cache's weighting), which osv-scan reports against 11.0.9.
+  # 11.0.10 is the newest 11.x. Remove after 2026-12-07T19:39:16Z, when 11.0.10 clears the
+  # seven-day window.
+  - "minimatch@11.0.10"
 
 # GHSA-4q55-j62x-fr9h, GHSA-hx4r-w6wj-j8fg, GHSA-j22f-vq7h-c4qm, GHSA-mcm9-63f2-9j32,
 # GHSA-r9w8-h9r3-54w4, GHSA-wf3x-273g-mvxv and GHSA-x5rw-q4pp-hg5g (2026-10-01, fixed
@@ -52,18 +57,19 @@ overrides:
   "sharp@0.35.2": 0.35.5
   "undici@7": "^7.30.1"
   "zod@4": "^4.6.6"
-  # minimatch floors: GHSA-g3hv-75wg-m249 (fixed only in 11.0.1+), and GHSA-cf2h-pxjq-68xw
+  # minimatch floors: GHSA-g3hv-75wg-m249 (fixed only in 11.0.1+), GHSA-cf2h-pxjq-68xw
   # (11.0.0 to 11.0.6), GHSA-hqmv-qgp3-jx75 (11.0.3 to 11.0.7) and GHSA-c859-jr93-m5j4
-  # (7.4.0 to 11.0.7), all fixed in 11.0.8. eslint, @eslint/config-array,
+  # (7.4.0 to 11.0.7), all fixed in 11.0.8, and GHSA-3924-r96c-gp9w (11.0.6 to 11.0.9),
+  # fixed in 11.0.10. eslint, @eslint/config-array,
   # @typescript-eslint/typescript-estree and @expo/fingerprint declare minimatch ^10 in their
   # newest releases; each uses only `minimatch()`, `new Minimatch()` with `.match()`,
   # `.pattern` and `.negate`, which 11 keeps. Parent-scoped, so each line retires on its own:
-  # RETIRE each line when its parent declares minimatch >= 11.0.8 (`pnpm why -r minimatch`
-  # shows that parent on 11.0.8+ without it).
-  "eslint>minimatch": "^11.0.8"
-  "@eslint/config-array>minimatch": "^11.0.8"
-  "@typescript-eslint/typescript-estree>minimatch": "^11.0.8"
-  "@expo/fingerprint>minimatch": "^11.0.8"
+  # RETIRE each line when its parent declares minimatch >= 11.0.10 (`pnpm why -r minimatch`
+  # shows that parent on 11.0.10+ without it).
+  "eslint>minimatch": "^11.0.10"
+  "@eslint/config-array>minimatch": "^11.0.10"
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.10"
+  "@expo/fingerprint>minimatch": "^11.0.10"
   # GHSA-37g9-w4hg-h9qr (ws, unbounded automatic pong responses; fixed in 8.23.0 and 7.5.14).
   # miniflare (under wrangler and the vitest pools) pins ws 8.21.0 exactly, so no in-range
   # update reaches the fix; every other ws 7 and 8 copy took it in range. RETIRE when every

@@ -238,25 +238,26 @@ describe('dependency sources', () => {
   });
 
   // gco-devkit#1172. GHSA-g3hv-75wg-m249 affects every minimatch below 11.0.1,
-  // and GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 every
-  // 11.x below 11.0.8; the parents' ranges admit 10 at most. The parents are named, and
+  // GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 every
+  // 11.x below 11.0.8, and GHSA-3924-r96c-gp9w 11.0.6 below 11.0.10; the parents'
+  // ranges admit 10 at most. The parents are named, and
   // eslint and config-array by major, because two consumers cannot take 11:
   // eslint-plugin-import-x 4.17.1 imports `makeRe`, which 11 removed, and a
   // mobile app's eslint 9 → config-array 0.21 and test-exclude 6 call minimatch
   // 3's default export.
-  it('floors minimatch at 11.0.8 under the ESLint, Expo and test-exclude 7 parents only', () => {
+  it('floors minimatch at 11.0.10 under the ESLint, Expo and test-exclude 7 parents only', () => {
     const minimatch = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>minimatch'));
     expect(minimatch.map((o) => [o.selector, o.floor])).toEqual([
-      ['eslint@10>minimatch', '^11.0.8'],
-      ['@eslint/config-array@0.23>minimatch', '^11.0.8'],
-      ['@typescript-eslint/typescript-estree>minimatch', '^11.0.8'],
-      ['@expo/fingerprint>minimatch', '^11.0.8'],
-      ['test-exclude@7>minimatch', '^11.0.8'],
+      ['eslint@10>minimatch', '^11.0.10'],
+      ['@eslint/config-array@0.23>minimatch', '^11.0.10'],
+      ['@typescript-eslint/typescript-estree>minimatch', '^11.0.10'],
+      ['@expo/fingerprint>minimatch', '^11.0.10'],
+      ['test-exclude@7>minimatch', '^11.0.10'],
     ]);
     for (const { floor } of minimatch) {
       expect(semver.satisfies('10.2.6', floor)).toBe(false);
-      expect(semver.satisfies('11.0.7', floor)).toBe(false);
-      expect(semver.satisfies('11.0.8', floor)).toBe(true);
+      expect(semver.satisfies('11.0.9', floor)).toBe(false);
+      expect(semver.satisfies('11.0.10', floor)).toBe(true);
     }
     // Non-vacuity of the parent ranges: the mobile app's eslint 9 line stays out.
     expect(semver.satisfies('10.14.0', '10')).toBe(true);

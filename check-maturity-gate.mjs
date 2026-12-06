@@ -15,6 +15,8 @@ export const temporaryExceptions = new Map([
   // GHSA-ghv9-86vm-4v8m (cross-spawn 7.0.x, critical), fixed in 7.1.0; GHSA-w3gc-668g-rf8f, fixed in 7.1.1.
   // 7.1.2 is the newest 7.x.
   ['cross-spawn@7.1.2', Date.parse('2026-12-06T03:58:00Z')],
+  // GHSA-3924-r96c-gp9w (minimatch 11.0.6 below 11.0.10, low): 11.0.10 is the newest 11.x.
+  ['minimatch@11.0.10', Date.parse('2026-12-07T19:39:16Z')],
 ]);
 
 class GuardError extends Error {
