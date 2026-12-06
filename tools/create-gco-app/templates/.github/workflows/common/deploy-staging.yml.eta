@@ -1,4 +1,21 @@
 <% const websiteComponents = (it.components || []).filter((c) => c.type === 'website'); -%>
+<% const hostComponents = (it.components || []).filter((c) => c.type === 'worker' && c.role === 'durable-object'); -%>
+<% const hostNames = hostComponents.map((c) => c.name); -%>
+<% const callerComponents = (it.components || []).filter((c) => c.type === 'worker' && c.role !== 'durable-object' && (c.bindings || []).some((b) => b.kind === 'durable-object' && hostNames.includes(b.to))); -%>
+<% const ordered = hostComponents.length > 0; -%>
+<% const deployJobs = ordered ? [
+  { key: 'hosts', title: 'hosts', needs: '[split]', matrix: 'needs.split.outputs.hosts', ifLines: ["needs.split.outputs.hosts != '[]'"] },
+  { key: 'callers', title: 'callers of a host', needs: '[split, hosts]', matrix: 'needs.split.outputs.callers', ifLines: [
+      'always() &&',
+      "needs.split.outputs.callers != '[]' &&",
+      "needs.split.result == 'success' &&",
+      "needs.hosts.result != 'failure' &&",
+      "needs.hosts.result != 'cancelled'",
+    ] },
+  { key: 'rest', title: 'other paths', needs: '[split]', matrix: 'needs.split.outputs.rest', ifLines: ["needs.split.outputs.rest != '[]'"] },
+] : [
+  { key: 'deploy', title: undefined, needs: undefined, matrix: 'inputs.paths', ifLines: ["github.ref == 'refs/heads/main'"] },
+]; -%>
 name: Common - Deploy Staging
 
 # Every release's staging deploy, as a workflow of its own: `release.yml`'s `deploy-staging` job dispatches
@@ -25,14 +42,69 @@ on:
 permissions: {}
 
 jobs:
-  deploy:
-    name: Deploy to Staging (${{ matrix.path }})
+<% if (ordered) { -%>
+  # A host deploys before any caller of a host in the same dispatch: a caller's binding names the host's script and
+  # class, which must exist first. This job splits the released paths into the hosts, the callers of a host, and the
+  # rest, read from `.gco.spec.json` when this file was rendered (`create-gco-app add` re-renders it). A failing host
+  # skips only the callers; the rest deploy whatever the hosts do.
+  split:
+    name: Split the released paths
     # Dispatched on `main` only; a dispatch on any other ref deploys nothing.
     if: github.ref == 'refs/heads/main'
+    # runner-class: fleet -- jq over the dispatch input; no checkout, no secrets, no token scope.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # No run history: one jq call per list over a handful of paths takes seconds; the budget is the runner's start
+    # plus that, rounded up as release.yml's dispatch job is.
+    timeout-minutes: 5
+    outputs:
+      hosts: ${{ steps.split.outputs.hosts }}
+      callers: ${{ steps.split.outputs.callers }}
+      rest: ${{ steps.split.outputs.rest }}
+    steps:
+      - name: Split hosts, callers of a host and the rest
+        id: split
+        shell: bash
+        env:
+          PATHS: ${{ inputs.paths }}
+          HOSTS: '<%= JSON.stringify(hostComponents.map((c) => c.path)) %>'
+          CALLERS: '<%= JSON.stringify(callerComponents.map((c) => c.path)) %>'
+        run: |
+          set -euo pipefail
+          hosts="$(jq -c --argjson hosts "$HOSTS" '[.[] | select(. as $p | $hosts | index($p))]' <<<"$PATHS")"
+          callers="$(jq -c --argjson callers "$CALLERS" '[.[] | select(. as $p | $callers | index($p))]' <<<"$PATHS")"
+          rest="$(jq -c --argjson hosts "$HOSTS" --argjson callers "$CALLERS" '[.[] | select(. as $p | ($hosts + $callers) | index($p) | not)]' <<<"$PATHS")"
+          {
+            echo "hosts=$hosts"
+            echo "callers=$callers"
+            echo "rest=$rest"
+          } >> "$GITHUB_OUTPUT"
+          echo "Hosts: $hosts; callers of a host: $callers; the rest: $rest"
+
+<% } -%>
+<% for (const job of deployJobs) { -%>
+<% const matrixPath = `\${{ fromJSON(${job.matrix}) }}`; -%>
+  <%= job.key %>:
+    name: Deploy to Staging<%= job.title === undefined ? '' : ` ${job.title}` %> (${{ matrix.path }})
+<% if (job.needs !== undefined) { -%>
+    needs: <%= job.needs %>
+<% } else { -%>
+    # Dispatched on `main` only; a dispatch on any other ref deploys nothing.
+<% } -%>
+<% if (job.key === 'callers') { -%>
+    # A job's `if:` is read before its matrix, so no caller job starts on an empty list.
+<% } -%>
+<% if (job.ifLines.length === 1) { -%>
+    if: <%= job.ifLines[0] %>
+<% } else { -%>
+    if: >-
+<% for (const line of job.ifLines) { -%>
+      <%= line %>
+<% } -%>
+<% } -%>
     strategy:
       fail-fast: false
       matrix:
-        path: ${{ fromJSON(inputs.paths) }}
+        path: <%= matrixPath %>
     # A job's `permissions` replaces the workflow's, so it restates every scope the staging reusable declares:
     # `contents: read` and `packages: read`, and `id-token: write` for the deploy door's OIDC token (a reusable
     # gets no more than its caller grants).
@@ -56,3 +128,4 @@ jobs:
       verify-url: ${{ <%= websiteComponents.map((c) => `matrix.path == '${c.path}' && 'https://staging.${it.domain}/${c.name}/'`).join(' || ') %> || '' }}
 <% } -%>
     secrets: inherit
+<% } -%>
