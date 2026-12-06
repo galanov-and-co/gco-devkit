@@ -2,7 +2,9 @@
  * Each bound class's lifecycle, run on its real host: createObject and eraseObject run the class's `setup` and
  * `deleteExternal`. The host runs here with its vars and its own classes only (`helpers/host-workers.ts`), so a class
  * whose `setup` or `deleteExternal` reaches anything but its own storage fails here. Name such a class in
- * `OUT_OF_REACH`: its host's own `classes.integration.test.ts` covers its lifecycle.
+ * `OUT_OF_REACH`, and test its lifecycle in its host's own suite: `add durable-object --class` writes
+ * `tests/<stem>.unit.test.ts`, which creates, reads and erases the class. The class a host is created with has no such
+ * file (its `object-shell.unit.test.ts` creates one but never erases it), so write one for it.
  */
 import { OBJECT_BINDING_NAMES } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
