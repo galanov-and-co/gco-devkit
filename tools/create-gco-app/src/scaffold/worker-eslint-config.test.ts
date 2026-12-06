@@ -117,8 +117,8 @@ describe('the worker eslint.config.js template', () => {
     30_000,
   );
 
-  it('gives a worker with no D1 binding neither D1 rule', async () => {
-    const rules = await rulesFor(await worker([]));
+  it('gives an HTTP worker with no D1 binding neither D1 rule', async () => {
+    const rules = await rulesFor(await worker([], [], 'http'));
     expect(rules).not.toHaveProperty('local/schema-ownership');
     expect(rules).not.toHaveProperty('local/require-d1-session');
   }, 30_000);

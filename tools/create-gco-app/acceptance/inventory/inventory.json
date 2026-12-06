@@ -4971,7 +4971,7 @@
       "scaffolder|src/scaffold/worker-catalog-for-import.test.ts > worker template: catalogFor comes from the module gco-i18n sync writes > one source per role imports catalogFor from ./catalog.js: request.ts on an HTTP worker, render.ts on a host",
       "scaffolder|src/scaffold/worker-eslint-config.test.ts > the worker eslint.config.js template > gives a host schema-ownership over #schema and every bound D1: [ 'main' ]",
       "scaffolder|src/scaffold/worker-eslint-config.test.ts > the worker eslint.config.js template > gives a host schema-ownership over #schema and every bound D1: []",
-      "scaffolder|src/scaffold/worker-eslint-config.test.ts > the worker eslint.config.js template > gives a worker with no D1 binding neither D1 rule",
+      "scaffolder|src/scaffold/worker-eslint-config.test.ts > the worker eslint.config.js template > gives an HTTP worker with no D1 binding neither D1 rule",
       "scaffolder|src/scaffold/worker-eslint-config.test.ts > the worker eslint.config.js template > gives schema-ownership the schema path of every bound D1: [ 'main' ]",
       "scaffolder|src/scaffold/worker-eslint-config.test.ts > the worker eslint.config.js template > gives schema-ownership the schema path of every bound D1: [ 'main', 'audit' ]",
       "scaffolder|src/secret-scan-invocation.test.ts > Git-mode secret-scan invocation > keeps the bounded wait for the container to see the staged state",
