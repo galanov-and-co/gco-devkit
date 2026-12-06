@@ -91,7 +91,7 @@ const GATE_RUN = [
   'esac',
   'exempt=false',
   'if [ "$EVENT_NAME" = push ] || [ "$DRAFT" = true ]; then exempt=true; fi',
-  'if [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi',
+  'if [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance; when it is ready to merge: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi',
   'case "$ACCEPTANCE_RESULT" in',
   '  success) ;;',
   '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;',
@@ -1394,17 +1394,17 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     [
       'a draft whose planner selected acceptance: the ready run must decide',
       { DRAFT: 'true', ...skipped },
-      'a draft runs no acceptance: gh pr ready 42 --repo galanov-and-co/gco-devkit',
+      'a draft runs no acceptance; when it is ready to merge: gh pr ready 42 --repo galanov-and-co/gco-devkit',
     ],
     [
       'a draft whose planner selected the visual file alone',
       { DRAFT: 'true', RUN: 'false', VISUAL: 'true', HERMES: 'false', ...skipped },
-      'a draft runs no acceptance: gh pr ready 42 --repo galanov-and-co/gco-devkit',
+      'a draft runs no acceptance; when it is ready to merge: gh pr ready 42 --repo galanov-and-co/gco-devkit',
     ],
     [
       'a draft whose planner selected the Hermes file alone',
       { DRAFT: 'true', RUN: 'false', VISUAL: 'false', HERMES: 'true', ...skipped },
-      'a draft runs no acceptance: gh pr ready 42 --repo galanov-and-co/gco-devkit',
+      'a draft runs no acceptance; when it is ready to merge: gh pr ready 42 --repo galanov-and-co/gco-devkit',
     ],
     [
       'a skipped acceptance with run true on a ready pull request',
