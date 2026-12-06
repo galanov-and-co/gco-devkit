@@ -83,7 +83,8 @@ function refuseFrontendComponents(components: readonly { name: string; type: str
 
 /**
  * Refuse a worker that binds through `databases`, printing the `bindings` that replace it.
- * The printed bindings keep only the manifest's d1 databases, so create-gco-app accepts them.
+ * The printed bindings keep only the manifest's d1 databases, then the worker's own Durable Object and service
+ * bindings as written, so create-gco-app accepts them and following the fix drops none.
  */
 function refuseWorkerDatabases(components: readonly Component[], databases: unknown): void {
   const d1Names = new Set(
@@ -102,7 +103,10 @@ function refuseWorkerDatabases(components: readonly Component[], databases: unkn
       const names = [...new Set([...bound, ...listed].filter((n) => typeof n === 'string'))];
       const kept = names.filter((n) => d1Names.has(n));
       const missing = names.filter((n) => !d1Names.has(n));
-      const bindings = JSON.stringify(kept.map((to) => ({ kind: 'd1', to })));
+      const others = Array.isArray(declared)
+        ? (declared as Binding[]).filter((b) => b?.kind === 'durable-object' || b?.kind === 'worker')
+        : [];
+      const bindings = JSON.stringify([...kept.map((to) => ({ kind: 'd1', to })), ...others]);
       const leftOut =
         missing.length > 0
           ? ` Leave out ${quotedList(missing)}: the manifest has no d1 database of ` +
