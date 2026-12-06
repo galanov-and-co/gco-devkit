@@ -1,0 +1,1 @@
+{ name: '<%= it.binding.envName %>', kind: 'durable-object', to: '<%= it.binding.to %>', class: '<%= it.binding.class %>', package: '<%= it.binding.package %>' },

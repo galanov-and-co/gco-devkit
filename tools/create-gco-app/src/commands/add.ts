@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import {
+  ADD_BINDING_USAGE,
   addBinding,
   addComponent,
   addDatabase,
@@ -27,7 +28,7 @@ const ADD_CODEGEN_PENDING_NOTICE =
 
 /** Each verb's most positional arguments, and its usage line. */
 const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
-  binding: { max: 3, text: 'add binding <worker> d1 <dbName> | add binding <goService> <postgresDbName>' },
+  binding: { max: 4, text: ADD_BINDING_USAGE },
   database: { max: 2, text: 'add database <d1|postgres> <name>' },
   'durable-object': { max: 1, text: 'add durable-object <host> [--class <Class>]' },
   i18n: { max: 1, text: 'add i18n <worker>' },
@@ -73,13 +74,19 @@ export function registerAdd(program: Command): void {
           console.error(`Usage: ${USAGE['binding']!.text}`);
           process.exit(1);
         }
-        // A worker names its binding's kind (`api d1 audit`); a Go service its Postgres database alone (`svc core`).
-        const target = args.length === 3 ? { kind: args[1]!, to: args[2]! } : { to: args[1]! };
+        // A worker names its binding's kind (`api d1 audit`), and a Durable Object's class after its host
+        // (`api durable-object tenant Tenant`); a Go service names its Postgres database alone (`svc core`).
+        const target =
+          args.length === 4
+            ? { kind: args[1]!, to: args[2]!, class: args[3]! }
+            : args.length === 3
+              ? { kind: args[1]!, to: args[2]! }
+              : { to: args[1]! };
 
         try {
           const result = await addBinding(arg1, target);
           console.log(
-            `\nBound ${result.component.type}/${result.component.name} → ${result.db.type}/${result.db.name} in ${result.projectRoot}`,
+            `\nBound ${result.component.type}/${result.component.name} → ${result.bound} in ${result.projectRoot}`,
           );
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
         } catch (err) {

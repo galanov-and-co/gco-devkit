@@ -43,12 +43,31 @@ describe('BINDING_KINDS', () => {
     }
   });
 
-  it('fills every slot the worker templates call, and lists no slot they never call', async () => {
+  it('fills, across its kinds, every slot the worker templates call; no kind lists a slot they never call', async () => {
     const called = await slotsCalled();
     expect(called.size).toBeGreaterThan(0);
+    const filled = new Set(BINDING_KIND_NAMES.flatMap((kind) => Object.keys(BINDING_KINDS[kind].fragments)));
+    expect([...filled].sort()).toEqual([...called].sort());
     for (const kind of BINDING_KIND_NAMES) {
-      expect([...called].sort(), `slots "${kind}" fills`).toEqual(Object.keys(BINDING_KINDS[kind].fragments).sort());
+      for (const slot of Object.keys(BINDING_KINDS[kind].fragments)) expect(called, `"${kind}" fills "${slot}"`).toContain(slot);
     }
+  });
+
+  it("fills each part a kind's binding has: a D1's package and blocks, an object's class type, a service's blocks", () => {
+    expect(Object.keys(BINDING_KINDS.d1.fragments)).not.toContain('generated-bound-class');
+    expect(Object.keys(BINDING_KINDS['durable-object'].fragments)).toContain('generated-bound-class');
+    expect(Object.keys(BINDING_KINDS['durable-object'].fragments)).toContain('package-dev-dependency');
+    expect(Object.keys(BINDING_KINDS.worker.fragments).sort()).toEqual([
+      'generated-binding',
+      'wrangler-bindings',
+      'wrangler-production',
+      'wrangler-staging',
+    ]);
+  });
+
+  it('lets a worker of either role bind a Durable Object or call an HTTP worker', () => {
+    expect([...BINDING_KINDS['durable-object'].roles].sort()).toEqual(['durable-object', 'http']);
+    expect([...BINDING_KINDS.worker.roles].sort()).toEqual(['durable-object', 'http']);
   });
 
   it.each(BINDING_KIND_NAMES)('names the roles that may bind "%s", each a role a worker takes', (kind) => {

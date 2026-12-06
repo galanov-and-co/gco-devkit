@@ -1,0 +1,1 @@
+"<%= it.binding.package %>": "workspace:*",

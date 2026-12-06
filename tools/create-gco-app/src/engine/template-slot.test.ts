@@ -101,6 +101,73 @@ describe('it.slot', () => {
     await expect(render("<%= it.slot('no-such-slot') %>\n", [])).rejects.toThrow(/no binding kind fills slot "no-such-slot"/);
   });
 
+  describe('cross-script bindings', () => {
+    const TENANT: Binding = { kind: 'durable-object', to: 'tenant', class: 'Tenant' };
+    const CALLS_GATEWAY: Binding = { kind: 'worker', to: 'gateway' };
+    const components = [
+      ...fixtureContext.components,
+      { name: 'tenant', type: 'worker' as const, path: 'edge/workers/tenant', role: 'durable-object' as const, classes: ['Tenant'] },
+      { name: 'gateway', type: 'worker' as const, path: 'edge/workers/gateway' },
+    ];
+    const renderWith = async (source: string, bindings: Binding[]) => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'cga-slot-'));
+      tempDirs.push(dir);
+      const file = path.join(dir, 'probe.eta');
+      await writeFile(file, source, 'utf-8');
+      return renderTemplate(file, { ...fixtureContext, components, databases: DATABASES, bindings });
+    };
+
+    it("names the host's script per env: its worker name, -staging and -production", async () => {
+      const out = await renderWith(
+        "<%= it.slot('wrangler-bindings') -%><%= it.slot('wrangler-staging') -%><%= it.slot('wrangler-production') -%>",
+        [TENANT],
+      );
+      expect(out).toBe(
+        '[[durable_objects.bindings]]\nname = "TENANT"\nclass_name = "Tenant"\nscript_name = "test-project-tenant"\n\n' +
+          '[[env.staging.durable_objects.bindings]]\nname = "TENANT"\nclass_name = "Tenant"\n' +
+          'script_name = "test-project-tenant-staging"\n\n' +
+          '[[env.production.durable_objects.bindings]]\nname = "TENANT"\nclass_name = "Tenant"\n' +
+          'script_name = "test-project-tenant-production"\n\n',
+      );
+    });
+
+    it("names the called worker's script per env in a service binding", async () => {
+      const out = await renderWith(
+        "<%= it.slot('wrangler-bindings') -%><%= it.slot('wrangler-staging') -%><%= it.slot('wrangler-production') -%>",
+        [CALLS_GATEWAY],
+      );
+      expect(out).toBe(
+        '[[services]]\nbinding = "GATEWAY"\nservice = "test-project-gateway"\n\n' +
+          '[[env.staging.services]]\nbinding = "GATEWAY"\nservice = "test-project-gateway-staging"\n\n' +
+          '[[env.production.services]]\nbinding = "GATEWAY"\nservice = "test-project-gateway-production"\n\n',
+      );
+    });
+
+    it('renders each kind only into the slots it fills, in manifest order', async () => {
+      const out = await renderWith(
+        "<%= it.slot('generated-binding', { indent: '  ' }) -%>---\n<%= it.slot('generated-bound-class') -%>---\n" +
+          "<%= it.slot('package-dev-dependency', { separator: ' ' }) %>\n",
+        [CALLS_GATEWAY, MAIN, TENANT],
+      );
+      expect(out).toBe(
+        "  { name: 'GATEWAY', kind: 'worker', to: 'gateway' },\n" +
+          "  { name: 'DB_MAIN', kind: 'd1', to: 'main', package: '@d1/main' },\n" +
+          "  { name: 'TENANT', kind: 'durable-object', to: 'tenant', class: 'Tenant', package: '@worker/tenant' },\n" +
+          '---\nreadonly TENANT: Tenant;\n---\n' +
+          '"@d1/main": "workspace:*", "@worker/tenant": "workspace:*",\n',
+      );
+    });
+
+    it('throws on a class the host does not hold, and on a worker binding to a host', async () => {
+      await expect(
+        renderWith("<%= it.slot('generated-binding') %>", [{ kind: 'durable-object', to: 'tenant', class: 'Room' }]),
+      ).rejects.toThrow(/binds durable-object "tenant" Room, which names no host holding that class/);
+      await expect(renderWith("<%= it.slot('generated-binding') %>", [{ kind: 'worker', to: 'tenant' }])).rejects.toThrow(
+        /binds worker "tenant", which names no HTTP worker/,
+      );
+    });
+  });
+
   it("throws on a binding whose target is no database of the binding's kind", async () => {
     await expect(render("<%= it.slot('generated-binding') %>\n", [{ kind: 'd1', to: 'core' }])).rejects.toThrow(
       /binds d1 "core", which names no D1 database/,

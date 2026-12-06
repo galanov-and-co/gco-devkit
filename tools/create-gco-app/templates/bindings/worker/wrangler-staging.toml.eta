@@ -1,0 +1,4 @@
+[[env.staging.services]]
+binding = "<%= it.binding.envName %>"
+service = "<%= it.workerPrefix %>-<%= it.binding.to %>-staging"
+

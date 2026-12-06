@@ -1,6 +1,7 @@
 import migrations from '../drizzle/<%= it.className %>/migrations.js';
-import type { Env } from './env.js';
-import { ObjectShell } from './object-shell.js';
+
+import type { Env } from '#/env.js';
+import { ObjectShell } from '#/object-shell.js';
 
 /**
  * The <%= it.className %> Durable Object class. `create-gco-app add durable-object` wrote this module once and never

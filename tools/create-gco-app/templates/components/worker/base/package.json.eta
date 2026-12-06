@@ -9,7 +9,13 @@ const _host = it.role === 'durable-object';
   "version": "0.0.0",
   "private": true,
 <% if (_host) { -%>
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    }
+  },
   "imports": {
+    "#/*": "./src/*",
     "#schema/*": "./src/*/schema.ts"
   },
 <% } -%>

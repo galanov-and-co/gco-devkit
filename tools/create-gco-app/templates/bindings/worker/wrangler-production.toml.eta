@@ -1,0 +1,4 @@
+[[env.production.services]]
+binding = "<%= it.binding.envName %>"
+service = "<%= it.workerPrefix %>-<%= it.binding.to %>-production"
+

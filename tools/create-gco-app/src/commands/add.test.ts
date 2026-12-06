@@ -7,6 +7,7 @@ import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
 import { registerAdd } from './add.js';
 
 vi.mock('../add.js', () => ({
+  ADD_BINDING_USAGE: 'add binding <usage>',
   addBinding: vi.fn(),
   addComponent: vi.fn(),
   addDatabase: vi.fn(),
@@ -327,5 +328,26 @@ describe('add — the catalog lines it wrote', () => {
     expect((await runAdd('binding', 'api', 'd1', 'main')).exitCode).toBe(0);
 
     expect(lines()).toContain('  Added drizzle-orm 0.45.4 to the catalog: run `pnpm install`.');
+  });
+
+  it("passes a durable-object binding's host and class, and prints what it bound", async () => {
+    vi.mocked(addBinding).mockClear();
+    vi.mocked(addBinding).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
+      bound: 'durable-object/tenant Tenant',
+      catalogChanges: [],
+    } as unknown as AddBindingResult);
+
+    expect((await runAdd('binding', 'api', 'durable-object', 'tenant', 'Tenant')).exitCode).toBe(0);
+
+    expect(addBinding).toHaveBeenCalledExactlyOnceWith('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' });
+    expect(lines()).toContain('\nBound worker/api → durable-object/tenant Tenant in /p');
+  });
+
+  it('refuses a fifth argument with the usage line', async () => {
+    const result = await runAdd('binding', 'api', 'durable-object', 'tenant', 'Tenant', 'extra');
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('Usage: add binding <usage>');
   });
 });

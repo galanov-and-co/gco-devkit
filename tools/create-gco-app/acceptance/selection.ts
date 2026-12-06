@@ -498,6 +498,16 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     select: family([...WORKER, 'run-mobile-checks']),
     reason: "the d1 binding's worker-manifest entry: as the worker manifest, and the mobile catalog gate",
   },
+  {
+    match: pkg('templates/bindings/durable-object/'),
+    select: family(WORKER),
+    reason: 'the durable-object binding fragments: rendered into every worker that binds a host class',
+  },
+  {
+    match: pkg('templates/bindings/worker/'),
+    select: family(WORKER),
+    reason: 'the worker binding fragments: rendered into every worker that binds another worker as a service',
+  },
   ...familyRules('website', ['components/website', '.github/workflows/website'], WEBSITE),
   ...familyRules('go', ['components/go', '.github/workflows/go'], GO),
   ...familyRules('mobile', ['components/mobile', '.github/workflows/mobile'], MOBILE),
