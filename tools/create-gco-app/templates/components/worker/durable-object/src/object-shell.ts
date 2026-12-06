@@ -7,9 +7,11 @@ import type { Env } from './env.js';
 
 /**
  * The lifecycle every Durable Object class of this host shares: each class module extends `ObjectShell`, passing its
- * name and its migrations. An object is not set up until `createObject()` creates its schema; any other call on it
- * writes nothing and returns `NotSetUp`. Its start, in the constructor, brings a set-up object's schema to the
- * newest migration. `eraseObject()` deletes everything it holds, and `objectStatus()` reports its schema version.
+ * name and its migrations. An object is not set up until `createObject()` has created its schema and run the
+ * product's setup; any other call on it writes nothing and returns `NotSetUp`. While the create runs the object is
+ * creating (`isCreating()`): the setup may call the shell's helpers and storage, but not the class's methods. Its
+ * start, in the constructor, brings a set-up object's schema to the newest migration. `eraseObject()` deletes
+ * everything it holds, and `objectStatus()` reports its schema version.
  */
 
 /** A class's migrations, as drizzle-kit's `migrations.js` in `drizzle/<Class>/` exports them. */
@@ -21,13 +23,13 @@ export interface ObjectShellOptions {
   readonly name: string;
   readonly migrations: ClassMigrations;
   /**
-   * The product's setup, run once by `createObject()` after the schema exists; it may write and call out. It writes
-   * through storage, not the class's methods: until it returns the object is not set up, so they return `NotSetUp`.
+   * The product's setup, run once by `createObject()` after the schema exists; it may write and call out. It may call
+   * the shell's helpers and storage, but not the class's methods: until it returns they return `NotSetUp`.
    */
   readonly setup?: () => Promise<void> | void;
   /**
-   * Deletes what the object made outside itself. `eraseObject()` runs it first, and `createObject()` when the setup
-   * throws, so it must accept data that was never created.
+   * Deletes what the object made outside itself. The shell's erase runs it first, for `eraseObject()` and when the
+   * setup throws, so it must accept data that was never created.
    */
   readonly deleteExternal?: () => Promise<void> | void;
   /**
@@ -157,7 +159,7 @@ export class ObjectShell extends DurableObject<Env> {
    */
   async eraseObject(): Promise<void> {
     const state = stateOf(this);
-    state.erasing = eraseAll(state, this.ctx).finally(() => {
+    state.erasing = eraseSetUp(state, this.ctx).finally(() => {
       state.erasing = undefined;
     });
     return state.erasing;
@@ -184,54 +186,68 @@ function stateOf(instance: object): ShellState {
   return states.get(instance)!;
 }
 
-/** Creates the schema, runs the setup and writes the mark; on a failure clears the object and throws the error. */
+/**
+ * Whether `object`'s `createObject()` is running: its setup has not returned. A module function, not a member of the
+ * object, so RPC cannot reach it; the shell's own helpers read it to accept a call the setup makes.
+ */
+export function isCreating(object: ObjectShell): boolean {
+  const state = stateOf(object);
+  return state.creating !== undefined && !state.setUp;
+}
+
+/** Creates the schema, runs the setup and writes the mark; on a failure erases the object and throws the error. */
 async function setUpObject(state: ShellState, ctx: DurableObjectState): Promise<void> {
   try {
     await createSchema(state, ctx);
     await state.options.setup?.();
     ctx.storage.kv.put(SET_UP_KEY, true);
   } catch (error) {
-    throw await clearAfterFailure(state, ctx, typed(state, error));
+    const failure = typed(state, error);
+    const deleteError = await erase(state, ctx, { carryOn: true });
+    if (deleteError !== undefined) {
+      log.error('object_delete_external_failed', {
+        className: state.name,
+        objectId: ctx.id.toString(),
+        error: deleteError instanceof Error ? deleteError.message : JSON.stringify(deleteError),
+      });
+      if (failure instanceof Error && failure.cause === undefined) failure.cause = deleteError;
+    }
+    throw failure;
   }
   state.setUp = true;
 }
 
-/**
- * Clears an object whose set-up failed: its external data, its alarm and all its storage. Each runs whatever the one
- * before did; a failing external delete is logged and becomes the cause of `error`, which is returned.
- */
-async function clearAfterFailure(
-  state: ShellState,
-  ctx: DurableObjectState,
-  error: unknown,
-): Promise<unknown> {
-  try {
-    await state.options.deleteExternal?.();
-  } catch (deleteError) {
-    log.error('object_delete_external_failed', {
-      className: state.name,
-      objectId: ctx.id.toString(),
-      error: String(deleteError),
-    });
-    if (error instanceof Error && error.cause === undefined) error.cause = deleteError;
-  }
-  await ctx.storage.deleteAlarm();
-  await ctx.storage.deleteAll();
-  state.setUp = false;
-  return error;
-}
-
-/** Erases a set-up object; refuses other calls from its start, and on a failure leaves the object set up. */
-async function eraseAll(state: ShellState, ctx: DurableObjectState): Promise<void> {
+/** `eraseObject()`'s work: refuses other calls from its start, and on a failure leaves the object set up. */
+async function eraseSetUp(state: ShellState, ctx: DurableObjectState): Promise<void> {
   state.setUp = false;
   try {
-    await state.options.deleteExternal?.();
-    await ctx.storage.deleteAlarm();
-    await ctx.storage.deleteAll();
+    await erase(state, ctx, { carryOn: false });
   } catch (error) {
     state.setUp = ctx.storage.kv.get(SET_UP_KEY) === true;
     throw error;
   }
+}
+
+/**
+ * The shell's one erase, and its only `deleteAll()`: the product's external delete, then the alarm and all storage;
+ * the object is then not set up. A failing external delete stops it, or with `carryOn` is returned once the rest ran.
+ */
+async function erase(
+  state: ShellState,
+  ctx: DurableObjectState,
+  { carryOn }: { carryOn: boolean },
+): Promise<unknown> {
+  let deleteError: unknown;
+  try {
+    await state.options.deleteExternal?.();
+  } catch (error) {
+    if (!carryOn) throw error;
+    deleteError = error;
+  }
+  await ctx.storage.deleteAlarm();
+  await ctx.storage.deleteAll();
+  state.setUp = false;
+  return deleteError;
 }
 
 function notSetUp(method: string): NotSetUp {

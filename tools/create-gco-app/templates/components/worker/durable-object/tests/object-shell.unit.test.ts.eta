@@ -16,6 +16,7 @@ import {
 import {
   AccessorOnObjectClassError,
   GUARDED,
+  isCreating,
   isNotSetUp,
   ObjectShell,
   shellHooks,
@@ -244,7 +245,7 @@ describe('create', () => {
     }) as typeof sql.exec);
   }
 
-  it('the spend-cap message from SQL in createObject() becomes the typed, logged error, and the object stays not set up', async () => {
+  it("the spend-cap message from the setup's SQL becomes the typed, logged error, and the object stays not set up", async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('spend-cap-1'));
     const thrown = await runInDurableObject(stub, (instance, state) => {
@@ -258,7 +259,7 @@ describe('create', () => {
     expect(await tablesOf(stub)).toEqual({});
   });
 
-  it('the spend-cap message from the set-up mark write becomes the typed error, and the object stays not set up', async () => {
+  it("the spend-cap message from the set-up mark's write becomes the typed error, and the object stays not set up", async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('spend-cap-mark'));
     const thrown = await runInDurableObject(stub, (instance, state) => {
@@ -275,7 +276,7 @@ describe('create', () => {
 
   // drizzle-orm's migrator catches a statement's error and throws `DrizzleError: Rollback` in its place, so the
   // spend-limit message is gone before the shell sees it: a cap hit inside the migrations is not typed.
-  it("the spend-cap message from a migration statement reaches the caller as drizzle's Rollback, untyped", async () => {
+  it("a spend-cap error from a migration statement in createObject() reaches the caller as drizzle's Rollback, untyped, and the object stays not set up", async () => {
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('migration-cap'));
     const thrown = await runInDurableObject(stub, (instance, state) => {
       capSql(state, /CREATE TABLE `example__item`/);
@@ -321,15 +322,18 @@ describe('create and erase across an outside call', () => {
     await runInDurableObject(stub, () => held.get(name)!(fails));
   }
 
-  it('a second createObject() while the setup is held open waits for it, and a domain call is refused', async () => {
+  it('a second createObject() while the setup is held open waits for it, a domain call is refused, and the creating state reads true', async () => {
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('held-create-1'));
+    expect(await runInDurableObject(stub, (instance) => isCreating(instance))).toBe(false);
     const first = stub.createObject();
     await vi.waitFor(() => expect(held.has('held-create-1')).toBe(true));
     const second = stub.createObject();
     expect(await stub.write('during')).toEqual({ notSetUp: true, method: 'write' });
+    expect(await runInDurableObject(stub, (instance) => isCreating(instance))).toBe(true);
     await settle(stub, 'held-create-1', false);
     await first;
     await second;
+    expect(await runInDurableObject(stub, (instance) => isCreating(instance))).toBe(false);
     expect(calls.setup.get('held-create-1')).toBe(1);
     expect(await stub.write('after')).toBe(1);
   });
