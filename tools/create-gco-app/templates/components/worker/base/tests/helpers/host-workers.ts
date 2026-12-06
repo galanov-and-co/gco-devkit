@@ -7,6 +7,10 @@
  * worker under test with the classes its `wrangler.toml` exports. A unit test reaches no host: it passes a fake
  * (`fake-objects.ts`). Every other script this worker's `wrangler.toml` binds, a host in a unit test or a called worker
  * in any test, runs as a stand-in (`standInWorkers`), so the runtime starts with every binding defined.
+ *
+ * A host runs here with its vars and its own classes only. Its D1 databases, the other scripts it binds and its
+ * `ASSETS` are not given to it, so a host method that reads one finds it undefined and fails inside the host's
+ * code. Test that behaviour in the host's own suite, and fake the method in the caller (`fake-objects.ts`).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
@@ -131,7 +135,8 @@ export function buildHostWorker(projectRoot: string, host: HostWorker): void {
 /**
  * The pool's options for one host: its built modules, each migration the dry run leaves as a `.sql` module typed
  * `Text` (Miniflare's default rules cover only JavaScript), its vars, and each class it exports bound by its
- * upper-case name, which is what makes Miniflare export the class to a caller's `script_name` binding.
+ * upper-case name, which is what makes Miniflare export the class to a caller's `script_name` binding. Nothing
+ * else of the host's `wrangler.toml` is given (see the file's comment).
  */
 export function hostWorkerOptions(host: HostWorker) {
   const durableObjects = Object.fromEntries(
