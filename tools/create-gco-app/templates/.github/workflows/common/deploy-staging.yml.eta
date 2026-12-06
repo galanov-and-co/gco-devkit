@@ -3,19 +3,13 @@
 <% const hostNames = hostComponents.map((c) => c.name); -%>
 <% const callerComponents = (it.components || []).filter((c) => c.type === 'worker' && c.role !== 'durable-object' && (c.bindings || []).some((b) => b.kind === 'durable-object' && hostNames.includes(b.to))); -%>
 <% const ordered = hostComponents.length > 0; -%>
-<% const deployJobs = ordered ? [
-  { key: 'hosts', title: 'hosts', needs: '[split]', matrix: 'needs.split.outputs.hosts', ifLines: ["needs.split.outputs.hosts != '[]'"] },
-  { key: 'callers', title: 'callers of a host', needs: '[split, hosts]', matrix: 'needs.split.outputs.callers', ifLines: [
-      'always() &&',
-      "needs.split.outputs.callers != '[]' &&",
-      "needs.split.result == 'success' &&",
-      "needs.hosts.result != 'failure' &&",
-      "needs.hosts.result != 'cancelled'",
-    ] },
-  { key: 'rest', title: 'other paths', needs: '[split]', matrix: 'needs.split.outputs.rest', ifLines: ["needs.split.outputs.rest != '[]'"] },
-] : [
-  { key: 'deploy', title: undefined, needs: undefined, matrix: 'inputs.paths', ifLines: ["github.ref == 'refs/heads/main'"] },
-]; -%>
+<% /* One tag per line: the workflow lint parses each control tag as a single line. */ -%>
+<% const hostsJob = { key: 'hosts', title: 'hosts', needs: '[split]', matrix: 'needs.split.outputs.hosts', ifLines: ["needs.split.outputs.hosts != '[]'"] }; -%>
+<% const callersIf = ['always() &&', "needs.split.outputs.callers != '[]' &&", "needs.split.result == 'success' &&", "needs.hosts.result != 'failure' &&", "needs.hosts.result != 'cancelled'"]; -%>
+<% const callersJob = { key: 'callers', title: 'callers of a host', needs: '[split, hosts]', matrix: 'needs.split.outputs.callers', ifLines: callersIf }; -%>
+<% const restJob = { key: 'rest', title: 'other paths', needs: '[split]', matrix: 'needs.split.outputs.rest', ifLines: ["needs.split.outputs.rest != '[]'"] }; -%>
+<% const singleJob = { key: 'deploy', title: undefined, needs: undefined, matrix: 'inputs.paths', ifLines: ["github.ref == 'refs/heads/main'"] }; -%>
+<% const deployJobs = ordered ? [hostsJob, callersJob, restJob] : [singleJob]; -%>
 name: Common - Deploy Staging
 
 # Every release's staging deploy, as a workflow of its own: `release.yml`'s `deploy-staging` job dispatches
@@ -83,7 +77,16 @@ jobs:
 <% } -%>
 <% for (const job of deployJobs) { -%>
 <% const matrixPath = `\${{ fromJSON(${job.matrix}) }}`; -%>
-  <%= job.key %>:
+<% /* Each job's key written literally: the workflow lint refuses a key from an output tag. */ -%>
+<% if (job.key === 'hosts') { -%>
+  hosts:
+<% } else if (job.key === 'callers') { -%>
+  callers:
+<% } else if (job.key === 'rest') { -%>
+  rest:
+<% } else { -%>
+  deploy:
+<% } -%>
     name: Deploy to Staging<%= job.title === undefined ? '' : ` ${job.title}` %> (${{ matrix.path }})
 <% if (job.needs !== undefined) { -%>
     needs: <%= job.needs %>
