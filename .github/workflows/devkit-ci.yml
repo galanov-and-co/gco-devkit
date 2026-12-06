@@ -39,8 +39,8 @@ env:
 # ci-test-shards.json, which assigns every package with a test script to exactly one shard. `ci` keeps
 # the name `Build & Test` that the ruleset requires, and fails unless `setup` and every shard
 # succeeded. A push to `main` runs no shard: every change reached `main` through a pull request whose run held them
-# green, and devkit-acceptance-nightly.yml runs them on `main` whenever `main` moved (owner decision 2026-12-06, to cut
-# fleet minutes). Each job's `pnpm install` builds the whole workspace: every package with a `build` script
+# green, and devkit-acceptance-nightly.yml runs them on `main` whenever `main` moved, to cut fleet minutes
+# (gco-devkit#1767). Each job's `pnpm install` builds the whole workspace: every package with a `build` script
 # runs it as its `prepare` script, and a failed build fails the install. The shards' tests import other
 # packages' built `dist/`, so their install must keep running scripts. Before the split, one job did
 # all of it serially.
