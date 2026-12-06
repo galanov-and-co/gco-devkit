@@ -318,7 +318,9 @@
       "issue-reference / Issue Reference",
       "packages",
       "E2E Stub",
-      "Slot CI"
+      "Slot CI",
+      "Host Bundle CI",
+      "Host Bundle Image Pull"
     ],
     "gco-runners-oci-stack": ["Secret Scan", "Issue Reference", "Stack"]
   }
