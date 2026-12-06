@@ -2052,6 +2052,8 @@ describe('addBinding — cross-script bindings', () => {
     const generated = await readText(apiFile('src/worker.generated.ts'));
     expect(generated).toContain("kind: 'durable-object'");
     expect(generated).toContain("name: 'DB_MAIN'");
+    const pkg = (await readJson(apiFile('package.json'))) as { devDependencies: Record<string, string> };
+    expect(pkg.devDependencies['drizzle-orm']).toBe('catalog:');
   });
 
   it.each([
