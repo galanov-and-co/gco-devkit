@@ -33,6 +33,8 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 /** Every location allowed to declare `continue-on-error`, sorted. */
 const PERMITTED = [
+  // The nightly's copy of devkit-ci.yml's test job, step for step (devkit-test-shards-contract.unit.test.ts).
+  '.github/workflows/devkit-acceptance-nightly.yml#test#Preflight — can this job read a private tarball?',
   // Gates nothing: prints a diagnosis of the tarball fetch and lets the real install decide.
   '.github/workflows/devkit-ci.yml#test#Preflight — can this job read a private tarball?',
   // Re-asserted by `Gate on ledger firing` (devkit-osv-ledger-firing.unit.test.ts).

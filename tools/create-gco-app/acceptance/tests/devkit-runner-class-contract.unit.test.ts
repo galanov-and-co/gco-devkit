@@ -302,7 +302,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, which merges the E2E shards' reports.
     // 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, the E2E suite's shard matrix.
     // 57 -> 47: the ten fleet jobs of the frontend CI and PSI reusables left with them.
-    expect(fleet).toHaveLength(47);
+    // 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, the workspace test shards a push to `main` no longer runs.
+    expect(fleet).toHaveLength(48);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -319,12 +320,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 57 -> 58 and 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, a local fleet job holding no secret.
   // 58 -> 59 and 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, a local fleet job, the E2E suite's shard matrix.
   // 59 -> 49 and 57 -> 47: the ten fleet jobs of the frontend reusables left with them; the website ones stay.
-  it("pins the complete 49-job fleet map and re-derives all 47 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(49);
+  // 49 -> 50 and 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, a local fleet job, the nightly's test shards.
+  it("pins the complete 50-job fleet map and re-derives all 48 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(50);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(47);
+    expect(expectedLocal.size).toBe(48);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();

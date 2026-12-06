@@ -8,12 +8,14 @@
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
  * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`,
  * `acceptance-hosted` and `acceptance-ledger`, runs whatever they returned and fails unless each
- * succeeded or was skipped where the Design allows it: the two acceptance jobs and the ledger job on `push`, on a draft, or with the
- * planner's flags false, and `acceptance-parity` with the planner's `parity` false alone. A draft whose planner selected
- * acceptance fails, naming `gh pr ready`, so its green draft check never stands in for the acceptance run. The ledger job checks the
+ * succeeded or was skipped where the Design allows it: the test shards on `push` alone, which runs none of them, the two
+ * acceptance jobs and the ledger job on `push`, on a draft, or with the planner's flags false, and `acceptance-parity`
+ * with the planner's `parity` false alone. A draft whose planner selected acceptance fails, naming `gh pr ready`, so its
+ * green draft check never stands in for the acceptance run. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
- * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s three suite jobs step for step,
- * each without the pull-request part of its condition, the hosted one needing its planner alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
+ * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s test job and three suite jobs
+ * step for step, each without the pull-request part of its condition, the test and hosted ones needing its planner
+ * alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
  * the guards, every entry with files runs its packed `structure-*` files, and each step is pinned to its flag. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
@@ -82,7 +84,11 @@ const GATE_RUN = [
   'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
-  '[ "$TEST_RESULT" = success ] || problems+=("the test shards are ${TEST_RESULT}")',
+  'case "$TEST_RESULT" in',
+  '  success) ;;',
+  '  skipped) [ "$EVENT_NAME" = push ] || problems+=("the test shards are skipped on ${EVENT_NAME}") ;;',
+  '  *) problems+=("the test shards are ${TEST_RESULT}") ;;',
+  'esac',
   '[ "$PLANNER_RESULT" = success ] || problems+=("the planner is ${PLANNER_RESULT}")',
   'case "$PARITY_RESULT" in',
   '  success) ;;',
@@ -113,6 +119,8 @@ const GATE_RUN = [
   'fi',
   '',
 ].join('\n');
+/** The test job's condition: pull requests alone. A push to `main` runs no shard; the nightly runs them on `main`. */
+const TEST_IF = "${{ github.event_name == 'pull_request' }}";
 const RUN_TESTS_STEP = 'Run tests (if test scripts exist)';
 /**
  * The shard's test command, pinned whole: `|| true` would pass a shard whose tests failed, and a
@@ -389,6 +397,8 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   }
   if (test.strategy?.['fail-fast'] !== false)
     problems.push('the test matrix does not set fail-fast: false');
+  if (test.if !== TEST_IF) problems.push('the test job does not run on pull requests alone');
+  if (test.needs !== undefined) problems.push('the test job needs another job');
 
   const run = test.steps?.find((s) => s.name === RUN_TESTS_STEP);
   if (run?.env?.['SHARD'] !== '${{ matrix.shard }}')
@@ -1038,6 +1048,17 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     noTestNeed.jobs['ci']!.needs = GATE_NEEDS.filter((n) => n !== 'test');
     expect(shardWiringProblems(noTestNeed, keys)).toEqual(['Build & Test does not need test']);
 
+    // The shards on every event again, or on none: either way the pin names it.
+    const everyEvent = doc();
+    delete everyEvent.jobs['test']!.if;
+    expect(shardWiringProblems(everyEvent, keys)).toEqual(['the test job does not run on pull requests alone']);
+    const never = doc();
+    never.jobs['test']!.if = "${{ github.event_name == 'push' }}";
+    expect(shardWiringProblems(never, keys)).toEqual(['the test job does not run on pull requests alone']);
+    const waits = doc();
+    waits.jobs['test']!.needs = 'setup';
+    expect(shardWiringProblems(waits, keys)).toEqual(['the test job needs another job']);
+
     // The review's M15: a push to `main` would cancel its own run.
     const cancelAll = doc() as ReturnType<typeof doc> & { concurrency: Record<string, unknown> };
     cancelAll.concurrency['cancel-in-progress'] = true;
@@ -1217,10 +1238,19 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
 
     const failureForm = doc();
     gateOf(failureForm).run = String(gateOf(failureForm).run).replace(
-      '[ "$TEST_RESULT" = success ]',
-      '[ "$TEST_RESULT" != failure ]',
+      '[ "$SETUP_RESULT" = success ]',
+      '[ "$SETUP_RESULT" != failure ]',
     );
     expect(shardWiringProblems(failureForm, keys)).toEqual([
+      'the Build & Test gate step does not run the pinned comparison',
+    ]);
+    // A skipped shard allowed on a pull request too, by dropping the event test.
+    const anySkip = doc();
+    gateOf(anySkip).run = String(gateOf(anySkip).run).replace(
+      'skipped) [ "$EVENT_NAME" = push ] || problems+=("the test shards are skipped on ${EVENT_NAME}") ;;',
+      'skipped) ;;',
+    );
+    expect(shardWiringProblems(anySkip, keys)).toEqual([
       'the Build & Test gate step does not run the pinned comparison',
     ]);
 
@@ -1349,6 +1379,18 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
   };
   const passes: [string, Record<string, string>][] = [
     ['every job succeeded on a ready pull request', {}],
+    [
+      'push: the test shards and both acceptance jobs skipped, flags false',
+      {
+        EVENT_NAME: 'push',
+        DRAFT: '',
+        TEST_RESULT: 'skipped',
+        RUN: 'false',
+        VISUAL: 'false',
+        HERMES: 'false',
+        ...skipped,
+      },
+    ],
     [
       'push: both acceptance jobs skipped, flags false',
       { EVENT_NAME: 'push', DRAFT: '', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
@@ -1483,6 +1525,29 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'acceptance is failure',
     ],
     ['a failed test shard', { TEST_RESULT: 'failure' }, 'the test shards are failure'],
+    [
+      'skipped test shards on a ready pull request',
+      { TEST_RESULT: 'skipped' },
+      'the test shards are skipped on pull_request',
+    ],
+    [
+      'skipped test shards on a draft',
+      { DRAFT: 'true', TEST_RESULT: 'skipped', ...skipped },
+      'the test shards are skipped on pull_request',
+    ],
+    [
+      'a failed test shard on push',
+      {
+        EVENT_NAME: 'push',
+        DRAFT: '',
+        TEST_RESULT: 'failure',
+        RUN: 'false',
+        VISUAL: 'false',
+        HERMES: 'false',
+        ...skipped,
+      },
+      'the test shards are failure',
+    ],
     [
       'a skipped acceptance parity with parity true',
       { PARITY_RESULT: 'skipped' },
@@ -1790,15 +1855,19 @@ describe('Build & Test — the planner and the jobs it drives', () => {
 
 const NIGHTLY = '.github/workflows/devkit-acceptance-nightly.yml';
 /**
- * The nightly's suite jobs, each `devkit-ci.yml`'s job but for this condition and, for the hosted one, `needs`: the
- * nightly has no `setup` or `test` job to wait for, so those need its planner alone.
+ * The nightly's test and suite jobs, each `devkit-ci.yml`'s job but for this condition and, for the test and hosted
+ * ones, `needs`: the nightly's `test` waits for the planner's decision, and its hosted job has no `setup` to wait for,
+ * so those need its planner alone.
  */
 const NIGHTLY_IFS: Readonly<Record<string, string>> = {
+  test: "${{ needs.planner.outputs.run == 'true' }}",
   acceptance: "${{ needs.planner.outputs.run == 'true' }}",
   'acceptance-hosted': "${{ needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true' }}",
   'acceptance-ledger':
     "${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}",
 };
+/** The nightly jobs whose `needs` departs from devkit-ci.yml's: each needs the nightly's planner alone. */
+const NIGHTLY_PLANNER_ONLY = ['test', 'acceptance-hosted'];
 const NIGHTLY_PLANNER_OUTPUTS = {
   run: '${{ steps.changes.outputs.run }}',
   visual: '${{ steps.changes.outputs.visual }}',
@@ -1834,7 +1903,7 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   const ids = Object.keys(jobs).sort();
   if (
     ids.join(',') !==
-    ['acceptance', 'acceptance-hosted', 'acceptance-ledger', 'planner'].join(',')
+    ['acceptance', 'acceptance-hosted', 'acceptance-ledger', 'planner', 'test'].join(',')
   )
     problems.push(`the nightly's jobs are ${ids.join(', ')}`);
   const planner = jobs['planner'];
@@ -1858,12 +1927,12 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
     if (job === undefined) continue;
     if (job.if !== condition)
       problems.push(`the nightly's ${id} does not run on its pinned condition`);
-    const hosted = HOSTED_ACCEPTANCE_JOBS.includes(id);
-    if (hosted && job.needs !== 'planner')
+    const plannerOnly = NIGHTLY_PLANNER_ONLY.includes(id);
+    if (plannerOnly && job.needs !== 'planner')
       problems.push(`the nightly's ${id} does not need the planner alone`);
     const withoutIf = (j: Job | undefined) =>
       Object.fromEntries(
-        Object.entries(j ?? {}).filter(([key]) => key !== 'if' && !(hosted && key === 'needs')),
+        Object.entries(j ?? {}).filter(([key]) => key !== 'if' && !(plannerOnly && key === 'needs')),
       );
     if (canonical(withoutIf(job)) !== canonical(withoutIf(ciJobs[id])))
       problems.push(`the nightly's ${id} departs from devkit-ci.yml's beyond its condition`);
@@ -1975,7 +2044,29 @@ describe('the acceptance nightly', () => {
     const extra = doc();
     extra.jobs['acceptance-parity'] = {};
     expect(nightlyProblems(extra, ci)).toEqual([
-      "the nightly's jobs are acceptance, acceptance-hosted, acceptance-ledger, acceptance-parity, planner",
+      "the nightly's jobs are acceptance, acceptance-hosted, acceptance-ledger, acceptance-parity, planner, test",
+    ]);
+
+    // The nightly's test shards: devkit-ci.yml's job, on the planner's decision alone.
+    const noShards = doc();
+    delete noShards.jobs['test'];
+    expect(nightlyProblems(noShards, ci)).toEqual([
+      "the nightly's jobs are acceptance, acceptance-hosted, acceptance-ledger, planner",
+    ]);
+    const everyNight = doc();
+    delete everyNight.jobs['test']!.if;
+    expect(nightlyProblems(everyNight, ci)).toEqual([
+      "the nightly's test does not run on its pinned condition",
+    ]);
+    const unplanned = doc();
+    delete unplanned.jobs['test']!.needs;
+    expect(nightlyProblems(unplanned, ci)).toEqual([
+      "the nightly's test does not need the planner alone",
+    ]);
+    const tolerantShard = doc();
+    tolerantShard.jobs['test']!.steps!.find((st) => st.name === RUN_TESTS_STEP)!.run = `${RUN_TESTS_RUN}|| true\n`;
+    expect(nightlyProblems(tolerantShard, ci)).toEqual([
+      "the nightly's test departs from devkit-ci.yml's beyond its condition",
     ]);
 
     // The nightly's planner takes devkit-ci.yml's planner pins: its steps, their run lines and keys, and the job's keys.
