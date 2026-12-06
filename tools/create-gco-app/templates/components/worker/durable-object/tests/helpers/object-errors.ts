@@ -2,7 +2,8 @@
  * The vitest pool reports each error a Durable Object throws to its caller as an unhandled error too, beside the
  * rejection the caller awaits: `remote: true`, or `durableObjectReset: true` from a failed start. A host's test
  * config drops those, so an awaited rejection does not fail the run. The blind spot: a test that leaves a rejecting
- * RPC call un-awaited carries the same flags, so it passes too. Only a host takes this filter; other Workers keep it.
+ * RPC call un-awaited carries the same flags, so it passes too. Only a host takes this filter; other Workers' runs
+ * still fail on it.
  */
 export function isRemoteError(error: unknown): boolean | void {
   if (typeof error !== 'object' || error === null) return;
