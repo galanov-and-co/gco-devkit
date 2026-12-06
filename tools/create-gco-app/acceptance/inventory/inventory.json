@@ -2447,6 +2447,8 @@
       "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a cancelled acceptance-hosted",
       "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a cancelled setup on push",
       "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a draft whose planner selected acceptance: the ready run must decide",
+      "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a draft whose planner selected the Hermes file alone",
+      "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a draft whose planner selected the visual file alone",
       "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a failed acceptance entry",
       "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a failed acceptance on a draft",
       "scaffolder|acceptance/tests/devkit-test-shards-contract.unit.test.ts > Build & Test — the gate script decides as the Design allows > fails: a failed acceptance parity entry",

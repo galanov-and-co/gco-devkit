@@ -1397,6 +1397,16 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'a draft runs no acceptance: gh pr ready 42 --repo galanov-and-co/gco-devkit',
     ],
     [
+      'a draft whose planner selected the visual file alone',
+      { DRAFT: 'true', RUN: 'false', VISUAL: 'true', HERMES: 'false', ...skipped },
+      'a draft runs no acceptance: gh pr ready 42 --repo galanov-and-co/gco-devkit',
+    ],
+    [
+      'a draft whose planner selected the Hermes file alone',
+      { DRAFT: 'true', RUN: 'false', VISUAL: 'false', HERMES: 'true', ...skipped },
+      'a draft runs no acceptance: gh pr ready 42 --repo galanov-and-co/gco-devkit',
+    ],
+    [
       'a skipped acceptance with run true on a ready pull request',
       { ACCEPTANCE_RESULT: 'skipped' },
       'acceptance is skipped with run=true',
