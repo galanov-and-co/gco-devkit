@@ -1,8 +1,10 @@
 /**
  * The import scan the architectural fitness tests read (`architecture.ts`): every module specifier a source file
- * imports or re-exports, and what each `@/` or `#/` specifier reaches. It reads text alone, so its own tests run
- * on files they write in memory.
+ * imports or re-exports, and what each `@/` or `#/` specifier reaches. It reads text, so its own tests run on files
+ * they write in memory; `sourceFilesUnder` and `srcAliasImports` read a directory.
  */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 /** A source file under `src/`: its path relative to `src/` (`orders/repository.ts`, `env.ts`) and its text. */
 export interface SourceFile {
@@ -35,15 +37,20 @@ export function stripComments(content: string): string {
 
 /**
  * Each statement's module specifier: `import … from '…'` and `export … from '…'` over any number of lines, a
- * side-effect `import '…'`, and their `type` forms. A dynamic `import('…')` is not a statement and is not read.
+ * side-effect `import '…'`, and their `type` forms.
  */
 const STATEMENT =
   /(?:^|[;}\n])\s*(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s*from\s*)?['"]([^'"\n]+)['"]/g;
 
-/** Every module specifier `content` imports or re-exports, in order. */
+/** Each `import('…')`: a dynamic import, and an import type (`import('…').Item`, `typeof import('…')`). */
+const CALL = /\bimport\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g;
+
+/** Every module specifier `content` imports or re-exports, statements and `import('…')` alike, in order. */
 export function importSpecifiers(content: string): string[] {
   const code = stripComments(content);
-  return [...code.matchAll(STATEMENT)].map((match) => match[1]!);
+  return [...code.matchAll(STATEMENT), ...code.matchAll(CALL)]
+    .sort((a, b) => a.index - b.index)
+    .map((match) => match[1]!);
 }
 
 /** `@/orders`, `@/orders/utils`, `#/orders/index.js`, `#/env.js`: the prefix, the first segment and the rest. */
@@ -84,6 +91,30 @@ export function moduleImports(
       ];
     }),
   );
+}
+
+/**
+ * Every `.ts` file under `dir`, tests and declarations aside, by its path relative to `dir`
+ * (`orders/repository.ts`, `env.ts`), and its text.
+ */
+export function sourceFilesUnder(dir: string): SourceFile[] {
+  const paths = (at: string): string[] =>
+    readdirSync(at).flatMap((entry) => {
+      const full = resolve(at, entry);
+      if (statSync(full).isDirectory()) return paths(full);
+      const source =
+        entry.endsWith('.ts') && !entry.endsWith('.test.ts') && !entry.endsWith('.d.ts');
+      return source ? [full.slice(dir.length + 1)] : [];
+    });
+  return paths(dir).map((path) => ({ path, content: readFileSync(resolve(dir, path), 'utf-8') }));
+}
+
+/**
+ * Every import through `@/` in any file under `srcDir`, the infrastructure directories (`generated`, `i18n`,
+ * `middleware`) included: a host's source never uses it, as each caller compiles that source with its own `@/`.
+ */
+export function srcAliasImports(srcDir: string): AliasImportEntry[] {
+  return aliasImports(sourceFilesUnder(srcDir));
 }
 
 /** Every import through `@/`, by file: a host's source never uses it, as a caller compiles that source. */

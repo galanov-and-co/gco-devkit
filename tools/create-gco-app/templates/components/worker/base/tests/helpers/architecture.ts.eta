@@ -11,8 +11,9 @@ import { resolve } from 'node:path';
 
 import { bindings } from '../../src/worker.generated.js';
 import {
-  aliasImports,
   moduleImports,
+  sourceFilesUnder,
+  srcAliasImports,
   stripComments,
   type AliasImportEntry,
   type ModuleImportEntry,
@@ -50,22 +51,9 @@ const SCHEMA_IMPORT_PATTERNS: RegExp[] = listed.flatMap((binding) =>
 
 const SRC_DIR = resolve(import.meta.dirname, '../../src');
 
-/**
- * Recursively list all `.ts` source files (excluding tests and declarations)
- * within a directory. Returns paths relative to `baseDir`.
- */
-function listSourceFiles(dir: string, baseDir: string = dir): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const fullPath = resolve(dir, entry);
-    if (statSync(fullPath).isDirectory()) {
-      results.push(...listSourceFiles(fullPath, baseDir));
-    } else if (entry.endsWith('.ts') && !entry.endsWith('.test.ts') && !entry.endsWith('.d.ts')) {
-      // Return path relative to baseDir (e.g., 'orders/repository.ts')
-      results.push(fullPath.slice(baseDir.length + 1));
-    }
-  }
-  return results;
+/** Every `.ts` source file under `dir` (tests and declarations aside), by its path relative to `dir`. */
+function listSourceFiles(dir: string): string[] {
+  return sourceFilesUnder(dir).map((file) => file.path);
 }
 
 /**
@@ -136,9 +124,9 @@ export function scanArchitecturalImports(): ArchImportEntry[] {
 
 /** Every source file under `src/`, a file directly under it included, outside the infrastructure directories. */
 function sourceFiles(): SourceFile[] {
-  return listSourceFiles(SRC_DIR)
-    .filter((file) => !INFRASTRUCTURE_DIRS.has(file.split('/')[0] ?? ''))
-    .map((file) => ({ path: file, content: readFileSync(resolve(SRC_DIR, file), 'utf-8') }));
+  return sourceFilesUnder(SRC_DIR).filter(
+    (file) => !INFRASTRUCTURE_DIRS.has(file.path.split('/')[0] ?? ''),
+  );
 }
 
 /**
@@ -150,9 +138,12 @@ export function scanModuleImports(): ModuleImportEntry[] {
   return moduleImports(sourceFiles(), new Set(discoverDomainDirs()));
 }
 
-/** Every `@/` import under `src/`: a host's source never holds one, as each caller compiles it with its own `@/`. */
+/**
+ * Every `@/` import in any file under `src/`, the infrastructure directories included, a dynamic import and an
+ * `import('…')` type too: a host's source never holds one, as each caller compiles it with its own `@/`.
+ */
 export function scanAliasImports(): AliasImportEntry[] {
-  return aliasImports(sourceFiles());
+  return srcAliasImports(SRC_DIR);
 }
 
 /**
