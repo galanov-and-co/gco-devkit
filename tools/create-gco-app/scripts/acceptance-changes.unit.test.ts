@@ -186,6 +186,7 @@ describe('the planner scripts spawn only pnpm ls', () => {
     expect(notPnpmLs(spawned)).toEqual([]);
   });
 
+  // Spawns both planner CLIs end to end, so its time scales with runner load: 78 s seen on a loaded runner.
   it('both planner CLIs, run end to end as the steps run them on a first-party pin, spawn pnpm ls and nothing else', () => {
     const { repo, head } = treeMergeRepo();
     const output = path.join(repo, '.gh-output');
@@ -215,7 +216,7 @@ describe('the planner scripts spawn only pnpm ls', () => {
     const calls = takeCalls();
     expect(calls.length).toBeGreaterThan(0);
     expect(notPnpmLs(calls)).toEqual([]);
-  });
+  }, 240_000);
 
   it('reads the subcommand past flags and their values', () => {
     expect(pnpmSubcommand(['-r', 'ls', '--depth', '-1', '--json'])).toBe('ls');
