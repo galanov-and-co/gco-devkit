@@ -51,6 +51,7 @@ import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
+import { parseProjectLockfile } from '../harness/pnpm-lockfile-document.js';
 
 const ROOT_LEFTHOOK = path.join(DEVKIT_ROOT, 'lefthook.yml');
 const TEMPLATE_LEFTHOOK = path.join(PACKAGE_ROOT, 'templates/root/lefthook.yml.eta');
@@ -76,9 +77,9 @@ function resolveLefthookBinary(): string {
 }
 
 function lockedLefthookVersion(): string {
-  const lock = parseYaml(readFileSync(path.join(DEVKIT_ROOT, 'pnpm-lock.yaml'), 'utf-8')) as {
+  const lock = parseProjectLockfile<{
     importers?: Record<string, { devDependencies?: Record<string, { version?: string }> }>;
-  };
+  }>(readFileSync(path.join(DEVKIT_ROOT, 'pnpm-lock.yaml'), 'utf-8'));
   const version = lock.importers?.['.']?.devDependencies?.['lefthook']?.version;
   if (!version) throw new Error('pnpm-lock.yaml locks no root devDependency `lefthook`');
   return version;
@@ -120,7 +121,9 @@ function run(
 function setup(cwd: string, ...args: string[]): string {
   const result = run('git', args, cwd, { LEFTHOOK: '0' });
   if (result.status !== 0) {
-    throw new Error(`setup \`git ${args.join(' ')}\` failed in ${cwd}:\n${result.stdout}${result.stderr}`);
+    throw new Error(
+      `setup \`git ${args.join(' ')}\` failed in ${cwd}:\n${result.stdout}${result.stderr}`,
+    );
   }
   return result.stdout.trim();
 }
@@ -213,7 +216,10 @@ function refs(gitDir: string, pattern: string): Record<string, string> {
 }
 
 /** Name each sha by the fixture commit it is, so expectations need no raw shas. */
-function labelled(map: Record<string, string>, labels: Record<string, string>): Record<string, string> {
+function labelled(
+  map: Record<string, string>,
+  labels: Record<string, string>,
+): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, sha] of Object.entries(map)) {
     out[name] = Object.entries(labels).find(([, s]) => s === sha)?.[0] ?? `unlabelled:${sha}`;
@@ -298,7 +304,11 @@ const CELLS: readonly Cell[] = [
     id: 'C3',
     title: 'main, upstream set, a commit that only deletes a file',
     kind: 'push',
-    arrange: (fx) => (setup(fx.clone, 'rm', '-q', 'b.txt'), setup(fx.clone, 'commit', '-q', '-m', 'del'), {}),
+    arrange: (fx) => (
+      setup(fx.clone, 'rm', '-q', 'b.txt'),
+      setup(fx.clone, 'commit', '-q', '-m', 'del'),
+      {}
+    ),
     act: ['push', 'origin', 'main'],
     expected: refused(SEEDED),
   },
@@ -330,7 +340,11 @@ const CELLS: readonly Cell[] = [
     id: 'C7',
     title: 'main, no upstream, origin/HEAD present, a file commit',
     kind: 'push',
-    arrange: async (fx) => (setup(fx.clone, 'branch', '-q', '--unset-upstream', 'main'), await commitFile(fx), {}),
+    arrange: async (fx) => (
+      setup(fx.clone, 'branch', '-q', '--unset-upstream', 'main'),
+      await commitFile(fx),
+      {}
+    ),
     act: ['push', 'origin', 'main'],
     expected: refused(SEEDED),
   },
@@ -365,9 +379,18 @@ const CELLS: readonly Cell[] = [
     id: 'C10',
     title: 'a feature branch with a file commit, pushed',
     kind: 'push',
-    arrange: async (fx) => (setup(fx.clone, 'switch', '-q', '-c', 'feat/y'), await commitFile(fx), {}),
+    arrange: async (fx) => (
+      setup(fx.clone, 'switch', '-q', '-c', 'feat/y'),
+      await commitFile(fx),
+      {}
+    ),
     act: ['push', '-u', 'origin', 'feat/y'],
-    expected: { fired: false, lefthook: 'passed', exitCode: 0, refsAfter: { 'feat/x': 'seed', 'feat/y': 'head', main: 'seed' } },
+    expected: {
+      fired: false,
+      lefthook: 'passed',
+      exitCode: 0,
+      refsAfter: { 'feat/x': 'seed', 'feat/y': 'head', main: 'seed' },
+    },
   },
   {
     id: 'C11',
@@ -379,11 +402,21 @@ const CELLS: readonly Cell[] = [
   },
   {
     id: 'C12',
-    title: 'a feature branch pushed to main by refspec (galanov-and-co/gco-portfolio#48, not this guard)',
+    title:
+      'a feature branch pushed to main by refspec (galanov-and-co/gco-portfolio#48, not this guard)',
     kind: 'push',
-    arrange: async (fx) => (setup(fx.clone, 'switch', '-q', '-c', 'feat/y'), await commitFile(fx), {}),
+    arrange: async (fx) => (
+      setup(fx.clone, 'switch', '-q', '-c', 'feat/y'),
+      await commitFile(fx),
+      {}
+    ),
     act: ['push', 'origin', 'HEAD:main'],
-    expected: { fired: false, lefthook: 'passed', exitCode: 0, refsAfter: { 'feat/x': 'seed', main: 'head' } },
+    expected: {
+      fired: false,
+      lefthook: 'passed',
+      exitCode: 0,
+      refsAfter: { 'feat/x': 'seed', main: 'head' },
+    },
   },
   {
     id: 'D1',
@@ -391,7 +424,12 @@ const CELLS: readonly Cell[] = [
     kind: 'push',
     arrange: async (fx) => (setup(fx.clone, 'switch', '-q', '--detach'), await commitFile(fx), {}),
     act: ['push', 'origin', 'HEAD:refs/heads/feat/d'],
-    expected: { fired: false, lefthook: 'passed', exitCode: 0, refsAfter: { 'feat/d': 'head', 'feat/x': 'seed', main: 'seed' } },
+    expected: {
+      fired: false,
+      lefthook: 'passed',
+      exitCode: 0,
+      refsAfter: { 'feat/d': 'head', 'feat/x': 'seed', main: 'seed' },
+    },
   },
   {
     id: 'P1',
@@ -428,7 +466,10 @@ async function runCell(config: string, cell: Cell): Promise<Verdict> {
     cell.kind === 'push' ? refs(fx.remote, 'refs/heads') : refs(fx.clone, 'refs/heads/main');
   const verdict: Verdict = {
     fired: bannerEmitted(output, banner),
-    lefthook: lefthookReport(output, cell.kind === 'push' ? 'prevent-push-to-main' : 'prevent-commit-to-main'),
+    lefthook: lefthookReport(
+      output,
+      cell.kind === 'push' ? 'prevent-push-to-main' : 'prevent-commit-to-main',
+    ),
     exitCode: result.status,
     refsAfter: labelled(after, labels),
   };
@@ -484,7 +525,9 @@ async function rootCheckGuards(): Promise<string> {
   if (!script) throw new Error('gco-devkit/package.json declares no check:guards');
   const repositoryOnly = ' && node check-gh-repo-config-manifest.mjs';
   if (!script.endsWith(repositoryOnly)) {
-    throw new Error('gco-devkit check:guards must finish with the repository-only manifest assertion');
+    throw new Error(
+      'gco-devkit check:guards must finish with the repository-only manifest assertion',
+    );
   }
   return script.slice(0, -repositoryOnly.length);
 }
@@ -495,16 +538,25 @@ async function templateCheckGuards(): Promise<string> {
     .split('\n')
     .filter((line) => /^\s*"check:guards":/.test(line));
   if (lines.length !== 1) {
-    throw new Error(`templates/root/package.json.eta carries ${lines.length} check:guards lines, not 1`);
+    throw new Error(
+      `templates/root/package.json.eta carries ${lines.length} check:guards lines, not 1`,
+    );
   }
   return JSON.parse(lines[0]!.replace(/^\s*"check:guards":\s*/, '').replace(/,\s*$/, '')) as string;
 }
 
-async function runCheckGuards(script: string, lefthookYml: string): Promise<{ status: number | null; stderr: string }> {
+async function runCheckGuards(
+  script: string,
+  lefthookYml: string,
+): Promise<{ status: number | null; stderr: string }> {
   const dir = await mkdtemp(path.join(tmpdir(), 'gco-check-guards-'));
   created.push(dir);
   await writeFile(path.join(dir, 'lefthook.yml'), lefthookYml);
-  const result = spawnSync('sh', ['-c', script], { cwd: dir, encoding: 'utf-8', env: hermeticEnv() });
+  const result = spawnSync('sh', ['-c', script], {
+    cwd: dir,
+    encoding: 'utf-8',
+    env: hermeticEnv(),
+  });
   return { status: result.status, stderr: result.stderr };
 }
 
@@ -529,9 +581,12 @@ describe('check:guards asserts the binding (gco-portfolio#82)', () => {
     expect(await templateCheckGuards()).toBe(await rootCheckGuards());
   });
 
-  it('passes on devkit\'s own lefthook.yml and on the template\'s', async () => {
+  it("passes on devkit's own lefthook.yml and on the template's", async () => {
     const script = await rootCheckGuards();
-    expect(await runCheckGuards(script, await readFile(ROOT_LEFTHOOK, 'utf-8'))).toEqual({ status: 0, stderr: '' });
+    expect(await runCheckGuards(script, await readFile(ROOT_LEFTHOOK, 'utf-8'))).toEqual({
+      status: 0,
+      stderr: '',
+    });
     expect(await runCheckGuards(script, await readFile(TEMPLATE_LEFTHOOK, 'utf-8'))).toEqual({
       status: 0,
       stderr: '',

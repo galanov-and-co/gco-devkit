@@ -17,14 +17,7 @@
  * `mutateCopyleftLockfileEntry` below.
  */
 
-import {
-  appendFile,
-  copyFile,
-  mkdir,
-  readdir,
-  readFile,
-  writeFile,
-} from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseDocument } from 'yaml';
 import {
@@ -33,6 +26,7 @@ import {
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
 import { PACKAGE_ROOT } from './devkit-root.js';
+import { projectLockfileRange } from './pnpm-lockfile-document.js';
 import { git } from './git.js';
 import { isDirectory, isFile } from './build.js';
 import { websiteDir, goDir, mobileDir, workerDir } from './run.js';
@@ -52,10 +46,7 @@ async function appendOrThrow(abs: string, text: string): Promise<void> {
 }
 
 /** Read-modify-write a file via a string transform, throwing if absent. */
-async function patchFile(
-  abs: string,
-  transform: (content: string) => string,
-): Promise<void> {
+async function patchFile(abs: string, transform: (content: string) => string): Promise<void> {
   if (!(await isFile(abs))) missing(abs);
   const before = await readFile(abs, 'utf-8');
   const after = transform(before);
@@ -206,10 +197,7 @@ export async function mutateMaturityGateExemption(projectDir: string): Promise<v
  * suite's own methodology names: the row would have "passed" on an exit code the gate
  * never produced. It was caught only because the assertion also pins the `[1]` text.
  */
-export async function mutateExpoCatalogBoundary(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateExpoCatalogBoundary(projectDir: string, name: string): Promise<void> {
   const mobileRoot = path.join(projectDir, path.dirname(mobileDir(name)));
   let moved = 0;
   for (const instance of await readdir(mobileRoot, { withFileTypes: true })) {
@@ -260,7 +248,8 @@ export async function mutateExpoCatalogBoundary(
 export const SEMGREP_PROBE_FILE = 'semgrep-negative-probe.js';
 
 /** The `--config auto` rule `mutateSemgrepEval`'s sink trips, at ERROR severity. */
-export const SEMGREP_PROBE_RULE = 'javascript.lang.security.detect-child-process.detect-child-process';
+export const SEMGREP_PROBE_RULE =
+  'javascript.lang.security.detect-child-process.detect-child-process';
 
 /**
  * `semgrep` ← inject a command-injection sink. The scaffold's `scan:semgrep`
@@ -278,7 +267,7 @@ export async function mutateSemgrepEval(projectDir: string): Promise<void> {
   await writeFile(
     path.join(projectDir, SEMGREP_PROBE_FILE),
     [
-      "// T3 Phase-3 negative — known semgrep ERROR pattern (command injection).",
+      '// T3 Phase-3 negative — known semgrep ERROR pattern (command injection).',
       "const cp = require('child_process');",
       'function handleRequest(userInput) {',
       "  cp.exec('ls ' + userInput, (err, out) => out);",
@@ -377,9 +366,7 @@ export function secretProbeContent(secret: string): string {
  * @returns the planted credential, so the caller can assert it never appears in the
  *   scan's output — the `--redact` half of the contract.
  */
-export async function mutateCommittedSecret(
-  projectDir: string,
-): Promise<string> {
+export async function mutateCommittedSecret(projectDir: string): Promise<string> {
   const probe = await git(projectDir, ['rev-parse', '--git-dir']);
   if (probe.exitCode !== 0) {
     throw new Error(
@@ -391,11 +378,7 @@ export async function mutateCommittedSecret(
   }
 
   const secret = generateSecretFixture();
-  await writeFile(
-    path.join(projectDir, SECRET_PROBE_FILE),
-    secretProbeContent(secret),
-    'utf-8',
-  );
+  await writeFile(path.join(projectDir, SECRET_PROBE_FILE), secretProbeContent(secret), 'utf-8');
 
   await mkdir(path.join(projectDir, path.dirname(SECRET_ALLOWLISTED_PROBE_FILE)), {
     recursive: true,
@@ -406,11 +389,7 @@ export async function mutateCommittedSecret(
     'utf-8',
   );
 
-  const add = await git(projectDir, [
-    'add',
-    SECRET_PROBE_FILE,
-    SECRET_ALLOWLISTED_PROBE_FILE,
-  ]);
+  const add = await git(projectDir, ['add', SECRET_PROBE_FILE, SECRET_ALLOWLISTED_PROBE_FILE]);
   if (add.exitCode !== 0) {
     throw new Error(
       `negative mutation failed: git add ${SECRET_PROBE_FILE} ` +
@@ -429,8 +408,7 @@ export async function mutateCommittedSecret(
   ]);
   if (commit.exitCode !== 0) {
     throw new Error(
-      `negative mutation failed: git commit (exit ${commit.exitCode}):\n` +
-        commit.output,
+      `negative mutation failed: git commit (exit ${commit.exitCode}):\n` + commit.output,
     );
   }
 
@@ -452,9 +430,7 @@ export async function mutateCommittedSecret(
  * listed in the config. A fresh worker dir with the right script shape +
  * absent from the config is the §6.3 negative.
  */
-export async function mutateOpenapiManifestMissing(
-  projectDir: string,
-): Promise<void> {
+export async function mutateOpenapiManifestMissing(projectDir: string): Promise<void> {
   const probeDir = path.join(projectDir, 'edge', 'workers', 't3-probe');
   await mkdir(probeDir, { recursive: true });
   await writeFile(
@@ -479,14 +455,11 @@ export async function mutateOpenapiManifestMissing(
  * FE `build` ← a build-breaking import. Astro `build` resolves every import; an
  * import of a non-existent module makes Vite fail the build.
  */
-export async function mutateWebsiteBuild(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteBuild(projectDir: string, name: string): Promise<void> {
   const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
-    "\n// T3 Phase-3 negative — build-breaking import.\n" +
+    '\n// T3 Phase-3 negative — build-breaking import.\n' +
       "import '../this-module-does-not-exist.js';\n",
   );
 }
@@ -609,15 +582,11 @@ export async function mutateWebsiteWorkerEntryNamedExport(
  * FE `format:check` ← a mis-indented file. `prettier --check` fails on any file
  * whose formatting differs. We badly-indent an existing source file.
  */
-export async function mutateWebsiteFormat(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteFormat(projectDir: string, name: string): Promise<void> {
   const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
-    '\n          export const __t3FormatProbe        =        ' +
-      "'mis-indented'   ;\n",
+    '\n          export const __t3FormatProbe        =        ' + "'mis-indented'   ;\n",
   );
 }
 
@@ -628,10 +597,7 @@ export async function mutateWebsiteFormat(
  * fixture also fails `lint:fix` / the pre-commit `eslint --fix` hook — an
  * auto-fixable violation would be silently repaired there.
  */
-export async function mutateWebsiteLintCode(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteLintCode(projectDir: string, name: string): Promise<void> {
   const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
@@ -651,15 +617,8 @@ export const LINT_CSS_NEGATIVE_RULE = 'declaration-block-single-line-max-declara
  * rule, {@link LINT_CSS_NEGATIVE_RULE}: the upper-case hex and property name are
  * not reported.
  */
-export async function mutateWebsiteLintCss(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const css = path.join(
-    projectDir,
-    websiteDir(name),
-    'src/styles/global.css',
-  );
+export async function mutateWebsiteLintCss(projectDir: string, name: string): Promise<void> {
+  const css = path.join(projectDir, websiteDir(name), 'src/styles/global.css');
   await appendOrThrow(
     css,
     '\n/* T3 Phase-3 negative — stylelint violation */\n' +
@@ -745,10 +704,7 @@ export async function mutateWebsiteCssPxFontSizeAstro(
 }
 
 /** FE `lint:css` ← a px `--text-*` token in `global.css`'s `@theme`. */
-export async function mutateWebsiteCssPxTextToken(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteCssPxTextToken(projectDir: string, name: string): Promise<void> {
   await patchThemeBlock(projectDir, name, ['--text-lg: 18px;']);
 }
 
@@ -788,16 +744,10 @@ export async function mutateWebsiteCssReasonedPxToken(
  * FE `lint:astro` ← an `astro check` type error inside an `.astro` page. We
  * inject a type-invalid expression into the index page's frontmatter.
  */
-export async function mutateWebsiteLintAstro(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteLintAstro(projectDir: string, name: string): Promise<void> {
   const page = localePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
-    content.replace(
-      '---\n',
-      '---\nconst __t3AstroProbe: number = "not a number";\n',
-    ),
+    content.replace('---\n', '---\nconst __t3AstroProbe: number = "not a number";\n'),
   );
 }
 
@@ -805,17 +755,9 @@ export async function mutateWebsiteLintAstro(
  * FE `test:unit` ← a failing unit test. We add a `.unit.test.ts` whose
  * assertion is guaranteed false; vitest exits non-zero.
  */
-export async function mutateWebsiteTestUnit(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteTestUnit(projectDir: string, name: string): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      websiteDir(name),
-      'src',
-      't3-negative.unit.test.ts',
-    ),
+    path.join(projectDir, websiteDir(name), 'src', 't3-negative.unit.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
       "describe('T3 Phase-3 negative', () => {",
@@ -848,18 +790,9 @@ export const UNCOVERED_GO_FILE = 't3_uncovered.go';
  * The function lives in `src/utils/` (a covered, non-excluded path) and has
  * many uncovered branches so the threshold breach is unambiguous.
  */
-export async function mutateWebsiteCoverageDrop(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteCoverageDrop(projectDir: string, name: string): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      websiteDir(name),
-      'src',
-      'utils',
-      UNCOVERED_TS_FILE,
-    ),
+    path.join(projectDir, websiteDir(name), 'src', 'utils', UNCOVERED_TS_FILE),
     UNCOVERED_TS_MODULE,
     'utf-8',
   );
@@ -873,12 +806,7 @@ export async function mutateWebsiteTestIntegration(
   name: string,
 ): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      websiteDir(name),
-      'src',
-      't3-negative.integration.test.ts',
-    ),
+    path.join(projectDir, websiteDir(name), 'src', 't3-negative.integration.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
       "describe('T3 Phase-3 negative integration', () => {",
@@ -896,10 +824,7 @@ export async function mutateWebsiteTestIntegration(
  * FE `a11y` ← an `<img>` without `alt`. The a11y check runs axe against the
  * built `dist/`; an image with no `alt` attribute is an axe violation.
  */
-export async function mutateWebsiteA11y(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteA11y(projectDir: string, name: string): Promise<void> {
   const page = localePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
@@ -920,10 +845,7 @@ export async function mutateWebsiteA11y(
  * injects beside an island) is treated as inline and never evaluated. Each
  * button carries text so `button-name` does not fire alongside.
  */
-export async function mutateWebsiteA11yTargetSize(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteA11yTargetSize(projectDir: string, name: string): Promise<void> {
   const page = localePageFile(projectDir, name, 'index.astro');
   const button = (n: number): string =>
     `<button type="button" class="btn" style="min-height:0;height:40px">Option ${n}</button>`;
@@ -945,10 +867,7 @@ export async function mutateWebsiteA11yTargetSize(
  * name alone), so the mutation gives it one, through the `(t) => string` shape
  * `PageMeta` takes; every language's home page then builds the placeholder.
  */
-export async function mutateWebsiteSeo(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteSeo(projectDir: string, name: string): Promise<void> {
   const meta = localePageFile(projectDir, name, '_index.meta.ts');
   await patchFile(meta, (content) =>
     content.replace(
@@ -968,10 +887,7 @@ export async function mutateWebsiteSeo(
  * which recompiles every catalog and would repair the mutation before the
  * assert read it.
  */
-export async function mutateWebsiteEmptyCatalog(
-  projectDir: string,
-  name: string,
-): Promise<string> {
+export async function mutateWebsiteEmptyCatalog(projectDir: string, name: string): Promise<string> {
   const catalogs = path.join(projectDir, websiteDir(name), 'public/_i18n');
   if (!(await isDirectory(catalogs))) missing(catalogs);
   const defaultLocale = await projectDefaultLocale(projectDir);
@@ -991,13 +907,13 @@ export async function mutateWebsiteEmptyCatalog(
  * `t('seo.ogImageAlt', { title })` itself, so every page, whose alt
  * interpolates the page title, carries U+2068/U+2069 in its head.
  */
-export async function mutateWebsiteHeadIsolates(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteHeadIsolates(projectDir: string, name: string): Promise<void> {
   const layout = path.join(projectDir, websiteDir(name), 'src/layouts/BaseLayout.astro');
   await patchFile(layout, (content) =>
-    content.replace("stripIsolates(t('seo.ogImageAlt', { title }))", "t('seo.ogImageAlt', { title })"),
+    content.replace(
+      "stripIsolates(t('seo.ogImageAlt', { title }))",
+      "t('seo.ogImageAlt', { title })",
+    ),
   );
 }
 
@@ -1035,15 +951,10 @@ export async function mutateWebsitePickerRowLang(
  * document is measured unconditionally, whereas an external asset resolves
  * against the Astro `base` and might not be discovered at all.
  */
-export async function mutateWebsitePerfBudget(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsitePerfBudget(projectDir: string, name: string): Promise<void> {
   const bloat = buildBudgetBreachingMarkup();
   const page = localePageFile(projectDir, name, 'index.astro');
-  await patchFile(page, (content) =>
-    content.replace('</main>', `  ${bloat}</main>`),
-  );
+  await patchFile(page, (content) => content.replace('</main>', `  ${bloat}</main>`));
 }
 
 /**
@@ -1073,10 +984,7 @@ export async function mutateWebsitePerfBudget(
  * so a template edit that moves either one surfaces loudly instead of leaving a
  * negative that silently stopped breaching.
  */
-export async function mutateWebsiteIslandPayload(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteIslandPayload(projectDir: string, name: string): Promise<void> {
   const fe = path.join(projectDir, websiteDir(name));
   const islandDir = path.join(fe, 'src/modules/counter/components');
   await writeFile(
@@ -1106,10 +1014,7 @@ export async function mutateWebsiteIslandPayload(
  * requires the override to be keyed on the real path, and the proof exercises
  * both keys to show the difference is real rather than asserted.
  */
-export function reactProbePagePath(
-  websiteName: string,
-  defaultLocale: string,
-): string {
+export function reactProbePagePath(websiteName: string, defaultLocale: string): string {
   return `/${websiteName}/${defaultLocale}/react-probe`;
 }
 
@@ -1141,10 +1046,7 @@ export const REACT_PROBE_ROUTE = 'react-probe';
  * `[locale]` route, so it builds once, in the default language: one page, one
  * budget key.
  */
-export async function mutateWebsiteReactIsland(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteReactIsland(projectDir: string, name: string): Promise<void> {
   const fe = path.join(projectDir, websiteDir(name));
   const moduleDir = path.join(fe, 'src/modules/react-probe');
   await mkdir(moduleDir, { recursive: true });
@@ -1168,11 +1070,7 @@ export async function mutateWebsiteReactIsland(
 
   const localeRoute = localePageFile(projectDir, name, 'index.astro');
   if (!(await isFile(localeRoute))) missing(localeRoute);
-  const pagesDir = path.join(
-    fe,
-    'src/pages',
-    await projectDefaultLocale(projectDir),
-  );
+  const pagesDir = path.join(fe, 'src/pages', await projectDefaultLocale(projectDir));
   await mkdir(pagesDir, { recursive: true });
   await writeFile(
     path.join(pagesDir, `_${REACT_PROBE_ROUTE}.meta.ts`),
@@ -1243,19 +1141,16 @@ export async function setPageWeightBudgetOverride(
   name: string,
   entry: { pagePath: string; budgetsKb: Readonly<Record<string, number>> },
 ): Promise<void> {
-  const budgetsFile = path.join(
-    projectDir,
-    websiteDir(name),
-    'performance-budgets.json',
-  );
+  const budgetsFile = path.join(projectDir, websiteDir(name), 'performance-budgets.json');
   await patchFile(budgetsFile, (content) => {
     const budgets = JSON.parse(content) as LighthouseBudgetEntry[];
     const kept = budgets.filter((b) => b.path !== entry.pagePath);
     kept.push({
       path: entry.pagePath,
-      resourceSizes: Object.entries(entry.budgetsKb).map(
-        ([resourceType, budget]) => ({ resourceType, budget }),
-      ),
+      resourceSizes: Object.entries(entry.budgetsKb).map(([resourceType, budget]) => ({
+        resourceType,
+        budget,
+      })),
     });
     return JSON.stringify(kept, null, 2) + '\n';
   });
@@ -1308,7 +1203,9 @@ export const COPYLEFT_PROBE = {
  * packages in two maps — `packages:` (metadata) and `snapshots:` (the resolved
  * graph) — and osv-scanner reads the `name@version` keys. Adding the probe to
  * both is enough for it to be scanned; no install is required, and the
- * `resolution.integrity` value is never verified by the scanner.
+ * `resolution.integrity` value is never verified by the scanner. Both maps are
+ * the PROJECT document's: from pnpm 12 the file opens with an env document
+ * that has its own `packages:` (see `pnpm-lockfile-document.ts`).
  *
  * Deliberately NOT `pnpm install --lockfile-only`: the shared scaffolds resolve
  * first-party packages through `link:` overrides in
@@ -1321,9 +1218,7 @@ export const COPYLEFT_PROBE = {
  * root, so one injection covers the whole scan regardless of which components
  * a scenario selected.
  */
-export async function mutateCopyleftLockfileEntry(
-  projectDir: string,
-): Promise<void> {
+export async function mutateCopyleftLockfileEntry(projectDir: string): Promise<void> {
   const lockPath = path.join(projectDir, 'pnpm-lock.yaml');
   if (!(await isFile(lockPath))) missing(lockPath);
   const lock = await readFile(lockPath, 'utf-8');
@@ -1337,12 +1232,13 @@ export async function mutateCopyleftLockfileEntry(
     );
   }
 
-  // Both maps are top-level keys of the v9 lockfile. Insert immediately after
-  // each header so the mutation does not depend on alphabetical placement.
+  // Both maps are top-level keys of the project document. Insert immediately
+  // after each header so the mutation does not depend on alphabetical placement.
   const inject = (text: string, section: string, entry: string): string => {
+    const { start, end } = projectLockfileRange(text);
     const header = `\n${section}:\n`;
-    const at = text.indexOf(header);
-    if (at === -1) {
+    const at = text.slice(start, end).indexOf(header) + start;
+    if (at === start - 1) {
       throw new Error(
         `negative mutation target missing: no \`${section}:\` section in ` +
           `${lockPath}. The pnpm lockfile format changed; the licence ` +
@@ -1396,10 +1292,7 @@ function svelteIslandTest(projectDir: string, name: string): string {
  * making the failure attributable to the type gate rather than an incidental
  * unused-symbol error.
  */
-export async function mutateWebsiteSvelteLint(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteSvelteLint(projectDir: string, name: string): Promise<void> {
   await patchFile(svelteIsland(projectDir, name), (content) =>
     content.replace(
       'let count = $state(0);',
@@ -1416,10 +1309,7 @@ export async function mutateWebsiteSvelteLint(
  * file-attributed positive: it proves the `.svelte` island test is
  * actually EXECUTED, not merely present in a suite whose other tests pass.
  */
-export async function mutateWebsiteSvelteTest(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteSvelteTest(projectDir: string, name: string): Promise<void> {
   await patchFile(svelteIslandTest(projectDir, name), (content) =>
     content.replace('`${label}: 0`', '`${label}: 999`'),
   );
@@ -1437,10 +1327,7 @@ export async function mutateWebsiteSvelteTest(
  * binding, so `no-unused-vars` never pre-empts it — the ONLY error is
  * `module-boundary`.
  */
-export async function mutateWebsiteSvelteBoundary(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteSvelteBoundary(projectDir: string, name: string): Promise<void> {
   await patchFile(svelteIsland(projectDir, name), (content) =>
     content.replace(
       "import type { CounterProps } from '../types';",
@@ -1460,10 +1347,7 @@ export async function mutateWebsiteSvelteBoundary(
  * no `alt` triggers `a11y_missing_attribute` → `lint:code` exits non-zero.
  * This is the sole repeatable proof that the `.svelte` static-a11y gate fires.
  */
-export async function mutateWebsiteSvelteA11y(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteSvelteA11y(projectDir: string, name: string): Promise<void> {
   await patchFile(svelteIsland(projectDir, name), (content) =>
     content.replace(
       '</button>',
@@ -1495,12 +1379,7 @@ export async function mutateWebsiteArchitectureFitness(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const fitnessTest = path.join(
-    projectDir,
-    websiteDir(name),
-    'src',
-    'architecture.unit.test.ts',
-  );
+  const fitnessTest = path.join(projectDir, websiteDir(name), 'src', 'architecture.unit.test.ts');
   if (!(await isFile(fitnessTest))) missing(fitnessTest);
 
   const probe = path.join(
@@ -1534,14 +1413,11 @@ export async function mutateWebsiteArchitectureFitness(
 // ─── worker checks ───────────────────────────────────────────────────────────
 
 /** worker `build` (wrangler dry-run) ← a build-breaking import. */
-export async function mutateWorkerBuild(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerBuild(projectDir: string, name: string): Promise<void> {
   const index = path.join(projectDir, workerDir(name), 'src/index.ts');
   await appendOrThrow(
     index,
-    "\n// T3 Phase-3 negative — build-breaking import.\n" +
+    '\n// T3 Phase-3 negative — build-breaking import.\n' +
       "import './this-worker-module-does-not-exist.js';\n",
   );
 }
@@ -1560,7 +1436,8 @@ export async function mutateUntranslatedMessage(projectDir: string): Promise<str
     if (key in catalog) return content;
     catalog[key] = {
       message: 'Goodbye, {name}!',
-      context: 'T3 Phase-3 negative: what the API answers when a client signs off; {name} is the caller.',
+      context:
+        'T3 Phase-3 negative: what the API answers when a client signs off; {name} is the caller.',
     };
     return `${JSON.stringify(catalog, null, 2)}\n`;
   });
@@ -1568,15 +1445,11 @@ export async function mutateUntranslatedMessage(projectDir: string): Promise<str
 }
 
 /** worker `format:check` ← a mis-indented file. */
-export async function mutateWorkerFormat(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerFormat(projectDir: string, name: string): Promise<void> {
   const index = path.join(projectDir, workerDir(name), 'src/index.ts');
   await appendOrThrow(
     index,
-    '\n      export const __t3WorkerFormatProbe   =   ' +
-      "'mis-indented'  ;\n",
+    '\n      export const __t3WorkerFormatProbe   =   ' + "'mis-indented'  ;\n",
   );
 }
 
@@ -1586,10 +1459,7 @@ export async function mutateWorkerFormat(
  * non-auto-fixable unused local (`no-unused-vars`, error-level) so the fixture
  * also fails `lint:fix` / the pre-commit `eslint --fix` hook.
  */
-export async function mutateWorkerLintCode(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerLintCode(projectDir: string, name: string): Promise<void> {
   const index = path.join(projectDir, workerDir(name), 'src/index.ts');
   await appendOrThrow(
     index,
@@ -1606,17 +1476,8 @@ export async function mutateWorkerLintCode(
  * re-runs codegen, and fails on any diff. We mutate a generated file so the
  * regenerated output differs from the (now-edited) on-disk snapshot.
  */
-export async function mutateWorkerCodegenDrift(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const genDir = path.join(
-    projectDir,
-    workerDir(name),
-    'src',
-    'generated',
-    'orval',
-  );
+export async function mutateWorkerCodegenDrift(projectDir: string, name: string): Promise<void> {
+  const genDir = path.join(projectDir, workerDir(name), 'src', 'generated', 'orval');
   const files = await listTsRecursive(genDir);
   if (files.length === 0) {
     missing(`${genDir}/*.ts (no generated orval artifacts to drift)`);
@@ -1637,17 +1498,8 @@ export async function mutateWorkerCodegenDrift(
  * generated file regresses into unused-symbol shape (the failure mode
  * 0f7ab7c + 3e03457 closed for empty / manual-only specs).
  */
-export async function mutateWorkerCodegenTsc6133(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const genDir = path.join(
-    projectDir,
-    workerDir(name),
-    'src',
-    'generated',
-    'orval',
-  );
+export async function mutateWorkerCodegenTsc6133(projectDir: string, name: string): Promise<void> {
+  const genDir = path.join(projectDir, workerDir(name), 'src', 'generated', 'orval');
   const files = await listTsRecursive(genDir);
   if (files.length === 0) {
     missing(`${genDir}/*.ts (no generated orval artifacts to inject TS6133)`);
@@ -1664,17 +1516,9 @@ export async function mutateWorkerCodegenTsc6133(
 }
 
 /** worker `test:unit` ← a failing unit test. */
-export async function mutateWorkerTestUnit(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerTestUnit(projectDir: string, name: string): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      workerDir(name),
-      'tests',
-      't3-negative.unit.test.ts',
-    ),
+    path.join(projectDir, workerDir(name), 'tests', 't3-negative.unit.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
       "describe('T3 Phase-3 negative', () => {",
@@ -1694,34 +1538,18 @@ export async function mutateWorkerTestUnit(
  * `src/generated`). An uncovered exported module under `src/` drops coverage
  * below 90%.
  */
-export async function mutateWorkerCoverageDrop(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerCoverageDrop(projectDir: string, name: string): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      workerDir(name),
-      'src',
-      UNCOVERED_TS_FILE,
-    ),
+    path.join(projectDir, workerDir(name), 'src', UNCOVERED_TS_FILE),
     UNCOVERED_TS_MODULE,
     'utf-8',
   );
 }
 
 /** worker `test:integration` ← a failing integration test. */
-export async function mutateWorkerTestIntegration(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerTestIntegration(projectDir: string, name: string): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      workerDir(name),
-      'tests',
-      't3-negative.integration.test.ts',
-    ),
+    path.join(projectDir, workerDir(name), 'tests', 't3-negative.integration.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
       "describe('T3 Phase-3 negative integration', () => {",
@@ -1740,25 +1568,23 @@ export async function mutateWorkerTestIntegration(
  * (1536 KB). We add a large string constant the worker entrypoint imports, so
  * the wrangler bundle exceeds the limit.
  */
-export async function mutateWorkerBundleBloat(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerBundleBloat(projectDir: string, name: string): Promise<void> {
   const wk = path.join(projectDir, workerDir(name));
   // ~1.6 MB of string literal: past the 1536 KB limit on its own.
   const bloat = 'A'.repeat(1_600 * 1024);
   await writeFile(
     path.join(wk, 'src', 't3-bloat.ts'),
-    `// T3 Phase-3 negative — oversized worker bundle.\n` +
-      `export const T3_BLOAT = "${bloat}";\n`,
+    `// T3 Phase-3 negative — oversized worker bundle.\n` + `export const T3_BLOAT = "${bloat}";\n`,
     'utf-8',
   );
   const index = path.join(wk, 'src/index.ts');
-  await patchFile(index, (content) =>
-    "import { T3_BLOAT } from './t3-bloat.js';\n" +
-    content +
-    '\n// Reference the bloat so the bundler keeps it.\n' +
-    'export const __t3KeepBloat = T3_BLOAT.length;\n',
+  await patchFile(
+    index,
+    (content) =>
+      "import { T3_BLOAT } from './t3-bloat.js';\n" +
+      content +
+      '\n// Reference the bloat so the bundler keeps it.\n' +
+      'export const __t3KeepBloat = T3_BLOAT.length;\n',
   );
 }
 
@@ -1769,15 +1595,11 @@ export async function mutateWorkerBundleBloat(
  * file whose formatting differs. We badly-indent an always-present source file
  * (`src/utils/log.ts`).
  */
-export async function mutateMobileFormat(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateMobileFormat(projectDir: string, name: string): Promise<void> {
   const log = path.join(projectDir, mobileDir(name), 'src/utils/log.ts');
   await appendOrThrow(
     log,
-    '\n        export const __t3MobileFormatProbe   =   ' +
-      "'mis-indented'  ;\n",
+    '\n        export const __t3MobileFormatProbe   =   ' + "'mis-indented'  ;\n",
   );
 }
 
@@ -1790,10 +1612,7 @@ export async function mutateMobileFormat(
  * linted production source; `src/**` is where the strict TS config + the
  * modulith-boundary rule apply).
  */
-export async function mutateMobileLintCode(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateMobileLintCode(projectDir: string, name: string): Promise<void> {
   const log = path.join(projectDir, mobileDir(name), 'src/utils/log.ts');
   await appendOrThrow(
     log,
@@ -1815,10 +1634,7 @@ export async function mutateMobileLintCode(
  * file FAIL `lint:code` instead of quietly never running. The file body is
  * otherwise prettier+eslint clean so the ONLY violation is the filename rule.
  */
-export async function mutateMobileTestFilename(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateMobileTestFilename(projectDir: string, name: string): Promise<void> {
   // `src/t3-badname.test.ts` matches the ESLint test-file glob (test files) —
   // firing `local/test-filename-pattern` — but does NOT match Jest's
   // `.unit.test` / `.integration.test` discovery globs, so it is exactly the
@@ -1858,17 +1674,9 @@ export const MOBILE_TEST_UNIT_PROBE = {
  * (`describe`/`it`/`expect`) are ambient under the `jest-expo` preset — NO
  * `import` (unlike the Vitest scaffolds), so the fixture stays runnable.
  */
-export async function mutateMobileTestUnit(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateMobileTestUnit(projectDir: string, name: string): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      mobileDir(name),
-      'tests',
-      't3-negative.unit.test.ts',
-    ),
+    path.join(projectDir, mobileDir(name), 'tests', 't3-negative.unit.test.ts'),
     [
       `describe('${MOBILE_TEST_UNIT_PROBE.suite}', () => {`,
       `  it('${MOBILE_TEST_UNIT_PROBE.test}', () => {`,
@@ -1889,10 +1697,7 @@ export async function mutateMobileTestUnit(
  * the always-present home route `src/app/index.tsx` — guaranteed to sit in the
  * `expo-router/entry` module graph, so the broken edge is actually traversed.
  */
-export async function mutateMobileBuild(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateMobileBuild(projectDir: string, name: string): Promise<void> {
   const index = path.join(projectDir, mobileDir(name), 'src/app/index.tsx');
   await appendOrThrow(
     index,
@@ -1923,14 +1728,8 @@ export async function mutateMobileTokenEntryImport(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const layout = path.join(
-    projectDir,
-    mobileDir(name),
-    'src/app/_layout.tsx',
-  );
-  await patchFile(layout, (content) =>
-    content.replace("import '../global.css';\n", ''),
-  );
+  const layout = path.join(projectDir, mobileDir(name), 'src/app/_layout.tsx');
+  await patchFile(layout, (content) => content.replace("import '../global.css';\n", ''));
 }
 
 /**
@@ -1947,10 +1746,7 @@ export const MOBILE_NATIVE_KEYS = {
 } as const;
 
 /** The value {@link mutateMobileNativeKeys} writes for `platform` in the language `tag`. */
-export function mobileNativeString(
-  platform: keyof typeof MOBILE_NATIVE_KEYS,
-  tag: string,
-): string {
+export function mobileNativeString(platform: keyof typeof MOBILE_NATIVE_KEYS, tag: string): string {
   const { english } = MOBILE_NATIVE_KEYS[platform];
   return tag === 'en' ? english : `${english} (${tag})`;
 }
@@ -1974,12 +1770,8 @@ export function mobileNativeString(
  * keeps as a person's own value; a bare string there is refused by `sync` as a
  * hand edit of a file `translate` owns.
  */
-export async function mutateMobileNativeKeys(
-  projectDir: string,
-  name: string,
-): Promise<string[]> {
-  const catalogFile = (tag: string): string =>
-    path.join(projectDir, 'i18n', `${tag}.json`);
+export async function mutateMobileNativeKeys(projectDir: string, name: string): Promise<string[]> {
+  const catalogFile = (tag: string): string => path.join(projectDir, 'i18n', `${tag}.json`);
   const readCatalog = async (file: string): Promise<Record<string, unknown>> => {
     if (!(await isFile(file))) missing(file);
     return JSON.parse(await readFile(file, 'utf-8')) as Record<string, unknown>;
@@ -1989,9 +1781,9 @@ export async function mutateMobileNativeKeys(
 
   const expoLocales = path.join(projectDir, mobileDir(name), 'expo-locales.json');
   if (!(await isFile(expoLocales))) missing(expoLocales);
-  const { supportedLocales: tags } = JSON.parse(
-    await readFile(expoLocales, 'utf-8'),
-  ) as { supportedLocales: string[] };
+  const { supportedLocales: tags } = JSON.parse(await readFile(expoLocales, 'utf-8')) as {
+    supportedLocales: string[];
+  };
   if (!tags.includes('en') || tags.length < 2) {
     throw new Error(
       `${expoLocales} lists ${tags.length} language(s): the row needs English ` +
@@ -2062,13 +1854,7 @@ export async function mutateMobileRestrictedImport(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  const route = path.join(
-    projectDir,
-    mobileDir(name),
-    'src',
-    'app',
-    'index.tsx',
-  );
+  const route = path.join(projectDir, mobileDir(name), 'src', 'app', 'index.tsx');
   await patchFile(
     route,
     (content) =>
@@ -2096,17 +1882,8 @@ export async function mutateMobileRestrictedImport(
  * would vacuously pass). `className="` appears only in real JSX (comments use a
  * backtick-quoted `className`), so the mutation always lands in linted code.
  */
-export async function mutateMobileColorLiteral(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const screen = path.join(
-    projectDir,
-    mobileDir(name),
-    'src',
-    'app',
-    'index.tsx',
-  );
+export async function mutateMobileColorLiteral(projectDir: string, name: string): Promise<void> {
+  const screen = path.join(projectDir, mobileDir(name), 'src', 'app', 'index.tsx');
   await patchFile(screen, (content) =>
     content.replace('className="', 'className="text-[#ff0000] '),
   );
@@ -2149,9 +1926,8 @@ export async function mutateMobileDropInternalRegex(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  await patchFile(
-    path.join(projectDir, mobileDir(name), 'eslint.config.mjs'),
-    (content) => content.replace("    settings: { 'import-x/internal-regex': '^@/' },\n", ''),
+  await patchFile(path.join(projectDir, mobileDir(name), 'eslint.config.mjs'), (content) =>
+    content.replace("    settings: { 'import-x/internal-regex': '^@/' },\n", ''),
   );
 }
 
@@ -2165,13 +1941,11 @@ export async function mutateMobileLayoutImportSwap(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  await patchFile(
-    path.join(projectDir, mobileDir(name), 'src', 'app', '_layout.tsx'),
-    (content) =>
-      content.replace(
-        "import { Stack } from 'expo-router';\nimport { StatusBar } from 'expo-status-bar';\n",
-        "import { StatusBar } from 'expo-status-bar';\nimport { Stack } from 'expo-router';\n",
-      ),
+  await patchFile(path.join(projectDir, mobileDir(name), 'src', 'app', '_layout.tsx'), (content) =>
+    content.replace(
+      "import { Stack } from 'expo-router';\nimport { StatusBar } from 'expo-status-bar';\n",
+      "import { StatusBar } from 'expo-status-bar';\nimport { Stack } from 'expo-router';\n",
+    ),
   );
 }
 
@@ -2183,13 +1957,11 @@ export async function mutateMobileDropLayoutOverride(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  await patchFile(
-    path.join(projectDir, mobileDir(name), 'eslint.config.mjs'),
-    (content) =>
-      content.replace(
-        /\n {2}\{\n {4}files: \['src\/app\/_layout\.tsx'\],\n {4}rules: \{[^}]*\},\n {2}\},\n/,
-        '\n',
-      ),
+  await patchFile(path.join(projectDir, mobileDir(name), 'eslint.config.mjs'), (content) =>
+    content.replace(
+      /\n {2}\{\n {4}files: \['src\/app\/_layout\.tsx'\],\n {4}rules: \{[^}]*\},\n {2}\},\n/,
+      '\n',
+    ),
   );
 }
 
@@ -2208,8 +1980,7 @@ export const MOBILE_TYPE_PROBES = {
   fontCoverage: {
     file: 'tests/font-coverage.unit.test.ts',
     test:
-      'finds every character a shipped language prints in each face ' +
-      'bundled for its script',
+      'finds every character a shipped language prints in each face ' + 'bundled for its script',
     /** The first face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
     face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
     /**
@@ -2272,35 +2043,22 @@ export async function mutateMobileFaceWithoutNnbsp(
     await mkdir(path.dirname(path.join(app, file)), { recursive: true });
     await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, file));
   }
-  const faces =
-    'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};';
+  const faces = 'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};';
   const allowed =
     'export const FALLBACK_ALLOWED: Readonly<Record<string, readonly string[]>> = {};';
-  await patchFile(
-    path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'),
-    (content) => {
-      if (!content.includes(faces) || !content.includes(allowed)) return content;
-      return content
-        .replace(faces, faces.replace('{}', `{ Latn: ['${face}', '${allowedFace}'] }`))
-        .replace(allowed, allowed.replace('{}', `{ '${allowedFace}': ['\\u202F'] }`));
-    },
-  );
+  await patchFile(path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'), (content) => {
+    if (!content.includes(faces) || !content.includes(allowed)) return content;
+    return content
+      .replace(faces, faces.replace('{}', `{ Latn: ['${face}', '${allowedFace}'] }`))
+      .replace(allowed, allowed.replace('{}', `{ '${allowedFace}': ['\\u202F'] }`));
+  });
 }
 
 // ─── Go checks ───────────────────────────────────────────────────────────────
 
 /** Go `fmt-check` ← an unformatted `.go` file (bad indentation gofmt rejects). */
-export async function mutateGoFmt(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const target = path.join(
-    projectDir,
-    goDir(name),
-    'modules',
-    'health',
-    'types.go',
-  );
+export async function mutateGoFmt(projectDir: string, name: string): Promise<void> {
+  const target = path.join(projectDir, goDir(name), 'modules', 'health', 'types.go');
   await appendOrThrow(
     target,
     '\n// T3 Phase-3 negative — gofmt violation (bad indentation).\n' +
@@ -2313,17 +2071,8 @@ export async function mutateGoFmt(
  * function with an explicitly ignored error return (`errcheck`) — a default
  * golangci-lint linter flags it.
  */
-export async function mutateGoLint(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const target = path.join(
-    projectDir,
-    goDir(name),
-    'modules',
-    'health',
-    'types.go',
-  );
+export async function mutateGoLint(projectDir: string, name: string): Promise<void> {
+  const target = path.join(projectDir, goDir(name), 'modules', 'health', 'types.go');
   await appendOrThrow(
     target,
     [
@@ -2340,10 +2089,7 @@ export async function mutateGoLint(
   await patchFile(target, (content) => {
     if (content.includes('"fmt"')) return content + '';
     // types.go starts with `package health`; insert an import block after it.
-    return content.replace(
-      /package health\n/,
-      'package health\n\nimport "fmt"\n',
-    );
+    return content.replace(/package health\n/, 'package health\n\nimport "fmt"\n');
   });
 }
 
@@ -2352,39 +2098,18 @@ export async function mutateGoLint(
  * codegen and diffs `pkg/api`. Editing a generated `pkg/api` file makes the
  * regenerated output differ.
  */
-export async function mutateGoCodegenStale(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const apiGen = path.join(
-    projectDir,
-    goDir(name),
-    'pkg',
-    'api',
-    'api.gen.go',
-  );
-  await appendOrThrow(
-    apiGen,
-    '\n// T3 Phase-3 negative — manual edit to a generated file.\n',
-  );
+export async function mutateGoCodegenStale(projectDir: string, name: string): Promise<void> {
+  const apiGen = path.join(projectDir, goDir(name), 'pkg', 'api', 'api.gen.go');
+  await appendOrThrow(apiGen, '\n// T3 Phase-3 negative — manual edit to a generated file.\n');
 }
 
 /**
  * Go `test-cover` ← a failing test. We add a `_test.go` whose assertion fails;
  * `go test` exits non-zero, failing `make test-cover` before the 90% gate.
  */
-export async function mutateGoTestFail(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateGoTestFail(projectDir: string, name: string): Promise<void> {
   await writeFile(
-    path.join(
-      projectDir,
-      goDir(name),
-      'modules',
-      'health',
-      't3_negative_test.go',
-    ),
+    path.join(projectDir, goDir(name), 'modules', 'health', 't3_negative_test.go'),
     [
       'package health_test',
       '',
@@ -2407,10 +2132,7 @@ export async function mutateGoTestFail(
  * is not enough. This emits many exported functions, each with several
  * uncovered statements, so the breach is unambiguous.
  */
-export async function mutateGoCoverageDrop(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateGoCoverageDrop(projectDir: string, name: string): Promise<void> {
   const fns: string[] = [
     'package health',
     '',
@@ -2446,13 +2168,7 @@ export async function mutateGoCoverageDrop(
     );
   }
   await writeFile(
-    path.join(
-      projectDir,
-      goDir(name),
-      'modules',
-      'health',
-      UNCOVERED_GO_FILE,
-    ),
+    path.join(projectDir, goDir(name), 'modules', 'health', UNCOVERED_GO_FILE),
     fns.join('\n'),
     'utf-8',
   );
@@ -2469,10 +2185,7 @@ export async function mutateGoCoverageDrop(
  * survives every CSS layer and occupies a guaranteed-large pixel region the
  * screenshot diff can't miss on any viewport.
  */
-export async function mutateWebsiteVrtStyle(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWebsiteVrtStyle(projectDir: string, name: string): Promise<void> {
   const page = localePageFile(projectDir, name, 'index.astro');
   await patchFile(page, (content) =>
     content.replace(
@@ -2496,16 +2209,10 @@ export async function mutateWebsiteVrtStyle(
  * non-zero — without breaking the container build (the worker still compiles
  * and starts).
  */
-export async function mutateWorkerHealthBroken(
-  projectDir: string,
-  name: string,
-): Promise<void> {
+export async function mutateWorkerHealthBroken(projectDir: string, name: string): Promise<void> {
   const index = path.join(projectDir, workerDir(name), 'src/index.ts');
   await patchFile(index, (content) =>
-    content.replace(
-      "app.get('/health'",
-      "app.get('/health-DISABLED-FOR-T3-NEGATIVE'",
-    ),
+    content.replace("app.get('/health'", "app.get('/health-DISABLED-FOR-T3-NEGATIVE'"),
   );
 }
 
@@ -2516,8 +2223,7 @@ export async function mutateE2eFormat(projectDir: string): Promise<void> {
   const helper = path.join(projectDir, 'e2e', 'helpers', 'e2e-helpers.ts');
   await appendOrThrow(
     helper,
-    '\n        export const __t3E2eFormatProbe    =     ' +
-      "'mis-indented'   ;\n",
+    '\n        export const __t3E2eFormatProbe    =     ' + "'mis-indented'   ;\n",
   );
 }
 
