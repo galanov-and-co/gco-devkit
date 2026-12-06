@@ -133,6 +133,13 @@ describe('structure — a host of Durable Object classes [structure]', () => {
           `export class ${cls} extends ObjectShell {`,
         );
       }
+      // import-x/order sorts the shell test's two `@/` imports by path, whichever side of `object-shell` the stem sorts.
+      const shellTest = await readFile(path.join(dir, 'tests/object-shell.unit.test.ts'), 'utf-8');
+      const classAt = shellTest.indexOf(`from '@/${classModuleStem(host.classes![0]!)}';`);
+      expect(classAt, `${label}: the shell test imports the class`).toBeGreaterThan(-1);
+      expect(classAt < shellTest.indexOf("from '@/object-shell';"), `${label}: the shell test's import order`).toBe(
+        classModuleStem(host.classes![0]!) < 'object-shell',
+      );
       expect(generated, `${label}: the generated class list`).toContain(
         `export const classes = [${(host.classes ?? []).map((c) => `'${c}'`).join(', ')}] as const;`,
       );

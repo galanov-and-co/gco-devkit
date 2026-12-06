@@ -5194,7 +5194,7 @@
     "edge/workers/ledger/tests/helpers/vitest-runtime-helpers.ts 100644 71fe5bedd691bbb31bcc8d13ea0c9264e7aee1f9f0d380a875908bc3450332da",
     "edge/workers/ledger/tests/i18n/render.unit.test.ts 100644 5d3876a1f90a634ce5a4b8359a4ffeb5c1f29d6cf362f8fba5fa77efb0a18a5f",
     "edge/workers/ledger/tests/migrations.unit.test.ts 100644 bbcc2dfa3238bae92dd9f2af6bc89f3462d6b64c2c1bf354f82be1eb8dbf2105",
-    "edge/workers/ledger/tests/object-shell.unit.test.ts 100644 0f286530098aa397c9f608be20ad510e9d007115877b73be58527addc800454d",
+    "edge/workers/ledger/tests/object-shell.unit.test.ts 100644 6933e549b9d537ad6bea444afb6f571f0a7f7355f3f4f876e7a8ada867d060a3",
     "edge/workers/ledger/tests/object-stub.unit.test.ts 100644 062fb25220a4d780b75620faa68ffabf939d6c8598b64a128a315992acd5e7b2",
     "edge/workers/ledger/tests/post-step-object.ts 100644 a019412e21afb183a9d780cd979e9569c3b878dce1bbd8cd5838e08a61cc295e",
     "edge/workers/ledger/tests/post-step.integration.test.ts 100644 35b863d8bec718cb95270fe3fb28f25ef6636447b589fb1b0d3e91502971ce24",

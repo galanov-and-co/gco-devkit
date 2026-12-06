@@ -13,6 +13,13 @@ import {
   upgrade,
 } from './shell-objects.js';
 
+<% /* import-x/order sorts the two `@/` imports by path, so the class's comes first when its stem sorts first. */ -%>
+<% const classStem = it.classModuleStem(it.classes[0]); -%>
+<% const classFirst = classStem < 'object-shell'; -%>
+<% const classImport = `import { ${it.classes[0]} } from '@/${classStem}';`; -%>
+<% if (classFirst) { -%>
+<%~ classImport %>
+<% } -%>
 import {
   AccessorOnObjectClassError,
   GUARDED,
@@ -23,7 +30,9 @@ import {
   SpendLimitError,
   type ClassMigrations,
 } from '@/object-shell';
-import { <%= it.classes[0] %> } from '@/<%= it.classModuleStem(it.classes[0]) %>';
+<% if (!classFirst) { -%>
+<%~ classImport %>
+<% } -%>
 
 /** The example class's namespace, which the runtime builds from `[exports.<%= it.classes[0] %>]`. */
 const examples = (exports as unknown as { <%= it.classes[0] %>: DurableObjectNamespace<<%= it.classes[0] %>> }).<%= it.classes[0] %>;
