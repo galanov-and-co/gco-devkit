@@ -1354,6 +1354,10 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       { EVENT_NAME: 'push', DRAFT: '', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
     [
+      'push: acceptance jobs skipped with every flag true, since push has no draft state',
+      { EVENT_NAME: 'push', DRAFT: '', ...skipped },
+    ],
+    [
       'a draft that selects no acceptance: run, visual and hermes false',
       { DRAFT: 'true', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
     ],
