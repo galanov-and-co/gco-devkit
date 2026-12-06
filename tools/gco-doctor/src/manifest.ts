@@ -7,6 +7,8 @@ export type DatabaseType = 'd1' | 'postgres';
 export interface Binding {
   kind: string;
   to: string;
+  /** A `durable-object` binding's class, on the host `to` names. */
+  class?: string;
 }
 
 export interface Component {
@@ -17,6 +19,10 @@ export interface Component {
   databases?: string[];
   /** A worker's typed bindings. */
   bindings?: Binding[];
+  /** A worker's role: `durable-object` for a host of Durable Object classes, else an HTTP worker. */
+  role?: string;
+  /** A host's Durable Object class names. */
+  classes?: string[];
   /** As written. A worker carries i18n only with `true`; see `carriesI18n`. */
   i18n?: unknown;
   /**
