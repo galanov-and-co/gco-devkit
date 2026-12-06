@@ -1987,6 +1987,8 @@ describe('addBinding — cross-script bindings', () => {
     expect(generated).toContain('readonly TENANT: Tenant;');
     const pkg = JSON.parse(after['edge/workers/api/package.json']!) as { devDependencies: Record<string, string> };
     expect(pkg.devDependencies['@worker/tenant']).toBe('workspace:*');
+    // A caller bound to a class alone queries no D1, so it takes no drizzle-orm.
+    expect(pkg.devDependencies['drizzle-orm']).toBeUndefined();
   });
 
   it("names the host's script in every environment", async () => {
