@@ -64,6 +64,7 @@ import {
   countEslintFiles,
   countPlaywrightTests,
   getOnHost,
+  getScenario,
   loadSharedScaffolds,
   liveStackProjectName,
   mutations,
@@ -87,6 +88,7 @@ import {
   websiteHost,
   websiteImage,
 } from '../harness/index.js';
+import { bindingEnvName } from '../../src/manifest/bindings.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -412,18 +414,20 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
   // describe block below — they need Docker and bring up the full stack.)
 });
 
-// ── test:e2e:smoke — live full-stack run (Docker) [positive + negative] ────────
-//
-// Brings up the canonical compose stack via the acceptance overlay (vendors
-// the host `link:` deps into the build context — see harness/live-stack.ts)
-// and runs the smoke suite against it. The positive asserts the smoke
-// run exits 0 AND executed ≥1 test; the negative breaks the worker's
-// `/health` route in-place, rebuilds just that service, and asserts the smoke
-// run now FAILS — the §6.4 non-vacuous proof that the smoke suite actually
-// probes the live stack.
-/** The caller and the host it binds in full-multi-stack, and the route the copy gives the caller to call the host. */
-const CALLER = 'api';
-const HOST_BINDING = { envName: 'TENANT', class: 'Tenant' } as const;
+// ─── A caller and its host in the live stack ─────────────────────────────────
+
+/** The caller and the host it binds in full-multi-stack, read from the scenario. */
+const { CALLER, HOST_BINDING } = (() => {
+  for (const comp of getScenario('full-multi-stack').components) {
+    const bound = comp.bindings?.find((b) => b.kind === 'durable-object');
+    if (bound) {
+      const binding = { kind: 'durable-object', to: bound.to, class: bound.class! } as const;
+      return { CALLER: comp.name, HOST_BINDING: { ...binding, envName: bindingEnvName(binding) } };
+    }
+  }
+  throw new Error('full-multi-stack binds no host: the caller-to-host rows have nothing to call');
+})();
+/** The route the copy gives the caller to call the host. */
 const HOST_PROBE_PATH = `/edge/${CALLER}/host-probe`;
 
 /**
@@ -502,6 +506,15 @@ async function serviceHealth(projectDir: string, projectName: string, service: s
   return rows.find((row) => row.Service === service)?.Health;
 }
 
+// ── test:e2e:smoke — live full-stack run (Docker) [positive + negative] ────────
+//
+// Brings up the canonical compose stack via the acceptance overlay (vendors
+// the host `link:` deps into the build context — see harness/live-stack.ts)
+// and runs the smoke suite against it. The positive asserts the smoke
+// run exits 0 AND executed ≥1 test; the negative breaks the worker's
+// `/health` route in-place, rebuilds just that service, and asserts the smoke
+// run now FAILS — the §6.4 non-vacuous proof that the smoke suite actually
+// probes the live stack.
 describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
   const dockerGate = requireCapabilities('docker');
   const skip = gate.skip || dockerGate.skip;
