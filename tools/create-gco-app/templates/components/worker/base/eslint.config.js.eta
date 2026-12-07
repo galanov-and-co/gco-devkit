@@ -85,6 +85,23 @@ export default defineConfig([
         },
       ]),
 
+<% if (it.role === 'durable-object') { -%>
+  // ============================================================================
+  // Keep objects asleep: a Durable Object bills for every second it is awake, so the host's object code, its source
+  // but the entry, schedules through the alarm and hibernates its WebSockets. A line that genuinely needs a timer or a
+  // standard WebSocket carries `// keep-awake: <reason>` directly above it (portfolio rules/edge/cost.md §4). The
+  // entry, `src/index.ts`, is the stateless Worker's default export, and tests are not object code either.
+  // ============================================================================
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/index.ts', 'src/**/*.test.ts'],
+    plugins: { local: rules },
+    rules: {
+      'local/keep-objects-asleep': 'error',
+    },
+  },
+
+<% } -%>
   // ============================================================================
   // Test Files (run under @cloudflare/vitest-plugin, simulates Workers environment)
   // ============================================================================

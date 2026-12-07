@@ -158,6 +158,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/eslint-rules/package.json',
   },
   {
+    name: '@galanov-and-co/eslint-rules',
+    floor: '4.1.0',
+    because:
+      "a Durable Object host's `eslint.config.js` turns on `keep-objects-asleep` for its source, from 4.1.0; below " +
+      'it the plugin has no such rule and ESLint refuses the config',
+    source: 'packages/eslint-rules/package.json',
+  },
+  {
     name: '@galanov-and-co/d1-migrate',
     floor: '2.1.0',
     because:

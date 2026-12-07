@@ -1,7 +1,8 @@
 /**
  * The worker template's `eslint.config.js` reads its D1 bindings from `src/worker.generated.ts`, so `add binding`
  * reaches the lint rules with no edit to the config. A clean scaffold lints green whether one database or all of them
- * are checked, so only the resolved config shows that every bound D1 reaches `local/schema-ownership`.
+ * are checked, so only the resolved config shows that every bound D1 reaches `local/schema-ownership`. So it is with
+ * `local/keep-objects-asleep`: a clean host has no timer, so only the resolved config shows which files it covers.
  */
 
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
@@ -64,12 +65,13 @@ async function worker(
   return dir;
 }
 
-/** The rules the worker's config gives a module source file. */
-async function rulesFor(dir: string): Promise<Record<string, unknown>> {
+/** The rules the worker's config gives `file`, a module source file by default. */
+async function rulesFor(
+  dir: string,
+  file = path.join('src', 'users', 'repository.ts'),
+): Promise<Record<string, unknown>> {
   const eslint = new ESLint({ cwd: dir });
-  const config = (await eslint.calculateConfigForFile(
-    path.join(dir, 'src', 'users', 'repository.ts'),
-  )) as {
+  const config = (await eslint.calculateConfigForFile(path.join(dir, file))) as {
     rules?: Record<string, unknown>;
   };
   return config.rules ?? {};
@@ -113,6 +115,34 @@ describe('the worker eslint.config.js template', () => {
       ]);
       if (row.session) expect(rules['local/require-d1-session']).toEqual([2, expect.anything()]);
       else expect(rules).not.toHaveProperty('local/require-d1-session');
+    },
+    30_000,
+  );
+
+  // A host's source but its entry is object code: its classes, their modules and the shell. A timer or a standard
+  // WebSocket there keeps an object awake, so `keep-objects-asleep` is on for it, and off for the entry, the stateless
+  // Worker's default export, for the host's tests and for every file of an HTTP worker.
+  it.each([path.join('src', 'tenant.ts'), path.join('src', 'users', 'repository.ts')])(
+    'keeps objects asleep in a host source file: %s',
+    async (file) => {
+      const rules = await rulesFor(await worker([], [], 'durable-object'), file);
+      expect(rules['local/keep-objects-asleep']).toEqual([2]);
+    },
+    30_000,
+  );
+
+  it.each([
+    { role: 'durable-object', file: path.join('tests', 'tenant.unit.test.ts') },
+    { role: 'durable-object', file: path.join('tests', 'helpers', 'test-objects.ts') },
+    { role: 'durable-object', file: path.join('src', 'users', 'repository.unit.test.ts') },
+    { role: 'durable-object', file: path.join('src', 'index.ts') },
+    { role: 'http', file: path.join('src', 'index.ts') },
+    { role: 'http', file: path.join('src', 'users', 'repository.ts') },
+  ] as const)(
+    'leaves keep-objects-asleep off outside object code: $role $file',
+    async ({ role, file }) => {
+      const rules = await rulesFor(await worker([], [], role), file);
+      expect(rules).not.toHaveProperty('local/keep-objects-asleep');
     },
     30_000,
   );
