@@ -116,7 +116,7 @@ describe('gco-check-overrides.yml — the App key stays away from dependency cod
     const steps = workflow.jobs['open-pr']?.steps ?? [];
     const mint = steps.find((step) => step.uses?.startsWith('actions/create-github-app-token@'));
     expect(mint?.uses).toBe(
-      'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510',
+      'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
     );
     // `owner` without `repositories` would widen the token to every repository of the installation.
     expect(mint?.with).toEqual({
