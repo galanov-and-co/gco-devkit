@@ -2,6 +2,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { overridesFor } from './dependencies/sources.js';
+import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import {
   assertGoRouteNames,
   assertNotReservedRouteName,
@@ -1541,6 +1542,25 @@ export async function addBinding(
   };
 }
 
+/** The dev stage's copy of the whole `edge/` tree, with or without its `--chown`. */
+const EDGE_COPY_LINE = /^COPY\s+(?:--chown=\S+\s+)?edge\/\s+\.\/edge\/\s*$/m;
+
+/**
+ * A caller's compose service runs each bound host from the caller's image, so the image needs the host's directory:
+ * a worker Dockerfile made before the dev stage copied `edge/` whole holds only its own, and `wrangler dev` would exit.
+ */
+async function assertDockerfileCopiesEdge(projectRoot: string, component: Component): Promise<void> {
+  const dockerfile = `${component.path}/Dockerfile`;
+  const file = path.join(projectRoot, dockerfile);
+  const content = existsSync(file) ? await readFile(file, 'utf-8') : '';
+  if (EDGE_COPY_LINE.test(content)) return;
+  throw new Error(
+    `Cannot bind worker "${component.name}" to a host's class: ${dockerfile} does not copy edge/, so its container ` +
+      `cannot run the host. Update it as "A worker that binds a host's class copies edge/" says: ` +
+      `${UPGRADE_HOWTO_URL}#a-worker-that-binds-a-hosts-class-copies-edge`,
+  );
+}
+
 /**
  * Bind a worker to a host's Durable Object class (`add binding api durable-object tenant Tenant`) or to an HTTP worker
  * through a service binding (`add binding gateway worker api`). It writes only what RFC D4 lists: `.gco.spec.json`,
@@ -1560,6 +1580,7 @@ async function addCrossScriptBinding(
   if (problem !== undefined) {
     throw new Error(`Cannot bind worker "${component.name}" to ${bound}: the binding ${problem}.`);
   }
+  if (binding.kind === 'durable-object') await assertDockerfileCopiesEdge(projectRoot, component);
   const envName = bindingEnvName(binding);
   const clash = typedBindings(component).find((b) => bindingEnvName(b) === envName);
   if (clash !== undefined) {

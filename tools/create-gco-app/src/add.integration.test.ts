@@ -2106,6 +2106,27 @@ describe('addBinding — cross-script bindings', () => {
     expect(await treeOf(tmpDir)).toEqual(before);
   });
 
+  it("refuses a caller whose Dockerfile predates the edge/ copy, naming the upgrade note, and writes nothing", async () => {
+    await hostAndWorker();
+    // The dev stage of a worker made before the caller ran its hosts: its own directory alone.
+    const dockerfile = apiFile('Dockerfile');
+    const current = await readText(dockerfile);
+    expect(current).toMatch(/^COPY --chown=node:node edge\/ \.\/edge\/$/m);
+    await writeFile(
+      dockerfile,
+      current.replace(/^COPY --chown=node:node edge\/ \.\/edge\/$/m, 'COPY edge/workers/api/ ./edge/workers/api/'),
+    );
+    const before = await treeOf(tmpDir);
+
+    const refusal = addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir });
+
+    await expect(refusal).rejects.toThrow("edge/workers/api/Dockerfile does not copy edge/");
+    await expect(
+      addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir }),
+    ).rejects.toThrow(`${UPGRADE_HOWTO_URL}#a-worker-that-binds-a-hosts-class-copies-edge`);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
   it("refuses a host as the caller of another host's class and writes nothing", async () => {
     await addDurableObject('tenant', { projectRoot: tmpDir });
     await addDurableObject('ledger', { projectRoot: tmpDir });
