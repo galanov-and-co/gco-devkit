@@ -10,7 +10,8 @@
  * - Lint row: `full-multi-stack`'s `api` binds the host `tenant`'s class; `lint:tsc` and `lint:code` pass.
  * - Integration row: `test:integration` passes and ran the bound-object test against the host.
  * - Negative: the same clean copy with `@worker/tenant` removed from `api`'s `package.json` and relocked. `lint:tsc`
- *   no longer resolves the host, and the integration test's global setup names the host it cannot find.
+ *   no longer resolves the host, `lint:code` finds every use of the host's stub in the caller's call module unsafe,
+ *   and the integration test's global setup names the host it cannot find.
  */
 
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -29,6 +30,7 @@ import {
   type CommandResult,
 } from '../harness/index.js';
 import { runLockfileOnly } from '../harness/generate.js';
+import { bindingEnvName } from '../../src/manifest/bindings.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -43,9 +45,36 @@ const PAIR = (() => {
 const HOST_PACKAGE = `@worker/${PAIR.host}`;
 const CALLER_DIR = path.join('edge', 'workers', PAIR.caller);
 
+/** The caller's binding to the host's class, by its env name. */
+const HOST_ENV_NAME = bindingEnvName({
+  kind: 'durable-object',
+  to: PAIR.host,
+  class: PAIR.className,
+});
+
+/** The caller's module that calls the host's class, relative to the caller's directory. */
+const HOST_CALL_MODULE = 'src/host-items.ts';
+
+/**
+ * A lint-clean module in the caller that calls the host's class through its binding, typed by the host. The scaffold's
+ * caller only imports the host's types, which typed lint never reads; this module makes lint:code depend on the host.
+ */
+const HOST_CALL_SOURCE = `import type { Env } from './env.js';
+import { objectStub } from './object-stub.js';
+
+/** Adds \`item\` to the host object named \`name\`, and returns the names of every item it holds. */
+export async function addHostItem(env: Env, name: string, item: string): Promise<string[]> {
+  const stub = objectStub(env.${HOST_ENV_NAME}, name, 'owned');
+  await stub.addItem(item);
+  const items = await stub.listItems();
+  return items.map((entry) => entry.name);
+}
+`;
+
 /**
  * A clean, installed copy of the shared full-multi-stack scaffold: no `node_modules`, every gitignored file removed,
- * `edit` applied, then `pnpm install --frozen-lockfile` in the caller's directory as the CI job runs it.
+ * the caller's call module written, `edit` applied, then `pnpm install --frozen-lockfile` in the caller's directory as
+ * the CI job runs it.
  */
 async function cleanInstalledCopy(
   label: string,
@@ -64,6 +93,7 @@ async function cleanInstalledCopy(
     if (git.exitCode !== 0)
       throw new Error(`git ${args.join(' ')} failed in ${project}:\n${git.output}`);
   }
+  await writeFile(path.join(project, CALLER_DIR, HOST_CALL_MODULE), HOST_CALL_SOURCE, 'utf-8');
   if (edit) await edit(project);
   const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
     cwd: path.join(project, CALLER_DIR),
@@ -191,6 +221,19 @@ describe(`run — a caller without its host's package fails both rows (${PAIR.ca
       console.log(
         `[host-callers] lint:code without ${HOST_PACKAGE} (exit ${eslint.exitCode}):\n${eslint.output.slice(-3000)}`,
       );
+      // Typed lint reads the host's class through the call module: unresolved, every use of the stub is unsafe.
+      expect(
+        eslint.exitCode,
+        `lint:code passed without ${HOST_PACKAGE}:\n${eslint.output.slice(-3000)}`,
+      ).toBe(1);
+      // eslint's stylish output: a file's path at the line start, its problems indented below it.
+      const problems = eslint.output
+        .split(/\n(?=\S)/)
+        .find((block) => block.split('\n')[0]!.endsWith(HOST_CALL_MODULE));
+      expect(
+        problems,
+        `lint:code reported nothing in ${HOST_CALL_MODULE}:\n${eslint.output.slice(-3000)}`,
+      ).toMatch(/@typescript-eslint\/no-unsafe-/);
     },
     20 * 60_000,
   );
