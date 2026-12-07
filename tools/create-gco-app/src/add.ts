@@ -1545,8 +1545,9 @@ export async function addBinding(
  * Bind a worker to a host's Durable Object class (`add binding api durable-object tenant Tenant`) or to an HTTP worker
  * through a service binding (`add binding gateway worker api`). It writes only what RFC D4 lists: `.gco.spec.json`,
  * the worker's generated file, its `wrangler.toml` bindings region, its `package.json` entries by key, and the
- * workflow files' generated parts; and the worker's compose service, which runs each host it binds a class on. A missing host or class, a worker of the wrong role, the worker itself and a second
- * binding under one env name are refused before anything is written.
+ * workflow files' generated parts; and, for a Durable Object binding, the worker's compose service, which runs each
+ * host it binds a class on. A missing host or class, a worker of the wrong role, the worker itself and a second binding
+ * under one env name are refused before anything is written.
  */
 async function addCrossScriptBinding(
   projectRoot: string,
@@ -1587,12 +1588,15 @@ async function addCrossScriptBinding(
 
   const updatedManifest = await replaceComponent(projectRoot, manifest, updatedComponent);
   // A caller of a host runs it in its own container: its service takes the host's config and a watch on its src.
-  await updateComposeForComponent(
-    projectRoot,
-    updatedComponent,
-    updatedManifest.spec.databases,
-    updatedManifest.spec.components,
-  );
+  // A service binding runs nothing there, so the service stays as the product left it.
+  if (binding.kind === 'durable-object') {
+    await updateComposeForComponent(
+      projectRoot,
+      updatedComponent,
+      updatedManifest.spec.databases,
+      updatedManifest.spec.components,
+    );
+  }
   await writeWorkerBindingFiles(workerDir, workerFiles);
   await applyCatalogPlan(projectRoot, catalogPlan);
   await renderWorkflows(projectRoot, rerenderContext);

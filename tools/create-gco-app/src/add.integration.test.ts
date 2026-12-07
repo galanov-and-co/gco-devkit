@@ -2046,10 +2046,18 @@ describe('addBinding — cross-script bindings', () => {
   it('binds another HTTP worker as a service in every environment', async () => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
     await addComponent('worker', 'gateway', { projectRoot: tmpDir });
+    // The product's own entry on the caller's service, which a re-emitted service would drop.
+    const composePath = path.join(tmpDir, 'compose.yaml');
+    const edited = parseYaml(await readText(composePath)) as { services: Record<string, Record<string, unknown>> };
+    edited.services['worker-gateway']!['environment'] = { GATEWAY_MODE: 'edited' };
+    await writeFile(composePath, stringifyYaml(edited));
+    const before = await treeOf(tmpDir);
 
     const result = await addBinding('gateway', { kind: 'worker', to: 'api' }, { projectRoot: tmpDir });
 
     expect(result.bound).toBe('worker/api');
+    // A service binding runs nothing in the caller's container, so its compose service stays as the product left it.
+    expect((await treeOf(tmpDir))['compose.yaml']).toBe(before['compose.yaml']);
     const toml = await tomlOf('gateway');
     const prefix = toml.services![0]!.service.replace(/-api$/, '');
     expect(toml.services).toEqual([{ binding: 'API', service: `${prefix}-api` }]);
