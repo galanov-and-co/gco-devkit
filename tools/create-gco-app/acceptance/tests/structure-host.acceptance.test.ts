@@ -260,9 +260,14 @@ describe('structure — a host of Durable Object classes [structure]', () => {
     const hosts = await eachHost();
     const localized = hosts.filter(({ host }) => host.i18n === true);
     const plain = hosts.filter(({ host }) => host.i18n !== true);
-    // Denominator: a matrix that loses its localized host, or its plain one, cannot pass either row vacuously.
-    expect(localized.length, 'a host with the i18n part').toBeGreaterThanOrEqual(HOST_SCENARIOS.length * 2);
-    expect(plain.length, 'a host without the i18n part').toBeGreaterThanOrEqual(HOST_SCENARIOS.length * 2);
+    // Denominator: each scenario host on both entry points, split as the scenarios give it; a matrix that loses its
+    // localized host, or its plain one, cannot pass either row vacuously.
+    const scenarioHosts = HOST_SCENARIOS.flatMap((s) => s.components.filter((c) => c.role === 'durable-object'));
+    const localizedInScenarios = scenarioHosts.filter((c) => c.localized === true).length;
+    expect(localizedInScenarios, 'a scenario host with the i18n part').toBeGreaterThan(0);
+    expect(scenarioHosts.length - localizedInScenarios, 'a scenario host without the i18n part').toBeGreaterThan(0);
+    expect(localized.length, 'a host with the i18n part').toBe(localizedInScenarios * 2);
+    expect(plain.length, 'a host without the i18n part').toBe((scenarioHosts.length - localizedInScenarios) * 2);
     for (const { scaffold, host, label } of hosts) {
       const wanted = scaffold.scenario.components.find((c) => c.name === host.name);
       expect(host.i18n === true, `${label}: "i18n" as the scenario gives it`).toBe(wanted?.localized === true);
