@@ -166,7 +166,9 @@ describe('createProject — full create (all component types)', () => {
 
     // Wiki-native: no local docs corpus is scaffolded.
     expect(await dirExists(path.join(targetDir, 'docs'))).toBe(false);
-  });
+    // The file's first full create also pays its cold template and module loading, so it gets the full-create
+    // budget its siblings have; at the default 60 s it times out on a loaded fleet runner (gco-devkit#1773).
+  }, 180_000);
 
   it('registers gco-wiki-mcp and the ../gco-wiki writable roots across assistant configs', async () => {
     const targetDir = makeTargetDir();
