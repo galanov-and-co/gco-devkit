@@ -232,7 +232,7 @@
     "                                        `pull_request:` and `push` to main; Issue Reference on the",
     "                                        pull_request types the callers use. No `if:` and no `needs:`;",
     "                                        exactly one workflow reports each name. Observed green from",
-    "                                        github-actions on gco-runners-oci-stack#1's head 046d66d, the names",
+    "                                        github-actions on freerun-oci-stack#1's head 046d66d, the names",
     "                                        read back from the check-runs API rather than typed; not yet",
     "                                        observed red. Its Semgrep and OSV are not required, as everywhere.",
     "                                        THE COST, STATED: Release Please opens the release PR with the",
