@@ -34,7 +34,7 @@
     "stylelint-high-performance-animation": "^2.0.0",
     "stylelint-no-unsupported-browser-features": "^8.1.1",
     "stylelint-order": "^8.1.1",
-    "stylelint-use-logical": "^2.1.3"
+    "stylelint-use-logical": "^2.1.3 || ^3.0.0"
   },
   "devDependencies": {
     "@galanov-and-co/config-eslint": "workspace:*",
