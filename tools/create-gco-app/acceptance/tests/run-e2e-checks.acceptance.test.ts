@@ -49,7 +49,7 @@
  * source catalog.
  */
 
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -85,6 +85,7 @@ import {
   type PlaywrightTestRecord,
   type PreparedLiveStack,
   type StartedLiveStack,
+  waitForRoutedHealth,
   websiteHost,
   websiteImage,
 } from '../harness/index.js';
@@ -474,13 +475,43 @@ async function callHostProbe(origin: string, name: string, item: string): Promis
   return { status: response.status, body: await response.text() };
 }
 
-/** The caller's `wrangler.toml` without its binding to the host's class; throws when it holds no such binding. */
-function withoutHostBinding(toml: string): string {
+/** The script the caller's `wrangler.toml` binds its host's class on, for local dev; throws when it binds none. */
+function hostScriptName(toml: string): string {
   const block = new RegExp(
-    `\\[\\[durable_objects\\.bindings\\]\\]\\nname = "${HOST_BINDING.envName}"\\nclass_name = "${HOST_BINDING.class}"\\nscript_name = "[^"\\n]+"\\n`,
+    `\\[\\[durable_objects\\.bindings\\]\\]\\nname = "${HOST_BINDING.envName}"\\n` +
+      `class_name = "${HOST_BINDING.class}"\\nscript_name = "([^"\\n]+)"\\n`,
   );
-  if (!block.test(toml)) throw new Error(`the caller's wrangler.toml binds no ${HOST_BINDING.envName}:\n${toml}`);
-  return toml.replace(block, '');
+  const script = block.exec(toml)?.[1];
+  if (script === undefined) throw new Error(`the caller's wrangler.toml binds no ${HOST_BINDING.envName}:\n${toml}`);
+  return script;
+}
+
+/** The compose files the live stack runs on. */
+const LIVE_COMPOSE_FILES = ['-f', 'compose.yaml', '-f', 'compose.acceptance.yaml'] as const;
+
+/**
+ * The caller's compose command without the host's config: `wrangler dev` then runs the caller alone, its binding to
+ * the host's class kept, so nothing in its container serves the class. Throws when the command loads no host config.
+ */
+async function callerCommandWithoutHost(
+  projectDir: string,
+  projectName: string,
+  env: Record<string, string>,
+): Promise<string[]> {
+  const config = await runCommand(
+    'docker',
+    ['compose', '-p', projectName, ...LIVE_COMPOSE_FILES, 'config', '--format', 'json'],
+    { cwd: projectDir, timeout: 60_000, env },
+  );
+  if (config.exitCode !== 0) throw new Error(`docker compose config failed:\n${config.output.slice(-2000)}`);
+  const services = (JSON.parse(config.stdout) as { services: Record<string, { command?: string[] }> }).services;
+  const command = services[`worker-${CALLER}`]?.command ?? [];
+  const hostConfig = `../${HOST_BINDING.to}/wrangler.toml`;
+  const at = command.findIndex((arg, i) => arg === '-c' && command[i + 1] === hostConfig);
+  if (at === -1) {
+    throw new Error(`worker-${CALLER}'s compose command loads no ${hostConfig}: ${JSON.stringify(command)}`);
+  }
+  return [...command.slice(0, at), ...command.slice(at + 2)];
 }
 
 /** One container in `docker compose ps --format json`. */
@@ -761,31 +792,60 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
   );
 
   it.skipIf(skip)(
-    `the caller ${CALLER} cannot reach its host once its binding is removed [negative]`,
+    `the caller ${CALLER} cannot reach its host once its container runs without the host [negative]`,
     async () => {
-      const toml = path.join(scaffold.projectDir, 'edge', 'workers', CALLER, 'wrangler.toml');
-      const original = await readFile(toml, 'utf-8');
-      await writeFile(toml, withoutHostBinding(original), 'utf-8');
+      // The caller keeps its binding, so its env validation passes, its container turns healthy and Traefik routes
+      // it. Only the host's config leaves its command: nothing in the container serves the class, and the probe's
+      // call to it is what fails. (Removing the binding instead fails env validation on every route, the health
+      // route included, so the container is never routed and the row would prove nothing about reaching the host.)
+      const env = { ...(await composeBuildEnv()), ...started!.hostPorts };
+      const service = `worker-${CALLER}`;
+      const toml = await readFile(path.join(scaffold.projectDir, 'edge', 'workers', CALLER, 'wrangler.toml'), 'utf-8');
+      const script = hostScriptName(toml);
+      const command = await callerCommandWithoutHost(scaffold.projectDir, liveProject!, env);
+      const override = path.join(scaffold.projectDir, 'compose.caller-without-host.yaml');
+      await writeFile(override, `${JSON.stringify({ services: { [service]: { command } } }, null, 2)}\n`, 'utf-8');
+      const up = (files: readonly string[]): Promise<CommandResult> =>
+        runCommand('docker', ['compose', '-p', liveProject!, ...files, 'up', '-d', '--no-deps', service], {
+          cwd: scaffold.projectDir,
+          timeout: 5 * 60_000,
+          env,
+        });
       try {
-        const rebuild = await runCommand(
-          'docker',
-          ['compose', '-p', liveProject!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', 'up', '-d', '--build', `worker-${CALLER}`],
-          {
-            cwd: scaffold.projectDir,
-            timeout: 8 * 60_000,
-            env: { ...(await composeBuildEnv()), ...started!.hostPorts },
-          },
+        const recreated = await up([...LIVE_COMPOSE_FILES, '-f', path.basename(override)]);
+        expect(
+          recreated.exitCode,
+          `${service} without the host's config did not start:\n${recreated.output.slice(-2000)}`,
+        ).toBe(0);
+        // Healthy and routed: the caller itself is up.
+        const health = `/edge/${CALLER}/health`;
+        await waitForRoutedHealth(started!.origin, [health], { timeoutMs: 3 * 60_000 });
+        const call = await callHostProbe(started!.origin, 'unhosted', 'first');
+        const logs = await runCommand('docker', ['compose', '-p', liveProject!, 'logs', '--no-color', service], {
+          cwd: scaffold.projectDir,
+          timeout: 60_000,
+        });
+        console.log(
+          `[live-stack] ${HOST_PROBE_PATH} with ${service} running without ../${HOST_BINDING.to}/wrangler.toml: ` +
+            `${call.status} ${call.body.slice(0, 2000)}\n${service} log:\n${logs.output.slice(-3000)}`,
         );
-        expect(rebuild.exitCode, `worker-${CALLER} rebuild failed:\n${rebuild.output.slice(-2000)}`).toBe(0);
-        await waitForBrokenWorkerToStart(scaffold.projectDir, liveProject!, started!.hostPorts);
-        const call = await callHostProbe(started!.origin, 'unbound', 'first');
-        console.log(`[live-stack] ${HOST_PROBE_PATH} without the ${HOST_BINDING.envName} binding: ${call.status} ${call.body.slice(0, 2000)}`);
-        // The route answers, so the caller is up: the call to the host is what fails.
-        expect(call.status, call.body.slice(-2000)).toBe(500);
-        expect(call.body).not.toContain('"names"');
+        expect(
+          call.status,
+          `the caller ${CALLER} without its host answered ${call.status}, not the 500 of a class nothing serves:\n` +
+            call.body.slice(-2000),
+        ).toBe(500);
+        expect(call.body, 'the probe listed items from a host the container does not run').not.toContain('"names"');
+        expect(
+          logs.output,
+          `${service}'s log does not name the host script "${script}" as not running, so the 500 has another cause`,
+        ).toContain(`Worker "${script}" not found`);
       } finally {
-        // The health negative below rebuilds `worker-api` from these files.
-        await writeFile(toml, original, 'utf-8');
+        await rm(override, { force: true });
+        // Back to the stack's own command, for the rows after this one.
+        const restored = await up([...LIVE_COMPOSE_FILES]);
+        if (restored.exitCode !== 0) {
+          console.log(`[live-stack] ${service} restore failed:\n${restored.output.slice(-2000)}`);
+        }
       }
     },
     10 * 60_000,
