@@ -57,7 +57,8 @@ const TSC_TIMEOUT = 180_000;
 /**
  * A test's own budget above the commands it awaits: what runs between them (stat, readdir, `git init`) takes
  * milliseconds. The registry-install test ("create — inside another repository") sets its budget to the sum of its
- * command budgets (create, then tsc) plus this, so a slow create or tsc fails first, with `killedLine`. Elsewhere a
+ * command budgets (create, then tsc) plus this, so a slow create or tsc fails first, with `killedLine`; so does the
+ * 6.8 accumulate test (create, then two adds). Elsewhere a
  * command fails first only where its budget plus the kill and settle fits well inside the test's: the `runCLI` and
  * `runPnpm` timeout rows and the two 8 s `runTree` timeout rows. Every other test either sets no budget and keeps
  * vitest's 60 s `testTimeout`, which fires before `runCLI`'s own 60 s default, started later, or gives its commands a
@@ -1166,7 +1167,9 @@ describe('6.8 add — multiple components accumulate in config', () => {
     expect(websiteNames).toContain('main');
     expect(websiteNames).toContain('admin');
     expect(backendNames).toContain('payments');
-  });
+    // Three commands at runCLI's 60 s default: at vitest's 60 s the test timed out on a loaded fleet runner
+    // (gco-devkit#1790), so its budget is their sum plus the slack, and a slow command fails first.
+  }, 60_000 + 60_000 + 60_000 + TEST_SLACK);
 });
 
 // ─── 6.12 config validity test ────────────────────────────────────────────────
