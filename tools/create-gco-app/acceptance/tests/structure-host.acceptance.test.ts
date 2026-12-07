@@ -10,6 +10,11 @@
  * or bundle-size script, its CI caller turns both steps off, and OpenAPI's component graph never lists it. Each class
  * extends the class shell and has its Drizzle config and migrations directory; the host's modules import schemas as
  * `#schema/<module>`, which its lint config lists in `schemaPaths` (DO plan Phase 28).
+ *
+ * In the dev stack a host's compose service has no Traefik route and a TCP healthcheck on its port, and the staging
+ * deploy runs the hosts before any caller of a host. A caller, bound with `add binding` on a scaffold of its own, runs
+ * each bound host in its container (one `-c` per host's config, a watch on each host's `src`), its CI paths cover each
+ * host, and the staging split names it a caller.
  */
 
 import { existsSync } from 'node:fs';
@@ -18,7 +23,8 @@ import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { classModuleFile, classModuleStem } from '../../src/manifest/classes.js';
+import { addBinding } from '../../src/add.js';
+import { classModuleFile, classModuleStem, hostClassName } from '../../src/manifest/classes.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK } from '../../src/generated/marks.js';
 import { cleanupDir, generateViaAdd, generateViaCreate, SCENARIOS, type GeneratedScaffold } from '../harness/index.js';
 
@@ -127,6 +133,13 @@ describe('structure — a host of Durable Object classes [structure]', () => {
           `export class ${cls} extends ObjectShell {`,
         );
       }
+      // import-x/order sorts the shell test's two `@/` imports by path, whichever side of `object-shell` the stem sorts.
+      const shellTest = await readFile(path.join(dir, 'tests/object-shell.unit.test.ts'), 'utf-8');
+      const classAt = shellTest.indexOf(`from '@/${classModuleStem(host.classes![0]!)}';`);
+      expect(classAt, `${label}: the shell test imports the class`).toBeGreaterThan(-1);
+      expect(classAt < shellTest.indexOf("from '@/object-shell';"), `${label}: the shell test's import order`).toBe(
+        classModuleStem(host.classes![0]!) < 'object-shell',
+      );
       expect(generated, `${label}: the generated class list`).toContain(
         `export const classes = [${(host.classes ?? []).map((c) => `'${c}'`).join(', ')}] as const;`,
       );
@@ -286,6 +299,130 @@ describe('structure — a host of Durable Object classes [structure]', () => {
       const config = parseToml(await readFile(path.join(dir, 'wrangler.toml'), 'utf-8')) as WranglerConfig;
       expect(config.assets, `${label}: top-level assets`).toBeUndefined();
       expect(config.vars?.['I18N_MODE'], `${label}: I18N_MODE`).toBeUndefined();
+    }
+  });
+
+  it('gives each host a compose service with no Traefik route and a TCP healthcheck on its port', async () => {
+    for (const { scaffold, host, label } of await eachHost()) {
+      const service = (await composeOf(scaffold)).services[`worker-${host.name}`];
+      expect(service, `${label}: the compose service`).toBeDefined();
+      expect(service!.labels, `${label}: Traefik labels`).toBeUndefined();
+      expect(service!.command, `${label}: a command of its own`).toBeUndefined();
+      const probe = service!.healthcheck?.test ?? [];
+      expect(probe.join(' '), `${label}: the TCP probe on 8787`).toContain("require('node:net').connect(8787, '127.0.0.1')");
+      expect(probe.join(' '), `${label}: no fetch of a health route`).not.toContain('fetch(');
+    }
+  });
+
+  it('splits the staging deploy so the hosts deploy before any caller of a host', async () => {
+    for (const scaffold of scaffolds) {
+      const label = `${scaffold.scenario.slug} (${scaffold.mode})`;
+      const split = await stagingSplitOf(scaffold);
+      expect(split.jobs, `${label}: the jobs`).toEqual(['split', 'hosts', 'callers', 'rest']);
+      expect(split.hosts, `${label}: the hosts`).toEqual((await hostsOf(scaffold)).map((h) => h.path).sort());
+      expect(split.callers, `${label}: no caller before a binding`).toEqual([]);
+      expect(split.callersNeed, `${label}: the callers wait for the hosts`).toEqual(['split', 'hosts']);
+    }
+  });
+});
+
+interface ComposeService {
+  labels?: string[];
+  command?: string[];
+  healthcheck?: { test: string[] };
+  develop?: { watch: { path: string; target?: string; action: string }[] };
+}
+
+async function composeOf(scaffold: GeneratedScaffold): Promise<{ services: Record<string, ComposeService> }> {
+  return parseYaml(await readFile(path.join(scaffold.projectDir, 'compose.yaml'), 'utf-8')) as {
+    services: Record<string, ComposeService>;
+  };
+}
+
+/** The staging deploy's jobs, the host and caller paths its split step names, and what the callers job needs. */
+async function stagingSplitOf(
+  scaffold: GeneratedScaffold,
+): Promise<{ jobs: string[]; hosts: string[]; callers: string[]; callersNeed: unknown }> {
+  const workflow = parseYaml(
+    await readFile(path.join(scaffold.projectDir, '.github/workflows/deploy-staging.yml'), 'utf-8'),
+  ) as { jobs: Record<string, { needs?: unknown; steps?: { id?: string; env?: Record<string, string> }[] }> };
+  const env = workflow.jobs['split']?.steps?.find((step) => step.id === 'split')?.env ?? {};
+  return {
+    jobs: Object.keys(workflow.jobs),
+    hosts: (JSON.parse(env['HOSTS'] ?? 'null') as string[] | null)?.sort() ?? [],
+    callers: (JSON.parse(env['CALLERS'] ?? 'null') as string[] | null)?.sort() ?? [],
+    callersNeed: workflow.jobs['callers']?.needs,
+  };
+}
+
+describe('structure — a caller of a host, bound with `add binding` [structure]', () => {
+  const scaffolds: GeneratedScaffold[] = [];
+  /** The HTTP worker each scaffold binds to every host's class. */
+  const CALLER = 'api';
+
+  beforeAll(async () => {
+    for (const scenario of HOST_SCENARIOS) {
+      for (const scaffold of [
+        await generateViaCreate(scenario, { generateLockfile: false }),
+        await generateViaAdd(scenario, { generateLockfile: false }),
+      ]) {
+        scaffolds.push(scaffold);
+        for (const host of await hostsOf(scaffold)) {
+          await addBinding(
+            CALLER,
+            { kind: 'durable-object', to: host.name, class: hostClassName(host.name) },
+            { projectRoot: scaffold.projectDir },
+          );
+        }
+      }
+    }
+  }, 600_000);
+
+  afterAll(async () => {
+    for (const scaffold of scaffolds) await cleanupDir(scaffold.scenarioDir);
+  });
+
+  /** Every scaffold with its hosts; fails when a scenario lost its caller or its hosts. */
+  async function eachCaller(): Promise<{ scaffold: GeneratedScaffold; hosts: SpecComponent[]; label: string }[]> {
+    expect(HOST_SCENARIOS.length, 'a scenario holding a host').toBeGreaterThan(0);
+    expect(scaffolds.length).toBe(HOST_SCENARIOS.length * 2);
+    const out = [];
+    for (const scaffold of scaffolds) {
+      const label = `${scaffold.scenario.slug} (${scaffold.mode}) worker ${CALLER}`;
+      expect(scaffold.scenario.components.some((c) => c.name === CALLER && c.role === undefined), label).toBe(true);
+      const hosts = await hostsOf(scaffold);
+      expect(hosts.length, `${label}: its hosts`).toBeGreaterThan(0);
+      out.push({ scaffold, hosts, label });
+    }
+    return out;
+  }
+
+  it("runs each bound host in the caller's container: one -c per host's config and a watch on its src", async () => {
+    for (const { scaffold, hosts, label } of await eachCaller()) {
+      const service = (await composeOf(scaffold)).services[`worker-${CALLER}`]!;
+      expect(service.labels, `${label}: still routed`).toContain('traefik.enable=true');
+      const command = service.command ?? [];
+      const configs = command.flatMap((arg, i) => (command[i - 1] === '-c' ? [arg] : []));
+      expect(configs, `${label}: the configs`).toEqual([
+        'wrangler.toml',
+        ...hosts.map((h) => `${path.posix.relative(`edge/workers/${CALLER}`, h.path)}/wrangler.toml`),
+      ]);
+      const synced = (service.develop?.watch ?? []).filter((w) => w.action === 'sync').map((w) => w.path);
+      for (const host of hosts) expect(synced, `${label}: watches ${host.path}/src`).toContain(`./${host.path}/src`);
+    }
+  });
+
+  it("covers each host in the caller's CI paths and names the caller in the staging split", async () => {
+    for (const { scaffold, hosts, label } of await eachCaller()) {
+      const ci = parseYaml(
+        await readFile(path.join(scaffold.projectDir, '.github/workflows', `worker-${CALLER}-ci.yml`), 'utf-8'),
+      ) as { on: { push: { paths: string[] }; pull_request: { paths: string[] } } };
+      for (const paths of [ci.on.push.paths, ci.on.pull_request.paths]) {
+        for (const host of hosts) expect(paths, `${label}: ${host.path} in its CI paths`).toContain(`${host.path}/**`);
+      }
+      const split = await stagingSplitOf(scaffold);
+      expect(split.callers, `${label}: the callers`).toEqual([`edge/workers/${CALLER}`]);
+      expect(split.hosts, `${label}: the hosts`).toEqual(hosts.map((h) => h.path).sort());
     }
   });
 });

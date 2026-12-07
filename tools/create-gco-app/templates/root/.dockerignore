@@ -1,5 +1,5 @@
-# Dependencies (installed inside container)
-node_modules/
+# Dependencies (installed inside container), at every depth: a worker image copies the whole `edge/` tree
+**/node_modules/
 
 # Build outputs (built inside container)
 dist/
@@ -23,8 +23,8 @@ dist/
 *.log
 .pnpm-debug.log*
 
-# Cloudflare local state
-.wrangler/
+# Cloudflare local state, at every depth: it would seed a worker container's state volume
+**/.wrangler/
 
 # CI/CD and tooling artifacts
 .bootstrap/

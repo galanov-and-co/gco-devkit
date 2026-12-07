@@ -1,5 +1,7 @@
 <% const boundD1s = (it.componentDatabases || []).filter(d => d.type === 'd1'); -%>
 <% const hasPackages = it.hasComponentType && (it.hasComponentType.worker || it.hasComponentType.go); -%>
+<% /* A caller imports each bound host's class type, so a change under a host runs its CI. */ -%>
+<% const hostPaths = [...new Set((it.bindings || []).filter((b) => b.kind === 'durable-object').map((b) => b.to))].map((name) => (it.components || []).find((c) => c.type === 'worker' && c.name === name)).filter((c) => c !== undefined).map((c) => c.path); -%>
 name: <%= it.componentName %> - CI
 
 on:
@@ -12,6 +14,9 @@ on:
 <% } -%>
 <% for (const d1 of boundD1s) { -%>
       - '<%= d1.path %>/**'
+<% } -%>
+<% for (const hostPath of hostPaths) { -%>
+      - '<%= hostPath %>/**'
 <% } -%>
       - 'i18n/**'
       - '.gco.spec.json'
@@ -28,6 +33,9 @@ on:
 <% } -%>
 <% for (const d1 of boundD1s) { -%>
       - '<%= d1.path %>/**'
+<% } -%>
+<% for (const hostPath of hostPaths) { -%>
+      - '<%= hostPath %>/**'
 <% } -%>
       - 'i18n/**'
       - '.gco.spec.json'

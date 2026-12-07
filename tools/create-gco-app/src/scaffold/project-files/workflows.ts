@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { componentTypesPresent, renderTemplate, roleContext } from '../../engine/template.js';
 import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
-import { resolveBoundDatabases } from '../../manifest/bindings.js';
+import { resolveBoundDatabases, typedBindings } from '../../manifest/bindings.js';
 import { hasMobileComponent } from '../../dependencies/named-catalogs.js';
 import type { DatabaseResource } from '../../manifest/read.js';
 import { RELEASE_BEGIN_MARK, RELEASE_END_MARK } from '../../generated/marks.js';
@@ -207,6 +207,8 @@ async function planWorkflows(context: TemplateContext): Promise<PlannedWorkflow[
             componentName: component.name,
             componentPath: component.path,
             componentDatabases: resolveBoundDatabases(component, databases),
+            // The component's own bindings, never the ones an `add` context carries for the worker it changed.
+            bindings: typedBindings(component),
             ...roleContext(component),
             workflowFileName: name,
           },

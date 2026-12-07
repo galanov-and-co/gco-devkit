@@ -14,7 +14,16 @@ import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { scriptBlock } from '@galanov-and-co/issues';
-import { addBinding, addComponent, addDatabase, addDurableObject, addI18n, addI18nNotice, addSchema } from './add.js';
+import {
+  addBinding,
+  addComponent,
+  addDatabase,
+  addDurableObject,
+  addI18n,
+  addI18nNotice,
+  addSchema,
+  ensureDockerIgnoreEntries,
+} from './add.js';
 import { createProject } from './create.js';
 import { readCheckedManifest } from './manifest/read.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
@@ -1747,6 +1756,7 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
       'edge/workers/api/src/worker.generated.ts',
       'edge/workers/api/wrangler.toml',
       'edge/workers/api/package.json',
+      'compose.yaml',
     ]);
     return Object.fromEntries(
       Object.entries(tree).filter(([file]) => !written.has(file) && !file.startsWith('.github/workflows/')),
@@ -1955,6 +1965,7 @@ describe('addBinding — cross-script bindings', () => {
       'edge/workers/api/src/worker.generated.ts',
       'edge/workers/api/wrangler.toml',
       'edge/workers/api/package.json',
+      'compose.yaml',
     ]);
     return Object.fromEntries(
       Object.entries(tree).filter(([file]) => !written.has(file) && !file.startsWith('.github/workflows/')),
@@ -1966,7 +1977,7 @@ describe('addBinding — cross-script bindings', () => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
   }
 
-  it('binds a class on a host: only the generated file, the region, the package and the workflows change', async () => {
+  it('binds a class on a host: only the generated file, the region, the package, compose and the workflows change', async () => {
     await hostAndWorker();
     const before = await treeOf(tmpDir);
 
@@ -1977,7 +1988,22 @@ describe('addBinding — cross-script bindings', () => {
     const after = await treeOf(tmpDir);
     expect(outsideBindingFiles(after)).toEqual(outsideBindingFiles(before));
     expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
-    expect(after['compose.yaml']).toBe(before['compose.yaml']);
+    // The caller's compose service runs the host in its container: the host's config and a watch on its src.
+    const compose = parseYaml(after['compose.yaml']!) as {
+      services: Record<string, { command?: string[]; develop: { watch: { path: string }[] } }>;
+    };
+    const beforeCompose = parseYaml(before['compose.yaml']!) as typeof compose;
+    expect(compose.services['worker-api']!.command?.slice(-4)).toEqual(['-c', 'wrangler.toml', '-c', '../tenant/wrangler.toml']);
+    expect(compose.services['worker-api']!.develop.watch.map((w) => w.path)).toContain('./edge/workers/tenant/src');
+    expect(beforeCompose.services['worker-api']!.command).toBeUndefined();
+    const others = (services: Record<string, unknown>): Record<string, unknown> =>
+      Object.fromEntries(Object.entries(services).filter(([name]) => name !== 'worker-api'));
+    expect(others(compose.services)).toEqual(others(beforeCompose.services));
+    // A change under the host runs the caller's CI, from the binding on.
+    const ciPaths = (tree: Record<string, string>): string[] =>
+      (parseYaml(tree['.github/workflows/worker-api-ci.yml']!) as { on: { push: { paths: string[] } } }).on.push.paths;
+    expect(ciPaths(before)).not.toContain('edge/workers/tenant/**');
+    expect(ciPaths(after)).toContain('edge/workers/tenant/**');
 
     const generated = after['edge/workers/api/src/worker.generated.ts']!;
     expect(generated).toContain("import type { Tenant } from '@worker/tenant';");
@@ -2020,10 +2046,18 @@ describe('addBinding — cross-script bindings', () => {
   it('binds another HTTP worker as a service in every environment', async () => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
     await addComponent('worker', 'gateway', { projectRoot: tmpDir });
+    // The product's own entry on the caller's service, which a re-emitted service would drop.
+    const composePath = path.join(tmpDir, 'compose.yaml');
+    const edited = parseYaml(await readText(composePath)) as { services: Record<string, Record<string, unknown>> };
+    edited.services['worker-gateway']!['environment'] = { GATEWAY_MODE: 'edited' };
+    await writeFile(composePath, stringifyYaml(edited));
+    const before = await treeOf(tmpDir);
 
     const result = await addBinding('gateway', { kind: 'worker', to: 'api' }, { projectRoot: tmpDir });
 
     expect(result.bound).toBe('worker/api');
+    // A service binding runs nothing in the caller's container, so its compose service stays as the product left it.
+    expect((await treeOf(tmpDir))['compose.yaml']).toBe(before['compose.yaml']);
     const toml = await tomlOf('gateway');
     const prefix = toml.services![0]!.service.replace(/-api$/, '');
     expect(toml.services).toEqual([{ binding: 'API', service: `${prefix}-api` }]);
@@ -2069,6 +2103,59 @@ describe('addBinding — cross-script bindings', () => {
     const before = await treeOf(tmpDir);
 
     await expect(addBinding('api', target, { projectRoot: tmpDir })).rejects.toThrow(message);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it("refuses a caller whose Dockerfile predates the edge/ copy, naming the upgrade note, and writes nothing", async () => {
+    await hostAndWorker();
+    // The dev stage of a worker made before the caller ran its hosts: its own directory alone.
+    const dockerfile = apiFile('Dockerfile');
+    const current = await readText(dockerfile);
+    expect(current).toMatch(/^COPY --chown=node:node edge\/ \.\/edge\/$/m);
+    await writeFile(
+      dockerfile,
+      current.replace(/^COPY --chown=node:node edge\/ \.\/edge\/$/m, 'COPY edge/workers/api/ ./edge/workers/api/'),
+    );
+    const before = await treeOf(tmpDir);
+
+    const refusal = addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir });
+
+    await expect(refusal).rejects.toThrow("edge/workers/api/Dockerfile does not copy edge/");
+    await expect(
+      addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir }),
+    ).rejects.toThrow(`${UPGRADE_HOWTO_URL}#a-worker-that-binds-a-hosts-class-copies-edge`);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it("refuses a caller that copies edge/ but installs its own package.json alone, and writes nothing", async () => {
+    await hostAndWorker();
+    // Half an upgrade: the dev stage copies edge/, but the install never sees the host's package.json.
+    const dockerfile = apiFile('Dockerfile');
+    const current = await readText(dockerfile);
+    expect(current).toMatch(/^COPY --parents edge\/workers\/\*\/package\.json \.\/$/m);
+    await writeFile(
+      dockerfile,
+      current.replace(
+        /^COPY --parents edge\/workers\/\*\/package\.json \.\/$/m,
+        'COPY edge/workers/api/package.json ./edge/workers/api/',
+      ),
+    );
+    const before = await treeOf(tmpDir);
+
+    await expect(
+      addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir }),
+    ).rejects.toThrow('edge/workers/api/Dockerfile does not copy edge/workers/*/package.json');
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it("refuses a host as the caller of another host's class and writes nothing", async () => {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    await addDurableObject('ledger', { projectRoot: tmpDir });
+    const before = await treeOf(tmpDir);
+
+    await expect(
+      addBinding('tenant', { kind: 'durable-object', to: 'ledger', class: 'Ledger' }, { projectRoot: tmpDir }),
+    ).rejects.toThrow('the binding is on a host: hosts deploy side by side');
     expect(await treeOf(tmpDir)).toEqual(before);
   });
 
@@ -4542,4 +4629,44 @@ describe('add website refuses before its first write, keeping the first website\
     await expect(addComponent('website', name, { ...options, projectRoot: tmpDir })).rejects.toThrow(refusal);
     expect(existsSync(builtPage)).toBe(true);
   }, 240_000);
+});
+
+describe('ensureDockerIgnoreEntries — the root .dockerignore entries a worker image needs', () => {
+  const file = (): string => path.join(tmpDir, '.dockerignore');
+
+  it('writes each missing entry into a file that lacks them and returns it', async () => {
+    const before = '# Dependencies (installed inside container)\nnode_modules/\n\ndist/\n.wrangler/';
+    await writeFile(file(), before, 'utf-8');
+
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/node_modules/', '**/.wrangler/']);
+    expect(await readText(file())).toBe(`${before}\n**/node_modules/\n**/.wrangler/\n`);
+  });
+
+  it('creates the file with both entries when the project has none', async () => {
+    expect(existsSync(file())).toBe(false);
+
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/node_modules/', '**/.wrangler/']);
+    expect(await readText(file())).toBe('**/node_modules/\n**/.wrangler/\n');
+  });
+
+  it('writes only the entry that is missing', async () => {
+    await writeFile(file(), '**/node_modules/\n.wrangler/\n', 'utf-8');
+
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/.wrangler/']);
+    expect(await readText(file())).toBe('**/node_modules/\n.wrangler/\n**/.wrangler/\n');
+  });
+
+  it('leaves a file that has both unchanged', async () => {
+    const before = 'dist/\n**/node_modules/\n  **/.wrangler/  \n';
+    await writeFile(file(), before, 'utf-8');
+
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([]);
+    expect(await readText(file())).toBe(before);
+  });
+
+  it("matches the template's own entries, so a new project is left unchanged", async () => {
+    await writeFile(file(), readFileSync(path.join(import.meta.dirname, '../templates/root/.dockerignore'), 'utf-8'), 'utf-8');
+
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([]);
+  });
 });
