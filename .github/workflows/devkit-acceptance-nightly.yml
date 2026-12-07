@@ -57,7 +57,7 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 26.13.1
 
@@ -116,7 +116,7 @@ jobs:
       # its pnpm store from the host, so a cache there only restores and tars
       # what is already on disk.
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
@@ -326,7 +326,7 @@ jobs:
       # its pnpm store from the host, so a cache there only restores and tars
       # what is already on disk.
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
@@ -463,7 +463,7 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
@@ -616,7 +616,7 @@ jobs:
       # its pnpm store from the host, so a cache there only restores and tars
       # what is already on disk.
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}

@@ -71,7 +71,7 @@ runs:
     # Pinned, as the other node composites are, to gco-devkit's `engines.node` floor. No `cache:` input:
     # nothing is installed, and reusable-workflows §11 keeps Actions caches off the fleet.
     - name: Setup Node.js
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version: 26.13.1
 
