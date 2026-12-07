@@ -3,7 +3,7 @@
  *
  * `create-gco-app add` rewrites `src/worker.generated.ts` whole and the marked region at the end of `wrangler.toml`,
  * and nothing else of a Worker's when it binds a database. So in every scenario, on both entry points, the generated
- * file opens with its mark and lists the manifest's D1 bindings in order; the region is closed, holds every env's
+ * file opens with its mark and lists the manifest's D1 bindings in order (a durable-object binding is no D1); the region is closed, holds every env's
  * D1 blocks for exactly those bindings, and no D1 block sits outside it; and `checkProject` finds nothing, which also
  * holds each workflow file create-gco-app writes to its marks. Each D1 the manifest records journals in
  * `__d1_migrations`, set in every block of its package's `wrangler.toml` and of each bound Worker's region. Render-only.
@@ -15,6 +15,7 @@ import { parse } from 'smol-toml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GENERATED_TS_MARK } from '../../src/generated/marks.js';
 import { splitRegion } from '../../src/generated/region.js';
+import { boundDatabaseNames } from '../../src/manifest/bindings.js';
 import { checkProject } from '../../src/manifest/check.js';
 import { readManifest } from '../../src/manifest/read.js';
 import {
@@ -58,7 +59,7 @@ describe('structure — Worker bindings in the generated file and the wrangler r
     for (const scaffold of scaffolds) {
       const { spec } = await readManifest(scaffold.projectDir);
       for (const worker of spec.components.filter((c) => c.type === 'worker'))
-        counts.add(worker.bindings?.length ?? 0);
+        counts.add(boundDatabaseNames(worker).length);
     }
     expect([...counts]).toEqual(expect.arrayContaining([0, 1]));
   });
@@ -69,7 +70,8 @@ describe('structure — Worker bindings in the generated file and the wrangler r
       const { spec } = await readManifest(scaffold.projectDir);
       for (const worker of spec.components.filter((c) => c.type === 'worker')) {
         const label = `${scaffold.scenario.slug} (${scaffold.mode}) ${worker.name}`;
-        const expected = (worker.bindings ?? []).map((b) => `DB_${b.to.toUpperCase()}`);
+        // A durable-object binding names a host, never a database: only the D1 bindings render here.
+        const expected = boundDatabaseNames(worker).map((name) => `DB_${name.toUpperCase()}`);
         const dir = path.join(scaffold.projectDir, worker.path);
 
         const generated = await readFile(path.join(dir, 'src/worker.generated.ts'), 'utf-8');
@@ -125,7 +127,7 @@ describe('structure — Worker bindings in the generated file and the wrangler r
         const pkg = journals(await readFile(path.join(scaffold.projectDir, db.path, 'wrangler.toml'), 'utf-8'));
         expect(pkg.length, `${label}: package blocks`).toBeGreaterThan(0);
         expect(pkg.filter((l) => !l.endsWith(' __d1_migrations')), `${label}: package`).toEqual([]);
-        for (const worker of spec.components.filter((c) => c.bindings?.some((b) => b.to === db.name))) {
+        for (const worker of spec.components.filter((c) => c.type === 'worker' && boundDatabaseNames(c).includes(db.name))) {
           const file = path.join(worker.path, 'wrangler.toml');
           const { region } = splitRegion(await readFile(path.join(scaffold.projectDir, file), 'utf-8'), file);
           const own = journals(region).filter((l) => l.split(' ')[1] === `DB_${db.name.toUpperCase()}`);
