@@ -2098,6 +2098,17 @@ describe('addBinding — cross-script bindings', () => {
     expect(await treeOf(tmpDir)).toEqual(before);
   });
 
+  it("refuses a host as the caller of another host's class and writes nothing", async () => {
+    await addDurableObject('tenant', { projectRoot: tmpDir });
+    await addDurableObject('ledger', { projectRoot: tmpDir });
+    const before = await treeOf(tmpDir);
+
+    await expect(
+      addBinding('tenant', { kind: 'durable-object', to: 'ledger', class: 'Ledger' }, { projectRoot: tmpDir }),
+    ).rejects.toThrow('the binding is on a host: hosts deploy side by side');
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
   it('refuses a durable-object binding with no class, naming the command, and writes nothing', async () => {
     await hostAndWorker();
     const before = await treeOf(tmpDir);

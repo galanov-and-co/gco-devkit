@@ -209,6 +209,12 @@ export function crossScriptProblem(component: Component, binding: Binding, compo
   if (binding.to === component.name) return 'binds itself: a worker reaches its own classes and code directly';
   const target = components.find((c) => c.type === 'worker' && c.name === binding.to);
   if (binding.kind === 'durable-object') {
+    if (isHost(component)) {
+      return (
+        'is on a host: hosts deploy side by side, so a host could go out before the class it binds; ' +
+        'bind the class from an HTTP worker instead'
+      );
+    }
     if (target === undefined) return `names host "${binding.to}", which the manifest does not have`;
     if (!isHost(target)) return `names "${binding.to}", which is not a host of Durable Object classes`;
     if (!(target.classes ?? []).includes(binding.class ?? '')) {

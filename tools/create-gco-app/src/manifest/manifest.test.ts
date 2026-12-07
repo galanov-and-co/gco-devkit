@@ -617,6 +617,16 @@ describe('readManifest — a worker binds through typed bindings', () => {
       await expect(readManifest(dir)).rejects.toThrow(`Remove it from "api"'s "bindings" in .gco.spec.json`);
     });
 
+    it('refuses a host binding another host\'s class, naming why', async () => {
+      const ledger = { ...host, name: 'ledger', path: 'edge/workers/ledger', classes: ['Ledger'] };
+      const caller = { ...host, bindings: [{ kind: 'durable-object', to: 'ledger', class: 'Ledger' }] };
+      const dir = await projectWith([caller, ledger]);
+
+      await expect(readManifest(dir)).rejects.toThrow(
+        'Worker "tenant"\'s durable-object binding is on a host: hosts deploy side by side',
+      );
+    });
+
     it('refuses two bindings under one env name', async () => {
       const other = { ...host, name: 'other', path: 'edge/workers/other' };
       const bindings = [
