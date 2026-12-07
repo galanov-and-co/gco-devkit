@@ -14,6 +14,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import type { Component } from '../../engine/template.js';
+import { TEMPLATES_DIR } from '../templates-dir.js';
 import { updateCompose, updateComposeForComponent, updateComposeForDatabase } from './compose.js';
 
 let root: string | undefined;
@@ -129,6 +130,10 @@ describe('a worker service keyed on role and bindings', () => {
       '-c',
       `../${bound.name}/wrangler.toml`,
     ]);
+    // The command restates the worker Dockerfile's CMD before its `-c` flags: a CMD change must move both.
+    const dockerfile = await readFile(path.join(TEMPLATES_DIR, 'components/worker/base/Dockerfile.eta'), 'utf-8');
+    const cmd = JSON.parse(/^CMD (\[.*\])$/m.exec(dockerfile)![1]!) as string[];
+    expect(worker.command!.slice(0, cmd.length)).toEqual(cmd);
     expect(worker.develop!.watch.filter((w) => w.action === 'sync')).toEqual([
       { action: 'sync', path: './edge/workers/api/src', target: '/app/edge/workers/api/src' },
       { action: 'sync', path: `./${bound.path}/src`, target: `/app/${bound.path}/src` },
