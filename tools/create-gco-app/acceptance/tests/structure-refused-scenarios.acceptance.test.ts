@@ -34,10 +34,11 @@ function createInput(scenario: RefusedScenario, targetDir: string): Parameters<t
     targetDir,
     components: {
       website: names(scenario.components, 'website'),
-      worker: names(scenario.components, 'worker'),
+      worker: names(scenario.components.filter((c) => c.role === undefined), 'worker'),
       go: names(scenario.components, 'go'),
       mobile: names(scenario.components, 'mobile'),
     },
+    durableObjects: scenario.components.filter((c) => c.role === 'durable-object').map((c) => c.name),
     databases: { d1: names(scenario.databases, 'd1'), postgres: names(scenario.databases, 'postgres') },
     install: false,
     git: false,

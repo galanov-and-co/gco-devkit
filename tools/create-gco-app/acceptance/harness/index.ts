@@ -289,6 +289,8 @@ export {
   scenarioCheckMatrix,
   laterInstanceRows,
   localizedRows,
+  httpRows,
+  instanceRunsRows,
   familyInstances,
   rowGate,
   VISUAL_ROW_KEYS,

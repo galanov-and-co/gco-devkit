@@ -1,0 +1,2 @@
+$ node ./scripts/check-migrations-base.mjs
+db:check-base: no event is not a pull request: nothing compared

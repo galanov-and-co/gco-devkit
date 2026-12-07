@@ -39,6 +39,20 @@ describe('rowGate', () => {
     expect(rowGate('website', testApi, { battery: 'per-instance', rows: ROWS }).runs('build:negative')).toBe(false);
   });
 
+  it("registers no HTTP worker's row for a host, and the rest by battery as for any worker", () => {
+    const rows: readonly RunRow[] = [
+      { key: 'openapi:positive', check: 'openapi', laterInstances: true, http: true },
+      { key: 'shared:positive', check: 'shared', laterInstances: true },
+    ];
+    const host = rowGate('worker', testApi, { battery: 'per-instance', role: 'durable-object', rows });
+    expect(host.runs('openapi:positive')).toBe(false);
+    expect(host.runs('shared:positive')).toBe(true);
+    const http = rowGate('worker', testApi, { battery: 'per-instance', role: 'http', rows });
+    expect(http.runs('openapi:positive')).toBe(true);
+    // A family without roles leaves `role` out: every row runs as an HTTP worker's would.
+    expect(rowGate('worker', testApi, { battery: 'per-instance', rows }).runs('openapi:positive')).toBe(true);
+  });
+
   it('refuses a table that declares a key twice', () => {
     expect(() => rowGate('website', testApi, { battery: 'full', rows: [...ROWS, ROWS[0]!] })).toThrow(
       'RUN_ROWS.website declares build:positive more than once',

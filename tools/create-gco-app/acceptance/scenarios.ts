@@ -42,7 +42,7 @@
  * scaffold the right tool.
  */
 
-import type { ComponentType } from '../src/add.js';
+import type { BindingTarget, ComponentType } from '../src/add.js';
 import type { DatabaseType } from '../src/manifest/read.js';
 import type { WorkerRole } from '../src/engine/template.js';
 
@@ -60,6 +60,11 @@ export interface ScenarioComponent {
    * (`create --durable-object <host>`, `add durable-object <host>`), its one class named after it.
    */
   role?: Exclude<WorkerRole, 'http'>;
+  /**
+   * What the worker binds after the scenario is generated, in order, each through `add binding` (`addBinding`): a
+   * caller of a host binds the host's class here. Every entry point applies them the same way.
+   */
+  bindings?: readonly BindingTarget[];
 }
 
 /** A single database to scaffold. */
@@ -88,6 +93,23 @@ export interface Scenario {
    */
   readonly isMultiInstance: boolean;
 }
+
+/**
+ * `full-multi-stack`'s components, which its refused two-Postgres shape repeats. The host `tenant` comes after the
+ * HTTP workers and `api` binds its class: `api`'s typecheck compiles the host's source, and its dev container runs
+ * the host beside it.
+ */
+const FULL_MULTI_STACK_COMPONENTS: readonly ScenarioComponent[] = [
+  { type: 'website', name: 'main' },
+  { type: 'website', name: 'admin' },
+  { type: 'worker', name: 'api', localized: true, bindings: [{ kind: 'durable-object', to: 'tenant', class: 'Tenant' }] },
+  { type: 'worker', name: 'edge' },
+  { type: 'worker', name: 'tenant', role: 'durable-object', localized: true },
+  { type: 'go', name: 'server' },
+  { type: 'go', name: 'worker' },
+  { type: 'mobile', name: 'rider' },
+  { type: 'mobile', name: 'driver' },
+];
 
 /**
  * The 12 §9 verification scenarios the scaffolder accepts (structure-tier
@@ -221,17 +243,10 @@ export const SCENARIOS: readonly Scenario[] = [
       'without needing a separate multi-* scaffold. The 2 mobile apps ' +
       '(`rider`, `driver`) get per-instance CI workflows, per-instance lefthook ' +
       'hooks, and distinct reverse-DNS bundle IDs. Worker `api` takes the i18n ' +
-      'part and `edge` does not, so each worker shape is the first of its kind.',
-    components: [
-      { type: 'website', name: 'main' },
-      { type: 'website', name: 'admin' },
-      { type: 'worker', name: 'api', localized: true },
-      { type: 'worker', name: 'edge' },
-      { type: 'go', name: 'server' },
-      { type: 'go', name: 'worker' },
-      { type: 'mobile', name: 'rider' },
-      { type: 'mobile', name: 'driver' },
-    ],
+      'part and `edge` does not, so each worker shape is the first of its kind. ' +
+      'Host `tenant` holds a Durable Object class, takes the i18n part as `api` ' +
+      'does, and `api` binds its class.',
+    components: FULL_MULTI_STACK_COMPONENTS,
     databases: [
       { type: 'd1', name: 'main' },
       { type: 'd1', name: 'audit' },
@@ -294,16 +309,7 @@ export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [
       '`full-multi-stack` with a second postgres database, `analytics`. Both ' +
       'create and add database refuse it; the D1 named `main` puts ' +
       '`--type postgres` in the `add schema` they name.',
-    components: [
-      { type: 'website', name: 'main' },
-      { type: 'website', name: 'admin' },
-      { type: 'worker', name: 'api', localized: true },
-      { type: 'worker', name: 'edge' },
-      { type: 'go', name: 'server' },
-      { type: 'go', name: 'worker' },
-      { type: 'mobile', name: 'rider' },
-      { type: 'mobile', name: 'driver' },
-    ],
+    components: FULL_MULTI_STACK_COMPONENTS,
     databases: [
       { type: 'd1', name: 'main' },
       { type: 'd1', name: 'audit' },

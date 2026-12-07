@@ -58,6 +58,7 @@ import { randomUUID } from 'node:crypto';
 import { cp, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { isHttpWorker } from '../../src/engine/template.js';
 import {
   analyzeScaffoldCi,
   cleanupDir,
@@ -288,6 +289,48 @@ async function createComposeDefaultNetwork(
   return network;
 }
 
+/**
+ * A pull request's merge checkout of the scaffold at `projectDir`, for a host's `db:check-base`: the step compares
+ * the base tip (`HEAD^1`) with the merge commit and compares nothing on any other event, so without one it would read
+ * nothing. The repository's git directory sits at `gitDir`, outside the copy, and the returned env points git at it
+ * (`GIT_DIR`, `GIT_WORK_TREE`), so the copy's later slots see no repository. The base commit holds the scaffold, the
+ * pull request head adds nothing, and the merge commit has both as parents, as a `pull_request` checkout at
+ * `fetch-depth: 2` does; the env also carries the event and the head's sha, as the workflow passes them.
+ */
+async function prepareMergeCheckout(
+  projectDir: string,
+  gitDir: string,
+  stepEnv: Record<string, string>,
+): Promise<Record<string, string>> {
+  const env: Record<string, string> = {
+    ...stepEnv,
+    GIT_DIR: gitDir,
+    GIT_WORK_TREE: projectDir,
+    GIT_AUTHOR_NAME: 'acceptance',
+    GIT_AUTHOR_EMAIL: 'acceptance@example.invalid',
+    GIT_COMMITTER_NAME: 'acceptance',
+    GIT_COMMITTER_EMAIL: 'acceptance@example.invalid',
+  };
+  const git = async (...args: string[]): Promise<string> => {
+    const result = await runCommand('git', ['-c', 'commit.gpgsign=false', ...args], {
+      cwd: projectDir,
+      env,
+      timeout: 2 * 60_000,
+    });
+    expect(result.exitCode, `git ${args.join(' ')} failed:\n${result.output.slice(-2000)}`).toBe(0);
+    return result.stdout.trim();
+  };
+  await git('init', '-q');
+  await git('add', '-A');
+  await git('commit', '-q', '-m', 'base');
+  const base = await git('rev-parse', 'HEAD');
+  await git('commit', '-q', '--allow-empty', '-m', 'pull request');
+  const head = await git('rev-parse', 'HEAD');
+  const merge = await git('commit-tree', 'HEAD^{tree}', '-p', base, '-p', head, '-m', 'merge');
+  await git('update-ref', 'HEAD', merge);
+  return { ...env, GITHUB_EVENT_NAME: 'pull_request', GITHUB_HEAD_SHA: head };
+}
+
 /** The schema dirs `d1-migrate` discovers in a d1 package: `schema.ts`, `drizzle.config.ts` and `migrations/`. */
 async function d1SchemaDirs(d1Dir: string): Promise<string[]> {
   const has = (p: string): Promise<boolean> => stat(p).then(() => true, () => false);
@@ -408,7 +451,8 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
           env: goEnv(),
           timeout: 6 * 60_000,
         });
-      } else if (comp.type === 'worker') {
+      } else if (isHttpWorker(comp)) {
+        // A host serves no API: it has no `openapi:codegen`.
         await runCommand('pnpm', ['run', 'openapi:codegen'], {
           cwd: path.join(scaffold.projectDir, 'edge', 'workers', comp.name),
           timeout: 6 * 60_000,
@@ -551,6 +595,8 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
           step.check === 'stack:down'
             ? { ...goEnv(), COMPOSE_PROJECT_NAME: `acceptance-ci-${randomUUID().slice(0, 8)}` }
             : goEnv();
+        let runEnv = stepEnv;
+        let gitDir: string | undefined;
         let composeNetwork: string | undefined;
         let d1Snapshots: Record<string, number> | undefined;
         let restoreD1: (() => Promise<void>) | undefined;
@@ -566,12 +612,16 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
             );
             ({ snapshots: d1Snapshots, restore: restoreD1 } = await generateD1Migrations(dir, backupRoot, stepEnv));
           }
+          if (step.check === 'db:check-base') {
+            gitDir = path.join(path.dirname(scaffold.projectDir), `ci-step-${i + 1}-git-${randomUUID().slice(0, 8)}`);
+            runEnv = await prepareMergeCheckout(scaffold.projectDir, gitDir, stepEnv);
+          }
           result =
             step.kind === 'make'
-              ? await runCommand('make', [step.check], { cwd: dir, env: stepEnv, timeout: 12 * 60_000 })
+              ? await runCommand('make', [step.check], { cwd: dir, env: runEnv, timeout: 12 * 60_000 })
               : await runCommand('pnpm', ['run', step.check], {
                   cwd: dir,
-                  env: stepEnv,
+                  env: runEnv,
                   timeout: 12 * 60_000,
                 });
         } finally {
@@ -580,6 +630,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
             await runCommand('docker', ['network', 'rm', composeNetwork], { cwd: dir, timeout: 60_000 });
           }
           if (restoreD1 !== undefined) await restoreD1();
+          if (gitDir !== undefined) await rm(gitDir, { recursive: true, force: true });
         }
         expect(
           result.exitCode,

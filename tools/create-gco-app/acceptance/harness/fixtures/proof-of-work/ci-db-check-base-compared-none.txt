@@ -1,0 +1,2 @@
+$ node ./scripts/check-migrations-base.mjs
+db:check-base: passes: compared none

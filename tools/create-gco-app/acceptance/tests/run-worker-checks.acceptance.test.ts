@@ -64,6 +64,10 @@
  * per instance, and `build-install-and-typecheck` typechecks EVERY worker instance
  * (`workItemsFor`), which is what the deleted `lint:tsc` rows would otherwise
  * be the only cover for at the type level.
+ *
+ * A host of Durable Object classes (`tenant`) is a later worker that runs neither kept row: both read an HTTP worker's
+ * OpenAPI surface or bundle (`RUN_ROWS` marks them `http`), so this file registers nothing for it. Build typechecks the
+ * host, and `run-e2e-checks` calls it from `api`.
  */
 
 import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -81,6 +85,7 @@ import {
   readUnitCoverageFile,
   requireTier,
   familyInstances,
+  instanceRunsRows,
   requireLocalizedWorker,
   rowGate,
   runCommand,
@@ -197,7 +202,7 @@ async function populateWorkerGenerated(
  */
 function workerChecks(
   getScaffold: () => GeneratedScaffold,
-  { name, battery, localized }: FamilyInstance,
+  { name, battery, localized, role }: FamilyInstance,
 ): void {
   describe(`worker "${name}"`, () => {
     /**
@@ -212,7 +217,7 @@ function workerChecks(
      * `build-install-and-typecheck` typechecks EVERY worker instance
      * (`workItemsFor`). What survives is what genuinely differs — see the header.
      */
-    const rows = rowGate('worker', it, { battery, localized });
+    const rows = rowGate('worker', it, { battery, localized, ...(role ? { role } : {}) });
 
     /**
      * This instance's SHARED-scaffold codegen prime, run once for the whole
@@ -907,6 +912,7 @@ describe('run — worker checks per-instance (full-multi-stack, §6.7) [run]', (
   // and flag of its shape (see the header). The shared scaffold is installed
   // once by globalSetup and read-only across files.
   for (const instance of familyInstances(getScenario('full-multi-stack'), 'worker')) {
-    workerChecks(() => scaffold, instance);
+    // A describe with no row would hold no test: an instance that runs none (the host) has no describe.
+    if (instanceRunsRows('worker', instance)) workerChecks(() => scaffold, instance);
   }
 });

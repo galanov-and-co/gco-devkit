@@ -114,6 +114,13 @@ export const CI_STEP_PROOFS: readonly CiStepProof[] = [
       lines(out, /^generated code is up to date$/).length > 0,
   },
   {
+    // The slot gives the step a pull request's merge checkout (`run-ci-execution`): on any other event it prints
+    // `nothing compared` and exits 0, and a host whose base holds no class directory passes comparing `none`.
+    expects: "the host's `db:check-base: passes: compared <Class>` naming at least one class",
+    appliesTo: (s) => s.kind === 'project-script' && s.check === 'db:check-base',
+    proves: (out) => lines(out, /^db:check-base: passes: compared (?!none\b)\S/).length === 1,
+  },
+  {
     expects: "gco-i18n's `i18n sync: N written, N removed` summary",
     appliesTo: (s) => s.kind === 'project-script' && s.check === 'i18n:sync',
     proves: (out) => lines(out, /^i18n sync: \d+ written, \d+ removed$/).length === 1,

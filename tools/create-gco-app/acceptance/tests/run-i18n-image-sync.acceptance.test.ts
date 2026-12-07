@@ -195,11 +195,12 @@ describe('run — each image syncs its component alone, on its own build context
     };
     const images = spec.components.filter((c) => c.type === 'website' || c.type === 'worker');
     const syncs = (c: (typeof images)[number]): boolean => c.type === 'website' || c.i18n === true;
-    // Two websites and a localized Worker: a sibling that syncs is what a plain sync refuses. The other Worker
-    // carries no i18n, and its image syncs nothing.
+    // Two websites and two localized Workers, `api` and the host `tenant` it binds: a sibling that syncs is what a
+    // plain sync refuses. The other Worker carries no i18n, and its image syncs nothing.
     expect(images.filter((c) => c.type === 'website').length).toBe(2);
-    expect(images.filter((c) => c.type === 'worker' && c.i18n === true).length).toBe(1);
+    expect(images.filter((c) => c.type === 'worker' && c.i18n === true).map((c) => c.name)).toEqual(['api', 'tenant']);
     expect(images.filter((c) => c.type === 'worker' && c.i18n !== true).length).toBe(1);
+    const hostsSynced = new Map<string, string[]>();
 
     for (const component of images) {
       const label = `${component.path} image`;
@@ -230,6 +231,7 @@ describe('run — each image syncs its component alone, on its own build context
             path.join(host.path, 'public', '_i18n', 'en.json'),
           );
         }
+        hostsSynced.set(component.name, localizedHosts.map((c) => c.name));
       } finally {
         await cleanupDir(run.context);
       }
@@ -252,5 +254,7 @@ describe('run — each image syncs its component alone, on its own build context
         await cleanupDir(control.context);
       }
     }
+    // `api`'s image writes the catalogs of the host it binds, and no other image writes another's.
+    expect(Object.fromEntries([...hostsSynced].filter(([, hosts]) => hosts.length > 0))).toEqual({ api: ['tenant'] });
   }, 30 * 60_000);
 });
