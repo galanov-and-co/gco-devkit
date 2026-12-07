@@ -100,6 +100,7 @@ import {
   type GeneratedScaffold,
   type Scenario,
 } from '../harness/index.js';
+import { bindingEnvName } from '../../src/manifest/bindings.js';
 
 // ─── Per-scenario workspace discovery ────────────────────────────────────────
 
@@ -424,6 +425,8 @@ interface HostCaller {
   readonly caller: string;
   readonly host: string;
   readonly className: string;
+  /** The caller's binding to the class, by its env name: a key the caller's `Env` has and the host's lacks. */
+  readonly envName: string;
 }
 
 /** Every caller-to-host binding `scenario` declares; `family` `worker` registers their rows. */
@@ -432,7 +435,12 @@ function hostCallersFor(scenario: Scenario, family?: BuildFamily): HostCaller[] 
   return scenario.components.flatMap((comp) =>
     (comp.bindings ?? [])
       .filter((b) => b.kind === 'durable-object' && b.class !== undefined)
-      .map((b) => ({ caller: comp.name, host: b.to, className: b.class! })),
+      .map((b) => ({
+        caller: comp.name,
+        host: b.to,
+        className: b.class!,
+        envName: bindingEnvName({ kind: 'durable-object', to: b.to, class: b.class! }),
+      })),
   );
 }
 
@@ -440,8 +448,9 @@ function hostCallersFor(scenario: Scenario, family?: BuildFamily): HostCaller[] 
  * A probe in the caller: it calls the host's class typed by the host, imported as a type only. The host's class
  * reaches its `example` module through `#/`; the caller holds a module of the same name, whose `Item` carries a
  * field the host's lacks, so `@ts-expect-error` fails the probe if the host's `#/` resolved to the caller's module.
+ * The same holds for the host's `Env`: the caller's has its binding to the host, which the host's own lacks.
  */
-function callerProbe({ host, className }: HostCaller, imported = className): string {
+function callerProbe({ host, className, envName }: HostCaller, imported = className): string {
   return `import type { ${imported} } from '@worker/${host}';
 
 import type { Item } from '@/example/index.js';
@@ -454,8 +463,8 @@ export async function probe(object: DurableObjectStub<${imported}>, hostEnv: Hos
   const items: HostItem[] = await object.listItems();
   // @ts-expect-error -- the host's Item has no field the caller's Item of the same module name has
   void items[0]?.callerOnly;
-  // @ts-expect-error -- the host's Env binds no D1 database: it is the host's own Env, not the caller's
-  void hostEnv.DB_AUDIT;
+  // @ts-expect-error -- the host's Env has no ${envName}, the caller's binding to it: it is the host's own Env
+  void hostEnv.${envName};
   return String(added) + mine.callerOnly;
 }
 `;
