@@ -37,10 +37,7 @@ const PERMITTED = ['@galanov-and-co/*'];
  * `['pkg@1.2.3', Date.parse('2026-01-31T00:00:00Z')]`. Past that instant the check fails, so the entry leaves both
  * this list and `pnpm-workspace.yaml`: the gate then admits the version on its own.
  */
-const TEMPORARY = [
-  // GHSA-3924-r96c-gp9w (minimatch 11.0.6 below 11.0.10, low): 11.0.10 is the newest 11.x.
-  ['minimatch@11.0.10', Date.parse('2026-12-07T19:39:16Z')],
-];
+const TEMPORARY = [];
 
 /** 7 days, in minutes — the portfolio-wide cooldown floor (tech-stack.md §4). */
 const MINIMUM_RELEASE_AGE = 10080;

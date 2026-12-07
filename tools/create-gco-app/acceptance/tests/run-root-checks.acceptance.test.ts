@@ -366,7 +366,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         effectiveExclude,
         'the effective exclude list in the scaffold is the shipped one',
-      ).toEqual(['@galanov-and-co/*', 'minimatch@11.0.10']);
+      ).toEqual(['@galanov-and-co/*']);
       // The guard reads one YAML file and installs nothing, so it runs on the
       // shared scaffold as built.
       const result = await runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
@@ -388,9 +388,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // contains every one of its own strings.
       const output = withoutCommandEcho(result.output);
       expect(output).toContain('maturity gate armed at 10080 min');
-      expect(output).toContain(
-        'carries 2 permitted entries: @galanov-and-co/*, minimatch@11.0.10',
-      );
+      expect(output).toContain('carries 1 permitted entry: @galanov-and-co/*');
     },
     6 * 60_000,
   );

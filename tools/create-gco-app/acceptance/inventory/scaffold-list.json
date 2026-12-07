@@ -727,9 +727,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 2b18b64f0709fa9c846c877a3924a59df586ef8fef8a7b7194ac54f898842f31",
+    "pnpm-workspace.yaml 100644 da70d686370d52df2c877d5fc0d796722849f15fb84bb99cde89004b1884f6bc",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1",
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "server/postgres/main/Dockerfile 100644 08f196425f3e943552fcdeafa1e98b70d23eca4df99d6cb3ccc2c84b4407adaf",
     "server/postgres/main/main/migrations/.gitkeep 100644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "server/postgres/main/main/schema.sql 100644 48869a15fb97654ac0668a061b0d5daa3b362a0ca1ade5615117a4e6a10c2675",
@@ -1940,9 +1940,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 b33c0a4b798e0558551691d94d42b3f7f3dc909f0e57f68ae53a97989cd0253c",
+    "pnpm-workspace.yaml 100644 53b673177236ae7e4aeeff15c243e32b2ccba54d85881366097ce751a5c04328",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1",
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "server/server/.gitignore 100644 889e7f8c88b7e3feb4c10f30afbc02dc7d8f33342bbcaee64ea712a25db62aa7",
     "server/server/.golangci.yml 100644 89a321bbbb43dd78cf0bc2749337fc5b112da142bbff878b718e9b1dedd87431",
     "server/server/Dockerfile 100644 5436659f23c2635e22bc9d3f16c8eac7125c6bd458a649f826e8705008f5be44",
@@ -2585,9 +2585,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 547804a2017da5221ebdcef501d6a200f3b8fa83979d6f5b67617090508043b9",
+    "pnpm-workspace.yaml 100644 03b78cc59ebb116b81e73cb06e66c362e442ae636001f2149104c7a475ed4a64",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1",
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "server/api/.gitignore 100644 889e7f8c88b7e3feb4c10f30afbc02dc7d8f33342bbcaee64ea712a25db62aa7",
     "server/api/.golangci.yml 100644 89a321bbbb43dd78cf0bc2749337fc5b112da142bbff878b718e9b1dedd87431",
     "server/api/Dockerfile 100644 5935492c446387f50d040618e96f7c18ca1c6c08606ce18708b2ece54cc1fcde",
@@ -2952,9 +2952,9 @@
     "osv-scanner.toml 100644 4871e4a43e760a3d522357e0dfccdcb51a8bed28fcec1d3a79b975f1a9c1e1d8",
     "package.json 100644 8d4bd4b9ff603391d4c37fd4287484b549ca5bcb105d40563b9db8f44294b884",
     "packages/README.md 100644 cf16879f05f06f3e0ae5a6e021b51f25fbadb6460dd5ded76efe132969038e55",
-    "pnpm-workspace.yaml 100644 ffc23bfc0ac8e7018f8b7f69152ecd0a4aedc891e18edd4b4b3f83a3084db0d8",
+    "pnpm-workspace.yaml 100644 fe947be3f08b1fa1bca2ef9fd20f2aa2784933b447b626b46b0c6385f62e23b2",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1"
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e"
   ],
   "multi-go": [
     ".ai/mcp/mcp.json 100644 e4662ce503a891fd0c78d8885a9f44d9d45944f53aa4cb908acc3259096b13f1",
@@ -3104,9 +3104,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 547804a2017da5221ebdcef501d6a200f3b8fa83979d6f5b67617090508043b9",
+    "pnpm-workspace.yaml 100644 03b78cc59ebb116b81e73cb06e66c362e442ae636001f2149104c7a475ed4a64",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1",
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "server/api/.gitignore 100644 889e7f8c88b7e3feb4c10f30afbc02dc7d8f33342bbcaee64ea712a25db62aa7",
     "server/api/.golangci.yml 100644 89a321bbbb43dd78cf0bc2749337fc5b112da142bbff878b718e9b1dedd87431",
     "server/api/Dockerfile 100644 5935492c446387f50d040618e96f7c18ca1c6c08606ce18708b2ece54cc1fcde",
@@ -3455,9 +3455,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 b53e43966445637aa7bee49bee0472af483e8e65708244b0e0b441a11f318373",
+    "pnpm-workspace.yaml 100644 9567cbe140731618324578d2b2ee4a28f544b274b1a9410cddbf011713427924",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1"
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e"
   ],
   "multi-website": [
     ".ai/mcp/mcp.json 100644 e4662ce503a891fd0c78d8885a9f44d9d45944f53aa4cb908acc3259096b13f1",
@@ -3605,9 +3605,9 @@
     "osv-scanner.toml 100644 4871e4a43e760a3d522357e0dfccdcb51a8bed28fcec1d3a79b975f1a9c1e1d8",
     "package.json 100644 8d4bd4b9ff603391d4c37fd4287484b549ca5bcb105d40563b9db8f44294b884",
     "packages/README.md 100644 cf16879f05f06f3e0ae5a6e021b51f25fbadb6460dd5ded76efe132969038e55",
-    "pnpm-workspace.yaml 100644 b1a23d6e322e97f879b05684a7e0d4c5ee10e863ee39a7c9843804da5f2649bc",
+    "pnpm-workspace.yaml 100644 645df8605b3e67b2f4a1620bccef695dd48679f8039d98a8df14088a51b199e4",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1",
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "website/admin/.axe.json 100644 f8dc917eda06a3cbf626a8926389d45b5e063da2d0d755cddf06675ae7d5d147",
     "website/admin/.env.example 100644 32568a55e1a25eb3ee5e37c40de561a638b7af21b02cd1c3080630c1687573a2",
     "website/admin/.gitignore 100644 929199219b28179afe5cd955475fb71e065eb95677617ae86a507ab4166f1ece",
@@ -5758,9 +5758,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 c7646784313fa0db39d60f506d652637d734da9a7bdd7a08efc3223bb9da8651",
+    "pnpm-workspace.yaml 100644 42fae1e8286cf9d82c6a6396557c9ad94a6525341a9c78e551a71f4f50984a87",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1"
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e"
   ],
   "root-only": [
     ".ai/mcp/mcp.json 100644 e4662ce503a891fd0c78d8885a9f44d9d45944f53aa4cb908acc3259096b13f1",
@@ -5898,9 +5898,9 @@
     "osv-scanner.toml 100644 4871e4a43e760a3d522357e0dfccdcb51a8bed28fcec1d3a79b975f1a9c1e1d8",
     "package.json 100644 8d4bd4b9ff603391d4c37fd4287484b549ca5bcb105d40563b9db8f44294b884",
     "packages/README.md 100644 cf16879f05f06f3e0ae5a6e021b51f25fbadb6460dd5ded76efe132969038e55",
-    "pnpm-workspace.yaml 100644 959926691ec3947d3e0f646256be3bb908c3b260ac6066e0893ea71e7dd84292",
+    "pnpm-workspace.yaml 100644 988bcc5767d40ada5310ea714880a7188eb59b67e51e1f11183fe26abb450841",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1"
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e"
   ],
   "single-postgres": [
     ".ai/mcp/mcp.json 100644 e4662ce503a891fd0c78d8885a9f44d9d45944f53aa4cb908acc3259096b13f1",
@@ -6050,9 +6050,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 76936145176ced96131a435363905259a6e28e7f45054cdd2052bd0dafcf7b66",
+    "pnpm-workspace.yaml 100644 c6b3b2939ba7af1159553d115cadb79d19527202122bc32db408991b8284ca0c",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1",
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "server/api/.gitignore 100644 889e7f8c88b7e3feb4c10f30afbc02dc7d8f33342bbcaee64ea712a25db62aa7",
     "server/api/.golangci.yml 100644 89a321bbbb43dd78cf0bc2749337fc5b112da142bbff878b718e9b1dedd87431",
     "server/api/Dockerfile 100644 5935492c446387f50d040618e96f7c18ca1c6c08606ce18708b2ece54cc1fcde",
@@ -6326,9 +6326,9 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 500af90ad77a03f069866202e6f4647c204d36224662543ae23fde1ab237c865",
+    "pnpm-workspace.yaml 100644 842a6e63bea3960fc27f5d6bab9c8836e1363af9639b675184137e67826a6e8d",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1"
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e"
   ],
   "website-only": [
     ".ai/mcp/mcp.json 100644 e4662ce503a891fd0c78d8885a9f44d9d45944f53aa4cb908acc3259096b13f1",
@@ -6471,9 +6471,9 @@
     "osv-scanner.toml 100644 4871e4a43e760a3d522357e0dfccdcb51a8bed28fcec1d3a79b975f1a9c1e1d8",
     "package.json 100644 8d4bd4b9ff603391d4c37fd4287484b549ca5bcb105d40563b9db8f44294b884",
     "packages/README.md 100644 cf16879f05f06f3e0ae5a6e021b51f25fbadb6460dd5ded76efe132969038e55",
-    "pnpm-workspace.yaml 100644 d37c335c147ba221cb0618aebc3d9aa93c21e517cc34fe5798c3f536676fba08",
+    "pnpm-workspace.yaml 100644 5b72fad52aae77aebab2e6fc194451a5183c263ba55553079f97ad1489dcb1e8",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1",
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "website/main/.axe.json 100644 60bf38fc99b01f4f000b994c0aeb05f43338e4fa611fe70418bfc5ea428ed377",
     "website/main/.env.example 100644 32568a55e1a25eb3ee5e37c40de561a638b7af21b02cd1c3080630c1687573a2",
     "website/main/.gitignore 100644 929199219b28179afe5cd955475fb71e065eb95677617ae86a507ab4166f1ece",
@@ -7116,8 +7116,8 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 9b02f2257d222822a928b6174859eceb16d602aee62f5a9d4214c81cc6817ab7",
+    "pnpm-workspace.yaml 100644 3466a2e8908244235e4b707496727ba844c0b826275aa5723fea67f7f2f20af5",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
-    "scripts/check-maturity-gate.mjs 100755 7a6748b97c0f47baa92c235bb8cf67b7af4e91f3e21e41b6a9b14394020079d1"
+    "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e"
   ]
 }
