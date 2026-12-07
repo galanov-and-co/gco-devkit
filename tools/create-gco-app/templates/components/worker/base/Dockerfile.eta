@@ -86,17 +86,19 @@ FROM base AS dev
 
 # The whole `edge/` tree, so a worker that binds a host's class holds the host's sources, config and migrations: its
 # compose service runs the host with one `-c` per bound host. The root `.dockerignore` keeps every `node_modules/`
-# and `.wrangler/` out, so the install above and the state volume below stand.
-COPY edge/ ./edge/
+# and `.wrangler/` out, so the install above and the state volume below stand. The container user owns what this
+# copies, so no later `chown -R` copies the sources into a layer of their own.
+COPY --chown=node:node edge/ ./edge/
 
 WORKDIR /app/<%= it.componentPath %>
 
 EXPOSE 8787
 
 # `wrangler dev` writes `<config dir>/.wrangler/tmp` for every `-c` config, and compose watch syncs into each bound
-# host's `src`, so the container user owns the whole tree.
+# host's `src`, so the container user owns the whole tree: the copy above gave it the sources, and this gives it what
+# the install made, touching nothing it already owns.
 RUN mkdir -p /app/edge/.wrangler && \
-    chown -R node:node /app/edge
+    find /app/edge ! -user node -exec chown -h node:node {} +
 
 USER node
 
