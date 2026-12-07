@@ -289,13 +289,20 @@ async function createComposeDefaultNetwork(
   return network;
 }
 
+/** The inherited git paths a merge checkout drops; it sets its own `GIT_DIR` and `GIT_WORK_TREE`. */
+function unsetInheritedGitPaths(name: string): boolean {
+  return name === 'GIT_INDEX_FILE' || name === 'GIT_COMMON_DIR';
+}
+
 /**
  * A pull request's merge checkout of the scaffold at `projectDir`, for a host's `db:check-base`: the step compares
  * the base tip (`HEAD^1`) with the merge commit and compares nothing on any other event, so without one it would read
  * nothing. The repository's git directory sits at `gitDir`, outside the copy, and the returned env points git at it
  * (`GIT_DIR`, `GIT_WORK_TREE`), so the copy's later slots see no repository. The base commit holds the scaffold, the
  * pull request head adds nothing, and the merge commit has both as parents, as a `pull_request` checkout at
- * `fetch-depth: 2` does; the env also carries the event and the head's sha, as the workflow passes them.
+ * `fetch-depth: 2` does; the env also carries the event and the head's sha, as the workflow passes them. Neither the
+ * developer's global or system git config nor an inherited index or common directory reaches git here or in the step
+ * ({@link unsetInheritedGitPaths}): a global hooks path or excludes file would change the commits it compares.
  */
 async function prepareMergeCheckout(
   projectDir: string,
@@ -304,6 +311,8 @@ async function prepareMergeCheckout(
 ): Promise<Record<string, string>> {
   const env: Record<string, string> = {
     ...stepEnv,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
     GIT_DIR: gitDir,
     GIT_WORK_TREE: projectDir,
     GIT_AUTHOR_NAME: 'acceptance',
@@ -315,6 +324,7 @@ async function prepareMergeCheckout(
     const result = await runCommand('git', ['-c', 'commit.gpgsign=false', ...args], {
       cwd: projectDir,
       env,
+      unsetEnv: unsetInheritedGitPaths,
       timeout: 2 * 60_000,
     });
     expect(result.exitCode, `git ${args.join(' ')} failed:\n${result.output.slice(-2000)}`).toBe(0);
@@ -622,6 +632,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
               : await runCommand('pnpm', ['run', step.check], {
                   cwd: dir,
                   env: runEnv,
+                  ...(gitDir === undefined ? {} : { unsetEnv: unsetInheritedGitPaths }),
                   timeout: 12 * 60_000,
                 });
         } finally {

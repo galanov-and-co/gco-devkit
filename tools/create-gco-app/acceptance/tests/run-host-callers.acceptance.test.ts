@@ -72,6 +72,17 @@ export async function addHostItem(env: Env, name: string, item: string): Promise
 `;
 
 /**
+ * Git without the developer's global or system config: a global excludes file would change what `git clean -X`
+ * removes. An inherited `GIT_*` path would point it at another repository ({@link isInheritedGitPath}).
+ */
+const ISOLATED_GIT_ENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+
+/** The inherited git paths the copy's git drops. */
+function isInheritedGitPath(name: string): boolean {
+  return ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'].includes(name);
+}
+
+/**
  * A clean, installed copy of the shared full-multi-stack scaffold: no `node_modules`, every gitignored file removed,
  * the caller's call module written, `edit` applied, then `pnpm install --frozen-lockfile` in the caller's directory as
  * the CI job runs it.
@@ -89,7 +100,12 @@ async function cleanInstalledCopy(
     ['init', '-q'],
     ['clean', '-fdXq'],
   ]) {
-    const git = await runCommand('git', args, { cwd: project, timeout: 2 * 60_000 });
+    const git = await runCommand('git', args, {
+      cwd: project,
+      env: ISOLATED_GIT_ENV,
+      unsetEnv: isInheritedGitPath,
+      timeout: 2 * 60_000,
+    });
     if (git.exitCode !== 0)
       throw new Error(`git ${args.join(' ')} failed in ${project}:\n${git.output}`);
   }
