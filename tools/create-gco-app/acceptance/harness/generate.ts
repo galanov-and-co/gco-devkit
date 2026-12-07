@@ -328,6 +328,10 @@ export async function generateViaCli(
   scenario: Scenario,
   opts: GenerateOptions = {},
 ): Promise<GeneratedScaffold> {
+  // No suite file generates through the CLI today, so its flags cover what `create` alone takes.
+  if (scenario.components.some((comp) => comp.role !== undefined || (comp.bindings ?? []).length > 0)) {
+    throw new Error(`generateViaCli makes no Durable Object host and no binding: "${scenario.slug}" needs one`);
+  }
   const scenarioDir = await makeScenarioDir(`${scenario.slug}-cli`);
   const projectDir = projectDirFor(scenarioDir, PROJECT_NAME);
 
@@ -365,18 +369,6 @@ export async function generateViaCli(
         `${result.exitCode}):\n${result.output}`,
     );
   }
-  // The bindings through the real CLI too: `add binding <worker> <kind> <to> [<Class>]`.
-  for (const comp of scenario.components) {
-    for (const target of comp.bindings ?? []) {
-      const bindArgs = [CLI_ENTRYPOINT, 'add', 'binding', comp.name, ...(target.kind ? [target.kind] : []), target.to];
-      if (target.class !== undefined) bindArgs.push(target.class);
-      const bound = await runCommand(TSX_BIN, bindArgs, { cwd: projectDir, timeout: 3 * 60_000, env: { GCO_WIKI_PATH: '' } });
-      if (bound.exitCode !== 0) {
-        throw new Error(`Real-CLI binding of "${comp.name}" to "${target.to}" failed (exit ${bound.exitCode}):\n${bound.output}`);
-      }
-    }
-  }
-
   const { hasLockfile } = await finalize(projectDir, opts);
   return { scenario, mode: 'cli', projectDir, scenarioDir, hasLockfile };
 }

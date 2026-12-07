@@ -62,7 +62,7 @@ export interface ScenarioComponent {
   role?: Exclude<WorkerRole, 'http'>;
   /**
    * What the worker binds after the scenario is generated, in order, each through `add binding` (`addBinding`): a
-   * caller of a host binds the host's class here. Every entry point applies them the same way.
+   * caller of a host binds the host's class here. The create and add entry points apply them; the CLI one refuses them.
    */
   bindings?: readonly BindingTarget[];
 }
