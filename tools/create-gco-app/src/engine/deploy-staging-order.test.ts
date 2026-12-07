@@ -43,6 +43,9 @@ interface Job {
   strategy?: { 'fail-fast'?: boolean; matrix?: { path?: string } };
   steps?: { id?: string; run?: string; env?: Record<string, string> }[];
   uses?: string;
+  permissions?: Record<string, string>;
+  with?: Record<string, string>;
+  secrets?: string;
 }
 
 type Jobs = Record<string, Job | undefined>;
@@ -248,6 +251,14 @@ describe('deploy-staging.yml with hosts: every host before any caller of a host 
     for (const name of ['hosts', 'callers', 'rest']) {
       expect(jobs[name]?.strategy?.['fail-fast'], name).toBe(false);
       expect(jobs[name]?.uses, name).toBe('galanov-and-co/gco-devkit/.github/workflows/gco-release-deploy-staging.yml@v1');
+      expect(jobs[name]?.permissions, name).toEqual({ contents: 'read', packages: 'read', 'id-token': 'write' });
+      expect(jobs[name]?.with, name).toMatchObject({
+        'service-path': '${{ matrix.path }}',
+        sha: '${{ inputs.sha }}',
+        environment: 'stg',
+      });
+      expect(jobs[name]?.with?.['verify-url'], name).toBe(jobs['hosts']?.with?.['verify-url']);
+      expect(jobs[name]?.secrets, name).toBe('inherit');
     }
   });
 
