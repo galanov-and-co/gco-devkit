@@ -462,10 +462,13 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
     expect(checksFor(checks, 'worker', 'tenant'), 'host tenant').toEqual([]);
   });
 
-  it("pins the Worker rows a host never runs: an HTTP worker's OpenAPI surface and bundle", () => {
+  it("pins the Worker rows a host never runs: an HTTP worker's OpenAPI surface, bundle and error codes", () => {
     expect(httpRows('worker')).toEqual([
+      'lint:tsc:positive',
+      'lint:tsc:negative',
       'openapi:codegen:check:positive',
       'openapi:codegen:check:negative',
+      'test:unit:error-code-key:negative',
       'bundle-size:check:positive',
       'bundle-size:check:negative',
     ]);

@@ -1316,8 +1316,9 @@ export interface RunRow {
    */
   readonly localized?: true;
   /**
-   * The row needs an HTTP worker (role `http`): it reads its OpenAPI surface or its bundle, which a host of Durable
-   * Object classes has neither of. {@link rowGate} and {@link scenarioCheckMatrix} both skip it on a host.
+   * The row needs an HTTP worker (role `http`): it reads its OpenAPI surface (the codegen output `lint:tsc` checks),
+   * its bundle or its error codes (`src/errors.ts`), none of which a host of Durable Object classes has.
+   * {@link rowGate} and {@link scenarioCheckMatrix} both skip it on a host.
    */
   readonly http?: true;
 }
@@ -1411,14 +1412,20 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:negative', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:physical-direction:negative', check: 'lint:code', laterInstances: false },
-    { key: 'lint:tsc:positive', check: 'lint:tsc', laterInstances: false },
-    { key: 'lint:tsc:negative', check: 'lint:tsc', laterInstances: false },
+    { key: 'lint:tsc:positive', check: 'lint:tsc', laterInstances: false, http: true },
+    { key: 'lint:tsc:negative', check: 'lint:tsc', laterInstances: false, http: true },
     { key: 'openapi:codegen:check:positive', check: 'openapi:codegen:check', laterInstances: true, http: true },
     { key: 'openapi:codegen:check:negative', check: 'openapi:codegen:check', laterInstances: true, http: true },
     { key: 'test:unit:positive', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:negative', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:coverage-drop:negative', check: 'test:unit', laterInstances: false },
-    { key: 'test:unit:error-code-key:negative', check: 'test:unit', laterInstances: false, localized: true },
+    {
+      key: 'test:unit:error-code-key:negative',
+      check: 'test:unit',
+      laterInstances: false,
+      localized: true,
+      http: true,
+    },
     { key: 'test:integration:positive', check: 'test:integration', laterInstances: false },
     { key: 'test:integration:negative', check: 'test:integration', laterInstances: false },
     { key: 'bundle-size:check:positive', check: 'bundle-size:check', laterInstances: true, http: true },
