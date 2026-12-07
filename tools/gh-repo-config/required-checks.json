@@ -22,8 +22,8 @@
     "                                        35746808586).",
     "  issue-reference / Issue Reference     all nine; the caller is on main in every repository and the",
     "                                        context was observed passing in all nine before registration",
-    "  checks / Project Standards Check      gco-iam, nightale, gco-platform, gco-runners and gco-app-stub,",
-    "                                        each with a gco-doctor caller. gco-runners' three were observed passing on",
+    "  checks / Project Standards Check      gco-iam, nightale, gco-platform, freerun and gco-app-stub,",
+    "                                        each with a gco-doctor caller. freerun's three were observed passing on",
     "                                        its scaffold PR's head 948426a, and the two push contexts on",
     "                                        main at 969c993, each from github-actions and one caller.",
     "  Build & Test                          gco-devkit only. A REPOSITORY-LOCAL job, so the context is the",
@@ -223,7 +223,7 @@
     "                                        main at 1497251, read back from the check-runs API rather than",
     "                                        typed. REGISTERED 2026-11-22 by hub host plan Phase 39a step",
     "                                        39a.2 (ruling R3), with gco-app-stub's three caller contexts.",
-    "  Secret Scan                           gco-runners-oci-stack only. REPOSITORY-LOCAL jobs, so each context",
+    "  Secret Scan                           freerun-oci-stack only. REPOSITORY-LOCAL jobs, so each context",
     "  Issue Reference                       is the bare job name: the repository is public and gco-devkit",
     "  Stack                                 private, so its secret-scan.yml and issue-reference.yml are",
     "                                        local copies, on hosted runners, of the byte-identical scan",
@@ -232,7 +232,7 @@
     "                                        `pull_request:` and `push` to main; Issue Reference on the",
     "                                        pull_request types the callers use. No `if:` and no `needs:`;",
     "                                        exactly one workflow reports each name. Observed green from",
-    "                                        github-actions on freerun-oci-stack#1's head 046d66d, the names",
+    "                                        github-actions on gco-runners-oci-stack#1's head 046d66d, the names",
     "                                        read back from the check-runs API rather than typed; not yet",
     "                                        observed red. Its Semgrep and OSV are not required, as everywhere.",
     "                                        THE COST, STATED: Release Please opens the release PR with the",
@@ -312,7 +312,7 @@
       "issue-reference / Issue Reference",
       "test:scripts"
     ],
-    "gco-runners": [
+    "freerun": [
       "secret-scan / Secret Scan",
       "checks / Project Standards Check",
       "issue-reference / Issue Reference",
@@ -322,6 +322,6 @@
       "Host Bundle CI",
       "Host Bundle Image Pull"
     ],
-    "gco-runners-oci-stack": ["Secret Scan", "Issue Reference", "Stack"]
+    "freerun-oci-stack": ["Secret Scan", "Issue Reference", "Stack"]
   }
 }
