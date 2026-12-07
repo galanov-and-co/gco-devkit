@@ -12,9 +12,9 @@
  * `#schema/<module>`, which its lint config lists in `schemaPaths` (DO plan Phase 28).
  *
  * In the dev stack a host's compose service has no Traefik route and a TCP healthcheck on its port, and the staging
- * deploy runs the hosts before any caller of a host. A caller, bound with `add binding` on a scaffold of its own, runs
- * each bound host in its container (one `-c` per host's config, a watch on each host's `src`), its CI paths cover each
- * host, and the staging split names it a caller.
+ * deploy runs the hosts before any caller of a host. A caller, bound with `add binding` on a scaffold of its own to each
+ * host its scenario does not bind already, runs each bound host in its container (one `-c` per host's config, a watch
+ * on each host's `src`), its CI paths cover each host, and the staging split names it a caller.
  */
 
 import { existsSync } from 'node:fs';
@@ -370,6 +370,12 @@ describe('structure — a caller of a host, bound with `add binding` [structure]
   /** The HTTP worker each scaffold binds to every host's class. */
   const CALLER = 'api';
 
+  /** The hosts the scenario already binds to the caller: the harness has bound them through `add binding`. */
+  function boundInScenario(scaffold: GeneratedScaffold): Set<string> {
+    const caller = scaffold.scenario.components.find((c) => c.name === CALLER);
+    return new Set((caller?.bindings ?? []).filter((b) => b.kind === 'durable-object').map((b) => b.to));
+  }
+
   beforeAll(async () => {
     for (const scenario of HOST_SCENARIOS) {
       for (const scaffold of [
@@ -377,7 +383,8 @@ describe('structure — a caller of a host, bound with `add binding` [structure]
         await generateViaAdd(scenario, { generateLockfile: false }),
       ]) {
         scaffolds.push(scaffold);
-        for (const host of await hostsOf(scaffold)) {
+        const bound = boundInScenario(scaffold);
+        for (const host of (await hostsOf(scaffold)).filter((h) => !bound.has(h.name))) {
           await addBinding(
             CALLER,
             { kind: 'durable-object', to: host.name, class: hostClassName(host.name) },
