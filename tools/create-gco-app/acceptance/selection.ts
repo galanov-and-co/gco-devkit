@@ -523,8 +523,8 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
   },
   {
     match: pkg('templates/bindings/durable-object/'),
-    select: family([...WORKER, ...HOST]),
-    reason: "the durable-object binding fragments: rendered into every worker that binds a host class, and the host rows",
+    select: family(WORKER),
+    reason: 'the durable-object binding fragments: rendered into every worker that binds a host class (host rows included)',
   },
   {
     match: pkg('templates/bindings/worker/'),

@@ -391,13 +391,13 @@ describe('a change under the Durable Object templates selects the host rows', ()
   });
 
   it.each(['wrangler-production.toml.eta', 'package-dev-dependency.json.eta', 'generated-bound-class.ts.eta'])(
-    'a durable-object binding fragment (%s) selects the host rows and the worker family it renders into',
+    'a durable-object binding fragment (%s) selects the worker family it renders into, the host rows among them',
     (file) => {
       const changed = p(`templates/bindings/durable-object/${file}`);
       expect(matchPath(changed)).toMatchObject({ match: p('templates/bindings/durable-object/') });
-      expect(select([changed]).files).toEqual(
-        [...new Set([...HOST_ROWS, ...GOLDENS['worker']!.files])].map(acceptanceFile).concat(STRUCTURE).sort(),
-      );
+      const files = select([changed]).files;
+      expect(files).toEqual([...GOLDENS['worker']!.files.map(acceptanceFile), ...STRUCTURE].sort());
+      expect(files).toEqual(expect.arrayContaining(HOST_ROWS.map(acceptanceFile)));
     },
   );
 });
