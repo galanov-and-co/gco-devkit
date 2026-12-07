@@ -119,14 +119,10 @@ describe('the worker eslint.config.js template', () => {
     30_000,
   );
 
-  // A host's source is object code: its classes, their modules, the shell and the entry that exports them. A timer or a
-  // standard WebSocket there keeps an object awake, so `keep-objects-asleep` is on for all of it, and off for the
-  // host's tests and for every file of an HTTP worker.
-  it.each([
-    path.join('src', 'tenant.ts'),
-    path.join('src', 'users', 'repository.ts'),
-    path.join('src', 'index.ts'),
-  ])(
+  // A host's source but its entry is object code: its classes, their modules and the shell. A timer or a standard
+  // WebSocket there keeps an object awake, so `keep-objects-asleep` is on for it, and off for the entry, the stateless
+  // Worker's default export, for the host's tests and for every file of an HTTP worker.
+  it.each([path.join('src', 'tenant.ts'), path.join('src', 'users', 'repository.ts')])(
     'keeps objects asleep in a host source file: %s',
     async (file) => {
       const rules = await rulesFor(await worker([], [], 'durable-object'), file);
@@ -139,6 +135,7 @@ describe('the worker eslint.config.js template', () => {
     { role: 'durable-object', file: path.join('tests', 'tenant.unit.test.ts') },
     { role: 'durable-object', file: path.join('tests', 'helpers', 'test-objects.ts') },
     { role: 'durable-object', file: path.join('src', 'users', 'repository.unit.test.ts') },
+    { role: 'durable-object', file: path.join('src', 'index.ts') },
     { role: 'http', file: path.join('src', 'index.ts') },
     { role: 'http', file: path.join('src', 'users', 'repository.ts') },
   ] as const)(
