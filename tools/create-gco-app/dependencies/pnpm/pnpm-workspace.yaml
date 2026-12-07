@@ -58,7 +58,7 @@ catalog:
   # HELD at 1.61.1, with playwright-core: the gco-runner image bakes `ARG PLAYWRIGHT_VERSION=1.61.1`, and a newer
   # release needs the image re-baked first.
   '@playwright/test': 1.61.1
-  '@redocly/cli': 2.78.0
+  '@redocly/cli': 2.84.0
   '@resvg/resvg-js': 2.6.2
   '@sveltejs/vite-plugin-svelte': 7.3.1
   '@tailwindcss/vite': 4.3.5
@@ -107,7 +107,7 @@ catalog:
   # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   msw: 2.15.0
   openapi-typescript: 7.13.0
-  orval: 8.48.0
+  orval: 8.50.0
   # HELD at 1.61.1 with `@playwright/test`, above: the same baked `ARG PLAYWRIGHT_VERSION`.
   playwright-core: 1.61.1
   prettier: 3.10.1
