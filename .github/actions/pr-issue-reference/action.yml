@@ -47,7 +47,7 @@ runs:
     - name: Setup Node.js
       uses: actions/setup-node@v6
       with:
-        node-version: 26.9.0
+        node-version: 26.13.1
 
     # The script is dependency-free by construction (`node:` builtins only), so there is
     # no install step to fail and no lockfile to resolve.

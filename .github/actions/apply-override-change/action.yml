@@ -20,7 +20,7 @@ runs:
     - name: Setup Node.js
       uses: actions/setup-node@v6
       with:
-        node-version: 26.9.0
+        node-version: 26.13.1
         package-manager-cache: false
 
     - name: Apply the artifact

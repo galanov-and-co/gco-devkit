@@ -82,7 +82,7 @@ jobs:
       # raises security-fix pull requests.
       - name: Mint the Renovate token
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.GCO_APP_ID }}
           private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
@@ -105,7 +105,7 @@ jobs:
       # the same inputs (the YAML aliases), in this job: the same concurrency group, force and
       # token. The retry clones afresh. A retry that aborts too warns; nothing more runs.
       - name: Run Renovate
-        uses: renovatebot/github-action@v46.3.3
+        uses: renovatebot/github-action@v46.3.15
         with: &renovate-with
           # Pin the Renovate version EXACTLY (was the action's implicit default). This is
           # the single source of truth for which Renovate processes this repo's config;
@@ -170,7 +170,7 @@ jobs:
 
       - name: Retry Renovate once
         if: ${{ !cancelled() && steps.result.outputs.aborted == 'true' }}
-        uses: renovatebot/github-action@v46.3.3
+        uses: renovatebot/github-action@v46.3.15
         with: *renovate-with
         env: *renovate-env
 
