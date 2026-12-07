@@ -106,6 +106,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       'build-install-and-typecheck-worker',
       'run-d1-schema-from-source',
       'run-dev-image-start',
+      'run-host-callers',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
       'run-worker-checks',
@@ -153,6 +154,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       'build-install-and-typecheck-worker',
       'run-d1-schema-from-source',
       'run-dev-image-start',
+      'run-host-callers',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
       'run-worker-checks',
@@ -237,6 +239,7 @@ describe('golden diffs per family', () => {
       'run-d1-schema-from-source',
       'run-dev-image-start',
       'run-e2e-checks',
+      'run-host-callers',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
       'run-i18n-pseudo-fill',
@@ -337,17 +340,13 @@ describe('golden diffs per family', () => {
     expect(matchPath(p('templates/bindings/d1/wrangler-staging.toml.eta'))).toMatchObject({ match: p('templates/bindings/d1/') });
   });
 
-  it.each([
-    ['durable-object', 'wrangler-production.toml.eta'],
-    ['durable-object', 'package-dev-dependency.json.eta'],
-    ['worker', 'wrangler-bindings.toml.eta'],
-  ])('a %s binding fragment (%s) selects the worker family', (kind, file) => {
-    const changed = p(`templates/bindings/${kind}/${file}`);
+  it('a worker binding fragment selects the worker family: a service binding renders into HTTP workers', () => {
+    const changed = p('templates/bindings/worker/wrangler-bindings.toml.eta');
     expect(select([changed]).files).toEqual([
       ...GOLDENS['worker']!.files.map(acceptanceFile),
       ...STRUCTURE,
     ].sort());
-    expect(matchPath(changed)).toMatchObject({ match: p(`templates/bindings/${kind}/`) });
+    expect(matchPath(changed)).toMatchObject({ match: p('templates/bindings/worker/') });
   });
 
   it("the d1 binding's worker-manifest fragment selects as the worker manifest does", () => {
@@ -363,6 +362,44 @@ describe('golden diffs per family', () => {
     expect(selectFiles([GOLDENS['go']!.path], { suite: without }).files).not.toContain(deleted);
     expect(selectFiles([p('src/create.ts')], { suite: without }).files).toEqual(without);
   });
+});
+
+/**
+ * The Durable Object host rows: the host's typecheck and its caller's (`build-install-and-typecheck-worker`), a
+ * caller on a clean checkout (`run-host-callers`), the caller's image syncing the host's catalogs
+ * (`run-i18n-image-sync`), the caller's dev image holding the host (`run-dev-image-start`), and the dev-stack call
+ * (`run-e2e-checks`, cross-cutting), beside the cross-cutting files and the structure tier (`structure-host`).
+ */
+const HOST_ROWS = [
+  ...CROSS,
+  'build-install-and-typecheck-worker',
+  'run-dev-image-start',
+  'run-host-callers',
+  'run-i18n-image-sync',
+];
+
+describe('a change under the Durable Object templates selects the host rows', () => {
+  it.each([
+    ['templates/components/worker/durable-object/', 'src/object-shell.ts'],
+    ['templates/components/worker/i18n/durable-object/', 'src/i18n/render.ts'],
+  ])('a host template (%s%s) selects the host rows, not the HTTP worker set', (dir, file) => {
+    const changed = p(`${dir}${file}`);
+    expect(matchPath(changed)).toMatchObject({ match: p(dir) });
+    const selection = select([changed]);
+    expect(selection.all).toBe(false);
+    expect(selection.files).toEqual([...HOST_ROWS.map(acceptanceFile), ...STRUCTURE].sort());
+  });
+
+  it.each(['wrangler-production.toml.eta', 'package-dev-dependency.json.eta', 'generated-bound-class.ts.eta'])(
+    'a durable-object binding fragment (%s) selects the host rows and the worker family it renders into',
+    (file) => {
+      const changed = p(`templates/bindings/durable-object/${file}`);
+      expect(matchPath(changed)).toMatchObject({ match: p('templates/bindings/durable-object/') });
+      expect(select([changed]).files).toEqual(
+        [...new Set([...HOST_ROWS, ...GOLDENS['worker']!.files])].map(acceptanceFile).concat(STRUCTURE).sort(),
+      );
+    },
+  );
 });
 
 describe('the root templates select by what they emit', () => {

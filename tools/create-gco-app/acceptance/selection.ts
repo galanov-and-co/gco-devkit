@@ -136,10 +136,23 @@ const WORKER = [
   'build-install-and-typecheck-worker',
   'run-d1-schema-from-source',
   'run-dev-image-start',
+  'run-host-callers',
   'run-i18n-hy-e2e',
   'run-i18n-image-sync',
   'run-worker-checks',
   'run-worker-checks-openapi-contract',
+] as const;
+
+/**
+ * A Durable Object host's rows: its typecheck and its caller's, a caller on a clean checkout, the caller's image
+ * syncing the host's catalogs and its dev image holding the host. `run-e2e-checks`, the dev-stack call, is
+ * cross-cutting; `structure-host` is in the structure tier.
+ */
+const HOST = [
+  'build-install-and-typecheck-worker',
+  'run-dev-image-start',
+  'run-host-callers',
+  'run-i18n-image-sync',
 ] as const;
 
 const WEBSITE = [
@@ -499,9 +512,19 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     reason: "the d1 binding's worker-manifest entry: as the worker manifest, and the mobile catalog gate",
   },
   {
+    match: pkg('templates/components/worker/durable-object/'),
+    select: family(HOST),
+    reason: "the host layer: rendered into hosts alone, whose rows are the host's and its caller's",
+  },
+  {
+    match: pkg('templates/components/worker/i18n/durable-object/'),
+    select: family(HOST),
+    reason: "the host's i18n layer: rendered into hosts with the i18n part alone",
+  },
+  {
     match: pkg('templates/bindings/durable-object/'),
-    select: family(WORKER),
-    reason: 'the durable-object binding fragments: rendered into every worker that binds a host class',
+    select: family([...WORKER, ...HOST]),
+    reason: "the durable-object binding fragments: rendered into every worker that binds a host class, and the host rows",
   },
   {
     match: pkg('templates/bindings/worker/'),
