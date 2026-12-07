@@ -16,6 +16,7 @@
     "acceptance/tests/run-frontend-mode-switch.acceptance.test.ts": 834.4,
     "acceptance/tests/run-frontend-modes.acceptance.test.ts": 833.3,
     "acceptance/tests/run-go-checks.acceptance.test.ts": 754.4,
+    "acceptance/tests/run-host-callers.acceptance.test.ts": 333.0,
     "acceptance/tests/run-i18n-hy-e2e.acceptance.test.ts": 144.6,
     "acceptance/tests/run-i18n-image-sync.acceptance.test.ts": 93.0,
     "acceptance/tests/run-i18n-live-count-island.acceptance.test.ts": 139.7,
