@@ -325,7 +325,12 @@ describe('structure — a host of Durable Object classes [structure]', () => {
       const split = await stagingSplitOf(scaffold);
       expect(split.jobs, `${label}: the jobs`).toEqual(['split', 'hosts', 'callers', 'rest']);
       expect(split.hosts, `${label}: the hosts`).toEqual((await hostsOf(scaffold)).map((h) => h.path).sort());
-      expect(split.callers, `${label}: no caller before a binding`).toEqual([]);
+      // The callers are the workers the scenario binds to a host's class; a scenario that binds none names none.
+      const callers = scaffold.scenario.components
+        .filter((c) => (c.bindings ?? []).some((b) => b.kind === 'durable-object'))
+        .map((c) => `edge/workers/${c.name}`)
+        .sort();
+      expect(split.callers, `${label}: the callers the scenario binds`).toEqual(callers);
       expect(split.callersNeed, `${label}: the callers wait for the hosts`).toEqual(['split', 'hosts']);
     }
   });
