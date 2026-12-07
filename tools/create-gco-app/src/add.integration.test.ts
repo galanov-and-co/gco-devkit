@@ -4600,6 +4600,13 @@ describe('ensureDockerIgnoreEntries — the root .dockerignore entries a worker 
     expect(await readText(file())).toBe(`${before}\n**/node_modules/\n**/.wrangler/\n`);
   });
 
+  it('creates the file with both entries when the project has none', async () => {
+    expect(existsSync(file())).toBe(false);
+
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/node_modules/', '**/.wrangler/']);
+    expect(await readText(file())).toBe('**/node_modules/\n**/.wrangler/\n');
+  });
+
   it('writes only the entry that is missing', async () => {
     await writeFile(file(), '**/node_modules/\n.wrangler/\n', 'utf-8');
 
