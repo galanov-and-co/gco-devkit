@@ -2127,6 +2127,27 @@ describe('addBinding — cross-script bindings', () => {
     expect(await treeOf(tmpDir)).toEqual(before);
   });
 
+  it("refuses a caller that copies edge/ but installs its own package.json alone, and writes nothing", async () => {
+    await hostAndWorker();
+    // Half an upgrade: the dev stage copies edge/, but the install never sees the host's package.json.
+    const dockerfile = apiFile('Dockerfile');
+    const current = await readText(dockerfile);
+    expect(current).toMatch(/^COPY --parents edge\/workers\/\*\/package\.json \.\/$/m);
+    await writeFile(
+      dockerfile,
+      current.replace(
+        /^COPY --parents edge\/workers\/\*\/package\.json \.\/$/m,
+        'COPY edge/workers/api/package.json ./edge/workers/api/',
+      ),
+    );
+    const before = await treeOf(tmpDir);
+
+    await expect(
+      addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir }),
+    ).rejects.toThrow('edge/workers/api/Dockerfile does not copy edge/workers/*/package.json');
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
   it("refuses a host as the caller of another host's class and writes nothing", async () => {
     await addDurableObject('tenant', { projectRoot: tmpDir });
     await addDurableObject('ledger', { projectRoot: tmpDir });

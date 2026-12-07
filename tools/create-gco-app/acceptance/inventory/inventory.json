@@ -3449,6 +3449,7 @@
       "scaffolder|src/add.integration.test.ts > addBinding — cross-script bindings > binds a class on a host: only the generated file, the region, the package, compose and the workflows change",
       "scaffolder|src/add.integration.test.ts > addBinding — cross-script bindings > binds another HTTP worker as a service in every environment",
       "scaffolder|src/add.integration.test.ts > addBinding — cross-script bindings > names the host's script in every environment",
+      "scaffolder|src/add.integration.test.ts > addBinding — cross-script bindings > refuses a caller that copies edge/ but installs its own package.json alone, and writes nothing",
       "scaffolder|src/add.integration.test.ts > addBinding — cross-script bindings > refuses a caller whose Dockerfile predates the edge/ copy, naming the upgrade note, and writes nothing",
       "scaffolder|src/add.integration.test.ts > addBinding — cross-script bindings > refuses a class the host does not hold and writes nothing",
       "scaffolder|src/add.integration.test.ts > addBinding — cross-script bindings > refuses a durable-object binding with no class, naming the command, and writes nothing",

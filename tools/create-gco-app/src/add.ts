@@ -1542,21 +1542,30 @@ export async function addBinding(
   };
 }
 
-/** The dev stage's copy of the whole `edge/` tree, with or without its `--chown`. */
-const EDGE_COPY_LINE = /^COPY\s+(?:--chown=\S+\s+)?edge\/\s+\.\/edge\/\s*$/m;
+/**
+ * The lines a caller's image needs to run its hosts, each with what the refusal names: every worker's manifest before
+ * the install, so the host's dependencies are installed, and the dev stage's copy of the whole `edge/` tree, with or
+ * without its `--chown`.
+ */
+const HOST_RUNNING_LINES: readonly { readonly line: RegExp; readonly copies: string }[] = [
+  { line: /^COPY\s+--parents\s+edge\/workers\/\*\/package\.json\s+\.\/\s*$/m, copies: 'edge/workers/*/package.json' },
+  { line: /^COPY\s+(?:--chown=\S+\s+)?edge\/\s+\.\/edge\/\s*$/m, copies: 'edge/' },
+];
 
 /**
- * A caller's compose service runs each bound host from the caller's image, so the image needs the host's directory:
- * a worker Dockerfile made before the dev stage copied `edge/` whole holds only its own, and `wrangler dev` would exit.
+ * A caller's compose service runs each bound host from the caller's image, so the image needs the host's directory
+ * and its installed dependencies: a worker Dockerfile made before that holds and installs only its own, and
+ * `wrangler dev` would exit.
  */
 async function assertDockerfileCopiesEdge(projectRoot: string, component: Component): Promise<void> {
   const dockerfile = `${component.path}/Dockerfile`;
   const file = path.join(projectRoot, dockerfile);
   const content = existsSync(file) ? await readFile(file, 'utf-8') : '';
-  if (EDGE_COPY_LINE.test(content)) return;
+  const missing = HOST_RUNNING_LINES.filter(({ line }) => !line.test(content)).map(({ copies }) => copies);
+  if (missing.length === 0) return;
   throw new Error(
-    `Cannot bind worker "${component.name}" to a host's class: ${dockerfile} does not copy edge/, so its container ` +
-      `cannot run the host. Update it as "A worker that binds a host's class copies edge/" says: ` +
+    `Cannot bind worker "${component.name}" to a host's class: ${dockerfile} does not copy ${missing.join(' or ')}, ` +
+      `so its container cannot run the host. Update it as "A worker that binds a host's class copies edge/" says: ` +
       `${UPGRADE_HOWTO_URL}#a-worker-that-binds-a-hosts-class-copies-edge`,
   );
 }
