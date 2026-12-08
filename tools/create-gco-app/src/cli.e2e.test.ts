@@ -57,8 +57,8 @@ const TSC_TIMEOUT = 180_000;
 /**
  * A test's own budget above the commands it awaits: what runs between them (stat, readdir, `git init`) takes
  * milliseconds. The registry-install test ("create — inside another repository") sets its budget to the sum of its
- * command budgets (create, then tsc) plus this, so a slow create or tsc fails first, with `killedLine`; so does the
- * 6.8 accumulate test (create, then two adds). Elsewhere a
+ * command budgets (create, then tsc) plus this, so a slow create or tsc fails first, with `killedLine`; so do the
+ * 6.2 all-components test (one create) and the 6.8 accumulate test (create, then two adds). Elsewhere a
  * command fails first only where its budget plus the kill and settle fits well inside the test's: the `runCLI` and
  * `runPnpm` timeout rows and the two 8 s `runTree` timeout rows. Every other test either sets no budget and keeps
  * vitest's 60 s `testTimeout`, which fires before `runCLI`'s own 60 s default, started later, or gives its commands a
@@ -292,6 +292,12 @@ afterEach(async () => {
 // ─── 6.2 create smoke test (all component types) ─────────────────────────────
 
 describe('6.2 create — all component types smoke test', () => {
+  // At runCLI's 60 s default under vitest's 60 s the test timed out at 60.3 s on a loaded fleet runner
+  // (gco-devkit#1800). The create passed in 36 create-gco-app-cli-e2e shard jobs 2026-12-07..08, max 44.4 s
+  // (job 146373297477); budget: 2 x the 60.3 s failure, rounded up to the next 30 s. The test's budget is the
+  // create's plus the slack, so a slow create fails first, with `killedLine`.
+  const createTimeout = 150_000;
+
   it('creates the full project file tree with all components', async () => {
     // The suite's `go` stands in for `go mod tidy` (vitest.config.ts, gco-devkit#919) and logs where it ran.
     const tidyLog = path.join(tmpDir, 'go-mod-tidy.log');
@@ -306,7 +312,7 @@ describe('6.2 create — all component types smoke test', () => {
         '--d1', 'main',
         '--no-install', '--no-git',
       ],
-      { cwd: tmpDir, env: { GCO_GO_MOD_TIDY_LOG: tidyLog } },
+      { cwd: tmpDir, timeout: createTimeout, env: { GCO_GO_MOD_TIDY_LOG: tidyLog } },
     );
 
     expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
@@ -337,7 +343,7 @@ describe('6.2 create — all component types smoke test', () => {
     const spec = await readJson(path.join(projectDir, '.gco.spec.json')) as Record<string, unknown>;
     expect(spec['org']).toBe('test-org');
     expect(spec['domain']).toBe('test.dev');
-  });
+  }, createTimeout + TEST_SLACK);
 });
 
 // ─── 6.3 create minimal (website only) ──────────────────────────────────────
