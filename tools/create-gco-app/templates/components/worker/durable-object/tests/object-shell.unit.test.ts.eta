@@ -9,6 +9,7 @@ import {
   FieldFunctionObject,
   held,
   MethodBeforeAccessorObject,
+  OK_DELAY_MS,
   SPEND_CAP_MESSAGE,
   upgrade,
 } from './shell-objects.js';
@@ -26,6 +27,7 @@ import {
   isCreating,
   isNotSetUp,
   ObjectShell,
+  schedule,
   shellHooks,
   SpendLimitError,
   type ClassMigrations,
@@ -57,8 +59,18 @@ function useHooks(): void {
 
 afterEach(() => {
   upgrade.migrations = exampleMigrations;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
+
+/**
+ * Runs the object's clock a day ahead of the runtime's, so an alarm set for a task due by that clock lies a day out
+ * for the runtime and never fires on its own: each wake is the test's.
+ */
+function clockAhead(): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.now() + 86_400_000);
+}
 
 /** The tables the object's storage holds, its own (not Cloudflare's `_cf_` ones), with their `strict` flag. */
 async function tablesOf(stub: DurableObjectStub): Promise<Record<string, number>> {
@@ -134,7 +146,7 @@ describe('upgrade', () => {
 
     await evictDurableObject(stub);
     migrated.length = 0;
-    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    expect((await stub.objectStatus()).schema).toEqual({ when: second!.when, tag: second!.tag });
     expect(migrated).toEqual([]);
   });
 
@@ -151,7 +163,7 @@ describe('upgrade', () => {
     upgrade.migrations = exampleMigrations;
     await evictDurableObject(stub);
     migrated.length = 0;
-    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    expect((await stub.objectStatus()).schema).toEqual({ when: second!.when, tag: second!.tag });
     expect(migrated).toEqual([`UpgradeObject:${second!.tag}`]);
     expect(await appliedTags(stub, exampleMigrations)).toEqual([first!.tag, second!.tag]);
     const rows = await runInDurableObject(stub, (_instance, state) =>
@@ -171,7 +183,7 @@ describe('upgrade', () => {
     await evictDurableObject(stub);
     migrated.length = 0;
     const status = await stub.objectStatus();
-    expect(status).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    expect(status.schema).toEqual({ when: second!.when, tag: second!.tag });
     expect(migrated).toEqual([`UpgradeObject:${first!.tag}`, `UpgradeObject:${second!.tag}`]);
     expect(await appliedTags(stub, exampleMigrations)).toEqual([first!.tag, second!.tag]);
   });
@@ -193,7 +205,7 @@ describe('upgrade', () => {
 
     upgrade.migrations = exampleMigrations;
     const next = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName('upgrade-failing'));
-    expect(await next.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    expect((await next.objectStatus()).schema).toEqual({ when: second!.when, tag: second!.tag });
   });
 
   it('a set-up object with no migrations table runs nothing on its start', async () => {
@@ -203,7 +215,7 @@ describe('upgrade', () => {
     });
     await evictDurableObject(stub);
     migrated.length = 0;
-    expect(await stub.objectStatus()).toEqual({ schema: null });
+    expect((await stub.objectStatus()).schema).toEqual(null);
     expect(migrated).toEqual([]);
     expect(await tablesOf(stub)).toEqual({});
   });
@@ -222,7 +234,7 @@ describe('upgrade', () => {
     });
     await evictDurableObject(stub);
     migrated.length = 0;
-    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when + 1000, tag: null } });
+    expect((await stub.objectStatus()).schema).toEqual({ when: second!.when + 1000, tag: null });
     expect(migrated).toEqual([]);
   });
 });
@@ -419,7 +431,11 @@ describe('guard', () => {
     await stub.createObject();
     expect(await stub.addItem('first')).toMatchObject({ name: 'first' });
     expect(await stub.listItems()).toMatchObject([{ name: 'first' }]);
-    expect(await tablesOf(stub)).toEqual({ __drizzle_migrations: 0, example__item: 1 });
+    expect(await tablesOf(stub)).toEqual({
+      __drizzle_migrations: 0,
+      __scheduled_task: 1,
+      example__item: 1,
+    });
     await expect(
       runInDurableObject(stub, (_instance, state) =>
         state.storage.sql.exec(
@@ -474,13 +490,18 @@ describe('guard', () => {
     expect(GUARDED in once).toBe(true);
   });
 
-  it('the names wrapped on the shell prototype are exactly its entry points', async () => {
+  it('the names wrapped on the shell prototype are exactly its entry points, no scheduler helper among them', async () => {
     await examples.get(examples.idFromName('guard-names')).objectStatus();
     const wrapped = Reflect.ownKeys(ObjectShell.prototype).filter((key) => {
       const value = Object.getOwnPropertyDescriptor(ObjectShell.prototype, key)!.value as unknown;
       return typeof value === 'function' && GUARDED in value;
     });
-    expect(wrapped.sort()).toEqual(['createObject', 'eraseObject', 'objectStatus']);
+    expect(wrapped.sort()).toEqual([
+      'createObject',
+      'eraseObject',
+      'objectStatus',
+      'resetSchedulerBreaker',
+    ]);
   });
 
   it('a class-field function is refused over RPC; a prototype value is left as it is', async () => {
@@ -492,22 +513,12 @@ describe('guard', () => {
     await expect((stub as unknown as { helper(): Promise<number> }).helper()).rejects.toThrow();
   });
 
-  it('alarm() on an object not set up writes nothing and runs no product alarm', async () => {
+  it('alarm() on an object not set up writes nothing, runs no task and leaves no alarm', async () => {
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('guard-alarm'));
     await runInDurableObject(stub, (instance) => instance.alarm());
-    expect(calls.alarms).not.toContain('guard-alarm');
+    expect(calls.tasks).not.toContain('guard-alarm');
     expect(await tablesOf(stub)).toEqual({});
-  });
-
-  it("a class's own alarm() is guarded as any method: on an object not set up it writes nothing", async () => {
-    const stub = env.OWN_ALARM_OBJECT.get(env.OWN_ALARM_OBJECT.idFromName('guard-own-alarm'));
-    await runInDurableObject(stub, (instance) => instance.alarm());
-    expect(await runInDurableObject(stub, (_i, state) => [...state.storage.kv.list()])).toEqual([]);
-    await stub.createObject();
-    await runInDurableObject(stub, (instance) => instance.alarm());
-    expect(await runInDurableObject(stub, (_i, state) => state.storage.kv.get('alarmed'))).toBe(
-      true,
-    );
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).toBeNull();
   });
 
   it.each([
@@ -551,27 +562,163 @@ describe('guard', () => {
 
 describe('erase', () => {
   it('after eraseObject() a late call or alarm finds the object not set up and cannot bring it back', async () => {
-    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('erase-1'));
+    clockAhead();
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('erase-scheduled-due-1'));
     await stub.createObject();
     await stub.write('a');
     await runInDurableObject(stub, (instance) => instance.alarm());
-    expect(calls.alarms).toContain('erase-1');
-    calls.alarms.length = 0;
+    expect(calls.tasks).toContain('erase-scheduled-due-1');
+    await runInDurableObject(stub, (instance) => schedule(instance, 'ok', { at: Date.now() }));
+    calls.tasks.length = 0;
 
     await stub.eraseObject();
+    expect(calls.externalRead.get('erase-scheduled-due-1')).toBe(1);
     expect(await stub.write('b')).toEqual({ notSetUp: true, method: 'write' });
     await runInDurableObject(stub, (instance) => instance.alarm());
-    expect(calls.alarms).toEqual([]);
+    expect(calls.tasks).toEqual([]);
     expect(await tablesOf(stub)).toEqual({});
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).toBeNull();
     await evictDurableObject(stub);
     expect(isNotSetUp(await stub.objectStatus())).toBe(true);
     expect(await stub.eraseObject()).toEqual({ notSetUp: true, method: 'eraseObject' });
   });
 
-  it('objectStatus() reports the schema version', async () => {
+  it("objectStatus() reports the schema version and the scheduler's status", async () => {
     const stub = examples.get(examples.idFromName('erase-status'));
     await stub.createObject();
-    expect(await stub.objectStatus()).toEqual({ schema: { when: second!.when, tag: second!.tag } });
+    const alarm = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+    expect(await stub.objectStatus()).toEqual({
+      schema: { when: second!.when, tag: second!.tag },
+      nextAlarm: alarm,
+      paused: false,
+      trip: null,
+      failedTaskCount: 0,
+      failedTasks: [],
+    });
+  });
+});
+
+// The scheduler across the create and the erase: the setup's `schedule()`, an alarm during a held setup or a held
+// external delete, and a retried setup.
+describe('create and erase race with the scheduler', () => {
+  /** Settles the outside call `name` holds open, once the object has made it. */
+  async function settle(stub: DurableObjectStub, name: string, fails: boolean): Promise<void> {
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    await runInDurableObject(stub, () => held.get(name)!(fails));
+  }
+
+  function alarmOf(stub: DurableObjectStub): Promise<number | null> {
+    return runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+  }
+
+  it('the setup is given the object: its schedule() arms the alarm on a new object', async () => {
+    const before = Date.now();
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('create-scheduled-1'));
+    await stub.createObject();
+    const alarm = await alarmOf(stub);
+    expect(alarm).toBeGreaterThanOrEqual(before + OK_DELAY_MS);
+    expect(alarm).toBeLessThanOrEqual(Date.now() + OK_DELAY_MS);
+    expect((await stub.objectStatus()).nextAlarm).toBe(alarm);
+  });
+
+  it('an alarm while the setup is held open waits for it, then runs its due task once the object is set up', async () => {
+    clockAhead();
+    const name = 'held-create-scheduled-due-1';
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+    const create = stub.createObject();
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    const alarm = runInDurableObject(stub, (instance) => instance.alarm());
+    await settle(stub, name, false);
+    await create;
+    await alarm;
+    expect(calls.tasks.filter((task) => task === name)).toEqual([name]);
+    expect(await alarmOf(stub)).toBeNull();
+  });
+
+  it('an alarm while the setup is held open, which then throws, does nothing and leaves no alarm', async () => {
+    clockAhead();
+    const name = 'held-create-scheduled-due-2';
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+    const create = stub.createObject().catch((e: unknown) => String(e));
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    const alarm = runInDurableObject(stub, (instance) => instance.alarm());
+    await settle(stub, name, true);
+    expect(await create).toContain('setup failed');
+    await alarm;
+    expect(calls.tasks).not.toContain(name);
+    expect(await alarmOf(stub)).toBeNull();
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('a setup that schedules a task and then throws leaves the object not set up; the next createObject() runs it again and its schedule() arms the task', async () => {
+    const name = 'flaky-scheduled-1';
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+    await expect(stub.createObject()).rejects.toThrow('setup failed');
+    expect(isNotSetUp(await stub.objectStatus())).toBe(true);
+    expect(await alarmOf(stub)).toBeNull();
+    expect(calls.externalRead.get(name)).toBe(0);
+
+    await stub.createObject();
+    expect(calls.setup.get(name)).toBe(1);
+    expect(await alarmOf(stub)).not.toBeNull();
+    expect(await tablesOf(stub)).toMatchObject({ __scheduled_task: 1 });
+  });
+
+  it("an alarm during eraseObject()'s external delete waits for it, then finds the object not set up and leaves no alarm; the delete read the object's db", async () => {
+    clockAhead();
+    const name = 'held-erase-scheduled-1';
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+    await stub.createObject();
+    await stub.write('kept until the erase');
+    await runInDurableObject(stub, (instance) => schedule(instance, 'ok', { at: Date.now() }));
+    expect(await alarmOf(stub)).not.toBeNull();
+    const erase = stub.eraseObject();
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    const alarm = runInDurableObject(stub, (instance) => instance.alarm());
+    await settle(stub, name, false);
+    await erase;
+    await alarm;
+    expect(calls.externalRead.get(name)).toBe(1);
+    expect(calls.tasks).not.toContain(name);
+    expect(await alarmOf(stub)).toBeNull();
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('an alarm during an external delete that then fails waits for the erase, and on the object still set up runs the due task', async () => {
+    clockAhead();
+    const name = 'held-erase-scheduled-due-2';
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+    await stub.createObject();
+    expect(await alarmOf(stub)).not.toBeNull();
+    const erase = stub.eraseObject().catch((e: unknown) => String(e));
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    const alarm = runInDurableObject(stub, (instance) => instance.alarm());
+    await settle(stub, name, true);
+    expect(await erase).toContain('external delete failed');
+    await alarm;
+    expect(calls.tasks.filter((task) => task === name)).toEqual([name]);
+    expect(await alarmOf(stub)).toBeNull();
+    expect(await stub.write('after')).toBe(1);
+  });
+
+  it('an alarm after a createObject() that waits on an erase awaits the erase, then the create, then runs the due task the new setup scheduled', async () => {
+    clockAhead();
+    const name = 'held-erase-scheduled-due-3';
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+    await stub.createObject();
+    const erase = stub.eraseObject();
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    const create = stub.createObject();
+    // A call on the same stub after it: the create has reached the object, waiting on the erase, before the alarm.
+    expect(await stub.write('during')).toEqual({ notSetUp: true, method: 'write' });
+    const alarm = runInDurableObject(stub, (instance) => instance.alarm());
+    await settle(stub, name, false);
+    await erase;
+    await create;
+    await alarm;
+    expect(calls.setup.get(name)).toBe(2);
+    expect(calls.tasks.filter((task) => task === name)).toEqual([name]);
+    expect(await alarmOf(stub)).toBeNull();
   });
 });
 

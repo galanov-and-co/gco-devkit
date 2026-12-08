@@ -1,0 +1,682 @@
+import { logSweepSummary } from '@galanov-and-co/do-scheduler';
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SchedulerObject, schedulerCalls, schedulerSettings } from './shell-objects.js';
+
+<% /* import-x/order sorts the two `@/` imports by path, so the class's comes first when its stem sorts first. */ -%>
+<% const classStem = it.classModuleStem(it.classes[0]); -%>
+<% const classFirst = classStem < 'object-shell'; -%>
+<% const classImport = `import type { ${it.classes[0]} } from '@/${classStem}';`; -%>
+<% if (classFirst) { -%>
+<%~ classImport %>
+<% } -%>
+import {
+  AccessorOnObjectClassError,
+  AlarmOnObjectClassError,
+  cancel,
+  GUARDED,
+  isNotSetUp,
+  ObjectShell,
+  schedule,
+  shellHooks,
+  type ObjectStatus,
+} from '@/object-shell';
+<% if (!classFirst) { -%>
+<%~ classImport %>
+<% } -%>
+
+/**
+ * The host's scheduler wiring, through the shell: scopes "scheduler", "spend limit", "breaker" and "recovery". A wake
+ * is the shell's `alarm()`, called inside the object, or a real dispatch: the alarm set shortly ahead and the object
+ * evicted, so the runtime fires it on a fresh instance. Eviction is forced, and the next call starts a fresh instance.
+ */
+
+/** The example class's namespace, which the runtime builds from `[exports.<%= it.classes[0] %>]`. */
+const examples = (exports as unknown as { <%= it.classes[0] %>: DurableObjectNamespace<<%= it.classes[0] %>> }).<%= it.classes[0] %>;
+
+type SchedulerStub = DurableObjectStub<SchedulerObject>;
+
+/** The spend-limit message Cloudflare's storage throws once the account's cap stops Durable Objects. */
+const SPEND_CAP_MESSAGE = "Exceeded the account's spending cap for Durable Objects";
+
+/** The scheduler's KV key holding a breaker trip. */
+const TRIP_KEY = '__scheduled_task.breaker';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** Each start the shell's hook saw: its class and whether it marked the re-arm. */
+const starts: [string, boolean][] = [];
+
+let restoreBindings: () => void;
+
+/**
+ * Runs the object's clock a day ahead of the runtime's: an alarm the scheduler sets for a task due by that clock lies
+ * a day out for the runtime, so it never fires on its own and each wake is the test's. A real dispatch runs real time.
+ */
+function clockAhead(): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.now() + DAY);
+}
+
+beforeEach(() => {
+  clockAhead();
+  starts.length = 0;
+  shellHooks.onStart = (className, pending) => starts.push([className, pending]);
+  schedulerCalls.setAlarm.length = 0;
+  schedulerCalls.runs.length = 0;
+  schedulerCalls.gaveUp.length = 0;
+  const version = env.CF_VERSION_METADATA;
+  const paused = env.SCHEDULER_PAUSED;
+  restoreBindings = () => {
+    if (version === undefined) delete env.CF_VERSION_METADATA;
+    else env.CF_VERSION_METADATA = version;
+    if (paused === undefined) delete env.SCHEDULER_PAUSED;
+    else env.SCHEDULER_PAUSED = paused;
+  };
+});
+
+afterEach(() => {
+  restoreBindings();
+  delete shellHooks.onStart;
+  schedulerSettings.maxWakesPerHour = 5;
+  delete schedulerSettings.setAlarmError;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** A `SchedulerObject` unique to the calling test, set up. */
+async function schedulerObject(): Promise<SchedulerStub> {
+  const stub = env.SCHEDULER_OBJECT.get(env.SCHEDULER_OBJECT.idFromName(crypto.randomUUID()));
+  await stub.createObject();
+  return stub;
+}
+
+/** The `setAlarm()` attempts `stub`'s object made since the test began. */
+function setAlarms(stub: DurableObjectStub): number {
+  return schedulerCalls.setAlarm.filter((name) => name === stub.id.name).length;
+}
+
+/** The earliest `due_at` of the object's armed task rows. */
+function earliestDue(stub: DurableObjectStub): Promise<number | null> {
+  return runInDurableObject(
+    stub,
+    (_instance, state) =>
+      state.storage.sql
+        .exec<{ due: number | null }>('SELECT min(due_at) AS due FROM __scheduled_task')
+        .one().due,
+  );
+}
+
+function alarmOf(stub: DurableObjectStub): Promise<number | null> {
+  return runInDurableObject(stub, (_instance, state) => state.storage.getAlarm());
+}
+
+/** Deletes the object's alarm and evicts it: its next call starts a fresh instance, which finds the alarm unset. */
+async function alarmLost(stub: DurableObjectStub): Promise<void> {
+  await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+  await evictDurableObject(stub);
+}
+
+/** Schedules `ok` for `ref` on the object, `inMs` from now. */
+async function scheduleOk(stub: SchedulerStub, ref: string, inMs: number): Promise<number> {
+  const at = Date.now() + inMs;
+  await runInDurableObject(stub, (instance: SchedulerObject) =>
+    schedule(instance, 'ok', { ref, at }),
+  );
+  return at;
+}
+
+/** Wakes the object `count` times, each a call to the shell's `alarm()` inside it. */
+async function wakes(stub: DurableObjectStub<ObjectShell<string>>, count: number): Promise<void> {
+  await runInDurableObject(stub, async (instance) => {
+    for (let wake = 0; wake < count; wake++) await instance.alarm();
+  });
+}
+
+/** Trips the object's breaker: a `loop` task run past its class's limit. */
+async function trip(stub: SchedulerStub): Promise<void> {
+  await runInDurableObject(stub, (instance: SchedulerObject) =>
+    schedule(instance, 'loop', { ref: 'l', at: Date.now() }),
+  );
+  await wakes(stub, schedulerSettings.maxWakesPerHour + 1);
+}
+
+/** The structured lines one console method printed. */
+function capture(method: 'error' | 'warn' | 'info'): (event: string) => Record<string, unknown>[] {
+  const spy = vi.spyOn(console, method).mockImplementation(() => undefined);
+  return (event) =>
+    spy.mock.calls
+      .map((call) => call[0] as Record<string, unknown>)
+      .filter((line) => typeof line === 'object' && line['event'] === event);
+}
+
+/** Polls with real time, from the test's side, until `check` holds. */
+async function until(check: () => boolean | Promise<boolean>): Promise<void> {
+  const deadline = performance.now() + 15_000;
+  while (!(await check())) {
+    if (performance.now() > deadline) throw new Error('until: the condition did not hold in time');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+function versionOf(id: string): WorkerVersionMetadata {
+  return { id, tag: `tag-${id}`, timestamp: '2030-01-01T00:00:00.000Z' };
+}
+
+/**
+ * A product's sweep of one class, as the host's own would run: `objectStatus()` on each object, a rejection logged and
+ * left out, an object not set up left out, then do-scheduler's line for the class.
+ */
+async function sweep(
+  className: string,
+  stubs: readonly DurableObjectStub<ObjectShell<string>>[],
+): Promise<ObjectStatus[]> {
+  const results = await Promise.allSettled(stubs.map((stub) => stub.objectStatus()));
+  const statuses: ObjectStatus[] = [];
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      console.error({
+        event: 'sweep_status_failed',
+        class: className,
+        error: String(result.reason),
+      });
+    } else if (!isNotSetUp(result.value)) {
+      statuses.push(result.value);
+    }
+  }
+  logSweepSummary(className, statuses);
+  return statuses;
+}
+
+describe('scheduler', () => {
+  it('an alarm wake makes exactly one setAlarm, the start step included, and the next call makes none', async () => {
+    vi.useRealTimers();
+    const stub = await schedulerObject();
+    const later = await scheduleOk(stub, 'later', HOUR);
+    // 500 ms, not 50: the wake must land after the eviction, which is the one round trip left inside the window.
+    await scheduleOk(stub, 'now', 500);
+    schedulerCalls.setAlarm.length = 0;
+    starts.length = 0;
+    await evictDurableObject(stub);
+
+    await until(() => schedulerCalls.runs.includes(stub.id.name!) && setAlarms(stub) > 0);
+    await until(async () => (await alarmOf(stub)) === later);
+    expect(setAlarms(stub)).toBe(1);
+    expect(await stub.access('open')).toEqual({ allowed: true, checkReturnedPromise: false });
+    expect(setAlarms(stub)).toBe(1);
+    // The alarm-woken start reads the alarm unset and marks the re-arm; the wake drops the mark and sets it once.
+    expect(starts).toEqual([['SchedulerObject', true]]);
+  });
+
+  /** Each entry kind's first call on a fresh instance, made inside it so `setAlarm` is watched. */
+  const entries: [string, (example: <%= it.classes[0] %>) => Promise<unknown>][] = [
+    ['fetch', (example) => example.fetch(new Request('https://object/'))],
+    ['objectStatus', (example) => example.objectStatus()],
+    ['a domain method of the example class', (example) => example.addItem('first call')],
+    [
+      'a WebSocket handler',
+      (example) =>
+        example.webSocketMessage({ send: () => undefined } as unknown as WebSocket, 'ws'),
+    ],
+  ];
+
+  it.each(entries)(
+    'after a start that found the alarm unset, the first call through %s sets it to the earliest due_at before its own work, and a second sets none',
+    async (_kind, call) => {
+      const stub = examples.get(examples.idFromName(crypto.randomUUID()));
+      await stub.createObject();
+      const due = await alarmOf(stub);
+      expect(due).not.toBeNull();
+      await alarmLost(stub);
+      starts.length = 0;
+
+      const seen = await runInDurableObject(stub, async (instance, state) => {
+        const itemsAtSetAlarm: number[] = [];
+        const setAlarm = state.storage.setAlarm.bind(state.storage);
+        vi.spyOn(state.storage, 'setAlarm').mockImplementation((time, options) => {
+          itemsAtSetAlarm.push(
+            state.storage.sql.exec('SELECT 1 FROM example__item').toArray().length,
+          );
+          return setAlarm(time, options);
+        });
+        await call(instance);
+        const alarm = await state.storage.getAlarm();
+        await call(instance);
+        return { itemsAtSetAlarm, alarm };
+      });
+      expect(seen).toEqual({ itemsAtSetAlarm: [0], alarm: due });
+      expect(starts).toEqual([['<%= it.classes[0] %>', true]]);
+    },
+  );
+
+  it('a class that declares its own alarm() fails its constructor with the typed error naming the class', async () => {
+    const stub = env.OWN_ALARM_OBJECT.get(env.OWN_ALARM_OBJECT.idFromName(crypto.randomUUID()));
+    await expect(stub.createObject()).rejects.toThrow(
+      new AlarmOnObjectClassError('OwnAlarmObject').message,
+    );
+    await expect(runInDurableObject(stub, () => undefined)).rejects.toThrow(
+      'OwnAlarmObject.alarm is declared',
+    );
+    expect(starts).toEqual([]);
+    expect(new AlarmOnObjectClassError('A').name).toBe('AlarmOnObjectClassError');
+  });
+
+  it('a class field named alarm fails every start of the object with the typed error naming the class, so no call and no wake reaches it', async () => {
+    const stub = env.FIELD_ALARM_OBJECT.get(env.FIELD_ALARM_OBJECT.idFromName(crypto.randomUUID()));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await expect(stub.createObject()).rejects.toThrow(
+        new AlarmOnObjectClassError('FieldAlarmObject').message,
+      );
+    }
+    await expect(
+      runInDurableObject(stub, (instance) => (instance as unknown as ObjectShell).alarm()),
+    ).rejects.toThrow('FieldAlarmObject.alarm is declared');
+    expect(starts).toEqual([]);
+  });
+
+  it("with no class alarm(), a real alarm wake on a set-up object runs the example class's due task", async () => {
+    vi.useRealTimers();
+    const lines = capture('info');
+    const stub = examples.get(examples.idFromName(crypto.randomUUID()));
+    await stub.createObject();
+    await stub.addItem('one');
+    // 500 ms, not 50: the wake must land after the eviction, which is the one round trip left inside the window.
+    await runInDurableObject(stub, (instance) =>
+      schedule(instance, 'welcome', { at: Date.now() + 500 }),
+    );
+    await evictDurableObject(stub);
+    await until(() => lines('example_welcome').length > 0);
+    expect(lines('example_welcome')).toEqual([
+      { event: 'example_welcome', level: 'info', items: 1 },
+    ]);
+    await until(async () => (await alarmOf(stub)) === null);
+  });
+
+  it("every function on the example class's prototype chain but constructor and the shell's alarm is wrapped, and none is an accessor", async () => {
+    const stub = examples.get(examples.idFromName(crypto.randomUUID()));
+    const unwrapped = await runInDurableObject(stub, (instance) => {
+      const found: string[] = [];
+      for (
+        let proto = Object.getPrototypeOf(instance) as object | null;
+        proto !== null && proto !== Object.getPrototypeOf(ObjectShell.prototype);
+        proto = Object.getPrototypeOf(proto) as object | null
+      ) {
+        for (const key of Reflect.ownKeys(proto)) {
+          const descriptor = Object.getOwnPropertyDescriptor(proto, key)!;
+          if (descriptor.get !== undefined || descriptor.set !== undefined) {
+            found.push(`accessor ${String(key)}`);
+          } else if (typeof descriptor.value === 'function' && !(GUARDED in descriptor.value)) {
+            found.push(String(key));
+          }
+        }
+      }
+      return found.sort();
+    });
+    expect(unwrapped).toEqual(['alarm', 'constructor', 'constructor']);
+  });
+
+  it('a method the test class adds is guarded with no edit to the shell: as the first call after a start it performs the re-arm', async () => {
+    const stub = await schedulerObject();
+    const due = await scheduleOk(stub, 'a', HOUR);
+    await alarmLost(stub);
+    schedulerCalls.setAlarm.length = 0;
+    expect(await stub.access('closed')).toEqual({ allowed: false, checkReturnedPromise: false });
+    expect(setAlarms(stub)).toBe(1);
+    expect(await alarmOf(stub)).toBe(due);
+    await stub.access('closed');
+    expect(setAlarms(stub)).toBe(1);
+  });
+
+  it.each(['get', 'set'] as const)(
+    'a %s accessor added to the class makes the next start fail, so no re-arm runs; once removed, the next start marks it and its first call performs it once',
+    async (kind) => {
+      const stub = await schedulerObject();
+      const due = await scheduleOk(stub, 'a', HOUR);
+      await alarmLost(stub);
+      schedulerCalls.setAlarm.length = 0;
+      starts.length = 0;
+      const accessor = kind === 'get' ? { get: () => 'unguarded' } : { set: () => undefined };
+      const classProto = SchedulerObject.prototype;
+      Object.defineProperty(classProto, 'secret', { ...accessor, configurable: true });
+      try {
+        await expect(stub.access('open')).rejects.toThrow(
+          new AccessorOnObjectClassError('SchedulerObject', 'secret').message,
+        );
+      } finally {
+        Reflect.deleteProperty(classProto, 'secret');
+      }
+      expect(setAlarms(stub)).toBe(0);
+      expect(starts).toEqual([]);
+
+      expect(await stub.access('open')).toEqual({ allowed: true, checkReturnedPromise: false });
+      expect(starts).toEqual([['SchedulerObject', true]]);
+      expect(setAlarms(stub)).toBe(1);
+      expect(await alarmOf(stub)).toBe(due);
+      await stub.access('open');
+      expect(setAlarms(stub)).toBe(1);
+      expect(starts).toHaveLength(1);
+    },
+  );
+
+  it("cancel() removes the class's task from the object and moves the alarm to the next; a task out of attempts gives up with the object", async () => {
+    capture('warn');
+    capture('error');
+    const stub = await schedulerObject();
+    const first = await scheduleOk(stub, 'first', HOUR);
+    const next = await scheduleOk(stub, 'next', 2 * HOUR);
+    expect(await alarmOf(stub)).toBe(first);
+    await runInDurableObject(stub, (instance: SchedulerObject) =>
+      cancel(instance, 'ok', { ref: 'first' }),
+    );
+    expect(await alarmOf(stub)).toBe(next);
+
+    await runInDurableObject(stub, (instance: SchedulerObject) =>
+      schedule(instance, 'fail', { ref: 'once', at: Date.now() }),
+    );
+    await wakes(stub, 1);
+    expect(schedulerCalls.gaveUp).toEqual([`${stub.id.name!}:once`]);
+    expect((await stub.objectStatus()).failedTaskCount).toBe(1);
+  });
+
+  it("a domain method schedules the class's task through this and arms it", async () => {
+    const stub = await schedulerObject();
+    await stub.remind('later', HOUR);
+    const due = await earliestDue(stub);
+    expect(due).not.toBeNull();
+    expect(await alarmOf(stub)).toBe(due);
+  });
+
+  it('schedule() on an object not set up refuses and creates no table', async () => {
+    const stub = examples.get(examples.idFromName(crypto.randomUUID()));
+    const result = await runInDurableObject(stub, async (instance, state) => ({
+      result: await schedule(instance, 'welcome', { at: Date.now() + HOUR }),
+      tables: state.storage.sql
+        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .toArray()
+        .map((t) => t.name)
+        .filter((name) => !name.startsWith('_cf_') && !name.startsWith('sqlite_')),
+      alarm: await state.storage.getAlarm(),
+    }));
+    expect(result).toEqual({
+      result: { notSetUp: true, method: 'schedule' },
+      tables: [],
+      alarm: null,
+    });
+  });
+
+  it('a task name the class does not declare does not compile', async () => {
+    const stub = examples.get(examples.idFromName(crypto.randomUUID()));
+    await stub.createObject();
+    await runInDurableObject(stub, async (instance) => {
+      await schedule(instance, 'welcome', { at: Date.now() + HOUR });
+      // @ts-expect-error -- the example class declares no task of this name
+      await schedule(instance, 'farewell', { at: Date.now() + HOUR }).catch(() => undefined);
+    });
+  });
+});
+
+describe('spend limit', () => {
+  it("under the cap message on the re-arm's setAlarm(), a domain method's synchronous check keeps its own value, and the next start, the injection stopped, re-arms", async () => {
+    const errors = capture('error');
+    const stub = await schedulerObject();
+    const due = await scheduleOk(stub, 'a', HOUR);
+    await alarmLost(stub);
+    schedulerCalls.setAlarm.length = 0;
+    schedulerSettings.setAlarmError = new Error(SPEND_CAP_MESSAGE);
+
+    expect(await stub.access('closed')).toEqual({ allowed: false, checkReturnedPromise: false });
+    expect(setAlarms(stub)).toBe(1);
+    expect(errors('scheduler_spend_limit').length + errors('scheduler_run_failed').length).toBe(1);
+    expect(await stub.access('closed')).toEqual({ allowed: false, checkReturnedPromise: false });
+    expect(setAlarms(stub)).toBe(1);
+
+    delete schedulerSettings.setAlarmError;
+    await evictDurableObject(stub);
+    starts.length = 0;
+    expect(await stub.access('open')).toEqual({ allowed: true, checkReturnedPromise: false });
+    expect(starts).toEqual([['SchedulerObject', true]]);
+    expect(setAlarms(stub)).toBe(2);
+    expect(await alarmOf(stub)).toBe(due);
+  });
+});
+
+describe('breaker', () => {
+  /** Everything `objectStatus()` must leave as it is: the task rows, the KV entries and the alarm. */
+  async function snapshot(stub: SchedulerStub): Promise<unknown> {
+    return runInDurableObject(stub, async (_instance, state) => ({
+      rows: state.storage.sql
+        .exec('SELECT task, ref, updated_at FROM __scheduled_task ORDER BY task, ref')
+        .toArray(),
+      kv: [...state.storage.kv.list()],
+      alarm: await state.storage.getAlarm(),
+    }));
+  }
+
+  it.each([false, true])(
+    'objectStatus() writes nothing, restarts no loop and runs no daily step (tripped: %s); a trip survives eviction',
+    async (tripped) => {
+      capture('error');
+      capture('warn');
+      const stub = await schedulerObject();
+      await scheduleOk(stub, 'armed', HOUR);
+      if (tripped) await trip(stub);
+      await runInDurableObject(stub, (_instance, state) => {
+        state.storage.sql.exec(
+          `INSERT INTO __scheduled_task (task, ref, due_at, attempts, failed_at, created_at, updated_at)
+           VALUES ('ok', 'failed-long-ago', NULL, 3, ?, ?, ?)`,
+          Date.now() - 40 * DAY,
+          Date.now() - 41 * DAY,
+          Date.now() - 40 * DAY,
+        );
+      });
+      await evictDurableObject(stub);
+      await stub.access('open');
+      vi.setSystemTime(Date.now() + 2 * DAY);
+      await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+
+      const before = await snapshot(stub);
+      const status = await stub.objectStatus();
+      expect(await snapshot(stub)).toEqual(before);
+      expect((before as { alarm: unknown }).alarm).toBeNull();
+      expect(status.trip === null).toBe(!tripped);
+      expect(status.failedTaskCount).toBe(1);
+    },
+  );
+
+  it('while tripped, a domain schedule() writes its row and sets no alarm', async () => {
+    capture('error');
+    const stub = await schedulerObject();
+    await trip(stub);
+    schedulerCalls.setAlarm.length = 0;
+    await scheduleOk(stub, 'while-tripped', HOUR);
+    const rows = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql
+        .exec("SELECT ref FROM __scheduled_task WHERE ref = 'while-tripped'")
+        .toArray(),
+    );
+    expect(rows).toHaveLength(1);
+    expect(setAlarms(stub)).toBe(0);
+    expect(await alarmOf(stub)).toBeNull();
+  });
+
+  it("a trip records the id the object reads from CF_VERSION_METADATA, and logs one event naming the host's class and the object", async () => {
+    const errors = capture('error');
+    expect(env.CF_VERSION_METADATA?.id).toBeTruthy();
+    const stub = await schedulerObject();
+    await trip(stub);
+    const status = await stub.objectStatus();
+    expect(status.trip?.version?.id).toBe(env.CF_VERSION_METADATA!.id);
+    expect(errors('scheduler_breaker_tripped')).toEqual([
+      expect.objectContaining({ class: 'SchedulerObject', objectId: stub.id.toString() }),
+    ]);
+  });
+
+  it('a start under another id clears the trip and marks the re-arm, which the first call performs; a start under the same id keeps it', async () => {
+    capture('error');
+    const stub = await schedulerObject();
+    const due = await scheduleOk(stub, 'a', HOUR);
+    await trip(stub);
+    await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+
+    await evictDurableObject(stub);
+    starts.length = 0;
+    expect((await stub.objectStatus()).trip).not.toBeNull();
+    expect(starts).toEqual([['SchedulerObject', false]]);
+
+    env.CF_VERSION_METADATA = versionOf('another-version');
+    await evictDurableObject(stub);
+    starts.length = 0;
+    schedulerCalls.setAlarm.length = 0;
+    const status = await stub.objectStatus();
+    expect(starts).toEqual([['SchedulerObject', true]]);
+    expect(status.trip).toBeNull();
+    expect(setAlarms(stub)).toBe(1);
+    expect(await alarmOf(stub)).toBe(await earliestDue(stub));
+    expect(await earliestDue(stub)).toBeLessThan(due);
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.kv.get(TRIP_KEY))).toBe(
+      undefined,
+    );
+  });
+
+  it('resetSchedulerBreaker() clears the trip and re-arms; a loop still broken trips again', async () => {
+    const errors = capture('error');
+    const stub = await schedulerObject();
+    await trip(stub);
+    expect(await alarmOf(stub)).toBeNull();
+    await stub.resetSchedulerBreaker();
+    expect((await stub.objectStatus()).trip).toBeNull();
+    expect(await alarmOf(stub)).not.toBeNull();
+    await wakes(stub, schedulerSettings.maxWakesPerHour + 1);
+    expect((await stub.objectStatus()).trip).not.toBeNull();
+    expect(errors('scheduler_breaker_tripped')).toHaveLength(2);
+  });
+
+  it('a class deployed with a higher maxWakesPerHour runs its loop untripped after its start clears the trip', async () => {
+    capture('error');
+    const stub = await schedulerObject();
+    await trip(stub);
+    schedulerSettings.maxWakesPerHour = 50;
+    env.CF_VERSION_METADATA = versionOf('raised-limit');
+    await evictDurableObject(stub);
+    expect((await stub.objectStatus()).trip).toBeNull();
+    await wakes(stub, 20);
+    expect((await stub.objectStatus()).trip).toBeNull();
+    expect(schedulerCalls.runs.filter((name) => name === stub.id.name).length).toBeGreaterThan(20);
+  });
+});
+
+describe('recovery', () => {
+  it('a sweep reading objectStatus() over several objects finds the tripped one and only it', async () => {
+    capture('error');
+    capture('info');
+    const stubs = [await schedulerObject(), await schedulerObject(), await schedulerObject()];
+    await trip(stubs[1]!);
+    const statuses = await sweep('SchedulerObject', stubs);
+    expect(statuses.map((status) => status.trip !== null)).toEqual([false, true, false]);
+  });
+
+  it('a paused wake on an armed, untripped object runs its due task and leaves no alarm; objectStatus() reads paused and no next alarm', async () => {
+    const stub = await schedulerObject();
+    await scheduleOk(stub, 'due', 0);
+    await scheduleOk(stub, 'later', HOUR);
+    expect(await alarmOf(stub)).not.toBeNull();
+    env.SCHEDULER_PAUSED = '1';
+    await evictDurableObject(stub);
+    await wakes(stub, 1);
+    expect(schedulerCalls.runs).toEqual([stub.id.name]);
+    expect(await alarmOf(stub)).toBeNull();
+    expect(await earliestDue(stub)).not.toBeNull();
+    expect(await stub.objectStatus()).toMatchObject({ paused: true, nextAlarm: null, trip: null });
+  });
+
+  it.each([
+    [
+      'the pause is cleared',
+      async (stub: SchedulerStub) => {
+        env.SCHEDULER_PAUSED = '1';
+        await evictDurableObject(stub);
+        await scheduleOk(stub, 'while-paused', 30 * 60_000);
+        expect(await alarmOf(stub)).toBe(null);
+        delete env.SCHEDULER_PAUSED;
+      },
+    ],
+    ['the alarm is deleted', () => Promise.resolve()],
+  ] as const)(
+    'after %s, the next start marks the re-arm and the first call performs it',
+    async (_case, stop) => {
+      const stub = await schedulerObject();
+      const due = await scheduleOk(stub, 'a', HOUR);
+      await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+      await stop(stub);
+      await evictDurableObject(stub);
+      starts.length = 0;
+      schedulerCalls.setAlarm.length = 0;
+      await stub.access('open');
+      expect(starts).toEqual([['SchedulerObject', true]]);
+      expect(setAlarms(stub)).toBe(1);
+      expect(await alarmOf(stub)).toBe(await earliestDue(stub));
+      expect(await earliestDue(stub)).toBeLessThanOrEqual(due);
+      await stub.access('open');
+      expect(setAlarms(stub)).toBe(1);
+    },
+  );
+
+  it.each([
+    [
+      'the pause is cleared',
+      async (stub: SchedulerStub) => {
+        env.SCHEDULER_PAUSED = '1';
+        await evictDurableObject(stub);
+        await scheduleOk(stub, 'while-paused', 30 * 60_000);
+        delete env.SCHEDULER_PAUSED;
+      },
+    ],
+    ['the alarm is deleted', () => Promise.resolve()],
+  ] as const)(
+    'after %s, a sweep that calls only objectStatus() leaves the alarm at the earliest due_at, and a second sweep sets none',
+    async (_case, stop) => {
+      capture('info');
+      const stub = await schedulerObject();
+      await scheduleOk(stub, 'a', HOUR);
+      await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+      await stop(stub);
+      await evictDurableObject(stub);
+      schedulerCalls.setAlarm.length = 0;
+      await sweep('SchedulerObject', [stub]);
+      expect(setAlarms(stub)).toBe(1);
+      expect(await alarmOf(stub)).toBe(await earliestDue(stub));
+      await sweep('SchedulerObject', [stub]);
+      expect(setAlarms(stub)).toBe(1);
+    },
+  );
+
+  it("a sweep over a class's objects, one tripped, one not set up and one whose objectStatus() rejects, logs one line with tripped: 1", async () => {
+    capture('error');
+    const info = capture('info');
+    const stubs: DurableObjectStub<ObjectShell<string>>[] = [
+      await schedulerObject(),
+      await schedulerObject(),
+    ];
+    await trip(stubs[1] as SchedulerStub);
+    const notSetUp = env.SCHEDULER_OBJECT.get(env.SCHEDULER_OBJECT.idFromName(crypto.randomUUID()));
+    const rejects = {
+      objectStatus: () => Promise.reject(new Error('object unreachable')),
+    } as unknown as DurableObjectStub<ObjectShell<string>>;
+    schedulerCalls.setAlarm.length = 0;
+    await sweep('SchedulerObject', [...stubs, notSetUp, rejects]);
+    expect(info('do_sweep_summary')).toEqual([
+      {
+        event: 'do_sweep_summary',
+        level: 'info',
+        class: 'SchedulerObject',
+        objects: 2,
+        tripped: 1,
+        failedTasks: 0,
+      },
+    ]);
+    expect(schedulerCalls.setAlarm).toEqual([]);
+  });
+});

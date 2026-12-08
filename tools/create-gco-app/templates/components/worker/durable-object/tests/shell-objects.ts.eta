@@ -1,7 +1,10 @@
+import type { DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite';
+
 import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
 
 import type { Env } from '@/env';
-import { ObjectShell, type ClassMigrations } from '@/object-shell';
+import { countItems } from '@/example';
+import { ObjectShell, schedule, type ClassMigrations } from '@/object-shell';
 
 /**
  * The shell tests' classes: test-only, exported by `tests/entry.ts` and bound by the test config. The test and the
@@ -11,8 +14,15 @@ import { ObjectShell, type ClassMigrations } from '@/object-shell';
 /** What each `HookedObject` made outside itself, by its name; `deleteExternal` removes the entry. */
 export const external = new Map<string, string>();
 
-/** How often each `HookedObject`'s setup ran, and the names whose alarm ran. */
-export const calls = { setup: new Map<string, number>(), alarms: [] as string[] };
+/**
+ * How often each `HookedObject`'s setup ran, the names whose `ok` task ran, and what each `deleteExternal` read from
+ * the object's `db`, by name: the number of its example items.
+ */
+export const calls = {
+  setup: new Map<string, number>(),
+  tasks: [] as string[],
+  externalRead: new Map<string, number>(),
+};
 
 /**
  * The outside calls held open, by object name: a `held-create-*` setup or a `held-erase-*` external delete awaits
@@ -33,19 +43,44 @@ async function outsideCall(name: string, failure: string): Promise<void> {
   if (fails) throw new Error(failure);
 }
 
+/** How many example items `db` holds; -1 before its schema exists. */
+function itemsIn(db: DrizzleSqliteDODatabase): number {
+  try {
+    return countItems(db);
+  } catch {
+    return -1;
+  }
+}
+
+/** When a `HookedObject`'s setup schedules its `ok` task: `scheduled-*` objects only. */
+export const OK_DELAY_MS = 60_000;
+
 /**
  * An object whose product hooks the tests drive by its name: `setup-throws-*` makes external data then throws,
  * `spend-cap-*` runs SQL that the test makes throw the spend-limit message, `held-create-*` holds its setup's outside
- * call open and `held-erase-*` its external delete's, `flaky-*` fails its first setup and its first external delete;
- * each counts the setups that finished.
+ * call open and `held-erase-*` its external delete's, `flaky-*` fails its first setup and its first external delete,
+ * and a name holding `scheduled` schedules its `ok` task first, `OK_DELAY_MS` out, or due now for a name holding `due`; each counts the setups that
+ * finished, and its `ok` task records its name.
  */
-export class HookedObject extends ObjectShell {
+export class HookedObject extends ObjectShell<'ok', HookedObject> {
   constructor(ctx: DurableObjectState, env: Env) {
     const name = ctx.id.name ?? ctx.id.toString();
     super(ctx, env, {
       name: 'HookedObject',
       migrations: exampleMigrations,
-      setup: async () => {
+      tasks: {
+        ok: {
+          run: () => {
+            calls.tasks.push(name);
+          },
+        },
+      },
+      setup: async (object) => {
+        if (name.includes('scheduled')) {
+          await schedule(object, 'ok', {
+            at: Date.now() + (name.includes('due') ? 0 : OK_DELAY_MS),
+          });
+        }
         if (
           name.startsWith('setup-throws') ||
           (name.startsWith('flaky') && !failedOnce.setup.has(name))
@@ -62,16 +97,14 @@ export class HookedObject extends ObjectShell {
         if (name.startsWith('held-create')) await outsideCall(name, 'setup failed');
         calls.setup.set(name, (calls.setup.get(name) ?? 0) + 1);
       },
-      deleteExternal: async () => {
+      deleteExternal: async (object) => {
+        calls.externalRead.set(name, itemsIn(object.db));
         if (name.startsWith('flaky') && !failedOnce.deleteExternal.has(name)) {
           failedOnce.deleteExternal.add(name);
           throw new Error('external delete failed');
         }
         if (name.startsWith('held-erase')) await outsideCall(name, 'external delete failed');
         external.delete(name);
-      },
-      alarm: () => {
-        calls.alarms.push(name);
       },
     });
   }
@@ -98,7 +131,7 @@ export class UpgradeObject extends ObjectShell {
   }
 }
 
-/** A class that declares its own `alarm()` in place of the shell's, which the guard must cover as any method. */
+/** A class that declares its own `alarm()`, which its constructor refuses: the scheduler owns the alarm. */
 export class OwnAlarmObject extends ObjectShell {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env, { name: 'OwnAlarmObject', migrations: exampleMigrations });
@@ -107,6 +140,18 @@ export class OwnAlarmObject extends ObjectShell {
   alarm(): Promise<void> {
     this.ctx.storage.kv.put('alarmed', true);
     return Promise.resolve();
+  }
+}
+
+/** A class field named `alarm`, which shadows the shell's `alarm()`: its start refuses it. */
+export class FieldAlarmObject extends ObjectShell {
+  alarm = (): Promise<void> => {
+    this.ctx.storage.kv.put('alarmed', true);
+    return Promise.resolve();
+  };
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'FieldAlarmObject', migrations: exampleMigrations });
   }
 }
 
@@ -158,5 +203,82 @@ export class MethodBeforeAccessorObject extends ObjectShell {
 
   get secret(): string {
     return 'unguarded';
+  }
+}
+
+/**
+ * `SchedulerObject`'s settings, which a test changes before the next instance starts as a deploy would: its breaker's
+ * limit, and an error its storage's `setAlarm()` throws.
+ */
+export const schedulerSettings: { maxWakesPerHour: number; setAlarmError?: Error } = {
+  maxWakesPerHour: 5,
+};
+
+/** Every `setAlarm()` attempt of a `SchedulerObject`, by object name, from its constructor on; and its task runs. */
+export const schedulerCalls = {
+  setAlarm: [] as string[],
+  runs: [] as string[],
+  gaveUp: [] as string[],
+};
+
+/**
+ * A class with a `maxWakesPerHour` of its own and a domain method of its own (`access`), whose tasks the tests drive:
+ * `ok` records its run, `loop` reschedules itself for now on each run, an alarm loop the breaker trips, and `fail`
+ * throws on its one attempt, then gives up, recording the object's name and its ref. Its storage's
+ * `setAlarm()` is counted and fails with `schedulerSettings.setAlarmError` while one is set.
+ */
+export class SchedulerObject extends ObjectShell<'ok' | 'loop' | 'fail', SchedulerObject> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    const name = ctx.id.name ?? ctx.id.toString();
+    super(ctx, env, {
+      name: 'SchedulerObject',
+      migrations: exampleMigrations,
+      maxWakesPerHour: schedulerSettings.maxWakesPerHour,
+      tasks: {
+        ok: {
+          run: () => {
+            schedulerCalls.runs.push(name);
+          },
+        },
+        loop: {
+          run: async (object, { ref }) => {
+            schedulerCalls.runs.push(name);
+            await schedule(object, 'loop', { ref, at: Date.now() });
+          },
+        },
+        fail: {
+          attempts: 1,
+          run: () => {
+            throw new Error('the task failed');
+          },
+          giveUp: (object, { ref }) => {
+            schedulerCalls.gaveUp.push(`${object.ctx.id.name ?? ''}:${ref ?? ''}`);
+          },
+        },
+      },
+    });
+    const storage = ctx.storage;
+    const setAlarm = storage.setAlarm.bind(storage);
+    storage.setAlarm = async (time, options) => {
+      schedulerCalls.setAlarm.push(name);
+      if (schedulerSettings.setAlarmError !== undefined) throw schedulerSettings.setAlarmError;
+      return setAlarm(time, options);
+    };
+  }
+
+  /** A domain method: whether `token` may enter, from a synchronous check, and whether that check returned a value. */
+  access(token: string): { allowed: boolean; checkReturnedPromise: boolean } {
+    const verdict: unknown = this.check(token);
+    return { allowed: verdict === true, checkReturnedPromise: verdict instanceof Promise };
+  }
+
+  /** A domain method that schedules the class's task `ok` for `ref`, `inMs` from now, through `this`. */
+  async remind(ref: string, inMs: number): Promise<void> {
+    await schedule(this, 'ok', { ref, at: Date.now() + inMs });
+  }
+
+  /** The synchronous check `access` calls: it refuses every token but `open`. */
+  check(token: string): boolean {
+    return token === 'open';
   }
 }

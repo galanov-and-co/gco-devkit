@@ -19,6 +19,7 @@ const LINKS: Record<string, string> = {
   'drizzle-orm': 'node_modules/.pnpm/node_modules/drizzle-orm',
   '@cloudflare/workers-types': 'node_modules/.pnpm/node_modules/@cloudflare/workers-types',
   '@galanov-and-co/workers-logging': 'packages/workers-logging',
+  '@galanov-and-co/do-scheduler': 'packages/do-scheduler',
   '@galanov-and-co/config-typescript': 'configs/typescript',
 };
 
