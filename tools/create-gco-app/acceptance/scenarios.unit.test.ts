@@ -69,6 +69,8 @@ const REQUIRED_SCENARIO_SHAPES = [
       // The one worker with the i18n part: the worker i18n rows run on it, and `edge` is the plain shape.
       'worker:api:localized',
       'worker:edge',
+      // The host `api` binds: build compiles its source in `api`'s typecheck, run calls it from `api`.
+      'worker:tenant:durable-object:localized',
       'go:server',
       'go:worker',
       'mobile:rider',
@@ -119,6 +121,17 @@ describe('the acceptance scenario matrix', () => {
     const hosts = SCENARIOS.flatMap((s) => s.components.filter((c) => c.role === 'durable-object'));
     expect(hosts.some((c) => c.localized === true), 'a host with the i18n part').toBe(true);
     expect(hosts.some((c) => c.localized !== true), 'a host without it').toBe(true);
+  });
+
+  it("binds full-multi-stack's api to its host's class, and nothing else to anything", () => {
+    const bound = [...SCENARIOS, ...REFUSED_SCENARIOS].flatMap((s) =>
+      s.components.filter((c) => c.bindings !== undefined).map((c) => ({ slug: s.slug, name: c.name, bindings: c.bindings })),
+    );
+    const apiToTenant = [{ kind: 'durable-object', to: 'tenant', class: 'Tenant' }];
+    expect(bound).toEqual([
+      { slug: 'full-multi-stack', name: 'api', bindings: apiToTenant },
+      { slug: 'full-multi-stack-two-postgres', name: 'api', bindings: apiToTenant },
+    ]);
   });
 
   it('gives no scaffolded scenario a second Postgres database', () => {

@@ -71,7 +71,7 @@ const SCAFFOLD_LIST_FILE = path.join(PACKAGE_ROOT, '..', '..', SCAFFOLD_LIST_PAT
 
 /**
  * The inventory section that holds the row keys, each as `<family>/<key> laterInstances=<flag>`, with ` localized=true`
- * after the flag on a row that needs the Worker i18n part.
+ * after the flag on a row that needs the Worker i18n part, and ` http=true` after it on a row that needs an HTTP worker.
  */
 export const ROWS_SECTION = 'runRows';
 
@@ -280,7 +280,7 @@ export function diffLines(committed: readonly string[], fresh: readonly string[]
   return out;
 }
 
-/** `<family>/<key> laterInstances=<flag>` split into the key and the flag text, any ` localized=true` included. */
+/** `<family>/<key> laterInstances=<flag>` split into the key and the flag text, any ` localized=true` or ` http=true` in it. */
 function splitRow(line: string): [key: string, flag: string] {
   const at = line.lastIndexOf(' laterInstances=');
   return at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + ' laterInstances='.length)];
@@ -338,7 +338,7 @@ function rowKeysOnly(record: InventoryRecord): [Record<string, unknown>, Map<str
 /**
  * What `fresh` holds that the mapped `base` does not, and the reverse: `- ` a
  * removed and `+ ` an added test ID, row key, CI step or scenario, and `~ ` a
- * row whose later-instance flag or localized mark changed. Empty when the two hold the same.
+ * row whose later-instance flag, localized mark or http mark changed. Empty when the two hold the same.
  */
 export function mappedDiff(mappedBase: InventoryRecord, fresh: InventoryRecord): string[] {
   const strip = (record: InventoryRecord): InventoryRecord =>

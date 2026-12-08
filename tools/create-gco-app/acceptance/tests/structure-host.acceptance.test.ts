@@ -12,9 +12,9 @@
  * `#schema/<module>`, which its lint config lists in `schemaPaths` (DO plan Phase 28).
  *
  * In the dev stack a host's compose service has no Traefik route and a TCP healthcheck on its port, and the staging
- * deploy runs the hosts before any caller of a host. A caller, bound with `add binding` on a scaffold of its own, runs
- * each bound host in its container (one `-c` per host's config, a watch on each host's `src`), its CI paths cover each
- * host, and the staging split names it a caller.
+ * deploy runs the hosts before any caller of a host. A caller, bound with `add binding` on a scaffold of its own to each
+ * host its scenario does not bind already, runs each bound host in its container (one `-c` per host's config, a watch
+ * on each host's `src`), its CI paths cover each host, and the staging split names it a caller.
  */
 
 import { existsSync } from 'node:fs';
@@ -260,9 +260,14 @@ describe('structure — a host of Durable Object classes [structure]', () => {
     const hosts = await eachHost();
     const localized = hosts.filter(({ host }) => host.i18n === true);
     const plain = hosts.filter(({ host }) => host.i18n !== true);
-    // Denominator: a matrix that loses its localized host, or its plain one, cannot pass either row vacuously.
-    expect(localized.length, 'a host with the i18n part').toBeGreaterThanOrEqual(HOST_SCENARIOS.length * 2);
-    expect(plain.length, 'a host without the i18n part').toBeGreaterThanOrEqual(HOST_SCENARIOS.length * 2);
+    // Denominator: each scenario host on both entry points, split as the scenarios give it; a matrix that loses its
+    // localized host, or its plain one, cannot pass either row vacuously.
+    const scenarioHosts = HOST_SCENARIOS.flatMap((s) => s.components.filter((c) => c.role === 'durable-object'));
+    const localizedInScenarios = scenarioHosts.filter((c) => c.localized === true).length;
+    expect(localizedInScenarios, 'a scenario host with the i18n part').toBeGreaterThan(0);
+    expect(scenarioHosts.length - localizedInScenarios, 'a scenario host without the i18n part').toBeGreaterThan(0);
+    expect(localized.length, 'a host with the i18n part').toBe(localizedInScenarios * 2);
+    expect(plain.length, 'a host without the i18n part').toBe((scenarioHosts.length - localizedInScenarios) * 2);
     for (const { scaffold, host, label } of hosts) {
       const wanted = scaffold.scenario.components.find((c) => c.name === host.name);
       expect(host.i18n === true, `${label}: "i18n" as the scenario gives it`).toBe(wanted?.localized === true);
@@ -320,7 +325,12 @@ describe('structure — a host of Durable Object classes [structure]', () => {
       const split = await stagingSplitOf(scaffold);
       expect(split.jobs, `${label}: the jobs`).toEqual(['split', 'hosts', 'callers', 'rest']);
       expect(split.hosts, `${label}: the hosts`).toEqual((await hostsOf(scaffold)).map((h) => h.path).sort());
-      expect(split.callers, `${label}: no caller before a binding`).toEqual([]);
+      // The callers are the workers the scenario binds to a host's class; a scenario that binds none names none.
+      const callers = scaffold.scenario.components
+        .filter((c) => (c.bindings ?? []).some((b) => b.kind === 'durable-object'))
+        .map((c) => `edge/workers/${c.name}`)
+        .sort();
+      expect(split.callers, `${label}: the callers the scenario binds`).toEqual(callers);
       expect(split.callersNeed, `${label}: the callers wait for the hosts`).toEqual(['split', 'hosts']);
     }
   });
@@ -360,6 +370,12 @@ describe('structure — a caller of a host, bound with `add binding` [structure]
   /** The HTTP worker each scaffold binds to every host's class. */
   const CALLER = 'api';
 
+  /** The hosts the scenario already binds to the caller: the harness has bound them through `add binding`. */
+  function boundInScenario(scaffold: GeneratedScaffold): Set<string> {
+    const caller = scaffold.scenario.components.find((c) => c.name === CALLER);
+    return new Set((caller?.bindings ?? []).filter((b) => b.kind === 'durable-object').map((b) => b.to));
+  }
+
   beforeAll(async () => {
     for (const scenario of HOST_SCENARIOS) {
       for (const scaffold of [
@@ -367,7 +383,8 @@ describe('structure — a caller of a host, bound with `add binding` [structure]
         await generateViaAdd(scenario, { generateLockfile: false }),
       ]) {
         scaffolds.push(scaffold);
-        for (const host of await hostsOf(scaffold)) {
+        const bound = boundInScenario(scaffold);
+        for (const host of (await hostsOf(scaffold)).filter((h) => !bound.has(h.name))) {
           await addBinding(
             CALLER,
             { kind: 'durable-object', to: host.name, class: hostClassName(host.name) },

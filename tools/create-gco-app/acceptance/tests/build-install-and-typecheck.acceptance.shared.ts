@@ -75,7 +75,7 @@
  * `db:check` positive, which has to write to have anything to check.
  */
 
-import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -100,6 +100,7 @@ import {
   type GeneratedScaffold,
   type Scenario,
 } from '../harness/index.js';
+import { bindingEnvName } from '../../src/manifest/bindings.js';
 
 // ─── Per-scenario workspace discovery ────────────────────────────────────────
 
@@ -193,7 +194,7 @@ function workItemsFor(
       });
     } else if (comp.type === 'worker') {
       // worker tsconfig includes only `src/**` + `tests/**`; `src/index.ts` is
-      // the always-present Hono entrypoint.
+      // the always-present entry: an HTTP worker's Hono app, a host's class exports.
       tsWorkspaces.push({
         family: 'worker',
         id: `worker:${comp.name}`,
@@ -417,6 +418,90 @@ async function corruptD1Journal(d1Dir: string): Promise<void> {
   await writeFile(second, JSON.stringify(secondSnap, null, 2), 'utf-8');
 }
 
+// ─── A caller's typecheck of a bound host ─────────────────────────────────────
+
+/** A worker that binds a host's class, and the class: `api` → `tenant`'s `Tenant` in full-multi-stack. */
+interface HostCaller {
+  readonly caller: string;
+  readonly host: string;
+  readonly className: string;
+  /** The caller's binding to the class, by its env name: a key the caller's `Env` has and the host's lacks. */
+  readonly envName: string;
+}
+
+/** Every caller-to-host binding `scenario` declares; `family` `worker` registers their rows. */
+function hostCallersFor(scenario: Scenario, family?: BuildFamily): HostCaller[] {
+  if (family !== undefined && family !== 'worker') return [];
+  return scenario.components.flatMap((comp) =>
+    (comp.bindings ?? [])
+      .filter((b) => b.kind === 'durable-object' && b.class !== undefined)
+      .map((b) => ({
+        caller: comp.name,
+        host: b.to,
+        className: b.class!,
+        envName: bindingEnvName({ kind: 'durable-object', to: b.to, class: b.class! }),
+      })),
+  );
+}
+
+/**
+ * A probe in the caller: it calls the host's class typed by the host, imported as a type only. The host's class
+ * reaches its `example` module through `#/`; the caller holds a module of the same name, whose `Item` carries a
+ * field the host's lacks, so `@ts-expect-error` fails the probe if the host's `#/` resolved to the caller's module.
+ * The same holds for the host's `Env`: the caller's has its binding to the host, which the host's own lacks.
+ */
+function callerProbe({ host, className, envName }: HostCaller, imported = className): string {
+  return `import type { ${imported} } from '@worker/${host}';
+
+import type { Item } from '@/example/index.js';
+
+type HostEnv = ConstructorParameters<typeof ${imported}>[1];
+type HostItem = Awaited<ReturnType<${imported}['listItems']>>[number];
+
+export async function probe(object: DurableObjectStub<${imported}>, hostEnv: HostEnv, mine: Item): Promise<string> {
+  const added = await object.addItem('first');
+  const items: HostItem[] = await object.listItems();
+  // @ts-expect-error -- the host's Item has no field the caller's Item of the same module name has
+  void items[0]?.callerOnly;
+  // @ts-expect-error -- the host's Env has no ${envName}, the caller's binding to it: it is the host's own Env
+  void hostEnv.${envName};
+  return String(added) + mine.callerOnly;
+}
+`;
+}
+
+/** The caller's own `example` module, the name the host's class reaches through `#/`. */
+const CALLER_EXAMPLE = `export interface Item {
+  readonly callerOnly: string;
+}
+`;
+
+/** Write the caller's `example` module and its probe into the caller in `projectDir`. */
+async function writeCallerProbe(projectDir: string, pair: HostCaller, imported?: string): Promise<void> {
+  const src = path.join(projectDir, 'edge', 'workers', pair.caller, 'src');
+  await mkdir(path.join(src, 'example'), { recursive: true });
+  await writeFile(path.join(src, 'example', 'index.ts'), CALLER_EXAMPLE, 'utf-8');
+  await writeFile(path.join(src, 'host-probe.ts'), callerProbe(pair, imported), 'utf-8');
+}
+
+/** The host's module that declares its class, relative to the host's directory. */
+async function hostClassModule(projectDir: string, { host, className }: HostCaller): Promise<string> {
+  const src = path.join(projectDir, 'edge', 'workers', host, 'src');
+  for (const file of await readdir(src)) {
+    if (!file.endsWith('.ts')) continue;
+    if ((await readFile(path.join(src, file), 'utf-8')).includes(`export class ${className} `)) return `src/${file}`;
+  }
+  throw new Error(`host ${host} declares no class ${className} in ${src}`);
+}
+
+/** tsc's diagnostics in `output` as `<file> <code>`, the file as tsc printed it. */
+function tscDiagnostics(output: string): string[] {
+  return output
+    .split('\n')
+    .filter((line) => /\berror TS\d+/.test(line))
+    .map((line) => line.replace(/^(\S+?)\(\d+,\d+\): error (TS\d+):.*$/, '$1 $2'));
+}
+
 // ─── Suite ───────────────────────────────────────────────────────────────────
 
 const buildGate = requireTier(Tier.Build);
@@ -453,8 +538,9 @@ export function registerBuildChecks(family: BuildFamily): void {
 
     for (const scenario of buildScenarios) {
       const { tsWorkspaces, goComponents, d1Databases } = workItemsFor(scenario, family);
+      const hostCallers = hostCallersFor(scenario, family);
       // `root-only` has no component: only the `e2e` file registers anything under it.
-      const items = tsWorkspaces.length + goComponents.length + d1Databases.length;
+      const items = tsWorkspaces.length + goComponents.length + d1Databases.length + hostCallers.length;
       if (family !== 'e2e' && items === 0) continue;
 
       describe(scenario.slug, () => {
@@ -548,6 +634,70 @@ export function registerBuildChecks(family: BuildFamily): void {
                 `${scenario.slug}/${ws.id}: expected the injected TS2322 alone, got:\n` +
                   result.output.slice(-1500),
               ).toEqual([`${ws.mutationTarget} TS2322`]);
+            },
+          );
+        }
+
+        // ── positive/negative — a caller's typecheck of the host it binds ──────────
+        // The caller's `tsc` compiles the host's source under the caller's settings: the host's class reaches its
+        // own modules through `#/` and reads its own `Env`, beside a caller module of the same name. A broken host
+        // type, or a caller importing a class the host does not export, fails the caller's typecheck.
+        for (const pair of hostCallers) {
+          const id = `worker:${pair.caller}→${pair.host}`;
+          const spec: CheckSpec = {
+            id: `${scenario.slug}:${id}:lint:tsc`,
+            name: 'lint:tsc',
+            kind: 'script',
+            relDir: `edge/workers/${pair.caller}`,
+            timeout: 6 * 60_000,
+          };
+
+          it.skipIf(buildGate.skip)(
+            `${id} — the caller's lint:tsc type-checks the host's class [positive]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              await withMutatedCopy(
+                scaffold.projectDir,
+                async (copy) => {
+                  await writeCallerProbe(copy, pair);
+                  // The probe's two `@ts-expect-error` lines fail it if the host's types are the caller's, and its
+                  // call fails it if the class is untyped: a pass here type-checked the host's class.
+                  const result = await positiveCheck({ ...scaffold, projectDir: copy }, spec);
+                  expect(result.exitCode, result.output.slice(-2000)).toBe(0);
+                },
+                { label: `${spec.id}-pos` },
+              );
+            },
+          );
+
+          it.skipIf(buildGate.skip)(
+            `${id} — the caller's lint:tsc catches a broken host type [negative]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              const classModule = await hostClassModule(scaffold.projectDir, pair);
+              const result = await negativeCheck(scaffold, spec, async (copy) => {
+                await writeCallerProbe(copy, pair);
+                await injectTsViolation(path.join(copy, 'edge', 'workers', pair.host), classModule);
+              });
+              console.log(`[build] ${id} with a broken host type:\n${result.output.slice(-1500)}`);
+              expect(
+                tscDiagnostics(result.output),
+                `${id}: expected the host's TS2322 alone, got:\n${result.output.slice(-1500)}`,
+              ).toEqual([`../${pair.host}/${classModule} TS2322`]);
+            },
+          );
+
+          it.skipIf(buildGate.skip)(
+            `${id} — the caller's lint:tsc catches an import of a class the host does not export [negative]`,
+            async () => {
+              const scaffold = scaffolds.get(scenario.slug)!;
+              const missing = `${pair.className}Missing`;
+              const result = await negativeCheck(scaffold, spec, async (copy) => {
+                await writeCallerProbe(copy, pair, missing);
+              });
+              console.log(`[build] ${id} importing ${missing}:\n${result.output.slice(-1500)}`);
+              expect(result.output).toMatch(new RegExp(`has no exported member (named )?'${missing}'`));
+              expect(tscDiagnostics(result.output).every((d) => d.startsWith('src/host-probe.ts '))).toBe(true);
             },
           );
         }
@@ -727,10 +877,10 @@ export function registerBuildChecks(family: BuildFamily): void {
       }
       // Thresholds set to the OBSERVED counts on the 2-scenario shared set:
       //  - root-only: 1 e2e ts ws, 0 go, 0 d1
-      //  - full-multi-stack: 1 e2e + 2 website + 2 worker + 2 mobile + 2 d1 ts
-      //    ws = 9 ts, 2 go, 2 d1
-      // Total: 10 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
-      expect(tsCount).toBeGreaterThanOrEqual(9);
+      //  - full-multi-stack: 1 e2e + 2 website + 3 worker (2 HTTP, 1 host) +
+      //    2 mobile + 2 d1 ts ws = 10 ts, 2 go, 2 d1
+      // Total: 11 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
+      expect(tsCount).toBeGreaterThanOrEqual(10);
       expect(goCount).toBeGreaterThanOrEqual(2);
       expect(d1Count).toBeGreaterThanOrEqual(2);
       console.log(

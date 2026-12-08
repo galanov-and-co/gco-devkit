@@ -470,6 +470,16 @@ describe('CI step proofs', () => {
       ],
     },
     {
+      step: { kind: 'project-script', check: 'db:check-base', dir: 'edge/workers/tenant' },
+      ran: 'ci-db-check-base.txt',
+      notProven: [
+        'ci-db-check-base-emptied.txt',
+        'ci-db-check-base-echo.txt',
+        'ci-db-check-base-not-a-pull-request.txt',
+        'ci-db-check-base-compared-none.txt',
+      ],
+    },
+    {
       step: { kind: 'project-script', check: 'i18n:sync', dir: 'edge/workers/api' },
       ran: 'ci-i18n-sync.txt',
       notProven: ['ci-i18n-sync-emptied.txt', 'ci-i18n-sync-echo.txt'],

@@ -27,7 +27,7 @@ import path from 'node:path';
 import type { CommandResult, VitestJsonResult } from './exec.js';
 import { extractJson, jsonReportText } from './exec.js';
 import type { Scenario } from '../scenarios.js';
-import { isHttpWorker } from '../../src/engine/template.js';
+import { isHttpWorker, type WorkerRole } from '../../src/engine/template.js';
 
 // ─── Path conventions (mirror the scaffolder) ────────────────────────────────
 
@@ -1315,6 +1315,12 @@ export interface RunRow {
    * {@link rowGate} and {@link scenarioCheckMatrix} both skip it there.
    */
   readonly localized?: true;
+  /**
+   * The row needs an HTTP worker (role `http`): it reads its OpenAPI surface (the codegen output `lint:tsc` checks),
+   * its bundle or its error codes (`src/errors.ts`), none of which a host of Durable Object classes has.
+   * {@link rowGate} and {@link scenarioCheckMatrix} both skip it on a host.
+   */
+  readonly http?: true;
 }
 
 /**
@@ -1406,18 +1412,24 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:negative', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:physical-direction:negative', check: 'lint:code', laterInstances: false },
-    { key: 'lint:tsc:positive', check: 'lint:tsc', laterInstances: false },
-    { key: 'lint:tsc:negative', check: 'lint:tsc', laterInstances: false },
-    { key: 'openapi:codegen:check:positive', check: 'openapi:codegen:check', laterInstances: true },
-    { key: 'openapi:codegen:check:negative', check: 'openapi:codegen:check', laterInstances: true },
+    { key: 'lint:tsc:positive', check: 'lint:tsc', laterInstances: false, http: true },
+    { key: 'lint:tsc:negative', check: 'lint:tsc', laterInstances: false, http: true },
+    { key: 'openapi:codegen:check:positive', check: 'openapi:codegen:check', laterInstances: true, http: true },
+    { key: 'openapi:codegen:check:negative', check: 'openapi:codegen:check', laterInstances: true, http: true },
     { key: 'test:unit:positive', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:negative', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:coverage-drop:negative', check: 'test:unit', laterInstances: false },
-    { key: 'test:unit:error-code-key:negative', check: 'test:unit', laterInstances: false, localized: true },
+    {
+      key: 'test:unit:error-code-key:negative',
+      check: 'test:unit',
+      laterInstances: false,
+      localized: true,
+      http: true,
+    },
     { key: 'test:integration:positive', check: 'test:integration', laterInstances: false },
     { key: 'test:integration:negative', check: 'test:integration', laterInstances: false },
-    { key: 'bundle-size:check:positive', check: 'bundle-size:check', laterInstances: true },
-    { key: 'bundle-size:check:negative', check: 'bundle-size:check', laterInstances: true },
+    { key: 'bundle-size:check:positive', check: 'bundle-size:check', laterInstances: true, http: true },
+    { key: 'bundle-size:check:negative', check: 'bundle-size:check', laterInstances: true, http: true },
   ],
   go: [
     { key: 'fmt-check:positive', check: 'fmt-check', laterInstances: false },
@@ -1548,6 +1560,8 @@ export interface RowGateOptions extends RowScope {
    * the part leave it out.
    */
   readonly localized?: boolean;
+  /** A worker's role: a host (`durable-object`) skips every row marked `http`. The other families leave it out. */
+  readonly role?: WorkerRole;
   readonly rows?: readonly RunRow[];
 }
 
@@ -1571,7 +1585,7 @@ export interface RowGateOptions extends RowScope {
 export function rowGate(
   family: PerInstanceFamily,
   testApi: RowRegistrar,
-  { battery, rows = RUN_ROWS[family], localized = true, ...scope }: RowGateOptions,
+  { battery, rows = RUN_ROWS[family], localized = true, role = 'http', ...scope }: RowGateOptions,
 ): RowGate {
   const all = new Map(rows.map((row) => [row.key, row]));
   if (all.size !== rows.length) {
@@ -1623,7 +1637,7 @@ export function rowGate(
       );
     }
     queried.add(key);
-    return (battery === 'full' || row.laterInstances) && (localized || row.localized !== true);
+    return rowRuns(row, battery, localized, role);
   };
 
   const gate = ((key: string): RowRegistrar =>
@@ -1670,30 +1684,43 @@ export function localizedRows(family: PerInstanceFamily): string[] {
 }
 
 /**
- * Every declared row, as `<family>/<key>` with its later-instance flag, and
- * ` localized=true` on a row that needs the i18n part — the parity inventory
- * reads this.
+ * The row KEYS of `family` that need an HTTP worker: a host registers none of them. `run-scenario-matrix` pins what
+ * this returns.
+ */
+export function httpRows(family: PerInstanceFamily): string[] {
+  return RUN_ROWS[family].filter((row) => row.http === true).map((row) => row.key);
+}
+
+/** Whether an instance of this battery, i18n part and role runs `row`: the one rule `rowGate` and the matrix share. */
+function rowRuns(row: RunRow, battery: InstanceBattery, localized: boolean, role: WorkerRole): boolean {
+  return (
+    (battery === 'full' || row.laterInstances) &&
+    (localized || row.localized !== true) &&
+    (role === 'http' || row.http !== true)
+  );
+}
+
+/**
+ * Every declared row, as `<family>/<key>` with its later-instance flag,
+ * ` localized=true` on a row that needs the i18n part and ` http=true` on one that needs an HTTP worker — the parity
+ * inventory reads this.
  */
 export function runRowKeys(): string[] {
   return (Object.keys(RUN_ROWS) as PerInstanceFamily[]).flatMap((family) =>
     RUN_ROWS[family].map(
       (row) =>
         `${family}/${row.key} laterInstances=${String(row.laterInstances)}` +
-        (row.localized === true ? ' localized=true' : ''),
+        (row.localized === true ? ' localized=true' : '') +
+        (row.http === true ? ' http=true' : ''),
     ),
   );
 }
 
 /** The distinct checks one battery of a family exercises, in row order: a component without the i18n part skips the rows that need it. */
-function batteryChecks(
-  family: PerInstanceFamily,
-  battery: InstanceBattery,
-  localized: boolean,
-): string[] {
+function batteryChecks(family: PerInstanceFamily, { battery, localized, role }: FamilyInstance): string[] {
   const checks: string[] = [];
   for (const row of RUN_ROWS[family]) {
-    if (battery !== 'full' && !row.laterInstances) continue;
-    if (!localized && row.localized === true) continue;
+    if (!rowRuns(row, battery, localized, role ?? 'http')) continue;
     if (!checks.includes(row.check)) checks.push(row.check);
   }
   return checks;
@@ -1707,6 +1734,8 @@ export interface FamilyInstance {
   readonly battery: InstanceBattery;
   /** Whether it takes the i18n part: a worker whose scenario component is `localized`; every other family's does. */
   readonly localized: boolean;
+  /** A worker's role; the other families have none. */
+  readonly role?: WorkerRole;
 }
 
 /**
@@ -1714,19 +1743,35 @@ export interface FamilyInstance {
  * first instance of each shape runs the full battery, every later one the
  * per-instance battery. A worker's shape is whether it takes the i18n part, so
  * a worker with the part and one without are each the first of their shape.
+ * A host of Durable Object classes is a worker of role `durable-object`: it
+ * takes no HTTP worker's slot and runs the per-instance battery less the rows
+ * marked `http`, which is none of them.
  * `scenarioCheckMatrix` and the `run-<family>-checks` files both read this.
  */
 export function familyInstances(scenario: Scenario, family: PerInstanceFamily): FamilyInstance[] {
   const soFar = new Map<boolean, number>();
   return scenario.components
-    // A host of Durable Object classes runs none of an HTTP worker's checks; its rows come with Phase 32.
-    .filter((comp) => comp.type === family && comp.role === undefined)
+    .filter((comp) => comp.type === family)
     .map((comp) => {
       const localized = family !== 'worker' || comp.localized === true;
-      const ordinal = soFar.get(localized) ?? 0;
-      soFar.set(localized, ordinal + 1);
-      return { name: comp.name, battery: ordinal === 0 ? 'full' : 'per-instance', localized };
+      if (family !== 'worker') return { name: comp.name, battery: firstOrLater(soFar, localized), localized };
+      if (comp.role === 'durable-object') {
+        return { name: comp.name, battery: 'per-instance', localized, role: 'durable-object' };
+      }
+      return { name: comp.name, battery: firstOrLater(soFar, localized), localized, role: 'http' };
     });
+}
+
+/** `full` for the first instance of a shape, `per-instance` after it; counts the instance. */
+function firstOrLater(soFar: Map<boolean, number>, shape: boolean): InstanceBattery {
+  const ordinal = soFar.get(shape) ?? 0;
+  soFar.set(shape, ordinal + 1);
+  return ordinal === 0 ? 'full' : 'per-instance';
+}
+
+/** Whether `instance` runs any of `family`'s rows: a host runs none of a worker's. */
+export function instanceRunsRows(family: PerInstanceFamily, instance: FamilyInstance): boolean {
+  return batteryChecks(family, instance).length > 0;
 }
 
 /** A single check a scenario exercises at the run tier. */
@@ -1841,11 +1886,9 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
   for (const comp of scenario.components) {
     if (!isPerInstanceFamily(comp.type)) continue;
     const family = comp.type;
-    // A host has no instance (`familyInstances`): it runs none of an HTTP worker's battery.
     const instance = instances.get(`${family}/${comp.name}`);
     if (instance === undefined) continue;
-    const { battery, localized } = instance;
-    for (const check of batteryChecks(family, battery, localized)) {
+    for (const check of batteryChecks(family, instance)) {
       checks.push({ id: `${family}:${comp.name}:${check}`, family, check, instance: comp.name });
     }
   }

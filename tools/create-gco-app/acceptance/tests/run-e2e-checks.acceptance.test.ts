@@ -49,7 +49,7 @@
  * source catalog.
  */
 
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -64,6 +64,7 @@ import {
   countEslintFiles,
   countPlaywrightTests,
   getOnHost,
+  getScenario,
   loadSharedScaffolds,
   liveStackProjectName,
   mutations,
@@ -84,9 +85,11 @@ import {
   type PlaywrightTestRecord,
   type PreparedLiveStack,
   type StartedLiveStack,
+  waitForRoutedHealth,
   websiteHost,
   websiteImage,
 } from '../harness/index.js';
+import { bindingEnvName } from '../../src/manifest/bindings.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -412,6 +415,128 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
   // describe block below — they need Docker and bring up the full stack.)
 });
 
+// ─── A caller and its host in the live stack ─────────────────────────────────
+
+/** The caller and the host it binds in full-multi-stack, read from the scenario. */
+const { CALLER, HOST_BINDING } = (() => {
+  for (const comp of getScenario('full-multi-stack').components) {
+    const bound = comp.bindings?.find((b) => b.kind === 'durable-object');
+    if (bound) {
+      const binding = { kind: 'durable-object', to: bound.to, class: bound.class! } as const;
+      return { CALLER: comp.name, HOST_BINDING: { ...binding, envName: bindingEnvName(binding) } };
+    }
+  }
+  throw new Error('full-multi-stack binds no host: the caller-to-host rows have nothing to call');
+})();
+/** The route the copy gives the caller to call the host. */
+const HOST_PROBE_PATH = `/edge/${CALLER}/host-probe`;
+
+/**
+ * A caller route that creates one host object, adds an item and lists the object's items: each call reaches the
+ * host's class through the binding, in the host's copy that runs in the caller's container: the dev stack's path
+ * from a caller to its host.
+ */
+const HOST_PROBE_ROUTE = `import { Hono } from 'hono';
+
+import type { AppBindings } from '../env.js';
+import { objectStub } from '../object-stub.js';
+
+export const hostProbeRoutes = new Hono<AppBindings>();
+
+hostProbeRoutes.post('/:name', async (c) => {
+  const stub = objectStub(c.env.${HOST_BINDING.envName}, c.req.param('name'), 'owned');
+  await stub.createObject();
+  await stub.addItem(c.req.query('item') ?? 'item');
+  const items = await stub.listItems();
+  return c.json({ names: items.map((item) => item.name) });
+});
+`;
+
+/** Give the caller in `projectDir` the host-probe route, mounted beside its health route. */
+async function writeHostProbe(projectDir: string): Promise<void> {
+  const src = path.join(projectDir, 'edge', 'workers', CALLER, 'src');
+  await mkdir(path.join(src, 'host-probe'), { recursive: true });
+  await writeFile(path.join(src, 'host-probe', 'index.ts'), HOST_PROBE_ROUTE, 'utf-8');
+  const entry = path.join(src, 'index.ts');
+  const source = await readFile(entry, 'utf-8');
+  const mount = "  app.route('/greeting', greetingRoutes);\n";
+  if (!source.includes(mount)) throw new Error(`${entry} no longer mounts the greeting routes: place the probe anew`);
+  await writeFile(
+    entry,
+    `import { hostProbeRoutes } from './host-probe/index.js';\n` +
+      source.replace(mount, `${mount}  app.route('/host-probe', hostProbeRoutes);\n`),
+    'utf-8',
+  );
+}
+
+/** POST the host probe through Traefik: the status and the body as text. */
+async function callHostProbe(origin: string, name: string, item: string): Promise<{ status: number; body: string }> {
+  const response = await fetch(`${origin}${HOST_PROBE_PATH}/${name}?item=${item}`, { method: 'POST' });
+  return { status: response.status, body: await response.text() };
+}
+
+/** The script the caller's `wrangler.toml` binds its host's class on, for local dev; throws when it binds none. */
+function hostScriptName(toml: string): string {
+  const block = new RegExp(
+    `\\[\\[durable_objects\\.bindings\\]\\]\\nname = "${HOST_BINDING.envName}"\\n` +
+      `class_name = "${HOST_BINDING.class}"\\nscript_name = "([^"\\n]+)"\\n`,
+  );
+  const script = block.exec(toml)?.[1];
+  if (script === undefined) throw new Error(`the caller's wrangler.toml binds no ${HOST_BINDING.envName}:\n${toml}`);
+  return script;
+}
+
+/** The compose files the live stack runs on. */
+const LIVE_COMPOSE_FILES = ['-f', 'compose.yaml', '-f', 'compose.acceptance.yaml'] as const;
+
+/**
+ * The caller's compose command without the host's config: `wrangler dev` then runs the caller alone, its binding to
+ * the host's class kept, so nothing in its container serves the class. Throws when the command loads no host config.
+ */
+async function callerCommandWithoutHost(
+  projectDir: string,
+  projectName: string,
+  env: Record<string, string>,
+): Promise<string[]> {
+  const config = await runCommand(
+    'docker',
+    ['compose', '-p', projectName, ...LIVE_COMPOSE_FILES, 'config', '--format', 'json'],
+    { cwd: projectDir, timeout: 60_000, env },
+  );
+  if (config.exitCode !== 0) throw new Error(`docker compose config failed:\n${config.output.slice(-2000)}`);
+  const services = (JSON.parse(config.stdout) as { services: Record<string, { command?: string[] }> }).services;
+  const command = services[`worker-${CALLER}`]?.command ?? [];
+  const hostConfig = `../${HOST_BINDING.to}/wrangler.toml`;
+  const at = command.findIndex((arg, i) => arg === '-c' && command[i + 1] === hostConfig);
+  if (at === -1) {
+    throw new Error(`worker-${CALLER}'s compose command loads no ${hostConfig}: ${JSON.stringify(command)}`);
+  }
+  return [...command.slice(0, at), ...command.slice(at + 2)];
+}
+
+/** One container in `docker compose ps --format json`. */
+interface ComposePsRow {
+  Service?: string;
+  Health?: string;
+}
+
+/** A compose service's health, as `docker compose ps` reports it; `undefined` when the service has no container. */
+async function serviceHealth(projectDir: string, projectName: string, service: string): Promise<string | undefined> {
+  const ps = await runCommand('docker', ['compose', '-p', projectName, 'ps', '--all', '--format', 'json', service], {
+    cwd: projectDir,
+    timeout: 60_000,
+  });
+  const rows = ps.stdout
+    .trim()
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .flatMap((line): ComposePsRow[] => {
+      const parsed = JSON.parse(line) as ComposePsRow | ComposePsRow[];
+      return Array.isArray(parsed) ? parsed : [parsed];
+    });
+  return rows.find((row) => row.Service === service)?.Health;
+}
+
 // ── test:e2e:smoke — live full-stack run (Docker) [positive + negative] ────────
 //
 // Brings up the canonical compose stack via the acceptance overlay (vendors
@@ -466,6 +591,8 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       if (held === 0) throw new Error(`${compiled} holds no message before the build: this copy proves nothing`);
       await writeFile(compiled, '{}\n', 'utf-8');
     }
+    // The caller's route to its host, built into its image with the rest of its source.
+    await writeHostProbe(scaffold.projectDir);
     prepared = await prepareLiveStack(scaffold.projectDir);
     started = await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
     // What the routed-health poll absorbed: a `404` here is a request the
@@ -487,14 +614,16 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
     async () => {
       // The poll is what keeps the first probe out of Traefik's unrouted
       // window, so pin what it waited on: the full-multi-stack shape's two go
-      // services and two workers. A partial set passes `startLiveStack`, whose
-      // own guard only refuses an empty one.
+      // services and two HTTP workers. A partial set passes `startLiveStack`, whose
+      // own guard only refuses an empty one. The host `tenant` serves no route.
       expect(started?.routes.map((route) => route.path)).toEqual([
         '/edge/api/health',
         '/edge/edge/health',
         '/server/health',
         '/server/worker/health',
       ]);
+      // The host's own container came up healthy: its check is that wrangler accepts a connection.
+      expect(await serviceHealth(scaffold.projectDir, liveProject!, 'worker-tenant')).toBe('healthy');
       const result = await runCommand(
         'pnpm',
         [
@@ -646,6 +775,80 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       );
     },
     14 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    `the caller ${CALLER} calls its host's class in the dev stack [positive]`,
+    async () => {
+      // Two calls on one object: the second lists both items, so the object the first created kept its state.
+      const first = await callHostProbe(started!.origin, 'acceptance', 'first');
+      expect(first.status, `POST ${HOST_PROBE_PATH}: ${first.body.slice(-2000)}`).toBe(200);
+      expect(JSON.parse(first.body)).toEqual({ names: ['first'] });
+      const second = await callHostProbe(started!.origin, 'acceptance', 'second');
+      expect(second.status, `POST ${HOST_PROBE_PATH}: ${second.body.slice(-2000)}`).toBe(200);
+      expect(JSON.parse(second.body)).toEqual({ names: ['first', 'second'] });
+    },
+    2 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    `the caller ${CALLER} cannot reach its host once its container runs without the host [negative]`,
+    async () => {
+      // The caller keeps its binding, so its env validation passes, its container turns healthy and Traefik routes
+      // it. Only the host's config leaves its command: nothing in the container serves the class, and the probe's
+      // call to it is what fails. (Removing the binding instead fails env validation on every route, the health
+      // route included, so the container is never routed and the row would prove nothing about reaching the host.)
+      const env = { ...(await composeBuildEnv()), ...started!.hostPorts };
+      const service = `worker-${CALLER}`;
+      const toml = await readFile(path.join(scaffold.projectDir, 'edge', 'workers', CALLER, 'wrangler.toml'), 'utf-8');
+      const script = hostScriptName(toml);
+      const command = await callerCommandWithoutHost(scaffold.projectDir, liveProject!, env);
+      const override = path.join(scaffold.projectDir, 'compose.caller-without-host.yaml');
+      await writeFile(override, `${JSON.stringify({ services: { [service]: { command } } }, null, 2)}\n`, 'utf-8');
+      const up = (files: readonly string[]): Promise<CommandResult> =>
+        runCommand('docker', ['compose', '-p', liveProject!, ...files, 'up', '-d', '--no-deps', service], {
+          cwd: scaffold.projectDir,
+          timeout: 5 * 60_000,
+          env,
+        });
+      try {
+        const recreated = await up([...LIVE_COMPOSE_FILES, '-f', path.basename(override)]);
+        expect(
+          recreated.exitCode,
+          `${service} without the host's config did not start:\n${recreated.output.slice(-2000)}`,
+        ).toBe(0);
+        // Healthy and routed: the caller itself is up.
+        const health = `/edge/${CALLER}/health`;
+        await waitForRoutedHealth(started!.origin, [health], { timeoutMs: 3 * 60_000 });
+        const call = await callHostProbe(started!.origin, 'unhosted', 'first');
+        const logs = await runCommand('docker', ['compose', '-p', liveProject!, 'logs', '--no-color', service], {
+          cwd: scaffold.projectDir,
+          timeout: 60_000,
+        });
+        console.log(
+          `[live-stack] ${HOST_PROBE_PATH} with ${service} running without ../${HOST_BINDING.to}/wrangler.toml: ` +
+            `${call.status} ${call.body.slice(0, 2000)}\n${service} log:\n${logs.output.slice(-3000)}`,
+        );
+        expect(
+          call.status,
+          `the caller ${CALLER} without its host answered ${call.status}, not the 500 of a class nothing serves:\n` +
+            call.body.slice(-2000),
+        ).toBe(500);
+        expect(call.body, 'the probe listed items from a host the container does not run').not.toContain('"names"');
+        expect(
+          logs.output,
+          `${service}'s log does not name the host script "${script}" as not running, so the 500 has another cause`,
+        ).toContain(`Worker "${script}" not found`);
+      } finally {
+        await rm(override, { force: true });
+        // Back to the stack's own command, for the rows after this one.
+        const restored = await up([...LIVE_COMPOSE_FILES]);
+        if (restored.exitCode !== 0) {
+          console.log(`[live-stack] ${service} restore failed:\n${restored.output.slice(-2000)}`);
+        }
+      }
+    },
+    10 * 60_000,
   );
 
   it.skipIf(skip)(

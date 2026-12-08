@@ -210,6 +210,7 @@ export async function generateViaCreate(
     git: false,
     seedWiki: false,
   });
+  await applyBindings(projectDir, scenario);
 
   const { hasLockfile } = await finalize(projectDir, opts);
   return { scenario, mode: 'create', projectDir, scenarioDir, hasLockfile };
@@ -269,9 +270,20 @@ export async function generateViaAdd(
       ...(comp.localized === true ? { i18n: true } : {}),
     });
   }
+  await applyBindings(projectDir, scenario);
 
   const { hasLockfile } = await finalize(projectDir, opts);
   return { scenario, mode: 'add', projectDir, scenarioDir, hasLockfile };
+}
+
+/**
+ * Bind each scenario component's `bindings`, in order, once every component exists: a caller's binding names a host
+ * the scenario may list after it.
+ */
+async function applyBindings(projectDir: string, scenario: Scenario): Promise<void> {
+  for (const comp of scenario.components) {
+    for (const target of comp.bindings ?? []) await addBinding(comp.name, target, { projectRoot: projectDir });
+  }
 }
 
 /**
@@ -316,6 +328,10 @@ export async function generateViaCli(
   scenario: Scenario,
   opts: GenerateOptions = {},
 ): Promise<GeneratedScaffold> {
+  // No suite file generates through the CLI today, so its flags cover what `create` alone takes.
+  if (scenario.components.some((comp) => comp.role !== undefined || (comp.bindings ?? []).length > 0)) {
+    throw new Error(`generateViaCli makes no Durable Object host and no binding: "${scenario.slug}" needs one`);
+  }
   const scenarioDir = await makeScenarioDir(`${scenario.slug}-cli`);
   const projectDir = projectDirFor(scenarioDir, PROJECT_NAME);
 
@@ -353,7 +369,6 @@ export async function generateViaCli(
         `${result.exitCode}):\n${result.output}`,
     );
   }
-
   const { hasLockfile } = await finalize(projectDir, opts);
   return { scenario, mode: 'cli', projectDir, scenarioDir, hasLockfile };
 }

@@ -50,6 +50,7 @@ import {
   laterInstanceRows,
   listScaffoldFiles,
   localizedRows,
+  httpRows,
   readYamlFile,
   SCENARIOS,
   scenarioCheckMatrix,
@@ -443,11 +444,13 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
     }
   });
 
-  it('full-multi-stack runs the full Worker battery once per shape', () => {
+  it('full-multi-stack runs the full Worker battery once per shape, and none of it on its host', () => {
     const scenario = scenarioFor('full-multi-stack');
+    // A host takes no HTTP worker's slot: it is a later instance whatever its place, so `api` and `edge` stay first.
     expect(familyInstances(scenario, 'worker')).toEqual([
-      { name: 'api', battery: 'full', localized: true },
-      { name: 'edge', battery: 'full', localized: false },
+      { name: 'api', battery: 'full', localized: true, role: 'http' },
+      { name: 'edge', battery: 'full', localized: false, role: 'http' },
+      { name: 'tenant', battery: 'per-instance', localized: true, role: 'durable-object' },
     ]);
     const checks = scenarioCheckMatrix(scenario);
     for (const instance of ['api', 'edge']) {
@@ -455,6 +458,20 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
         [...EXPECTED_FIRST_INSTANCE.worker].sort(),
       );
     }
+    // The later-instance rows are an HTTP worker's OpenAPI and bundle checks; a host has neither.
+    expect(checksFor(checks, 'worker', 'tenant'), 'host tenant').toEqual([]);
+  });
+
+  it("pins the Worker rows a host never runs: an HTTP worker's OpenAPI surface, bundle and error codes", () => {
+    expect(httpRows('worker')).toEqual([
+      'lint:tsc:positive',
+      'lint:tsc:negative',
+      'openapi:codegen:check:positive',
+      'openapi:codegen:check:negative',
+      'test:unit:error-code-key:negative',
+      'bundle-size:check:positive',
+      'bundle-size:check:negative',
+    ]);
   });
 
   // ── (3c) the ROOT family is pinned, in both of its two shapes ───────────
