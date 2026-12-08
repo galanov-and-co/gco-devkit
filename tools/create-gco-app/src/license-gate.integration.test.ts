@@ -259,6 +259,11 @@ describe('osv-scanner.toml — generated first-party ledger', () => {
 // ─── Ledger shape ────────────────────────────────────────────────────────────
 
 describe('osv-scanner.toml — ledger shape', () => {
+  // The scaffold makes this the file's slowest test, and a loaded CI runner stretches it: at vitest's 60 s
+  // default it timed out twice (64.3 s and 63.0 s) in 43 create-gco-app-2 shard jobs 2026-12-06..08; the other 41
+  // passed, max 54.8 s. Budget: 2 x the 64.3 s timeout, rounded up to the next 5 s.
+  const ledgerShapeTimeout = 130_000;
+
   it('parses as TOML and carries the boundary markers once each, in order', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -299,7 +304,7 @@ describe('osv-scanner.toml — ledger shape', () => {
       activeEntries(raw.slice(beginAt, endAt)),
       'the template-managed region does not hold every emitted entry',
     ).toBe((await readOverrides(targetDir)).length);
-  });
+  }, ledgerShapeTimeout);
 
   it('holds every entry to the portfolio exception shape', async () => {
     const targetDir = makeTargetDir();
