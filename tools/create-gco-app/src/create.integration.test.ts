@@ -122,8 +122,16 @@ const ESLINT_FLOORS = {
 /** A website, a worker and a D1 add the ws 8 floor: wrangler's miniflare pins ws 8.21.0. */
 const WRANGLER_FLOORS = { ...ESLINT_FLOORS, 'ws@8': '^8.23.0' };
 
-/** A website also adds the fflate floor: every satori clear of its own advisory pins fflate 0.7.3. */
-const WEBSITE_FLOORS = { ...ESLINT_FLOORS, 'satori>fflate': '^0.7.5', 'ws@8': '^8.23.0' };
+/**
+ * A website also adds the fflate floor, since every satori clear of its own advisory pins fflate 0.7.3,
+ * and the chrome-launcher floor, since @lhci/cli's chrome-launcher range brings rimraf 3 and glob 7.
+ */
+const WEBSITE_FLOORS = {
+  ...ESLINT_FLOORS,
+  'satori>fflate': '^0.7.5',
+  '@lhci/cli>chrome-launcher': '^0.15.2',
+  'ws@8': '^8.23.0',
+};
 
 afterEach(async () => {
   await Promise.all(
@@ -1197,7 +1205,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
   // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
   // too. A website also floors satori's exactly pinned fflate
-  // (GHSA-px8p-9vwx-vf98), and a website or worker miniflare's exactly pinned ws
+  // (GHSA-px8p-9vwx-vf98) and @lhci/cli's chrome-launcher, whose rimraf 3 brings
+  // glob 7 (GHSA-c6wh-w8c3-cv3g), and a website or worker miniflare's exactly pinned ws
   // 8 (GHSA-37g9-w4hg-h9qr). The whole map is asserted, so a second, unplanned
   // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
@@ -1283,8 +1292,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(5);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(12);
+    expect(expected).toHaveLength(6);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(13);
   });
 
   it.each([
