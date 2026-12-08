@@ -130,7 +130,7 @@ describe('structure — a host of Durable Object classes [structure]', () => {
           `export { ${cls} } from '#/${classModuleStem(cls)}.js';`,
         );
         expect(await readFile(path.join(dir, classModuleFile(cls)), 'utf-8'), `${label}: ${cls}'s module`).toContain(
-          `export class ${cls} extends ObjectShell {`,
+          `export class ${cls} extends ObjectShell<'welcome', ${cls}> {`,
         );
       }
       // import-x/order sorts the shell test's two `@/` imports by path, whichever side of `object-shell` the stem sorts.
