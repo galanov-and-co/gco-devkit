@@ -135,6 +135,19 @@ type = "durable-object"
 storage = "sqlite"
 
 <% } -%>
+<% if (_host) { -%>
+<% /* The scheduler's version metadata in every environment, since wrangler carries no binding into a named one;
+      before the slots, so no `binding =` line here falls inside a D1 block, whose id the region's rewrite keeps. */ -%>
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
+[env.staging.version_metadata]
+binding = "CF_VERSION_METADATA"
+
+[env.production.version_metadata]
+binding = "CF_VERSION_METADATA"
+
+<% } -%>
 <%= it.slot('wrangler-bindings') -%>
 <%= it.slot('wrangler-staging') -%>
 <%= it.slot('wrangler-production') -%>

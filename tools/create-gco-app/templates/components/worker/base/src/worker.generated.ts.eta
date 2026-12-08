@@ -33,13 +33,16 @@ export interface BoundClasses {
 }
 <% } -%>
 
+<% const _host = it.role === 'durable-object'; -%>
 /**
- * The env vars of each part this worker takes (`create-gco-app add i18n`): each one's name, the
- * values it takes (`boolean` for a flag), whether a deployed env may leave it unset, and the
- * value `makeTestEnv` gives it. The env schema and the test env read them.
+ * The env vars of each part this worker takes (`create-gco-app add i18n`, and a Durable Object
+ * host's scheduler): each one's name, the values it takes (`boolean` for a flag), whether a
+ * deployed env may leave it unset, and the value `makeTestEnv` gives it, `undefined` for none. The
+ * env schema and the test env read them.
  */
-<% if (it.i18n) { -%>
+<% if (it.i18n || _host) { -%>
 export const vars = [
+<% if (it.i18n) { -%>
   {
     name: 'I18N_MODE',
     part: 'i18n',
@@ -48,9 +51,25 @@ export const vars = [
     test: 'production',
   },
   { name: 'I18N_REFUSE_UNKEPT_DATES', part: 'i18n', values: 'boolean', optional: true, test: true },
+<% } -%>
+<% if (_host) { -%>
+  // The scheduler's pause switch: public config, absent by default; any value pauses every alarm.
+  { name: 'SCHEDULER_PAUSED', part: 'scheduler', values: ['1'], optional: true, test: undefined },
+<% } -%>
 ] as const;
 <% } else { -%>
 export const vars = [] as const;
+<% } -%>
+
+/**
+ * The version metadata binding a Durable Object host's wrangler region declares in every
+ * environment: the scheduler records the version `id` a breaker trip happened under, and a start
+ * under another `id` clears the trip.
+ */
+<% if (_host) { -%>
+export const versionMetadata = [{ name: 'CF_VERSION_METADATA', part: 'scheduler' }] as const;
+<% } else { -%>
+export const versionMetadata = [] as const;
 <% } -%>
 
 /** The static-assets bindings of each part this worker takes, each by its env name. */
