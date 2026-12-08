@@ -5149,7 +5149,6 @@
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > sets allowedVersions nowhere else in the preset, gco-devkit or the scaffold template",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > sets allowedVersions on no other rule but eslint",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > ties each locale-data FormatJS package once, after the caps, outside the gco-devkit copies",
-      "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > turns off products' updates of the five FormatJS packages that carry locale data",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > typescript specifier 3.9.10: held by the cap = true",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > typescript specifier 6.0.10: held by the cap = true",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > typescript specifier 6.0.3: held by the cap = true",

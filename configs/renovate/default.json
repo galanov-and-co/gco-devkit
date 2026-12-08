@@ -208,18 +208,6 @@
       "allowedVersions": "<=13.0.5"
     },
     {
-      "description": "Turn off updates of the five `@formatjs/intl-*` packages that carry locale data in every repository on this preset but gco-devkit. intl-datetimeformat 8.2.2 changes what dates print (gco-wiki decisions.md, decision 87): the `@galanov-and-co/i18n` releases before the one that re-baselines the package to it are tested on 8.2.0, and their suites reject 8.2.2. This rule sets `enabled` and no `allowedVersions`, so no `allowedVersions` rule before or after it loosens it, and a product stays on the pins it has. gco-devkit takes 8.2.2 with that change on Renovate's `renovate/create-gco-app-formatjs`, so the rule leaves it out. Temporary, with a retirement condition: remove this rule once that `@galanov-and-co/i18n` release is published to GitHub Packages and the FormatJS ties in this file are on `main`. It carries no `allowedVersions`, so `check-stale-overrides` does not grade it.",
-      "matchPackageNames": [
-        "@formatjs/intl-datetimeformat",
-        "@formatjs/intl-listformat",
-        "@formatjs/intl-numberformat",
-        "@formatjs/intl-pluralrules",
-        "@formatjs/intl-relativetimeformat"
-      ],
-      "matchRepositories": ["!galanov-and-co/gco-devkit"],
-      "enabled": false
-    },
-    {
       "description": "Hold `typescript` below 7, except on a specifier whose first number is 7 or above with only `^`, `~`, `=`, `v`, `>` or spaces before it. `typescript-eslint` (peers `<6.1.0`), `@astrojs/check`, `@astrojs/svelte`, `svelte-check`, `openapi-typescript` and `@galanov-and-co/config-typescript` (peers `^5.0.0 || ^6.0.0`) do not admit 7, and every repository on this preset that declares `typescript` also declares `typescript-eslint`. `matchCurrentValue` leaves out a specifier of that shape, so a package on one (freerun's `checks/oci`, `checks/github` and `checks/receiver`) keeps its in-line updates; a plain `<7` cap stops them. Any other specifier stays held, even on a 7.x lockfile, such as `>=6.0.0` or `<8`. The matcher reads only that first number, so `>6` stays held and `^10 || ^6` is left out. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when each package above admits 7, config-typescript's through a release that widens its peer (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while any 7.x exists. Renovate proposes 7 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
       "matchPackageNames": ["typescript"],
       "matchCurrentValue": "!/^[\\^~=v>\\s]*([7-9]|[1-9][0-9])/",
