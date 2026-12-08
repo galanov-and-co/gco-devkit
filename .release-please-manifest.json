@@ -19,7 +19,7 @@
   "tools/check-stale-overrides": "3.1.2",
   "tools/capture-animation": "2.0.2",
   "tools/create-worktree": "2.1.0",
-  "tools/create-gco-app": "10.0.0",
+  "tools/create-gco-app": "10.1.0",
   "tools/gco-doctor": "7.1.0",
   "tools/i18n-cli": "8.0.0",
   "tools/d1-migrate": "2.1.0",
