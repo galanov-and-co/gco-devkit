@@ -149,9 +149,3 @@ minimumReleaseAgeExclude:
   # names and its parent, and re-run the install once the window has passed,
   # never changing the catalog.
   - '@galanov-and-co/*'
-  # Dated security exemption: minimatch 11.0.10 fixes GHSA-3924-r96c-gp9w (low,
-  # proto key bypassing the shared matcher cache's weighting), which osv-scan
-  # reports against 11.0.9, and the minimatch floors in `overrides` require
-  # it. 11.0.10 is the newest 11.x. Remove after 2026-12-07T19:39:16Z, when
-  # 11.0.10 clears the seven-day window.
-  - 'minimatch@11.0.10'

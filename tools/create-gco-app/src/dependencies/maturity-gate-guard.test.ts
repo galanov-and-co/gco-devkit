@@ -75,8 +75,11 @@ interface GateRun {
   stderr: string;
 }
 
-/** The shipped dated-exemption list, declaration to closing `];`: what a case replaces with its own. */
-const SHIPPED_TEMPORARY = /^const TEMPORARY = \[[\s\S]*?^\];$/m;
+/**
+ * The shipped dated-exemption list, declaration to closing `];` (one line when empty): what a case replaces with
+ * its own.
+ */
+const SHIPPED_TEMPORARY = /^const TEMPORARY = \[(?:\];|[\s\S]*?^\];)$/m;
 
 /** The guard's one clock read: the line a test pins to put `now` exactly on an instant. */
 const CLOCK = 'const now = Date.now();';
@@ -116,44 +119,69 @@ async function runGate(workspace: string, temporary?: string, now?: number): Pro
 }
 
 /** One `['<entry>', Date.parse('<instant>')],` row of the shipped guard's `TEMPORARY` list. */
-const SHIPPED_ROW = /^[ \t]+\['([^']+)', Date\.parse\('([^']+)'\)\],?/gm;
+const SHIPPED_ROW = /^[ \t]+\['([^']+)', Date\.parse\('([^']+)'\)\],?[ \t]*$/;
 
-describe('the shipped dated security exemption (GHSA-3924-r96c-gp9w)', () => {
-  // The template's minimatch floors (`^11.0.10`) admit only 11.0.10, which is younger than the window until this
-  // instant: without the exemption a gated fresh scaffold fails its install with ERR_PNPM_NO_MATURE_MATCHING_VERSION.
-  const MINIMATCH = 'minimatch@11.0.10';
-  const CLEARS = Date.parse('2026-12-07T19:39:16Z');
+/**
+ * Read every row of the guard's `TEMPORARY` list, failing on any line inside its brackets that is neither blank, a
+ * `//` comment nor a row `SHIPPED_ROW` reads, so a row written in another shape (double quotes, an epoch number)
+ * fails here rather than reading as no rows at all.
+ */
+function readShippedRows(guard: string): (readonly [string, number])[] {
+  const list = SHIPPED_TEMPORARY.exec(guard)?.[0];
+  if (list === undefined)
+    throw new Error(`${GUARD} no longer ships \`${String(SHIPPED_TEMPORARY)}\``);
+  return list
+    .split('\n')
+    .slice(1, -1)
+    .filter((line) => line.trim() !== '' && !line.trimStart().startsWith('//'))
+    .map((line) => {
+      const row = SHIPPED_ROW.exec(line);
+      if (!row) throw new Error(`unreadable TEMPORARY row: ${line}`);
+      return [row[1] ?? '', Date.parse(row[2] ?? '')] as const;
+    });
+}
 
+describe('the shipped dated-exemption list', () => {
+  // While the list is empty, a fresh scaffold exempts the first-party scope alone. A dated exemption added
+  // later changes the first two cases with it.
   async function renderedWorkspace(): Promise<string> {
     return renderTemplate(WORKSPACE_TEMPLATE, fixtureContext);
   }
 
-  it('the rendered workspace exempts the first-party scope and the dated minimatch fix', async () => {
+  it('the rendered workspace exempts the first-party scope alone', async () => {
     const ws = parseYaml(await renderedWorkspace()) as { minimumReleaseAgeExclude?: string[] };
-    expect(ws.minimumReleaseAgeExclude).toEqual(['@galanov-and-co/*', MINIMATCH]);
+    expect(ws.minimumReleaseAgeExclude).toEqual(['@galanov-and-co/*']);
   });
 
-  it('the shipped guard admits the rendered workspace until the instant, and fails from it', async () => {
-    const workspace = await renderedWorkspace();
-    const before = await runGate(workspace, undefined, CLEARS - 1);
-    expect(before.exitCode, before.stderr).toBe(0);
-    expect(before.stdout).toContain(`carries 2 permitted entries: @galanov-and-co/*, ${MINIMATCH}`);
-    const at = await runGate(workspace, undefined, CLEARS);
-    expect(at.exitCode, at.stdout).toBe(1);
-    expect(at.stderr).toContain(`${MINIMATCH} (cleared 2026-12-07T19:39:16.000Z)`);
+  it('the shipped guard admits the rendered workspace', async () => {
+    const run = await runGate(await renderedWorkspace());
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 
-  it("lists only entries gco-devkit's own guard lists, at the same instant", async () => {
+  it("equals gco-devkit's own guard list, entry for entry and instant for instant", async () => {
     // devkit's CI runs its own guard, which fails once an entry matures, so its removal there
     // turns this row red until the template's copy goes in the same change.
-    const shipped = [...(await readFile(GUARD, 'utf-8')).matchAll(SHIPPED_ROW)].map(
-      ([, entry, instant]) => [entry ?? '', Date.parse(instant ?? '')] as const,
-    );
-    expect(shipped).toEqual([[MINIMATCH, CLEARS]]);
+    const shipped = readShippedRows(await readFile(GUARD, 'utf-8'));
     const { temporaryExceptions } = (await import(pathToFileURL(DEVKIT_GUARD).href)) as {
       temporaryExceptions: Map<string, number>;
     };
-    for (const [entry, instant] of shipped) expect(temporaryExceptions.get(entry)).toBe(instant);
+    expect(shipped).toEqual([...temporaryExceptions]);
+  });
+
+  it('reads a well-formed row and refuses one in any other shape', () => {
+    const list = (row: string): string =>
+      `const TEMPORARY = [\n  // GHSA-xxxx-xxxx-xxxx\n${row}\n];\n`;
+    expect(readShippedRows(list("  ['pkg@1.2.3', Date.parse('2026-01-31T00:00:00Z')],"))).toEqual([
+      ['pkg@1.2.3', Date.parse('2026-01-31T00:00:00Z')],
+    ]);
+    expect(() =>
+      readShippedRows(list('  ["pkg@1.2.3", Date.parse("2026-01-31T00:00:00Z")],')),
+    ).toThrow(/unreadable TEMPORARY row/);
+    expect(() => readShippedRows(list("  ['pkg@1.2.3', 1769817600000],"))).toThrow(
+      /unreadable TEMPORARY row/,
+    );
+    expect(readShippedRows('const TEMPORARY = [];\n')).toEqual([]);
   });
 });
 

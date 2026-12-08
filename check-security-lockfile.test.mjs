@@ -77,21 +77,11 @@ test('maturity guard stops without a verdict on an unparseable instant', () => {
   }
 });
 
-test('the shipped exception list holds only the dated minimatch fix', () => {
-  const MINIMATCH = 'minimatch@11.0.10';
-  const minimatchClears = Date.parse('2026-12-07T19:39:16Z');
-  assert.deepEqual([...temporaryExceptions], [[MINIMATCH, minimatchClears]]);
-  const shipped = ['@galanov-and-co/*', MINIMATCH];
-  assert.deepEqual(validateWorkspace(workspace(shipped), minimatchClears - 1), shipped);
+test('the shipped exception list is empty, so a retired exact entry is refused', () => {
+  assert.equal(temporaryExceptions.size, 0);
+  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*'])), ['@galanov-and-co/*']);
   assert.throws(
-    () => validateWorkspace(workspace(shipped), minimatchClears),
-    /minimatch@11\.0\.10 matured/,
-  );
-  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*']), minimatchClears), [
-    '@galanov-and-co/*',
-  ]);
-  assert.throws(
-    () => validateWorkspace(workspace(baseEntries), minimatchClears - 1),
-    /extra \[eslint-plugin-import-x@4\.18\.1\]/,
+    () => validateWorkspace(workspace(['@galanov-and-co/*', 'minimatch@11.0.10'])),
+    /extra \[minimatch@11\.0\.10\]/,
   );
 });

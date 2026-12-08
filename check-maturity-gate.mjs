@@ -10,11 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
 // Temporary exact security exceptions, as [name@version, Date.parse(maturity instant)].
-// Remove an entry here and in pnpm-workspace.yaml once it matures.
-export const temporaryExceptions = new Map([
-  // GHSA-3924-r96c-gp9w (minimatch 11.0.6 below 11.0.10, low): 11.0.10 is the newest 11.x.
-  ['minimatch@11.0.10', Date.parse('2026-12-07T19:39:16Z')],
-]);
+// None is open. Remove an entry here and in pnpm-workspace.yaml once it matures.
+export const temporaryExceptions = new Map();
 
 class GuardError extends Error {
   constructor(message, status = 1) {
