@@ -35,8 +35,8 @@
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.5.16",
-    "@electric-sql/pglite-tools": "0.4.16",
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-tools": "0.5.1",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "^0.45.2"
   },
