@@ -266,6 +266,8 @@ describe("the records bot's email", () => {
     const renovateEmail = /<([^>]+)>/.exec(authors[0]!)?.[1];
     expect(renovateEmail).toBeDefined();
     expect(renovateEmail).not.toBe(BOT_EMAIL);
+    // A platform commit ignores the author above and writes the App's, which is BOT_EMAIL.
+    for (const step of actionSteps) expect(step.env?.['RENOVATE_PLATFORM_COMMIT']).toBe('disabled');
     for (const text of [writeText, pushText]) expect(text).toContain(BOT_EMAIL);
   });
 });
