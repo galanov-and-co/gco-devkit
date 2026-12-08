@@ -553,7 +553,9 @@ describe('run', () => {
     expect(await runDurableObjectAlarm(full)).toBe(true);
     expect(journal.filter((entry) => entry.task === 'rewind')).toHaveLength(50);
     expect(journal.filter((entry) => entry.task === 'ok')).toEqual([]);
-  });
+    // 101 rows across two objects and two alarm runs: 53.9 s on a loaded CI runner, past the package's 40 s. The
+    // bound is that worst case doubled and rounded up, as the package's is.
+  }, 120_000);
 
   it('a task scheduled again during its failing last attempt neither gives up nor is marked failed', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
