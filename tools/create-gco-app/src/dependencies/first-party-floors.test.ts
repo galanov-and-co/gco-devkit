@@ -142,6 +142,15 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'tools/gco-doctor/package.json',
   },
   {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '7.1.0',
+    because:
+      "from 7.1.0 its `binding-parity` check reads the `durable-object` and `worker` bindings and a host's `role` and " +
+      '`classes`, which the templates write for a Durable Object host and its callers, and its deploy rule passes a ' +
+      'host, which declares no routes',
+    source: 'tools/gco-doctor/package.json',
+  },
+  {
     name: '@galanov-and-co/openapi-toolkit',
     floor: '2.2.0',
     because:
