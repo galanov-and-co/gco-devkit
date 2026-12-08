@@ -51,15 +51,18 @@ export interface Shape {
   readonly databases: CreateOptions['databases'];
   /** The D1s each worker is bound to after render, by `add binding`; a worker not named is unbound. */
   readonly bindings: Readonly<Record<string, readonly string[]>>;
+  /** The hosts of Durable Object classes to create, each with the one class of its own name. */
+  readonly durableObjects: readonly string[];
   /** Workspaces the rendered project must lint; a missing one fails the gate. */
   readonly workspaces: readonly string[];
 }
 
 /**
  * The two scaffolds. With two D1s create binds no worker, so `add binding` puts `api` in the cell of a worker bound
- * to two D1s, `jobs` in the one-D1 cell and leaves `edge` in the unbound one. The mobile-only project renders the
- * mobile no-API cell and the no-HTTP-component `e2e` cell. The workers project runs first: the mobile-only
- * project's packages are nearly a subset of its, so a release-age wait, if any, comes in the first.
+ * to two D1s, `jobs` in the one-D1 cell and leaves `edge` in the unbound one; `tenant` is a host of one class. The
+ * mobile-only project renders the mobile no-API cell and the no-HTTP-component `e2e` cell. The workers project runs
+ * first: the mobile-only project's packages are nearly a subset of its, so a release-age wait, if any, comes in the
+ * first.
  */
 export const SHAPES: readonly Shape[] = [
   {
@@ -67,13 +70,15 @@ export const SHAPES: readonly Shape[] = [
     components: { website: ['main'], worker: ['api', 'edge', 'jobs'], mobile: ['app'] },
     databases: { d1: ['main', 'audit'] },
     bindings: { api: ['main', 'audit'], jobs: ['main'] },
-    workspaces: ['e2e', 'edge/workers/api', 'edge/workers/edge', 'edge/workers/jobs', 'mobile/app', 'website/main'],
+    durableObjects: ['tenant'],
+    workspaces: ['e2e', 'edge/workers/api', 'edge/workers/edge', 'edge/workers/jobs', 'edge/workers/tenant', 'mobile/app', 'website/main'],
   },
   {
     name: 'mobile-only',
     components: { mobile: ['app'] },
     databases: {},
     bindings: {},
+    durableObjects: [],
     workspaces: ['e2e', 'mobile/app'],
   },
 ];
@@ -90,12 +95,14 @@ const hasHttp = (shape: Shape) => has(shape, 'website') || has(shape, 'worker') 
 
 /**
  * The cells of the TypeScript templates that render differently by shape: the worker's binding branches
- * (`componentDatabases`), mobile's API clients (`apis.length`) and the root `e2e` smoke test's HTTP branch.
+ * (`componentDatabases`), the worker's host role (`role === 'durable-object'`), mobile's API clients (`apis.length`)
+ * and the root `e2e` smoke test's HTTP branch.
  */
 const CELLS: readonly Cell[] = [
   { name: 'worker bound to one D1', renderedBy: (s) => boundCounts(s).includes(1) },
   { name: 'worker with no D1 binding', renderedBy: (s) => boundCounts(s).includes(0) },
   { name: 'worker bound to two or more D1s', renderedBy: (s) => boundCounts(s).some((n) => n >= 2) },
+  { name: 'host of Durable Object classes', renderedBy: (s) => s.durableObjects.length > 0 },
   { name: 'mobile with an API', renderedBy: (s) => has(s, 'mobile') && (has(s, 'worker') || has(s, 'go')) },
   { name: 'mobile with no API', renderedBy: (s) => has(s, 'mobile') && !has(s, 'worker') && !has(s, 'go') },
   { name: 'e2e with an HTTP component', renderedBy: hasHttp },
@@ -230,6 +237,7 @@ async function lintShape(shape: Shape, projectDir: string, deps: GateDeps): Prom
       targetDir: projectDir,
       components: shape.components,
       databases: shape.databases,
+      durableObjects: [...shape.durableObjects],
       install: false,
       git: false,
       seedWiki: false,

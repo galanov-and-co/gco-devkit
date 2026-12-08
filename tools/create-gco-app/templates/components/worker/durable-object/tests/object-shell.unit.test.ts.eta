@@ -456,7 +456,7 @@ describe('guard', () => {
       const sent: string[] = [];
       await instance.webSocketMessage(
         { send: (m: string) => sent.push(m) } as unknown as WebSocket,
-        new TextEncoder().encode('bytes').buffer as ArrayBuffer,
+        new Uint8Array(new TextEncoder().encode('bytes')).buffer,
       );
       return sent;
     });
