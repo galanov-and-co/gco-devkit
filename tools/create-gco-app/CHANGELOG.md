@@ -1,5 +1,34 @@
 # Changelog
 
+## [10.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.0.0...create-gco-app-v10.1.0) (2026-12-08)
+
+
+### Features
+
+* **create-gco-app:** a worker that hosts Durable Object classes ([#1750](https://github.com/galanov-and-co/gco-devkit/issues/1750)) ([6d10332](https://github.com/galanov-and-co/gco-devkit/commit/6d10332e62be0c2bc5a44fc3bf92c44bf109512c))
+* **create-gco-app:** bind a Durable Object or worker across scripts ([#1775](https://github.com/galanov-and-co/gco-devkit/issues/1775)) ([3516798](https://github.com/galanov-and-co/gco-devkit/commit/3516798bf9fc6cc168f3b15fdb0c93d05304500f))
+* **create-gco-app:** dev-stack Durable Object hosts, deployed first ([#1783](https://github.com/galanov-and-co/gco-devkit/issues/1783)) ([ffdf29a](https://github.com/galanov-and-co/gco-devkit/commit/ffdf29ac530906b9b31df893fe20792da2208097))
+* **create-gco-app:** keep Durable Objects asleep in every host ([#1785](https://github.com/galanov-and-co/gco-devkit/issues/1785)) ([e2e9c32](https://github.com/galanov-and-co/gco-devkit/commit/e2e9c326843606db11f0ec21475394da9b433758))
+* **create-gco-app:** the Durable Object class shell and its lifecycle ([#1766](https://github.com/galanov-and-co/gco-devkit/issues/1766)) ([1ab7fbd](https://github.com/galanov-and-co/gco-devkit/commit/1ab7fbd758dc60e655c481ff602cb1d6435f03ea))
+
+
+### Bug Fixes
+
+* **create-gco-app:** correct the stale dated-exemption comment in the workspace template ([#1710](https://github.com/galanov-and-co/gco-devkit/issues/1710)) ([5b3a895](https://github.com/galanov-and-co/gco-devkit/commit/5b3a895e0b9e7d838e8551b5c11c5e37223dcd40))
+* **create-gco-app:** generate the Go API with oapi-codegen v2.9.0 ([#1737](https://github.com/galanov-and-co/gco-devkit/issues/1737)) ([d9d31fe](https://github.com/galanov-and-co/gco-devkit/commit/d9d31fefe3688f6477256522bc08bfa04c38e3ca))
+* **create-gco-app:** let the scaffolded Renovate token read Dependabot alerts ([#1771](https://github.com/galanov-and-co/gco-devkit/issues/1771)) ([264afbb](https://github.com/galanov-and-co/gco-devkit/commit/264afbbe6b2fa19e8c437e0adc76b6b2baea685b))
+* **create-gco-app:** move osv-scanner to v2.7.1 and lift its Renovate hold ([#1742](https://github.com/galanov-and-co/gco-devkit/issues/1742)) ([f7a46d5](https://github.com/galanov-and-co/gco-devkit/commit/f7a46d5ffc4f29480e52763ccc5ac41229ebf962))
+* **create-gco-app:** retry go mod tidy on a network error ([#1705](https://github.com/galanov-and-co/gco-devkit/issues/1705)) ([d132d2b](https://github.com/galanov-and-co/gco-devkit/commit/d132d2b51e5cbcc73a8c9ea70d26201e1676fe2c))
+* **deps:** raise the minimatch floors to 11.0.10 for GHSA-3924-r96c-gp9w ([#1757](https://github.com/galanov-and-co/gco-devkit/issues/1757)) ([cf6be2d](https://github.com/galanov-and-co/gco-devkit/commit/cf6be2d683efdb85cfd3e59f7064cfd5eae5555a))
+
+
+### Dependencies
+
+* **create-gco-app:** Update dependency @galanov-and-co/gco-doctor to v7.1.0 ([#1797](https://github.com/galanov-and-co/gco-devkit/issues/1797)) ([7c8ee34](https://github.com/galanov-and-co/gco-devkit/commit/7c8ee341305dea52fe8e54da6d267cda5500b6f0))
+* **create-gco-app:** Update first-party pins ([#1758](https://github.com/galanov-and-co/gco-devkit/issues/1758)) ([82579fe](https://github.com/galanov-and-co/gco-devkit/commit/82579fe0323722cebcfc28c00b861b4621ca8492))
+* **create-gco-app:** Update formatjs ([#1672](https://github.com/galanov-and-co/gco-devkit/issues/1672)) ([e80cd29](https://github.com/galanov-and-co/gco-devkit/commit/e80cd29f1acad3ed70fc980ca606522d759bd08a))
+* **create-gco-app:** Update renovate to v45 ([#1722](https://github.com/galanov-and-co/gco-devkit/issues/1722)) ([8700a2d](https://github.com/galanov-and-co/gco-devkit/commit/8700a2dec013418f46f0311b2e1a307abd5e7393))
+
 ## [10.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v9.0.1...create-gco-app-v10.0.0) (2026-12-03)
 
 

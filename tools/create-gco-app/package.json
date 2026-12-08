@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/create-gco-app",
-  "version": "10.0.0",
+  "version": "10.1.0",
   "description": "Scaffold generator CLI for gco projects",
   "repository": {
     "type": "git",
