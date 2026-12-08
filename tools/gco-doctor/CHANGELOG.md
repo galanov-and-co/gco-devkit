@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.0.0...gco-doctor-v7.1.0) (2026-12-08)
+
+
+### Features
+
+* **create-gco-app:** a worker that hosts Durable Object classes ([#1750](https://github.com/galanov-and-co/gco-devkit/issues/1750)) ([6d10332](https://github.com/galanov-and-co/gco-devkit/commit/6d10332e62be0c2bc5a44fc3bf92c44bf109512c))
+* **create-gco-app:** bind a Durable Object or worker across scripts ([#1775](https://github.com/galanov-and-co/gco-devkit/issues/1775)) ([3516798](https://github.com/galanov-and-co/gco-devkit/commit/3516798bf9fc6cc168f3b15fdb0c93d05304500f))
+
 ## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v6.0.0...gco-doctor-v7.0.0) (2026-12-02)
 
 
