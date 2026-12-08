@@ -396,7 +396,10 @@ describe('the scaffold list', () => {
       expect(today.length).toBeGreaterThan(1000);
       expect(diffLines(today, tomorrow)).toEqual([]);
     },
-    120_000,
+    // Two full-multi-stack scaffolds, which a loaded CI runner stretches. In 43 create-gco-app-2 shard jobs
+    // 2026-12-06..08 the 42 that passed took at most 113.9 s, and one timed out at the 120 s budget it had then.
+    // Budget: 2 x that 120 s timeout, rounded up to the next 5 s.
+    240_000,
   );
 
   it('runs no go mod tidy, which a scaffold made for a project does', async () => {
