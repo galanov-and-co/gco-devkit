@@ -3980,6 +3980,7 @@
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/gco-doctor' is at or above '5.0.0': 'from 5.0.0 it reads a `website` compo…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/gco-doctor' is at or above '6.0.0': 'from 6.0.0 it reads a worker\\'s `bind…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/gco-doctor' is at or above '7.0.0': 'from 7.0.0 its `binding-parity` check…'",
+      "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/gco-doctor' is at or above '7.1.0': 'from 7.1.0 its `binding-parity` check…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n' is at or above '3.2.0': '`catalogFor` reads `refuseUnkeptDates…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n' is at or above '3.4.0': 'the mobile font-coverage test imports…'",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > '@galanov-and-co/i18n' is at or above '3.4.1': 'it was the first release tested on `@…'",
