@@ -3095,6 +3095,7 @@
       "scaffolder|scripts/lint-templates.unit.test.ts > T1: uncoveredCells > names an extra component carrying an ESLint config",
       "scaffolder|scripts/lint-templates.unit.test.ts > T1: uncoveredCells > names both D1-bound worker cells when no worker is bound",
       "scaffolder|scripts/lint-templates.unit.test.ts > T1: uncoveredCells > names the cell of a worker bound to two D1s when no worker is bound to two",
+      "scaffolder|scripts/lint-templates.unit.test.ts > T1: uncoveredCells > names the host cell when no shape creates a host of Durable Object classes",
       "scaffolder|scripts/lint-templates.unit.test.ts > T1: uncoveredCells > names the mobile no-API and the no-HTTP e2e cells without the mobile-only shape",
       "scaffolder|scripts/lint-templates.unit.test.ts > T1: uncoveredCells > names the unbound worker cell when every worker is bound",
       "scaffolder|scripts/lint-templates.unit.test.ts > T1: uncoveredCells > the gate shapes render every component carrying an ESLint config and every lintable cell",
