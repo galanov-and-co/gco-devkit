@@ -22,8 +22,9 @@
  * device, so judging the same two runs again writes the same record.
  *
  * `calendars` prints the package's own dates (`formatDate`, `formatDateToParts` of `dist/shared/format/date.js`) in
- * the running app, in every registry language whose date locale `DATE_CALENDARS` names, and writes that platform's
- * samples into `registry/probe/hermes-calendars.json`, keeping the other platform's. A sample whose year is not the
+ * every registry language whose date locale `DATE_CALENDARS` names, each in a runtime the app started in that
+ * language (stored as `run` stores it, then reloaded), and writes that platform's samples into
+ * `registry/probe/hermes-calendars.json`, keeping the other platform's. A sample whose year is not the
  * calendar's year, as Node prints it, writes nothing and exits non-zero.
  *
  * What `run` needs of the app, by module path: `src/utils/i18n/storage.ts` (`readStored`, `writeStored`),
@@ -167,11 +168,11 @@ export interface CalendarRecord {
   readonly platforms: Partial<Record<'ios' | 'android', CalendarPlatform>>;
 }
 
-/** What the app answers to {@link calendarsProbe}. */
+/** What the app answers to {@link calendarsProbe}, for the one language it started in. */
 export interface CalendarAnswer {
   readonly hermes: Record<string, unknown>;
   readonly osVersion: string;
-  readonly samples: Record<string, readonly CalendarSample[]>;
+  readonly samples: readonly CalendarSample[];
 }
 
 export const CALENDAR_INSTANT = '2026-01-15T12:00:00.000Z';
@@ -204,20 +205,23 @@ const printedYear = (sample: CalendarSample): string | undefined => {
 };
 
 /**
- * One platform's record from the app's answer, with each sample whose year is not its calendar's year as Node prints
- * it at {@link CALENDAR_INSTANT}, and each language the answer lacks, in `wrong`.
+ * One platform's record from each language's answer, with each sample whose year is not its calendar's year as Node
+ * prints it at {@link CALENDAR_INSTANT}, and each language without an answer, in `wrong`. Refuses answers from two
+ * builds: a device or an app that changed between languages.
  */
 export function assembleCalendars(
   { os, appId, measuredAt }: { readonly os: string; readonly appId: string; readonly measuredAt: string },
   codes: readonly string[],
-  answer: CalendarAnswer,
+  answers: ReadonlyMap<string, CalendarAnswer>,
 ): { platform: CalendarPlatform; wrong: string[] } {
+  const builds = new Set([...answers.values()].map((answer) => `hermes ${JSON.stringify(answer.hermes)} on ${os} ${answer.osVersion}`));
+  if (builds.size > 1) throw new Error(`the run saw ${[...builds].join(' | ')}`);
   const wrong: string[] = [];
   const languages: Record<string, CalendarPlatform['languages'][string]> = {};
   for (const code of codes) {
     const locale = dateLocale(code);
     const calendar = DATE_CALENDARS[locale];
-    const samples = answer.samples[code];
+    const samples = answers.get(code)?.samples;
     if (calendar === undefined) throw new Error(`${code}: its date locale ${locale} has no calendar in DATE_CALENDARS`);
     if (samples === undefined || samples.length === 0) {
       wrong.push(`${code}: no samples`);
@@ -233,7 +237,7 @@ export function assembleCalendars(
     }
     languages[code] = { locale, calendar, samples };
   }
-  const build = `hermes ${JSON.stringify(answer.hermes)} on ${os} ${answer.osVersion} (${appId}: ./react-native entry, the package's formatDate and formatDateToParts)`;
+  const build = `${[...builds][0] ?? 'no answer'} (${appId}: ./react-native entry, the package's formatDate and formatDateToParts)`;
   return { platform: { build, measuredAt, languages }, wrong };
 }
 
@@ -280,9 +284,15 @@ const store = (language: string | undefined, direction: string | undefined): str
   return true;
 })()`;
 
-/** The package's dates in the app's runtime: each code's samples, by the date module's path whether initialized or not. */
-const calendarsProbe = (os: string, codes: readonly string[]): string => `(function () {
+/**
+ * The package's dates for `code` in a runtime the app started in `code`, by the date module's path whether initialized
+ * or not; a missing date module, two, or one without both functions throw, never an empty answer.
+ */
+export const calendarsProbe = (os: string, code: string): string => `(function () {
   ${MODULES}
+  var stored = app('src/utils/i18n/storage.ts').readStored().language;
+  var starts = app('src/utils/i18n/resolve.ts').resolveLanguage(stored, app('src/utils/i18n/provider.tsx').deviceTags(), app('src/utils/i18n/mode.ts').MODE);
+  if (starts !== ${JSON.stringify(code)}) throw new Error('the app starts in ' + starts + ', not ${code}');
   var entries = Array.from(__r.getModules().entries()).filter(function (entry) {
     return String(entry[1].verboseName || '').endsWith('i18n/dist/shared/format/date.js');
   });
@@ -292,11 +302,8 @@ const calendarsProbe = (os: string, codes: readonly string[]): string => `(funct
     throw new Error('i18n/dist/shared/format/date.js exports no formatDate or formatDateToParts');
   }
   var instant = Date.parse(${JSON.stringify(CALENDAR_INSTANT)});
-  var samples = {};
-  ${JSON.stringify(codes)}.forEach(function (code) {
-    samples[code] = ${JSON.stringify(CALENDAR_OPTIONS)}.map(function (options) {
-      return { options: options, format: dates.formatDate(instant, code, options), parts: dates.formatDateToParts(instant, code, options) };
-    });
+  var samples = ${JSON.stringify(CALENDAR_OPTIONS)}.map(function (options) {
+    return { options: options, format: dates.formatDate(instant, starts, options), parts: dates.formatDateToParts(instant, starts, options) };
   });
   return JSON.stringify({
     hermes: HermesInternal.getRuntimeProperties(),
@@ -362,22 +369,17 @@ async function send(metro: string, page: Target, method: string, params: Record<
   }
 }
 
-async function run(args: string[]): Promise<void> {
-  const { os, metro, appId, out, cldr, device } = runArguments(args);
-  const yaml = readFileSync(REGISTRY_YAML, 'utf8');
-  const { codes, scripts } = registryCodes(yaml);
-  const directions = Object.fromEntries(
-    (parse(yaml) as { languages: { code: string; direction: string }[] }).languages.map((l) => [l.code, l.direction]),
-  );
-  // The collation inputs come from CLDR; the snapshot the tests judge against holds them for every code.
-  const { inputs } = buildInputs(codes, scripts, openCldr(cldr));
+/** Each registry language's layout direction, for {@link store}. */
+const directionsOf = (yaml: string): Record<string, string> =>
+  Object.fromEntries((parse(yaml) as { languages: { code: string; direction: string }[] }).languages.map((l) => [l.code, l.direction]));
 
+/** Evaluate an expression in the app, and reload the app and wait for the runtime that replaces this one. */
+function drive(os: string, metro: string, appId: string, device: string | undefined): { evaluate: (expression: string) => Promise<unknown>; restart: () => Promise<void> } {
   const evaluate = async (expression: string): Promise<unknown> => {
     const page = await target(metro, appId, device);
     if (page === undefined) throw new Error(`${appId} has no inspector page at ${metro}`);
     return send(metro, page, 'Runtime.evaluate', { expression, returnByValue: true });
   };
-  /** Reload the app and wait for the runtime that replaces this one. */
   const restart = async (): Promise<void> => {
     const page = await target(metro, appId, device);
     if (page === undefined) throw new Error(`${appId} has no inspector page at ${metro}`);
@@ -388,6 +390,17 @@ async function run(args: string[]): Promise<void> {
     }
     throw new Error('the app did not come back from a reload');
   };
+  return { evaluate, restart };
+}
+
+async function run(args: string[]): Promise<void> {
+  const { os, metro, appId, out, cldr, device } = runArguments(args);
+  const yaml = readFileSync(REGISTRY_YAML, 'utf8');
+  const { codes, scripts } = registryCodes(yaml);
+  const directions = directionsOf(yaml);
+  // The collation inputs come from CLDR; the snapshot the tests judge against holds them for every code.
+  const { inputs } = buildInputs(codes, scripts, openCldr(cldr));
+  const { evaluate, restart } = drive(os, metro, appId, device);
 
   const part = `${out}.part`;
   const probed = keptAnswers(existsSync(part) ? readFileSync(part, 'utf8') : '');
@@ -412,11 +425,19 @@ async function run(args: string[]): Promise<void> {
 
 async function calendars(args: string[]): Promise<void> {
   const { os, metro, appId, out, device } = calendarsArguments(args);
-  const page = await target(metro, appId, device);
-  if (page === undefined) throw new Error(`${appId} has no inspector page at ${metro}`);
+  const directions = directionsOf(readFileSync(REGISTRY_YAML, 'utf8'));
+  const { evaluate, restart } = drive(os, metro, appId, device);
   const codes = calendarCodes();
-  const answer = JSON.parse((await send(metro, page, 'Runtime.evaluate', { expression: calendarsProbe(os, codes), returnByValue: true })) as string) as CalendarAnswer;
-  const { platform, wrong } = assembleCalendars({ os, appId, measuredAt: new Date().toISOString() }, codes, answer);
+  const answers = new Map<string, CalendarAnswer>();
+  for (const code of codes) {
+    await evaluate(store(code, directions[code]));
+    await restart();
+    answers.set(code, JSON.parse((await evaluate(calendarsProbe(os, code))) as string) as CalendarAnswer);
+    process.stdout.write(`${code} `);
+  }
+  await evaluate(store(undefined, undefined));
+  await restart();
+  const { platform, wrong } = assembleCalendars({ os, appId, measuredAt: new Date().toISOString() }, codes, answers);
   process.stdout.write(`${JSON.stringify(platform, undefined, 2)}\n`);
   if (wrong.length > 0) {
     process.stderr.write(`hermes-${os}: not the language's calendar, nothing written:\n${wrong.join('\n')}\n`);
