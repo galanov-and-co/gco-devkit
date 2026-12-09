@@ -493,6 +493,18 @@ export const BOUNDARY_EXCLUSIONS = [];
  */
 export const SINGLETON_EXCLUSIONS = [
   {
+    name: '@expo/metro',
+    reason:
+      "Expo's Metro bundle, at 58.0.0 and 58.1.0. `expo@58.0.23` declares `~58.0.0`; " +
+      '`@expo/cli@58.1.23`, reached through the `@expo/cli` caret (`^58.1.19`) the pinned SDK ' +
+      'cannot fix, and the `@expo/metro-config@58.0.25` it pins both declare `~58.1.0`. The ' +
+      'tildes DO NOT INTERSECT. The CLI bundles through its own `@expo/metro-config`, so the ' +
+      'bundler runs on one copy; it runs at build time, never in the app bundle.',
+    expiry:
+      'retire when the `expo` pin in catalog:expo declares `@expo/metro` on the line ' +
+      '`@expo/cli` asks for: `expo@58.1.1` and later declare `~58.1.0`.',
+  },
+  {
     name: '@react-native/normalize-colors',
     reason:
       'the colour normaliser, at 0.74.89 and 0.88.1. `react-native-web@0.21.4` depends on ' +

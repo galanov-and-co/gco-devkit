@@ -17,9 +17,9 @@
  * two bundles never share an instance.
  *
  * WHY THE EXCLUSION LIST IS NOT EMPTY. Deriving the set makes this tree red on
- * arrival, in five directions, and none of the five can be deduped:
- * `@react-native/normalize-colors`, `@sentry/cli`, `expo-modules-autolinking`,
- * `flow-parser` and `pretty-format` are asked for at ranges that DO NOT
+ * arrival, in six directions, and none of the six can be deduped:
+ * `@expo/metro`, `@react-native/normalize-colors`, `@sentry/cli`,
+ * `expo-modules-autolinking`, `flow-parser` and `pretty-format` are asked for at ranges that DO NOT
  * INTERSECT, so there is no version to dedupe to at all. Each was decided
  * explicitly before this gate was wired in, with its reason and its expiry
  * recorded beside it in `tools/expo-catalog.mjs`, and the staleness check below
@@ -108,8 +108,8 @@ describe('every derived member installed under the mobile app resolves to one ve
   });
 
   it('the packages the hazard actually lives in are singletons, not exclusions', () => {
-    // The five exclusions are a web-only colour shim, a build-time upload CLI, a
-    // build-time native-module linker, a build-time Flow parser and a test
+    // The six exclusions are a build-time bundler, a web-only colour shim, a
+    // build-time upload CLI, a build-time native-module linker, a build-time Flow parser and a test
     // formatter. This pins that
     // none of them is `react`, a React renderer, or the scheduler behind one —
     // i.e. that the list has not drifted into covering the thing the gate exists
@@ -129,10 +129,11 @@ describe('every derived member installed under the mobile app resolves to one ve
 });
 
 describe('the singleton exclusion list is bounded, justified and self-retiring', () => {
-  it('names exactly the five measured on a fresh scaffold, each with a reason and an expiry', () => {
+  it('names exactly the six measured on a fresh scaffold, each with a reason and an expiry', () => {
     // Pinned by NAME, so any entry beyond these is a deliberate act with a review attached
     // rather than a line someone adds to make a red gate green.
     expect(SINGLETON_EXCLUSIONS.map((entry) => entry.name)).toEqual([
+      '@expo/metro',
       '@react-native/normalize-colors',
       '@sentry/cli',
       'expo-modules-autolinking',
@@ -150,7 +151,7 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
   it('polices itself — an entry that suppresses nothing fails, naming its expiry', () => {
     // The retirement checker (`security-scanning.md` §6). For each entry the
     // assertion is re-run WITHOUT it; an unchanged result means upstream has
-    // converged and the entry is dead. This is what stops the five surviving the
+    // converged and the entry is dead. This is what stops the six surviving the
     // duplicates they were written for.
     expect(
       staleExclusions({
