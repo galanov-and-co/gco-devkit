@@ -172,23 +172,30 @@ function calendarTag(locale: string, calendar: string): string {
   return `${bare}-u-ca-${calendar}${keys}`;
 }
 
+/** Whether `Hermes` rejects `zone` (a device's tzdata older than the zone), asked with the zone alone. */
+function rejectsZone(Hermes: typeof Intl.DateTimeFormat, zone: string): boolean {
+  try {
+    new Hermes(undefined, { timeZone: zone });
+    return false;
+  } catch (error) {
+    if (error instanceof RangeError) return true;
+    throw error;
+  }
+}
+
 /**
  * On React Native, the kept Hermes class for a date locale whose calendar FormatJS cannot print, with the calendar as
  * a `-u-ca-` tag (the caller's own `calendar` in place of the fact's, the option removed: Android's API 24 misreads
  * it). `undefined` where FormatJS's route formats: a locale outside the fact, one Hermes does not claim, and a zone
- * the caller passed that Hermes rejects, which takes FormatJS's route with the zone as given, as before.
+ * that Hermes rejects, which takes FormatJS's route with the zone as given, as before. Any other option Hermes
+ * rejects throws its error.
  */
 function onHermes(Hermes: typeof Intl.DateTimeFormat, locale: string, given: Intl.DateTimeFormatOptions | undefined): Intl.DateTimeFormat | undefined {
   const fact = factCalendar(locale);
   if (fact === undefined || Hermes.supportedLocalesOf(withoutUnicodeKeys(locale)).length === 0) return undefined;
+  if (given?.timeZone !== undefined && rejectsZone(Hermes, given.timeZone)) return undefined;
   const { calendar = fact, ...options } = given ?? {};
-  let format: Intl.DateTimeFormat;
-  try {
-    format = new Hermes(calendarTag(locale, calendar), options);
-  } catch (error) {
-    if (error instanceof RangeError && given?.timeZone !== undefined) return undefined;
-    throw error;
-  }
+  const format = new Hermes(calendarTag(locale, calendar), options);
   return typeof format.formatRange === 'function' && typeof format.formatRangeToParts === 'function' ? format : new RangeFromParts(format);
 }
 

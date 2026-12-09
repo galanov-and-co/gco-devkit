@@ -233,10 +233,9 @@ describe('a passed zone the kept class rejects', () => {
   });
 
   it('takes FormatJS with the zone as given, as before: th’s date in Gregorian', () => {
+    // th's alone: en never asks the kept class for a zone FormatJS's loaded data holds.
     const options = { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Berlin' } as const;
-    for (const code of ['en', 'th']) {
-      expect(formatDate(INSTANT, tag(code), options), code).toBe(new FormatJs(code, options).format(INSTANT));
-    }
+    expect(formatDate(INSTANT, tag('th'), options)).toBe(new FormatJs('th', options).format(INSTANT));
   });
 
   it('throws RangeError, as before, for a zone FormatJS lacks too', () => {
@@ -245,6 +244,28 @@ describe('a passed zone the kept class rejects', () => {
         expect(() => formatDate(INSTANT, tag(code), { dateStyle: 'long', timeZone: zone }), `${code} ${zone}`).toThrow(RangeError);
       }
     }
+  });
+});
+
+describe('an option the kept class rejects, its zone one it knows', () => {
+  /** A stand-in whose platform rejects `shortOffset` names, a zone or none given. */
+  class NoShortOffset extends Native {
+    constructor(locale?: string, options?: Intl.DateTimeFormatOptions) {
+      if (options?.timeZoneName === 'shortOffset') throw new RangeError('Invalid timeZoneName: shortOffset');
+      super(locale, options);
+    }
+  }
+
+  beforeEach(() => {
+    formatJsGlobal();
+    keep(NoShortOffset);
+  });
+
+  it('throws the kept class’s RangeError, never a Gregorian date through FormatJS', () => {
+    const options = { year: 'numeric', month: 'long', day: 'numeric', timeZoneName: 'shortOffset' } as const;
+    expect(() => formatDate(INSTANT, tag('th'), { ...options, timeZone: 'Asia/Bangkok' })).toThrow(RangeError);
+    // Without a zone the call is given the device's, which the kept class knows.
+    expect(() => formatDate(INSTANT, tag('th'), options)).toThrow(RangeError);
   });
 });
 
