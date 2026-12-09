@@ -3,7 +3,7 @@
   "platforms": {
     "ios": {
       "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p59cal.app: ./react-native entry, the package's formatDate and formatDateToParts)",
-      "measuredAt": "2026-12-09T15:54:45.964Z",
+      "measuredAt": "2026-12-09T17:16:45.884Z",
       "languages": {
         "fa": {
           "locale": "fa",
@@ -289,7 +289,7 @@
     },
     "android": {
       "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 24 (co.galanov.p59cal.app: ./react-native entry, the package's formatDate and formatDateToParts)",
-      "measuredAt": "2026-12-09T15:54:46.290Z",
+      "measuredAt": "2026-12-09T17:17:43.604Z",
       "languages": {
         "fa": {
           "locale": "fa",
