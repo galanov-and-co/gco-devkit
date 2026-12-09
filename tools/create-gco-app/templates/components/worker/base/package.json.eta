@@ -62,6 +62,9 @@ const _host = it.role === 'durable-object';
     "@formatjs/intl-relativetimeformat": "catalog:",
     "@galanov-and-co/i18n": "catalog:",
 <% } -%>
+<% if (_host) { -%>
+    "@galanov-and-co/do-scheduler": "catalog:",
+<% } -%>
     "@galanov-and-co/workers-logging": "catalog:",
 <% if (!_host) { -%>
     "hono": "catalog:",

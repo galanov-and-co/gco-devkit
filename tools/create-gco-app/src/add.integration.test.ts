@@ -920,7 +920,7 @@ describe('add durable-object', () => {
     expect(await hostFile('src/index.ts')).toContain("export * from '#/classes.generated.js';");
     expect(await hostFile('src/index.ts')).toContain('export default {} satisfies ExportedHandler<Env>;');
     expect(await hostFile('src/classes.generated.ts')).toContain("export { Tenant } from '#/tenant.js';");
-    expect(await hostFile('src/tenant.ts')).toContain('export class Tenant extends ObjectShell {');
+    expect(await hostFile('src/tenant.ts')).toContain("export class Tenant extends ObjectShell<'welcome', Tenant> {");
     expect(await hostFile('src/tenant.ts')).toContain('async addItem(name: string)');
     expect(await hostFile('drizzle/Tenant.config.ts')).toContain("schema: ['./src/example/schema.ts']");
     expect((JSON.parse(await hostFile('drizzle/Tenant/meta/_journal.json')) as { entries: unknown[] }).entries).toHaveLength(2);
@@ -943,7 +943,7 @@ describe('add durable-object', () => {
 
     expect(result).toMatchObject({ created: true, addedClass: 'Room' });
     expect(result.host.classes).toEqual(['Room']);
-    expect(await hostFile('src/room.ts')).toContain('export class Room extends ObjectShell {');
+    expect(await hostFile('src/room.ts')).toContain("export class Room extends ObjectShell<'welcome', Room> {");
     expect(await hostFile('src/room.ts')).toContain('async addItem(name: string)');
     expect(await fileExists(path.join(hostDir(), 'src/tenant.ts'))).toBe(false);
     expect(await exportedClasses()).toEqual(['Room']);

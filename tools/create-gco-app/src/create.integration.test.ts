@@ -3020,7 +3020,7 @@ describe('createProject — durableObjects', () => {
     expect(await readText(path.join(room, 'src/classes.generated.ts'))).toContain(
       "export { ChatRoom } from '#/chat-room.js';",
     );
-    expect(await readText(path.join(room, 'src/chat-room.ts'))).toContain('export class ChatRoom extends ObjectShell {');
+    expect(await readText(path.join(room, 'src/chat-room.ts'))).toContain("export class ChatRoom extends ObjectShell<'welcome', ChatRoom> {");
     expect(await readText(path.join(room, 'wrangler.toml'))).toContain('[exports.ChatRoom]');
     expect(await readText(path.join(targetDir, 'edge/workers/api/src/index.ts'))).not.toContain('classes.generated');
   });

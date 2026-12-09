@@ -12,4 +12,6 @@ export const TEST_OBJECTS = {
   SET_ACCESSOR_OBJECT: 'SetAccessorObject',
   METHOD_BEFORE_ACCESSOR_OBJECT: 'MethodBeforeAccessorObject',
   OWN_ALARM_OBJECT: 'OwnAlarmObject',
+  FIELD_ALARM_OBJECT: 'FieldAlarmObject',
+  SCHEDULER_OBJECT: 'SchedulerObject',
 } as const;

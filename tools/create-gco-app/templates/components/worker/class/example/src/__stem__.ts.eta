@@ -1,17 +1,36 @@
+import { log } from '@galanov-and-co/workers-logging';
+
 import migrations from '../drizzle/<%= it.className %>/migrations.js';
 
 import type { Env } from '#/env.js';
 import { addItem, countItems, listItems, type Item } from '#/example/index.js';
-import { ObjectShell } from '#/object-shell.js';
+import { ObjectShell, schedule } from '#/object-shell.js';
+
+/** How long after its setup a new object runs its `welcome` task. */
+export const WELCOME_DELAY_MS = 10_000;
 
 /**
  * The <%= it.className %> Durable Object class, with the example module's methods. `create-gco-app` wrote this module once and
  * never writes it again: it is yours. Every method is an entry point, guarded by the shell: on an object not set up it
- * writes nothing and returns `NotSetUp` (a 404 from `fetch`). Declare methods only: an accessor fails the constructor.
+ * writes nothing and returns `NotSetUp` (a 404 from `fetch`). Declare methods only: an accessor, or an `alarm()`, fails
+ * the constructor. Its tasks run from the scheduler, which owns the alarm: `schedule(this, 'welcome', …)` from a
+ * method, or from a hook, which is given the object.
  */
-export class <%= it.className %> extends ObjectShell {
+export class <%= it.className %> extends ObjectShell<'welcome', <%= it.className %>> {
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env, { name: '<%= it.className %>', migrations });
+    super(ctx, env, {
+      name: '<%= it.className %>',
+      migrations,
+      // The breaker's limit on alarm wakes in an hour: a class whose correct work outgrows it deploys a higher one.
+      maxWakesPerHour: 1_000,
+      tasks: {
+        // Runs once, WELCOME_DELAY_MS after the setup; it schedules nothing more.
+        welcome: { run: (object) => log.info('example_welcome', { items: countItems(object.db) }) },
+      },
+      setup: async (object) => {
+        await schedule(object, 'welcome', { at: Date.now() + WELCOME_DELAY_MS });
+      },
+    });
   }
 
   /** Adds an example item. */

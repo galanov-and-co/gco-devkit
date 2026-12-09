@@ -167,7 +167,8 @@ These bullets state what the scheduler does when [the guard](#what-the-guard-all
   that lands then, such as one a handler started without awaiting it, still arms its row. When the run's write fails,
   the failure is logged and the run ends normally.
 
-So the object's code never calls `setAlarm()`, `deleteAlarm()` or defines its own timers: the scheduler owns them.
+So the object's code never calls `setAlarm()` or defines its own timers, and calls `deleteAlarm()` only to erase the
+object ([What the host does](#what-the-host-does)): the scheduler owns them.
 
 ## Guards
 
@@ -335,9 +336,9 @@ Lines go through `console`, not `@galanov-and-co/workers-logging`.
 - Creates the scheduler in its constructor, awaits `start()` in `blockConcurrencyWhile`, and delegates `alarm()` to it.
 - Calls `rearmIfPending()` first in `fetch`, each RPC method and the WebSocket handlers.
 - Passes `className`, `version` from its version metadata binding, and `paused` from its env var.
-- Never calls `setAlarm()` or `deleteAlarm()` itself.
-- When it erases the object (`deleteAll()`), replaces the scheduler with a fresh one, so the new scheduler finds no
-  table. A stray alarm that reaches the erased object finds none and ends with no alarm.
+- Never calls `setAlarm()` itself, and calls `deleteAlarm()` only when it erases the object, just before `deleteAll()`.
+- After that erase, replaces the scheduler with a fresh one, so the new scheduler finds no table. A stray alarm that
+  reaches the erased object finds none and ends with no alarm.
 
 ## Development
 

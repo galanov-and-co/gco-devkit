@@ -6,7 +6,10 @@ import { ObjectShell } from '#/object-shell.js';
 /**
  * The <%= it.className %> Durable Object class. `create-gco-app add durable-object` wrote this module once and never
  * writes it again: it is yours. Its tables live in `src/<module>/schema.ts`, listed in `drizzle/<%= it.className %>.config.ts`;
- * `pnpm db:generate` writes their migrations. Every method is an entry point the shell guards; declare methods only.
+ * `pnpm db:generate` writes their migrations. Every method is an entry point the shell guards; declare methods only,
+ * and no `alarm()`: the scheduler owns the alarm. For scheduled tasks, extend `ObjectShell<'<task>', <%= it.className %>>`
+ * and pass `tasks` by name, each handler given the object; `setup` and `deleteExternal` hooks are given it too. With
+ * hooks and no tasks, extend `ObjectShell<never, <%= it.className %>>`, or the hooks' object is `unknown`.
  */
 export class <%= it.className %> extends ObjectShell {
   constructor(ctx: DurableObjectState, env: Env) {

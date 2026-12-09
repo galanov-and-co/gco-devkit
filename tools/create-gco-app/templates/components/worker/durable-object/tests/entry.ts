@@ -4,11 +4,13 @@ export * from '../src/index.js';
 export { default } from '../src/index.js';
 export { PostStepObject } from './post-step-object.js';
 export {
+  FieldAlarmObject,
   FieldFunctionObject,
   GetAccessorObject,
   HookedObject,
   MethodBeforeAccessorObject,
   OwnAlarmObject,
+  SchedulerObject,
   SetAccessorObject,
   UpgradeObject,
 } from './shell-objects.js';
