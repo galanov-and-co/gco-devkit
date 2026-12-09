@@ -492,9 +492,19 @@ describe('the Hermes calendars command, off the device', () => {
       readonly exports: unknown;
     }
     const DATES = 'node_modules/@galanov-and-co/i18n/dist/shared/format/date.js';
-    const dates = { formatDate: () => 'printed', formatDateToParts: () => [{ type: 'year', value: '2569' }] };
+    /** The languages whose data the app's loader registered, in order. */
+    const loaded: string[] = [];
+    /** Prints `printed` once the started language's data is registered, and throws before, as FormatJS does. */
+    const dates = {
+      formatDate: () => {
+        if (loaded.length === 0) throw new Error('Missing locale data');
+        return 'printed';
+      },
+      formatDateToParts: () => [{ type: 'year', value: '2569' }],
+    };
     /** The app's modules, the app having started in `starts`; `date` holds the date modules found. */
     const appModules = (starts: string, date: readonly unknown[]): Module[] => [
+      { verboseName: 'src/utils/i18n/intl-data.ts', exports: { loadIntlData: (locale: string) => loaded.push(locale) } },
       { verboseName: 'src/utils/i18n/storage.ts', exports: { readStored: () => ({ language: starts }) } },
       { verboseName: 'src/utils/i18n/resolve.ts', exports: { resolveLanguage: (stored: string) => stored } },
       { verboseName: 'src/utils/i18n/provider.tsx', exports: { deviceTags: () => [] } },
@@ -510,8 +520,10 @@ describe('the Hermes calendars command, off the device', () => {
       return JSON.parse(new Script(calendarsProbe('ios', code)).runInContext(context) as string) as CalendarAnswer;
     };
 
-    it('samples the language the app started in, in every option set', () => {
+    it('samples the language the app started in, in every option set, its data loaded first', () => {
+      loaded.length = 0;
       const answer = probeIn('th', appModules('th', [dates]));
+      expect(loaded).toEqual(['th']);
       expect(answer.osVersion).toBe('26.5');
       expect(answer.samples.map(({ options }) => options)).toEqual(CALENDAR_OPTIONS);
       expect(answer.samples[0]).toMatchObject({ format: 'printed', parts: [{ type: 'year', value: '2569' }] });

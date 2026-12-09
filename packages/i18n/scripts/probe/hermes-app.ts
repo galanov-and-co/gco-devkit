@@ -285,14 +285,17 @@ const store = (language: string | undefined, direction: string | undefined): str
 })()`;
 
 /**
- * The package's dates for `code` in a runtime the app started in `code`, by the date module's path whether initialized
- * or not; a missing date module, two, or one without both functions throw, never an empty answer.
+ * The package's dates for `code` in a runtime the app started in `code`, its FormatJS data registered, by the date
+ * module's path whether initialized or not; a missing date module, two, or one without both functions throw, never an
+ * empty answer.
  */
 export const calendarsProbe = (os: string, code: string): string => `(function () {
   ${MODULES}
   var stored = app('src/utils/i18n/storage.ts').readStored().language;
   var starts = app('src/utils/i18n/resolve.ts').resolveLanguage(stored, app('src/utils/i18n/provider.tsx').deviceTags(), app('src/utils/i18n/mode.ts').MODE);
   if (starts !== ${JSON.stringify(code)}) throw new Error('the app starts in ' + starts + ', not ${code}');
+  // Startup has made this call or is about to: either way the data is this language's alone.
+  app('src/utils/i18n/intl-data.ts').loadIntlData(starts);
   var entries = Array.from(__r.getModules().entries()).filter(function (entry) {
     return String(entry[1].verboseName || '').endsWith('i18n/dist/shared/format/date.js');
   });
