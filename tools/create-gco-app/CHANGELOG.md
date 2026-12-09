@@ -1,5 +1,19 @@
 # Changelog
 
+## [10.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.1.0...create-gco-app-v10.1.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **create-gco-app:** floor @lhci/cli's chrome-launcher to clear glob 7 ([#1803](https://github.com/galanov-and-co/gco-devkit/issues/1803)) ([8e7c421](https://github.com/galanov-and-co/gco-devkit/commit/8e7c4217e0c1e871b1f96bba2f8c63c1755c8ac5))
+
+
+### Dependencies
+
+* **create-gco-app:** Update dependency @galanov-and-co/config-stylelint to v1.0.1 ([#1806](https://github.com/galanov-and-co/gco-devkit/issues/1806)) ([118091e](https://github.com/galanov-and-co/gco-devkit/commit/118091e223e4893b0fb59188b97e549712eb4b0d))
+* **create-gco-app:** Update dependency stylelint-order to v9 ([#1781](https://github.com/galanov-and-co/gco-devkit/issues/1781)) ([d3d32be](https://github.com/galanov-and-co/gco-devkit/commit/d3d32beaa37600b29e0606276b3bdb3c8ec11991))
+* **create-gco-app:** Update module github.com/pressly/goose/v3 to v3.30.2 ([#1487](https://github.com/galanov-and-co/gco-devkit/issues/1487)) ([e369bad](https://github.com/galanov-and-co/gco-devkit/commit/e369bad332fdfd13cb2dbeac90a3730dfc43a066))
+
 ## [10.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.0.0...create-gco-app-v10.1.0) (2026-12-08)
 
 
