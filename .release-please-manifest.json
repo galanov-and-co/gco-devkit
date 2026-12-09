@@ -6,7 +6,7 @@
   "configs/stylelint": "1.0.1",
   "packages/workers-logging": "2.0.1",
   "packages/do-scheduler": "1.0.0",
-  "packages/eslint-rules": "4.1.0",
+  "packages/eslint-rules": "4.2.0",
   "packages/i18n": "4.0.1",
   "packages/openapi-toolkit": "4.0.0",
   "packages/issues": "3.2.1",
