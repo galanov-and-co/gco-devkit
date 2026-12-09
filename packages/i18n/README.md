@@ -465,8 +465,9 @@ So a date set that formats through FormatJS never guesses a zone:
 - Any other zone FormatJS's time-zone data does not hold, every zone where none is loaded (the `Etc/GMT±N` zones
   FormatJS holds before any is added among them), formats **split**: the
   engine's own `Intl` gives the wall-clock time in the zone and FormatJS writes it out as UTC. Where FormatJS would
-  print the zone's name (`timeZoneName`, `timeStyle` `full` or `long`), the engine's offset label stands in its place
-  (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
+  print the zone's name (`timeZoneName`, `timeStyle` `full` or `long`), the zone's offset at that time stands in its
+  place, labelled as the engine's `shortOffset` labels it (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time and the
+  offset follow the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
 - A browser page gets FormatJS's golden set (`add-golden-tz`: 226,215 B of JSON, 44,405 B gzip), 247 zones, only

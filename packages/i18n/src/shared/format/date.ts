@@ -35,9 +35,8 @@ interface Wall {
   readonly label: string;
 }
 
-/** An offset in seconds as `shortOffset` prints it in `en-US`: `GMT`, `GMT+7`, `GMT-3:30`, `GMT+0:19:32`. */
+/** An offset in seconds as `shortOffset` prints it in `en-US`: `GMT+0`, `GMT+7`, `GMT-3:30`, `GMT-0:16:08`. */
 function offsetLabel(seconds: number): string {
-  if (seconds === 0) return 'GMT';
   const size = Math.abs(seconds);
   const [hours, minutes, rest] = [Math.floor(size / 3600), Math.floor((size % 3600) / 60), size % 60];
   const pad = (n: number): string => String(n).padStart(2, '0');
@@ -48,8 +47,9 @@ function offsetLabel(seconds: number): string {
 /**
  * A FormatJS formatter for a zone FormatJS holds no data for: the engine's own `Intl` (`Clock`: on React Native the
  * kept Hermes class, since the global is FormatJS's there) gives the zone's wall-clock time, which FormatJS formats as
- * UTC, and the engine's offset label (`GMT+7`, `GMT-3:30`, `GMT+0`) replaces each zone name FormatJS prints. A Worker
- * never loads FormatJS's time-zone data, so every zone but UTC and an offset formats this way there.
+ * UTC, and the zone's offset at that time, labelled as `shortOffset` labels it (`offsetLabel`), replaces each zone
+ * name FormatJS prints. A Worker never loads FormatJS's time-zone data, so every zone but UTC and an offset formats
+ * this way there.
  */
 class ZoneSplit implements Intl.DateTimeFormat {
   private readonly clock: Intl.DateTimeFormat;
