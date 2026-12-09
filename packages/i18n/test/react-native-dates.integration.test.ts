@@ -2,7 +2,7 @@
  * The `./react-native` entry keeps the engine's own `Intl.DateTimeFormat` for the dates of a language whose calendar
  * FormatJS cannot print: in a fresh Node realm that runs the entry, as Hermes runs it, th, fa, ps and azb print the
  * Buddhist and Persian calendars through Node's own class, while the global is FormatJS's. Node's ICU prints the
- * strings iOS prints in every case the device probe measured.
+ * dates iOS prints in every case the device probe measured; its times may differ (th's short time).
  */
 import { readFileSync } from 'node:fs';
 import { Script, createContext } from 'node:vm';
