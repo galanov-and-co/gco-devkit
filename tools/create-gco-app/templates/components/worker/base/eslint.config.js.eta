@@ -101,6 +101,25 @@ export default defineConfig([
     },
   },
 
+  // ============================================================================
+  // Lifecycle in the class shell: `src/object-shell.ts` alone reads `ctx.storage`, erases with `deleteAll()` (in its
+  // `erase`) and runs the migrator (in `createSchema` and `upgradeSchema`), and the scheduler owns the alarm, so no
+  // host code calls `setAlarm`. Product code uses `db` and the shell's `schedule()`. Scoped as the block above: the
+  // entry and tests are not object code, and tests drive the machinery directly (portfolio
+  // rules/edge/durable-objects.md §4, §8).
+  // ============================================================================
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/index.ts', 'src/**/*.test.ts'],
+    plugins: { local: rules },
+    rules: {
+      'local/storage-in-shell': 'error',
+      'local/no-set-alarm': 'error',
+      'local/delete-all-in-erase': 'error',
+      'local/migrate-in-schema-helpers': 'error',
+    },
+  },
+
 <% } -%>
   // ============================================================================
   // Test Files (run under @cloudflare/vitest-plugin, simulates Workers environment)

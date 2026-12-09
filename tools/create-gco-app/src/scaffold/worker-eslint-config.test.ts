@@ -2,7 +2,8 @@
  * The worker template's `eslint.config.js` reads its D1 bindings from `src/worker.generated.ts`, so `add binding`
  * reaches the lint rules with no edit to the config. A clean scaffold lints green whether one database or all of them
  * are checked, so only the resolved config shows that every bound D1 reaches `local/schema-ownership`. So it is with
- * `local/keep-objects-asleep`: a clean host has no timer, so only the resolved config shows which files it covers.
+ * `local/keep-objects-asleep` and the lifecycle rules: a clean host breaks none, so only the resolved config shows which
+ * files they cover.
  */
 
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
@@ -22,6 +23,16 @@ const made: string[] = [];
 afterAll(async () => {
   await Promise.all(made.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
+
+/**
+ * The rules that keep a host's lifecycle machinery in its class shell, on for the same files as `keep-objects-asleep`.
+ */
+const LIFECYCLE_RULES = [
+  'local/storage-in-shell',
+  'local/no-set-alarm',
+  'local/delete-all-in-erase',
+  'local/migrate-in-schema-helpers',
+] as const;
 
 /** A non-D1 binding row, the shape the generated list gives a Durable Object binding. */
 const TENANT_OBJECT = {
@@ -122,11 +133,18 @@ describe('the worker eslint.config.js template', () => {
   // A host's source but its entry is object code: its classes, their modules and the shell. A timer or a standard
   // WebSocket there keeps an object awake, so `keep-objects-asleep` is on for it, and off for the entry, the stateless
   // Worker's default export, for the host's tests and for every file of an HTTP worker.
-  it.each([path.join('src', 'tenant.ts'), path.join('src', 'users', 'repository.ts')])(
-    'keeps objects asleep in a host source file: %s',
+  // The lifecycle rules cover the same files: the shell itself included, since each rule knows the shell's allowed
+  // places.
+  it.each([
+    path.join('src', 'tenant.ts'),
+    path.join('src', 'users', 'repository.ts'),
+    path.join('src', 'object-shell.ts'),
+  ])(
+    'keeps objects asleep and the lifecycle in the shell in a host source file: %s',
     async (file) => {
       const rules = await rulesFor(await worker([], [], 'durable-object'), file);
       expect(rules['local/keep-objects-asleep']).toEqual([2]);
+      for (const rule of LIFECYCLE_RULES) expect(rules[rule]).toEqual([2]);
     },
     30_000,
   );
@@ -139,10 +157,11 @@ describe('the worker eslint.config.js template', () => {
     { role: 'http', file: path.join('src', 'index.ts') },
     { role: 'http', file: path.join('src', 'users', 'repository.ts') },
   ] as const)(
-    'leaves keep-objects-asleep off outside object code: $role $file',
+    'leaves keep-objects-asleep and the lifecycle rules off outside object code: $role $file',
     async ({ role, file }) => {
       const rules = await rulesFor(await worker([], [], role), file);
       expect(rules).not.toHaveProperty('local/keep-objects-asleep');
+      for (const rule of LIFECYCLE_RULES) expect(rules).not.toHaveProperty(rule);
     },
     30_000,
   );
