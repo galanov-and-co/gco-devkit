@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.1.0...eslint-rules-v4.2.0) (2026-12-09)
+
+
+### Features
+
+* **eslint-rules:** add four Durable Object lifecycle rules ([#1831](https://github.com/galanov-and-co/gco-devkit/issues/1831)) ([ff3b604](https://github.com/galanov-and-co/gco-devkit/commit/ff3b604bde6be0cae69b5442c7bae91556ae2c0b))
+
 ## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.0.0...eslint-rules-v4.1.0) (2026-12-05)
 
 
