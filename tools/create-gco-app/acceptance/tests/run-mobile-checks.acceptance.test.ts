@@ -201,6 +201,7 @@ import {
   requireCapabilities,
   rowGate,
   runCommand,
+  SCAFFOLD_COPY_ALLOWANCE_MS,
   withMutatedCopy,
   withoutCommandEcho,
   type CommandResult,
@@ -515,7 +516,7 @@ function mobileChecks(
         expect(output).toContain('[1] expo-router is Expo-owned');
         expect(output).toContain('Move it to catalog:expo');
       },
-      10 * 60_000,
+      6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     // ── format:check ─────────────────────────────────────────────────────
@@ -558,7 +559,7 @@ function mobileChecks(
           `mobile ${name} format:check must FAIL on a mis-indented file`,
         ).not.toBe(0);
       },
-      10 * 60_000,
+      6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     // ── lint:code ────────────────────────────────────────────────────────
@@ -612,7 +613,7 @@ function mobileChecks(
           `mobile ${name} lint:code must FAIL on a no-unused-vars violation`,
         ).not.toBe(0);
       },
-      10 * 60_000,
+      6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     rows('lint:code:test-filename:negative').skipIf(gate.skip)(
@@ -642,7 +643,7 @@ function mobileChecks(
             result.output.slice(-2000),
         ).toContain('test-filename-pattern');
       },
-      10 * 60_000,
+      6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     rows('lint:code:restricted-import:negative').skipIf(gate.skip)(
@@ -673,7 +674,7 @@ function mobileChecks(
             result.output.slice(-2000),
         ).toContain('no-restricted-imports');
       },
-      10 * 60_000,
+      6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     rows('lint:code:color-literal:negative').skipIf(gate.skip)(
@@ -703,7 +704,7 @@ function mobileChecks(
             result.output.slice(-2000),
         ).toContain('no-restricted-syntax');
       },
-      10 * 60_000,
+      6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     /**
@@ -758,7 +759,7 @@ function mobileChecks(
           'control: without the internal-regex setting `@/` is unknown and orders last',
         ).toBeGreaterThanOrEqual(1);
       },
-      14 * 60_000,
+      2 * (6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS),
     );
 
     rows('lint:code:import-order-layout:negative').skipIf(gate.skip)(
@@ -785,7 +786,7 @@ function mobileChecks(
           'control: without the override the swapped imports are reported',
         ).toBeGreaterThanOrEqual(1);
       },
-      14 * 60_000,
+      2 * (6 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS),
     );
 
     // ── test:unit (Jest, +coverage) ──────────────────────────────────────
@@ -888,7 +889,7 @@ function mobileChecks(
             `enough to tally tests:\n` + result.output.slice(-3000),
         ).toMatch(/Tests:.*\d+ failed/);
       },
-      12 * 60_000,
+      10 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     // ── test:unit — PD-253's 1.5 floor and font coverage ─────────────────
@@ -947,7 +948,7 @@ function mobileChecks(
             expect(verdict?.failureMessages.join('\n')).not.toContain(absent);
           }
         },
-        12 * 60_000,
+        10 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
       );
     };
 
@@ -1013,7 +1014,7 @@ function mobileChecks(
             result.output.slice(-2000),
         ).toMatch(/Unable to resolve module/i);
       },
-      14 * 60_000,
+      10 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
     // ── build — the release build's Sentry upload (gco-devkit#982) ────────
