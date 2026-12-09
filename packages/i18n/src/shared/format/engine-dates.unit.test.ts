@@ -52,6 +52,24 @@ const inZone = (zone: string): typeof Intl.DateTimeFormat =>
     }
   } as typeof Intl.DateTimeFormat;
 
+/**
+ * A stand-in whose `formatToParts` splits a `shortOffset` zone name as Hermes on iOS does (measured on 26.5):
+ * `GMT+7` comes back as `GMT` (`timeZoneName`), `+` (`literal`) and `7` (`minute`).
+ */
+class SplitOffset extends Native {
+  override formatToParts(date?: Date | number): Intl.DateTimeFormatPart[] {
+    return super.formatToParts(date).flatMap((part) => {
+      const offset = part.type === 'timeZoneName' ? /^GMT([+-])(.+)$/u.exec(part.value) : null;
+      if (offset === null) return [part];
+      return [
+        { type: 'timeZoneName', value: 'GMT' },
+        { type: 'literal', value: offset[1]! },
+        { type: 'minute', value: offset[2]! },
+      ];
+    });
+  }
+}
+
 /** A stand-in without `formatRange` and `formatRangeToParts`, which Hermes's documentation lists as unsupported. */
 class NoRange extends Native {}
 Object.defineProperty(NoRange.prototype, 'formatRange', { value: undefined });
@@ -156,6 +174,15 @@ describe('the zone of a date formatted without one, with Hermes’s class kept',
     const morning = Date.UTC(2026, 0, 16, 4);
     expect(formatDate(morning, tag('en'), { dateStyle: 'long' })).toBe('January 15, 2026');
     expect(formatDate(morning, tag('th'), { dateStyle: 'long' })).toBe('15 มกราคม 2569');
+  });
+
+  it('prints a zone outside FormatJS’s loaded data at its wall time and offset where Hermes splits the offset’s parts (h)', () => {
+    keep(SplitOffset);
+    const options = { timeStyle: 'long', timeZone: 'Europe/Kyiv' } as const;
+    for (const at of [0, INSTANT, Date.UTC(2026, 6, 1, 12, 34, 56)]) {
+      expect(formatDate(at, tag('en'), options), String(at)).toBe(native('en', options).format(at).replace(' ', '\u202f'));
+    }
+    expect(formatDate(INSTANT, tag('en'), { timeStyle: 'long', timeZone: 'Asia/Kolkata' })).toBe('5:30:00\u202fPM GMT+5:30');
   });
 
   it('prints a device zone outside FormatJS’s loaded data at its wall time, and an unknown one without a throw (h)', () => {

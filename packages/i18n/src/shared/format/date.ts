@@ -35,6 +35,16 @@ interface Wall {
   readonly label: string;
 }
 
+/** An offset in seconds as `shortOffset` prints it in `en-US`: `GMT`, `GMT+7`, `GMT-3:30`, `GMT+0:19:32`. */
+function offsetLabel(seconds: number): string {
+  if (seconds === 0) return 'GMT';
+  const size = Math.abs(seconds);
+  const [hours, minutes, rest] = [Math.floor(size / 3600), Math.floor((size % 3600) / 60), size % 60];
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const tail = rest !== 0 ? `:${pad(minutes)}:${pad(rest)}` : minutes !== 0 ? `:${pad(minutes)}` : '';
+  return `GMT${seconds < 0 ? '-' : '+'}${String(hours)}${tail}`;
+}
+
 /**
  * A FormatJS formatter for a zone FormatJS holds no data for: the engine's own `Intl` (`Clock`: on React Native the
  * kept Hermes class, since the global is FormatJS's there) gives the zone's wall-clock time, which FormatJS formats as
@@ -59,17 +69,23 @@ class ZoneSplit implements Intl.DateTimeFormat {
       hour: 'numeric',
       minute: 'numeric',
       second: 'numeric',
-      timeZoneName: 'shortOffset',
     });
   }
 
+  /**
+   * The zone's wall-clock time at `date`, and its offset label from the wall time's distance to UTC, as the engine's
+   * `shortOffset` prints it. The label is not read from the engine's parts: Hermes on iOS splits `GMT+7` into a
+   * `timeZoneName`, a `literal` and a `minute` part.
+   */
   private wall(date: Date | number | bigint | undefined): Wall {
     const at = date === undefined ? Date.now() : Number(date);
-    const part = Object.fromEntries(this.clock.formatToParts(at).map(({ type, value }) => [type, value]));
+    const parts = this.clock.formatToParts(at);
+    const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((p) => p.type === type)?.value);
     const wall = new Date(0);
-    wall.setUTCFullYear(part['era'] === 'BC' ? 1 - Number(part['year']) : Number(part['year']), Number(part['month']) - 1, Number(part['day']));
-    wall.setUTCHours(Number(part['hour']), Number(part['minute']), Number(part['second']), ((at % 1000) + 1000) % 1000);
-    return { at: wall.getTime(), label: part['timeZoneName'] ?? '' };
+    const year = part('year');
+    wall.setUTCFullYear(parts.find((p) => p.type === 'era')?.value === 'BC' ? 1 - year : year, part('month') - 1, part('day'));
+    wall.setUTCHours(part('hour'), part('minute'), part('second'), ((at % 1000) + 1000) % 1000);
+    return { at: wall.getTime(), label: offsetLabel(Math.round((wall.getTime() - at) / 1000)) };
   }
 
   readonly format = (date?: Date | number): string => this.formatToParts(date).map(({ value }) => value).join('');
