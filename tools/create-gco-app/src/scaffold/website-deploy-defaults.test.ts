@@ -30,15 +30,32 @@ import { parse as parseYaml } from 'yaml';
 
 import { readManifest } from '../../../gco-doctor/src/manifest.js';
 import { deployRule } from '../../../gco-doctor/src/rules/deploy.js';
-import { createProject } from '../create.js';
+import { createProject, type CreateOptions } from '../create.js';
 
 const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
 let suiteRoot: string;
 
+/** The project with the default website that every block reading a sole website shares. */
+const SOLE = 'alpha-shop';
+/** The project with two websites that every block reading several shares. */
+const DUO = 'duo';
+/** The project with one Worker that the Worker blocks share. */
+const EDGE = 'alpha-edge';
+
+/**
+ * The first scaffold in a test file costs about ten warm ones: `gco-i18n sync` runs `kept-date-keys` in a child Node
+ * once per process, and the i18n modules are transformed on first use (6.5 s against 0.65 s for the next website
+ * scaffold, in vitest on an idle laptop). The 60 s `hookTimeout` is sized for one warm scaffold, and on the
+ * 2026-12-09 CI failure this file's first scaffold alone took about 40 s. So it runs here, alone, with four times
+ * the default budget, and every later hook writes at most one warm scaffold (gco-devkit#1695).
+ */
+const FIRST_SCAFFOLD_TIMEOUT_MS = 240_000;
+
 beforeAll(async () => {
   delete process.env['GCO_WIKI_PATH'];
   suiteRoot = await mkdtemp(path.join(tmpdir(), 'cga-deploy-defaults-'));
-});
+  await scaffold(SOLE, { website: ['main'] });
+}, FIRST_SCAFFOLD_TIMEOUT_MS);
 
 afterAll(async () => {
   if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
@@ -48,20 +65,35 @@ afterAll(async () => {
 
 const TEMPLATES = ['wrangler.static.template.toml', 'wrangler.template.toml'] as const;
 
-async function scaffold(projectName: string, websites: string[]): Promise<string> {
+const scaffolds = new Map<string, { components: string; dir: Promise<string> }>();
+
+/**
+ * The directory of `projectName`, scaffolded with `components` on the first call and shared by every later one: the
+ * blocks below only read what they share. The gco-doctor block writes into its projects, so no other block reads them.
+ */
+function scaffold(projectName: string, components: CreateOptions['components']): Promise<string> {
+  const key = JSON.stringify(components);
+  const known = scaffolds.get(projectName);
+  if (known !== undefined) {
+    if (known.components !== key) {
+      throw new Error(`${projectName} is scaffolded with ${known.components}, not ${key}`);
+    }
+    return known.dir;
+  }
   const targetDir = path.join(suiteRoot, projectName);
-  await createProject({
+  const dir = createProject({
     projectName,
     org: 'galanov-and-co',
     domain: `${projectName}.dev`,
     targetDir,
-    components: { website: websites },
+    components,
     databases: {},
     install: false,
     git: false,
     seedWiki: false,
-  });
-  return targetDir;
+  }).then(() => targetDir);
+  scaffolds.set(projectName, { components: key, dir });
+  return dir;
 }
 
 /** The value `sanitizeWorkerName` gives a `@scope/name` package name. */
@@ -119,8 +151,8 @@ describe('gco-devkit#527 — Worker names carry the project', () => {
   let beta: Rendered;
 
   beforeAll(async () => {
-    alpha = await rendered(await scaffold('alpha-shop', ['main']), 'main');
-    beta = await rendered(await scaffold('beta-shop', ['main']), 'main');
+    alpha = await rendered(await scaffold(SOLE, { website: ['main'] }), 'main');
+    beta = await rendered(await scaffold('beta-shop', { website: ['main'] }), 'main');
   });
 
   it('the two projects give the switch the same package name', () => {
@@ -150,8 +182,8 @@ describe('routes and published hosts, per environment', () => {
   let multi: Record<string, Rendered>;
 
   beforeAll(async () => {
-    sole = await rendered(await scaffold('solo', ['main']), 'main');
-    const multiDir = await scaffold('duo', ['main', 'admin']);
+    sole = await rendered(await scaffold(SOLE, { website: ['main'] }), 'main');
+    const multiDir = await scaffold(DUO, { website: ['main', 'admin'] });
     multi = {
       main: await rendered(multiDir, 'main'),
       admin: await rendered(multiDir, 'admin'),
@@ -162,10 +194,10 @@ describe('routes and published hosts, per environment', () => {
     it(`a sole website routes the whole host in each environment (${template})`, () => {
       const config = sole.configs[template];
       expect(envOf(config, 'staging')['routes']).toEqual([
-        { pattern: 'staging.solo.dev/*', zone_name: 'solo.dev' },
+        { pattern: 'staging.alpha-shop.dev/*', zone_name: 'alpha-shop.dev' },
       ]);
       expect(envOf(config, 'production')['routes']).toEqual([
-        { pattern: 'solo.dev/*', zone_name: 'solo.dev' },
+        { pattern: 'alpha-shop.dev/*', zone_name: 'alpha-shop.dev' },
       ]);
     });
 
@@ -202,7 +234,7 @@ describe('routes and published hosts, per environment', () => {
 describe('gco-devkit#568 — the production caller offers a tag the deploy accepts', () => {
   for (const website of ['main', 'nightale']) {
     it(`the example release tag is the release-please component's tag (${website})`, async () => {
-      const projectDir = await scaffold(`tag-${website}`, [website]);
+      const projectDir = await scaffold(website === 'main' ? SOLE : `tag-${website}`, { website: [website] });
       const config = JSON.parse(
         await readFile(path.join(projectDir, '.github', 'release-please-config.json'), 'utf-8'),
       ) as { packages: Record<string, { component: string }> };
@@ -243,8 +275,8 @@ describe('the callers pass the deploy inputs', () => {
   let duoDir: string;
 
   beforeAll(async () => {
-    soloDir = await scaffold('callers-solo', ['main']);
-    duoDir = await scaffold('callers-duo', ['main', 'admin']);
+    soloDir = await scaffold(SOLE, { website: ['main'] });
+    duoDir = await scaffold(DUO, { website: ['main', 'admin'] });
   });
 
   it('production offers `route-change` (off by default) and expects the www redirect', async () => {
@@ -260,18 +292,7 @@ describe('the callers pass the deploy inputs', () => {
   });
 
   it('the workers deploy offers `route-change` (off by default) and passes it', async () => {
-    const workerDir = path.join(suiteRoot, 'callers-worker');
-    await createProject({
-      projectName: 'callers-worker',
-      org: 'galanov-and-co',
-      domain: 'callers-worker.dev',
-      targetDir: workerDir,
-      components: { worker: ['api'] },
-      databases: {},
-      install: false,
-      git: false,
-      seedWiki: false,
-    });
+    const workerDir = await scaffold(EDGE, { worker: ['api'] });
     const caller = await workflow(workerDir, 'worker-deploy.yml');
     expect(caller.on.workflow_dispatch.inputs['route-change']).toMatchObject({
       type: 'boolean',
@@ -282,10 +303,10 @@ describe('the callers pass the deploy inputs', () => {
 
   it('a sole website verifies staging, from its own caller and from the release\'s staging deploy', async () => {
     const staging = await workflow(soloDir, 'website-main-deploy-staging.yml');
-    expect(staging.jobs['deploy']?.with['verify-url']).toBe('https://staging.callers-solo.dev');
+    expect(staging.jobs['deploy']?.with['verify-url']).toBe('https://staging.alpha-shop.dev');
     const release = await workflow(soloDir, 'deploy-staging.yml');
     expect(release.jobs['deploy']?.with['verify-url']).toBe(
-      "${{ matrix.path == 'website/main' && 'https://staging.callers-solo.dev' || '' }}",
+      "${{ matrix.path == 'website/main' && 'https://staging.alpha-shop.dev' || '' }}",
     );
   });
 
@@ -298,17 +319,17 @@ describe('the callers pass the deploy inputs', () => {
     for (const website of ['main', 'admin']) {
       const staging = await workflow(duoDir, `website-${website}-deploy-staging.yml`);
       expect(staging.jobs['deploy']?.with['verify-url']).toBe(
-        `https://staging.callers-duo.dev/${website}/`,
+        `https://staging.duo.dev/${website}/`,
       );
       const production = await workflow(duoDir, `website-${website}-deploy-production.yml`);
       expect(production.jobs['deploy']?.with['verify-url']).toBe(
-        `https://callers-duo.dev/${website}/`,
+        `https://duo.dev/${website}/`,
       );
     }
     const release = await workflow(duoDir, 'deploy-staging.yml');
     expect(release.jobs['deploy']?.with['verify-url']).toBe(
-      "${{ matrix.path == 'website/main' && 'https://staging.callers-duo.dev/main/' || " +
-        "matrix.path == 'website/admin' && 'https://staging.callers-duo.dev/admin/' || '' }}",
+      "${{ matrix.path == 'website/main' && 'https://staging.duo.dev/main/' || " +
+        "matrix.path == 'website/admin' && 'https://staging.duo.dev/admin/' || '' }}",
     );
   });
 });
@@ -317,7 +338,7 @@ describe('the website deploys by script and keeps staging out of the index', () 
   let websiteDir: string;
 
   beforeAll(async () => {
-    websiteDir = path.join(await scaffold('scripts-solo', ['main']), 'website', 'main');
+    websiteDir = path.join(await scaffold(SOLE, { website: ['main'] }), 'website', 'main');
   });
 
   it('gco-devkit#492 — `deploy:<env>` builds for the environment, then deploys it', async () => {
@@ -336,7 +357,7 @@ describe('the website deploys by script and keeps staging out of the index', () 
 
   it('a sole website marks every staging asset noindex in `public/_headers`', async () => {
     expect(await readFile(path.join(websiteDir, 'public', '_headers'), 'utf-8')).toBe(
-      'https://staging.scripts-solo.dev/*\n  X-Robots-Tag: noindex\n',
+      'https://staging.alpha-shop.dev/*\n  X-Robots-Tag: noindex\n',
     );
     const config = await readFile(path.join(websiteDir, 'astro.config.ts'), 'utf-8');
     expect(config).not.toContain('stagingNoindexHeaders');
@@ -344,7 +365,7 @@ describe('the website deploys by script and keeps staging out of the index', () 
 
   it('several websites have no `public/_headers`: each build writes its rule at the assets root', async () => {
     // Under `dist/<name>/` Cloudflare ignores `_headers` and serves it as a public asset.
-    const duoDir = await scaffold('scripts-duo', ['main', 'admin']);
+    const duoDir = await scaffold(DUO, { website: ['main', 'admin'] });
     for (const website of ['main', 'admin']) {
       const dir = path.join(duoDir, 'website', website);
       await expect(readFile(path.join(dir, 'public', '_headers'), 'utf-8')).rejects.toThrow(
@@ -364,23 +385,12 @@ describe('the website deploys by script and keeps staging out of the index', () 
 
 describe('m3 — Worker names carry the project and fit Cloudflare', () => {
   async function workerConfig(projectName: string): Promise<Record<string, unknown>> {
-    const dir = path.join(suiteRoot, projectName);
-    await createProject({
-      projectName,
-      org: 'galanov-and-co',
-      domain: `${projectName}.dev`,
-      targetDir: dir,
-      components: { worker: ['api'] },
-      databases: {},
-      install: false,
-      git: false,
-      seedWiki: false,
-    });
+    const dir = await scaffold(projectName, { worker: ['api'] });
     return parseToml(await readFile(path.join(dir, 'edge', 'workers', 'api', 'wrangler.toml'), 'utf-8'));
   }
 
   it('two projects with the same Worker deploy to distinct, project-qualified Workers', async () => {
-    const alpha = workerNames(await workerConfig('alpha-edge'));
+    const alpha = workerNames(await workerConfig(EDGE));
     const beta = workerNames(await workerConfig('beta-edge'));
     expect(alpha).toEqual(['alpha-edge-api', 'alpha-edge-api-staging', 'alpha-edge-api-production']);
     expect(alpha.filter((name) => beta.includes(name))).toEqual([]);
@@ -416,7 +426,7 @@ describe('gco-doctor `deploy` passes what the scaffold renders', () => {
     let projectDir: string;
 
     beforeAll(async () => {
-      projectDir = await scaffold(projectName, websites);
+      projectDir = await scaffold(projectName, { website: websites });
     });
 
     it(`a fresh scaffold only warns that no mode is chosen (${websites.join(', ')})`, async () => {
