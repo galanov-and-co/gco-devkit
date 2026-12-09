@@ -193,6 +193,24 @@ describe('dependency sources', () => {
     expect(semver.satisfies('0.8.0', floor)).toBe(false);
   });
 
+  // GHSA-c6wh-w8c3-cv3g affects every glob below 14.0.6, and 7.x has no fix. A website's
+  // @lhci/cli 0.16.1 declares chrome-launcher ^0.13.4, whose rimraf 3 calls glob 7's
+  // callback API. chrome-launcher 0.14.0 dropped rimraf, and 0.15.2 is the newest
+  // CommonJS release (1.x is ESM only). lhci calls only `Launcher.getInstallations()`.
+  it('floors chrome-launcher under @lhci/cli past the rimraf 3 that brings glob 7 (GHSA-c6wh-w8c3-cv3g)', () => {
+    const launcher = DEPENDENCY_OVERRIDES.filter((o) => o.selector === '@lhci/cli>chrome-launcher');
+    expect(launcher.map((o) => o.floor)).toEqual(['^0.15.2']);
+    const floor = launcher[0]?.floor ?? '';
+    // Non-vacuity: lhci's own range admits only the rimraf 3 line.
+    expect(semver.satisfies('0.13.4', '^0.13.4')).toBe(true);
+    expect(semver.satisfies('0.14.0', '^0.13.4')).toBe(false);
+    for (const withRimraf of ['0.13.4', '0.13.5']) {
+      expect(semver.satisfies(withRimraf, floor)).toBe(false);
+    }
+    expect(semver.satisfies('0.15.2', floor)).toBe(true);
+    expect(semver.satisfies('1.0.0', floor)).toBe(false);
+  });
+
   // gco-devkit#593, gco-devkit#637, gco-devkit#1174. The undici@7 and sharp@0.35.2
   // floors existed because exact pins held undici 7 below 7.30.1 (orval's
   // @scalar/json-magic 0.15, @cloudflare/vitest-pool-workers' miniflare 4,
@@ -269,9 +287,9 @@ describe('dependency sources', () => {
   // Every shape `overridesFor` can be asked about, measured on a gated,
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
-  // and the Jest and Sentry glob parents: a mobile app only. fflate: a website
-  // only, through satori. ws 8: a website, a worker or a D1, through wrangler's
-  // miniflare.
+  // and the Jest and Sentry glob parents: a mobile app only. fflate and
+  // chrome-launcher: a website only, through satori and @lhci/cli. ws 8: a
+  // website, a worker or a D1, through wrangler's miniflare.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -286,7 +304,7 @@ describe('dependency sources', () => {
     'test-exclude@7>glob',
     'test-exclude@7>minimatch',
   ];
-  const SATORI = ['satori>fflate'];
+  const WEBSITE = ['satori>fflate', '@lhci/cli>chrome-launcher'];
   const WRANGLER = ['ws@8'];
   it.each([
     ['nothing', [], [], []],
@@ -300,7 +318,7 @@ describe('dependency sources', () => {
       'a website and a postgres database',
       [{ type: 'website' }],
       [{ type: 'postgres' }],
-      [...ESLINT, ...SATORI, ...WRANGLER],
+      [...ESLINT, ...WEBSITE, ...WRANGLER],
     ],
     ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
     ['a go service alone', [{ type: 'go' }], [], ESLINT],

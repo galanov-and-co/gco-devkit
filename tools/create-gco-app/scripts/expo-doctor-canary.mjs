@@ -74,7 +74,7 @@ import { spawnSync } from 'node:child_process';
  * a `gco-*.yml` cannot import from this package at all, and a re-export would
  * invite somebody to try.
  */
-const EXPO_DOCTOR_VERSION = '1.20.2';
+const EXPO_DOCTOR_VERSION = '1.21.9';
 
 /** A mutation no `bundledNativeModules.json` can bless, at any SDK. */
 const IMPOSSIBLE_VERSION = '999.0.0';
