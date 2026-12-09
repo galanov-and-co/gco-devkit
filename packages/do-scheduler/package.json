@@ -37,22 +37,22 @@
     "quality:local": "pnpm lint:tsc && pnpm lint:code && pnpm format:check && pnpm build && pnpm test"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.8.0",
-    "@cloudflare/workers-types": "5.20261112.1",
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@cloudflare/workers-types": "5.20261129.1",
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-prettier": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",
-    "@vitest/coverage-istanbul": "5.1.0",
+    "@vitest/coverage-istanbul": "5.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
     "prettier": "catalog:",
     "typescript": "catalog:",
-    "vitest": "5.1.0",
-    "wrangler": "4.160.1"
+    "vitest": "5.1.2",
+    "wrangler": "4.169.1"
   },
   "dependencies": {
     "cron-parser": "^5.10.5"

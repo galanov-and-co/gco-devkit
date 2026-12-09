@@ -50,6 +50,6 @@
     "globals": "^17.0.0",
     "typescript": "^6.0.0",
     "vitest": "^4.0.0",
-    "wrangler": "4.160.1"
+    "wrangler": "4.169.1"
   }
 }
