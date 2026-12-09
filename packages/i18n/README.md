@@ -741,6 +741,22 @@ Hermes's partial native implementation so iOS and Android agree. The order and t
 documented in `src/react-native/index.ts`. `./polyfill/react-native` is an alias of `./react-native`: both resolve to
 the same module.
 
+Dates are the one exception. FormatJS prints every calendar as the Gregorian, so a language whose date locale
+`DATE_CALENDARS` names (th Buddhist, fa and ps Persian; azb's dates are fa's) formats its dates through Hermes's own
+`Intl.DateTimeFormat`, which the entry keeps before the force import replaces the global. `formatDate`,
+`formatDateToParts` and `getDateTimeFormat` build it with the calendar as a `-u-ca-` key (`th-u-ca-buddhist`): Android
+prints the Gregorian calendar whatever the language, and API 24 misreads the `calendar` option. A caller's own
+`calendar` takes the key's place, so `calendar: 'gregory'` prints th's dates in the Gregorian calendar. A regional tag
+takes its language's calendar only in the language's likely region (`th-TH`, `fa-IR`); `fa-AF` and `ps-PK` format
+through FormatJS. So does a locale Hermes does not claim, in the Gregorian calendar, as before. Where the kept class
+has no `formatRange` or `formatRangeToParts`, a range is built from its two ends' parts, joined by ` – `. A direct
+`new Intl.DateTimeFormat()` gets FormatJS's class and the Gregorian calendar.
+
+A date formatted without `timeZone` takes the device's zone, in every language; FormatJS's own default is UTC. A
+passed zone the golden data lacks formats through FormatJS as UTC, with Hermes's wall-clock time and offset label. A
+passed zone Hermes rejects, as a device whose zone data is older than the zone does, formats through FormatJS with the
+zone as given, as before, and throws FormatJS's `RangeError` where FormatJS lacks it too.
+
 `Intl.PluralRules` resolves a locale by lookup unless a caller passes `localeMatcher`: the minimized tag, then the
 tag, each cut back one subtag at a time. FormatJS's default best fit can pick another loaded language's rules
 (`uz-Cyrl` beside `ru` took Russian's). A tag therefore needs the plural file on that path: `uz.js` for `uz-Cyrl`,
@@ -991,9 +1007,19 @@ a development build against Metro (`"Debugger Enabled": true`), not a release bu
 `he`'s list is `own` in both Hermes records. Every engine is judged by what ICU prints, and intl-listformat writes
 Hebrew's `ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), as ICU does, from intl-listformat 8.4.0.
 
+`registry/probe/hermes-calendars.json` holds the package's own dates in the app, per platform: `formatDate` and
+`formatDateToParts` of each language whose date locale `DATE_CALENDARS` names, under two option sets at one instant.
+`hermes-app.ts calendars <ios|android>` writes that platform's samples, run in the scaffold's development build
+against Metro, and writes nothing, exiting non-zero, when a sample's year is not the calendar's year as Node prints
+it. `test/registry/hermes-records.integration.test.ts` fails when a language prints another year, when a language in
+`DATE_CALENDARS` has no samples, and when any Hermes record names another Hermes release than the
+`HERMES_VERSION_NAME` of create-gco-app's `react-native`: an Expo or React Native bump that moves Hermes is red until
+both re-probes run.
+
 Off a device, `test/registry/probe.integration.test.ts` covers the driver's argument reading, the reading of a
-`.part` file, the assembly of a run from its answers and the judging of two runs. Only a device run exercises the
-inspector connection, the reload and its wait, and the expressions evaluated in the app.
+`.part` file, the assembly of a run from its answers, the judging of two runs and the judging of a calendars run.
+Only a device run exercises the inspector connection, the reload and its wait, and the expressions evaluated in the
+app.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
 gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
@@ -1025,6 +1051,7 @@ node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --pla
 node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
+node scripts/probe/hermes-app.ts calendars ios --app <app id>   # … android, on the API 24 emulator
 pnpm registry:build
 pnpm test:engines   # the live check CI runs
 ```
