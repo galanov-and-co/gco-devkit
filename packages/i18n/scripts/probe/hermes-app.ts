@@ -3,6 +3,7 @@
  *
  *   node scripts/probe/hermes-app.ts run <ios|android> --app <app id> --cldr <dir> --out <raw.json> [--metro <url>] [--device <name>]
  *   node scripts/probe/hermes-app.ts judge --cldr <dir> --out <result.json> <raw.json> <second raw.json>
+ *   node scripts/probe/hermes-app.ts calendars <ios|android> --app <app id> [--out <hermes-calendars.json>] [--metro <url>] [--device <name>]
  *
  * Hermes cannot be driven from Node, and what an app formats with there is this package's `./react-native`
  * entry and the loader `gco-i18n sync` generates, which registers the FormatJS data of the active language
@@ -20,6 +21,11 @@
  * first data registered, the active language's. The result's `measuredAt` is when the later run ended on its
  * device, so judging the same two runs again writes the same record.
  *
+ * `calendars` prints the package's own dates (`formatDate`, `formatDateToParts` of `dist/shared/format/date.js`) in
+ * the running app, in every registry language whose date locale `DATE_CALENDARS` names, and writes that platform's
+ * samples into `registry/probe/hermes-calendars.json`, keeping the other platform's. A sample whose year is not the
+ * calendar's year, as Node prints it, writes nothing and exits non-zero.
+ *
  * What `run` needs of the app, by module path: `src/utils/i18n/storage.ts` (`readStored`, `writeStored`),
  * `resolve.ts` (`resolveLanguage`), `provider.tsx` (`deviceTags`), `mode.ts` (`MODE`) and `intl-data.ts`
  * (`loadIntlData`).
@@ -30,7 +36,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
-import { REGISTRY_YAML, openCldr, registryCodes, toResult } from '../registry-probe.ts';
+import { DATE_CALENDARS } from '../../src/registry/format.generated.ts';
+import { toAsciiDigits } from '../../src/shared/digits.ts';
+import { REGISTRY_YAML, calendarDates, dateLocale, openCldr, registryCodes, toResult } from '../registry-probe.ts';
 import type { ProbeResult } from '../registry-probe.ts';
 import type { Cldr } from './cldr.ts';
 import { runNode } from './engines.ts';
@@ -139,6 +147,102 @@ export function assembleRun(
   };
 }
 
+/** One sample of the package's own dates on a device. */
+export interface CalendarSample {
+  readonly options: Intl.DateTimeFormatOptions;
+  readonly format: string;
+  readonly parts: readonly { readonly type: string; readonly value: string }[];
+}
+
+/** One platform's samples in `hermes-calendars.json`. */
+export interface CalendarPlatform {
+  readonly build: string;
+  readonly measuredAt: string;
+  readonly languages: Record<string, { readonly locale: string; readonly calendar: string; readonly samples: readonly CalendarSample[] }>;
+}
+
+/** `hermes-calendars.json`: the instant every sample prints, and each platform's samples. */
+export interface CalendarRecord {
+  readonly instant: string;
+  readonly platforms: Partial<Record<'ios' | 'android', CalendarPlatform>>;
+}
+
+/** What the app answers to {@link calendarsProbe}. */
+export interface CalendarAnswer {
+  readonly hermes: Record<string, unknown>;
+  readonly osVersion: string;
+  readonly samples: Record<string, readonly CalendarSample[]>;
+}
+
+export const CALENDAR_INSTANT = '2026-01-15T12:00:00.000Z';
+export const CALENDAR_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
+  { dateStyle: 'long', timeZone: 'UTC' },
+  { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' },
+];
+const CALENDARS_JSON = fileURLToPath(new URL('../../registry/probe/hermes-calendars.json', import.meta.url));
+
+/** The registry languages whose date locale `DATE_CALENDARS` names (azb's is fa's). */
+export const calendarCodes = (): string[] => [...calendarDates(registryCodes(readFileSync(REGISTRY_YAML, 'utf8')).codes)];
+
+/** `calendars`' arguments: the platform, then its options; `--out` defaults to the package's record. */
+export function calendarsArguments(args: readonly string[]): { os: 'ios' | 'android'; metro: string; appId: string; out: string; device: string | undefined } {
+  const os = args[0];
+  if (os !== 'ios' && os !== 'android') throw new Error('calendars <ios|android>');
+  return {
+    os,
+    metro: option(args, 'metro', 'http://127.0.0.1:8081'),
+    appId: option(args, 'app'),
+    out: option(args, 'out', CALENDARS_JSON),
+    device: args.includes('--device') ? option(args, 'device') : undefined,
+  };
+}
+
+/** The year a sample printed: `year`, or `yearName` (Android labels the Persian year so), digits folded. */
+const printedYear = (sample: CalendarSample): string | undefined => {
+  const part = sample.parts.find(({ type }) => type === 'year' || type === 'yearName');
+  return part === undefined ? undefined : toAsciiDigits(part.value).replace(/\D/gu, '');
+};
+
+/**
+ * One platform's record from the app's answer, with each sample whose year is not its calendar's year as Node prints
+ * it at {@link CALENDAR_INSTANT}, and each language the answer lacks, in `wrong`.
+ */
+export function assembleCalendars(
+  { os, appId, measuredAt }: { readonly os: string; readonly appId: string; readonly measuredAt: string },
+  codes: readonly string[],
+  answer: CalendarAnswer,
+): { platform: CalendarPlatform; wrong: string[] } {
+  const wrong: string[] = [];
+  const languages: Record<string, CalendarPlatform['languages'][string]> = {};
+  for (const code of codes) {
+    const locale = dateLocale(code);
+    const calendar = DATE_CALENDARS[locale];
+    const samples = answer.samples[code];
+    if (calendar === undefined) throw new Error(`${code}: its date locale ${locale} has no calendar in DATE_CALENDARS`);
+    if (samples === undefined || samples.length === 0) {
+      wrong.push(`${code}: no samples`);
+      continue;
+    }
+    const expected = toAsciiDigits(
+      new Intl.DateTimeFormat(`${locale}-u-ca-${calendar}`, { year: 'numeric', timeZone: 'UTC' })
+        .formatToParts(Date.parse(CALENDAR_INSTANT))
+        .find(({ type }) => type === 'year')?.value ?? '',
+    );
+    for (const sample of samples) {
+      if (printedYear(sample) !== expected) wrong.push(`${code} ${JSON.stringify(sample.options)}: printed ${sample.format}, not the ${calendar} year ${expected}`);
+    }
+    languages[code] = { locale, calendar, samples };
+  }
+  const build = `hermes ${JSON.stringify(answer.hermes)} on ${os} ${answer.osVersion} (${appId}: ./react-native entry, the package's formatDate and formatDateToParts)`;
+  return { platform: { build, measuredAt, languages }, wrong };
+}
+
+/** `previous` with `platform`'s samples in place of its own, the other platform's kept. */
+export const withPlatform = (previous: CalendarRecord | undefined, os: 'ios' | 'android', platform: CalendarPlatform): CalendarRecord => ({
+  instant: CALENDAR_INSTANT,
+  platforms: { ...(previous?.instant === CALENDAR_INSTANT ? previous.platforms : {}), [os]: platform },
+});
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The app's modules by path, in the app's runtime: an initialized module's exports, or a throw. */
@@ -174,6 +278,31 @@ const store = (language: string | undefined, direction: string | undefined): str
   app('src/utils/i18n/storage.ts').writeStored({ language: ${JSON.stringify(language)}, restartedFor: ${JSON.stringify(direction)} });
   globalThis.__probed = true;
   return true;
+})()`;
+
+/** The package's dates in the app's runtime: each code's samples, by the date module's path whether initialized or not. */
+const calendarsProbe = (os: string, codes: readonly string[]): string => `(function () {
+  ${MODULES}
+  var entries = Array.from(__r.getModules().entries()).filter(function (entry) {
+    return String(entry[1].verboseName || '').endsWith('i18n/dist/shared/format/date.js');
+  });
+  if (entries.length !== 1) throw new Error('the app holds ' + entries.length + ' modules i18n/dist/shared/format/date.js, not one');
+  var dates = __r(entries[0][0]);
+  if (typeof dates.formatDate !== 'function' || typeof dates.formatDateToParts !== 'function') {
+    throw new Error('i18n/dist/shared/format/date.js exports no formatDate or formatDateToParts');
+  }
+  var instant = Date.parse(${JSON.stringify(CALENDAR_INSTANT)});
+  var samples = {};
+  ${JSON.stringify(codes)}.forEach(function (code) {
+    samples[code] = ${JSON.stringify(CALENDAR_OPTIONS)}.map(function (options) {
+      return { options: options, format: dates.formatDate(instant, code, options), parts: dates.formatDateToParts(instant, code, options) };
+    });
+  });
+  return JSON.stringify({
+    hermes: HermesInternal.getRuntimeProperties(),
+    osVersion: String(app('Libraries/Utilities/Platform.${os}.js').default.Version),
+    samples: samples,
+  });
 })()`;
 
 /** Probe `code` in a runtime the app started in `code`. */
@@ -281,6 +410,24 @@ async function run(args: string[]): Promise<void> {
   process.stdout.write(`\n${result.engine}: ${result.build}; default locale ${result.raw.defaultLocale}; written ${out}\n`);
 }
 
+async function calendars(args: string[]): Promise<void> {
+  const { os, metro, appId, out, device } = calendarsArguments(args);
+  const page = await target(metro, appId, device);
+  if (page === undefined) throw new Error(`${appId} has no inspector page at ${metro}`);
+  const codes = calendarCodes();
+  const answer = JSON.parse((await send(metro, page, 'Runtime.evaluate', { expression: calendarsProbe(os, codes), returnByValue: true })) as string) as CalendarAnswer;
+  const { platform, wrong } = assembleCalendars({ os, appId, measuredAt: new Date().toISOString() }, codes, answer);
+  process.stdout.write(`${JSON.stringify(platform, undefined, 2)}\n`);
+  if (wrong.length > 0) {
+    process.stderr.write(`hermes-${os}: not the language's calendar, nothing written:\n${wrong.join('\n')}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  const previous = existsSync(out) ? (JSON.parse(readFileSync(out, 'utf8')) as CalendarRecord) : undefined;
+  writeFileSync(out, `${JSON.stringify(withPlatform(previous, os, platform), undefined, 2)}\n`);
+  process.stdout.write(`hermes-${os}: ${codes.join(', ')} in their calendars; written ${out}\n`);
+}
+
 /** Two runs of one platform, under two device languages, as the result `registry-probe.ts write` reads. */
 export function judgeRuns(first: HermesRun, second: HermesRun, cldr: Cldr): ProbeResult {
   if (first.engine !== second.engine || first.build !== second.build) throw new Error(`${first.engine} ${first.build} is not ${second.engine} ${second.build}`);
@@ -305,9 +452,11 @@ function judge(args: string[]): Promise<void> {
 
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
-  const main = command === 'run' ? run : command === 'judge' ? judge : undefined;
+  const main = command === 'run' ? run : command === 'judge' ? judge : command === 'calendars' ? calendars : undefined;
   if (main === undefined) {
-    process.stderr.write('usage: node scripts/probe/hermes-app.ts run <ios|android> … | judge --cldr <dir> --out <result.json> <raw.json> <raw.json>\n');
+    process.stderr.write(
+      'usage: node scripts/probe/hermes-app.ts run <ios|android> … | judge --cldr <dir> --out <result.json> <raw.json> <raw.json> | calendars <ios|android> --app <app id> …\n',
+    );
     process.exitCode = 2;
   } else {
     main(rest).catch((error: unknown) => {

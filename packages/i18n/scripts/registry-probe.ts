@@ -55,12 +55,13 @@ export const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
  * (`DATE_CALENDARS`, decision 83). azb's date locale is fa.
  */
 export function calendarDates(codes: readonly string[]): ReadonlySet<string> {
-  const date = 1 << DATA_SETS.indexOf('date');
-  const dateLocale = (code: string): string => {
-    const [formatLocale, missing] = FORMAT_PROXIES[code] ?? [null, 0];
-    return (missing & date) !== 0 && formatLocale !== null ? formatLocale : code;
-  };
   return new Set(codes.filter((code) => dateLocale(code) in DATE_CALENDARS));
+}
+
+/** A registry code's date locale, as `resolveFormatLocale(code, 'date')` gives it: azb's is fa. */
+export function dateLocale(code: string): string {
+  const [formatLocale, missing] = FORMAT_PROXIES[code] ?? [null, 0];
+  return (missing & (1 << DATA_SETS.indexOf('date'))) !== 0 && formatLocale !== null ? formatLocale : code;
 }
 
 /**

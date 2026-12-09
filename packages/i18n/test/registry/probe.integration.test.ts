@@ -10,8 +10,20 @@ import { parse } from 'yaml';
 import { cldrFlags, cldrFromSnapshot } from '../../scripts/probe/cldr.ts';
 import type { CldrSnapshot } from '../../scripts/probe/cldr.ts';
 import { runFake, runNode } from '../../scripts/probe/engines.ts';
-import { assembleRun, judgeArguments, judgeRuns, keptAnswers, runArguments } from '../../scripts/probe/hermes-app.ts';
-import type { Answer, HermesRun } from '../../scripts/probe/hermes-app.ts';
+import {
+  CALENDAR_INSTANT,
+  CALENDAR_OPTIONS,
+  assembleCalendars,
+  assembleRun,
+  calendarCodes,
+  calendarsArguments,
+  judgeArguments,
+  judgeRuns,
+  keptAnswers,
+  runArguments,
+  withPlatform,
+} from '../../scripts/probe/hermes-app.ts';
+import type { Answer, CalendarAnswer, CalendarSample, HermesRun } from '../../scripts/probe/hermes-app.ts';
 import { USABLE, buildInputs, judge } from '../../scripts/probe/judge.ts';
 import { CLDR_SNAPSHOT, REGISTRY_YAML, calendarDates, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
 import type { ProbeResult } from '../../scripts/registry-probe.ts';
@@ -403,5 +415,63 @@ describe('the Hermes driver, off the device', () => {
     expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], moved)).toThrow(/the run saw .*en-TH.*ar-EG/);
     const rebuilt = new Map([...one, ['fr', answer('fr', { osVersion: '26.1' })]]);
     expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], rebuilt)).toThrow(/the run saw .*26\.0.*26\.1/);
+  });
+});
+
+describe('the Hermes calendars command, off the device', () => {
+  const instant = Date.parse(CALENDAR_INSTANT);
+  /** What Node prints for `locale`, as a device sample. */
+  const sample = (locale: string, options: Intl.DateTimeFormatOptions): CalendarSample => {
+    const format = new Intl.DateTimeFormat(locale, options);
+    return { options, format: format.format(instant), parts: format.formatToParts(instant) };
+  };
+  const LOCALES: Readonly<Record<string, string>> = { th: 'th-u-ca-buddhist', fa: 'fa-u-ca-persian', ps: 'ps-u-ca-persian', azb: 'fa-u-ca-persian' };
+  const answer = (locales: Record<string, string> = LOCALES): CalendarAnswer => ({
+    hermes: { 'OSS Release Version': '260318099.0.5' },
+    osVersion: '26.5',
+    samples: Object.fromEntries(Object.entries(locales).map(([code, locale]) => [code, CALENDAR_OPTIONS.map((options) => sample(locale, options))])),
+  });
+  const at = { os: 'ios', appId: 'com.example.app', measuredAt: '2026-01-15T10:00:00.000Z' };
+
+  it('reads its platform and options, the package’s record where no --out is given', () => {
+    expect(calendarsArguments(['android', '--app', 'com.example.app'])).toMatchObject({ os: 'android', appId: 'com.example.app', metro: 'http://127.0.0.1:8081', device: undefined });
+    expect(calendarsArguments(['ios', '--app', 'a']).out).toMatch(/registry\/probe\/hermes-calendars\.json$/u);
+    expect(() => calendarsArguments(['windows', '--app', 'a'])).toThrow('calendars <ios|android>');
+    expect(() => calendarsArguments(['ios'])).toThrow('--app is required');
+  });
+
+  it('samples th, fa, ps and azb', () => {
+    expect(calendarCodes().sort()).toEqual(['azb', 'fa', 'ps', 'th']);
+  });
+
+  it('records each language’s date locale, calendar and samples, and the build, from years in the calendar', () => {
+    const { platform, wrong } = assembleCalendars(at, calendarCodes(), answer());
+    expect(wrong).toEqual([]);
+    expect(platform.languages['azb']).toMatchObject({ locale: 'fa', calendar: 'persian' });
+    expect(platform.languages['th']?.samples).toHaveLength(CALENDAR_OPTIONS.length);
+    expect(platform.build).toBe(
+      'hermes {"OSS Release Version":"260318099.0.5"} on ios 26.5 (com.example.app: ./react-native entry, the package\'s formatDate and formatDateToParts)',
+    );
+  });
+
+  it('judges a Gregorian year wrong, and a language with no samples', () => {
+    const { wrong } = assembleCalendars(at, calendarCodes(), answer({ th: 'th-u-ca-gregory', fa: 'fa-u-ca-gregory', azb: 'fa-u-ca-persian' }));
+    expect(wrong.map((line) => line.split(' ')[0]).sort()).toEqual(['fa', 'fa', 'ps:', 'th', 'th']);
+    expect(wrong.find((line) => line.startsWith('th '))).toMatch(/not the buddhist year 2569$/u);
+  });
+
+  it('reads Android’s yearName as the year', () => {
+    const named = answer();
+    const fa = named.samples['fa']!.map((s) => ({ ...s, parts: s.parts.map((part) => (part.type === 'year' ? { ...part, type: 'yearName' } : part)) }));
+    expect(assembleCalendars(at, calendarCodes(), { ...named, samples: { ...named.samples, fa } }).wrong).toEqual([]);
+  });
+
+  it('writes one platform in place of its own and keeps the other', () => {
+    const ios = assembleCalendars(at, calendarCodes(), answer()).platform;
+    const android = { ...ios, build: 'android' };
+    const both = withPlatform(withPlatform(undefined, 'ios', ios), 'android', android);
+    expect(Object.keys(both.platforms).sort()).toEqual(['android', 'ios']);
+    expect(withPlatform(both, 'ios', { ...ios, build: 'again' }).platforms).toEqual({ ios: { ...ios, build: 'again' }, android });
+    expect(withPlatform({ instant: '2025-01-01T00:00:00.000Z', platforms: { android } }, 'ios', ios).platforms).toEqual({ ios });
   });
 });
