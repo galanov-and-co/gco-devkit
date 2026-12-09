@@ -11,6 +11,7 @@ import { readFormatData, readTimeZoneData } from '../../build/format-data.js';
 import { toLocaleTag } from '../locale.js';
 import { clearFormatterCaches } from './cache.js';
 import { formatDate, formatDateToParts, getDateTimeFormat } from './date.js';
+import { keepHermesDateTimeFormat, keptHermesDateTimeFormat } from './kept-hermes.js';
 
 /** Where the entry keeps Hermes's class: a registered symbol on the global, so an entry evaluated again finds it. */
 const KEPT = Symbol.for('@galanov-and-co/i18n/hermes-date-time-format');
@@ -169,6 +170,32 @@ describe('the zone of a date formatted without one, with Hermes’s class kept',
     // Troll keeps UTC+2 in the southern winter: its wall time, under its offset label.
     const july = Date.UTC(2026, 6, 1);
     expect(formatDate(july, tag('en'), { timeStyle: 'long' })).toBe('2:00:00 AM GMT+2');
+  });
+});
+
+describe('keeping the class', () => {
+  it('keeps the first class it is given, so an entry evaluated again keeps it (c)', () => {
+    keepHermesDateTimeFormat(Recording as unknown as typeof Intl.DateTimeFormat);
+    keepHermesDateTimeFormat(Unclaiming as unknown as typeof Intl.DateTimeFormat);
+    expect(keptHermesDateTimeFormat()).toBe(Recording);
+  });
+
+  it('keeps nothing when the global is already FormatJS’s', () => {
+    keepHermesDateTimeFormat(FormatJs);
+    expect(keptHermesDateTimeFormat()).toBeUndefined();
+  });
+});
+
+describe('a passed zone FormatJS’s loaded data holds, with the kept class', () => {
+  beforeEach(() => {
+    formatJsGlobal();
+    keep(Native);
+  });
+
+  it('formats as FormatJS formats it, its zone name included', () => {
+    const options = { hour: 'numeric', timeZoneName: 'long', timeZone: 'America/Los_Angeles' } as const;
+    expect(formatDate(INSTANT, tag('en'), options)).toBe(new FormatJs('en', options).format(INSTANT));
+    expect(formatDate(INSTANT, tag('en'), options)).toContain('Pacific Standard Time');
   });
 });
 
