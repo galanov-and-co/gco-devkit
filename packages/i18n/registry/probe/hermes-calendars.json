@@ -1,0 +1,613 @@
+{
+  "instant": "2026-01-15T12:00:00.000Z",
+  "platforms": {
+    "ios": {
+      "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p59cal.app: ./react-native entry, the package's formatDate and formatDateToParts)",
+      "measuredAt": "2026-12-09T15:54:45.964Z",
+      "languages": {
+        "fa": {
+          "locale": "fa",
+          "calendar": "persian",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "year"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "year"
+                }
+              ]
+            }
+          ]
+        },
+        "th": {
+          "locale": "th",
+          "calendar": "buddhist",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "15 มกราคม 2569",
+              "parts": [
+                {
+                  "value": "15",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "มกราคม",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "2569",
+                  "type": "year"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "15 มกราคม 2569",
+              "parts": [
+                {
+                  "value": "15",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "มกราคม",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "2569",
+                  "type": "year"
+                }
+              ]
+            }
+          ]
+        },
+        "ps": {
+          "locale": "ps",
+          "calendar": "persian",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "AP ۱۴۰۴ مرغومی ۲۵",
+              "parts": [
+                {
+                  "value": "AP",
+                  "type": "era"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "year"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "مرغومی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "AP ۱۴۰۴ مرغومی ۲۵",
+              "parts": [
+                {
+                  "value": "AP",
+                  "type": "era"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "year"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "مرغومی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                }
+              ]
+            }
+          ]
+        },
+        "azb": {
+          "locale": "fa",
+          "calendar": "persian",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "year"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "year"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "android": {
+      "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 24 (co.galanov.p59cal.app: ./react-native entry, the package's formatDate and formatDateToParts)",
+      "measuredAt": "2026-12-09T15:54:46.290Z",
+      "languages": {
+        "fa": {
+          "locale": "fa",
+          "calendar": "persian",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴ ه‍.ش.",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "yearName"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "ه‍.ش.",
+                  "type": "era"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴ ه‍.ش.",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "yearName"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "ه‍.ش.",
+                  "type": "era"
+                }
+              ]
+            }
+          ]
+        },
+        "th": {
+          "locale": "th",
+          "calendar": "buddhist",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "15 มกราคม 2569",
+              "parts": [
+                {
+                  "value": "15",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "มกราคม",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "2569",
+                  "type": "year"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "15 มกราคม 2569",
+              "parts": [
+                {
+                  "value": "15",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "มกราคม",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "2569",
+                  "type": "year"
+                }
+              ]
+            }
+          ]
+        },
+        "ps": {
+          "locale": "ps",
+          "calendar": "persian",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "د AP ۱۴۰۴ د مرغومی ۲۵",
+              "parts": [
+                {
+                  "value": "د ",
+                  "type": "literal"
+                },
+                {
+                  "value": "AP",
+                  "type": "era"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "yearName"
+                },
+                {
+                  "value": " د ",
+                  "type": "literal"
+                },
+                {
+                  "value": "مرغومی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "AP ۱۴۰۴ مرغومی ۲۵",
+              "parts": [
+                {
+                  "value": "AP",
+                  "type": "era"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "yearName"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "مرغومی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                }
+              ]
+            }
+          ]
+        },
+        "azb": {
+          "locale": "fa",
+          "calendar": "persian",
+          "samples": [
+            {
+              "options": {
+                "dateStyle": "long",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴ ه‍.ش.",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "yearName"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "ه‍.ش.",
+                  "type": "era"
+                }
+              ]
+            },
+            {
+              "options": {
+                "year": "numeric",
+                "month": "long",
+                "day": "numeric",
+                "timeZone": "UTC"
+              },
+              "format": "۲۵ دی ۱۴۰۴ ه‍.ش.",
+              "parts": [
+                {
+                  "value": "۲۵",
+                  "type": "day"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "دی",
+                  "type": "month"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "۱۴۰۴",
+                  "type": "yearName"
+                },
+                {
+                  "value": " ",
+                  "type": "literal"
+                },
+                {
+                  "value": "ه‍.ش.",
+                  "type": "era"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}
