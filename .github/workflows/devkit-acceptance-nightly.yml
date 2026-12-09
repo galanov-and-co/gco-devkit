@@ -59,7 +59,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 26.9.0
+          node-version: 26.13.1
 
       - name: Decide whether the night needs a full run
         id: changes
@@ -118,7 +118,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 26.9.0
+          node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # The create-gco-app e2e tests scaffold a project into a temp dir and run a
@@ -328,7 +328,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 26.9.0
+          node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # Each scaffold's own `pnpm install` reads @galanov-and-co/* from GitHub Packages, nested under vitest. Same
@@ -465,7 +465,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 26.9.0
+          node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # Same credential, file and export as this step in `devkit-ci.yml`'s `test` job; the reasons are there.
@@ -618,7 +618,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 26.9.0
+          node-version: 26.13.1
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install dependencies
