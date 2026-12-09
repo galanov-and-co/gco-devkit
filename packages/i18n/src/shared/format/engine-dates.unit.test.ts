@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFormatData, readTimeZoneData } from '../../build/format-data.js';
 import { toLocaleTag } from '../locale.js';
 import { clearFormatterCaches } from './cache.js';
-import { formatDate, formatDateToParts, getDateTimeFormat } from './date.js';
+import { calendarTag, formatDate, formatDateToParts, getDateTimeFormat } from './date.js';
 import { keepHermesDateTimeFormat, keptHermesDateTimeFormat } from './kept-hermes.js';
 
 /** Where the entry keeps Hermes's class: a registered symbol on the global, so an entry evaluated again finds it. */
@@ -300,5 +300,14 @@ describe('a range on the kept class', () => {
     ]);
     expect(format.formatRange(INSTANT, end)).toBe(`15 มกราคม 2569 – ${native('th-u-ca-buddhist', LONG).format(end)}`);
     expect(format.formatRange(INSTANT, INSTANT + 1000)).toBe('15 มกราคม 2569');
+  });
+});
+
+describe('the calendar tag', () => {
+  it('sets the -u-ca- key, replacing one the locale carries and keeping its other keys whole', () => {
+    expect(calendarTag('th', 'buddhist')).toBe('th-u-ca-buddhist');
+    expect(calendarTag('th-u-ca-gregory-nu-thai', 'buddhist')).toBe('th-u-ca-buddhist-nu-thai');
+    // A key whose value starts with "ca" (Chakma digits) is not a calendar key.
+    expect(calendarTag('th-u-nu-cakm', 'buddhist')).toBe('th-u-ca-buddhist-nu-cakm');
   });
 });

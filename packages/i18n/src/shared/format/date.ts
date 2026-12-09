@@ -157,10 +157,13 @@ function factCalendar(locale: string): string | undefined {
   return Object.hasOwn(DATE_CALENDAR_REGIONS, region) ? DATE_CALENDAR_REGIONS[region] : undefined;
 }
 
-/** `locale` with `calendar` as its `-u-ca-` key, merged into a `-u-` extension it carries (`th-u-ca-buddhist-nu-thai`). */
-function calendarTag(locale: string, calendar: string): string {
+/**
+ * `locale` with `calendar` as its `-u-ca-` key, merged into a `-u-` extension it carries (`th-u-ca-buddhist-nu-thai`).
+ * Exported for its unit test: no date locale of `DATE_CALENDARS` carries a `-u-` key today, and a `LocaleTag` never does.
+ */
+export function calendarTag(locale: string, calendar: string): string {
   const bare = withoutUnicodeKeys(locale);
-  const keys = locale.slice(bare.length).replace(/^-u/iu, '').replace(/-ca(?:-[0-9a-z]{3,8})*/iu, '');
+  const keys = locale.slice(bare.length).replace(/^-u/iu, '').replace(/-ca(?=-|$)(?:-[0-9a-z]{3,8})*/iu, '');
   return `${bare}-u-ca-${calendar}${keys}`;
 }
 
