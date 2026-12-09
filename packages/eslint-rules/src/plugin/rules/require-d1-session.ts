@@ -12,6 +12,7 @@
 
 import type { Rule } from "eslint";
 
+import { propertyName } from "../../utils/ast.js";
 import { toPosix } from "../../utils/path.js";
 
 interface Options {
@@ -20,21 +21,6 @@ interface Options {
 
 /** `DB`, or `DB_` and the upper-cased database name: the env names a D1 binding takes. */
 const D1_BINDING_NAME = /^DB(?:_[A-Z0-9_]+)?$/;
-
-/**
- * The property name `node` reads, when it is written out: `env.DB_AUDIT`,
- * `env['DB_AUDIT']` or `` env[`DB_AUDIT`] ``. A computed identifier
- * (`map[DB_NAME]`) is a variable used as a key, not a binding read.
- */
-function propertyName(node: Rule.Node & { type: "MemberExpression" }): string | undefined {
-  const { property } = node;
-  if (!node.computed && property.type === "Identifier") return property.name;
-  if (node.computed && property.type === "Literal" && typeof property.value === "string") return property.value;
-  if (node.computed && property.type === "TemplateLiteral" && property.expressions.length === 0) {
-    return property.quasis[0]?.value.cooked ?? undefined;
-  }
-  return undefined;
-}
 
 const rule: Rule.RuleModule = {
   meta: {

@@ -118,7 +118,8 @@ config names as object code, flags what keeps one awake:
 
 A runtime global is one no declaration in the file shadows: a lint config that declares the runtime's globals, as a
 host's does with `globals.serviceworker`, does not hide it. A timer's type (`ReturnType<typeof setTimeout>`) and
-`clearTimeout` pass.
+`clearTimeout` pass. A key written as a string or a template with no expression counts as the name it spells:
+`` globalThis[`setTimeout`] `` and `socket['accept']()` are flagged as their dotted forms are.
 
 Plain AST cannot tell every case. An `.accept()` with a variable for its options (`accept(opts)`) passes. A socket
 the rule cannot trace to a fetch response gets the accept message, which names both remedies: a server socket kept in
@@ -135,7 +136,8 @@ so every exception shows in review and one grep finds them all; without a reason
 a comment anywhere else (a blank line between, the end of a line, a block comment) does not count.
 
 **Options:** none. The rule is plain AST: which files are object code is the host's lint config, which turns the
-rule on for those files only. No config in gco-devkit names it.
+rule on for those files only. Every Durable Object host create-gco-app generates turns it on for `src/**/*.ts`, its
+entry `src/index.ts` and its test files aside.
 
 ```typescript
 setTimeout(() => this.tick(), 1000); // Error: use the alarm
@@ -149,6 +151,45 @@ this.flush = setInterval(() => this.send(), 50); // Valid
 
 // keep-awake:
 setTimeout(run, 50); // Error: the comment needs a reason
+```
+
+### Durable Object Lifecycle Rules
+
+Four rules keep a Durable Object host's lifecycle machinery in the class shell, `src/object-shell.ts`, which
+create-gco-app generates: product code that reached past it could write to an object not set up, create an object a
+stray call reached, or wipe one without deleting what it made outside itself.
+
+| Rule | Flags | Allowed |
+| ---- | ----- | ------- |
+| `storage-in-shell` | the `storage` of `ctx` or of any `.ctx` (`ctx.storage`, `this.ctx.storage`, `object.ctx.storage`), and Drizzle's raw client, the `$client` of `db` or any `.db` (`this.db.$client`): written out (`ctx['storage']` too) or destructured (`const { storage } = this.ctx`, `const { ctx: { storage } } = this`) | anywhere in `src/object-shell.ts`; product code uses `this.db`, or the `db` of the object a hook or task is given |
+| `no-set-alarm` | every read of `setAlarm`, written out or destructured, whatever it is read from | nowhere: the scheduler package owns the alarm, so work for later is a task through the shell's `schedule()` |
+| `delete-all-in-erase` | every read of `deleteAll`, written out or destructured, whatever it is read from | directly in the module function `erase` of `src/object-shell.ts`, the shell's one erase, which deletes external data and the alarm first; not a nested function or arrow inside it, not a class method. Elsewhere call `eraseObject()` |
+| `migrate-in-schema-helpers` | a value read of `migrate` imported from a Drizzle migrator (`drizzle-orm/<driver>/migrator`), named, renamed or through a namespace, read (`migrator.migrate`) or destructured (`const { migrate } = migrator`), and a re-export of it (`export { migrate } from`, `export * from`) | directly in the module functions `createSchema` and `upgradeSchema` of `src/object-shell.ts`; a type (`typeof migrate`) passes anywhere |
+
+Every one exempts test files (`*.test.ts` and the other `.test.` names), so a test can drive the machinery: the
+seeded upgrade test calls the migrator, and scheduler tests arm the alarm. The shell is any file whose path ends in
+`/src/object-shell.ts` (or is `src/object-shell.ts` relative, with Windows separators read as `/`), wherever the lint
+runs from: a file of that name anywhere but directly under a `src/` folder is not the shell.
+
+Plain AST cannot trace a value under another name: `const c = this.ctx; c.storage`, a constructor whose state
+parameter is not named `ctx` (`constructor(state, env) { state.storage.kv.put(…) }`; the generated classes name it
+`ctx`) and a `storage` destructured from a parameter pass, and so does a migrator loaded with a dynamic `import()`.
+A method of another kind named `setAlarm` or `deleteAll` is flagged: silence that line with
+`// eslint-disable-next-line local/<rule> -- <reason>`.
+
+**Options:** none. Which files are host code is the host's lint config, which turns the rules on in a block scoped as
+`keep-objects-asleep`'s.
+
+```typescript
+await this.ctx.storage.kv.put('k', 1); // Error (storage-in-shell): use this.db
+const { storage } = this.ctx; // Error (storage-in-shell)
+this.db.$client.sql.exec('SELECT 1'); // Error (storage-in-shell): the raw storage
+await ctx.storage.setAlarm(at); // Error (no-set-alarm), in the shell too: schedule a task
+await ctx.storage.deleteAll(); // Error (delete-all-in-erase) outside the shell's erase
+await migrate(drizzle(ctx.storage), migrations); // Error (migrate-in-schema-helpers) outside the two helpers
+
+addItem(this.db, name); // Valid
+await schedule(object, 'expire', { at }); // Valid
 ```
 
 ### `module-boundary` Rule
@@ -399,25 +440,37 @@ packages/eslint-local/
 │   ├── plugin/
 │   │   ├── index.ts                    # Plugin entry point
 │   │   └── rules/
+│   │       ├── delete-all-in-erase.ts  # deleteAll only in the class shell's erase
 │   │       ├── keep-objects-asleep.ts  # No timer or awake-holding WebSocket in Durable Object code
+│   │       ├── migrate-in-schema-helpers.ts  # Drizzle's migrator only in the shell's schema helpers
 │   │       ├── module-boundary.ts      # Barrel-only cross-module import enforcement
 │   │       ├── no-hardcoded-user-string.ts  # User-facing copy must resolve through the catalog
 │   │       ├── no-physical-direction-class.ts  # Logical direction classes; locale-aware case on mobile
+│   │       ├── no-set-alarm.ts         # No setAlarm in host code: the scheduler owns the alarm
 │   │       ├── require-d1-session.ts   # D1 access through the Sessions API, never a raw binding
 │   │       ├── schema-ownership.ts     # Domain-scoped schema import enforcement
+│   │       ├── storage-in-shell.ts     # ctx.storage only in the class shell
 │   │       └── test-filename-pattern.ts  # Test filename convention enforcement
 │   └── utils/
+│       ├── ast.ts                      # Plain-AST readings the rules share
 │       ├── class-tokens.ts             # Tailwind class-string shape
+│       ├── durable-object.ts           # Shared by the Durable Object lifecycle rules
 │       └── path.ts                     # Path utilities
 ├── dist/                               # Compiled output (generated)
 ├── tests/
+│   ├── fixtures/
+│   │   └── object-shell.ts.txt         # A generated host's class shell, linted clean by the lifecycle rules
 │   └── rules/
+│       ├── delete-all-in-erase.unit.test.ts
 │       ├── keep-objects-asleep.unit.test.ts
+│       ├── migrate-in-schema-helpers.unit.test.ts
 │       ├── module-boundary.unit.test.ts
 │       ├── no-hardcoded-user-string.unit.test.ts
 │       ├── no-physical-direction-class.unit.test.ts
+│       ├── no-set-alarm.unit.test.ts
 │       ├── require-d1-session.unit.test.ts
 │       ├── schema-ownership.unit.test.ts
+│       ├── storage-in-shell.unit.test.ts
 │       └── test-filename-pattern.unit.test.ts
 ├── tsconfig.json
 ├── package.json
