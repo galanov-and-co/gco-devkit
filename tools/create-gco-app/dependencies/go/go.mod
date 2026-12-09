@@ -4,7 +4,9 @@ go 1.26.11
 
 require (
 	github.com/caarlos0/env/v11 v11.4.2
-	github.com/getkin/kin-openapi v0.153.0
+	// Held at 0.149.0: 0.150.0 and later refuse the {.id} and {;id} path templates the validator tests
+	// build (gco-devkit#1817).
+	github.com/getkin/kin-openapi v0.149.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	// Indirect: the graph otherwise resolves 1.20.1, from prometheus/client_golang v1.25.0 (GO-2026-6865, fixed
