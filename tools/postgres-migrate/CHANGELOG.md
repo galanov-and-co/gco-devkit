@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.2.5](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.4...postgres-migrate-v3.2.5) (2026-12-09)
+
+
+### Dependencies
+
+* **create-gco-app:** Update module github.com/pressly/goose/v3 to v3.30.2 ([#1487](https://github.com/galanov-and-co/gco-devkit/issues/1487)) ([e369bad](https://github.com/galanov-and-co/gco-devkit/commit/e369bad332fdfd13cb2dbeac90a3730dfc43a066))
+* Update npm non-major dependencies ([#1478](https://github.com/galanov-and-co/gco-devkit/issues/1478)) ([fbaf3ab](https://github.com/galanov-and-co/gco-devkit/commit/fbaf3abd9f3bf4c7fc962f87f3a562c92bde05cd))
+
 ## [3.2.4](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.3...postgres-migrate-v3.2.4) (2026-11-16)
 
 
