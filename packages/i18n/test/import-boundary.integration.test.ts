@@ -252,10 +252,10 @@ describe('sideEffects', () => {
   // A bundler drops an unused module only when the package says it has no side effects: without the field,
   // `resolveFormatLocale` from `./registry` carried the whole row table (esbuild 0.28.2, 31715 B minified; 1954 B
   // with it). The polyfill entry is imported for its side effects alone, so `false` would make a bundler drop it.
-  it('names the polyfill entry and the carried data, and nothing else, as having side effects', () => {
+  it('names the polyfill entry, the module it keeps Hermes’s dates in, and the carried data, and nothing else, as having side effects', () => {
     const polyfills = [...new Set(['./react-native', './polyfill/react-native'].map((key) => entryTarget(key)?.default))];
     expect(polyfills).toEqual(['./dist/react-native/index.js']);
-    expect(manifest.sideEffects).toEqual([...polyfills, './vendor/formatjs-data/*/*.js']);
+    expect(manifest.sideEffects).toEqual([...polyfills, './dist/react-native/keep-hermes-dates.js', './vendor/formatjs-data/*/*.js']);
   });
 
   // A carried file registers its data with the FormatJS class on `Intl` and exports nothing, so an app imports it for

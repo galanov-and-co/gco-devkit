@@ -11,6 +11,7 @@
   "main": "dist/index.js",
   "sideEffects": [
     "./dist/react-native/index.js",
+    "./dist/react-native/keep-hermes-dates.js",
     "./vendor/formatjs-data/*/*.js"
   ],
   "types": "dist/index.d.ts",

@@ -53,6 +53,15 @@
  * over, and delegating to the platform's own ICU, so the same input renders
  * differently on iOS and Android. Forcing makes both platforms agree.
  *
+ * One exception: FormatJS prints every calendar as the Gregorian, so the dates
+ * of a language whose calendar is not (`DATE_CALENDARS`: th, fa and ps; azb
+ * through fa) format through Hermes's own `DateTimeFormat`, with the calendar
+ * as a `-u-ca-` tag, since Android defaults to the Gregorian and its `calendar`
+ * option is broken on API 24. `./keep-hermes-dates.js`, imported first, keeps
+ * that class before the force import replaces the global, which stays
+ * FormatJS's. The package's date formatters also take the device's zone from it
+ * for a date formatted without `timeZone`, in every language.
+ *
  * ## Why lookup plural matching
  *
  * FormatJS's best fit can resolve one language's plural rules to another
@@ -69,6 +78,8 @@
  * count) as that default, whatever is registered after it.
  */
 
+// First: keeps Hermes's own `Intl.DateTimeFormat` before FormatJS's replaces it ("Why `polyfill-force`").
+import './keep-hermes-dates.js';
 import '@formatjs/intl-getcanonicallocales/polyfill-force.js';
 import '@formatjs/intl-locale/polyfill-force.js';
 import '@formatjs/intl-pluralrules/polyfill-force.js';

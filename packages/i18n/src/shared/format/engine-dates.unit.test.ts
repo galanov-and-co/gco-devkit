@@ -65,7 +65,7 @@ const rejecting = (rejected: readonly string[]): typeof Intl.DateTimeFormat =>
     }
   } as typeof Intl.DateTimeFormat;
 
-const keep = (Class: typeof Intl.DateTimeFormat | undefined): void => {
+const keep = (Class: unknown): void => {
   (globalThis as Record<symbol, unknown>)[KEPT] = Class;
 };
 
@@ -160,13 +160,15 @@ describe('the zone of a date formatted without one, with Hermes’s class kept',
   it('prints a device zone outside FormatJS’s loaded data at its wall time, and an unknown one without a throw (h)', () => {
     keep(inZone('Europe/Kyiv'));
     expect(formatDateToParts(0, tag('en'), { timeStyle: 'long' }).find((part) => part.type === 'hour')?.value).toBe('3');
-    expect(formatDateToParts(0, tag('th'), { timeStyle: 'long' }).find((part) => part.type === 'hour')?.value).toBe('03');
+    expect(formatDateToParts(0, tag('th'), { timeStyle: 'long' }).find((part) => part.type === 'hour')?.value).toBe('3');
     clearFormatterCaches();
     keep(inZone('Antarctica/Troll'));
     for (const code of ['en', 'th']) {
       expect(() => formatDate(0, tag(code), { timeStyle: 'long' }), code).not.toThrow();
     }
-    expect(formatDate(0, tag('en'), { timeStyle: 'long' })).toBe(native('en', { timeStyle: 'long', timeZone: 'Antarctica/Troll' }).format(0));
+    // Troll keeps UTC+2 in the southern winter: its wall time, under its offset label.
+    const july = Date.UTC(2026, 6, 1);
+    expect(formatDate(july, tag('en'), { timeStyle: 'long' })).toBe('2:00:00 AM GMT+2');
   });
 });
 

@@ -9,8 +9,8 @@ import { Script, createContext } from 'node:vm';
 import type { Context } from 'node:vm';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { WALK_TIMEOUT_MS } from './timeouts.ts';
 import { bundleEntries, dataFiles } from './format-data/react-native-alone.ts';
+import { WALK_TIMEOUT_MS } from './timeouts.ts';
 
 const LONG = { dateStyle: 'long', timeZone: 'UTC' } as const;
 const INSTANT = Date.UTC(2026, 0, 15, 12);

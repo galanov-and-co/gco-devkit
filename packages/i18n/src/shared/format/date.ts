@@ -8,11 +8,13 @@
  */
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
+import { DATE_CALENDARS } from '../../registry/format.generated.js';
 import { I18nError } from '../errors.js';
-import { formatJsFor, keepsDates, refusesUnkeptDates } from '../format-data.js';
+import { formatJsFor, keepsDates, refusesUnkeptDates, withoutUnicodeKeys } from '../format-data.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
 import { isKeptDateShape, keptFallback } from './kept-dates.js';
+import { keptHermesDateTimeFormat } from './kept-hermes.js';
 
 /**
  * FormatJS's `DateTimeFormat`: its zone data is a static map, holding only {@link STATIC_ZONE}'s zones (8.2.2; none
@@ -34,10 +36,10 @@ interface Wall {
 }
 
 /**
- * A FormatJS formatter for a zone FormatJS holds no data for: the engine's own `Intl` gives the zone's wall-clock
- * time, which FormatJS formats as UTC, and the engine's offset label (`GMT+7`, `GMT-3:30`, `GMT+0`) replaces each zone
- * name FormatJS prints. A Worker never loads FormatJS's time-zone data, so every zone but UTC and an offset formats
- * this way there.
+ * A FormatJS formatter for a zone FormatJS holds no data for: the engine's own `Intl` (`Clock`: on React Native the
+ * kept Hermes class, since the global is FormatJS's there) gives the zone's wall-clock time, which FormatJS formats as
+ * UTC, and the engine's offset label (`GMT+7`, `GMT-3:30`, `GMT+0`) replaces each zone name FormatJS prints. A Worker
+ * never loads FormatJS's time-zone data, so every zone but UTC and an offset formats this way there.
  */
 class ZoneSplit implements Intl.DateTimeFormat {
   private readonly clock: Intl.DateTimeFormat;
@@ -45,8 +47,9 @@ class ZoneSplit implements Intl.DateTimeFormat {
   constructor(
     private readonly utc: Intl.DateTimeFormat,
     zone: string,
+    Clock: typeof Intl.DateTimeFormat,
   ) {
-    this.clock = new Intl.DateTimeFormat('en-US', {
+    this.clock = new Clock('en-US', {
       timeZone: zone,
       hourCycle: 'h23',
       era: 'short',
@@ -92,6 +95,87 @@ class ZoneSplit implements Intl.DateTimeFormat {
   }
 }
 
+/** A range's parts from its two ends' `formatToParts`: one end's alone, all `shared`, where the two print the same. */
+class RangeFromParts implements Intl.DateTimeFormat {
+  constructor(private readonly inner: Intl.DateTimeFormat) {}
+
+  readonly format = (date?: Date | number): string => this.inner.format(date);
+
+  formatToParts(date?: Date | number): Intl.DateTimeFormatPart[] {
+    return this.inner.formatToParts(date);
+  }
+
+  formatRange(startDate: Date | number | bigint, endDate: Date | number | bigint): string {
+    return this.formatRangeToParts(startDate, endDate).map(({ value }) => value).join('');
+  }
+
+  formatRangeToParts(startDate: Date | number | bigint, endDate: Date | number | bigint): Intl.DateTimeRangeFormatPart[] {
+    const start = this.inner.formatToParts(Number(startDate));
+    const end = this.inner.formatToParts(Number(endDate));
+    const text = (parts: Intl.DateTimeFormatPart[]): string => parts.map(({ value }) => value).join('');
+    if (text(start) === text(end)) return start.map((part) => ({ ...part, source: 'shared' }));
+    return [
+      ...start.map((part) => ({ ...part, source: 'startRange' as const })),
+      { type: 'literal', value: ' – ', source: 'shared' },
+      ...end.map((part) => ({ ...part, source: 'endRange' as const })),
+    ];
+  }
+
+  resolvedOptions(): Intl.ResolvedDateTimeFormatOptions {
+    return this.inner.resolvedOptions();
+  }
+}
+
+/** The likely region of a language (`th` → `TH`), or `undefined` where the runtime cannot say. */
+function likelyRegion(language: string): string | undefined {
+  try {
+    return new Intl.Locale(language).maximize().region;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The calendar `DATE_CALENDARS` names for a date locale: its own entry, else its language's where the tag carries no
+ * region or the language's likely one (`th-TH`, `fa-IR`; never `ps-PK`, whose region prefers the Gregorian). A `-u-`
+ * key (`en-u-nu-mtei`) is no part of the key.
+ */
+function factCalendar(locale: string): string | undefined {
+  const bare = withoutUnicodeKeys(locale);
+  if (Object.hasOwn(DATE_CALENDARS, bare)) return DATE_CALENDARS[bare];
+  const [language = '', ...rest] = bare.split('-');
+  if (!Object.hasOwn(DATE_CALENDARS, language)) return undefined;
+  const region = rest.find((subtag) => /^(?:[a-z]{2}|\d{3})$/iu.test(subtag));
+  return region === undefined || region.toUpperCase() === likelyRegion(language) ? DATE_CALENDARS[language] : undefined;
+}
+
+/** `locale` with `calendar` as its `-u-ca-` key, merged into a `-u-` extension it carries (`th-u-ca-buddhist-nu-thai`). */
+function calendarTag(locale: string, calendar: string): string {
+  const bare = withoutUnicodeKeys(locale);
+  const keys = locale.slice(bare.length).replace(/^-u/iu, '').replace(/-ca(?:-[0-9a-z]{3,8})*/iu, '');
+  return `${bare}-u-ca-${calendar}${keys}`;
+}
+
+/**
+ * On React Native, the kept Hermes class for a date locale whose calendar FormatJS cannot print, with the calendar as
+ * a `-u-ca-` tag (the caller's own `calendar` in place of the fact's, the option removed: Android's API 24 misreads
+ * it). `undefined` where FormatJS's route formats: a locale outside the fact, one Hermes does not claim, and a zone
+ * the caller passed that Hermes rejects, which takes FormatJS's route with the zone as given, as before.
+ */
+function onHermes(Hermes: typeof Intl.DateTimeFormat, locale: string, given: Intl.DateTimeFormatOptions | undefined): Intl.DateTimeFormat | undefined {
+  const fact = factCalendar(locale);
+  if (fact === undefined || Hermes.supportedLocalesOf(withoutUnicodeKeys(locale)).length === 0) return undefined;
+  const { calendar = fact, ...options } = given ?? {};
+  let format: Intl.DateTimeFormat;
+  try {
+    format = new Hermes(calendarTag(locale, calendar), options);
+  } catch (error) {
+    if (error instanceof RangeError && given?.timeZone !== undefined) return undefined;
+    throw error;
+  }
+  return typeof format.formatRange === 'function' && typeof format.formatRangeToParts === 'function' ? format : new RangeFromParts(format);
+}
+
 /**
  * On the FormatJS path, a zone FormatJS formats itself is UTC or a name of it, an offset, or one its loaded time-zone
  * data holds; any other is split (`ZoneSplit`), and every named zone while no data is loaded, 8.2.2's static
@@ -100,7 +184,11 @@ class ZoneSplit implements Intl.DateTimeFormat {
  */
 const cachedDateTimeFormat = memoizeFormatter((tag, given: Intl.DateTimeFormatOptions | undefined) => {
   const locale = resolveFormatLocale(tag, 'date');
-  const FormatJs = formatJsFor('date', locale) as FormatJsDateTimeFormat | undefined;
+  // On React Native the global is FormatJS's class, with the golden zone data the root layout loads.
+  const Hermes = keptHermesDateTimeFormat();
+  const hermes = Hermes === undefined ? undefined : onHermes(Hermes, locale, given);
+  if (hermes !== undefined) return hermes;
+  const FormatJs = (formatJsFor('date', locale) ?? (Hermes === undefined ? undefined : Intl.DateTimeFormat)) as FormatJsDateTimeFormat | undefined;
   if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, given);
   const options = keepsDates(locale) && !isKeptDateShape(given) ? keptFallback(given) : given;
   const zone = options?.timeZone ?? '';
@@ -117,25 +205,30 @@ const cachedDateTimeFormat = memoizeFormatter((tag, given: Intl.DateTimeFormatOp
   }
   const utc = new FormatJs(locale, { ...options, timeZone: 'UTC' });
   try {
-    return new ZoneSplit(utc, zone);
-  } catch {
+    return new ZoneSplit(utc, zone, Hermes ?? Intl.DateTimeFormat);
+  } catch (error) {
+    // A zone Hermes rejects (a device's tzdata older than it) takes FormatJS with the zone as given, as before.
+    if (Hermes !== undefined && error instanceof RangeError) return new FormatJs(locale, options);
     throw new I18nError(`${tag}: its date set formats through FormatJS, and neither FormatJS nor the engine knows the time zone "${zone}"`);
   }
 });
 
 /**
  * The engine's own `Intl.DateTimeFormat` for its default zone, keyed by no locale: a full cache clear drops it, and a
- * registration, whose data never reaches it, keeps it.
+ * registration, whose data never reaches it, keeps it. On React Native, the kept Hermes class: the device's zone.
  */
-const cachedEngineDefault = memoizeFormatter(() => new Intl.DateTimeFormat());
+const cachedEngineDefault = memoizeFormatter(() => new (keptHermesDateTimeFormat() ?? Intl.DateTimeFormat)());
 
 /**
  * The cached `Intl.DateTimeFormat` for this locale and option set, built for
  * the locale format resolution gives the `date` set: the language's own, or its
  * registry `format_locale` where CLDR has no dates for it.
  *
- * On the FormatJS path a call without `timeZone` is given the engine's own zone: FormatJS's default is UTC whatever
- * the engine's is. A zone neither FormatJS nor the engine knows throws `I18nError` naming the language and the zone.
+ * On the FormatJS path, and on React Native in every language, a call without `timeZone` is given the engine's own
+ * zone (the device's): FormatJS's default is UTC whatever the engine's is. On React Native a date locale whose calendar
+ * FormatJS cannot print (`DATE_CALENDARS`) formats through Hermes's own class, in that calendar. A zone neither
+ * FormatJS nor the engine knows throws `I18nError` naming the language and the zone; on React Native a passed zone
+ * Hermes rejects formats as FormatJS formats it, or throws its `RangeError`.
  * Where the language's last `catalogFor` call refused option sets outside `KEPT_DATE_OPTIONS` (outside production),
  * such a set throws `I18nError` naming the language and the options, in every language: the engine's own as well as
  * an add-on one, whose production Worker prints `keptFallback`'s kept set in its place.
@@ -150,7 +243,7 @@ export function getDateTimeFormat(locale: LocaleTag, options?: Intl.DateTimeForm
     );
   }
   const onFormatJs = formatJsFor('date', resolveFormatLocale(locale, 'date')) !== undefined;
-  if (onFormatJs && options?.timeZone === undefined) {
+  if ((onFormatJs || keptHermesDateTimeFormat() !== undefined) && options?.timeZone === undefined) {
     return cachedDateTimeFormat(locale, { ...options, timeZone: cachedEngineDefault('').resolvedOptions().timeZone });
   }
   return cachedDateTimeFormat(locale, options);

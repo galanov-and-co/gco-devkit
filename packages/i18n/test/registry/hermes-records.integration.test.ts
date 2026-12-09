@@ -84,7 +84,7 @@ const calendarYear = (locale: string, calendar: string, instant: number): string
 
 describe('the Hermes calendar record', () => {
   it('names th, fa, ps and azb from DATE_CALENDARS', () => {
-    expect(inTheFact.toSorted()).toEqual(['azb', 'fa', 'ps', 'th']);
+    expect([...inTheFact].sort()).toEqual(['azb', 'fa', 'ps', 'th']);
   });
 
   it.each(PLATFORMS)('prints each language’s calendar year on %s, for every language whose date locale has one', (platform) => {
