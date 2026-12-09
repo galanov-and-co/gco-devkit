@@ -432,8 +432,40 @@ function dateCalendar(locale: string, core: CldrCore): string | undefined {
   const likely = core.likelySubtags[base] ?? core.likelySubtags[languageOf(base)];
   const region = regionOf(base) ?? (likely === undefined ? undefined : regionOf(likely));
   if (region === undefined) return undefined;
+  const first = regionCalendar(region, core);
+  return first === undefined || first === 'gregory' ? undefined : first;
+}
+
+/** A region's first calendar in `calendarPreferenceData` (`001`'s for a region it does not list), as a `-u-ca-` value. */
+function regionCalendar(region: string, core: CldrCore): string | undefined {
   const first = (core.calendarPreference[region] ?? core.calendarPreference['001'])?.[0];
-  return first === undefined || first === 'gregorian' ? undefined : (CALENDAR_VALUES[first] ?? first);
+  return first === undefined ? undefined : (CALENDAR_VALUES[first] ?? first);
+}
+
+/**
+ * Per region `calendarPreferenceData` lists whose first calendar is one of `calendars`' values (the date calendars):
+ * that calendar, as a `-u-ca-` value, so that a regional tag of a language in `calendars` takes its region's calendar
+ * (`fa-AF` the Persian). It must be the same under every release in `cores`; a region where two differ stops the
+ * build, naming the region and both releases.
+ */
+export function dateCalendarRegions(calendars: Readonly<Record<string, string>>, cores: readonly CldrCore[]): Record<string, string> {
+  const wanted = new Set(Object.values(calendars));
+  const regions = [...new Set(cores.flatMap((core) => Object.keys(core.calendarPreference)))].filter((r) => r !== '001').sort();
+  const named: Record<string, string> = {};
+  for (const region of regions) {
+    const values = cores.map((core) => regionCalendar(region, core));
+    if (!values.some((value) => value !== undefined && wanted.has(value))) continue;
+    const differing = values.findIndex((value) => value !== values[0]);
+    if (differing !== -1) {
+      throw new Error(
+        `DATE_CALENDAR_REGIONS ${region}: ${values[0] ?? 'none'} under cldr-core ${cores[0]?.version ?? '?'} and ` +
+          `${values[differing] ?? 'none'} under ${cores[differing]?.version ?? '?'}; the releases in CLDR_RELEASES ` +
+          'must agree on a region\'s first calendar',
+      );
+    }
+    named[region] = values[0]!;
+  }
+  return named;
 }
 
 /**
@@ -521,6 +553,17 @@ export function generateFormatModule(source: RegistrySource, cores: readonly Cld
     ' */',
     `export const DATE_CALENDARS: Readonly<Record<string, string>> = {\n${Object.entries(dateCalendars(source, cores))
       .map(([locale, calendar]) => `  ${json(locale)}: ${json(calendar)},`)
+      .join('\n')}\n};`,
+    '',
+    '/**',
+    " * Per region whose first calendar in cldr-core's `calendarPreferenceData` is one of `DATE_CALENDARS`' calendars:",
+    ' * that calendar, the same under each release in `CLDR_RELEASES`. A regional tag of a language in `DATE_CALENDARS`',
+    " * takes its region's calendar here (`fa-AF` the Persian), and a region not named here the Gregorian (`ps-PK`).",
+    ' */',
+    `export const DATE_CALENDAR_REGIONS: Readonly<Record<string, string>> = {\n${Object.entries(
+      dateCalendarRegions(dateCalendars(source, cores), cores),
+    )
+      .map(([region, calendar]) => `  ${json(region)}: ${json(calendar)},`)
       .join('\n')}\n};`,
     '',
   ].join('\n');

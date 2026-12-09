@@ -748,8 +748,9 @@ Dates are the one exception. FormatJS prints every calendar as the Gregorian, so
 `formatDateToParts` and `getDateTimeFormat` build it with the calendar as a `-u-ca-` key (`th-u-ca-buddhist`): Android
 prints the Gregorian calendar whatever the language, and API 24 misreads the `calendar` option. A caller's own
 `calendar` takes the key's place, so `calendar: 'gregory'` prints th's dates in the Gregorian calendar. A regional tag
-takes its language's calendar only in the language's likely region (`th-TH`, `fa-IR`); `fa-AF` and `ps-PK` format
-through FormatJS. So does a locale Hermes does not claim, in the Gregorian calendar, as before. Where the kept class
+takes its region's first calendar in CLDR (`DATE_CALENDAR_REGIONS`): `th-TH` the Buddhist, `fa-IR` and `fa-AF` the
+Persian, and `ps-PK`, whose region prefers the Gregorian, formats through FormatJS. So does a locale Hermes does not
+claim, in the Gregorian calendar, as before. Where the kept class
 has no `formatRange` or `formatRangeToParts`, a range is built from its two ends' parts, joined by ` – `. A direct
 `new Intl.DateTimeFormat()` gets FormatJS's class and the Gregorian calendar.
 

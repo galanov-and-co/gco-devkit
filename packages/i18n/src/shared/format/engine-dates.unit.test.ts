@@ -95,7 +95,7 @@ const formatJsGlobal = (): void => {
 
 beforeAll(() => {
   FormatJs.__addTZData(readTimeZoneData('golden'));
-  for (const code of ['en', 'de', 'ar', 'en-XA', 'th']) FormatJs.__addLocaleData(...(readFormatData(code, ['date']).date ?? []));
+  for (const code of ['en', 'de', 'ar', 'en-XA', 'th', 'fa', 'ps']) FormatJs.__addLocaleData(...(readFormatData(code, ['date']).date ?? []));
 });
 
 beforeEach(() => {
@@ -138,6 +138,21 @@ describe('a language whose calendar FormatJS cannot print, with Hermes’s class
   it('puts a caller’s calendar into the tag and takes the option out', () => {
     getDateTimeFormat(tag('th'), { ...LONG, calendar: 'gregory' });
     expect(Recording.built.filter(([locale]) => locale !== undefined)).toEqual([['th-u-ca-gregory', LONG]]);
+  });
+
+  it('takes a regional tag’s calendar from its region’s first in CLDR', () => {
+    const built = (code: string): Construction[] => {
+      Recording.built.length = 0;
+      getDateTimeFormat(tag(code), LONG);
+      return Recording.built.filter(([locale]) => locale !== undefined);
+    };
+    expect(built('th-TH')).toEqual([['th-TH-u-ca-buddhist', LONG]]);
+    expect(built('fa-IR')).toEqual([['fa-IR-u-ca-persian', LONG]]);
+    // AF prefers the Persian calendar, though fa's likely region is IR; PK prefers the Gregorian.
+    expect(built('fa-AF')).toEqual([['fa-AF-u-ca-persian', LONG]]);
+    expect(built('ps-AF')).toEqual([['ps-AF-u-ca-persian', LONG]]);
+    expect(built('ps-PK')).toEqual([]);
+    expect(getDateTimeFormat(tag('ps-PK'), LONG)).toBeInstanceOf(FormatJs);
   });
 
   it('leaves every other language on FormatJS’s class', () => {

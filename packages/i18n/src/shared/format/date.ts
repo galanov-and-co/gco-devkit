@@ -8,7 +8,7 @@
  */
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
-import { DATE_CALENDARS } from '../../registry/format.generated.js';
+import { DATE_CALENDAR_REGIONS, DATE_CALENDARS } from '../../registry/format.generated.js';
 import { I18nError } from '../errors.js';
 import { formatJsFor, keepsDates, refusesUnkeptDates, withoutUnicodeKeys } from '../format-data.js';
 import type { LocaleTag } from '../locale.js';
@@ -142,27 +142,19 @@ class RangeFromParts implements Intl.DateTimeFormat {
   }
 }
 
-/** The likely region of a language (`th` → `TH`), or `undefined` where the runtime cannot say. */
-function likelyRegion(language: string): string | undefined {
-  try {
-    return new Intl.Locale(language).maximize().region;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
- * The calendar `DATE_CALENDARS` names for a date locale: its own entry, else its language's where the tag carries no
- * region or the language's likely one (`th-TH`, `fa-IR`; never `ps-PK`, whose region prefers the Gregorian). A `-u-`
- * key (`en-u-nu-mtei`) is no part of the key.
+ * The calendar `DATE_CALENDARS` names for a date locale: its own entry; else, for a tag of a language there, its
+ * language's where the tag carries no region, and its region's first calendar (`DATE_CALENDAR_REGIONS`) where it
+ * does: `fa-AF` the Persian, `ps-PK` none. A `-u-` key (`en-u-nu-mtei`) is no part of the key.
  */
 function factCalendar(locale: string): string | undefined {
   const bare = withoutUnicodeKeys(locale);
   if (Object.hasOwn(DATE_CALENDARS, bare)) return DATE_CALENDARS[bare];
   const [language = '', ...rest] = bare.split('-');
   if (!Object.hasOwn(DATE_CALENDARS, language)) return undefined;
-  const region = rest.find((subtag) => /^(?:[a-z]{2}|\d{3})$/iu.test(subtag));
-  return region === undefined || region.toUpperCase() === likelyRegion(language) ? DATE_CALENDARS[language] : undefined;
+  const region = rest.find((subtag) => /^(?:[a-z]{2}|\d{3})$/iu.test(subtag))?.toUpperCase();
+  if (region === undefined) return DATE_CALENDARS[language];
+  return Object.hasOwn(DATE_CALENDAR_REGIONS, region) ? DATE_CALENDAR_REGIONS[region] : undefined;
 }
 
 /** `locale` with `calendar` as its `-u-ca-` key, merged into a `-u-` extension it carries (`th-u-ca-buddhist-nu-thai`). */
