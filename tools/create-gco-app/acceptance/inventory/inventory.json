@@ -4070,6 +4070,7 @@
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > admits @opentelemetry/api 1.10 for every OpenTelemetry 2.x package that caps it",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > carries no undici or sharp floor",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > fails fast for missing catalog version lookups",
+      "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors chrome-launcher under @lhci/cli past the rimraf 3 that brings glob 7 (GHSA-c6wh-w8c3-cv3g)",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors fflate under satori at the first 0.7.x clear of GHSA-px8p-9vwx-vf98",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors glob at the first release clear of GHSA-3g3m-2fjr-6pw4 under the mobile parents only",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors minimatch at 11.0.10 under the ESLint, Expo and test-exclude 7 parents only",

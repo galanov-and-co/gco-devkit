@@ -9,7 +9,7 @@
  * lockfile: it is the one document holding `importers` or `packages` that is
  * not an env lockfile. A single-document file is that document.
  *
- * Same rule as nightale `scripts/pnpm-lockfile-document.mjs` and gco-runners
+ * Same rule as nightale `scripts/pnpm-lockfile-document.mjs` and freerun
  * `website/web/scripts/pnpm-lockfile.ts`. It throws rather than guess.
  */
 

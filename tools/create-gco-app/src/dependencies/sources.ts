@@ -297,6 +297,21 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     appliesTo: (components) => components.some((c) => c.type === 'website'),
   },
   {
+    // A website's Lighthouse CI. Scoped to @lhci/cli: lighthouse itself depends
+    // on chrome-launcher 1.x, which the override must not move.
+    selector: '@lhci/cli>chrome-launcher',
+    floor: '^0.15.2',
+    reason:
+      'glob 14.0.6 is the only release clear of GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern ' +
+      'bypassed when root/cwd holds braces, every version below 14.0.6). glob 7.2.3 arrives through ' +
+      '@lhci/cli 0.16.1 (the newest) > chrome-launcher 0.13.4 > rimraf 3, which calls glob 7\'s ' +
+      'callback API, so glob itself cannot move. chrome-launcher 0.14.0 dropped rimraf for fs.rm, and ' +
+      "@lhci/cli's `^0.13.4` admits no 0.14+. lhci calls only `Launcher.getInstallations()`, which " +
+      '0.15.2 (the newest CommonJS release) still exports.',
+    expiry: 'retire when the @lhci/cli in the catalog declares chrome-launcher >= 0.14.0.',
+    appliesTo: (components) => components.some((c) => c.type === 'website'),
+  },
+  {
     // Version-scoped, not `miniflare>ws`: a `name@range` key is one the weekly
     // checker can grade, so it reports this floor STALE once miniflare moves.
     selector: 'ws@8',
@@ -336,6 +351,10 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * only parents are satori, a website devDependency, and satori's
  * @shuding/opentype.js, whose ^0.7.3 admits the fix and takes it from the same
  * resolution, so the floor arrives with a website only.
+ *
+ * The chrome-launcher floor: measured on 2026-12-08 by `pnpm why -r glob@7.2.3`
+ * on a fresh create-gco-app 10.1.0 scaffold with a website. Its only path is the
+ * website's @lhci/cli devDependency, so the floor arrives with a website only.
  *
  * The ws floor: read on 2026-12-02 from the manifests. The website, worker and
  * D1 templates each declare `wrangler`; the catalog's wrangler 4.168.0 depends
