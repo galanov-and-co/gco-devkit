@@ -118,7 +118,8 @@ config names as object code, flags what keeps one awake:
 
 A runtime global is one no declaration in the file shadows: a lint config that declares the runtime's globals, as a
 host's does with `globals.serviceworker`, does not hide it. A timer's type (`ReturnType<typeof setTimeout>`) and
-`clearTimeout` pass.
+`clearTimeout` pass. A key written as a string or a template with no expression counts as the name it spells:
+`` globalThis[`setTimeout`] `` and `socket['accept']()` are flagged as their dotted forms are.
 
 Plain AST cannot tell every case. An `.accept()` with a variable for its options (`accept(opts)`) passes. A socket
 the rule cannot trace to a fetch response gets the accept message, which names both remedies: a server socket kept in
@@ -163,15 +164,18 @@ stray call reached, or wipe one without deleting what it made outside itself.
 | `storage-in-shell` | the `storage` of `ctx` or of any `.ctx` (`ctx.storage`, `this.ctx.storage`, `object.ctx.storage`), and Drizzle's raw client, the `$client` of `db` or any `.db` (`this.db.$client`): written out (`ctx['storage']` too) or destructured (`const { storage } = this.ctx`, `const { ctx: { storage } } = this`) | anywhere in `src/object-shell.ts`; product code uses `this.db`, or the `db` of the object a hook or task is given |
 | `no-set-alarm` | every read of `setAlarm`, written out or destructured, whatever it is read from | nowhere: the scheduler package owns the alarm, so work for later is a task through the shell's `schedule()` |
 | `delete-all-in-erase` | every read of `deleteAll`, written out or destructured, whatever it is read from | directly in the module function `erase` of `src/object-shell.ts`, the shell's one erase, which deletes external data and the alarm first; not a nested function or arrow inside it, not a class method. Elsewhere call `eraseObject()` |
-| `migrate-in-schema-helpers` | a value read of `migrate` imported from a Drizzle migrator (`drizzle-orm/<driver>/migrator`), named, renamed or through a namespace (`migrator.migrate`), and a re-export of it (`export { migrate } from`, `export * from`) | directly in the module functions `createSchema` and `upgradeSchema` of `src/object-shell.ts`; a type (`typeof migrate`) passes anywhere |
+| `migrate-in-schema-helpers` | a value read of `migrate` imported from a Drizzle migrator (`drizzle-orm/<driver>/migrator`), named, renamed or through a namespace, read (`migrator.migrate`) or destructured (`const { migrate } = migrator`), and a re-export of it (`export { migrate } from`, `export * from`) | directly in the module functions `createSchema` and `upgradeSchema` of `src/object-shell.ts`; a type (`typeof migrate`) passes anywhere |
 
 Every one exempts test files (`*.test.ts` and the other `.test.` names), so a test can drive the machinery: the
-seeded upgrade test calls the migrator, and scheduler tests arm the alarm. The shell is matched by its path ending in
-`src/object-shell.ts`, wherever the lint runs from; a file of that name in a subfolder is not the shell.
+seeded upgrade test calls the migrator, and scheduler tests arm the alarm. The shell is any file whose path ends in
+`/src/object-shell.ts` (or is `src/object-shell.ts` relative, with Windows separators read as `/`), wherever the lint
+runs from: a file of that name anywhere but directly under a `src/` folder is not the shell.
 
-Plain AST cannot trace a value under another name: `const c = this.ctx; c.storage` and a `storage` destructured from a
-parameter pass, and so does a migrator loaded with a dynamic `import()`. A method of another kind named `setAlarm` or
-`deleteAll` is flagged: silence that line with `// eslint-disable-next-line local/<rule> -- <reason>`.
+Plain AST cannot trace a value under another name: `const c = this.ctx; c.storage`, a constructor whose state
+parameter is not named `ctx` (`constructor(state, env) { state.storage.kv.put(…) }`; the generated classes name it
+`ctx`) and a `storage` destructured from a parameter pass, and so does a migrator loaded with a dynamic `import()`.
+A method of another kind named `setAlarm` or `deleteAll` is flagged: silence that line with
+`// eslint-disable-next-line local/<rule> -- <reason>`.
 
 **Options:** none. Which files are host code is the host's lint config, which turns the rules on in a block scoped as
 `keep-objects-asleep`'s.
@@ -448,6 +452,7 @@ packages/eslint-local/
 │   │       ├── storage-in-shell.ts     # ctx.storage only in the class shell
 │   │       └── test-filename-pattern.ts  # Test filename convention enforcement
 │   └── utils/
+│       ├── ast.ts                      # Plain-AST readings the rules share
 │       ├── class-tokens.ts             # Tailwind class-string shape
 │       ├── durable-object.ts           # Shared by the Durable Object lifecycle rules
 │       └── path.ts                     # Path utilities

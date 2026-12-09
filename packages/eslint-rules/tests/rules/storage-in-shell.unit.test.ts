@@ -37,6 +37,9 @@ tsRuleTester.run('storage-in-shell', rule, {
     // The class shell holds every storage access
     { filename: SHELL, code: shellSource },
     { filename: SHELL, code: 'function erase(ctx) { return ctx.storage.deleteAll(); }' },
+    // The shell by a relative path, as a lint from the host's folder may give it, and by a Windows path
+    { filename: 'src/object-shell.ts', code: 'ctx.storage.deleteAll();' },
+    { filename: 'C:\\work\\host\\src\\object-shell.ts', code: 'ctx.storage.deleteAll();' },
     // A class reaches its storage through the shell's Drizzle database
     {
       filename: CLASS,

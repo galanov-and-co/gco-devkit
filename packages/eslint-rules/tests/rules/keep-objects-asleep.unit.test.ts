@@ -136,6 +136,15 @@ setTimeout(run, 50);`,
       code: "socket['accept']();",
       errors: [{ messageId: 'accept' }],
     },
+    // A key written as a template literal with no expression is written out too
+    {
+      code: 'socket[`accept`](); globalThis[`setTimeout`](run, 10); await scheduler[`wait`](10);',
+      errors: [
+        { messageId: 'accept' },
+        { messageId: 'timer', data: { name: 'setTimeout' } },
+        { messageId: 'timer', data: { name: 'scheduler.wait' } },
+      ],
+    },
     // The standard accept with its options
     {
       code: 'server.accept({ allowHalfOpen: true });',

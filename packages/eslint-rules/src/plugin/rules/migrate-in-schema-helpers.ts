@@ -8,7 +8,8 @@
  * object a stray call reached, or bring an erased one back. The rule flags, anywhere but directly
  * in those two functions of the shell:
  *   - a value read of `migrate` imported from a Drizzle migrator, `drizzle-orm/<driver>/migrator`,
- *     named, renamed (`{ migrate as run }`) or through a namespace (`migrator.migrate`);
+ *     named, renamed (`{ migrate as run }`) or through a namespace, read (`migrator.migrate`) or
+ *     destructured (`const { migrate } = migrator`);
  *   - a re-export of it, which would hand it to any module.
  * A type (`typeof migrate`) passes; a dynamic `import()` is not traced. Test files are exempt, so
  * the seeded upgrade test can call the migrator directly.
@@ -18,7 +19,8 @@
 
 import type { Rule, Scope } from 'eslint';
 
-import { enclosingModuleFunction, isShellFile, isTestFile, propertyName } from '../../utils/durable-object.js';
+import { destructuredKey, isTypeQuery, propertyName } from '../../utils/ast.js';
+import { enclosingModuleFunction, isShellFile, isTestFile } from '../../utils/durable-object.js';
 
 /** Every Drizzle driver's migrator module; `drizzle-orm/migrator` itself holds no `migrate`. */
 const MIGRATOR = /^drizzle-orm\/.+\/migrator$/;
@@ -38,9 +40,20 @@ function moduleSideName(name: { type: string; name?: string; value?: unknown }):
   return typeof name.value === 'string' ? name.value : undefined;
 }
 
-/** Whether a reference sits in a type, `typeof migrate`, which runs nothing. */
-function isTypeQuery(identifier: EsIdentifier): boolean {
-  return (identifier.parent as { type: string }).type === 'TSTypeQuery';
+/** Where a namespace binding gives up its `migrate`: `m.migrate`, `m['migrate']`, or `{ migrate }` destructured from it. */
+function namespaceMigrateReads(identifier: EsIdentifier): Rule.Node[] {
+  const parent = identifier.parent;
+  if (parent.type === 'MemberExpression' && parent.object === identifier) {
+    return propertyName(parent) === MIGRATE ? [parent] : [];
+  }
+  const pattern =
+    parent.type === 'VariableDeclarator' && parent.init === identifier
+      ? parent.id
+      : parent.type === 'AssignmentExpression' && parent.right === identifier
+        ? parent.left
+        : undefined;
+  if (pattern?.type !== 'ObjectPattern') return [];
+  return pattern.properties.filter((property) => destructuredKey(property as Rule.Node) === MIGRATE) as Rule.Node[];
 }
 
 const rule: Rule.RuleModule = {
@@ -81,13 +94,9 @@ const rule: Rule.RuleModule = {
       if (specifier.type === 'ImportSpecifier' && specifier.imported) {
         return moduleSideName(specifier.imported) === MIGRATE ? reads : [];
       }
-      // A namespace or default import: only its `migrate` member is the migrator
-      return reads
-        .map((identifier) => identifier.parent)
-        .filter(
-          (parent): parent is Extract<Rule.Node, { type: 'MemberExpression' }> =>
-            parent.type === 'MemberExpression' && propertyName(parent) === MIGRATE,
-        );
+      // A namespace or default import: only its `migrate` member is the migrator, read (`m.migrate`) or
+      // destructured (`const { migrate } = m`)
+      return reads.flatMap((identifier) => namespaceMigrateReads(identifier));
     }
 
     return {

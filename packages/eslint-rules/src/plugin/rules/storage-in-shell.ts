@@ -18,14 +18,8 @@
 
 import type { Rule } from 'eslint';
 
-import {
-  destructuredKey,
-  destructuresFrom,
-  isShellFile,
-  isTestFile,
-  namesProperty,
-  propertyName,
-} from '../../utils/durable-object.js';
+import { destructuredKey, propertyName } from '../../utils/ast.js';
+import { destructuresFrom, isShellFile, isTestFile, namesProperty } from '../../utils/durable-object.js';
 
 /** Each raw way into storage: the property read, and what it is read from. */
 const RAW = [

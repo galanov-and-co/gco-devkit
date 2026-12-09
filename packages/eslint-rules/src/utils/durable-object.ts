@@ -1,14 +1,13 @@
 /**
- * What the Durable Object lint rules share: the written-out name a member
- * expression reads, which files are tests or the host's class shell, and the
- * module function a node sits in.
+ * What the Durable Object lifecycle rules share: which files are tests or the
+ * host's class shell, the module function a node sits in, and the reads of a
+ * name, written out or destructured.
  */
 
 import type { Rule } from 'eslint';
 
+import { destructuredKey, propertyName, unwrap } from './ast.js';
 import { toPosix } from './path.js';
-
-type EsMemberExpression = Extract<Rule.Node, { type: 'MemberExpression' }>;
 
 /** Just enough of what can hold an object pattern: a declarator, an assignment or an outer pattern's property. */
 interface PatternHolder {
@@ -26,18 +25,6 @@ export const SHELL_FILE = 'src/object-shell.ts';
 /** A test file by the portfolio's naming, `name.unit.test.ts` and the rest. */
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
-/** Wrappers that leave the value as it is: `x!`, `x as T`, `x satisfies T`, and an optional chain's `a?.b`. */
-const VALUE_WRAPPERS = new Set(['TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'ChainExpression']);
-
-/** `node` with any TypeScript value wrappers taken off. */
-export function unwrap(node: Rule.Node): Rule.Node {
-  let current = node as Rule.Node & { expression?: Rule.Node };
-  while (VALUE_WRAPPERS.has(current.type) && current.expression) {
-    current = current.expression as Rule.Node & { expression?: Rule.Node };
-  }
-  return current;
-}
-
 /**
  * Whether `node` names `name`: the identifier itself (`ctx`), or a member that reads it
  * written out (`this.ctx`, `object.ctx`, `this['ctx']`), through any TypeScript wrapper.
@@ -46,15 +33,6 @@ export function namesProperty(node: Rule.Node, name: string): boolean {
   const target = unwrap(node);
   if (target.type === 'Identifier') return target.name === name;
   return target.type === 'MemberExpression' && propertyName(target) === name;
-}
-
-/** The key a destructuring property names when it is written out: `storage` in `{ storage }` or `{ storage: s }`. */
-export function destructuredKey(node: Rule.Node): string | undefined {
-  if (node.type !== 'Property' || node.parent.type !== 'ObjectPattern') return undefined;
-  const { key } = node;
-  if (!node.computed && key.type === 'Identifier') return key.name;
-  if (key.type === 'Literal' && typeof key.value === 'string') return key.value;
-  return undefined;
 }
 
 /**
@@ -71,19 +49,6 @@ export function destructuresFrom(property: Rule.Node, name: string): boolean {
     return holder.right !== undefined && namesProperty(holder.right, name);
   }
   return holder?.type === 'Property' && holder.value === pattern && destructuredKey(holder as Rule.Node) === name;
-}
-
-/** The property name a member expression reads when it is written out: `a.b`, `a['b']`, `` a[`b`] ``. */
-export function propertyName(node: Pick<EsMemberExpression, 'computed' | 'property'>): string | undefined {
-  const { property } = node;
-  if (!node.computed && property.type === 'Identifier') return property.name;
-  if (node.computed && property.type === 'Literal' && typeof property.value === 'string') {
-    return property.value;
-  }
-  if (node.computed && property.type === 'TemplateLiteral' && property.expressions.length === 0) {
-    return property.quasis[0]?.value.cooked ?? undefined;
-  }
-  return undefined;
 }
 
 /** Whether `filename` is a test file, which may drive the object machinery directly. */

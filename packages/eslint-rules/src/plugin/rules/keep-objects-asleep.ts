@@ -32,6 +32,8 @@
 
 import type { Rule, Scope } from 'eslint';
 
+import { isTypeQuery, propertyName, unwrap } from '../../utils/ast.js';
+
 const TIMERS = new Set(['setTimeout', 'setInterval']);
 /** Names for the global object a timer can be read through. */
 const GLOBAL_OBJECTS = new Set(['globalThis', 'self']);
@@ -59,16 +61,6 @@ interface Shape {
   callee?: Shape;
 }
 
-/** Wrappers that leave the value as it is: `x!`, `x as T`, `x satisfies T`, and an optional chain's `a?.b()`. */
-const VALUE_WRAPPERS = new Set(['TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'ChainExpression']);
-
-/** `node` with any TypeScript value wrappers taken off. */
-function unwrap(node: Shape | null | undefined): Shape | null | undefined {
-  let current = node;
-  while (current && VALUE_WRAPPERS.has(current.type)) current = current.expression;
-  return current;
-}
-
 /**
  * Whether `node` is an awaited fetch, a response: `await fetch(url)`, or a
  * `fetch` method's, `await env.FEED.fetch(request)` or `await stub.fetch(request)`.
@@ -83,21 +75,6 @@ function isAwaitedFetch(node: Shape | null | undefined): boolean {
   if (callee?.type === 'Identifier') return callee.name === 'fetch';
   if (callee?.type !== 'MemberExpression' || callee.property === undefined) return false;
   return propertyName(callee as unknown as EsMemberExpression) === 'fetch';
-}
-
-/** The property name a member expression reads when it is written out: `a.b`, `a['b']`. */
-function propertyName(node: Pick<EsMemberExpression, 'computed' | 'property'>): string | undefined {
-  const { property } = node;
-  if (!node.computed && property.type === 'Identifier') return property.name;
-  if (node.computed && property.type === 'Literal' && typeof property.value === 'string') {
-    return property.value;
-  }
-  return undefined;
-}
-
-/** Whether a reference sits in a type, `typeof setTimeout`, which starts nothing. */
-function isTypeQuery(identifier: EsIdentifier): boolean {
-  return (identifier.parent as { type: string }).type === 'TSTypeQuery';
 }
 
 /** A runtime global: declared by nothing in the file, though the config or a comment may declare it. */

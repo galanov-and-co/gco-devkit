@@ -49,6 +49,17 @@ export async function upgradeSchema(instance, ctx) { await migrate(drizzle(ctx.s
     { filename: MODULE, code: 'function migrate(rows) { return rows; } migrate([]);' },
     { filename: MODULE, code: "import { migrate } from '#/rooms/legacy.js'; migrate(rows);" },
     { filename: MODULE, code: 'await this.migrate(); await store.migrate();' },
+    // A namespace destructured for something else, or a namespace of another module
+    {
+      filename: MODULE,
+      code: "import * as m from 'drizzle-orm/durable-sqlite/migrator'; const { other } = m;",
+    },
+    { filename: MODULE, code: "import * as m from '#/rooms/legacy.js'; const { migrate } = m; migrate(rows);" },
+    // The shell's helpers may destructure it too
+    {
+      filename: SHELL,
+      code: "import * as m from 'drizzle-orm/durable-sqlite/migrator'; async function createSchema(db) { const { migrate } = m; await migrate(db, x); }",
+    },
     // Drizzle's other migrator export is not the migrator
     { filename: MODULE, code: "import { readMigrationFiles } from 'drizzle-orm/migrator'; readMigrationFiles(config);" },
     // The seeded upgrade test calls the migrator directly
@@ -77,6 +88,15 @@ await run(db, config);
 await migrator.migrate(db, migrations);
 await migrator['migrate'](db, migrations);`,
       errors: [{ messageId: 'migrate' }, { messageId: 'migrate' }, { messageId: 'migrate' }],
+    },
+    // Destructured from a namespace import, renamed or not
+    {
+      filename: MODULE,
+      code: `import * as m from 'drizzle-orm/durable-sqlite/migrator';
+const { migrate } = m;
+const { migrate: run } = m;
+await migrate(db, migrations);`,
+      errors: [{ messageId: 'migrate' }, { messageId: 'migrate' }],
     },
     // Held, not called: it can still be called later
     {
