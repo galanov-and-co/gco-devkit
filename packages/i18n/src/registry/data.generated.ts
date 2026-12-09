@@ -336,8 +336,8 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
   ["node","node v26.13.1 (ICU 78.3, CLDR 48.0)","2026-12-08T20:04:39.979Z"],
-  ["workerd","workerd 2026-11-12 (compatibility date 2026-11-12)","2026-12-04T18:24:26.394Z"],
-  ["chromium","chromium 158.0.8127.18","2026-12-04T18:25:17.916Z"],
+  ["workerd","workerd 2026-11-29 (compatibility date 2026-11-29)","2026-12-09T06:22:41.228Z"],
+  ["chromium","chromium 159.0.8154.6","2026-12-09T06:22:50.678Z"],
   ["webkit","webkit 27.2 (playwright webkit v2388)","2026-12-04T18:25:46.482Z"],
   ["gecko","firefox 159.0","2026-12-04T18:26:14.691Z"],
   ["hermes-ios","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-12-04T23:16:56.918Z"],
