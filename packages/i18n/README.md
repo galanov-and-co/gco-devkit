@@ -750,9 +750,11 @@ prints the Gregorian calendar whatever the language, and API 24 misreads the `ca
 `calendar` takes the key's place, so `calendar: 'gregory'` prints th's dates in the Gregorian calendar. A regional tag
 takes its region's first calendar in CLDR (`DATE_CALENDAR_REGIONS`): `th-TH` the Buddhist, `fa-IR` and `fa-AF` the
 Persian, and `ps-PK`, whose region prefers the Gregorian, formats through FormatJS. So does a locale Hermes does not
-claim, in the Gregorian calendar, as before. Where the kept class
-has no `formatRange` or `formatRangeToParts`, a range is built from its two ends' parts, joined by ` – `. A direct
-`new Intl.DateTimeFormat()` gets FormatJS's class and the Gregorian calendar.
+claim, in the Gregorian calendar, as before. The region decides even where ICU has no locale for the pair: on React
+Native `th-IR` prints the Persian calendar and `fa-US` the Gregorian, where an engine's own `Intl` (web, Node)
+resolves them to `th` and `fa` and prints the Buddhist and the Persian. Where the kept class has no `formatRange` or
+`formatRangeToParts`, a range is built from its two ends' parts, joined by ` – `. A direct `new Intl.DateTimeFormat()`
+gets FormatJS's class and the Gregorian calendar.
 
 On that path the strings are the platform's own. iOS and Android each print from their ICU, and Android follows the
 device's ICU, so wording differs between platforms and Android versions (th's short time is `22 นาฬิกา 57 นาที` on

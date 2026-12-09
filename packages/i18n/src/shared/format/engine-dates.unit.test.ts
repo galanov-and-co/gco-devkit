@@ -153,6 +153,9 @@ describe('a language whose calendar FormatJS cannot print, with Hermes’s class
     expect(built('ps-AF')).toEqual([['ps-AF-u-ca-persian', LONG]]);
     expect(built('ps-PK')).toEqual([]);
     expect(getDateTimeFormat(tag('ps-PK'), LONG)).toBeInstanceOf(FormatJs);
+    // A region without an ICU locale of the language's still decides, where an engine's own ICU resolves th-IR to th.
+    expect(built('th-IR')).toEqual([['th-IR-u-ca-persian', LONG]]);
+    expect(built('fa-US')).toEqual([]);
   });
 
   it('leaves every other language on FormatJS’s class', () => {
