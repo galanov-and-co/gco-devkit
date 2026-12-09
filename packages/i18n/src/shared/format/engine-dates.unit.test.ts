@@ -115,7 +115,7 @@ describe('a language whose calendar FormatJS cannot print, with Hermes’s class
     keep(Recording);
   });
 
-  it('builds the kept class for the calendar’s -u-ca- tag, never the calendar option (a)', () => {
+  it('builds the kept class for the calendar’s -u-ca- tag, never the calendar option', () => {
     const built = (code: string): Construction[] => {
       Recording.built.length = 0;
       getDateTimeFormat(tag(code), LONG);
@@ -128,26 +128,26 @@ describe('a language whose calendar FormatJS cannot print, with Hermes’s class
     expect(built('azb')).toEqual([['fa-u-ca-persian', LONG]]);
   });
 
-  it('prints through the kept class in formatDate, formatDateToParts and getDateTimeFormat (a)', () => {
+  it('prints through the kept class in formatDate, formatDateToParts and getDateTimeFormat', () => {
     expect(formatDate(INSTANT, tag('th'), LONG)).toBe('15 มกราคม 2569');
     expect(formatDateToParts(INSTANT, tag('fa'), LONG).find((part) => part.type === 'year')?.value).toBe('۱۴۰۴');
     expect(getDateTimeFormat(tag('azb'), LONG).format(INSTANT)).toBe('۲۵ دی ۱۴۰۴');
     expect(getDateTimeFormat(tag('th'), LONG)).toBeInstanceOf(Recording);
   });
 
-  it('puts a caller’s calendar into the tag and takes the option out (a)', () => {
+  it('puts a caller’s calendar into the tag and takes the option out', () => {
     getDateTimeFormat(tag('th'), { ...LONG, calendar: 'gregory' });
     expect(Recording.built.filter(([locale]) => locale !== undefined)).toEqual([['th-u-ca-gregory', LONG]]);
   });
 
-  it('leaves every other language on FormatJS’s class (a)', () => {
+  it('leaves every other language on FormatJS’s class', () => {
     for (const code of ['en', 'de', 'ar', 'en-XA']) {
       expect(getDateTimeFormat(tag(code), LONG), code).toBeInstanceOf(FormatJs);
     }
     expect(Recording.built.filter(([locale]) => locale !== undefined)).toEqual([]);
   });
 
-  it('keeps FormatJS, in the language, where the kept class claims no locale (a)', () => {
+  it('keeps FormatJS, in the language, where the kept class claims no locale', () => {
     keep(Unclaiming);
     const format = getDateTimeFormat(tag('th'), LONG);
     expect(format).toBeInstanceOf(FormatJs);
@@ -157,7 +157,7 @@ describe('a language whose calendar FormatJS cannot print, with Hermes’s class
 });
 
 describe('without the ./react-native entry', () => {
-  it('builds the engine’s class for the plain tag, as before (d)', () => {
+  it('builds the engine’s class for the plain tag, as before', () => {
     Object.defineProperty(Intl, 'DateTimeFormat', { value: Recording, writable: true, configurable: true });
     getDateTimeFormat(tag('th'), LONG);
     expect(Recording.built).toEqual([['th', LONG]]);
@@ -167,7 +167,7 @@ describe('without the ./react-native entry', () => {
 describe('the zone of a date formatted without one, with Hermes’s class kept', () => {
   beforeEach(formatJsGlobal);
 
-  it('is the kept class’s default, the device’s, in every language (e)', () => {
+  it('is the kept class’s default, the device’s, in every language', () => {
     // A zone whose day differs at this instant from UTC’s and from any host east of UTC: FormatJS’s own default is
     // UTC on Hermes and the host’s in Node, and neither may pass for the device’s.
     keep(inZone('America/Los_Angeles'));
@@ -176,7 +176,7 @@ describe('the zone of a date formatted without one, with Hermes’s class kept',
     expect(formatDate(morning, tag('th'), { dateStyle: 'long' })).toBe('15 มกราคม 2569');
   });
 
-  it('prints a zone outside FormatJS’s loaded data at its wall time and offset where Hermes splits the offset’s parts (h)', () => {
+  it('prints a zone outside FormatJS’s loaded data at its wall time and offset where Hermes splits the offset’s parts', () => {
     keep(SplitOffset);
     const options = { timeStyle: 'long', timeZone: 'Europe/Kyiv' } as const;
     for (const at of [0, INSTANT, Date.UTC(2026, 6, 1, 12, 34, 56)]) {
@@ -185,7 +185,7 @@ describe('the zone of a date formatted without one, with Hermes’s class kept',
     expect(formatDate(INSTANT, tag('en'), { timeStyle: 'long', timeZone: 'Asia/Kolkata' })).toBe('5:30:00\u202fPM GMT+5:30');
   });
 
-  it('prints a device zone outside FormatJS’s loaded data at its wall time, and an unknown one without a throw (h)', () => {
+  it('prints a device zone outside FormatJS’s loaded data at its wall time, and an unknown one without a throw', () => {
     keep(inZone('Europe/Kyiv'));
     expect(formatDateToParts(0, tag('en'), { timeStyle: 'long' }).find((part) => part.type === 'hour')?.value).toBe('3');
     expect(formatDateToParts(0, tag('th'), { timeStyle: 'long' }).find((part) => part.type === 'hour')?.value).toBe('3');
@@ -201,7 +201,7 @@ describe('the zone of a date formatted without one, with Hermes’s class kept',
 });
 
 describe('keeping the class', () => {
-  it('keeps the first class it is given, so an entry evaluated again keeps it (c)', () => {
+  it('keeps the first class it is given, so an entry evaluated again keeps it', () => {
     keepHermesDateTimeFormat(Recording as unknown as typeof Intl.DateTimeFormat);
     keepHermesDateTimeFormat(Unclaiming as unknown as typeof Intl.DateTimeFormat);
     expect(keptHermesDateTimeFormat()).toBe(Recording);
@@ -232,14 +232,14 @@ describe('a passed zone the kept class rejects', () => {
     keep(rejecting(['Europe/Berlin', 'Europe/Kyiv', 'America/Ciudad_Juarez']));
   });
 
-  it('takes FormatJS with the zone as given, as before: th’s date in Gregorian (i)', () => {
+  it('takes FormatJS with the zone as given, as before: th’s date in Gregorian', () => {
     const options = { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Berlin' } as const;
     for (const code of ['en', 'th']) {
       expect(formatDate(INSTANT, tag(code), options), code).toBe(new FormatJs(code, options).format(INSTANT));
     }
   });
 
-  it('throws RangeError, as before, for a zone FormatJS lacks too (i)', () => {
+  it('throws RangeError, as before, for a zone FormatJS lacks too', () => {
     for (const zone of ['Europe/Kyiv', 'America/Ciudad_Juarez']) {
       for (const code of ['en', 'th']) {
         expect(() => formatDate(INSTANT, tag(code), { dateStyle: 'long', timeZone: zone }), `${code} ${zone}`).toThrow(RangeError);
@@ -254,7 +254,7 @@ describe('a range on the kept class', () => {
     keep(NoRange);
   });
 
-  it('prints both ends in the language’s calendar where the kept class has no range methods (f)', () => {
+  it('prints both ends in the language’s calendar where the kept class has no range methods', () => {
     const format = getDateTimeFormat(tag('th'), LONG);
     const end = Date.UTC(2026, 1, 20, 12);
     const parts = format.formatRangeToParts(INSTANT, end);

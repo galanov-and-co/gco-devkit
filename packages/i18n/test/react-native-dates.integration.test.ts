@@ -38,7 +38,7 @@ describe('the ./react-native entry’s dates in a language whose calendar Format
     entries = await bundleEntries();
   }, WALK_TIMEOUT_MS);
 
-  it('prints th, fa, ps and azb in their own calendar through the engine’s class, the global FormatJS’s (b)', () => {
+  it('prints th, fa, ps and azb in their own calendar through the engine’s class, the global FormatJS’s', () => {
     const printed = Object.fromEntries(['th', 'fa', 'ps', 'azb'].map((code) => [code, print(realm(entries, code), code)]));
     expect(printed).toEqual({
       th: { date: '15 มกราคม 2569', polyfilled: true },
@@ -48,7 +48,7 @@ describe('the ./react-native entry’s dates in a language whose calendar Format
     });
   });
 
-  it('keeps the class it kept first when the entry is evaluated again in the same realm (c)', () => {
+  it('keeps the class it kept first when the entry is evaluated again in the same realm', () => {
     expect(print(realm(entries, 'th', 2), 'th')).toEqual({ date: '15 มกราคม 2569', polyfilled: true });
   });
 });
