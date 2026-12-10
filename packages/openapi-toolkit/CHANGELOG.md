@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v4.0.0...openapi-toolkit-v4.0.1) (2026-12-10)
+
+
+### Dependencies
+
+* **create-gco-app:** Update openapi-toolkit pins ([#1484](https://github.com/galanov-and-co/gco-devkit/issues/1484)) ([0e073a6](https://github.com/galanov-and-co/gco-devkit/commit/0e073a6a7db0546718053a59e9cf3326d4d723d3))
+
 ## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v3.0.0...openapi-toolkit-v4.0.0) (2026-11-24)
 
 
