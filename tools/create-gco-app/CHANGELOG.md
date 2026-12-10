@@ -1,5 +1,31 @@
 # Changelog
 
+## [10.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.1.1...create-gco-app-v10.2.0) (2026-12-10)
+
+
+### Features
+
+* **create-gco-app:** run do-scheduler in every Durable Object host ([#1818](https://github.com/galanov-and-co/gco-devkit/issues/1818)) ([ce95317](https://github.com/galanov-and-co/gco-devkit/commit/ce953178eec15c1b8a626bc982fad64f80eb58c7))
+* **create-gco-app:** turn the DO lifecycle lint rules on in hosts ([#1837](https://github.com/galanov-and-co/gco-devkit/issues/1837)) ([2d10b68](https://github.com/galanov-and-co/gco-devkit/commit/2d10b687ee744d4cafe3da727c9ff9afd47f177d))
+
+
+### Bug Fixes
+
+* **create-gco-app:** admit the second @expo/metro the @expo/cli caret brings ([#1826](https://github.com/galanov-and-co/gco-devkit/issues/1826)) ([0d6ef2d](https://github.com/galanov-and-co/gco-devkit/commit/0d6ef2da3bfc1abc2806314cee9e989924261ef5))
+* **create-gco-app:** deflake the Postgres acquire-timeout test ([#1833](https://github.com/galanov-and-co/gco-devkit/issues/1833)) ([bee092c](https://github.com/galanov-and-co/gco-devkit/commit/bee092cdddb5d67a0ebb3a2fa18d61f4f6ab172b))
+
+
+### Dependencies
+
+* **create-gco-app:** Update create-gco-app non-major ([#1670](https://github.com/galanov-and-co/gco-devkit/issues/1670)) ([2e3a43f](https://github.com/galanov-and-co/gco-devkit/commit/2e3a43f8fd29ff969f57fe8d3307dc14ddc2e0e1))
+* **create-gco-app:** Update dependency @galanov-and-co/do-scheduler to v1.1.0 ([#1850](https://github.com/galanov-and-co/gco-devkit/issues/1850)) ([83a55f1](https://github.com/galanov-and-co/gco-devkit/commit/83a55f130f790e02cc1bd0654c2503f6e946f258))
+* **create-gco-app:** Update dependency @galanov-and-co/eslint-rules to v4.2.0 ([#1836](https://github.com/galanov-and-co/gco-devkit/issues/1836)) ([afaf019](https://github.com/galanov-and-co/gco-devkit/commit/afaf01985e26bc8ece5640717b6438aa203232cc))
+* **create-gco-app:** Update dependency @galanov-and-co/openapi-toolkit to v4.0.1 ([#1852](https://github.com/galanov-and-co/gco-devkit/issues/1852)) ([cc4aac5](https://github.com/galanov-and-co/gco-devkit/commit/cc4aac5e45be5b4c488187cfd9dfc9f6ebd896f0))
+* **create-gco-app:** Update dependency prettier-plugin-svelte to v4.2.0 ([#1671](https://github.com/galanov-and-co/gco-devkit/issues/1671)) ([89af8ce](https://github.com/galanov-and-co/gco-devkit/commit/89af8ce90b4971da85357ffc69f6c6e3adb43ee0))
+* **create-gco-app:** Update npm non-major dependencies ([#1669](https://github.com/galanov-and-co/gco-devkit/issues/1669)) ([8e45a99](https://github.com/galanov-and-co/gco-devkit/commit/8e45a99107ba802127554352bfd578249324bc7d))
+* **create-gco-app:** Update openapi-toolkit pins ([#1484](https://github.com/galanov-and-co/gco-devkit/issues/1484)) ([0e073a6](https://github.com/galanov-and-co/gco-devkit/commit/0e073a6a7db0546718053a59e9cf3326d4d723d3))
+* **create-gco-app:** Update renovatebot/github-action action to v48 ([#1782](https://github.com/galanov-and-co/gco-devkit/issues/1782)) ([7382beb](https://github.com/galanov-and-co/gco-devkit/commit/7382bebd70f0f9c3a35a2cf19842eb857eb8fc07))
+
 ## [10.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.1.0...create-gco-app-v10.1.1) (2026-12-09)
 
 
