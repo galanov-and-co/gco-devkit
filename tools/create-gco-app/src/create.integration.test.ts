@@ -124,12 +124,15 @@ const WRANGLER_FLOORS = { ...ESLINT_FLOORS, 'ws@8': '^8.23.0' };
 
 /**
  * A website also adds the fflate floor, since every satori clear of its own advisory pins fflate 0.7.3,
- * and the chrome-launcher floor, since @lhci/cli's chrome-launcher range brings rimraf 3 and glob 7.
+ * the chrome-launcher floor, since @lhci/cli's chrome-launcher range brings rimraf 3 and glob 7, and the
+ * css-what floors, since astro's svgo 4 and its css-select 6 declare css-what ^7.
  */
 const WEBSITE_FLOORS = {
   ...ESLINT_FLOORS,
   'satori>fflate': '^0.7.5',
   '@lhci/cli>chrome-launcher': '^0.15.2',
+  'svgo@4>css-what': '^8.1.0',
+  'css-select@6>css-what': '^8.1.0',
   'ws@8': '^8.23.0',
 };
 
@@ -1205,9 +1208,11 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
   // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
   // too. A website also floors satori's exactly pinned fflate
-  // (GHSA-px8p-9vwx-vf98) and @lhci/cli's chrome-launcher, whose rimraf 3 brings
-  // glob 7 (GHSA-c6wh-w8c3-cv3g), and a website or worker miniflare's exactly pinned ws
-  // 8 (GHSA-37g9-w4hg-h9qr). The whole map is asserted, so a second, unplanned
+  // (GHSA-px8p-9vwx-vf98), @lhci/cli's chrome-launcher, whose rimraf 3 brings
+  // glob 7 (GHSA-c6wh-w8c3-cv3g), and astro's svgo 4 and css-select 6 css-what 7
+  // (GHSA-2xp8-p559-r942), and a website or worker miniflare's exactly pinned ws
+  // 8 (GHSA-37g9-w4hg-h9qr). A mobile app also floors react-native-svg's css-select 5
+  // css-what 6. The whole map is asserted, so a second, unplanned
   // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
     ['a website', { website: ['main'] }, WEBSITE_FLOORS],
@@ -1225,6 +1230,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
         '@sentry/bundler-plugins@10>glob': '^14.0.3',
         'test-exclude@7>glob': '^14.0.3',
         'test-exclude@7>minimatch': '^11.0.10',
+        'css-select@5>css-what': '^8.1.0',
       },
     ],
   ])('emits exactly the expected floor overrides for %s project', async (_label, components, expected) => {
@@ -1292,8 +1298,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(6);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(13);
+    expect(expected).toHaveLength(8);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(16);
   });
 
   it.each([

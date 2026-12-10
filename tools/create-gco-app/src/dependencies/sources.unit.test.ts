@@ -211,6 +211,29 @@ describe('dependency sources', () => {
     expect(semver.satisfies('1.0.0', floor)).toBe(false);
   });
 
+  // GHSA-2xp8-p559-r942 affects css-what from 2.0.0, GHSA-9j36-46c5-8qff and GHSA-4x64-245j-54h4
+  // from 3.0.0, all below 8.1.0. A website's astro brings svgo 4.1.0 (the newest), which declares
+  // css-what ^7 itself and through css-select 6.0.0, and a mobile app's react-native-svg brings
+  // css-select 5, which declares ^6.1.0, so no in-range update reaches the fix.
+  it('floors css-what under svgo 4, css-select 6 and css-select 5 at 8.1.0 (GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4)', () => {
+    const cssWhat = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>css-what'));
+    expect(cssWhat.map((o) => [o.selector, o.floor])).toEqual([
+      ['svgo@4>css-what', '^8.1.0'],
+      ['css-select@6>css-what', '^8.1.0'],
+      ['css-select@5>css-what', '^8.1.0'],
+    ]);
+    // Non-vacuity: no parent's own range admits the fix.
+    expect(semver.satisfies('8.1.0', '^7.0.0')).toBe(false);
+    expect(semver.satisfies('8.1.0', '^6.1.0')).toBe(false);
+    for (const { floor } of cssWhat) {
+      for (const affected of ['6.2.2', '7.0.0', '8.0.0']) {
+        expect(semver.satisfies(affected, floor)).toBe(false);
+      }
+      expect(semver.satisfies('8.1.0', floor)).toBe(true);
+      expect(semver.satisfies('9.0.0', floor)).toBe(false);
+    }
+  });
+
   // gco-devkit#593, gco-devkit#637, gco-devkit#1174. The undici@7 and sharp@0.35.2
   // floors existed because exact pins held undici 7 below 7.30.1 (orval's
   // @scalar/json-magic 0.15, @cloudflare/vitest-pool-workers' miniflare 4,
@@ -287,9 +310,10 @@ describe('dependency sources', () => {
   // Every shape `overridesFor` can be asked about, measured on a gated,
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
-  // and the Jest and Sentry glob parents: a mobile app only. fflate and
-  // chrome-launcher: a website only, through satori and @lhci/cli. ws 8: a
-  // website, a worker or a D1, through wrangler's miniflare.
+  // and the Jest and Sentry glob parents and react-native-svg's css-what: a
+  // mobile app only. fflate, chrome-launcher and css-what under svgo: a website
+  // only, through satori, @lhci/cli and astro. ws 8: a website, a worker or a D1,
+  // through wrangler's miniflare.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -303,8 +327,9 @@ describe('dependency sources', () => {
     '@sentry/bundler-plugins@10>glob',
     'test-exclude@7>glob',
     'test-exclude@7>minimatch',
+    'css-select@5>css-what',
   ];
-  const WEBSITE = ['satori>fflate', '@lhci/cli>chrome-launcher'];
+  const WEBSITE = ['satori>fflate', '@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
   const WRANGLER = ['ws@8'];
   it.each([
     ['nothing', [], [], []],
