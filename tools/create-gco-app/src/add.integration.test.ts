@@ -4672,3 +4672,47 @@ describe('ensureDockerIgnoreEntries — the root .dockerignore entries a worker 
     expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([]);
   });
 });
+
+// create renders a licence entry in osv-scanner.toml for every first-party name in the scaffold catalog, and add never
+// re-renders that file. A project created before a first-party package joined the catalog lacks its entry, so the add
+// that writes the name into the catalog writes the entry too, in the place create would have rendered it.
+describe("add writes the osv-scanner.toml licence entry of a first-party name it adds to the catalog", () => {
+  const DO_SCHEDULER = '@galanov-and-co/do-scheduler';
+  /** The entry as create renders it, from the blank line above it to the end of its `reason` line. */
+  const entryIn = (ledger: string): string => {
+    const start = ledger.indexOf(`\n[[PackageOverrides]]\nname = "${DO_SCHEDULER}"\n`);
+    expect(start, `create rendered no ${DO_SCHEDULER} entry`).toBeGreaterThan(-1);
+    return ledger.slice(start, ledger.indexOf('\n', ledger.indexOf('\nreason = ', start) + 1) + 1);
+  };
+
+  it.each([
+    ['a project created before do-scheduler joined the scaffold catalog', true],
+    ['a project created with it', false],
+  ])('add durable-object on %s leaves the ledger create renders', async (_label, predatesDoScheduler) => {
+    const dir = await seedProject();
+    try {
+      const ledgerPath = path.join(dir, 'osv-scanner.toml');
+      const wsPath = path.join(dir, 'pnpm-workspace.yaml');
+      const created = await readText(ledgerPath);
+      if (predatesDoScheduler) {
+        await writeFile(ledgerPath, created.replace(entryIn(created), ''), 'utf-8');
+        const workspace = await readText(wsPath);
+        const line = workspace.split('\n').find((l) => l.trimStart().startsWith(`'${DO_SCHEDULER}':`));
+        expect(line, `create wrote no ${DO_SCHEDULER} catalog line`).toBeDefined();
+        await writeFile(wsPath, workspace.replace(`${line!}\n`, ''), 'utf-8');
+      }
+
+      const catalogHolds = async (): Promise<boolean> =>
+        DO_SCHEDULER in (parseYaml(await readText(wsPath)) as { catalog: Record<string, string> }).catalog;
+      expect(await catalogHolds()).toBe(!predatesDoScheduler);
+
+      await addDurableObject('tenant', { projectRoot: dir });
+
+      // Non-vacuity: the host's package uses do-scheduler, so the add brings it into the catalog when it is missing.
+      expect(await catalogHolds()).toBe(true);
+      expect(await readText(ledgerPath)).toBe(created);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 240_000);
+});

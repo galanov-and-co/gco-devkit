@@ -10,6 +10,7 @@ import { MOBILE_ONLY_CATALOGS } from '../../dependencies/named-catalogs.js';
 import { isExactVersion } from '../../dependencies/catalog-shape.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
 import { upgradeSectionUrl } from '../../dependencies/upgrade-howto.js';
+import { ensureFirstPartyLicenceEntries } from './osv-ledger.js';
 
 async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> {
   if (existsSync(wsPath)) {
@@ -379,7 +380,9 @@ export function assertCatalogSufficient(projectRoot: string, plan: CatalogPlan):
 
 /**
  * Write a plan's changes into `pnpm-workspace.yaml`: a raised entry in place, a missing one the way `create` renders
- * the catalog, a scoped name single-quoted, before the first entry whose name sorts after it.
+ * the catalog, a scoped name single-quoted, before the first entry whose name sorts after it. A first-party name
+ * among them also gets its licence entry in `osv-scanner.toml` when the project's lacks one
+ * (`ensureFirstPartyLicenceEntries`), as `create` renders one for every first-party name in its catalog.
  */
 export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): Promise<void> {
   if (plan.changes.length === 0) return;
@@ -403,6 +406,7 @@ export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): 
   }
   if (existing === undefined) doc.set('catalog', map);
   await writeFile(wsPath, doc.toString(), 'utf-8');
+  await ensureFirstPartyLicenceEntries(projectRoot, plan.changes.map(({ name }) => name));
 }
 
 /**

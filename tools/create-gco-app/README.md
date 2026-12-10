@@ -104,6 +104,10 @@ An override that fires no line suppresses nothing — a typo'd name or a package
 since removed — and sits inert while reading as active policy. The generated
 first-party block is exempt because it is over-emitted on purpose (the whole
 catalog, whatever a project installs), which is what makes the `add` path safe.
+A first-party name that joins the catalog after a project was created gets its
+entry from the `add` that writes the name into that project's catalog
+(`ensureFirstPartyLicenceEntries`), which writes nothing and warns when it cannot
+add the entry without changing what the file already holds.
 
 Run from `tools/create-gco-app`. `--published` is load-bearing: osv-scanner skips
 `link:`-resolved packages, so a default `scaffold:dev` proves nothing here.
