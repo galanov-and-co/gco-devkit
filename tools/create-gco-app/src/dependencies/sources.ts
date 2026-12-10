@@ -220,6 +220,11 @@ const MINIMATCH_REASON =
   '`Minimatch#regexp`, `AST`, `debug`): a bare `minimatch` key would also move ' +
   'eslint-plugin-import-x 4.17.1, which calls `makeRe` (gco-devkit#1172).';
 
+const CSS_WHAT_ADVISORIES =
+  'css-what 8.1.0 is the first release clear of GHSA-2xp8-p559-r942 (`parse()` stack overflow on deeply nested ' +
+  'selectors, 2.0.0 below 8.1.0), GHSA-9j36-46c5-8qff (`stringify()` stack overflow, 3.0.0 below 8.1.0) and ' +
+  'GHSA-4x64-245j-54h4 (raw CSS delimiters accepted and re-emitted in selectors, 3.0.0 below 8.1.0).';
+
 /** The overrides, in emission order. */
 export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   // `eslint@10` and `@eslint/config-array@0.23`: a mobile app also resolves
@@ -311,6 +316,40 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     expiry: 'retire when the @lhci/cli in the catalog declares chrome-launcher >= 0.14.0.',
     appliesTo: (components) => components.some((c) => c.type === 'website'),
   },
+  // A website's astro brings svgo 4, which declares css-what ^7 both itself and
+  // through css-select 6. Versioned parents: each key moves css-what under the
+  // one parent line it names.
+  ...(
+    [
+      ['svgo@4', 'retire when the svgo in the tree declares css-what >= 8.1.0.'],
+      ['css-select@6', 'retire when no css-select 6 in the tree declares css-what below 8.1.0.'],
+    ] as const
+  ).map(
+    ([parent, expiry]): DependencyOverride => ({
+      selector: `${parent}>css-what`,
+      floor: '^8.1.0',
+      reason:
+        `${CSS_WHAT_ADVISORIES} svgo 4.1.0 (the newest, under astro) and its css-select 6.0.0 both declare css-what ^7. ` +
+        "css-what 8.0.0's only breaking change is ESM-only (Node >= 20.19): svgo's and css-select's ESM builds import " +
+        "it, and their CommonJS builds load it through Node's require(esm). css-select 7 takes css-what 8 but also new " +
+        'domhandler, domutils, nth-check and boolbase majors, so only css-what moves, and only under these two parents.',
+      expiry,
+      appliesTo: (components) => components.some((c) => c.type === 'website'),
+    }),
+  ),
+  {
+    // A mobile app's react-native-svg, whose `SvgCss` and `SvgCssUri` select
+    // elements through css-select 5.
+    selector: 'css-select@5>css-what',
+    floor: '^8.1.0',
+    reason:
+      `${CSS_WHAT_ADVISORIES} react-native-svg 15.16.2 (the newest) declares css-select ^5.1.0, and css-select 5.2.2 ` +
+      "(the newest 5.x) declares css-what ^6.1.0. css-what 8.0.0's only breaking change is ESM-only: Metro resolves " +
+      "its `default` export and Babel compiles it into the app bundle. css-select 6 still declares css-what ^7, and 7 " +
+      "moves domhandler, domutils, nth-check and boolbase majors under react-native-svg, so only css-what moves.",
+    expiry: 'retire when no css-select 5 in the tree declares css-what below 8.1.0.',
+    appliesTo: (components) => components.some((c) => c.type === 'mobile'),
+  },
   {
     // Version-scoped, not `miniflare>ws`: a `name@range` key is one the weekly
     // checker can grade, so it reports this floor STALE once miniflare moves.
@@ -355,6 +394,13 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * The chrome-launcher floor: measured on 2026-12-08 by `pnpm why -r glob@7.2.3`
  * on a fresh create-gco-app 10.1.0 scaffold with a website. Its only path is the
  * website's @lhci/cli devDependency, so the floor arrives with a website only.
+ *
+ * The css-what floors: measured on 2026-12-11 by `pnpm why -r css-what` on
+ * fresh create-gco-app 10.2.0 scaffolds. A website resolves css-what 7.0.0
+ * through astro > svgo 4.1.0, directly and through css-select 6.0.0, so those
+ * two arrive with a website only. A mobile app resolves css-what 6.2.2 through
+ * react-native-svg 15.16.0 > css-select 5.2.2, so that one arrives with a
+ * mobile app only.
  *
  * The ws floor: read on 2026-12-02 from the manifests. The website, worker and
  * D1 templates each declare `wrangler`; the catalog's wrangler 4.168.0 depends
