@@ -106,6 +106,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       'build-install-and-typecheck-worker',
       'run-d1-schema-from-source',
       'run-dev-image-start',
+      'run-durable-object-checks',
       'run-host-callers',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
@@ -154,6 +155,7 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       'build-install-and-typecheck-worker',
       'run-d1-schema-from-source',
       'run-dev-image-start',
+      'run-durable-object-checks',
       'run-host-callers',
       'run-i18n-hy-e2e',
       'run-i18n-image-sync',
@@ -186,7 +188,7 @@ describe('the map covers the suite and the templates', () => {
       suite,
       templateDirs: dirs,
       fixtureDirs: [...fixtureDirs(), p('acceptance/fixtures/new-island/')],
-      families: [...families, 'durable-object'],
+      families: [...families, 'queue'],
     });
     expect(problems).toEqual(
       expect.arrayContaining([
@@ -195,7 +197,7 @@ describe('the map covers the suite and the templates', () => {
         `a rule selects ${acceptanceFile('run-gone')}, which does not exist`,
         `no rule maps the template directory ${p('templates/components/durable-object/')}`,
         `no rule maps the template directory ${p('templates/components/go/')}`,
-        "no rule selects RUN_ROWS.durable-object's run-durable-object-checks",
+        "no rule selects RUN_ROWS.queue's run-queue-checks",
       ]),
     );
     // The go workflow templates still select the go files, so only the directory is unmapped.
@@ -238,6 +240,7 @@ describe('golden diffs per family', () => {
       'run-ci-execution',
       'run-d1-schema-from-source',
       'run-dev-image-start',
+      'run-durable-object-checks',
       'run-e2e-checks',
       'run-host-callers',
       'run-i18n-hy-e2e',
@@ -365,8 +368,9 @@ describe('golden diffs per family', () => {
 });
 
 /**
- * The Durable Object host rows: the host's typecheck and its caller's (`build-install-and-typecheck-worker`), a
- * caller on a clean checkout (`run-host-callers`), the caller's image syncing the host's catalogs
+ * The Durable Object host rows: the host's typecheck and its caller's (`build-install-and-typecheck-worker`), the
+ * host's own build, lint, unit tests and negatives (`run-durable-object-checks`), a caller on a clean checkout
+ * (`run-host-callers`), the caller's image syncing the host's catalogs
  * (`run-i18n-image-sync`), the caller's dev image holding the host (`run-dev-image-start`), and the dev-stack call
  * (`run-e2e-checks`, cross-cutting), beside the cross-cutting files and the structure tier (`structure-host`).
  */
@@ -374,6 +378,7 @@ const HOST_ROWS = [
   ...CROSS,
   'build-install-and-typecheck-worker',
   'run-dev-image-start',
+  'run-durable-object-checks',
   'run-host-callers',
   'run-i18n-image-sync',
 ];
@@ -400,6 +405,14 @@ describe('a change under the Durable Object templates selects the host rows', ()
       expect(files).toEqual(expect.arrayContaining(HOST_ROWS.map(acceptanceFile)));
     },
   );
+
+  it.each([
+    'templates/components/worker/base/package.json.eta',
+    'templates/components/worker/class/example/src/__stem__.ts.eta',
+    'templates/components/worker/class/new/tests/__stem__.unit.test.ts.eta',
+  ])("%s, rendered into every host, selects the host's own checks", (file) => {
+    expect(select([p(file)]).files).toContain(acceptanceFile('run-durable-object-checks'));
+  });
 });
 
 describe('the root templates select by what they emit', () => {

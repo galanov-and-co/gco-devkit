@@ -458,7 +458,8 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
         [...EXPECTED_FIRST_INSTANCE.worker].sort(),
       );
     }
-    // The later-instance rows are an HTTP worker's OpenAPI and bundle checks; a host has neither.
+    // The later-instance rows are an HTTP worker's OpenAPI and bundle checks; a host has neither. Its own rows are
+    // plain test rows in run-durable-object-checks.
     expect(checksFor(checks, 'worker', 'tenant'), 'host tenant').toEqual([]);
   });
 

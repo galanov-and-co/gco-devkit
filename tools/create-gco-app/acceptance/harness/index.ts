@@ -183,6 +183,7 @@ export {
   SECRET_HISTORY_NEGATIVE,
   osvScan,
   goComponent,
+  bindingParity,
   websiteImage,
 } from './read-sets.js';
 

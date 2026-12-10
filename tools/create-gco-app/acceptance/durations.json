@@ -12,6 +12,7 @@
     "acceptance/tests/run-ci-execution.acceptance.test.ts": 639.7,
     "acceptance/tests/run-d1-schema-from-source.acceptance.test.ts": 624.7,
     "acceptance/tests/run-dev-image-start.acceptance.test.ts": 1052.9,
+    "acceptance/tests/run-durable-object-checks.acceptance.test.ts": 135.7,
     "acceptance/tests/run-e2e-checks.acceptance.test.ts": 3008.8,
     "acceptance/tests/run-frontend-mode-switch.acceptance.test.ts": 834.4,
     "acceptance/tests/run-frontend-modes.acceptance.test.ts": 833.3,
@@ -54,5 +55,8 @@
     "acceptance/tests/structure-website-base.acceptance.test.ts": 91.3,
     "acceptance/tests/structure-worker-openapi-validator.acceptance.test.ts": 8.7,
     "acceptance/tests/structure-workspace-maturity-gate.acceptance.test.ts": 3.5
+  },
+  "unmeasured": {
+    "acceptance/tests/run-durable-object-checks.acceptance.test.ts": "measured locally with the fleet's copy method (GCO_COPY_METHOD=copy) until packed CI runs re-weigh it"
   }
 }

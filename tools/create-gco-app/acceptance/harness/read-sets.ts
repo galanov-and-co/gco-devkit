@@ -18,7 +18,7 @@
  * launched another way, `pnpm run` in such a copy installs it first.
  */
 
-import { goDir } from './run.js';
+import { goDir, workerDir } from './run.js';
 import type { ReadSet } from './workspace.js';
 
 /**
@@ -73,6 +73,21 @@ export const SECRET_HISTORY_NEGATIVE: ReadSet = ['package.json', '.gitleaks.toml
 /** `make fmt-check` and `make lint` read only the Go service's own module. */
 export function goComponent(name: string): ReadSet {
   return [goDir(name)];
+}
+
+/**
+ * `gco-doctor --rule binding-parity` on a Durable Object host and its callers: the manifest, each worker's
+ * `wrangler.toml` (its bindings region, and the script name a bound worker deploys as) and `src/worker.generated.ts`,
+ * and the host's classes module, `src/classes.generated.ts`. gco-doctor reads no `node_modules`, so it runs from the
+ * shared scaffold's `node_modules/.bin`.
+ */
+export function bindingParity(hostName: string): ReadSet {
+  return [
+    '.gco.spec.json',
+    'edge/workers/*/wrangler.toml',
+    'edge/workers/*/src/worker.generated.ts',
+    `${workerDir(hostName)}/src/classes.generated.ts`,
+  ];
 }
 
 /**
