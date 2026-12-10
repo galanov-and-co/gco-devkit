@@ -136,6 +136,7 @@ const WORKER = [
   'build-install-and-typecheck-worker',
   'run-d1-schema-from-source',
   'run-dev-image-start',
+  'run-durable-object-checks',
   'run-host-callers',
   'run-i18n-hy-e2e',
   'run-i18n-image-sync',
@@ -144,13 +145,14 @@ const WORKER = [
 ] as const;
 
 /**
- * A Durable Object host's rows: its typecheck and its caller's, a caller on a clean checkout, the caller's image
- * syncing the host's catalogs and its dev image holding the host. `run-e2e-checks`, the dev-stack call, is
- * cross-cutting; `structure-host` is in the structure tier.
+ * A Durable Object host's rows: its typecheck and its caller's, its own build, lint, unit tests and negatives, a caller
+ * on a clean checkout, the caller's image syncing the host's catalogs and its dev image holding the host.
+ * `run-e2e-checks`, the dev-stack call, is cross-cutting; `structure-host` is in the structure tier.
  */
 const HOST = [
   'build-install-and-typecheck-worker',
   'run-dev-image-start',
+  'run-durable-object-checks',
   'run-host-callers',
   'run-i18n-image-sync',
 ] as const;
