@@ -175,6 +175,15 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/eslint-rules/package.json',
   },
   {
+    name: '@galanov-and-co/eslint-rules',
+    floor: '4.2.0',
+    because:
+      "a Durable Object host's `eslint.config.js` turns on `storage-in-shell`, `no-set-alarm`, `delete-all-in-erase` " +
+      'and `migrate-in-schema-helpers` for its source, from 4.2.0; below it the plugin has no such rules and ESLint ' +
+      'refuses the config',
+    source: 'packages/eslint-rules/package.json',
+  },
+  {
     name: '@galanov-and-co/d1-migrate',
     floor: '2.1.0',
     because:
