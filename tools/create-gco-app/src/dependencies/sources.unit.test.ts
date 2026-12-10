@@ -250,26 +250,48 @@ describe('dependency sources', () => {
 
   // GHSA-3g3m-2fjr-6pw4 affects glob 9.0.0 up to 14.0.2. Expo SDK 58's Jest 30
   // and Sentry parents declare glob ^13 (test-exclude 7: ^10). Each parent is
-  // named by major, because test-exclude 6 in the same tree calls glob 7's
-  // default export, which 14 dropped.
-  it('floors glob at the first release clear of GHSA-3g3m-2fjr-6pw4 under the mobile parents only', () => {
+  // named by major, because without the `babel-plugin-istanbul@6>test-exclude`
+  // floor the tree would also hold test-exclude 6, which calls glob 7's default
+  // export, which 14 dropped.
+  // GHSA-c6wh-w8c3-cv3g affects every glob below 14.0.6, glob 7 included. A mobile app's
+  // @react-native/jest-preset brings babel-jest 29 > babel-plugin-istanbul 6.1.1, and every
+  // babel-plugin-istanbul up to 7.0.1 declares test-exclude ^6.0.0, whose glob ^7.1.4 has no fix.
+  it('moves the test-exclude of babel-plugin-istanbul 6 to 7.0.2, under the glob and minimatch floors (GHSA-c6wh-w8c3-cv3g)', () => {
+    const testExclude = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>test-exclude'));
+    expect(testExclude.map((o) => [o.selector, o.floor])).toEqual([['babel-plugin-istanbul@6>test-exclude', '^7.0.2']]);
+    const floor = testExclude[0]?.floor ?? '';
+    expect(semver.satisfies('6.0.0', floor)).toBe(false);
+    expect(semver.satisfies('7.0.2', floor)).toBe(true);
+    expect(semver.satisfies('8.0.0', floor)).toBe(false);
+    // The moved test-exclude falls under the keys that floor its glob and minimatch.
+    for (const child of ['glob', 'minimatch']) {
+      const range = /^test-exclude@([^>]+)>/.exec(
+        DEPENDENCY_OVERRIDES.find((o) => o.selector.startsWith('test-exclude@') && o.selector.endsWith(`>${child}`))
+          ?.selector ?? '',
+      )?.[1];
+      expect(range).toBeDefined();
+      expect(semver.minVersion(floor) && semver.satisfies(semver.minVersion(floor)!, range ?? '')).toBe(true);
+    }
+  });
+
+  it('floors glob at the first release clear of GHSA-3g3m-2fjr-6pw4 and GHSA-c6wh-w8c3-cv3g under the mobile parents only', () => {
     const glob = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>glob'));
     expect(glob.map((o) => [o.selector, o.floor])).toEqual([
-      ['@jest/reporters@30>glob', '^14.0.3'],
-      ['jest-config@30>glob', '^14.0.3'],
-      ['jest-runtime@30>glob', '^14.0.3'],
-      ['@sentry/bundler-plugins@10>glob', '^14.0.3'],
-      ['test-exclude@7>glob', '^14.0.3'],
+      ['@jest/reporters@30>glob', '^14.0.6'],
+      ['jest-config@30>glob', '^14.0.6'],
+      ['jest-runtime@30>glob', '^14.0.6'],
+      ['@sentry/bundler-plugins@10>glob', '^14.0.6'],
+      ['test-exclude@7>glob', '^14.0.6'],
     ]);
     for (const { floor } of glob) {
-      for (const affected of ['10.5.0', '13.0.7', '14.0.1']) {
+      for (const affected of ['7.2.3', '10.5.0', '13.0.7', '14.0.1', '14.0.5']) {
         expect(semver.satisfies(affected, floor)).toBe(false);
       }
-      expect(semver.satisfies('14.0.3', floor)).toBe(true);
+      expect(semver.satisfies('14.0.6', floor)).toBe(true);
     }
     // Non-vacuity of the parent range, read from the selector itself: the
-    // test-exclude 7 the advisory reaches is in, the test-exclude 6 beside it
-    // (glob 7, no advisory) stays out.
+    // test-exclude 7 the advisory reaches is in, and test-exclude 6, whose glob 7
+    // takes no import of glob 14, stays out (its own floor moves it to 7).
     const testExcludeRange = /^test-exclude@([^>]+)>glob$/.exec(
       glob.find((o) => o.selector.startsWith('test-exclude@'))?.selector ?? '',
     )?.[1];
@@ -284,8 +306,9 @@ describe('dependency sources', () => {
   // ranges admit 10 at most. The parents are named, and
   // eslint and config-array by major, because two consumers cannot take 11:
   // eslint-plugin-import-x 4.17.1 imports `makeRe`, which 11 removed, and a
-  // mobile app's eslint 9 → config-array 0.21 and test-exclude 6 call minimatch
-  // 3's default export.
+  // mobile app's eslint 9 → config-array 0.21 calls minimatch 3's default export,
+  // as would the test-exclude 6 that babel-plugin-istanbul 6 resolves without the
+  // `babel-plugin-istanbul@6>test-exclude` floor.
   it('floors minimatch at 11.0.10 under the ESLint, Expo and test-exclude 7 parents only', () => {
     const minimatch = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>minimatch'));
     expect(minimatch.map((o) => [o.selector, o.floor])).toEqual([
@@ -327,6 +350,7 @@ describe('dependency sources', () => {
     '@sentry/bundler-plugins@10>glob',
     'test-exclude@7>glob',
     'test-exclude@7>minimatch',
+    'babel-plugin-istanbul@6>test-exclude',
     'css-select@5>css-what',
   ];
   const WEBSITE = ['satori>fflate', '@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
