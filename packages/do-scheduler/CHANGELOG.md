@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/galanov-and-co/gco-devkit/compare/do-scheduler-v1.0.0...do-scheduler-v1.1.0) (2026-12-10)
+
+
+### Features
+
+* **create-gco-app:** run do-scheduler in every Durable Object host ([#1818](https://github.com/galanov-and-co/gco-devkit/issues/1818)) ([ce95317](https://github.com/galanov-and-co/gco-devkit/commit/ce953178eec15c1b8a626bc982fad64f80eb58c7))
+
 ## 1.0.0 (2026-11-24)
 
 
