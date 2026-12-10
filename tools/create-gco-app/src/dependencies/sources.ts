@@ -251,32 +251,33 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   // The mobile app's Jest 30 and Sentry parents, which declare glob below 14:
   // `@jest/reporters`, `jest-config` and `jest-runtime` 30.5 and
   // `@sentry/bundler-plugins` 10.75 at ^13, `test-exclude` 7 (Jest's coverage,
-  // through babel-plugin-istanbul) at ^10. Each is versioned: the same tree
-  // holds test-exclude 6, whose glob 7 has no advisory and whose default-export
-  // call glob 14 dropped.
+  // through babel-plugin-istanbul) at ^10. Each is versioned: test-exclude 6
+  // calls glob 7's default export, which glob 14 dropped, so its glob 7 is
+  // cleared by moving test-exclude 6 itself to 7 (below).
   ...['@jest/reporters@30', 'jest-config@30', 'jest-runtime@30', '@sentry/bundler-plugins@10', 'test-exclude@7'].map(
     (parent): DependencyOverride => ({
       selector: `${parent}>glob`,
-      floor: '^14.0.3',
+      floor: '^14.0.6',
       reason:
-        'glob 14.0.2 is the first release clear of GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
-        'bypass, glob 9.0.0 up to 14.0.2), and the parent ranges admit 13 or 10 only. Each parent ' +
+        'glob 14.0.6 is the first release clear of both GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
+        'bypass, glob 9.0.0 up to 14.0.2) and GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed ' +
+        'when root/cwd holds braces, every version below 14.0.6), and the parent ranges admit 13 or 10 only. Each parent ' +
         'calls only `glob()` or `glob.sync()` with `cwd`, `nodir`, `dot`, `posix`, `absolute`, `root`, ' +
         '`windowsPathsNoEscape` and relative `ignore` patterns, which 14 keeps; 14 depends on ' +
         'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
       expiry:
         parent === 'test-exclude@7'
-          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob from ' +
-            '9.0.0 below 14.0.2 (GHSA-3g3m-2fjr-6pw4) under any test-exclude; the glob 7 of ' +
-            'test-exclude 6 is outside that range. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
+          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob below ' +
+            '14.0.6 (GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g) under any test-exclude 7. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
             'declares ^13.0.6, both inside it, so a parent move to test-exclude 8 re-scopes this floor ' +
             'to test-exclude@8 rather than retiring it.'
-          : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.2.`,
+          : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.6.`,
       appliesTo: (components) => components.some((c) => c.type === 'mobile'),
     }),
   ),
   {
-    // `@7`: test-exclude 6 in the same tree calls minimatch 3's default export.
+    // `@7`: without the `babel-plugin-istanbul@6>test-exclude` floor below, the
+    // tree would also hold test-exclude 6, which calls minimatch 3's default export.
     selector: 'test-exclude@7>minimatch',
     floor: '^11.0.10',
     reason: MINIMATCH_REASON,
@@ -285,10 +286,26 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       'from 7.0.0 below 11.0.10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w) as a ' +
       'direct dependency ' +
       'of any test-exclude; ' +
-      'the minimatch 3 of test-exclude 6 is outside that range, and the minimatch 9 that glob 10 ' +
+      'the minimatch 9 that glob 10 ' +
       'brings under test-exclude 7 belongs to the glob floor. test-exclude 7.0.2 and 8.0.0 both ' +
       'declare minimatch ^10.2.2, inside it, so a parent move to test-exclude 8 re-scopes this ' +
       'floor to test-exclude@8 rather than retiring it.',
+    appliesTo: (components) => components.some((c) => c.type === 'mobile'),
+  },
+  {
+    // A mobile app's @react-native/jest-preset, through babel-jest 29.
+    selector: 'babel-plugin-istanbul@6>test-exclude',
+    floor: '^7.0.2',
+    reason:
+      'glob 14.0.6 is the first release clear of GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed when ' +
+      'root/cwd holds braces, every version below 14.0.6). glob 7.2.3 arrives through @react-native/jest-preset > ' +
+      'babel-jest 29.7.0 > babel-plugin-istanbul 6.1.1 > test-exclude 6.0.0, which declares glob ^7.1.4 and calls ' +
+      "its callback API and minimatch 3's default export, so glob cannot move under it. Every babel-plugin-istanbul " +
+      'up to 7.0.1 declares test-exclude ^6.0.0. test-exclude 7 keeps the class and `shouldInstrument()` that the ' +
+      "plugin calls, imports glob's and minimatch's named exports, and falls under the test-exclude 7 glob and " +
+      'minimatch floors above.',
+    expiry:
+      'retire when no babel-plugin-istanbul in the tree declares test-exclude below 7.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   {
@@ -401,6 +418,12 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * two arrive with a website only. A mobile app resolves css-what 6.2.2 through
  * react-native-svg 15.16.0 > css-select 5.2.2, so that one arrives with a
  * mobile app only.
+ *
+ * The test-exclude floor: measured on 2026-12-11 by `pnpm why -r glob` on a
+ * fresh create-gco-app 10.2.0 scaffold with a mobile app: glob 7.2.3 through
+ * @react-native/jest-preset 0.88.1 > babel-jest 29.7.0 > babel-plugin-istanbul
+ * 6.1.1 > test-exclude 6.0.0, beside Jest 30's babel-plugin-istanbul 8.0.0 >
+ * test-exclude 7.0.2. It arrives with a mobile app only.
  *
  * The ws floor: read on 2026-12-02 from the manifests. The website, worker and
  * D1 templates each declare `wrangler`; the catalog's wrangler 4.168.0 depends

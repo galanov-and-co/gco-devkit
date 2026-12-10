@@ -1212,7 +1212,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // glob 7 (GHSA-c6wh-w8c3-cv3g), and astro's svgo 4 and css-select 6 css-what 7
   // (GHSA-2xp8-p559-r942), and a website or worker miniflare's exactly pinned ws
   // 8 (GHSA-37g9-w4hg-h9qr). A mobile app also floors react-native-svg's css-select 5
-  // css-what 6. The whole map is asserted, so a second, unplanned
+  // css-what 6, and moves babel-plugin-istanbul 6's test-exclude 6, whose glob 7
+  // carries GHSA-c6wh-w8c3-cv3g, to 7. The whole map is asserted, so a second, unplanned
   // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
     ['a website', { website: ['main'] }, WEBSITE_FLOORS],
@@ -1224,13 +1225,14 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       {
         ...ESLINT_FLOORS,
         '@expo/fingerprint>minimatch': '^11.0.10',
-        '@jest/reporters@30>glob': '^14.0.3',
-        'jest-config@30>glob': '^14.0.3',
-        'jest-runtime@30>glob': '^14.0.3',
-        '@sentry/bundler-plugins@10>glob': '^14.0.3',
-        'test-exclude@7>glob': '^14.0.3',
+        '@jest/reporters@30>glob': '^14.0.6',
+        'jest-config@30>glob': '^14.0.6',
+        'jest-runtime@30>glob': '^14.0.6',
+        '@sentry/bundler-plugins@10>glob': '^14.0.6',
+        'test-exclude@7>glob': '^14.0.6',
         'test-exclude@7>minimatch': '^11.0.10',
         'css-select@5>css-what': '^8.1.0',
+        'babel-plugin-istanbul@6>test-exclude': '^7.0.2',
       },
     ],
   ])('emits exactly the expected floor overrides for %s project', async (_label, components, expected) => {
@@ -1299,7 +1301,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
     expect(expected).toHaveLength(8);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(16);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(17);
   });
 
   it.each([
