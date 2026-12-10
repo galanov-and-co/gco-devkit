@@ -45,7 +45,7 @@ catalog:
   '@galanov-and-co/i18n-cli': 8.0.0
   '@galanov-and-co/issues': 3.2.1
   '@galanov-and-co/gco-doctor': 7.1.0
-  '@galanov-and-co/openapi-toolkit': 4.0.0
+  '@galanov-and-co/openapi-toolkit': 4.0.1
   '@galanov-and-co/postgres-migrate': 3.2.5
   '@galanov-and-co/start-stack': 2.1.2
   '@galanov-and-co/workers-logging': 2.0.1
