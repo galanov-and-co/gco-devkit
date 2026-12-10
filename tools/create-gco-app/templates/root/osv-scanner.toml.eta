@@ -291,7 +291,6 @@ reason = "esbuild@0.18.20 via drizzle-kit -> @esbuild-kit/esm-loader -> @esbuild
 
 [[IgnoredVulns]]
 id = "GO-2026-5932"
-effectiveUntil = 2026-12-31T00:00:00Z
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
 # GO-2026-7038 is excessive error construction in encoding/json/v2's decoder. Go 1.26 has no fix:
