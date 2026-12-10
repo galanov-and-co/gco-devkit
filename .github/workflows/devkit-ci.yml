@@ -291,7 +291,7 @@ jobs:
           cd / && rm -rf "$probe"
 
       # Pin Go to the version the scaffolded services declare
-      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.11`) so the
+      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.12`) so the
       # go the scaffolder tests run (the generated Makefile's `go list`, and
       # go-stand-in.test.ts's comparisons against the real go) never
       # triggers a slow GOTOOLCHAIN download. Their `go mod tidy` is a stand-in

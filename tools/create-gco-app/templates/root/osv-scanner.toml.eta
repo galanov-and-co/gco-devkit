@@ -294,6 +294,16 @@ id = "GO-2026-5932"
 effectiveUntil = 2026-12-31T00:00:00Z
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
+# GO-2026-7038 is excessive error construction in encoding/json/v2's decoder. Go 1.26 has no fix:
+# the first fix is 1.27.5. On 1.25 and 1.26 the advisory affects only encoding/json/v2, which builds
+# only under GOEXPERIMENT=jsonv2, and no scaffolded Go service imports it or sets that flag.
+# Remove this entry in the change that moves the template's Go to 1.27; that move must be 1.27.5 or
+# later, because 1.27.0–1.27.4 carry this advisory in encoding/json itself.
+
+[[IgnoredVulns]]
+id = "GO-2026-7038"
+reason = "Go 1.26 has no fix for GO-2026-7038; the first fix is 1.27.5. On Go 1.25 and 1.26 the advisory affects only encoding/json/v2, which builds only under GOEXPERIMENT=jsonv2, and the Go service neither imports it nor sets that flag."
+
 # --- END template-managed overrides. Hand-authored entries below. ---
 
 # Repo-specific exceptions go here, below the marker. Both classes of entry are
