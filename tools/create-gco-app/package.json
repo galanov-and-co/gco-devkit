@@ -89,7 +89,7 @@
     "minimatch": "^11.0.10",
     "prettier": "3.10.1",
     "prettier-plugin-astro": "1.1.2",
-    "prettier-plugin-svelte": "4.1.1",
+    "prettier-plugin-svelte": "4.2.0",
     "react-native": "0.88.1",
     "svelte": "^5.56.4",
     "typescript": "catalog:",
