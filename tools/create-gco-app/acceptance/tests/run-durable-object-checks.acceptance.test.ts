@@ -15,17 +15,20 @@
  *  | gco-doctor            | `--rule binding-parity` passes on the files it | the host stops exporting the      |
  *  |                       | reads                                          | class its caller binds            |
  *
- * `lint:tsc` is not a row: `build-install-and-typecheck-worker` typechecks the host. The migration and cross-module
- * negatives run vitest and eslint, installed tools, so each copies the whole scaffold; gco-doctor reads only the files
- * in {@link BINDING_PARITY} and runs from the shared scaffold's `node_modules/.bin`.
+ * `lint:tsc` is not a row: `build-install-and-typecheck-worker` typechecks the host. The migration and cross-module negatives run vitest and
+ * eslint, installed tools, so each copies the whole scaffold; gco-doctor reads only the files in its read set,
+ * `bindingParity` in `harness/read-sets.ts`.
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { bindingEnvName } from '../../src/manifest/bindings.js';
 import {
+  bindingParity,
   countEslintFiles,
   countTotalTests,
+  eslintMessages,
   getScenario,
   loadSharedScaffolds,
   requireTier,
@@ -37,7 +40,6 @@ import {
   workerDir,
   type CommandResult,
   type GeneratedScaffold,
-  type ReadSet,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
@@ -61,20 +63,12 @@ const GATE_READ = /^bundle-inputs: \d+ inputs read from .*, 0 refused$/m;
 /** The thresholds of the host's `vitest.unit.config.ts`. */
 const COVERAGE_THRESHOLD = 90;
 
-/**
- * What `gco-doctor --rule binding-parity` reads: the manifest, each worker's `wrangler.toml` (its bindings region, and
- * the script name a bound worker deploys as) and `src/worker.generated.ts`, and the host's classes module.
- */
-const BINDING_PARITY: ReadSet = [
-  '.gco.spec.json',
-  'edge/workers/*/wrangler.toml',
-  'edge/workers/*/src/worker.generated.ts',
-  `${HOST_DIR}/src/classes.generated.ts`,
-];
+/** What `gco-doctor --rule binding-parity` reads. */
+const BINDING_PARITY = bindingParity(HOST.name);
 
 /** The line `binding-parity` prints when the host's classes module stops exporting the bound class. */
 const NOT_EXPORTED =
-  `The Durable Object binding "${HOST.className.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}" ` +
+  `The Durable Object binding "${bindingEnvName({ kind: 'durable-object', to: HOST.name, class: HOST.className })}" ` +
   `(${HOST.name} ${HOST.className}) names a class its host does not export: ` +
   `${HOST_DIR}/src/classes.generated.ts does not export ${HOST.className}`;
 
@@ -90,7 +84,7 @@ function hostScript(projectDir: string, script: string, args: readonly string[] 
 }
 
 /** Run `gco-doctor --rule binding-parity` in `projectDir`, from the shared scaffold's `node_modules/.bin`. */
-function bindingParity(scaffold: GeneratedScaffold, projectDir: string): Promise<CommandResult> {
+function runBindingParity(scaffold: GeneratedScaffold, projectDir: string): Promise<CommandResult> {
   return runCommand(path.join(scaffold.projectDir, 'node_modules', '.bin', 'gco-doctor'), ['--rule', 'binding-parity'], {
     cwd: projectDir,
     timeout: 4 * 60_000,
@@ -148,16 +142,6 @@ interface IstanbulFile {
 
 const percent = ({ covered, total }: Metric): number => (total === 0 ? 100 : (covered / total) * 100);
 
-/** The messages eslint's JSON report gives the file whose path ends in `suffix`. */
-function eslintMessages(stdout: string, suffix: string): { ruleId: string | null; message: string }[] {
-  const report = stdout
-    .split('\n')
-    .find((line) => line.startsWith('[{'));
-  if (report === undefined) return [];
-  const files = JSON.parse(report) as { filePath: string; messages: { ruleId: string | null; message: string }[] }[];
-  return files.find((f) => f.filePath.endsWith(suffix))?.messages ?? [];
-}
-
 describe(`run — Durable Object host checks (${HOST.name}, full-multi-stack) [run]`, () => {
   let scaffold: GeneratedScaffold;
 
@@ -211,7 +195,8 @@ describe(`run — Durable Object host checks (${HOST.name}, full-multi-stack) [r
         { label: `host-${HOST.name}-cross-module-neg` },
       );
       expect(result.exitCode, `host ${HOST.name} lint:code must fail:\n${result.output.slice(-2500)}`).toBe(1);
-      expect(eslintMessages(result.stdout, `/${HOST_DIR}/${file}`), `eslint's findings in ${file}`).toContainEqual(
+      const findings = eslintMessages(result).filter((m) => m.filePath.endsWith(`/${HOST_DIR}/${file}`));
+      expect(findings, `eslint's findings in ${file}`).toContainEqual(
         expect.objectContaining({
           ruleId: 'local/schema-ownership',
           message: `Module '${SECOND_MODULE}' must import from '#schema/${SECOND_MODULE}', not '#schema/example'.`,
@@ -283,7 +268,7 @@ describe(`run — Durable Object host checks (${HOST.name}, full-multi-stack) [r
   it.skipIf(gate.skip)(
     'gco-doctor binding-parity — passes on the files it reads [positive]',
     async () => {
-      const result = await withMutatedCopy(scaffold.projectDir, (copy) => bindingParity(scaffold, copy), {
+      const result = await withMutatedCopy(scaffold.projectDir, (copy) => runBindingParity(scaffold, copy), {
         label: `host-${HOST.name}-binding-parity-pos`,
         reads: BINDING_PARITY,
       });
@@ -305,7 +290,7 @@ describe(`run — Durable Object host checks (${HOST.name}, full-multi-stack) [r
           const mutated = source.replace(new RegExp(`^export \\{ ${HOST.className} \\} from .*\\n`, 'm'), '');
           expect(mutated, `src/classes.generated.ts exports ${HOST.className}`).not.toBe(source);
           await writeFile(file, mutated, 'utf-8');
-          return bindingParity(scaffold, copy);
+          return runBindingParity(scaffold, copy);
         },
         { label: `host-${HOST.name}-binding-parity-neg`, reads: BINDING_PARITY },
       );
