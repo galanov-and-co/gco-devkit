@@ -232,6 +232,7 @@ describe('preflight', () => {
     expect(browserFormatDataSets('ar-XB')).toEqual(['date', 'list']);
   });
 
+  // Writes format data for all 193 tags: ~0.7 s locally, but 31.5 s on a loaded runner against the 30 s default (gco-devkit#1845).
   it("Versions: a browser module imports exactly the packages of i18n's browserFormatDataSets, for every tag", () => {
     const tags = [...LANGUAGES.map((l) => l.code), ...PSEUDO_LOCALES.map((p) => p.code)];
     const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-browser-'));
@@ -246,7 +247,7 @@ describe('preflight', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 90_000);
 
   it('Versions: a mobile app shipping kmr syncs, its Intl loader reading ku’s data as web and Worker do (gco-devkit#652)', () => {
     // kmr (tier 2) has no locale-data file of its own; its canonical alias ku has. Every tag finds a date file.
