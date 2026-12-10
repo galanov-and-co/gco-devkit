@@ -56,7 +56,11 @@ ScanGoModVersion = true
       @galanov-and-co/* packages the scaffolder maintains). Deliberately
       over-emitted: an override naming a package this project does not install
       is inert — no error, no warning, no output — which is what lets `create`
-      and `add` emit an identical ledger with no re-render on the add path. */ -%>
+      and `add` emit an identical ledger with no re-render on the add path.
+      A name that joins the catalog after a project was created reaches it
+      through the `add` that writes the name into its catalog, which inserts
+      this entry here, in name order (`ensureFirstPartyLicenceEntries`, whose
+      reason string must stay this one). */ -%>
 <% const catalogs = [it.dependencies.catalog, ...Object.values(it.dependencies.catalogs || {})]; -%>
 <% const firstParty = [...new Set(catalogs.flatMap((c) => Object.keys(c || {})))].filter((name) => name.startsWith('@galanov-and-co/')).sort(); -%>
 # First-party packages. These publish to a private GitHub Packages registry,
