@@ -103,21 +103,28 @@ func TestPrimary_BeginCommitAndRollback(t *testing.T) {
 	assert.Equal(t, 1, count)
 }
 
-// TestPrimary_AcquireTimeoutBoundsTheWait holds the pool's one connection in a
-// transaction; the next query gives up after the acquire timeout and is
-// Unavailable, which the HTTP layer answers with 503.
+// TestPrimary_AcquireTimeoutBoundsTheWait holds the pool's one connection; the
+// next query gives up after the acquire timeout and is Unavailable, which the
+// HTTP layer answers with 503. The connection is held through the pool, with no
+// acquire timeout: a fresh pool dials Postgres on first use, and on a busy host
+// that dial alone can take longer than the 200 ms bound under test.
 func TestPrimary_AcquireTimeoutBoundsTheWait(t *testing.T) {
 	url := testutil.NewTestDatabaseURL(t)
 	db := open(t, database.Config{PrimaryURL: url, MaxConns: 1, AcquireTimeout: 200 * time.Millisecond})
 	ctx := t.Context()
 
-	tx, err := db.Primary.Begin(ctx)
+	held, err := db.Pools()[database.PrimaryPool].Acquire(ctx)
 	require.NoError(t, err)
 
-	t.Cleanup(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
+	t.Cleanup(held.Release)
+
+	// The query's own deadline makes a handle that applies no acquire timeout
+	// fail here, on the elapsed bound, rather than hang until the package times out.
+	execCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 
 	start := time.Now()
-	_, err = db.Primary.Exec(ctx, "SELECT 1")
+	_, err = db.Primary.Exec(execCtx, "SELECT 1")
 	elapsed := time.Since(start)
 
 	assertUnavailable(t, err, "Primary.Exec")
