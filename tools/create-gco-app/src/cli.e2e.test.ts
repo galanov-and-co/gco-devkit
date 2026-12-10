@@ -921,7 +921,9 @@ describe('6.6 add — worker to existing project', () => {
     expect(await fileExists(path.join(projectDir, 'lefthook.yml')), 'lefthook.yml').toBe(true);
     const lefthookContent = await readText(path.join(projectDir, 'lefthook.yml'));
     expect(lefthookContent).toContain('notifications-format');
-  });
+    // Two commands at runCLI's 60 s default: at vitest's 60 s the test timed out on a loaded fleet runner
+    // (gco-devkit#1838), so its budget is their sum plus the slack, and a slow command fails first.
+  }, 60_000 + 60_000 + TEST_SLACK);
 });
 
 describe('6.6 add — owner extra-label lacking bot', () => {
@@ -953,7 +955,8 @@ describe('6.6 add — owner extra-label lacking bot', () => {
         'check. Add "bot" to extra-label.',
     );
     expect(((await readJson(configPath)) as Record<string, unknown>)['extra-label']).toBe('release');
-  });
+    // Two commands at runCLI's 60 s default: budgeted as their sum plus the slack (gco-devkit#1838).
+  }, 60_000 + 60_000 + TEST_SLACK);
 });
 
 // ─── 6.7 add duplicate test ───────────────────────────────────────────────────
@@ -982,7 +985,8 @@ describe('6.7 add — duplicate component fails', () => {
     const secondAdd = await runCLI(['add', 'worker', 'api'], { cwd: projectDir });
     expect(secondAdd.exitCode).not.toBe(0);
     expect(secondAdd.stderr.toLowerCase()).toMatch(/already exists/i);
-  });
+    // Three commands at runCLI's 60 s default: budgeted as their sum plus the slack (gco-devkit#1838).
+  }, 60_000 + 60_000 + 60_000 + TEST_SLACK);
 });
 
 // ─── project check ───────────────────────────────────────────────────────────
