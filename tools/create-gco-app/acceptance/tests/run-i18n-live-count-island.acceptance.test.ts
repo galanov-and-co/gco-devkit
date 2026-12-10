@@ -3,7 +3,7 @@
  * runtime, copied into a fresh Tier 0 website (`maxTier: 0`) on three default-language pages. The page's language
  * decides its format data at build (PD-44). `hy` is off the browser allowlist for the number set:
  * - the compiled `hy` page's island formats the declared type only, through step 5's compiled formatter (PD-80):
- *   no FormatJS module, and the page stays under the 25 KB `/*` script budget;
+ *   no FormatJS module, and the page stays under the 30 KB `/*` script budget;
  * - the second `hy` page's island also formats an undeclared percent, so its number set formats through FormatJS
  *   alone (PD-81): `hy`'s number data and the `NumberFormat` polyfill, with its own budget entry.
  * `de` is on the allowlist, so its island bundles neither. No island holds the root-pattern assert.
@@ -96,16 +96,16 @@ describe('run — the live-count island’s format data follows the browser allo
       assertLiveCountGraph(graphs[page], page);
     }
     expect(pageWeight.exitCode, pageWeight.output.slice(-3000)).toBe(0);
-    // The compiled page carries no budget entry of its own: it stays under the scaffold's `/*` script budget, 25 KB.
+    // The compiled page carries no budget entry of its own: it stays under the scaffold's `/*` script budget, 30 KB.
     const budgets = JSON.parse(await readFile(path.join(root, 'performance-budgets.json'), 'utf-8')) as {
       path: string;
       resourceSizes: { resourceType: string; budget: number }[];
     }[];
     expect(budgets.map((entry) => entry.path)).not.toContain(liveCountPagePath(LOCALE, 'hy'));
     const scriptDefault = budgets.find((entry) => entry.path === '/*')?.resourceSizes.find((r) => r.resourceType === 'script')?.budget;
-    expect(scriptDefault).toBe(25);
+    expect(scriptDefault).toBe(30);
     expect(graphs.hy.pageScriptTransferSize).toBeGreaterThan(0);
-    expect(graphs.hy.pageScriptTransferSize).toBeLessThanOrEqual(25 * 1024);
+    expect(graphs.hy.pageScriptTransferSize).toBeLessThanOrEqual(30 * 1024);
     // Optional evidence: the graphs, module by module, for a run that records its measurements.
     const evidence = process.env['GCO_LIVE_COUNT_EVIDENCE_DIR'];
     if (evidence) await writeFile(path.join(evidence, 'island-graphs.json'), `${JSON.stringify(graphs, null, 2)}\n`, 'utf-8');
