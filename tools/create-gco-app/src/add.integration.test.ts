@@ -179,7 +179,9 @@ describe('add website main', () => {
     // package.json should exist (rendered from package.json.eta)
     expect(await fileExists(path.join(componentDir, 'package.json'))).toBe(true);
     expect(await fileExists(path.join(componentDir, 'Dockerfile'))).toBe(true);
-  });
+    // A full component add: ~3.4 s locally, but 67 s on a loaded fleet runner, past vitest's 60 s default
+    // (gco-devkit#1848, sibling of gco-devkit#1845), so it gets a loaded-runner budget.
+  }, 180_000);
 
   it('updates pnpm-workspace.yaml with the website component path', async () => {
     await addComponent('website', 'main', { projectRoot: tmpDir });
