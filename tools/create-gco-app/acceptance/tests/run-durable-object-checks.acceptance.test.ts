@@ -15,17 +15,21 @@
  *  | gco-doctor            | `--rule binding-parity` passes on the files it | the host stops exporting the      |
  *  |                       | reads                                          | class its caller binds            |
  *
- * `lint:tsc` is not a row: `build-install-and-typecheck-worker` typechecks the host. The migration and cross-module negatives run vitest and
+ * `lint:code` and `test:unit` run the host's own scripts, with a JSON report added, so a change to a script cannot
+ * bypass its row; `test:unit`'s `i18n:sync` writes nothing into the shared scaffold. `lint:tsc` is not a row:
+ * `build-install-and-typecheck-worker` typechecks the host. The migration and cross-module negatives run vitest and
  * eslint, installed tools, so each copies the whole scaffold; gco-doctor reads only the files in its read set,
  * `bindingParity` in `harness/read-sets.ts`.
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { bindingEnvName } from '../../src/manifest/bindings.js';
 import {
   bindingParity,
+  cleanupDir,
   countEslintFiles,
   countTotalTests,
   eslintMessages,
@@ -33,13 +37,13 @@ import {
   loadSharedScaffolds,
   requireTier,
   runCommand,
-  runVitestJson,
   Tier,
   withMutatedCopy,
   withoutAnsi,
   workerDir,
   type CommandResult,
   type GeneratedScaffold,
+  type VitestJsonResult,
 } from '../harness/index.js';
 
 const gate = requireTier(Tier.Run);
@@ -81,6 +85,26 @@ function hostScript(projectDir: string, script: string, args: readonly string[] 
     cwd: path.join(projectDir, HOST_DIR),
     timeout: 10 * 60_000,
   });
+}
+
+/**
+ * Run the host's `test:unit` script with vitest's JSON report added to its vitest command, the script's last; never
+ * throws.
+ */
+async function hostTestUnit(projectDir: string): Promise<VitestJsonResult> {
+  // Outside the project, so the report adds nothing to the scaffold.
+  const dir = await mkdtemp(path.join(tmpdir(), 'gco-host-test-unit-'));
+  try {
+    const reportFile = path.join(dir, 'report.json');
+    const result = await hostScript(projectDir, 'test:unit', [
+      '--reporter=default',
+      '--reporter=json',
+      `--outputFile.json=${reportFile}`,
+    ]);
+    return { ...result, report: await readFile(reportFile, 'utf-8').catch(() => '') };
+  } finally {
+    await cleanupDir(dir);
+  }
 }
 
 /** Run `gco-doctor --rule binding-parity` in `projectDir`, from the shared scaffold's `node_modules/.bin`. */
@@ -211,10 +235,7 @@ describe(`run — Durable Object host checks (${HOST.name}, full-multi-stack) [r
     `test:unit — passes; tests > 0; coverage at ${COVERAGE_THRESHOLD}% on each metric [positive]`,
     async () => {
       const hostDir = path.join(scaffold.projectDir, HOST_DIR);
-      const result = await runVitestJson(['run', '--config', 'vitest.unit.config.ts', '--coverage'], {
-        cwd: hostDir,
-        timeout: 10 * 60_000,
-      });
+      const result = await hostTestUnit(scaffold.projectDir);
       expect(result.exitCode, `host ${HOST.name} test:unit:\n${result.output.slice(-2500)}`).toBe(0);
       expect(countTotalTests(result), `host ${HOST.name} test:unit ran 0 tests`).toBeGreaterThan(0);
       const report = JSON.parse(
