@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import * as sharedConfig from '@galanov-and-co/config-eslint';
 import {
@@ -31,6 +33,12 @@ const websiteTsConfig = createTsConfig(
   { plugin: rules, platform: 'web' },
 );
 
+// Lint what `tsc` checks: a typed lint of a file outside the TypeScript program fails. The mode switch writes
+// `exclude` (`scripts/mode-tsconfig.ts`): static mode leaves out SSR mode's config fragment.
+const { exclude: tsconfigExclude = [] } = JSON.parse(
+  readFileSync(new URL('./tsconfig.json', import.meta.url), 'utf8'),
+);
+
 export default defineConfig([
   {
     ignores: [
@@ -54,6 +62,7 @@ export default defineConfig([
       // What `gco-i18n sync` writes where the catalog holds the language picker's keys: generated and
       // committed, so `gco-i18n check` refuses any edit to it, a lint fix's included.
       'src/i18n/picker-table.ts',
+      ...tsconfigExclude,
     ],
   },
 

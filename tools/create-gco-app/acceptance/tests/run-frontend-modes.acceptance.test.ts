@@ -534,9 +534,11 @@ async function expectNoFindingsOnSwitchedPackages(
 /**
  * The website's own gates, right after `mode:ssr` and before any dev server or build, as a product runs them, one at
  * a time: each exits 0 and reports the work it did.
- * Every one of them failed here once (gco-devkit#832, gco-devkit#1389): both modes type-check and lint every source
- * file, so a package the switch removes or a directive only one mode needs fails the other mode, and the server `t`
- * this mode's unit tests reach imports `cloudflare:workers`, which only the vitest alias resolves outside workerd.
+ * Every one of them failed here once (gco-devkit#832, gco-devkit#1389): each mode type-checks and lints every source
+ * file its `tsconfig.json` does not exclude, so a package the switch removes or a directive only one mode needs fails
+ * the other mode, and the server `t` this mode's unit tests reach imports `cloudflare:workers`, which only the vitest
+ * alias resolves outside workerd. Static mode excludes SSR mode's config fragment; this mode type-checks it, with the
+ * adapter's types.
  */
 async function expectWebsiteGates(cwd: string): Promise<void> {
   const timeout = 8 * 60_000;
@@ -549,10 +551,13 @@ async function expectWebsiteGates(cwd: string): Promise<void> {
   passed('lint:code', code);
   expect(countEslintFiles(code), 'ssr lint:code linted no file (§6.4)').toBeGreaterThan(0);
 
-  const tsc = await run(['lint:tsc', '--extendedDiagnostics']);
+  const tsc = await run(['lint:tsc', '--extendedDiagnostics', '--listFiles']);
   passed('lint:tsc', tsc);
   const tscFiles = Number(/^Files:\s+(\d+)/m.exec(tsc.output)?.[1] ?? 0);
   expect(tscFiles, 'ssr lint:tsc read no file (§6.4)').toBeGreaterThan(0);
+  for (const file of ['/src/config/modes/ssr-workers.ts', '/@astrojs/cloudflare/dist/index.d.ts']) {
+    expect(tsc.output, `ssr lint:tsc did not check ${file}`).toContain(file);
+  }
 
   const astro = await run(['lint:astro']);
   passed('lint:astro', astro);

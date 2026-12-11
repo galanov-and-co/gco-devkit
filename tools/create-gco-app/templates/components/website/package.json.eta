@@ -48,7 +48,6 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
-    "@astrojs/cloudflare": "catalog:",
     "@astrojs/react": "catalog:",
     "@astrojs/sitemap": "catalog:",
     "@astrojs/svelte": "catalog:",

@@ -14,6 +14,7 @@ import {
   resolveDependencyOperations,
 } from './dependency-install.ts';
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
+import { SSR_ONLY_SOURCES, withModeExclude } from './mode-tsconfig.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
 
@@ -39,12 +40,7 @@ describe('renderWranglerTomlTemplate', () => {
 describe('dependencyPnpmArgs', () => {
   it('installs catalog specs without a frozen lockfile, which CI would impose', () => {
     // The static set as the switch writes it (getDependencyChanges('static')).
-    const install = [
-      '@astrojs/cloudflare@catalog:',
-      'satori@catalog:',
-      'satori-html@catalog:',
-      '@resvg/resvg-js@catalog:',
-    ];
+    const install = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
     expect(dependencyPnpmArgs(install)).toEqual(['install', '--no-frozen-lockfile']);
   });
 
@@ -92,6 +88,42 @@ describe('getDependencyChanges', () => {
 /** The website root: this file is in `scripts/`. */
 const WEBSITE_ROOT = path.resolve(import.meta.dirname, '..');
 
+/** The scaffolded `tsconfig.json`, which is static mode's. */
+const TSCONFIG = await fs.readFile(path.join(WEBSITE_ROOT, 'tsconfig.json'), 'utf8');
+
+/** The `exclude` a mode's `tsconfig.json` holds, as the switch writes it. */
+function excludeIn(mode: 'static' | 'ssr'): string[] {
+  return (JSON.parse(withModeExclude(TSCONFIG, mode)) as { exclude: string[] }).exclude;
+}
+
+describe('withModeExclude', () => {
+  it("is what the scaffold ships: static mode, with SSR mode's config fragment left out", () => {
+    expect(withModeExclude(TSCONFIG, 'static')).toBe(TSCONFIG);
+    expect(excludeIn('static')).toEqual(['dist', ...SSR_ONLY_SOURCES]);
+  });
+
+  it('type-checks every source in SSR mode, and round-trips', () => {
+    expect(excludeIn('ssr')).toEqual(['dist']);
+    expect(withModeExclude(withModeExclude(TSCONFIG, 'ssr'), 'static')).toBe(TSCONFIG);
+  });
+
+  it('keeps entries the project added, and reads a multi-line array with a trailing comma', () => {
+    const own = '{\n  "exclude": [\n    "dist",\n    "vendor",\n  ],\n  "include": ["**/*"]\n}\n';
+    expect(withModeExclude(own, 'static')).toBe(
+      '{\n  "exclude": ["dist", "vendor", "src/config/modes/ssr-workers.ts"],\n  "include": ["**/*"]\n}\n',
+    );
+    expect(withModeExclude(withModeExclude(own, 'static'), 'ssr')).toContain(
+      '"exclude": ["dist", "vendor"]',
+    );
+  });
+
+  it('refuses a tsconfig.json with no exclude array, rather than guess where to write one', () => {
+    expect(() => withModeExclude('{ "include": ["**/*"] }', 'static')).toThrow(
+      'has no "exclude" array',
+    );
+  });
+});
+
 /** A static import or re-export's specifier, a side-effect import's, or a dynamic `import('…')`'s. */
 const IMPORT_SPECIFIER =
   /^\s*(?:import|export)\b[^;]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm;
@@ -126,10 +158,12 @@ async function sourceFiles(dir = ''): Promise<string[]> {
   return files;
 }
 
-/** Every package the website's sources import, with the files importing each. */
-async function importedPackages(): Promise<Map<string, string[]>> {
+/** Every package the sources a mode type-checks import, with the files importing each. */
+async function importedPackages(mode: 'static' | 'ssr'): Promise<Map<string, string[]>> {
+  const excluded = excludeIn(mode);
   const imported = new Map<string, string[]>();
   for (const file of await sourceFiles()) {
+    if (excluded.includes(file)) continue;
     const text = await fs.readFile(path.join(WEBSITE_ROOT, file), 'utf8');
     for (const match of text.matchAll(IMPORT_SPECIFIER)) {
       const name = packageOf(match[1] ?? match[2] ?? match[3] ?? '');
@@ -140,27 +174,34 @@ async function importedPackages(): Promise<Map<string, string[]>> {
 }
 
 /**
- * Both modes type-check and lint every source file (`tsconfig.json` includes `**\/*`), not only the active mode's: a
- * package one mode removes, imported by any file, fails that mode's `lint:tsc`, `lint:code`, `lint:astro` and
+ * Each mode type-checks and lints every source file `tsconfig.json` does not exclude, not only the active mode's: a
+ * package one mode removes, imported by any of them, fails that mode's `lint:tsc`, `lint:code`, `lint:astro` and
  * `lint:svelte`. SSR mode once removed the OG renderer `src/og/endpoints/static.ts` imports, and static mode the
- * adapter `src/config/modes/ssr-workers.ts` imports (gco-devkit#832).
+ * adapter `src/config/modes/ssr-workers.ts` imports, before static mode excluded that file (gco-devkit#832).
  */
 describe('the packages each mode removes', () => {
   it('reads the imports of the sources it checks', async () => {
     // Without this, an import reader that finds nothing passes the next test vacuously.
-    const imported = await importedPackages();
+    const imported = await importedPackages('ssr');
     expect(imported.get('astro')).toBeDefined();
     expect(
       imported.get('satori'),
       'the dynamic import in src/og/endpoints/static.ts',
     ).toBeDefined();
+    expect(
+      imported.get('@astrojs/cloudflare'),
+      'the SSR config fragment, which SSR mode checks',
+    ).toEqual(SSR_ONLY_SOURCES);
   });
 
-  it.each(['static', 'ssr'] as const)('are imported by no source file in %s mode', async (mode) => {
-    const imported = await importedPackages();
-    const removed = getDependencyChanges(mode).remove.filter((name) => imported.has(name));
-    expect(Object.fromEntries(removed.map((name) => [name, imported.get(name)]))).toEqual({});
-  });
+  it.each(['static', 'ssr'] as const)(
+    'are imported by no source file %s mode checks',
+    async (mode) => {
+      const imported = await importedPackages(mode);
+      const removed = getDependencyChanges(mode).remove.filter((name) => imported.has(name));
+      expect(Object.fromEntries(removed.map((name) => [name, imported.get(name)]))).toEqual({});
+    },
+  );
 });
 
 /**
@@ -177,10 +218,9 @@ const OLD_SSR_PACKAGE: PackageJson = {
   },
 };
 
-/** A fresh website: static mode, the adapter and the build-time renderer declared from the catalog. */
+/** A fresh website: static mode, the build-time renderer declared from the catalog. */
 const FRESH_PACKAGE: PackageJson = {
   devDependencies: {
-    '@astrojs/cloudflare': 'catalog:',
     '@resvg/resvg-js': 'catalog:',
     astro: 'catalog:',
     satori: 'catalog:',
@@ -211,36 +251,17 @@ describe('resolveDependencyOperations', () => {
     });
   });
 
-  it('installs only the Worker types when a fresh project switches to SSR', () => {
+  it('installs only the adapter pair when a fresh project switches to SSR', () => {
     expect(resolveDependencyOperations('ssr', FRESH_PACKAGE)).toEqual({
-      install: ['@cloudflare/workers-types@catalog:'],
+      install: ['@astrojs/cloudflare@catalog:', '@cloudflare/workers-types@catalog:'],
       remove: [],
     });
   });
 
-  it('changes nothing when a fresh project switches to static', () => {
-    expect(resolveDependencyOperations('static', FRESH_PACKAGE)).toEqual({
-      install: [],
-      remove: [],
-    });
-  });
-
-  it('keeps the adapter, restores the renderer and removes the rest when an old SSR project switches to static', () => {
+  it('restores the renderer and removes the SSR packages when an old SSR project switches to static', () => {
     expect(resolveDependencyOperations('static', OLD_SSR_PACKAGE)).toEqual({
       install: RENDERER_SPECS,
-      remove: ['workers-og', '@cloudflare/workers-types'],
-    });
-  });
-
-  it('installs the adapter in a static project scaffolded before both modes declared it', () => {
-    const devDependencies = Object.fromEntries(
-      Object.entries(FRESH_PACKAGE.devDependencies ?? {}).filter(
-        ([name]) => name !== '@astrojs/cloudflare',
-      ),
-    );
-    expect(resolveDependencyOperations('static', { devDependencies })).toEqual({
-      install: ['@astrojs/cloudflare@catalog:'],
-      remove: [],
+      remove: ['workers-og', '@astrojs/cloudflare', '@cloudflare/workers-types'],
     });
   });
 });

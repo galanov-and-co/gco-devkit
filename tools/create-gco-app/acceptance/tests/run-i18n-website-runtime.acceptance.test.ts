@@ -359,7 +359,7 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
         // SSR mode makes a Worker script, so the switch has every build run
         // the bundle-input gate, and the doctor's rule for a website in SSR
         // mode is satisfied. The doctor reads each website's mode file, so the
-        // other website, still static and declaring the adapter, is not held to it.
+        // other website, still static, is not held to it.
         const ssrScripts = await scriptsOf(cwd);
         // SSR mode releases one build per environment (gco-devkit#739).
         expect(ssrScripts["build:release"], `${website}: mode:ssr wrote no build:release`).toBe("tsx scripts/build-release.ts");
