@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.0.1...config-stylelint-v1.0.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** land devalue 6, undici 8, stylelint-config-html 2, postcss-html 2, jest-dom 8 and the scaffold Go refresh ([#1871](https://github.com/galanov-and-co/gco-devkit/issues/1871)) ([e1d9b48](https://github.com/galanov-and-co/gco-devkit/commit/e1d9b483156a304a4070765c1bb69b1ee807d399))
+
 ## [1.0.1](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.0.0...config-stylelint-v1.0.1) (2026-12-08)
 
 

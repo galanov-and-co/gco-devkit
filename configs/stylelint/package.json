@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/config-stylelint",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Shared Stylelint configuration for GCO web frontends",
   "repository": {
