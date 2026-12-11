@@ -20,13 +20,14 @@
  *  | ssr    | `pnpm run mode:ssr`            | exit 0; the SSR fragment is in  |
  *  | ssr    | `pnpm run scan:osv` after it   | no vulnerability or licence     |
  *  |        |                                | violation names a package the   |
- *  |        |                                | switch added to the lockfile    |
+ *  |        |                                | switch declares or added to the |
+ *  |        |                                | lockfile                        |
+ *  | ssr    | `lint:code`, `lint:tsc`,       | exit 0; each read >0 files;     |
+ *  |        | `lint:astro`, `lint:svelte`,   | `test:unit` ran the tests that  |
+ *  |        | `test:unit`, before any build  | reach SSR's server `t`          |
  *  | ssr    | `astro dev`, twice             | as static                       |
  *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
  *  |        |                                | prerendered HTML document       |
- *  | ssr    | `lint:code`, `lint:tsc`,       | exit 0; each read >0 files;     |
- *  |        | `lint:astro`, `lint:svelte`,   | `test:unit` ran the tests that  |
- *  |        | `test:unit`, after the build   | reach SSR's server `t`          |
  *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`; the        |
  *  |        | dev`                           | `og:image` PNG; asked in German,|
  *  |        |                                | the suggestion line in the HTML,|
@@ -542,7 +543,8 @@ async function expectNoFindingsOnSwitchedPackages(
 }
 
 /**
- * The website's own gates, after `mode:ssr` and its build, one at a time: each exits 0 and reports the work it did.
+ * The website's own gates, right after `mode:ssr` and before any dev server or build, as a product runs them, one at
+ * a time: each exits 0 and reports the work it did.
  * Every one of them failed here once (gco-devkit#832, gco-devkit#1389): both modes type-check and lint every source
  * file, so a package the switch removes or a directive only one mode needs fails the other mode, and the server `t`
  * this mode's unit tests reach imports `cloudflare:workers`, which only the vitest alias resolves outside workerd.
@@ -662,6 +664,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
             "from './modes/ssr-workers.ts'",
           );
           await expectNoFindingsOnSwitchedPackages(copy, cwd, before);
+          await expectWebsiteGates(cwd);
           // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
           // routes answer 404 (decisions.md PD-106).
           const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');
@@ -672,7 +675,6 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           await expectWranglerPeer(cwd);
           await devTwice(cwd, 'ssr', locales, unserved);
           await build(cwd, 'ssr');
-          await expectWebsiteGates(cwd);
           // The Worker renders the pages: the build emits its server bundle
           // and no HTML document for any locale route, so a 200 below cannot
           // be a prerendered asset.
