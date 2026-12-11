@@ -1,5 +1,19 @@
 # Changelog
 
+## [10.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.1...create-gco-app-v10.2.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **create-gco-app:** pin vite-plugin and group the Cloudflare chain ([#1866](https://github.com/galanov-and-co/gco-devkit/issues/1866)) ([2c4016c](https://github.com/galanov-and-co/gco-devkit/commit/2c4016c761ea9f39cd1015ae51c0fe7e80214434))
+* **create-gco-app:** prerender the OG image in SSR mode and drop workers-og ([30bc1b6](https://github.com/galanov-and-co/gco-devkit/commit/30bc1b665d49000eb604fbe9df7b8f0c19dc6420))
+
+
+### Dependencies
+
+* **create-gco-app:** move svelte to 5.59.2 and the page script budget to 30 KB ([#1851](https://github.com/galanov-and-co/gco-devkit/issues/1851)) ([ca73f9f](https://github.com/galanov-and-co/gco-devkit/commit/ca73f9fb6ad1d60637ee9ea3d796c64b50f1bab2))
+* **create-gco-app:** Update expo-sdk to 58.1.0 ([#1480](https://github.com/galanov-and-co/gco-devkit/issues/1480)) ([d020964](https://github.com/galanov-and-co/gco-devkit/commit/d020964778fe25931cf28977a59cddc7cabd832f))
+
 ## [10.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.0...create-gco-app-v10.2.1) (2026-12-11)
 
 
