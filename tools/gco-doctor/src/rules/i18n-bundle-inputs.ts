@@ -27,7 +27,7 @@ const SCRIPT_CALL = /(?:^|[\s;&|(])(?:pnpm(?:\s+-\S+)*(?:\s+run)?|npm(?:\s+-\S+)
  * A website's mode file, component-relative: a one-line re-export that `pnpm mode:static` and `pnpm mode:ssr` write,
  * read the way the website's own `scripts/frontend-mode.ts` reads it. A scaffolded website ships it naming static
  * mode. It is what the website's own build reads, so the rule reads it rather than infer the mode from the Cloudflare
- * adapter, which a project can declare in either mode.
+ * adapter.
  */
 export const FRONTEND_MODE_FILE = 'src/config/frontend-mode.ts';
 

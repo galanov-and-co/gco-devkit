@@ -27,7 +27,7 @@ const MODE_LINE = {
   static: "export { modeConfig } from './modes/static.ts';\n",
   ssr: "export { modeConfig } from './modes/ssr-workers.ts';\n",
 };
-/** The Cloudflare adapter, which a project can declare in either mode: the mode file decides. */
+/** The Cloudflare adapter. A website with a mode file declaring it is in the mode that file names. */
 const ADAPTER = { dependencies: { '@astrojs/cloudflare': 'catalog:' } };
 const DIRECTORY = Symbol('directory');
 
