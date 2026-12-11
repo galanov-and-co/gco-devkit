@@ -211,20 +211,20 @@ catalogs:
     # blessed closure the gate cannot resolve. >= 7 days was measured
     # insufficient in 10 of 11 releases; the driver is publish skew inside one
     # release wave, reproduced at 57.98 min.
-    expo: '58.0.23'
-    expo-constants: '~58.0.15'
-    expo-file-system: '~58.0.13'
-    expo-linking: '~58.0.16'
+    expo: '58.1.0'
+    expo-constants: '~58.0.16'
+    expo-file-system: '~58.0.15'
+    expo-linking: '~58.0.17'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
     # localeConfig) via its config plugin. Tilde, never caret: a caret admits
     # minors of the SDK's major above bundledNativeModules, which is exactly what
     # turns expo-doctor red.
     expo-localization: '~58.0.5'
-    expo-router: '~58.0.30'
-    expo-splash-screen: '~58.0.13'
-    expo-status-bar: '~58.0.4'
+    expo-router: '~58.0.33'
+    expo-splash-screen: '~58.0.15'
+    expo-status-bar: '~58.0.5'
     expo-system-ui: '~58.0.7'
-    expo-updates: '~58.0.21'
+    expo-updates: '~58.0.23'
     # Pure-JS, but its MAJOR tracks the SDK (58.0.3 in SDK 58),
     # which is what makes it Expo-owned — rule R5, namespace plus matching
     # major. It is in NEITHER `bundledNativeModules.json` NOR expo's own
@@ -240,7 +240,7 @@ catalogs:
     react-native-svg: '15.16.0'
     react-native-web: '~0.21.4'
     react-native-worklets: '0.13.0'
-    '@sentry/react-native': '~8.28.0'
+    '@sentry/react-native': '~8.28.1'
     # Pinned EXACTLY by `@sentry/react-native@8.28.0`'s own dependencies (rule
     # R4). The app declared it because `@sentry/react-native` 7.11's release-build
     # upload steps looked for the CLI from the app directory, where pnpm's
@@ -259,10 +259,10 @@ catalogs:
     # catalog-boundary test is what holds this spec, and it compares the SPEC and
     # never the resolved version — a tilde spec legitimately resolves to a later
     # patch.
-    babel-preset-expo: '~58.0.24'
+    babel-preset-expo: '~58.0.27'
     eslint-config-expo: '~58.0.4'
-    jest-expo: '~58.0.14'
-    # Pinned EXACTLY by `jest-expo@58.0.14`'s own dependencies (rule R4): the
+    jest-expo: '~58.0.16'
+    # Pinned EXACTLY by `jest-expo@58.0.16`'s own dependencies (rule R4): the
     # renderer jest-expo and `@testing-library/react-native` 14 render through,
     # in place of `react-test-renderer`. RNTL peers it at `^1.0.0`, so without
     # this declaration pnpm would auto-install the newest mature 1.x beside

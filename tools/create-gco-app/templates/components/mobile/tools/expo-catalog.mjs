@@ -469,9 +469,8 @@ export const BOUNDARY_EXCLUSIONS = [];
  * carries duplicates it does not name.
  *
  * FIVE ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
- * mobile-only and website+mobile apps on SDK 58.0.23, both under the 7-day gate
- * and ungated, `@react-native/normalize-colors`, `pretty-format`, `@sentry/cli`,
- * `flow-parser` and `expo-modules-autolinking` are packages asked for at RANGES
+ * mobile-only apps on SDK 58.1.0, `@expo/metro`, `@react-native/normalize-colors`,
+ * `pretty-format`, `@sentry/cli` and `flow-parser` are packages asked for at RANGES
  * THAT DO NOT INTERSECT — there is no version to dedupe to, so an override could
  * only force some package outside its own declared range, silently, since
  * overrides are not peer-checked.
@@ -481,8 +480,7 @@ export const BOUNDARY_EXCLUSIONS = [];
  * WITHIN-ONE-RUNTIME hazard, and the packages that carry it (`react`, `react-dom`,
  * `react-native`, `react-native-reanimated`, `react-native-worklets`,
  * `test-renderer`, `scheduler`, every `expo-*` module the app loads) are
- * singletons here and are asserted as such. `expo-modules-autolinking` is the one
- * `expo-*` entry, and it is a build-time tool that the app bundle never loads.
+ * singletons here and are asserted as such. No `expo-*` module is excluded.
  *
  * Each entry states the ranges that collide, because that is the fact whose change
  * retires it — and the retirement is automatic: `staleExclusions` re-runs the
@@ -495,7 +493,7 @@ export const SINGLETON_EXCLUSIONS = [
   {
     name: '@expo/metro',
     reason:
-      "Expo's Metro bundle, at 58.0.0 and 58.1.0. `expo@58.0.23` declares `~58.0.0`; " +
+      "Expo's Metro bundle, at 58.0.0 and 58.1.0. `expo@58.1.0` declares `~58.0.0`; " +
       '`@expo/cli@58.1.23`, reached through the `@expo/cli` caret (`^58.1.19`) the pinned SDK ' +
       'cannot fix, and the `@expo/metro-config@58.0.25` it pins both declare `~58.1.0`. The ' +
       'tildes DO NOT INTERSECT. The CLI bundles through its own `@expo/metro-config`, so the ' +
@@ -531,17 +529,6 @@ export const SINGLETON_EXCLUSIONS = [
       'the 3.x CLI line its own `@sentry/cli` pin is on.',
   },
   {
-    name: 'expo-modules-autolinking',
-    reason:
-      'the build-time native-module linker, at 58.0.17 and 58.1.0. `expo@58.0.23` declares ' +
-      '`~58.0.17`; `@expo/prebuild-config@58.0.20`, reached through the `@expo/cli` caret ' +
-      '(`^58.1.19`) the pinned SDK cannot fix, declares `~58.1.0`. The tildes DO NOT ' +
-      'INTERSECT. It runs at prebuild and native-build time, never in the app bundle.',
-    expiry:
-      'retire when the `expo` pin in catalog:expo declares `expo-modules-autolinking` on the ' +
-      'line `@expo/prebuild-config` asks for: `expo@58.0.24` and later declare `~58.1.0`.',
-  },
-  {
     name: 'flow-parser',
     reason:
       'the Flow parser Babel and Metro use to strip Flow types at build time, at 0.327.0, ' +
@@ -558,7 +545,7 @@ export const SINGLETON_EXCLUSIONS = [
     name: 'pretty-format',
     reason:
       'the Jest value formatter, at 29.7.0 and 30.5.1 — two majors, requested as `^29.7.0` ' +
-      'by `expo@58.0.23` itself, by `react-native@0.88.1` and by the Jest 29 packages ' +
+      'by `expo@58.1.0` itself, by `react-native@0.88.1` and by the Jest 29 packages ' +
       '`@react-native/jest-preset@0.88.1` depends on, and as `^30.4.1` by ' +
       '`@testing-library/react-native@14.1.0` and by Jest 30. NO VERSION SATISFIES BOTH, so ' +
       'there is nothing to dedupe to. It formats values in failure output and holds no ' +
