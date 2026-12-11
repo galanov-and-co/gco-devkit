@@ -29,9 +29,10 @@
  *  |        |                                | the suggestion line in the HTML,|
  *  |        |                                | none after a dismissal or a     |
  *  |        |                                | stored choice                   |
- *  | ssr    | `mode:ssr`'s install           | the wrangler installed meets    |
- *  |        |                                | `@cloudflare/vite-plugin`'s     |
- *  |        |                                | peer range                      |
+ *  | ssr    | `mode:ssr`'s install           | the adapter resolves the        |
+ *  |        |                                | website's own `@cloudflare/     |
+ *  |        |                                | vite-plugin`; the wrangler      |
+ *  |        |                                | installed meets its peer range  |
  *  | ssr    | `test:build`,                  | exit 0; each read the built     |
  *  |        | `performance:page-weight`,     | Worker's page of every served   |
  *  |        | `seo:check`, with `.astro/`    | language; `test:build` ran >0   |
@@ -274,25 +275,37 @@ const SERVED = /^served-pages: (\d+) page\(s\) served by the built Worker/m;
 /** What it prints when it reads the pages an earlier run rendered from the same build, starting no Worker. */
 const READ_AGAIN = /^served-pages: (\d+) page\(s\) rendered from this build earlier/m;
 
-/** The installed wrangler meets the peer range of the `@cloudflare/vite-plugin` that `@astrojs/cloudflare` installs. */
+/**
+ * The `@cloudflare/vite-plugin` that `@astrojs/cloudflare` resolves is the website's own, the catalog's pin, and the
+ * installed wrangler meets its peer range. `mode:ssr`'s `pnpm peers check` already holds the plugin to wrangler and
+ * wrangler to `@cloudflare/workers-types`; it cannot see the adapter taking a second plugin outside its range, such as
+ * a plugin major the adapter's `^1` does not admit, which floats again with each release (gco-devkit#1863).
+ */
 async function expectWranglerPeer(cwd: string): Promise<void> {
   const adapter = await realpath(path.join(cwd, 'node_modules/@astrojs/cloudflare'));
-  const plugin = JSON.parse(
-    await readFile(path.join(adapter, '../../@cloudflare/vite-plugin/package.json'), 'utf-8'),
-  ) as { version: string; peerDependencies?: Record<string, string> };
+  const resolved = await realpath(path.join(adapter, '../../@cloudflare/vite-plugin'));
+  const declared = await realpath(path.join(cwd, 'node_modules/@cloudflare/vite-plugin'));
+  const versionAt = async (dir: string): Promise<string> =>
+    (JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as { version: string })
+      .version;
+  const adapterVersion = await versionAt(adapter);
+  expect(
+    { path: resolved, version: await versionAt(resolved) },
+    `@astrojs/cloudflare ${adapterVersion} resolves a @cloudflare/vite-plugin other than the website's: the catalog's plugin must be inside the adapter's range, so a plugin major waits for an adapter release that takes it`,
+  ).toEqual({ path: declared, version: await versionAt(declared) });
+  const plugin = JSON.parse(await readFile(path.join(resolved, 'package.json'), 'utf-8')) as {
+    version: string;
+    peerDependencies?: Record<string, string>;
+  };
   const range = plugin.peerDependencies?.['wrangler'];
   expect(range, `@cloudflare/vite-plugin ${plugin.version} peers no wrangler`).toBeDefined();
-  const { version } = JSON.parse(
-    await readFile(path.join(cwd, 'node_modules/wrangler/package.json'), 'utf-8'),
-  ) as {
-    version: string;
-  };
+  const version = await versionAt(path.join(cwd, 'node_modules/wrangler'));
   expect(
     semver.satisfies(version, range!),
-    `wrangler ${version} is below @cloudflare/vite-plugin ${plugin.version}'s peer range ${range!}: raise the catalog's wrangler`,
+    `wrangler ${version} is below @cloudflare/vite-plugin ${plugin.version}'s peer range ${range!}: move the \`cloudflare workers\` group`,
   ).toBe(true);
   console.log(
-    `[frontend-modes] wrangler ${version} meets @cloudflare/vite-plugin ${plugin.version}'s ${range!}`,
+    `[frontend-modes] @astrojs/cloudflare ${adapterVersion} resolves the website's @cloudflare/vite-plugin ${plugin.version}; wrangler ${version} meets its ${range!}`,
   );
 }
 

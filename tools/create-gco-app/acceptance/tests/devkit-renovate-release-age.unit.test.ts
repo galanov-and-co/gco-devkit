@@ -342,6 +342,12 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       files: [CATALOG, `${CGA}/package.json`],
     },
     {
+      name: 'cloudflare workers',
+      slug: 'cloudflare-workers',
+      names: ['@astrojs/cloudflare', '@cloudflare/vite-plugin', 'wrangler', '@cloudflare/workers-types'],
+      files: [CATALOG],
+    },
+    {
       name: 'goose',
       slug: 'goose',
       names: ['github.com/pressly/goose/v3'],
@@ -436,6 +442,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'renovate',
     'first-party pins',
     'prettier',
+    'cloudflare workers',
     'formatjs',
     'openapi-toolkit pins',
     'postgres-migrate drizzle',
