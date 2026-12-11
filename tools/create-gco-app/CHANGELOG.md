@@ -1,5 +1,24 @@
 # Changelog
 
+## [10.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.0...create-gco-app-v10.2.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **create-gco-app:** drop the date from the GO-2026-5932 template ignore ([0161d9e](https://github.com/galanov-and-co/gco-devkit/commit/0161d9e2aeff4bb9862a69e17b37662058d2c055))
+* **create-gco-app:** floor css-what under svgo 4 and css-select 6 and 5 for three OSV advisories ([e5c1343](https://github.com/galanov-and-co/gco-devkit/commit/e5c13434606defbf46477f1807598bbbbdb92e0e))
+* **create-gco-app:** import ReactNode as a type in the mobile gluestack-ui-provider ([1306a42](https://github.com/galanov-and-co/gco-devkit/commit/1306a42fb5c01f9823fa2fbe92b223f1c378587b))
+* **create-gco-app:** move test-exclude under babel-plugin-istanbul 6 to 7 for GHSA-c6wh-w8c3-cv3g ([044eb32](https://github.com/galanov-and-co/gco-devkit/commit/044eb32ab86f580903363ebd4b554b91ad4bcdad))
+* **create-gco-app:** move the template's wrangler to 4.170.0 ([#1854](https://github.com/galanov-and-co/gco-devkit/issues/1854)) ([829c5b8](https://github.com/galanov-and-co/gco-devkit/commit/829c5b835658c32da2f63887ef63791b675dd1ca))
+* **create-gco-app:** scaffold Go services on Go 1.26.12 ([24ce90c](https://github.com/galanov-and-co/gco-devkit/commit/24ce90c41a6484731127d6d4846700f3dd15b844))
+* **create-gco-app:** write the licence entry of a first-party name add brings into the catalog ([f4c5f9a](https://github.com/galanov-and-co/gco-devkit/commit/f4c5f9adc98ca2d114eb4109109cebb0f2e0f841))
+
+
+### Dependencies
+
+* **create-gco-app:** Update dependency @galanov-and-co/postgres-migrate to v3.2.6 ([#1862](https://github.com/galanov-and-co/gco-devkit/issues/1862)) ([b88b2a5](https://github.com/galanov-and-co/gco-devkit/commit/b88b2a5b82dbc1f8fdd5d575320ed3e0fbc59bd2))
+* **create-gco-app:** Update renovate to v45.6.3 ([#1778](https://github.com/galanov-and-co/gco-devkit/issues/1778)) ([863b685](https://github.com/galanov-and-co/gco-devkit/commit/863b685924bc8082e3d9f7857bdc17f096fcfd96))
+
 ## [10.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.1.1...create-gco-app-v10.2.0) (2026-12-10)
 
 
