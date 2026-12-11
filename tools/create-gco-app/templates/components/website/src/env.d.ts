@@ -7,8 +7,13 @@ declare module '@tailwindcss/vite';
  * `env`, and both modes type-check that file. `env` is typed `Cloudflare.Env`, as `@cloudflare/workers-types`
  * declares it, and the `ASSETS` binding the server reads catalogs through is merged into that interface. So the
  * module resolves with no types package in the program, and a project that adds workers-types to its `types` gets
- * one merged `Env`, not two `env` types. Vitest resolves the specifier to `tests/helpers/cloudflare-workers-stub.ts`,
- * which serves the same `ASSETS` shape.
+ * one merged `Env`, not two `env` types.
+ *
+ * With workers-types in the program, its own declaration of the module (`export =`) takes precedence over this one,
+ * and the pair type-checks only because the astro preset sets `skipLibCheck: true`. A project whose `wrangler types`
+ * output declares `Cloudflare.Env.ASSETS: Fetcher` conflicts with the `ASSETS` merged here.
+ *
+ * Vitest resolves the specifier to `tests/helpers/cloudflare-workers-stub.ts`, which serves the same `ASSETS` shape.
  */
 declare module 'cloudflare:workers' {
   import type { AssetsEnv } from '@galanov-and-co/i18n/workers';
