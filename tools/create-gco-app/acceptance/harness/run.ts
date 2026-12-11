@@ -26,6 +26,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CommandResult, VitestJsonResult } from './exec.js';
 import { extractJson, jsonReportText } from './exec.js';
+import { parseProjectLockfile } from './pnpm-lockfile-document.js';
 import type { Scenario } from '../scenarios.js';
 import { isHttpWorker, type WorkerRole } from '../../src/engine/template.js';
 
@@ -781,6 +782,114 @@ export function parseLicenseViolations(
     });
   }
   return rows;
+}
+
+/**
+ * One row of osv-scanner's vulnerability table (`OSV URL | CVSS | ECOSYSTEM | PACKAGE | VERSION | …`).
+ */
+export interface VulnerabilityRow {
+  readonly osvUrl: string;
+  readonly ecosystem: string;
+  readonly packageName: string;
+  readonly version: string;
+}
+
+/**
+ * Parse the vulnerability rows out of a `scan:osv` run: the sibling of {@link parseLicenseViolations}, anchored on
+ * the table's own header (`OSV URL` and `PACKAGE`) and reading its columns off that header. Returns `[]` when the
+ * scan printed no vulnerability table; {@link osvVulnerabilityTotal} tells that apart from a scan whose
+ * vulnerability half never ran.
+ */
+export function parseVulnerabilities(result: CommandResult): VulnerabilityRow[] {
+  const lines = result.output.split('\n');
+  const headerIdx = lines.findIndex((l) => l.includes('OSV URL') && l.includes('PACKAGE'));
+  if (headerIdx === -1) return [];
+  const headerCells = splitTableRow(lines[headerIdx] ?? '');
+  const columnOf = (label: string): number => headerCells.findIndex((c) => c.toUpperCase() === label);
+  const iUrl = columnOf('OSV URL');
+  const iEcosystem = columnOf('ECOSYSTEM');
+  const iPackage = columnOf('PACKAGE');
+  const iVersion = columnOf('VERSION');
+  if (iUrl < 0 || iEcosystem < 0 || iPackage < 0 || iVersion < 0) return [];
+  const widest = Math.max(iUrl, iEcosystem, iPackage, iVersion);
+
+  const rows: VulnerabilityRow[] = [];
+  for (const line of lines.slice(headerIdx + 1)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('|')) {
+      // The `+---+` border after the header is not a row; the first non-row line after a row closes the table.
+      if (rows.length > 0) break;
+      continue;
+    }
+    const cells = splitTableRow(trimmed);
+    if (cells.length <= widest) continue;
+    rows.push({
+      osvUrl: cells[iUrl] ?? '',
+      ecosystem: cells[iEcosystem] ?? '',
+      packageName: cells[iPackage] ?? '',
+      version: cells[iVersion] ?? '',
+    });
+  }
+  return rows;
+}
+
+/**
+ * The vulnerability count of osv-scanner's summary line (`Total N packages affected by M known vulnerabilities …`),
+ * which it prints whenever its vulnerability half ran, with 0 too. `undefined` when the line is absent.
+ */
+export function osvVulnerabilityTotal(result: CommandResult): number | undefined {
+  const m = /^Total \d+ packages? affected by (\d+) known vulnerabilit(?:y|ies)\b/m.exec(result.output);
+  return m?.[1] === undefined ? undefined : Number(m[1]);
+}
+
+/**
+ * The npm packages of a `pnpm-lock.yaml`, as `name@version`: the keys of its project document's `packages`, each
+ * without a peer suffix. A package linked from a workspace or a checkout is an importer's `link:`, not a key here.
+ */
+export function lockfilePackages(source: string): Set<string> {
+  const { packages } = parseProjectLockfile<{ packages?: Record<string, unknown> }>(source);
+  return new Set(Object.keys(packages ?? {}).map((key) => key.replace(/\(.*$/, '')));
+}
+
+/**
+ * The `scan:osv` findings that name a package new to the lockfile: each vulnerability row and each `LICENSE
+ * VIOLATION` row whose `name@version` is in `after` and not in `before`, one line per row. Findings on packages the
+ * lockfile held already are left to the rows that own them: a scaffold linked to a devkit checkout carries some of
+ * its own (gco-devkit#1858).
+ *
+ * A scan whose findings cannot be read is a finding too, an `unread:` line, so a changed table never passes as
+ * clean: the summary counts vulnerabilities but no vulnerability row names a package, or the scan failed and no row
+ * of either table was read.
+ */
+export function findingsOnNewPackages(
+  result: CommandResult,
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>,
+): string[] {
+  const isNew = (name: string, version: string): boolean =>
+    after.has(`${name}@${version}`) && !before.has(`${name}@${version}`);
+  const vulnerabilities = parseVulnerabilities(result).filter((row) => row.packageName !== '');
+  const violations = parseLicenseViolations(result);
+  const unread: string[] = [];
+  const total = osvVulnerabilityTotal(result) ?? 0;
+  if (total > 0 && vulnerabilities.length === 0) {
+    const noun = total === 1 ? 'vulnerability' : 'vulnerabilities';
+    unread.push(`unread: the summary counts ${total} known ${noun}, but no row of the vulnerability table was read`);
+  }
+  if (result.exitCode !== 0 && vulnerabilities.length === 0 && violations.length === 0) {
+    unread.push(
+      `unread: scan:osv exited ${result.exitCode}, but no vulnerability or licence-violation row was read`,
+    );
+  }
+  return [
+    ...unread,
+    ...vulnerabilities
+      .filter((row) => row.ecosystem === 'npm' && isNew(row.packageName, row.version))
+      .map((row) => `vulnerability ${row.osvUrl}: ${row.packageName}@${row.version}`),
+    ...violations
+      .filter((row) => row.ecosystem === 'npm' && isNew(row.packageName, row.version))
+      .map((row) => `licence violation ${row.license}: ${row.packageName}@${row.version}`),
+  ];
 }
 
 /** Split one `| a | b |` table row into its trimmed cells. */

@@ -1,10 +1,7 @@
-import { Resvg } from '@resvg/resvg-js';
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ReactNode } from 'react';
-import satori from 'satori';
-import { html } from 'satori-html';
 
 import { assertEveryAstroPageHasMeta } from '@/og/shared/assert-page-meta.ts';
 import { OG_HEIGHT, OG_IMAGE_ROUTE, OG_WIDTH } from '@/og/shared/og-config.ts';
@@ -32,6 +29,16 @@ assertEveryAstroPageHasMeta(
 export const getStaticPaths: GetStaticPaths = () => [{ params: { route: OG_IMAGE_ROUTE } }];
 
 export const GET: APIRoute = async () => {
+  // The renderer is imported here, not at the top: only rendering the image loads it, never loading the route. In
+  // SSR mode `astro dev` also loads this module in workerd to match a request against `getStaticPaths`, where
+  // `@resvg/resvg-js`, a CommonJS native binding, cannot load: with the imports at the top, an OG path with no image
+  // answered 500 (`require is not defined`) instead of 404.
+  const [{ Resvg }, { default: satori }, { html }] = await Promise.all([
+    import('@resvg/resvg-js'),
+    import('satori'),
+    import('satori-html'),
+  ]);
+
   // Cast required: satori-html returns VNode; satori's type expects ReactNode.
   const markup = html(buildOGImageHTML(loadLogoDataUrl())) as unknown as ReactNode;
 

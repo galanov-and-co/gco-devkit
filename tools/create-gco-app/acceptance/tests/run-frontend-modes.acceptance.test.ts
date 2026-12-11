@@ -18,6 +18,9 @@
  *  | static | `astro build`, `astro preview` | exit 0; 200, `lang`, `<h1>`;    |
  *  |        |                                | the `og:image` PNG              |
  *  | ssr    | `pnpm run mode:ssr`            | exit 0; the SSR fragment is in  |
+ *  | ssr    | `pnpm run scan:osv` after it   | no vulnerability or licence     |
+ *  |        |                                | violation names a package the   |
+ *  |        |                                | switch added to the lockfile    |
  *  | ssr    | `astro dev`, twice             | as static                       |
  *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
  *  |        |                                | prerendered HTML document       |
@@ -61,10 +64,18 @@
  * not show it.
  *
  * Each server is also asked for the Open Graph image at the URL its own page
- * advertises in `og:image`, and for a sibling no page advertises. The endpoint
- * file differs by mode (`src/pages/og/[...route].png.ts` static,
- * `[...route].ts` SSR), and in SSR mode the advertised URL answered 404 while
- * every locale page answered 200.
+ * advertises in `og:image`, and for a sibling no page advertises. Both modes
+ * render it at build from `src/pages/og/[...route].png.ts`, which SSR mode
+ * marks `prerender`; when the SSR endpoint was a separate route, its advertised
+ * URL answered 404 while every locale page answered 200.
+ *
+ * The scan after `mode:ssr` grades only what the switch installed: the shared
+ * scaffold links devkit packages, whose own graph brings findings of its own
+ * (`smol-toml` resolves UNKNOWN), so the row compares the lockfile before and
+ * after the switch. The switch once installed `workers-og`, whose UNKNOWN
+ * licence and vulnerable `satori` failed a published scaffold's `scan:osv`
+ * (gco-devkit#1858). Like `run-root-checks`' scan, it needs the network
+ * (deps.dev) and has no skip.
  *
  * Servers and builds run without vitest's own environment
  * (`isTestRunnerEnv`), as a user's `pnpm dev` and `pnpm build` do.
@@ -84,6 +95,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   commandFailureMessage,
   countTotalTests,
+  describeLicenseOutcome,
+  findingsOnNewPackages,
+  licenseResolutionRan,
+  lockfilePackages,
+  osvVulnerabilityTotal,
   websiteDir,
   isTestRunnerEnv,
   loadSharedScaffolds,
@@ -445,6 +461,30 @@ async function expectServerSuggestion(cwd: string, probed: readonly ProbeAnswer[
     );
 }
 
+/**
+ * `scan:osv` from the project root, after `mode:ssr`: no vulnerability and no licence violation names a package that
+ * is in the lockfile now and was not in `before`. Both halves of the scan must have run, the switch must have added
+ * packages, and the findings must be readable (`findingsOnNewPackages` reports an unread table), or the comparison
+ * grades nothing.
+ */
+async function expectNoFindingsOnSwitchedPackages(projectDir: string, before: ReadonlySet<string>): Promise<void> {
+  const after = lockfilePackages(await readFile(path.join(projectDir, 'pnpm-lock.yaml'), 'utf-8'));
+  const added = [...after].filter((key) => !before.has(key));
+  expect(added.length, 'mode:ssr added no package to the lockfile').toBeGreaterThan(0);
+  const timeout = 10 * 60_000;
+  const scan = await runCommand('pnpm', ['run', 'scan:osv'], { cwd: projectDir, timeout });
+  const tail = scan.output.slice(-3000);
+  expect(osvVulnerabilityTotal(scan), `ssr scan:osv printed no vulnerability summary:\n${tail}`).toBeDefined();
+  expect(licenseResolutionRan(scan), `ssr scan:osv: ${describeLicenseOutcome(scan)}\n${tail}`).toBe(true);
+  expect(
+    findingsOnNewPackages(scan, before, after),
+    `scan:osv findings on packages mode:ssr installed (${added.length} added)`,
+  ).toEqual([]);
+  console.log(
+    `[frontend-modes] ssr scan:osv exit ${scan.exitCode}: no finding on the ${added.length} packages mode:ssr added`,
+  );
+}
+
 async function build(cwd: string, mode: string): Promise<void> {
   await rm(path.join(cwd, 'dist'), { recursive: true, force: true });
   await runOrThrow(cwd, ['run', 'build'], `${mode} astro build`);
@@ -508,10 +548,12 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
         scaffold.projectDir,
         async (copy) => {
           const cwd = path.join(copy, websiteDir(WEBSITE));
+          const before = lockfilePackages(await readFile(path.join(copy, 'pnpm-lock.yaml'), 'utf-8'));
           await runOrThrow(cwd, ['run', 'mode:ssr'], 'mode:ssr');
           expect(await readFile(path.join(cwd, 'src/config/frontend-mode.ts'), 'utf-8')).toContain(
             "from './modes/ssr-workers.ts'",
           );
+          await expectNoFindingsOnSwitchedPackages(copy, before);
           // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
           // routes answer 404 (decisions.md PD-106).
           const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');

@@ -1,14 +1,48 @@
 /**
- * How the mode switch brings the install in line with the package.json it has
- * just written. No process is spawned here: the caller passes the pnpm runner,
- * so the template's unit tests can import it without the scaffold's
- * dependencies.
+ * Which packages a mode switch installs and removes, and how it brings the
+ * install in line with the package.json it has just written. No process is
+ * spawned here: the caller passes the pnpm runner, so the template's unit tests
+ * can import it without the scaffold's dependencies.
  */
+
+import type { Mode } from './worker-names.ts';
+
+const ASTRO_CLOUDFLARE_PACKAGE = '@astrojs/cloudflare';
+const ASTRO_CLOUDFLARE_SSR_SPEC = '@astrojs/cloudflare@catalog:';
+const CLOUDFLARE_WORKERS_TYPES_PACKAGE = '@cloudflare/workers-types';
+const CLOUDFLARE_WORKERS_TYPES_SSR_SPEC = '@cloudflare/workers-types@catalog:';
+/** The build-time OG renderer (`src/og/endpoints/static.ts`), which both modes run. */
+const OG_RENDERER_SPECS = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
+
+/**
+ * Returns the list of dependencies to install and remove for the given mode.
+ *
+ * Every install is a `catalog:` spec. A bare spec becomes a `pnpm add` of whatever the registry serves, outside the
+ * catalog the scaffold's security floors and Renovate manage. wrangler is retained as a workspace devDependency in
+ * both modes (other workspaces use it through `catalog:`), so neither mode removes it.
+ *
+ * Both modes render the OG image at build time (`src/og/endpoints/static.ts`), so both install satori, satori-html
+ * and resvg. A fresh project already declares them, so the install filters them out; a project switched to SSR before
+ * SSR prerendered the image has none of them and has `workers-og`, which both modes remove.
+ */
+export function getDependencyChanges(mode: Mode): { install: string[]; remove: string[] } {
+  if (mode === 'ssr') {
+    return {
+      // workers-types is installed beside the adapter, from the catalog, so its peer range matches wrangler's.
+      install: [ASTRO_CLOUDFLARE_SSR_SPEC, CLOUDFLARE_WORKERS_TYPES_SSR_SPEC, ...OG_RENDERER_SPECS],
+      remove: ['workers-og'],
+    };
+  }
+  return {
+    install: [...OG_RENDERER_SPECS],
+    remove: ['workers-og', ASTRO_CLOUDFLARE_PACKAGE, CLOUDFLARE_WORKERS_TYPES_PACKAGE],
+  };
+}
 
 /**
  * Parses a dependency install spec into package name and optional version range.
  * Examples:
- * - "workers-og" -> { name: "workers-og" }
+ * - "satori" -> { name: "satori" }
  * - "@astrojs/cloudflare@catalog:" -> { name: "@astrojs/cloudflare", version: "catalog:" }
  */
 export function parseDependencySpec(spec: string): { name: string; version?: string } {
@@ -31,6 +65,87 @@ export function parseDependencySpec(spec: string): { name: string; version?: str
     name: spec.slice(0, versionSeparator),
     version: spec.slice(versionSeparator + 1),
   };
+}
+
+export interface PackageJson {
+  scripts?: Record<string, string | undefined>;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  [key: string]: unknown;
+}
+
+/** The package.json sections that declare a dependency. */
+const DEPENDENCY_SECTIONS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+] as const;
+
+/**
+ * Returns the currently declared version range for a dependency name (if any).
+ */
+export function getDeclaredDependencyVersion(pkg: PackageJson, name: string): string | undefined {
+  for (const section of DEPENDENCY_SECTIONS) {
+    const declaredVersion = pkg[section]?.[name];
+    if (declaredVersion) return declaredVersion;
+  }
+  return undefined;
+}
+
+/**
+ * Resolves dependency operations for the target mode, filtering no-op actions.
+ */
+export function resolveDependencyOperations(
+  mode: Mode,
+  pkg: PackageJson,
+): { install: string[]; remove: string[] } {
+  const { install, remove } = getDependencyChanges(mode);
+
+  return {
+    install: install.filter((depSpec) => {
+      const parsed = parseDependencySpec(depSpec);
+      const currentVersion = getDeclaredDependencyVersion(pkg, parsed.name);
+      if (!currentVersion) {
+        return true;
+      }
+      if (!parsed.version) {
+        return false;
+      }
+      return currentVersion !== parsed.version;
+    }),
+    remove: remove.filter((depName) => Boolean(getDeclaredDependencyVersion(pkg, depName))),
+  };
+}
+
+/**
+ * The package.json after the change: each install's spec is written into devDependencies, and each removal leaves
+ * every dependency section that declares it. devDependencies are sorted as the scaffold template is,
+ * so a round trip leaves no diff from pnpm's key order alone. Package names are ASCII identifiers, so they compare
+ * by code unit, never the runtime's locale (`portfolio/rules/i18n.md` §4).
+ */
+export function applyDependencyChange(
+  pkg: PackageJson,
+  install: readonly string[],
+  remove: readonly string[],
+): PackageJson {
+  const devDependencies = { ...(pkg.devDependencies ?? {}) };
+  for (const depSpec of install) {
+    const parsed = parseDependencySpec(depSpec);
+    if (parsed.version) devDependencies[parsed.name] = parsed.version;
+  }
+  const next: PackageJson = { ...pkg };
+  for (const section of DEPENDENCY_SECTIONS) {
+    const declared = section === 'devDependencies' ? devDependencies : pkg[section];
+    if (!declared) continue;
+    const kept = Object.entries(declared).filter(([name]) => !remove.includes(name));
+    if (section === 'devDependencies')
+      kept.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    next[section] = Object.fromEntries(kept);
+  }
+  return next;
 }
 
 /**
