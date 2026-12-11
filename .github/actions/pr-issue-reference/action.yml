@@ -45,7 +45,7 @@ runs:
     # Pinned rather than left to whatever the image ships, per cicd.md §5, and matched to
     # the `engines.node` floor gco-devkit declares.
     - name: Setup Node.js
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version: 26.13.1
 

@@ -56,7 +56,7 @@ runs:
     # through Node's type stripping. No `cache:` input: there is nothing to cache, and
     # reusable-workflows §11 keeps Actions caches off the fleet.
     - name: Setup Node.js
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version: 26.13.1
 

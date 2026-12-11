@@ -53,7 +53,7 @@ runs:
     # Rule: devkit/rules/reusable-workflows.md §11. Enforced by
     # `acceptance/tests/devkit-fleet-cache-contract.unit.test.ts`.
     - name: Setup Node.js
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
         registry-url: https://npm.pkg.github.com

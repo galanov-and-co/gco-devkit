@@ -980,7 +980,7 @@ jobs:
       # Node for `npx` only; the deploy job's hosted runner has it preinstalled.
       - name: Setup Node
         if: steps.config.outputs.dry-run == 'true'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
 
