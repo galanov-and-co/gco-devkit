@@ -126,13 +126,11 @@ catalog:
   rollup-plugin-visualizer: 7.3.0
   satori: 0.63.2
   satori-html: 0.3.2
-  # HELD at 17: `@galanov-and-co/config-stylelint` 1.0.1 peers `stylelint` ^17.10.0 and `stylelint-use-logical`
+  # HELD at 17: `@galanov-and-co/config-stylelint` 1.0.2 peers `stylelint` ^17.10.0 and `stylelint-use-logical`
   # ^2.1.3, and `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` ">= 11 < 18". Stylelint 18
   # needs a `stylelint-use-logical` release that admits it, then a config-stylelint release that takes that one.
   # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   stylelint: 17.16.0
-  # HELD at 1: `@galanov-and-co/config-stylelint` 1.0.1 peers `stylelint-config-html` ^1.1.0, and 2 needs a
-  # config-stylelint release whose peer admits it.
   stylelint-config-html: 2.0.0
   # HELD at 40: 41 peers `stylelint` ^18.0.0, held above.
   # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
