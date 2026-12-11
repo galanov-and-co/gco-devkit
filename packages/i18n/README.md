@@ -465,8 +465,9 @@ So a date set that formats through FormatJS never guesses a zone:
 - Any other zone FormatJS's time-zone data does not hold, every zone where none is loaded (the `Etc/GMT±N` zones
   FormatJS holds before any is added among them), formats **split**: the
   engine's own `Intl` gives the wall-clock time in the zone and FormatJS writes it out as UTC. Where FormatJS would
-  print the zone's name (`timeZoneName`, `timeStyle` `full` or `long`), the engine's offset label stands in its place
-  (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
+  print the zone's name (`timeZoneName`, `timeStyle` `full` or `long`), the zone's offset at that time stands in its
+  place, labelled as the engine's `shortOffset` labels it (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time and the
+  offset follow the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
 - A browser page gets FormatJS's golden set (`add-golden-tz`: 226,215 B of JSON, 44,405 B gzip), 247 zones, only
@@ -741,6 +742,37 @@ Hermes's partial native implementation so iOS and Android agree. The order and t
 documented in `src/react-native/index.ts`. `./polyfill/react-native` is an alias of `./react-native`: both resolve to
 the same module.
 
+Dates are the one exception. FormatJS prints every calendar as the Gregorian, so a language whose date locale
+`DATE_CALENDARS` names (th Buddhist, fa and ps Persian; azb's dates are fa's) formats its dates through Hermes's own
+`Intl.DateTimeFormat`, which the entry keeps before the force import replaces the global. `formatDate`,
+`formatDateToParts` and `getDateTimeFormat` build it with the calendar as a `-u-ca-` key (`th-u-ca-buddhist`): Android
+prints the Gregorian calendar whatever the language, and API 24 misreads the `calendar` option. A caller's own
+`calendar` takes the key's place, so `calendar: 'gregory'` prints th's dates in the Gregorian calendar. A regional tag
+takes its region's first calendar in CLDR (`DATE_CALENDAR_REGIONS`): `th-TH` the Buddhist, `fa-IR` and `fa-AF` the
+Persian, and `ps-PK`, whose region prefers the Gregorian, formats through FormatJS. So does a locale Hermes does not
+claim, in the Gregorian calendar, as before. The region decides even where ICU has no locale for the pair: on React
+Native `th-IR` prints the Persian calendar and `fa-US` the Gregorian, where an engine's own `Intl` (web, Node)
+resolves them to `th` and `fa` and prints the Buddhist and the Persian. Where the kept class has no `formatRange` or
+`formatRangeToParts`, a range is built from its two ends' parts, joined by ` – `. A direct `new Intl.DateTimeFormat()`
+gets FormatJS's class and the Gregorian calendar.
+
+On that path the strings are the platform's own. iOS and Android each print from their ICU, and Android follows the
+device's ICU, so wording differs between platforms and Android versions (th's short time is `22 นาฬิกา 57 นาที` on
+iOS and `22:57` on Android). Android's `formatDateToParts` labels fa's and ps's year `yearName`, not `year`, so read
+the year as either type. `resolvedOptions().locale` returns the tag the formatter was built for (`th-u-ca-buddhist`).
+An option Hermes rejects throws Hermes's `RangeError`; only a zone it rejects falls back (below).
+
+A date formatted without `timeZone` takes the device's zone, in every language; FormatJS's own default is UTC. A
+passed zone the golden data lacks formats through FormatJS as UTC, with Hermes's wall-clock time and offset label. A
+passed zone Hermes rejects, as a device whose zone data is older than the zone does, formats through FormatJS with the
+zone as given, as before, and throws FormatJS's `RangeError` where FormatJS lacks it too. With the golden data
+loaded, FormatJS lacks every zone outside it, so such a zone always throws.
+
+The device's zone is read once and cached with the formatters. A zone change while the app runs (travel) takes effect
+after `clearFormatterCaches()`; nothing in create-gco-app's mobile component clears it on a return to the
+foreground. In jest, where the template's tests import the polyfill, a date without `timeZone` takes the host's
+zone, not UTC: a product test that asserts a date passes `timeZone`.
+
 `Intl.PluralRules` resolves a locale by lookup unless a caller passes `localeMatcher`: the minimized tag, then the
 tag, each cut back one subtag at a time. FormatJS's default best fit can pick another loaded language's rules
 (`uz-Cyrl` beside `ru` took Russian's). A tag therefore needs the plural file on that path: `uz.js` for `uz-Cyrl`,
@@ -977,9 +1009,12 @@ the app: a new JavaScript runtime in the running process, not a process started 
 runs there; each platform is run under two device languages, the second `ar-EG`. A run appends each language's
 answer to `<out>.part` and a run started again with that file present continues from it, so one run file may hold
 answers from more than one start of the driver. FormatJS is forced for every set but `Intl.Collator`, which is Hermes's own and the one set that
-can follow the device. A FormatJS class claims the locales whose data is registered. So a set the language formats
+can follow the device. Dates are the exception the `./react-native` entry makes after the probe: the probe judges
+FormatJS's date set, and a language in `DATE_CALENDARS` formats its dates through Hermes's class, recorded below. A FormatJS class claims the locales whose data is registered. So a set the language formats
 as another locale (`format_locale`) is `hostDefault` there, since the data registered is that locale's, and so
-are the plural rules of a `plurals: other` language, which has none to register. Hermes is re-probed at release.
+are the plural rules of a `plurals: other` language, which has none to register. Hermes is held to its build, as
+WebKit is: `test/registry/hermes-records.integration.test.ts` fails while a Hermes record names another Hermes
+release than the one create-gco-app's `react-native` ships, so a bump that moves Hermes is red until it is re-probed.
 
 The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolve.ts`, `provider.tsx`, `mode.ts`
 and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
@@ -991,9 +1026,20 @@ a development build against Metro (`"Debugger Enabled": true`), not a release bu
 `he`'s list is `own` in both Hermes records. Every engine is judged by what ICU prints, and intl-listformat writes
 Hebrew's `ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), as ICU does, from intl-listformat 8.4.0.
 
+`registry/probe/hermes-calendars.json` holds the package's own dates in the app, per platform: `formatDate` and
+`formatDateToParts` of each language whose date locale `DATE_CALENDARS` names, under two option sets at one instant.
+`hermes-app.ts calendars <ios|android>` writes that platform's samples, run in the scaffold's development build
+against Metro, each language in a runtime the app started in it (stored and reloaded as `run` does), and writes nothing, exiting non-zero, when a sample's year is not the calendar's year as Node prints
+it. `test/registry/hermes-records.integration.test.ts` fails when a language prints another year, when a language in
+`DATE_CALENDARS` has no samples, and when any Hermes record names another Hermes release than the
+`HERMES_VERSION_NAME` of create-gco-app's `react-native`: an Expo or React Native bump that moves Hermes is red until
+both re-probes run.
+
 Off a device, `test/registry/probe.integration.test.ts` covers the driver's argument reading, the reading of a
-`.part` file, the assembly of a run from its answers and the judging of two runs. Only a device run exercises the
-inspector connection, the reload and its wait, and the expressions evaluated in the app.
+`.part` file, the assembly of a run from its answers, the judging of two runs and the judging of a calendars run.
+It also runs the calendars expression in a `node:vm` realm with a stand-in for Metro's module table: the date
+module's lookup and the started-language check. Only a device run exercises the inspector connection, the reload and
+its wait, and the other expressions evaluated in the app.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
 gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
@@ -1025,6 +1071,10 @@ node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --pla
 node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
+node scripts/probe/hermes-app.ts calendars ios --app <app id>   # … android, on the API 24 emulator
+# A Debug build on the default API 24 AVD dies with OutOfMemoryError (heap growth limit 48m). Emulator only:
+# AVD hw.ramSize=4096 and vm.heapSize=576, then
+adb root && adb shell 'setprop dalvik.vm.heapgrowthlimit 256m; setprop dalvik.vm.heapsize 576m; stop; start'
 pnpm registry:build
 pnpm test:engines   # the live check CI runs
 ```

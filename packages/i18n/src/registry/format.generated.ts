@@ -93,3 +93,14 @@ export const DATE_CALENDARS: Readonly<Record<string, string>> = {
   "th": "buddhist",
   "ps": "persian",
 };
+
+/**
+ * Per region whose first calendar in cldr-core's `calendarPreferenceData` is one of `DATE_CALENDARS`' calendars:
+ * that calendar, the same under each release in `CLDR_RELEASES`. A regional tag of a language in `DATE_CALENDARS`
+ * takes its region's calendar here (`fa-AF` the Persian), and a region not named here the Gregorian (`ps-PK`).
+ */
+export const DATE_CALENDAR_REGIONS: Readonly<Record<string, string>> = {
+  "AF": "persian",
+  "IR": "persian",
+  "TH": "buddhist",
+};

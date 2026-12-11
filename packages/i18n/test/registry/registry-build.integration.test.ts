@@ -9,6 +9,7 @@ import { readRegistrySource } from '../../scripts/registry/source.ts';
 import {
   CLDR_RELEASES,
   REGISTRY_YAML,
+  dateCalendarRegions,
   dateCalendars,
   dateCalendarsOf,
   pluralLocales,
@@ -22,7 +23,7 @@ import {
 } from '../../scripts/registry-build.ts';
 import type { CldrCore } from '../../scripts/registry-build.ts';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
-import { DATE_CALENDARS, PLURAL_LOCALES } from '../../src/registry/format.generated.js';
+import { DATE_CALENDAR_REGIONS, DATE_CALENDARS, PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { ENGINES } from '../../src/registry/sets.js';
 import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
 
@@ -261,6 +262,23 @@ describe('the date calendars (decisions.md decision 83)', () => {
       languages: source.languages.map((l) => (l.code === 'azb' ? { ...l, formatLocale: 'zz-TH' } : l)),
     };
     expect(dateCalendars(proxied, [stub('s', {}, { TH: ['buddhist', 'gregorian'] })])).toEqual({ 'zz-TH': 'buddhist' });
+  });
+
+  it('name AF and IR for the Persian calendar and TH for the Buddhist, as every cldr-core release derives', () => {
+    expect(DATE_CALENDAR_REGIONS).toEqual({ AF: 'persian', IR: 'persian', TH: 'buddhist' });
+    expect(dateCalendarRegions(DATE_CALENDARS, cores)).toEqual(DATE_CALENDAR_REGIONS);
+  });
+
+  it('name only a region whose first calendar is one of the date calendars', () => {
+    const c = stub('s', {}, { TH: ['buddhist', 'gregorian'], ET: ['ethiopic-amete-alem'], US: ['gregorian', 'buddhist'] });
+    expect(dateCalendarRegions({ th: 'buddhist' }, [c])).toEqual({ TH: 'buddhist' });
+    expect(dateCalendarRegions({ th: 'buddhist', am: 'ethioaa' }, [c])).toEqual({ ET: 'ethioaa', TH: 'buddhist' });
+  });
+
+  it('stop where two releases give a region different first calendars, naming the region and both releases', () => {
+    const older = stub('48.0.0', {}, { TH: ['buddhist', 'gregorian'] });
+    const newer = stub('49.0.0', {}, { TH: ['gregorian', 'buddhist'] });
+    expect(() => dateCalendarRegions({ th: 'buddhist' }, [older, newer])).toThrow(/TH: buddhist under cldr-core 48\.0\.0 and gregory under 49\.0\.0/);
   });
 
   it('stops where two releases give a locale different calendars, naming the locale and both releases', () => {
