@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import * as sharedConfig from '@galanov-and-co/config-eslint';
 import {
@@ -16,6 +14,7 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
+import { readFileSync } from 'node:fs';
 import svelteParser from 'svelte-eslint-parser';
 import tseslint from 'typescript-eslint';
 
