@@ -11,7 +11,7 @@
  * and format data the server `t` reads. Any other path answers 404. Unlike the
  * deployed binding, it does not apply `public/.assetsignore`, so it serves a
  * pseudo-locale's catalog; the server `t` refuses a pseudo-locale itself.
- * Its type is the one `src/env.d.ts` declares for `cloudflare:workers`.
+ * Its `ASSETS` has the shape `src/env.d.ts` merges into `Cloudflare.Env`.
  */
 
 import type { AssetsEnv } from '@galanov-and-co/i18n/workers';
