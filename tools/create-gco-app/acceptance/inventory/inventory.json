@@ -5349,6 +5349,7 @@
       "templates|parity/mobile-singletons.unit.test.ts > the asserted set is derived, not listed > passes on a subtree with one copy of every member — the control",
       "templates|parity/mobile-singletons.unit.test.ts > the asserted set is derived, not listed > reaches scheduler and react-reconciler — neither is in the old hand list of five",
       "templates|parity/mobile-singletons.unit.test.ts > the exclusion list is bounded, justified, and policed > suppresses a recorded duplication and reports a stale entry beside it",
+      "templates|parity/ssr-packages.unit.test.ts > SSR_PACKAGES > names exactly what getDependencyChanges installs in SSR mode",
       "templates|templates/components/website/scripts/a11y/accessibility-tester.unit.test.ts > AccessibilityTester > runAxeCheck() - browser lifecycle > should close browser after successful checks",
       "templates|templates/components/website/scripts/a11y/accessibility-tester.unit.test.ts > AccessibilityTester > runAxeCheck() - browser lifecycle > should close browser even when all checks fail",
       "templates|templates/components/website/scripts/a11y/accessibility-tester.unit.test.ts > AccessibilityTester > runAxeCheck() - browser lifecycle > should close context for each URL",
