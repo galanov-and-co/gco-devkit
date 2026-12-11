@@ -6,8 +6,6 @@
  * and the Cloudflare API SDK; static mode does not install the adapter, so it excludes that file rather than resolve
  * or suppress the import. `eslint.config.js` ignores the same list, since a typed lint of a file outside the program
  * fails. The file is imported only by `src/config/frontend-mode.ts` in SSR mode, so the exclusion holds.
- *
- * Imports nothing: `eslint.config.js` and devkit's parity tests load it.
  */
 
 /** Component-relative sources only SSR mode builds. */
