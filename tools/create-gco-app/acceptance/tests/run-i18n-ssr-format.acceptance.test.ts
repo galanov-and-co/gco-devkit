@@ -61,7 +61,6 @@ const stripIsolates = (text: string): string => text.replace(/[⁨⁩]/g, '');
 const NATIVE_SERVER_T = [
   "import { createT, formattersFor, toLocaleTag } from '@galanov-and-co/i18n';",
   "import type { CompiledCatalog, T } from '@galanov-and-co/i18n';",
-  '// @ts-expect-error — `cloudflare:workers` resolves only under the Cloudflare adapter',
   "import { env } from 'cloudflare:workers';",
   '',
   "import { USER_FACING_LOCALES } from '../locales.ts';",
