@@ -1,7 +1,3 @@
-// NOTE: @astrojs/cloudflare is not installed by default (static mode).
-// Run `pnpm mode:ssr` to install it and switch to SSR Workers mode.
-
-// @ts-expect-error — @astrojs/cloudflare is only installed in SSR mode (run `pnpm mode:ssr`)
 import cloudflare from '@astrojs/cloudflare';
 import { bundleInputsPlugin } from '@galanov-and-co/i18n/build';
 
@@ -11,8 +7,8 @@ import type { ModeConfig } from './types.ts';
  * SSR Workers mode fragment — Cloudflare Workers deployment target.
  * Uses the Cloudflare adapter and server output to enable server-side rendering.
  *
- * NOTE: This mode requires `@astrojs/cloudflare` to be installed.
- * Run `pnpm mode:ssr` to switch to this mode (installs required dependencies).
+ * Run `pnpm mode:ssr` to switch to this mode. `@astrojs/cloudflare` is installed in both modes, because both
+ * type-check and lint this file; only this fragment uses it.
  *
  * The Open Graph image is prerendered: `prerenderEnvironment: 'node'` renders
  * prerendered routes in Node at build, where `src/og/endpoints/static.ts` runs
@@ -23,7 +19,6 @@ import type { ModeConfig } from './types.ts';
  */
 export const modeConfig: ModeConfig = {
   astro: {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- the adapter is untyped until `pnpm mode:ssr` installs it
     adapter: cloudflare({ imageService: 'compile', prerenderEnvironment: 'node' }),
     output: 'server',
   },

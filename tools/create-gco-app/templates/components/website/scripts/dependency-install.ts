@@ -7,8 +7,11 @@
 
 import type { Mode } from './worker-names.ts';
 
-const ASTRO_CLOUDFLARE_PACKAGE = '@astrojs/cloudflare';
-const ASTRO_CLOUDFLARE_SSR_SPEC = '@astrojs/cloudflare@catalog:';
+/**
+ * The Cloudflare adapter, which both modes install: both type-check and lint every source file, not only the active
+ * mode's, and `src/config/modes/ssr-workers.ts` imports it. Only SSR mode's config uses it.
+ */
+const ASTRO_CLOUDFLARE_SPEC = '@astrojs/cloudflare@catalog:';
 const CLOUDFLARE_WORKERS_TYPES_PACKAGE = '@cloudflare/workers-types';
 const CLOUDFLARE_WORKERS_TYPES_SSR_SPEC = '@cloudflare/workers-types@catalog:';
 /** The build-time OG renderer (`src/og/endpoints/static.ts`), which both modes run. */
@@ -29,13 +32,13 @@ export function getDependencyChanges(mode: Mode): { install: string[]; remove: s
   if (mode === 'ssr') {
     return {
       // workers-types is installed beside the adapter, from the catalog, so its peer range matches wrangler's.
-      install: [ASTRO_CLOUDFLARE_SSR_SPEC, CLOUDFLARE_WORKERS_TYPES_SSR_SPEC, ...OG_RENDERER_SPECS],
+      install: [ASTRO_CLOUDFLARE_SPEC, CLOUDFLARE_WORKERS_TYPES_SSR_SPEC, ...OG_RENDERER_SPECS],
       remove: ['workers-og'],
     };
   }
   return {
-    install: [...OG_RENDERER_SPECS],
-    remove: ['workers-og', ASTRO_CLOUDFLARE_PACKAGE, CLOUDFLARE_WORKERS_TYPES_PACKAGE],
+    install: [ASTRO_CLOUDFLARE_SPEC, ...OG_RENDERER_SPECS],
+    remove: ['workers-og', CLOUDFLARE_WORKERS_TYPES_PACKAGE],
   };
 }
 

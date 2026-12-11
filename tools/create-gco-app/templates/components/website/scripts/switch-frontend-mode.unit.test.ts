@@ -39,7 +39,12 @@ describe('renderWranglerTomlTemplate', () => {
 describe('dependencyPnpmArgs', () => {
   it('installs catalog specs without a frozen lockfile, which CI would impose', () => {
     // The static set as the switch writes it (getDependencyChanges('static')).
-    const install = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
+    const install = [
+      '@astrojs/cloudflare@catalog:',
+      'satori@catalog:',
+      'satori-html@catalog:',
+      '@resvg/resvg-js@catalog:',
+    ];
     expect(dependencyPnpmArgs(install)).toEqual(['install', '--no-frozen-lockfile']);
   });
 
@@ -84,6 +89,74 @@ describe('getDependencyChanges', () => {
   });
 });
 
+/** The website root: this file is in `scripts/`. */
+const WEBSITE_ROOT = path.resolve(import.meta.dirname, '..');
+
+/** A static import or re-export's specifier, a side-effect import's, or a dynamic `import('…')`'s. */
+const IMPORT_SPECIFIER =
+  /^\s*(?:import|export)\b[^;]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm;
+
+/** The package a bare specifier names (`@scope/name/sub?url` → `@scope/name`), or undefined for any other kind. */
+function packageOf(specifier: string): string | undefined {
+  // Relative and absolute paths, `node:` and the other schemes (`astro:`, `cloudflare:`), the `@/` and `#` aliases.
+  if (/^(?:\.|\/|@\/|#|[a-z][\w-]*:)/.test(specifier)) return undefined;
+  const segments = specifier.split('?')[0]!.split('/');
+  return specifier.startsWith('@') ? segments.slice(0, 2).join('/') : segments[0];
+}
+
+/** The website's TypeScript, Astro and Svelte files, outside dependencies, build output and dot directories. */
+async function sourceFiles(dir = ''): Promise<string[]> {
+  const files: string[] = [];
+  for (const entry of await fs.readdir(path.join(WEBSITE_ROOT, dir), { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!['node_modules', 'dist'].includes(entry.name) && !entry.name.startsWith('.')) {
+        files.push(...(await sourceFiles(rel)));
+      }
+    } else if (entry.isFile() && /\.(?:tsx?|astro|svelte)$/.test(entry.name)) {
+      files.push(rel);
+    }
+  }
+  return files;
+}
+
+/** Every package the website's sources import, with the files importing each. */
+async function importedPackages(): Promise<Map<string, string[]>> {
+  const imported = new Map<string, string[]>();
+  for (const file of await sourceFiles()) {
+    const text = await fs.readFile(path.join(WEBSITE_ROOT, file), 'utf8');
+    for (const match of text.matchAll(IMPORT_SPECIFIER)) {
+      const name = packageOf(match[1] ?? match[2] ?? match[3] ?? '');
+      if (name) imported.set(name, [...(imported.get(name) ?? []), file]);
+    }
+  }
+  return imported;
+}
+
+/**
+ * Both modes type-check and lint every source file (`tsconfig.json` includes `**\/*`), not only the active mode's: a
+ * package one mode removes, imported by any file, fails that mode's `lint:tsc`, `lint:code`, `lint:astro` and
+ * `lint:svelte`. SSR mode once removed the OG renderer `src/og/endpoints/static.ts` imports, and static mode the
+ * adapter `src/config/modes/ssr-workers.ts` imports (gco-devkit#832).
+ */
+describe('the packages each mode removes', () => {
+  it('reads the imports of the sources it checks', async () => {
+    // Without this, an import reader that finds nothing passes the next test vacuously.
+    const imported = await importedPackages();
+    expect(imported.get('astro')).toBeDefined();
+    expect(
+      imported.get('satori'),
+      'the dynamic import in src/og/endpoints/static.ts',
+    ).toBeDefined();
+  });
+
+  it.each(['static', 'ssr'] as const)('are imported by no source file in %s mode', async (mode) => {
+    const imported = await importedPackages();
+    const removed = getDependencyChanges(mode).remove.filter((name) => imported.has(name));
+    expect(Object.fromEntries(removed.map((name) => [name, imported.get(name)]))).toEqual({});
+  });
+});
+
 /**
  * The package.json of a website switched to SSR before SSR prerendered the OG image: that switch removed the
  * build-time renderer and added `workers-og` by name, so pnpm wrote its resolved range.
@@ -98,9 +171,10 @@ const OLD_SSR_PACKAGE: PackageJson = {
   },
 };
 
-/** A fresh website: static mode, the build-time renderer declared from the catalog. */
+/** A fresh website: static mode, the adapter and the build-time renderer declared from the catalog. */
 const FRESH_PACKAGE: PackageJson = {
   devDependencies: {
+    '@astrojs/cloudflare': 'catalog:',
     '@resvg/resvg-js': 'catalog:',
     astro: 'catalog:',
     satori: 'catalog:',
@@ -131,17 +205,36 @@ describe('resolveDependencyOperations', () => {
     });
   });
 
-  it('installs only the adapter pair when a fresh project switches to SSR', () => {
+  it('installs only the Worker types when a fresh project switches to SSR', () => {
     expect(resolveDependencyOperations('ssr', FRESH_PACKAGE)).toEqual({
-      install: ['@astrojs/cloudflare@catalog:', '@cloudflare/workers-types@catalog:'],
+      install: ['@cloudflare/workers-types@catalog:'],
       remove: [],
     });
   });
 
-  it('restores the renderer and removes the SSR packages when an old SSR project switches to static', () => {
+  it('changes nothing when a fresh project switches to static', () => {
+    expect(resolveDependencyOperations('static', FRESH_PACKAGE)).toEqual({
+      install: [],
+      remove: [],
+    });
+  });
+
+  it('keeps the adapter, restores the renderer and removes the rest when an old SSR project switches to static', () => {
     expect(resolveDependencyOperations('static', OLD_SSR_PACKAGE)).toEqual({
       install: RENDERER_SPECS,
-      remove: ['workers-og', '@astrojs/cloudflare', '@cloudflare/workers-types'],
+      remove: ['workers-og', '@cloudflare/workers-types'],
+    });
+  });
+
+  it('installs the adapter in a static project scaffolded before both modes declared it', () => {
+    const devDependencies = Object.fromEntries(
+      Object.entries(FRESH_PACKAGE.devDependencies ?? {}).filter(
+        ([name]) => name !== '@astrojs/cloudflare',
+      ),
+    );
+    expect(resolveDependencyOperations('static', { devDependencies })).toEqual({
+      install: ['@astrojs/cloudflare@catalog:'],
+      remove: [],
     });
   });
 });

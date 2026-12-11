@@ -26,6 +26,9 @@ const PROJECT_ALIASES = {
   // as Astro's own `defineMiddleware` is, so the middleware under test is the
   // one that ships.
   'astro:middleware': `${import.meta.dirname}/astro-middleware-stub.ts`,
+  // `cloudflare:workers` is a workerd built-in, which SSR mode's server `t` imports: unresolvable the same way.
+  // The stub's `ASSETS` serves `public/`, so a test reaching that `t` reads the catalogs it reads deployed.
+  'cloudflare:workers': `${import.meta.dirname}/cloudflare-workers-stub.ts`,
 };
 
 interface CoverageThresholds {
