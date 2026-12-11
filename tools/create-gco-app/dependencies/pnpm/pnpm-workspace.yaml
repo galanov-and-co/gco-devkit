@@ -5,6 +5,12 @@ catalog:
   '@astrojs/sitemap': 3.7.6
   '@astrojs/svelte': 9.1.6
   '@axe-core/playwright': 4.14.1
+  # One chain, pinned and moved as one: `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin`, which peers the
+  # `wrangler` it was built with, which peers `@cloudflare/workers-types`. The website declares the plugin, though only
+  # the adapter (SSR mode) imports it, so the adapter's `^1` range takes this pin rather than the newest gated release,
+  # whose `wrangler` peer the pin below may not meet yet (gco-devkit#1863). Renovate moves the four in its
+  # `cloudflare workers` group, and the acceptance row `run-frontend-modes` holds each link.
+  '@cloudflare/vite-plugin': 1.72.0
   '@cloudflare/vitest-plugin': 1.10.1
   '@cloudflare/workers-types': 5.20261129.1
   '@commitlint/cli': 21.3.0

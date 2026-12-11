@@ -14,7 +14,7 @@
   "vulnerabilityAlerts": { "draftPR": false },
   "packageRules": [
     {
-      "description": "One weekly branch for create-gco-app's non-npm minors (portfolio/planning/2026/11/20261108-durable-objects-first-class, decision 79). Each create-gco-app Renovate branch pays for an acceptance run of its own, the whole suite whenever it touches `dependencies/`, `src/` or the common workflow templates, so the gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on create-gco-app's files share one branch and one run, not one each; a component-only move such as `alpine` rides the group's run. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's gomod, github-actions and dockerfile non-major groups on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. It names no npm manager, so no preset npm group (npm non-major, playwright) overlaps it. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch as before. Majors stay one PR each. The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix.",
+      "description": "One weekly branch for create-gco-app's non-npm minors (portfolio/planning/2026/11/20261108-durable-objects-first-class, decision 79). Each create-gco-app Renovate branch pays for an acceptance run of its own, the whole suite whenever it touches `dependencies/`, `src/` or the common workflow templates, so the gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on create-gco-app's files share one branch and one run, not one each; a component-only move such as `alpine` rides the group's run. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's gomod, github-actions and dockerfile non-major groups on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, cloudflare workers, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. It names no npm manager, so no preset npm group (npm non-major, playwright) overlaps it. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch as before. Majors stay one PR each. The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/**",
         "tools/create-gco-app/templates/**",
@@ -175,6 +175,15 @@
       "matchPackageNames": ["prettier", "prettier-plugin-astro", "prettier-plugin-svelte"],
       "groupName": "prettier",
       "groupSlug": "prettier",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-"
+    },
+    {
+      "description": "One PR for the chain create-gco-app's catalog pins for a website's SSR mode: `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin` within its range, the plugin peers the `wrangler` it was built with, and that `wrangler` peers `@cloudflare/workers-types`. Apart, a move of any one can fail the next `mode:ssr` peer check (gco-devkit#1863). Renovate takes each package's newest release past its 8-day gate (preset rule 2); every plugin since 1.51.3 (2026-08) depends on a wrangler published before it, and every range in the chain is a caret, so one branch carries a consistent set. All update types. The acceptance row `run-frontend-modes` runs on every catalog move: `mode:ssr`'s `pnpm peers check` holds the plugin to wrangler and wrangler to workers-types, and the row holds the adapter to the website's own plugin. So a plugin major the adapter's range does not admit waits, red, on its major branch until an adapter major takes it: merged red, it would bring #1863 back. The `deps(create-gco-app):` prefix and branch prefix, so the PR releases create-gco-app.",
+      "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
+      "matchPackageNames": ["@astrojs/cloudflare", "@cloudflare/vite-plugin", "wrangler", "@cloudflare/workers-types"],
+      "groupName": "cloudflare workers",
+      "groupSlug": "cloudflare-workers",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
     },
