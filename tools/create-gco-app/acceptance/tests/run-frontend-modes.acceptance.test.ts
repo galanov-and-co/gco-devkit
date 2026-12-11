@@ -131,6 +131,7 @@ import {
   type GeneratedScaffold,
   type ServeResult,
 } from '../harness/index.js';
+import { SSR_PACKAGES } from '../harness/ssr-packages.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -484,18 +485,6 @@ async function expectServerSuggestion(cwd: string, probed: readonly ProbeAnswer[
       /\bdata-lang-(?:suggestion|offer)\b/,
     );
 }
-
-/**
- * The packages `mode:ssr` declares, as `getDependencyChanges('ssr')` installs them
- * (`templates/components/website/scripts/dependency-install.ts`). The row checks each is declared after the switch.
- */
-const SSR_PACKAGES = [
-  '@astrojs/cloudflare',
-  '@cloudflare/workers-types',
-  'satori',
-  'satori-html',
-  '@resvg/resvg-js',
-];
 
 /** The package name of a lockfile key, `name@version`. */
 const keyName = (key: string): string => key.slice(0, key.lastIndexOf('@'));
