@@ -104,7 +104,13 @@ function packageOf(specifier: string): string | undefined {
   return specifier.startsWith('@') ? segments.slice(0, 2).join('/') : segments[0];
 }
 
-/** The website's TypeScript, Astro and Svelte files, outside dependencies, build output and dot directories. */
+/**
+ * The website's TypeScript, Astro and Svelte files, outside dependencies, build output and dot directories.
+ *
+ * `*.eta` files are not read. In the template they are not source yet (`astro.config.ts.eta` is TypeScript only once
+ * the scaffolder renders it), so devkit's run of this test skips them. A generated website holds no `.eta`: there the
+ * rendered files are plain sources, and the website's own `test:unit` reads them.
+ */
 async function sourceFiles(dir = ''): Promise<string[]> {
   const files: string[] = [];
   for (const entry of await fs.readdir(path.join(WEBSITE_ROOT, dir), { withFileTypes: true })) {
