@@ -3,6 +3,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CommandResult } from './exec.js';
 import {
+  findingsOnNewPackages,
+  lockfilePackages,
+  osvVulnerabilityTotal,
+  parseVulnerabilities,
   countPlaywrightTests,
   countSvelteCheckFiles,
   commandFailureMessage,
@@ -525,5 +529,84 @@ describe('HERMES_EXPORT_ROW_KEYS — the mobile rows run-mobile-hermes-export re
     expect(HERMES_EXPORT_ROW_KEYS.length).toBeGreaterThan(0);
     expect(new Set(HERMES_EXPORT_ROW_KEYS).size).toBe(HERMES_EXPORT_ROW_KEYS.length);
     for (const key of HERMES_EXPORT_ROW_KEYS) expect(mobile, key).toContain(key);
+  });
+});
+
+/**
+ * The SSR row's `scan:osv` step (gco-devkit#1858), held against real osv-scanner 2.7.1 output: `mode:ssr` on a
+ * website scaffold when it installed `workers-og` (red), and after it stopped (green). Both are from published-
+ * dependency scaffolds, phase-47/ssr-og logs 03 and 25 of the gco-evidence DO plan run.
+ */
+describe('scan:osv findings on packages new to the lockfile', () => {
+  const scan = (name: string, exitCode: number): CommandResult => ({
+    ...result(readFileSync(path.join(import.meta.dirname, 'fixtures', name), 'utf-8')),
+    exitCode,
+    command: 'pnpm run scan:osv',
+  });
+  const red = scan('osv-scanner-2.7.1-ssr-workers-og.txt', 1);
+  const green = scan('osv-scanner-2.7.1-ssr-prerendered-og.txt', 0);
+
+  it('reads the vulnerability table off its header, and the summary count', () => {
+    expect(parseVulnerabilities(red)).toEqual([
+      {
+        osvUrl: 'https://osv.dev/GHSA-wx4j-mvgx-mqwp',
+        ecosystem: 'npm',
+        packageName: 'satori',
+        version: '0.15.2',
+      },
+    ]);
+    expect(osvVulnerabilityTotal(red)).toBe(1);
+    expect(parseVulnerabilities(green)).toEqual([]);
+    expect(osvVulnerabilityTotal(green)).toBe(0);
+    expect(osvVulnerabilityTotal(result('Scanning dir ./\n'))).toBeUndefined();
+  });
+
+  it('names every finding on a package the switch added, and none on a package already there', () => {
+    const before = new Set(['astro@7.4.13', 'satori@0.63.2']);
+    const after = new Set([...before, 'workers-og@0.0.27', 'satori@0.15.2']);
+    expect(findingsOnNewPackages(red, before, after)).toEqual([
+      'vulnerability https://osv.dev/GHSA-wx4j-mvgx-mqwp: satori@0.15.2',
+      'licence violation UNKNOWN: workers-og@0.0.27',
+    ]);
+    // The same findings on packages the lockfile held before the switch belong to other rows.
+    expect(findingsOnNewPackages(red, after, after)).toEqual([]);
+    expect(findingsOnNewPackages(green, before, new Set([...before, '@astrojs/cloudflare@14.4.9']))).toEqual([]);
+  });
+
+  it('fails a scan whose findings it cannot read, so a changed table never passes as clean', () => {
+    const after = new Set(['astro@7.4.13', 'workers-og@0.0.27', 'satori@0.15.2']);
+    // The summary counts a vulnerability, but the table's header no longer reads: even when every package is old,
+    // the step cannot tell, so it fails.
+    const renamed = { ...red, output: red.output.replace('OSV URL', 'OSV LINK') };
+    expect(parseVulnerabilities(renamed)).toEqual([]);
+    expect(findingsOnNewPackages(renamed, after, after)).toEqual([
+      'unread: the summary counts 1 known vulnerability, but no row of the vulnerability table was read',
+    ]);
+    // A failed scan with no row of either table read.
+    const bare = { ...green, exitCode: 1 };
+    expect(findingsOnNewPackages(bare, after, after)).toEqual([
+      'unread: scan:osv exited 1, but no vulnerability or licence-violation row was read',
+    ]);
+  });
+
+  it('reads name@version keys from the project document of a pnpm lockfile, without peer suffixes', () => {
+    const lockfile = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .:',
+      '    devDependencies:',
+      '      satori:',
+      "        specifier: 'catalog:'",
+      '        version: 0.63.2',
+      'packages:',
+      '  satori@0.63.2:',
+      '    resolution: {integrity: sha512-x}',
+      "  '@astrojs/cloudflare@14.4.9':",
+      '    resolution: {integrity: sha512-y}',
+      'snapshots:',
+      "  '@astrojs/cloudflare@14.4.9(astro@7.4.13)': {}",
+      '',
+    ].join('\n');
+    expect([...lockfilePackages(lockfile)].sort()).toEqual(['@astrojs/cloudflare@14.4.9', 'satori@0.63.2']);
   });
 });

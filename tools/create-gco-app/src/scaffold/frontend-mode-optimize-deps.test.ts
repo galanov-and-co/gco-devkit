@@ -102,15 +102,15 @@ function member(object: ts.ObjectLiteralExpression, name: string): ts.Expression
   return property?.initializer;
 }
 
-/** The string elements of `ssr.optimizeDeps.include`, one list per `ssr` block. */
-function ssrIncludes(file: ts.SourceFile): (string[] | undefined)[] {
+/** The string elements of `ssr.optimizeDeps.<key>` (`include` unless named), one list per `ssr` block. */
+function ssrOptimizeDeps(file: ts.SourceFile, key: 'include' | 'exclude' = 'include'): (string[] | undefined)[] {
   return objectProperties(file, 'ssr').map((ssr) => {
     const optimizeDeps = member(ssr, 'optimizeDeps');
     if (optimizeDeps === undefined) return undefined;
     expect(ts.isObjectLiteralExpression(optimizeDeps)).toBe(true);
-    const include = member(optimizeDeps as ts.ObjectLiteralExpression, 'include');
-    expect(include !== undefined && ts.isArrayLiteralExpression(include)).toBe(true);
-    return (include as ts.ArrayLiteralExpression).elements.map((element) =>
+    const list = member(optimizeDeps as ts.ObjectLiteralExpression, key);
+    expect(list !== undefined && ts.isArrayLiteralExpression(list)).toBe(true);
+    return (list as ts.ArrayLiteralExpression).elements.map((element) =>
       ts.isStringLiteral(element) ? element.text : element.getText(),
     );
   });
@@ -119,15 +119,16 @@ function ssrIncludes(file: ts.SourceFile): (string[] | undefined)[] {
 describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment only [gco-devkit#552]', () => {
   it.each(SHAPES)('astro.config.ts (%s) declares no ssr.optimizeDeps, and still declares the client include', async (_shape, context) => {
     const config = await render('astro.config.ts.eta', context);
-    expect(ssrIncludes(config)).toEqual(ssrIncludes(config).map(() => undefined));
+    expect(ssrOptimizeDeps(config)).toEqual(ssrOptimizeDeps(config).map(() => undefined));
     // Positive control: the walker finds an `optimizeDeps` block in this file.
     expect(objectProperties(config, 'optimizeDeps').map((o) => member(o, 'include')?.getText())).toEqual([
       "['astro-seo', '@galanov-and-co/i18n/picker', '@galanov-and-co/i18n/routing']",
     ]);
   });
 
-  it('modes/ssr-workers.ts pre-bundles astro-seo, the i18n entry points the server code imports and workers-og', async () => {
-    expect(ssrIncludes(await render('src/config/modes/ssr-workers.ts'))).toEqual([
+  it('modes/ssr-workers.ts pre-bundles astro-seo and the i18n entry points the server code imports, and not resvg', async () => {
+    const fragment = await render('src/config/modes/ssr-workers.ts');
+    expect(ssrOptimizeDeps(fragment)).toEqual([
       [
         'astro-seo',
         '@galanov-and-co/i18n',
@@ -135,9 +136,10 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
         '@galanov-and-co/i18n/registry',
         '@galanov-and-co/i18n/routing',
         '@galanov-and-co/i18n/workers',
-        'workers-og',
       ],
     ]);
+    // The OG endpoint's native binding loads in Node at build only; pre-bundled for workerd it fails (gco-devkit#1858).
+    expect(ssrOptimizeDeps(fragment, 'exclude')).toEqual([['@resvg/resvg-js']]);
   });
 
   it('the include names every @galanov-and-co/i18n entry point the sources SSR mode keeps import, and no other', async () => {
@@ -178,7 +180,7 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
         .map((entry) => path.relative(src, path.join(entry.parentPath, entry.name))),
     ).toEqual(['config/modes/ssr-workers.ts']);
     imported.delete(buildEntry);
-    const [include = []] = ssrIncludes(await render('src/config/modes/ssr-workers.ts'));
+    const [include = []] = ssrOptimizeDeps(await render('src/config/modes/ssr-workers.ts'));
     expect(include.filter((name) => name.startsWith('@galanov-and-co/i18n')).sort()).toEqual([...imported].sort());
   });
 

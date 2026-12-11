@@ -905,11 +905,9 @@ describe('createProject — website ported parity files', () => {
     const ogFiles = [
       'src/utils/seo.ts',
       'src/utils/og-image-options.ts',
-      'src/og/endpoints/ssr-workers.ts',
       'src/og/endpoints/static.ts',
       'src/og/shared/og-config.ts',
       'src/og/shared/og-template.ts',
-      'src/og/shared/resolve-site-origin.ts',
       'src/og/shared/assert-page-meta.ts',
       // Every page renders under `[locale]`, its OG metadata beside it. The OG
       // image is text-free, so it ships no fonts.

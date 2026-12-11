@@ -4,11 +4,17 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  applyDependencyChange,
   dependencyPnpmArgs,
+  getDependencyChanges,
   installDependencyChange,
+  type PackageJson,
+  parseDependencySpec,
   PEERS_CHECK_FAILED,
+  resolveDependencyOperations,
 } from './dependency-install.ts';
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
+import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
 
 describe('renderWranglerTomlTemplate', () => {
@@ -42,11 +48,154 @@ describe('dependencyPnpmArgs', () => {
   });
 
   it('adds a spec with no version by name', () => {
-    expect(dependencyPnpmArgs(['satori', 'workers-og@^0.0.27'])).toEqual([
+    expect(dependencyPnpmArgs(['some-package', 'other-package@^1.0.0'])).toEqual([
       'add',
       '--save-dev',
-      'satori',
+      'some-package',
     ]);
+  });
+});
+
+/**
+ * Every package a switch installs comes from the workspace catalog. A bare spec becomes a `pnpm add` of whatever the
+ * registry serves that day, outside the catalog the scaffold's security floors and Renovate manage: the SSR switch
+ * installed `workers-og` that way, and its bundled `satori` failed `scan:osv` (gco-devkit#1858).
+ */
+describe('getDependencyChanges', () => {
+  it.each(['static', 'ssr'] as const)('installs only catalog specs in %s mode', (mode) => {
+    const { install } = getDependencyChanges(mode);
+    expect(install.length).toBeGreaterThan(0);
+    expect(install.filter((spec) => parseDependencySpec(spec).version !== 'catalog:')).toEqual([]);
+  });
+
+  it('keeps the OG renderer in SSR mode and takes the old runtime renderer out', () => {
+    // SSR prerenders the OG image with the same build-time pipeline as static mode, so satori and resvg are
+    // installed in SSR mode too: a project switched before that has none, and its build would fail without them.
+    expect(getDependencyChanges('ssr')).toEqual({
+      install: [
+        '@astrojs/cloudflare@catalog:',
+        '@cloudflare/workers-types@catalog:',
+        'satori@catalog:',
+        'satori-html@catalog:',
+        '@resvg/resvg-js@catalog:',
+      ],
+      remove: ['workers-og'],
+    });
+  });
+});
+
+/**
+ * The package.json of a website switched to SSR before SSR prerendered the OG image: that switch removed the
+ * build-time renderer and added `workers-og` by name, so pnpm wrote its resolved range.
+ */
+const OLD_SSR_PACKAGE: PackageJson = {
+  devDependencies: {
+    '@astrojs/cloudflare': 'catalog:',
+    '@cloudflare/workers-types': 'catalog:',
+    astro: 'catalog:',
+    'workers-og': '^0.0.27',
+    wrangler: 'catalog:',
+  },
+};
+
+/** A fresh website: static mode, the build-time renderer declared from the catalog. */
+const FRESH_PACKAGE: PackageJson = {
+  devDependencies: {
+    '@resvg/resvg-js': 'catalog:',
+    astro: 'catalog:',
+    satori: 'catalog:',
+    'satori-html': 'catalog:',
+    wrangler: 'catalog:',
+  },
+};
+
+const RENDERER_SPECS = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
+
+describe('resolveDependencyOperations', () => {
+  it('restores the build-time renderer and removes workers-og when an old SSR project switches to SSR again', () => {
+    expect(resolveDependencyOperations('ssr', OLD_SSR_PACKAGE)).toEqual({
+      install: RENDERER_SPECS,
+      remove: ['workers-og'],
+    });
+  });
+
+  it('restores the build-time renderer in an SSR project that has neither it nor workers-og', () => {
+    const devDependencies = Object.fromEntries(
+      Object.entries(OLD_SSR_PACKAGE.devDependencies ?? {}).filter(
+        ([name]) => name !== 'workers-og',
+      ),
+    );
+    expect(resolveDependencyOperations('ssr', { devDependencies })).toEqual({
+      install: RENDERER_SPECS,
+      remove: [],
+    });
+  });
+
+  it('installs only the adapter pair when a fresh project switches to SSR', () => {
+    expect(resolveDependencyOperations('ssr', FRESH_PACKAGE)).toEqual({
+      install: ['@astrojs/cloudflare@catalog:', '@cloudflare/workers-types@catalog:'],
+      remove: [],
+    });
+  });
+
+  it('restores the renderer and removes the SSR packages when an old SSR project switches to static', () => {
+    expect(resolveDependencyOperations('static', OLD_SSR_PACKAGE)).toEqual({
+      install: RENDERER_SPECS,
+      remove: ['workers-og', '@astrojs/cloudflare', '@cloudflare/workers-types'],
+    });
+  });
+});
+
+describe('applyDependencyChange', () => {
+  it('removes a package from every dependency section it is declared in', () => {
+    const pkg: PackageJson = {
+      dependencies: { 'workers-og': '^0.0.27', astro: 'catalog:' },
+      devDependencies: { 'workers-og': '^0.0.27', wrangler: 'catalog:' },
+      optionalDependencies: { 'workers-og': '^0.0.27' },
+      peerDependencies: { 'workers-og': '^0.0.27' },
+    };
+    expect(applyDependencyChange(pkg, [], ['workers-og'])).toEqual({
+      dependencies: { astro: 'catalog:' },
+      devDependencies: { wrangler: 'catalog:' },
+      optionalDependencies: {},
+      peerDependencies: {},
+    });
+  });
+
+  it('writes an install into devDependencies, sorted, and leaves absent sections absent', () => {
+    expect(applyDependencyChange(OLD_SSR_PACKAGE, RENDERER_SPECS, ['workers-og'])).toEqual({
+      devDependencies: {
+        '@astrojs/cloudflare': 'catalog:',
+        '@cloudflare/workers-types': 'catalog:',
+        '@resvg/resvg-js': 'catalog:',
+        astro: 'catalog:',
+        satori: 'catalog:',
+        'satori-html': 'catalog:',
+        wrangler: 'catalog:',
+      },
+    });
+  });
+});
+
+describe('the OG route wrapper', () => {
+  it('is the build-time PNG route in both modes, prerendered in SSR mode', () => {
+    expect(OG_ENDPOINT_FILENAME).toBe('[...route].png.ts');
+    const reexport = "export { GET, getStaticPaths } from '@/og/endpoints/static.ts';\n";
+    expect(buildOgEndpointFileContent('static')).toBe(
+      [
+        '// THIS FILE IS GENERATED by `pnpm mode:static` — DO NOT EDIT DIRECTLY.',
+        '// Source of truth: src/og/endpoints/static.ts',
+        reexport,
+      ].join('\n'),
+    );
+    expect(buildOgEndpointFileContent('ssr')).toBe(
+      [
+        '// THIS FILE IS GENERATED by `pnpm mode:ssr` — DO NOT EDIT DIRECTLY.',
+        '// Source of truth: src/og/endpoints/static.ts',
+        'export const prerender = true;',
+        reexport,
+      ].join('\n'),
+    );
   });
 });
 
@@ -56,8 +205,8 @@ describe('dependencyPnpmArgs', () => {
  * the install when there is one, and fails when it fails (gco-devkit#1558).
  */
 describe('installDependencyChange', () => {
-  const SSR_INSTALL = ['workers-og', '@astrojs/cloudflare@catalog:'];
-  const SSR_REMOVE = ['satori'];
+  const SSR_INSTALL = ['@astrojs/cloudflare@catalog:', '@cloudflare/workers-types@catalog:'];
+  const SSR_REMOVE = ['workers-og'];
 
   /** A runner that records each command and rejects the ones `fails` names. */
   function recorder(fails: (args: string[]) => boolean = () => false) {
@@ -75,7 +224,7 @@ describe('installDependencyChange', () => {
     const { calls, run } = recorder();
     await installDependencyChange(SSR_INSTALL, SSR_REMOVE, run);
     expect(calls).toEqual([
-      ['add', '--save-dev', 'workers-og'],
+      ['install', '--no-frozen-lockfile'],
       ['peers', 'check'],
     ]);
   });
@@ -95,11 +244,11 @@ describe('installDependencyChange', () => {
   });
 
   it('passes an install failure through unchanged', async () => {
-    const { calls, run } = recorder((args) => args[0] === 'add');
+    const { calls, run } = recorder((args) => args[0] === 'install');
     await expect(installDependencyChange(SSR_INSTALL, SSR_REMOVE, run)).rejects.toThrow(
-      'Command failed with exit code 1: pnpm add --save-dev workers-og',
+      'Command failed with exit code 1: pnpm install --no-frozen-lockfile',
     );
-    expect(calls).toEqual([['add', '--save-dev', 'workers-og']]);
+    expect(calls).toEqual([['install', '--no-frozen-lockfile']]);
   });
 });
 

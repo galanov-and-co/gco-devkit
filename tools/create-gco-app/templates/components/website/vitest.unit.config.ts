@@ -17,11 +17,10 @@ export default defineConfig(
     coverageInclude: ['src/utils/**/*', 'src/og/shared/**/*', 'src/i18n/**/*'],
     coverageExclude: [
       'src/generated/**/*', // Generated clients — tested via integration tests
-      // OG-rendering wiring — satori template, config constants, and origin
-      // resolution — exercised by integration/e2e, not unit-coverable in jsdom.
+      // OG-rendering wiring — satori template and config constants —
+      // exercised by integration/e2e, not unit-coverable in jsdom.
       'src/og/shared/og-config.ts',
       'src/og/shared/og-template.ts',
-      'src/og/shared/resolve-site-origin.ts',
       // What `gco-i18n sync` writes, and the server `t` that reads its built catalogs: the build and its
       // built-output tests (`tests/build/`) exercise them.
       'src/i18n/locales.ts',
