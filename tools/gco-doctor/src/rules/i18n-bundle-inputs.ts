@@ -103,7 +103,7 @@ export async function bundleInputGate(projectRoot: string, components: Component
         resource: component.path,
         file: FRONTEND_MODE_FILE,
         message: `${builds.reason}, so whether the build makes a Worker script that needs the bundle-input gate cannot be told`,
-        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to rewrite it; it is not hand-edited',
+        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to rewrite it, or make it a readable file; it is not hand-edited',
       });
       continue;
     }
