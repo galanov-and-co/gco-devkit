@@ -288,7 +288,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       'runs:',
       '  using: "composite"',
       '  steps:',
-      '    - uses: actions/setup-node@v6',
+      '    - uses: actions/setup-node@v7',
       '      with:',
       '        registry-url: https://npm.pkg.github.com',
     ].join('\n');
@@ -732,7 +732,7 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
       );
     const composite = 'galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1';
     expect(stackUpJobsWithoutComposite(job(`      - uses: ${composite}`))).toEqual([]);
-    expect(stackUpJobsWithoutComposite(job('      - uses: actions/setup-node@v6'))).toEqual([
+    expect(stackUpJobsWithoutComposite(job('      - uses: actions/setup-node@v7'))).toEqual([
       'e2e',
     ]);
     // A conditional composite step may not run at all.
@@ -756,7 +756,7 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     ).toEqual([]);
 
     const action = (withBlock: string) =>
-      ['runs:', '  steps:', '    - uses: actions/setup-node@v6', withBlock, '    - run: node -v']
+      ['runs:', '  steps:', '    - uses: actions/setup-node@v7', withBlock, '    - run: node -v']
         .filter(Boolean)
         .join('\n');
     expect(setupNodeSteps(action(''))).toHaveLength(1);
@@ -778,7 +778,7 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     expect(setupNodeSteps('runs:\n  steps:\n    - uses: pnpm/action-setup@v4\n')).toEqual([]);
     expect(
       setupNodeSteps(
-        'runs:\n  steps:\n    - if: ${{ false }}\n      uses: actions/setup-node@v6\n',
+        'runs:\n  steps:\n    - if: ${{ false }}\n      uses: actions/setup-node@v7\n',
       )[0]?.if,
     ).toBe('${{ false }}');
 

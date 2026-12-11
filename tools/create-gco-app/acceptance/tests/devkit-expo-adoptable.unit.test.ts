@@ -957,7 +957,7 @@ describe('the reusable and the composite action', () => {
     const usesOf = (step: Record<string, unknown>): string =>
       typeof step['uses'] === 'string' ? step['uses'] : '';
     const setup = steps.find((step) => usesOf(step).startsWith('actions/setup-node'));
-    expect(setup?.['uses']).toBe('actions/setup-node@v6');
+    expect(setup?.['uses']).toBe('actions/setup-node@v7');
     // `cicd.md` §5: pinned, and matched to the `engines.node` floor gco-devkit declares.
     expect(asRecord(setup?.['with'])?.['node-version']).toBe('26.13.1');
 

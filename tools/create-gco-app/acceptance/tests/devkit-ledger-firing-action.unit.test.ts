@@ -233,7 +233,7 @@ describe('ledger-firing — the action as declared', () => {
     expect(steps.map((step) => step.name)).toEqual(['Setup Node.js', INSTALL_STEP, CHECK_STEP]);
     expect(steps[0]).toEqual({
       name: 'Setup Node.js',
-      uses: 'actions/setup-node@v6',
+      uses: 'actions/setup-node@v7',
       with: { 'node-version': '26.13.1' },
     });
     expect(stepNamed(INSTALL_STEP).env).toBeUndefined();
