@@ -206,7 +206,6 @@ catalogs:
       version: 4.1.12
 
 overrides:
-  devalue: 6.0.4
   sharp@0.35.2: 0.35.6
   undici@7: ^7.30.1
   zod@4: ^4.6.6
@@ -660,10 +659,10 @@ importers:
         version: 17.14.0
       svelte:
         specifier: ^5.56.8
-        version: 5.57.3(@typescript-eslint/types@8.65.0)
+        version: 5.60.2(@typescript-eslint/types@8.65.0)
       svelte-eslint-parser:
         specifier: ^1.8.0
-        version: 1.10.1(svelte@5.57.3(@typescript-eslint/types@8.65.0))
+        version: 1.10.1(svelte@5.60.2(@typescript-eslint/types@8.65.0))
       typescript:
         specifier: ^6.0.0
         version: 6.0.3
@@ -1161,13 +1160,13 @@ importers:
         version: 1.1.2(prettier@3.10.1)
       prettier-plugin-svelte:
         specifier: 4.2.0
-        version: 4.2.0(prettier@3.10.1)(svelte@5.57.3(@typescript-eslint/types@8.65.0))
+        version: 4.2.0(prettier@3.10.1)(svelte@5.60.2(@typescript-eslint/types@8.65.0))
       react-native:
         specifier: 0.88.1
         version: 0.88.1(@babel/core@7.29.13(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.1)(supports-color@10.2.2)
       svelte:
         specifier: ^5.56.4
-        version: 5.57.3(@typescript-eslint/types@8.65.0)
+        version: 5.60.2(@typescript-eslint/types@8.65.0)
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -5988,8 +5987,8 @@ packages:
     resolution: {integrity: sha512-Ap6G0WQwcU/LHsvLwON1fAQX9Zp0A2Y6Y/cJBl9r/JbW90Zyg4/zbG6zzKa2OTALELarYHmKu0GhpM5EO+7T0g==}
     engines: {node: '>=0.10'}
 
-  esrap@2.4.0:
-    resolution: {integrity: sha512-CQPcneEHw/czj32uwQC52nYnax8H4SXt25FCM+LIwGZ49cMIxpOj3bP8wmzcI+Z0HIy5KkClaPhRLfCySzwHPA==}
+  esrap@2.4.2:
+    resolution: {integrity: sha512-WpVZsWnSheHBy+fGrO/0duwnbe6ODZH1QyBbjupreSCJGojaBWRncrq+HVeIJ8eHQjEwSJg9hC4yPJyNVOrpqg==}
     peerDependencies:
       '@typescript-eslint/types': ^8.2.0
     peerDependenciesMeta:
@@ -8208,8 +8207,8 @@ packages:
       svelte:
         optional: true
 
-  svelte@5.57.3:
-    resolution: {integrity: sha512-5mAftM3SoDV9X0zdF386F9p2pv8iKOwi/KfBS1XnBAkVCKFzVOLHUoa8iGWAt4buoicLmyWVRpuuD5wplXOQsg==}
+  svelte@5.60.2:
+    resolution: {integrity: sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A==}
     engines: {node: '>=18'}
 
   svg-tags@1.0.0:
@@ -13226,7 +13225,7 @@ snapshots:
     dependencies:
       estraverse: 5.3.0
 
-  esrap@2.4.0(@typescript-eslint/types@8.65.0):
+  esrap@2.4.2(@typescript-eslint/types@8.65.0):
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
     optionalDependencies:
@@ -15105,10 +15104,10 @@ snapshots:
       prettier: 3.10.1
       sass-formatter: 0.8.0
 
-  prettier-plugin-svelte@4.2.0(prettier@3.10.1)(svelte@5.57.3(@typescript-eslint/types@8.65.0)):
+  prettier-plugin-svelte@4.2.0(prettier@3.10.1)(svelte@5.60.2(@typescript-eslint/types@8.65.0)):
     dependencies:
       prettier: 3.10.1
-      svelte: 5.57.3(@typescript-eslint/types@8.65.0)
+      svelte: 5.60.2(@typescript-eslint/types@8.65.0)
 
   prettier@3.10.0: {}
 
@@ -15881,7 +15880,7 @@ snapshots:
 
   supports-preserve-symlinks-flag@1.0.0: {}
 
-  svelte-eslint-parser@1.10.1(svelte@5.57.3(@typescript-eslint/types@8.65.0)):
+  svelte-eslint-parser@1.10.1(svelte@5.60.2(@typescript-eslint/types@8.65.0)):
     dependencies:
       eslint-scope: 8.4.0
       eslint-visitor-keys: 4.2.1
@@ -15891,9 +15890,9 @@ snapshots:
       postcss-selector-parser: 7.1.6
       semver: 7.8.6
     optionalDependencies:
-      svelte: 5.57.3(@typescript-eslint/types@8.65.0)
+      svelte: 5.60.2(@typescript-eslint/types@8.65.0)
 
-  svelte@5.57.3(@typescript-eslint/types@8.65.0):
+  svelte@5.60.2(@typescript-eslint/types@8.65.0):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -15905,7 +15904,7 @@ snapshots:
       clsx: 2.1.1
       devalue: 6.0.4
       esm-env: 1.2.2
-      esrap: 2.4.0(@typescript-eslint/types@8.65.0)
+      esrap: 2.4.2(@typescript-eslint/types@8.65.0)
       is-reference: 3.0.3
       locate-character: 3.0.0
       magic-string: 0.30.21

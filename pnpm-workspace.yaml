@@ -23,16 +23,6 @@ minimumReleaseAgeExclude:
   # review.
   - "@galanov-and-co/*"
 
-# GHSA-4q55-j62x-fr9h, GHSA-hx4r-w6wj-j8fg, GHSA-j22f-vq7h-c4qm, GHSA-mcm9-63f2-9j32,
-# GHSA-r9w8-h9r3-54w4, GHSA-wf3x-273g-mvxv and GHSA-x5rw-q4pp-hg5g (2026-10-01, fixed
-# 5.9.3), after GHSA-9rgm-9g3h-6x36 (fixed 5.9.2): devalue is a transitive dependency of
-# svelte@5.57.3, which declares devalue ^5.9.2 (5.9.3 is in range), but `pnpm update -r
-# devalue` re-resolves it as a no-op - pnpm will not move a transitive whose parent range
-# has not changed. Pinned exact, not a floor, per portfolio/rules/tech-stack.md's
-# "pin every exemption to an exact version": this exempts one fixed version, not the
-# package name in perpetuity. Remove once svelte (or a future direct dependent)
-# declares >=5.9.3 on its own.
-#
 # GHSA-rgj7-g3m4-5g8c (sharp, fixed 0.35.4), GHSA-wq5f-xc86-pv6w (sharp, fixed
 # 0.35.5) and the current undici advisories (fixed 7.30.1): miniflare
 # 5.20260815.0-alpha, under @cloudflare/vitest-pool-workers 0.23.0 (packages/i18n's
@@ -42,7 +32,6 @@ minimumReleaseAgeExclude:
 # exact-pinned by pool-workers; GHSA-mrhx-c7xc-m3w5 is fixed in 4.6.6. Remove the
 # Zod 4 override once the pool pins a patched release.
 overrides:
-  devalue: 6.0.4
   "sharp@0.35.2": 0.35.6
   "undici@7": "^7.30.1"
   "zod@4": "^4.6.6"
