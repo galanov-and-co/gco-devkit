@@ -18,7 +18,7 @@ import {
   FRONTEND_MODE_FILE,
   leakedMessages,
   messagePatterns,
-  pseudoSweepSkip,
+  servesPseudoLocales,
   sweptPages,
   uncovered,
 } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
@@ -205,7 +205,7 @@ describe('sweptPages', () => {
 
 // The sweep reads a website's mode from the line `pnpm mode:static` / `pnpm mode:ssr` write. It cannot import the
 // website's own parser (the path differs per product), so these hold its reading to that parser's.
-describe('pseudoSweepSkip', () => {
+describe('servesPseudoLocales', () => {
   const STATIC = "export { modeConfig } from './modes/static.ts';\n";
   const SSR = "export { modeConfig } from './modes/ssr-workers.ts';\n";
 
@@ -213,22 +213,22 @@ describe('pseudoSweepSkip', () => {
     expect(FRONTEND_MODE_FILE).toBe(WEBSITE_FRONTEND_MODE_FILE);
   });
 
-  it('visits a static website and skips an SSR one, as the website itself reads each line', () => {
+  it('holds a static website to the sweep and an SSR one to the 404 check, as the website itself reads each line', () => {
     expect(parseFrontendMode(STATIC)).toBe('static');
-    expect(pseudoSweepSkip(STATIC)).toBeUndefined();
+    expect(servesPseudoLocales(STATIC)).toBe(true);
     expect(parseFrontendMode(SSR)).toBe('ssr');
-    expect(pseudoSweepSkip(SSR)).toMatch(/^SSR mode serves no pseudo-locale/);
+    expect(servesPseudoLocales(SSR)).toBe(false);
   });
 
-  it('visits the website a scaffold starts with', () => {
+  it('sweeps the website a scaffold starts with', () => {
     const scaffolded = readFileSync(fileURLToPath(new URL(`../templates/components/website/${FRONTEND_MODE_FILE}`, import.meta.url)), 'utf8');
     expect(parseFrontendMode(scaffolded)).toBe('static');
-    expect(pseudoSweepSkip(scaffolded)).toBeUndefined();
+    expect(servesPseudoLocales(scaffolded)).toBe(true);
   });
 
   it('fails, as the website does, on a line that names neither mode', () => {
     const neither = "export { modeConfig } from './modes/other.ts';\n";
     expect(() => parseFrontendMode(neither)).toThrow();
-    expect(() => pseudoSweepSkip(neither)).toThrow(`${FRONTEND_MODE_FILE} names neither mode`);
+    expect(() => servesPseudoLocales(neither)).toThrow(`${FRONTEND_MODE_FILE} names neither mode`);
   });
 });
