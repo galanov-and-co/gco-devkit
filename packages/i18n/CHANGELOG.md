@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.0.1...i18n-v4.0.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **i18n:** mobile apps print Thai, Persian and Pashto dates in their own calendar ([#1868](https://github.com/galanov-and-co/gco-devkit/issues/1868)) ([5611c3d](https://github.com/galanov-and-co/gco-devkit/commit/5611c3d469009da186b6ea70d8a562bec15dc958))
+
 ## [4.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.0.0...i18n-v4.0.1) (2026-12-05)
 
 
