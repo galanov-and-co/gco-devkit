@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.6](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.5...postgres-migrate-v3.2.6) (2026-12-11)
+
+
+### Bug Fixes
+
+* **postgres-migrate:** build the migration program on Go 1.26.12 ([82103a9](https://github.com/galanov-and-co/gco-devkit/commit/82103a9f7db0215f075d75854395e09f2e1fadcd))
+
 ## [3.2.5](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.4...postgres-migrate-v3.2.5) (2026-12-09)
 
 

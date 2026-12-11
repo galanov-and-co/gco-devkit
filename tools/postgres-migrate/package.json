@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/postgres-migrate",
-  "version": "3.2.5",
+  "version": "3.2.6",
   "type": "module",
   "description": "Postgres migration runner: applies a database package's goose migrations per schema, and generates each schema.sql and the Drizzle tables from them.",
   "repository": {
