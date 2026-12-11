@@ -6,12 +6,15 @@
  * fails at import analysis, before any `vi.mock` factory could run. An alias is
  * the instrument, as for `astro:middleware` (`tests/helpers/vitest-helpers.ts`).
  *
- * `env.ASSETS` answers as the deployed binding does: with the file at the
- * request's path among the website's assets. Under vitest those are `public/`,
+ * `env.ASSETS` answers with the file at the request's path under `public/`,
  * where `gco-i18n sync` (run first by `test:unit`) writes the `_i18n/` catalogs
- * and format data the server `t` reads. Any other path answers 404.
+ * and format data the server `t` reads. Any other path answers 404. Unlike the
+ * deployed binding, it does not apply `public/.assetsignore`, so it serves a
+ * pseudo-locale's catalog; the server `t` refuses a pseudo-locale itself.
+ * Its type is the one `src/env.d.ts` declares for `cloudflare:workers`.
  */
 
+import type { AssetsEnv } from '@galanov-and-co/i18n/workers';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -27,4 +30,4 @@ async function fetchAsset(request: Request): Promise<Response> {
   }
 }
 
-export const env = { ASSETS: { fetch: fetchAsset } };
+export const env: AssetsEnv = { ASSETS: { fetch: fetchAsset } };
