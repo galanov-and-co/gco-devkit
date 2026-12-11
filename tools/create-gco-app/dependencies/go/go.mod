@@ -21,9 +21,9 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
-	go.opentelemetry.io/otel v1.47.0
-	go.opentelemetry.io/otel/sdk v1.47.0
-	go.opentelemetry.io/otel/trace v1.47.0
+	go.opentelemetry.io/otel v1.48.0
+	go.opentelemetry.io/otel/sdk v1.48.0
+	go.opentelemetry.io/otel/trace v1.48.0
 	// Indirect: the graph otherwise resolves 0.52.0, from goose v3.27.2 (GO-2026-6303, -6354, -6355, fixed by
 	// 0.56.0). Drop this line once goose or testcontainers-go requires 0.56.0 or later (testcontainers-go 0.45.0
 	// requires 0.58.0).
