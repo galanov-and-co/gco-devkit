@@ -26,7 +26,8 @@ const SCRIPT_CALL = /(?:^|[\s;&|(])(?:pnpm(?:\s+-\S+)*(?:\s+run)?|npm(?:\s+-\S+)
 /**
  * A website's mode file, component-relative: a one-line re-export that `pnpm mode:static` and `pnpm mode:ssr` write,
  * read the way the website's own `scripts/frontend-mode.ts` reads it. A scaffolded website ships it naming static
- * mode, and both modes declare the Cloudflare adapter, so for such a website the adapter says nothing about the mode.
+ * mode. It is what the website's own build reads, so the rule reads it rather than infer the mode from the Cloudflare
+ * adapter, which a project can declare in either mode.
  */
 export const FRONTEND_MODE_FILE = 'src/config/frontend-mode.ts';
 
@@ -64,7 +65,7 @@ export function buildRunsGate(scripts: Record<string, string>): boolean {
 /**
  * Whether the component's build makes a Worker script the gate guards, or why that cannot be told: a worker always,
  * a website in SSR mode. A website without a mode file is outside the mode switch (built by hand, or older than it);
- * for it the adapter is the signal, as it was before both modes declared it. A mode file that cannot be read, or
+ * for it the Cloudflare adapter is the signal. A mode file that cannot be read, or
  * that names neither mode, cannot be told.
  */
 async function buildsWorkerScript(

@@ -27,7 +27,7 @@ const MODE_LINE = {
   static: "export { modeConfig } from './modes/static.ts';\n",
   ssr: "export { modeConfig } from './modes/ssr-workers.ts';\n",
 };
-/** Both modes declare the Cloudflare adapter: both type-check SSR mode's config. */
+/** The Cloudflare adapter, which a project can declare in either mode: the mode file decides. */
 const ADAPTER = { dependencies: { '@astrojs/cloudflare': 'catalog:' } };
 const DIRECTORY = Symbol('directory');
 
