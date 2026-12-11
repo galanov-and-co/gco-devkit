@@ -3,7 +3,7 @@
  *
  * `parseFrontendMode` and `buildFrontendModeContent` are the two halves of one
  * contract — `pnpm mode:ssr` writes the line, a build-tooling script reads it
- * back — and they live in different files. Asserting the parser against a
+ * back. Asserting the parser against a
  * literal would let the writer's wording change underneath it, which is the
  * failure that matters: a detector that silently answers `static` on an SSR
  * project runs the artifact sweeps against an empty `dist/` and reports a clean
@@ -14,8 +14,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { parseFrontendMode } from './frontend-mode.ts';
-import { buildFrontendModeContent, buildServerTContent } from './switch-frontend-mode.ts';
+import { buildFrontendModeContent, parseFrontendMode } from './frontend-mode.ts';
+import { buildServerTContent } from './switch-frontend-mode.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 

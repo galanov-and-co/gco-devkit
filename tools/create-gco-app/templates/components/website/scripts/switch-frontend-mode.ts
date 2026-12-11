@@ -47,6 +47,7 @@ import {
   resolveDependencyOperations,
 } from './dependency-install.ts';
 import { deployScripts } from './deploy-scripts.ts';
+import { buildFrontendModeContent } from './frontend-mode.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import {
@@ -85,16 +86,6 @@ const DEFAULT_WORKER_NAME = 'website-worker';
 // ---------------------------------------------------------------------------
 // Pure functions (content generation, validation)
 // ---------------------------------------------------------------------------
-
-/**
- * Returns the single-line re-export content for frontend-mode.ts for the given mode.
- */
-export function buildFrontendModeContent(mode: Mode): string {
-  if (mode === 'static') {
-    return `export { modeConfig } from './modes/static.ts';\n`;
-  }
-  return `export { modeConfig } from './modes/ssr-workers.ts';\n`;
-}
 
 /**
  * Returns the one-line re-export of `src/i18n/server-t.ts` for the given mode: the catalogs read from
