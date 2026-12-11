@@ -24,6 +24,9 @@
  *  | ssr    | `astro dev`, twice             | as static                       |
  *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
  *  |        |                                | prerendered HTML document       |
+ *  | ssr    | `lint:code`, `lint:tsc`,       | exit 0; each read >0 files;     |
+ *  |        | `lint:astro`, `lint:svelte`,   | `test:unit` ran the tests that  |
+ *  |        | `test:unit`, after the build   | reach SSR's server `t`          |
  *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`; the        |
  *  |        | dev`                           | `og:image` PNG; asked in German,|
  *  |        |                                | the suggestion line in the HTML,|
@@ -87,14 +90,19 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import semver from 'semver';
 import { parse as parseToml } from 'smol-toml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  astroCheckSummary,
   commandFailureMessage,
+  countEslintFiles,
+  countSvelteCheckFiles,
+  countTestsForFile,
   countTotalTests,
   describeLicenseOutcome,
   findingsOnNewPackages,
@@ -498,6 +506,58 @@ async function expectNoFindingsOnSwitchedPackages(projectDir: string, before: Re
   );
 }
 
+/**
+ * The website's own gates, after `mode:ssr` and its build, one at a time: each exits 0 and reports the work it did.
+ * Every one of them failed here once (gco-devkit#832, gco-devkit#1389): both modes type-check and lint every source
+ * file, so a package the switch removes or a directive only one mode needs fails the other mode, and the server `t`
+ * this mode's unit tests reach imports `cloudflare:workers`, which only the vitest alias resolves outside workerd.
+ */
+async function expectWebsiteGates(cwd: string): Promise<void> {
+  const timeout = 8 * 60_000;
+  const run = (args: string[]): Promise<CommandResult> =>
+    runCommand('pnpm', ['run', ...args], { cwd, timeout, unsetEnv: isTestRunnerEnv });
+  const passed = (label: string, result: CommandResult): void =>
+    expect(result.exitCode, commandFailureMessage(`ssr ${label}`, result, timeout)).toBe(0);
+
+  const code = await run(['lint:code', '--format', 'json']);
+  passed('lint:code', code);
+  expect(countEslintFiles(code), 'ssr lint:code linted no file (§6.4)').toBeGreaterThan(0);
+
+  const tsc = await run(['lint:tsc', '--extendedDiagnostics']);
+  passed('lint:tsc', tsc);
+  const tscFiles = Number(/^Files:\s+(\d+)/m.exec(tsc.output)?.[1] ?? 0);
+  expect(tscFiles, 'ssr lint:tsc read no file (§6.4)').toBeGreaterThan(0);
+
+  const astro = await run(['lint:astro']);
+  passed('lint:astro', astro);
+  expect(astroCheckSummary(astro.output)?.files ?? 0, 'ssr lint:astro checked no file (§6.4)').toBeGreaterThan(0);
+
+  const svelte = await run(['lint:svelte', '--output', 'machine']);
+  passed('lint:svelte', svelte);
+  expect(countSvelteCheckFiles(svelte), 'ssr lint:svelte checked no file (§6.4)').toBeGreaterThan(0);
+
+  const dir = await mkdtemp(path.join(tmpdir(), 'gco-frontend-modes-unit-'));
+  try {
+    const reportFile = path.join(dir, 'report.json');
+    const unit = await run(['test:unit', '--reporter=json', `--outputFile.json=${reportFile}`]);
+    passed('test:unit', unit);
+    const report = { ...unit, report: await readFile(reportFile, 'utf-8').catch(() => '') };
+    expect(countTotalTests(report), 'ssr test:unit ran no test (§6.4)').toBeGreaterThan(0);
+    // This file imports the server `t` the mode's re-export names, here SSR's: the one that reads `cloudflare:workers`.
+    expect(
+      countTestsForFile(report, 'src/i18n/served-locale.unit.test.ts'),
+      'ssr test:unit ran no test of src/i18n/served-locale.unit.test.ts',
+    ).toBeGreaterThan(0);
+    console.log(
+      `[frontend-modes] ssr gates green: eslint ${countEslintFiles(code)} files, tsc ${tscFiles}, ` +
+        `astro check ${astroCheckSummary(astro.output)!.files}, svelte-check ${countSvelteCheckFiles(svelte)}, ` +
+        `test:unit ${countTotalTests(report)} tests`,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function build(cwd: string, mode: string): Promise<void> {
   await rm(path.join(cwd, 'dist'), { recursive: true, force: true });
   await runOrThrow(cwd, ['run', 'build'], `${mode} astro build`);
@@ -577,6 +637,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           await expectWranglerPeer(cwd);
           await devTwice(cwd, 'ssr', locales, unserved);
           await build(cwd, 'ssr');
+          await expectWebsiteGates(cwd);
           // The Worker renders the pages: the build emits its server bundle
           // and no HTML document for any locale route, so a 200 below cannot
           // be a prerendered asset.
