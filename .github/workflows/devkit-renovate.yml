@@ -115,7 +115,7 @@ jobs:
           # and renovate.json's `renovate` group move this line, the template's and the
           # image pin in one PR, after the 7-day release-age gate. Never major-only: "43"
           # runs the newest 43.x the day it ships, past the gate.
-          renovate-version: "45.3.0"
+          renovate-version: "45.6.3"
           # Repo/PR access (branches, pull requests): the App token minted above. It cannot read
           # GitHub Packages at all (the registry takes classic PATs alone), which is why the
           # host rule below uses a different credential. The retry reuses it through the alias.
