@@ -73,10 +73,12 @@
  * marks `prerender`; when the SSR endpoint was a separate route, its advertised
  * URL answered 404 while every locale page answered 200.
  *
- * The scan after `mode:ssr` grades only what the switch installed: the shared
+ * The scan after `mode:ssr` grades only what the switch installs: the shared
  * scaffold links devkit packages, whose own graph brings findings of its own
- * (`smol-toml` resolves UNKNOWN), so the row compares the lockfile before and
- * after the switch. The switch once installed `workers-og`, whose UNKNOWN
+ * (`smol-toml` resolves UNKNOWN), so the row grades each package new to the
+ * lockfile and every version of each package the switch declares, which a
+ * fresh website or the scaffold's workers may already hold (`SSR_PACKAGES`).
+ * The switch once installed `workers-og`, whose UNKNOWN
  * licence and vulnerable `satori` failed a published scaffold's `scan:osv`
  * (gco-devkit#1858). Like `run-root-checks`' scan, it needs the network
  * (deps.dev) and has no skip.
@@ -483,26 +485,59 @@ async function expectServerSuggestion(cwd: string, probed: readonly ProbeAnswer[
 }
 
 /**
- * `scan:osv` from the project root, after `mode:ssr`: no vulnerability and no licence violation names a package that
- * is in the lockfile now and was not in `before`. Both halves of the scan must have run, the switch must have added
- * packages, and the findings must be readable (`findingsOnNewPackages` reports an unread table), or the comparison
- * grades nothing.
+ * The packages `mode:ssr` declares, as `getDependencyChanges('ssr')` installs them
+ * (`templates/components/website/scripts/dependency-install.ts`). The row checks each is declared after the switch.
  */
-async function expectNoFindingsOnSwitchedPackages(projectDir: string, before: ReadonlySet<string>): Promise<void> {
+const SSR_PACKAGES = [
+  '@astrojs/cloudflare',
+  '@cloudflare/workers-types',
+  'satori',
+  'satori-html',
+  '@resvg/resvg-js',
+];
+
+/** The package name of a lockfile key, `name@version`. */
+const keyName = (key: string): string => key.slice(0, key.lastIndexOf('@'));
+
+/**
+ * `scan:osv` from the project root, after `mode:ssr`: no vulnerability and no licence violation names a package that
+ * is in the lockfile now and either was not in `before` or is one the switch declares (`SSR_PACKAGES`). Both halves
+ * of the scan must have run, the graded set must hold packages, and the findings must be readable
+ * (`findingsOnNewPackages` reports an unread table), or the comparison grades nothing.
+ */
+async function expectNoFindingsOnSwitchedPackages(
+  projectDir: string,
+  websiteRoot: string,
+  before: ReadonlySet<string>,
+): Promise<void> {
+  const pkg = JSON.parse(await readFile(path.join(websiteRoot, 'package.json'), 'utf-8')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const declared = { ...pkg.dependencies, ...pkg.devDependencies };
+  expect(
+    SSR_PACKAGES.filter((name) => declared[name] === undefined),
+    'packages mode:ssr installs that the switched website does not declare',
+  ).toEqual([]);
   const after = lockfilePackages(await readFile(path.join(projectDir, 'pnpm-lock.yaml'), 'utf-8'));
-  const added = [...after].filter((key) => !before.has(key));
-  expect(added.length, 'mode:ssr added no package to the lockfile').toBeGreaterThan(0);
+  // `before` without the switch's own packages, so each of their versions counts as new and is graded.
+  const baseline = new Set([...before].filter((key) => !SSR_PACKAGES.includes(keyName(key))));
+  const added = [...after].filter((key) => !baseline.has(key));
+  expect(
+    SSR_PACKAGES.filter((name) => !added.some((key) => keyName(key) === name)),
+    'packages mode:ssr installs that the lockfile does not hold',
+  ).toEqual([]);
   const timeout = 10 * 60_000;
   const scan = await runCommand('pnpm', ['run', 'scan:osv'], { cwd: projectDir, timeout });
   const tail = scan.output.slice(-3000);
   expect(osvVulnerabilityTotal(scan), `ssr scan:osv printed no vulnerability summary:\n${tail}`).toBeDefined();
   expect(licenseResolutionRan(scan), `ssr scan:osv: ${describeLicenseOutcome(scan)}\n${tail}`).toBe(true);
   expect(
-    findingsOnNewPackages(scan, before, after),
-    `scan:osv findings on packages mode:ssr installed (${added.length} added)`,
+    findingsOnNewPackages(scan, baseline, after),
+    `scan:osv findings on packages mode:ssr installed (${added.length} graded)`,
   ).toEqual([]);
   console.log(
-    `[frontend-modes] ssr scan:osv exit ${scan.exitCode}: no finding on the ${added.length} packages mode:ssr added`,
+    `[frontend-modes] ssr scan:osv exit ${scan.exitCode}: no finding on the ${added.length} packages mode:ssr installed or added`,
   );
 }
 
@@ -626,7 +661,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           expect(await readFile(path.join(cwd, 'src/config/frontend-mode.ts'), 'utf-8')).toContain(
             "from './modes/ssr-workers.ts'",
           );
-          await expectNoFindingsOnSwitchedPackages(copy, before);
+          await expectNoFindingsOnSwitchedPackages(copy, cwd, before);
           // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
           // routes answer 404 (decisions.md PD-106).
           const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');
