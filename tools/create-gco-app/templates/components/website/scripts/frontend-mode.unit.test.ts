@@ -3,11 +3,10 @@
  *
  * `parseFrontendMode` and `buildFrontendModeContent` are the two halves of one
  * contract — `pnpm mode:ssr` writes the line, a build-tooling script reads it
- * back. Asserting the parser against a
- * literal would let the writer's wording change underneath it, which is the
- * failure that matters: a detector that silently answers `static` on an SSR
- * project runs the artifact sweeps against an empty `dist/` and reports a clean
- * result.
+ * back. Asserting the parser against a literal would let the writer's wording
+ * change underneath it, which is the failure that matters: a detector that
+ * silently answers `static` on an SSR project runs the artifact sweeps against
+ * an empty `dist/` and reports a clean result.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
