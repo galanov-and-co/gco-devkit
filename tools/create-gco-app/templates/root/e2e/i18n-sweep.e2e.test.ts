@@ -2,13 +2,15 @@ import { getLanguage, getPseudoLocale, PROBED } from '@galanov-and-co/i18n/regis
 import type { Engine } from '@galanov-and-co/i18n/registry';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import {
   englishOutsidePseudo,
+  FRONTEND_MODE_FILE,
   leakedMessages,
   messagePatterns,
+  pseudoSweepSkip,
   sweptPages,
   uncovered,
   withoutPseudoRuns,
@@ -20,6 +22,9 @@ import type { Website } from './helpers/websites.js';
 /**
  * The pseudo-locale sweeps and the browser's `Intl` capability probe, over every website the
  * project declares in `.gco.spec.json`, against the running stack.
+ *
+ * A website in SSR mode serves no pseudo-locale, so its two sweeps are skipped, and reported as skipped, never
+ * passed. The sweep reads the mode from the line `pnpm mode:static` / `pnpm mode:ssr` write (`pseudoSweepSkip`).
  *
  * `en-XA`: every route under each website's `src/pages/[locale]/` is visited in `en-XA`. Every
  * island on the page (`client:only` included) must hydrate, and each control inside an island
@@ -404,7 +409,11 @@ function expectCovered(visit: Visit, website: Website, label: string): void {
 const PAGES = sweptPages(WEBSITES, routes);
 
 for (const website of WEBSITES) {
+  const skip = pseudoSweepSkip(
+    readFileSync(path.join(REPO_ROOT, website.dir, FRONTEND_MODE_FILE), 'utf8'),
+  );
   test.describe(`${website.name}: pseudo-locale sweep`, () => {
+    test.skip(skip !== undefined, skip);
     const found = PAGES.filter((page) => page.website === website).map((page) => page.route);
     console.log(`i18n-sweep ${website.name}: routes ${JSON.stringify(found)}`);
 
