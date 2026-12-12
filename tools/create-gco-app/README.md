@@ -7,7 +7,7 @@ Creates, extends, and upgrades full-stack monorepo projects with a website (Astr
 ## Requirements
 
 - Node.js 22+
-- pnpm 9+
+- pnpm 11
 
 ## Usage
 
@@ -175,15 +175,20 @@ Run from inside the project directory (or any subdirectory):
 npx @galanov-and-co/create-gco-app add <type> <name>
 ```
 
-**Component types**
+**Verbs**
 
-| Type | Path | Description |
+| Verb | Path | Description |
 |---|---|---|
-| `website` | `website/<name>/` | Astro/React website application |
-| `worker` | `edge/workers/<name>/` | Cloudflare Worker (Hono) |
-| `durable-object` | `edge/workers/<host>/` | A host of Durable Object classes: no route, no HTTP app; `--class <Class>` adds a class, or on a host that does not exist yet, its only class |
-| `go` | `server/<name>/` | Go service |
-| `d1` | `edge/d1/<name>/` | Cloudflare D1 database |
+| `website <name>` | `website/<name>/` | Astro/React website application |
+| `worker <name>` | `edge/workers/<name>/` | Cloudflare Worker (Hono); `--i18n` gives it the i18n part |
+| `durable-object <host>` | `edge/workers/<host>/` | A host of Durable Object classes: no route, no HTTP app; `--class <Class>` adds a class, or on a host that does not exist yet, its only class |
+| `go <name>` | `server/<name>/` | Go service |
+| `mobile <name>` | `mobile/<name>/` | Expo/React Native application |
+| `database d1 <name>` | `edge/d1/<name>/` | Cloudflare D1 database |
+| `database postgres <name>` | `server/postgres/<name>/` | Postgres database |
+| `schema <dbName> <schemaName>` | the database's directory | A schema in a database; `--type d1\|postgres` when a D1 and a Postgres database share the name |
+| `binding …` | the worker's or service's files | Binds a worker to a D1, a Durable Object class or an HTTP worker, or a Go service to a Postgres database: `add binding <worker> d1 <dbName>`, `add binding <worker> durable-object <host> <Class>`, `add binding <worker> worker <httpWorker>`, `add binding <goService> <postgresDbName>` |
+| `i18n <worker>` | the worker's files | Gives an existing worker the i18n part |
 
 **Examples**
 
@@ -204,8 +209,9 @@ npx @galanov-and-co/create-gco-app add i18n notifications
 # Add a Go backend service
 npx @galanov-and-co/create-gco-app add go payments
 
-# Add a D1 database
-npx @galanov-and-co/create-gco-app add d1 analytics
+# Add a D1 database, then bind a worker to it
+npx @galanov-and-co/create-gco-app add database d1 analytics
+npx @galanov-and-co/create-gco-app add binding notifications d1 analytics
 ```
 
 The `add` command:
@@ -215,6 +221,7 @@ The `add` command:
 - Adds type-qualified CI workflows (`worker-api-ci.yml`, `backend-api-ci.yml`, etc.) to `.github/workflows/`
 - Adds a release-please entry for the component
 - Appends the component to the `components` list in `.gco.spec.json`
+- For a website or mobile app, adds the root `README.md`'s paragraph on its language picker, under "Languages"
 - Writes each `catalog:` entry its files name that the project lacks, raises a first-party entry below the release its
   templates need, and refuses, before writing anything, an entry a release line behind
 
@@ -304,10 +311,14 @@ The following variables are available in `.eta` template files:
 | `componentPath` | `string` | Relative path of the current component (e.g. `website/main`) |
 | `components` | `Component[]` | All components in the project |
 | `i18n` | `boolean` | Whether the worker takes the i18n part (worker rendering only) |
+| `role` | `'http' \| 'durable-object'` | The worker's role (worker rendering only) |
+| `classes` | `string[]` | A host's class names, in `.gco.spec.json` order; empty for an HTTP worker (worker rendering only) |
 | `hasComponentType.website` | `boolean` | Whether any website component exists |
-| `hasComponentType.worker` | `boolean` | Whether any worker component exists |
+| `hasComponentType.worker` | `boolean` | Whether any HTTP worker exists; a Durable Object host does not count |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |
-| `hasComponentType.d1` | `boolean` | Whether any D1 component exists |
+| `isHttpWorker` | `(component) => boolean` | Whether a component is a worker that serves HTTP, not a host |
+| `classModuleStem` | `(className) => string` | A class's module file name without its extension: `ChatRoom` gives `chat-room` |
+| `languageUi` | `{ website: string; mobile: string }` | The root README's paragraph on each UI type's language picker |
 
 ---
 
@@ -349,6 +360,14 @@ The following variables are available in `.eta` template files:
 - Hono application with Drizzle ORM
 - Wrangler config, Vitest (unit + integration with Cloudflare pool)
 - Docker setup, CI workflow (`worker-api-ci.yml`)
+- `compose.cloudflare.yaml` service entry
+
+**Durable Object host** (`edge/workers/<host>/`)
+- A Worker with no route and no HTTP app; `src/object-shell.ts` gives each class its storage, schema upgrades and
+  scheduler
+- A module per class, `src/<stem>.ts`, with its Drizzle migrations under `drizzle/<Class>/`
+- Wrangler config, Vitest (unit + integration with Cloudflare pool)
+- Docker setup, CI workflow (`worker-<host>-ci.yml`)
 - `compose.cloudflare.yaml` service entry
 
 **Go** (`server/<name>/`)

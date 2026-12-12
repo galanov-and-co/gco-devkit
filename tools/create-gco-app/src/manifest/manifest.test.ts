@@ -1203,6 +1203,16 @@ describe('readManifest — a worker\'s role and a host\'s classes', () => {
       'Host "tenant" in .gco.spec.json lists a class it cannot hold: "Env" is a name every host already uses.',
     ],
     [
+      'the shell module as a class name',
+      [host({ classes: ['ObjectShell'] })],
+      'Host "tenant" in .gco.spec.json lists a class it cannot hold: "ObjectShell" is a name every host already uses.',
+    ],
+    [
+      'the stub module as a class name',
+      [host({ classes: ['ObjectStub'] })],
+      'Host "tenant" in .gco.spec.json lists a class it cannot hold: "ObjectStub" is a name every host already uses.',
+    ],
+    [
       'a class listed twice',
       [host({ classes: ['Tenant', 'Tenant'] })],
       'Host "tenant" in .gco.spec.json lists "Tenant" twice, or two classes sharing a module name.',

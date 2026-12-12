@@ -30,7 +30,10 @@ export type BindingTargetValue = DatabaseResource | BoundWorker;
  */
 export interface BindingKindEntry {
   dir: string;
-  /** The worker roles that may hold a binding of this kind: `add binding` refuses it on any other. */
+  /**
+   * The worker roles `add binding` lets reach the kind's own checks: it refuses the kind on any other. Passing here
+   * does not admit a binding: `crossScriptProblem` may still refuse it.
+   */
   roles: readonly WorkerRole[];
   /** The resource a binding of this kind names, among the project's databases and components; `undefined` when none. */
   target: (resources: BindingResources, binding: Binding) => BindingTargetValue | undefined;
@@ -74,6 +77,9 @@ export const BINDING_KINDS: Readonly<Record<Binding['kind'], BindingKindEntry>> 
   },
   'durable-object': {
     dir: 'durable-object',
+    // A host passes this role check so that `crossScriptProblem` (manifest/check.ts) refuses it with the reason: hosts
+    // deploy side by side, so a host could go out before the class it binds. It refuses `add binding` and the manifest
+    // alike.
     roles: ['http', 'durable-object'],
     target: ({ components }, binding) =>
       boundWorker(components, binding, (c) => roleOf(c) === 'durable-object' && (c.classes ?? []).includes(binding.class ?? '')),

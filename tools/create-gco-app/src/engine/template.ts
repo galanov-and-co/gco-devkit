@@ -8,6 +8,7 @@ import type { DatabaseResource } from '../manifest/read.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { bindingFragmentPath, bindingTarget, isKnownSlot, kindFillsSlot, type BindingTargetValue } from '../scaffold/binding-kinds.js';
 import { classModuleStem } from '../manifest/classes.js';
+import { LANGUAGE_UI_PARAGRAPHS } from '../scaffold/project-files/readme-languages.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
@@ -254,6 +255,8 @@ export async function renderTemplate(
       classModuleStem,
       // Whether a component is a worker that serves HTTP, the test of every OpenAPI site (`isHttpWorker`).
       isHttpWorker,
+      // The root README's language-UI paragraph per component type, which `add` writes too.
+      languageUi: LANGUAGE_UI_PARAGRAPHS,
     });
     return rendered;
   }

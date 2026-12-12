@@ -83,6 +83,7 @@ import {
   writeWorkerBindingFiles,
 } from './scaffold/project-files/worker-bindings.js';
 import { planClassModules, writesClassModule } from './scaffold/project-files/host-classes.js';
+import { ensureLanguageUiParagraph } from './scaffold/project-files/readme-languages.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { TEMPLATES_DIR } from './scaffold/templates-dir.js';
@@ -264,7 +265,8 @@ export function resolveComponentDatabases(
 /**
  * Infer an implicit binding for a worker/go component: if the component has no
  * explicit `databases` field AND exactly one DB of the matching type exists,
- * bind it. Otherwise return [] (no binding).
+ * bind it. Otherwise return [] (no binding). Callers skip it for a host, which
+ * binds a D1 only when asked.
  */
 export function inferImplicitBinding(
   componentType: ComponentType,
@@ -306,7 +308,8 @@ export function findAmbiguouslyUnbound(
   const unbound: AmbiguouslyUnboundComponent[] = [];
   for (const component of components) {
     const dbType = bindableDbType(component.type);
-    if (!dbType) continue;
+    // A host binds a D1 only when asked, so it is never left unbound by ambiguity.
+    if (!dbType || isHost(component)) continue;
     if (boundDatabaseNames(component).length > 0) continue;
     const candidates = allDatabases.filter((d) => d.type === dbType);
     if (candidates.length >= 2) {
@@ -466,6 +469,8 @@ export interface AddComponentResult {
    * `null` when the component is bound or intentionally stateless.
    */
   ambiguouslyUnbound: AmbiguouslyUnboundComponent | null;
+  /** The root README gained this type's language-UI paragraph (`ensureLanguageUiParagraph`); the `add` CLI says so. */
+  readmeParagraphAdded: boolean;
   /**
    * Set when the project's `release-please-config.json` carries an owner-written
    * `extra-label` that lacks `bot`: every release pull request will then fail the
@@ -603,7 +608,8 @@ export async function addComponent(
       }
     }
     bindings = options.databases;
-  } else if (dbType) {
+  } else if (dbType && options.classes === undefined) {
+    // A host binds a D1 only when asked: its classes keep their own storage.
     const implicit = inferImplicitBinding(type, manifest.spec.databases);
     bindings = implicit.length > 0 ? implicit : undefined;
   }
@@ -725,6 +731,8 @@ export async function addComponent(
       manifest.spec.databases,
       allComponentsAfterAdd,
     );
+    // The root README's paragraph on this type's language UI, which `create` writes for each type it scaffolds.
+    const readmeParagraphAdded = await ensureLanguageUiParagraph(projectRoot, component.type);
 
     // 7. Cross-cutting hooks (release-please / lefthook / workflows)
     // An HTTP worker or a go service: what consumes `packages/openapi` (`componentTypesPresent`).
@@ -752,6 +760,7 @@ export async function addComponent(
       keptRouterRules,
       workflowFiles,
       releaseLabelWarning,
+      readmeParagraphAdded,
     };
   };
   const {
@@ -763,6 +772,7 @@ export async function addComponent(
     keptRouterRules,
     workflowFiles,
     releaseLabelWarning,
+    readmeParagraphAdded,
   } = syncs ? await withRollback(projectRoot, write) : await write();
 
   const openapiConfigChanged = (await readTextOrNull(openapiConfigPath)) !== openapiConfigBefore;
@@ -794,6 +804,7 @@ export async function addComponent(
     ],
     ambiguouslyUnbound,
     releaseLabelWarning,
+    readmeParagraphAdded,
     ...withPostgresMigrateChange(catalogPlan.changes),
   };
 }
@@ -1762,6 +1773,8 @@ export interface AddDurableObjectResult {
   writtenFiles: string[];
   /** The added class's module when one was already on disk: kept as it is, and now the class's module. */
   keptFiles: string[];
+  /** Every line a new host wrote into the project's default catalog; the `add` CLI prints each. Empty otherwise. */
+  catalogChanges: CatalogChange[];
 }
 
 /**
@@ -1798,6 +1811,7 @@ export async function addDurableObject(
       ...(className === undefined ? {} : { addedClass: className }),
       writtenFiles: result.scaffoldedFiles,
       keptFiles: [],
+      catalogChanges: result.catalogChanges,
     };
   }
   if (!isHost(existing)) {
@@ -1841,5 +1855,6 @@ export async function addDurableObject(
     ...(adding ? { addedClass: className } : {}),
     writtenFiles: [...modules.keys(), ...files.keys()].map((rel) => path.join(host.path, rel)),
     keptFiles: adding && !writesClassModule(modules, className) ? [path.join(host.path, classModuleFile(className))] : [],
+    catalogChanges: [],
   };
 }
