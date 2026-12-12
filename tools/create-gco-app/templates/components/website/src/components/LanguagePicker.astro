@@ -1,9 +1,10 @@
 ---
 /**
  * The header's language picker: a trigger and a native popover over the page, one row per shipped language, each
- * linking the page the reader is on in that language. `src/scripts/language-picker.ts` adds search, the browser's
- * languages first, the keyboard and the stored choice through the package's attribute contract
- * (`@galanov-and-co/i18n`'s README, "Language picker"); without it the popover still opens and every row is a link.
+ * linking the page the reader is on in that language. `src/scripts/language-picker.ts` adds search, the chosen
+ * language and then the browser's languages first, the keyboard and the stored choice through the package's attribute
+ * contract (`@galanov-and-co/i18n`'s README, "Language picker"); without it the popover still opens and every row is
+ * a link.
  *
  * Below `sm` the popover is a bottom sheet; from `sm` up, a card under the header's inline end. The trigger may shrink
  * and grow and its label wrap, so a long word in the label stays inside the header.

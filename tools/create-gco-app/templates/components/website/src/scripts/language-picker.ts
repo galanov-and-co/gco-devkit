@@ -5,12 +5,9 @@
  * renders it, and this script stores its close or its choice in the module's cookies.
  */
 import { initLanguagePicker } from '@galanov-and-co/i18n/picker';
-import { localeCookie } from '@galanov-and-co/i18n/routing';
+import { localeCookie, OFFER_DISMISSED_COOKIE } from '@galanov-and-co/i18n/routing';
 
 import { MATCH_TABLE } from '../i18n/picker-table';
-
-/** The dismissal the picker module writes for a line it fills: `lang-offer=1` for a year, as `locale` is stored. */
-const OFFER_DISMISSED_COOKIE = localeCookie('').replace('locale=', 'lang-offer=1');
 
 initLanguagePicker({ table: MATCH_TABLE });
 

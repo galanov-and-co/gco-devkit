@@ -9,6 +9,7 @@ import { readRegistrySource } from '../../scripts/registry/source.ts';
 import {
   CLDR_RELEASES,
   REGISTRY_YAML,
+  dateCalendarLocales,
   dateCalendarRegions,
   dateCalendars,
   dateCalendarsOf,
@@ -23,7 +24,7 @@ import {
 } from '../../scripts/registry-build.ts';
 import type { CldrCore } from '../../scripts/registry-build.ts';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
-import { DATE_CALENDAR_REGIONS, DATE_CALENDARS, PLURAL_LOCALES } from '../../src/registry/format.generated.js';
+import { DATE_CALENDAR_LOCALES, DATE_CALENDAR_REGIONS, DATE_CALENDARS, PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { ENGINES } from '../../src/registry/sets.js';
 import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
 
@@ -279,6 +280,22 @@ describe('the date calendars (decisions.md decision 83)', () => {
     const older = stub('48.0.0', {}, { TH: ['buddhist', 'gregorian'] });
     const newer = stub('49.0.0', {}, { TH: ['gregorian', 'buddhist'] });
     expect(() => dateCalendarRegions({ th: 'buddhist' }, [older, newer])).toThrow(/TH: buddhist under cldr-core 48\.0\.0 and gregory under 49\.0\.0/);
+  });
+
+  it('list fa-AF and ps-PK as the regional locales CLDR has of a date language, as every cldr-core release derives', () => {
+    expect(DATE_CALENDAR_LOCALES).toEqual(['fa-AF', 'ps-PK']);
+    expect(dateCalendarLocales(DATE_CALENDARS, cores)).toEqual(DATE_CALENDAR_LOCALES);
+  });
+
+  it('list only a language-region locale of a language in the date calendars', () => {
+    const c = { ...stub('s', {}, {}), availableLocales: ['th', 'th-TH', 'th-Thai-TH', 'fa-AF', 'de-AT', 'es-419'] };
+    expect(dateCalendarLocales({ th: 'buddhist', fa: 'persian' }, [c])).toEqual(['fa-AF', 'th-TH']);
+  });
+
+  it('stop where two releases list different regional locales, naming the locale and both releases', () => {
+    const older = { ...stub('48.0.0', {}, {}), availableLocales: ['fa', 'fa-AF'] };
+    const newer = { ...stub('49.0.0', {}, {}), availableLocales: ['fa', 'fa-AF', 'fa-TJ'] };
+    expect(() => dateCalendarLocales({ fa: 'persian' }, [older, newer])).toThrow(/fa-TJ: listed under only one of cldr-core 48\.0\.0 and 49\.0\.0/);
   });
 
   it('stops where two releases give a locale different calendars, naming the locale and both releases', () => {

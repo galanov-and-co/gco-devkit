@@ -132,7 +132,6 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
       [
         'astro-seo',
         '@galanov-and-co/i18n',
-        '@galanov-and-co/i18n/picker',
         '@galanov-and-co/i18n/registry',
         '@galanov-and-co/i18n/routing',
         '@galanov-and-co/i18n/workers',

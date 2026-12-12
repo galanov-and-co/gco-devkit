@@ -63,14 +63,13 @@ export const modeConfig: ModeConfig = {
       // answered 500 for an OG path no image is rendered at, where 404 is due.
       //
       // The server imports `catalogFor` from `src/i18n/catalog.ts`, which
-      // `gco-i18n sync` writes to re-export it from `/workers`. `/picker` is
-      // what the server's suggestion line matches `Accept-Language` with
-      // (`src/i18n/offer.ts`).
+      // `gco-i18n sync` writes to re-export it from `/workers`. `/routing`
+      // also decides the server's suggestion line (`offerTag`, called from
+      // `src/i18n/offer.ts`).
       optimizeDeps: {
         include: [
           'astro-seo',
           '@galanov-and-co/i18n',
-          '@galanov-and-co/i18n/picker',
           '@galanov-and-co/i18n/registry',
           '@galanov-and-co/i18n/routing',
           '@galanov-and-co/i18n/workers',

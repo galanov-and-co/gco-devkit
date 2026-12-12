@@ -50,9 +50,14 @@ const readOffer = cachedReader(async (tag) => {
 });
 
 /**
- * The page's suggestion line, decided from the request's `Accept-Language` and cookies (`../offer.ts`), with its
- * strings, so the line arrives in the page's HTML.
+ * The page's suggestion line, decided from the request's `Accept-Language` and cookies (`offerTag`, through
+ * `../offer.ts`), with its strings, so the line arrives in the page's HTML.
  */
 export function serverOffer(request: Request, locale: string): Promise<ServerOffer> {
-  return lineFor(request, locale, { table: MATCH_TABLE, served: SERVED_LOCALES, read: readOffer });
+  return lineFor(request, {
+    page: locale,
+    table: MATCH_TABLE,
+    served: SERVED_LOCALES,
+    read: readOffer,
+  });
 }

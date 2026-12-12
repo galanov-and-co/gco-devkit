@@ -13,7 +13,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 |---|---|---|
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` and `dropFormatData`, with the types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
-| `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
+| `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)); the suggestion line's dismissal cookie, `OFFER_DISMISSED_COOKIE` and `OFFER_DISMISSED_COOKIE_NAME`, and the language a server-rendered line offers, `offerTag` (see [The suggestion line on a server](#the-suggestion-line-on-a-server)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writers) |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is a peer declared optional (see [Install](#install)) (`src/react/`) | React, React Native |
 | `./picker` | The browser module a language picker runs, `initLanguagePicker`; the search the mobile sheet shares, `searchLanguages`; and the lean matcher, `leanMatch` (see [Language picker](#language-picker)) (`src/picker/`) | Browser; `searchLanguages` everywhere |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, a picker's [language names and match table](#build-language-names-and-the-match-table) and [markup check](#the-markup-check), and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
@@ -527,8 +527,9 @@ a visitor the language their browser asks for. A build writes both with these tw
 
 - **The match table.** `writeMatchTable(declared)` writes, for a production shipped set, the compact string the lean
   matcher (`src/picker/match.ts`, `leanMatch(requested, table)`) reads in a browser instead of bundling `match` and
-  its data. `leanMatch` returns the declared tag `match` would, or `undefined` where `match` falls back to `en`, so an
-  offer never fires on a fallback. The table holds every request the data can tell apart: each language as written,
+  its data, and that `offerTag` (`./routing`) reads on a server for a suggestion line it renders. `leanMatch` returns
+  the declared tag `match` would, or `undefined` where `match` falls back to `en`, so an offer never fires on a
+  fallback. The table holds every request the data can tell apart: each language as written,
   aliases and ISO 639-2/3 synonyms included, with the scripts and regions the registry, alias, likely-subtags and
   parent data name for it, and one script and one region standing for every script and region the data does not name.
   `src/build/picker-table.ts` documents the format. A pseudo-locale or a tag outside the registry throws.
@@ -601,7 +602,8 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 | `aria-current="true"` | the current row's link | yes, but no current on a pseudo-locale page | Left alone |
 | `data-lang-empty` | a `role="status"` element shipped `hidden` | yes | Shown when no row matches |
 | `data-lang-offer="<url prefix>"` | the suggestion line, shipped `hidden` | no | Decides and shows the offer |
-| `data-lang-offer-line`, `-link`, `-close` | inside the offer; close is a `<button>` | with the offer | Filled from the fetched strings |
+| `data-lang-offer-line`, `-link`, `-close` | inside the offer; the link is an `<a>`, close a `<button>` | with the offer | Filled from the fetched strings |
+| `data-lang-suggestion` | a suggestion line the server rendered whole, shown, with its `lang` and `dir` | no | Nothing: the product's script binds its close and link |
 
 The module writes `hidden` on rows, the empty element and the offer; the order of rows, by moving them in the DOM;
 `data-lang-suggested` on the rows it moves up, the chosen row among them; `aria-expanded` on triggers; focus; the
@@ -651,6 +653,17 @@ hidden.
 - **Size.** `test/picker-size.integration.test.ts` bundles the entry with esbuild (minified ESM, ES2020, browser)
   and holds it at 3,072 B gzip -9 or less, the matcher included and the table excluded.
 
+### The suggestion line on a server
+
+A page the server renders per request can render the suggestion line whole, so it arrives with the page and moves
+nothing. `offerTag(request, { page, table, served })` from `./routing` decides it as the module does in the browser,
+over the same match table, from the request: with neither a `locale` nor a `lang-offer` cookie on it, whatever their
+value, it returns `leanMatch` of the `Accept-Language` tags by quality (`acceptLanguageTags`), where that tag's
+language subtag differs from `page`'s and `served` holds it; otherwise `undefined`. The product reads that language's
+strings (`<prefix>/<tag>.json`) and renders the line with `data-lang-suggestion` in place of `data-lang-offer`, so the
+module neither decides nor fetches it again. The line's close writes `OFFER_DISMISSED_COOKIE` (`lang-offer=1` for a
+year, as the module writes it) and its link `localeCookie(tag)`.
+
 ### The markup check
 
 `checkPickerMarkup(document, { shipped, current })` in `./build` returns one problem per missing hook or attribute,
@@ -664,7 +677,10 @@ naming it, and an empty list when the markup is complete. A product's build test
 - each row's own-name element, the first `[lang][dir]` inside its link, with the row's `lang` and the registry's `dir`;
 - exactly one `aria-current="true"` row, on `current`, or none on a pseudo-locale page;
 - the empty element with `role="status"` and `hidden`;
-- when present, the offer's URL prefix, its slots, its close `<button>`, and `hidden`.
+- when present, the offer's URL prefix, its slots, its link `<a>`, its close `<button>`, and `hidden`;
+- when present, a server-rendered `[data-lang-suggestion]`: shown, with no `data-lang-offer`, its `lang` a shipped
+  language and its `dir` the registry's, its line and `<a>` link written, the link's `href` set and its `hreflang`
+  the line's `lang`, and its close `<button>` with an `aria-label`.
 
 Its `document` is typed by the members it reads (`MarkupDocument`), so any parser's document works and `./build`
 needs no DOM library.
@@ -748,11 +764,10 @@ Dates are the one exception. FormatJS prints every calendar as the Gregorian, so
 `formatDateToParts` and `getDateTimeFormat` build it with the calendar as a `-u-ca-` key (`th-u-ca-buddhist`): Android
 prints the Gregorian calendar whatever the language, and API 24 misreads the `calendar` option. A caller's own
 `calendar` takes the key's place, so `calendar: 'gregory'` prints th's dates in the Gregorian calendar. A regional tag
-takes its region's first calendar in CLDR (`DATE_CALENDAR_REGIONS`): `th-TH` the Buddhist, `fa-IR` and `fa-AF` the
-Persian, and `ps-PK`, whose region prefers the Gregorian, formats through FormatJS. So does a locale Hermes does not
-claim, in the Gregorian calendar, as before. The region decides even where ICU has no locale for the pair: on React
-Native `th-IR` prints the Persian calendar and `fa-US` the Gregorian, where an engine's own `Intl` (web, Node)
-resolves them to `th` and `fa` and prints the Buddhist and the Persian. Where the kept class has no `formatRange` or
+takes its region's first calendar in CLDR (`DATE_CALENDAR_REGIONS`) where CLDR has it as a regional locale
+(`DATE_CALENDAR_LOCALES`), and its language's otherwise, as an engine's own `Intl` (web, Node) resolves it: `fa-AF` the
+Persian, `th-IR` the Buddhist, and `ps-PK`, whose region prefers the Gregorian, formats through FormatJS. So does a
+locale Hermes does not claim, in the Gregorian calendar, as before. Where the kept class has no `formatRange` or
 `formatRangeToParts`, a range is built from its two ends' parts, joined by ` – `. A direct `new Intl.DateTimeFormat()`
 gets FormatJS's class and the Gregorian calendar.
 

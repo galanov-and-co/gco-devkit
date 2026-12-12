@@ -52,3 +52,12 @@ export function localeCookie(locale: string): string {
     'SameSite=Lax',
   ].join('; ');
 }
+
+/** The cookie that dismisses the suggestion line. Shared with whatever decides the line on the server (`offerTag`). */
+export const OFFER_DISMISSED_COOKIE_NAME = 'lang-offer';
+
+/**
+ * The `document.cookie` string the suggestion line's close button writes: `lang-offer=1`, stored as `locale` is
+ * (`localeCookie`), so closing the line keeps it closed for a year, on every page.
+ */
+export const OFFER_DISMISSED_COOKIE = localeCookie('').replace(`${LOCALE_COOKIE_NAME}=`, `${OFFER_DISMISSED_COOKIE_NAME}=1`);
