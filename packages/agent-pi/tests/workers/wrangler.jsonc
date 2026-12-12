@@ -1,4 +1,4 @@
-// The workerd host of the tests/workers tests (vitest-pool-workers). Local only, never deployed. No
+// The workerd host of the tests/workers tests (@cloudflare/vitest-plugin). Local only, never deployed. No
 // `compatibility_flags`: at this date `nodejs_compat` is on by default, and the tests show the edge build runs so.
 {
   "name": "gco-agent-workers-test",

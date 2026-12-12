@@ -97,12 +97,12 @@ describe('the edge build in workerd', () => {
     );
   });
 
-  it('writes a run folder on the edge file system: a file part named `a%41` is not `aA`', () => {
-    // What the package's `pi()` hands every agent. With `node:fs` given the path as it is, the runtime would store `1-aA`.
+  it('writes a run folder on the edge file system under the names it was given, a `%` written `_`', () => {
+    // What the package's `pi()` hands every agent.
     const folder = new RunFolder(`${EDGE_TMP_ROOT}/agent-refusals-test`, 'run', edgeFiles);
-    expect(folder.write('a%41', new Uint8Array([120]))).toBe(`${folder.path}/1-a%41`);
-    // The runtime's own listing: the name as it was spelled.
-    expect(readdirSync(folder.path)).toEqual(['1-a%41']);
+    expect(folder.write('my ü%41.txt', new Uint8Array([120]))).toBe(`${folder.path}/1-my ü_41.txt`);
+    // The runtime's own listing: the name as it was written.
+    expect(readdirSync(folder.path)).toEqual(['1-my ü_41.txt']);
   });
 
   it('accepts Pi on an API key', () => {

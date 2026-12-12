@@ -202,8 +202,8 @@ catalogs:
       specifier: ^6.0.3
       version: 6.0.3
     vitest:
-      specifier: ^4.1.12
-      version: 4.1.12
+      specifier: ^5.0.0
+      version: 5.1.2
 
 overrides:
   sharp@0.35.2: 0.35.6
@@ -399,8 +399,8 @@ importers:
         specifier: 'catalog:'
         version: 26.6.6
       '@vitest/coverage-istanbul':
-        specifier: ^4.0.0
-        version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
+        specifier: ^5.0.0
+        version: 5.1.2(vitest@5.1.2)
       eslint:
         specifier: ^10.0.0
         version: 10.14.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -415,7 +415,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/agent-claude:
     dependencies:
@@ -448,8 +448,8 @@ importers:
         specifier: 'catalog:'
         version: 26.6.6
       '@vitest/coverage-istanbul':
-        specifier: ^4.0.0
-        version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
+        specifier: ^5.0.0
+        version: 5.1.2(vitest@5.1.2)
       eslint:
         specifier: ^10.0.0
         version: 10.14.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -464,7 +464,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/agent-codex:
     dependencies:
@@ -494,8 +494,8 @@ importers:
         specifier: 'catalog:'
         version: 26.6.6
       '@vitest/coverage-istanbul':
-        specifier: ^4.0.0
-        version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
+        specifier: ^5.0.0
+        version: 5.1.2(vitest@5.1.2)
       eslint:
         specifier: ^10.0.0
         version: 10.14.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -510,7 +510,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/agent-pi:
     dependencies:
@@ -524,9 +524,9 @@ importers:
         specifier: 1.0.3
         version: 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.0)(zod@4.6.7)
     devDependencies:
-      '@cloudflare/vitest-pool-workers':
-        specifier: ^0.23.0
-        version: 0.23.0(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.6)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(vitest@4.1.12)
+      '@cloudflare/vitest-plugin':
+        specifier: 1.10.1
+        version: 1.10.1(@types/node@26.6.6)(vitest@5.1.2)
       '@galanov-and-co/agent':
         specifier: workspace:^
         version: link:../agent
@@ -549,8 +549,8 @@ importers:
         specifier: 'catalog:'
         version: 26.6.6
       '@vitest/coverage-istanbul':
-        specifier: ^4.0.0
-        version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
+        specifier: ^5.0.0
+        version: 5.1.2(vitest@5.1.2)
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -571,10 +571,10 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 4.169.1
-        version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.6)(vitest@4.1.12)
+        version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.6)(vitest@5.1.2)
 
   packages/do-scheduler:
     dependencies:
@@ -841,8 +841,8 @@ importers:
         specifier: 'catalog:'
         version: 26.6.6
       '@vitest/coverage-istanbul':
-        specifier: ^4.0.0
-        version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
+        specifier: ^5.0.0
+        version: 5.1.2(vitest@5.1.2)
       eslint:
         specifier: ^10.0.0
         version: 10.14.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -857,7 +857,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/openapi-toolkit:
     dependencies:
@@ -1014,7 +1014,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   tools/check-stale-overrides:
     dependencies:
@@ -1175,7 +1175,7 @@ importers:
         version: 8.72.2(eslint@10.14.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   tools/create-worktree:
     devDependencies:
@@ -1421,7 +1421,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-istanbul@4.1.12)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.0.1)(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   tools/postgres-migrate:
     dependencies:

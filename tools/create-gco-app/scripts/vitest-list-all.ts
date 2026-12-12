@@ -34,7 +34,9 @@ async function main(config: string | undefined, out: string | undefined): Promis
   process.env['NODE_ENV'] ??= 'test';
   const vitest = await createVitest('test', { config, watch: false, run: true });
   try {
-    const { testModules } = await vitest.collect();
+    // Run the files to collect them, as `vitest list --no-static-parse` does: a static parse keeps a test's name as
+    // its source text, so a name built at run time (`installs (${mode})`) is not the name the run gives it.
+    const { testModules } = await vitest.collect(undefined, { staticParse: false });
     let failed = false;
     const listed: ListedTest[] = [];
     for (const testModule of testModules) {

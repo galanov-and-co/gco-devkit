@@ -4,28 +4,14 @@
 import { createAgentFrom, type Agent } from './agent.js';
 import { passed, withoutFiles, type AgentConfig } from './built.js';
 import type { Category } from './declarations/routing.js';
-import { AgentError } from './errors.js';
 import { EDGE_TMP_ROOT, edgeRegistry } from './registry.edge.js';
 import { modelsOf, type CategoryModels } from './routing.js';
-import { pathsAreUrls } from './runtime-fs.js';
 
 /**
  * Creates an agent on the edge build (RFC §7), over the harnesses passed in: each under its own name, as its
- * package's factory built it for this build. Fails loudly on a configuration it cannot serve (RFC §7.1), and on a
- * runtime whose file system does not show how it reads a path.
+ * package's factory built it for this build. Fails loudly on a configuration it cannot serve (RFC §7.1).
  */
 export function createAgent(config: AgentConfig<typeof edgeRegistry.harnesses>): Agent {
-  // Asked here, before anything starts: `pi-durable` catches what the environment's own ask throws when a session
-  // opens, and sends the model request all the same.
-  try {
-    pathsAreUrls();
-  } catch (cause) {
-    throw new AgentError(
-      'invalid',
-      'the edge build cannot start: it cannot tell how this runtime’s node:fs reads a path',
-      { cause },
-    );
-  }
   const made = passed(edgeRegistry, config);
   if (made.files === undefined) throw withoutFiles(made);
   return createAgentFrom(made.registry, made.config, { tmpRoot: EDGE_TMP_ROOT, files: made.files });

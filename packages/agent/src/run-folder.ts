@@ -3,10 +3,10 @@
 // Paths are joined as strings: `node:fs` is on the edge allowlist and `node:path` is not (D21, D29).
 //
 // This module loads no file system. The build that makes a run folder hands it one, and there is no default: the
-// server build hands Node's own `node:fs`, which reads a path as it is (src/host.server.ts), and the edge build
-// hands src/runtime-fs.ts, which asks how the runtime reads a path and gives it each name so that one spelled name
-// is one entry (`@galanov-and-co/agent-pi` brings it for a Worker). So a file is found again under the path returned here, whatever
-// its name, and the server build asks the file system nothing before it writes.
+// server build hands Node's own `node:fs` (src/host.server.ts), and the edge build hands src/runtime-fs.ts, which
+// refuses a path holding `%` or `\` (`@galanov-and-co/agent-pi` brings it for a Worker). A file's name here holds
+// neither: its base name is taken past the last `/` or `\`, and a `%` in it is written `_`. So a file is found again
+// under the path returned here, whatever name it was given.
 
 /**
  * The calls a run makes on the file system of the build that made it: the two a run folder is written with, and the
@@ -23,7 +23,7 @@ export interface FolderFiles {
   readFile(path: string, signal: AbortSignal): Promise<Uint8Array>;
 }
 
-/** The last segment of `name`, split on `/` and `\\`, as `path.basename` reads a file name. */
+/** The last segment of `name`, split on `/` and `\`, as `path.basename` reads a file name. */
 // `split` always returns at least one segment.
 const baseName = (name: string): string => name.split(/[\\/]/).pop()!;
 const joinPath = (...parts: string[]): string =>
@@ -90,10 +90,11 @@ export class RunFolder {
     this.path = joinPath(root, 'agent', runId);
   }
 
-  /** Writes one file and returns its path; the name is reduced to its base name and numbered. */
+  /** Writes one file and returns its path; the name is reduced to its base name, `%` written `_`, and numbered. */
   write(name: string, data: Uint8Array): string {
     this.files.mkdirSync(this.path, { recursive: true });
-    const file = joinPath(this.path, `${++this.count}-${baseName(name) || 'file'}`);
+    const base = baseName(name).replaceAll('%', '_') || 'file';
+    const file = joinPath(this.path, `${++this.count}-${base}`);
     this.files.writeFileSync(file, data);
     return file;
   }

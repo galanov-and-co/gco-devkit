@@ -55,7 +55,7 @@
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",
-    "@vitest/coverage-istanbul": "^4.0.0",
+    "@vitest/coverage-istanbul": "^5.0.0",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
     "prettier": "catalog:",

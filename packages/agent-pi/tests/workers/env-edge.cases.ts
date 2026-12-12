@@ -85,15 +85,12 @@ const REFUSED_ON_NODE: Readonly<Record<string, Measured>> = {
 };
 
 /**
- * Rows `workerd` answers in its own way (tests/workers/env-matrix.workerd.json, measured on 1.20260815.1), each a
+ * Rows `workerd` answers in its own way (tests/workers/env-matrix.workerd.json, measured on 1.20261127.1), each a
  * difference src/env-edge.ts states:
  * - Its file system tells a name in another case apart, as Linux does.
  * - It gives no identity to an entry (`ino` and `dev` are 0), so a file and its hard link are two files to a
  *   rename: the source's name goes, where Node leaves both.
  * - It keeps no permissions, so no directory is closed to writing but its own `/bundle`.
- * - It resolves a link's target when the link is made, by the text alone: a relative one from `/bundle`, and a `..`
- *   against the segment before it. So the rows of tests/workers/env-matrix.ts's `TARGET_STATES` make another link
- *   there than on Node, and the record holds what the environment answers for that link.
  */
 const IN_WORKERD: Readonly<Record<string, Measured>> = inWorkerd;
 
@@ -619,30 +616,45 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
     });
   });
 
-  describe('one name, one entry', () => {
+  describe('a path holding % or \\', () => {
     // A tool call's API as far as the file tools read it: the environment.
     const api = (env: ExecutionEnv): never => ({ env }) as never;
     const textOf = (result: { content?: readonly unknown[] }): string =>
       (result.content ?? []).map((part) => (part as { text?: string }).text ?? '').join('');
 
-    it('Pi’s write and read tools take `my notes.txt` and `my%20notes.txt` for two files', async () => {
-      const { env } = fresh();
+    it('is refused, invalid, by every method that takes one, and nothing is written', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/plain.txt`, 'plain');
+      for (const name of ['my%20notes.txt', '100%', 'a\\b.txt']) {
+        const answers = [
+          await env.writeFile(name, 'x', context),
+          await env.appendFile(name, 'x', context),
+          await env.readTextFile(name, context),
+          await env.fileInfo(name, context),
+          await env.listDir(name, context),
+          await env.createDir(name, { recursive: true }, context),
+          await env.remove(name, { force: true }, context),
+          await env.renameFile('plain.txt', name, context),
+          await env.canonicalPath(name, context),
+        ];
+        expect(answers.map(codeOf)).toEqual(answers.map(() => 'invalid'));
+      }
+      expect(readdirSync(dir)).toEqual(['plain.txt']);
+    });
+
+    it('Pi’s write and read tools keep a name with a space or a character outside ASCII as it is', async () => {
+      const { dir, env } = fresh();
       const write = createWriteTool();
       const read = createReadTool();
-      await write.execute({ path: 'my notes.txt', content: 'with a space' }, api(env), context);
-      // The second name was never written: `workerd`'s `node:fs` alone reads it as the first.
-      await expect(read.execute({ path: 'my%20notes.txt' }, api(env), context)).rejects.toThrow(
-        /ENOENT|no such file/,
-      );
-      await write.execute({ path: 'my%20notes.txt', content: 'with an escape' }, api(env), context);
-      expect(textOf(await read.execute({ path: 'my notes.txt' }, api(env), context))).toBe(
+      await write.execute({ path: 'my notes ü.txt', content: 'with a space' }, api(env), context);
+      expect(textOf(await read.execute({ path: 'my notes ü.txt' }, api(env), context))).toBe(
         'with a space',
       );
-      expect(textOf(await read.execute({ path: 'my%20notes.txt' }, api(env), context))).toBe(
-        'with an escape',
-      );
-      const names = valueOf(await env.listDir('.', context)).map((entry) => entry.name);
-      expect(names.sort()).toEqual(['my notes.txt', 'my%20notes.txt']);
+      await expect(
+        write.execute({ path: 'my%20notes.txt', content: 'escaped' }, api(env), context),
+      ).rejects.toThrow(/refuses the path/);
+      // The runtime's own listing: the name as it was written.
+      expect(readdirSync(dir)).toEqual(['my notes ü.txt']);
     });
 
     it('a file the run folder wrote is read under the path it returned, whatever its name', async () => {
@@ -656,9 +668,9 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       const names = valueOf(await env.listDir(folder.path, context)).map((entry) => entry.name);
       // A backslash ends a directory in a file part's name, as `path.basename` has it on Windows.
       expect(names.sort()).toEqual([
-        '1-my%20notes.txt',
+        '1-my_20notes.txt',
         '2-my notes.txt',
-        '3-ü %41.txt',
+        '3-ü _41.txt',
         '4-b.txt',
       ]);
     });
@@ -931,7 +943,7 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
         });
     });
 
-    // The limits are the runtime's own (measured on `workerd` 1.20260815.1, and Node 26.9.0 on macOS and Debian);
+    // The limits are the runtime's own (measured on `workerd` 1.20261127.1, and Node 26.9.0 on macOS and Debian);
     // either is refused as `unknown`.
     it('a name of 300 characters: Node refuses one over 255 bytes, workerd has no limit for a name', async () => {
       const { env } = fresh();
