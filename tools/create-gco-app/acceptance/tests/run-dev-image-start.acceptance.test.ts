@@ -86,6 +86,17 @@ const MIGRATE_BARE_PROBE = [
   `echo ${JSON.stringify(MIGRATE_BARE)}`,
 ].join('\n');
 
+/**
+ * One image build's bound. The Worker row passed in 351 to 524 s for both of its builds and the start, yet on a loaded
+ * fleet runner its first build alone ran past 600 s: its install ran cold (177 s) and the build was still exporting
+ * the image when it was cut off. 15 minutes clears every measured build with room for a loaded runner, and still ends
+ * a hung build with its log long before the job's own timeout.
+ */
+const BUILD_TIMEOUT_MS = 15 * 60_000;
+
+/** A Node image row: two builds at their bound, then the start (up to two minutes) and the reads around it. */
+const IMAGE_ROW_TIMEOUT_MS = 2 * BUILD_TIMEOUT_MS + 5 * 60_000;
+
 describe('run — dev images start after a warm rebuild with a newer package.json mtime [run]', () => {
   let projectDir: string;
   let project: string | undefined;
@@ -107,7 +118,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
    *
    * Not `compose build`: Compose loads every image with bake's `type=docker` output and gzip layers, and has no
    * setting to change that. Compressing the website image's 4 GB of layers took 295 to 332 s on busy CI runners, and
-   * the first build ran past its 600 s with the tarball still unsent (gco-devkit#1359). zstd loads the same image in a
+   * the first build ran out of its bound with the tarball still unsent (gco-devkit#1359). zstd loads the same image in a
    * fraction of that: on a laptop, the website's export and send took 186 s with gzip, 122 s uncompressed, and 65 s
    * with zstd. Uncompressed was also 2 GB larger on disk.
    */
@@ -124,7 +135,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
         '--set', `${service}.output=type=docker,compression=zstd`,
         service,
       ],
-      { cwd: projectDir, timeout: 10 * 60_000, env },
+      { cwd: projectDir, timeout: BUILD_TIMEOUT_MS, env },
     );
     loadedImages.add(`${project!}-${service}`);
     expect(result.exitCode, `${service} build:\n${result.output.slice(-3000)}`).toBe(0);
@@ -220,7 +231,7 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
 
         await answers(image.service, image.url);
       },
-      25 * 60_000,
+      IMAGE_ROW_TIMEOUT_MS,
     );
   }
 
