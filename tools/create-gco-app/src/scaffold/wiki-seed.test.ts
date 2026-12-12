@@ -1,5 +1,5 @@
 /**
- * Unit tests for wiki-section seeding (Phase 5.4).
+ * Unit tests for wiki-section seeding.
  *
  * Exercises both branches: a reachable `gco-wiki` checkout is seeded with a
  * validator-passing overview stub + section `_about.md` marker; an unreachable

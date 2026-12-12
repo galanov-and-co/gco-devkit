@@ -36,7 +36,7 @@ async function load(pkg: string, tag: string): Promise<void> {
 for (const tag of [...HERMES, ...EXTRA_PLURALS]) await load('intl-pluralrules', tag);
 // Number data for the fraction cases' languages too: the repair formats a count in its own language.
 for (const tag of [...HERMES, ...new Set(FRACTION_CASES.map(([, tag]) => tag))]) await load('intl-numberformat', tag);
-// Each language's relative time as the app loads and formats it: as its format_locale (myv as ru, decision 78).
+// Each language's relative time as the app loads and formats it: as its format_locale (myv as ru).
 for (const tag of HERMES) await load('intl-relativetimeformat', resolveFormatLocale(tag, 'relativeTime'));
 const printed: Record<string, unknown> = {};
 for (const tag of HERMES) {

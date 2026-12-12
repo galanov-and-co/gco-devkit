@@ -1,5 +1,5 @@
 /**
- * `setI18nWranglerKeys`: `add i18n` sets the i18n part's keys in a worker's `wrangler.toml` by key (decisions.md 19),
+ * `setI18nWranglerKeys`: `add i18n` sets the i18n part's keys in a worker's `wrangler.toml` by key,
  * keeping every other key and comment, and never touching the generated bindings region.
  */
 import { parse } from 'smol-toml';

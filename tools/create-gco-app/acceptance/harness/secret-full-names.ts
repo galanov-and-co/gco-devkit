@@ -5,8 +5,8 @@
  * Two gco-devkit releases carried the move. In the first, every `gco-*` reusable that declared a renamed secret also
  * declared its full name, both `required: false`, and read `secrets.<FULL> || secrets.<OLD>`, so each consumer
  * moved on its own. The second dropped the old names: a reusable declares and reads the full name alone. The second
- * kept one fallback, `CLOUDFLARE_API_TOKEN` in the Cloudflare deploy reusables, until hub plan step 13.6(b), which
- * dropped it too. The checks still take a `kept` list, so a fallback kept for a later move is held to one shape.
+ * kept one fallback, `CLOUDFLARE_API_TOKEN` in the Cloudflare deploy reusables, until the move of the
+ * Cloudflare token to environment copies dropped it too. The checks still take a `kept` list, so a fallback kept for a later move is held to one shape.
  *
  * A leaf: `yaml` alone, so the default `pnpm test` imports nothing that builds a scaffold.
  */

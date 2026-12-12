@@ -1,7 +1,7 @@
 /**
- * run — worker checks (execution plan §6.2, §6.3 worker rows, §6.4).
+ * run — worker checks.
  *
- * Covers every §6.3 worker row, three-phase, against an installed scaffold:
+ * Covers every worker check row, three-phase, against an installed scaffold:
  *
  *  | check                  | positive + no-op proof          | negative          |
  *  |------------------------|---------------------------------|-------------------|
@@ -18,17 +18,17 @@
  *  | test:integration       | ≥1 integration test EXISTS      | failing test      |
  *  | bundle-size:check      | reported size > 0               | bloat past MAX    |
  *
- * §6.4 NO-OP RULES applied here:
+ * NO-OP RULES applied here:
  *  - lint:code runs with `--format json` so the no-op proof can count linted
  *    files (a clean eslint run prints nothing with the default formatter).
  *  - test:unit / test:integration parse the vitest JSON reporter for
- *    numTotalTests > 0. test:integration runs `--passWithNoTests`, so §6.4
+ *    numTotalTests > 0. test:integration runs `--passWithNoTests`, so the no-op rule
  *    additionally requires asserting ≥1 integration test FILE actually exists.
  *  - openapi:codegen:check populates `src/generated` first (empty-vs-empty is a
  *    false pass) and asserts the dir is non-empty before the diff.
  *  - bundle-size:check parses the reported KB and asserts > 0.
  *
- * §6.7 — runs against the shared `full-multi-stack` scaffold (2 workers:
+ * runs against the shared `full-multi-stack` scaffold (2 workers:
  * `api`, which takes the i18n part, and `edge`, which does not); both instances
  * assert independently, each worker's battery and flag read from the scenario
  * (`familyInstances`).
@@ -40,7 +40,7 @@
  * packages are absent. `api` and `edge` are each the first worker of their
  * shape, so each runs the full battery of its shape.
  *
- * PER-INSTANCE BATTERY (§6.7). The FIRST worker of a shape runs every row of
+ * PER-INSTANCE BATTERY. The FIRST worker of a shape runs every row of
  * it. A LATER worker of the same shape (`multi-worker` has one; no `run` file
  * scaffolds it) runs only the rows whose property is per-worker:
  *
@@ -156,7 +156,7 @@ function workerScript(
 }
 
 /**
- * Populate ONE worker's `src/generated` (the §6.4 codegen no-op prerequisite).
+ * Populate ONE worker's `src/generated` (the codegen no-op prerequisite).
  * Builds the shared OpenAPI dist (`@packages/openapi` → `dist/edge.yaml`),
  * then runs the WORKER's OWN `openapi:codegen` — per-worker, because every
  * worker shares the `edge.yaml` surface but generates into its own
@@ -194,7 +194,7 @@ async function populateWorkerGenerated(
  * `full-multi-stack` registers this once per worker, with the battery and flag
  * `familyInstances` reads from the scenario.
  *
- * `battery` selects which rows this instance runs (§6.7 halving). The FIRST
+ * `battery` selects which rows this instance runs (the later-instance halving). The FIRST
  * worker of a shape runs every row of it; every LATER worker runs only
  * `openapi:codegen:check` and `bundle-size:check`, both phases each.
  * `localized` is whether the worker takes the i18n part: one without it
@@ -258,7 +258,7 @@ function workerChecks(
           result.exitCode,
           `worker ${name} build failed:\n` + result.output.slice(-2000),
         ).toBe(0);
-        // §6.4 no-op proof — the wrangler dry-run must emit the bundle.
+        // no-op proof — the wrangler dry-run must emit the bundle.
         const distIndex = await countFilesRecursive(
           path.join(scaffold.projectDir, workerDir(name), 'dist'),
         );
@@ -399,7 +399,7 @@ function workerChecks(
         const scaffold = getScaffold();
         // Mirror the emitted `lint:code` gate exactly (`eslint . --max-warnings
         // 0`, fails on errors AND warnings) so exit 0 == the gate passes, and
-        // add `--format json` (non-mutating) so the §6.4 no-op proof can also
+        // add `--format json` (non-mutating) so the no-op proof can also
         // count the linted files.
         const result = await runCommand(
           'pnpm',
@@ -417,7 +417,7 @@ function workerChecks(
         ).toBe(0);
         expect(
           countEslintFiles(result),
-          `worker ${name} eslint linted 0 files — no-op (§6.4)`,
+          `worker ${name} eslint linted 0 files — no-op`,
         ).toBeGreaterThan(0);
       },
       8 * 60_000,
@@ -442,10 +442,10 @@ function workerChecks(
       ).not.toBe(0);
     }, 10 * 60_000);
 
-    // PD-102: the template passes `createTsConfig` its own rules plugin with `platform: 'web'`, so a
+    // The template passes `createTsConfig` its own rules plugin with `platform: 'web'`, so a
     // physical-direction class in a Worker source file is an error.
     rows('lint:code:physical-direction:negative').skipIf(gate.skip)(
-      'lint:code — fails on a physical-direction class [negative PD-102]',
+      'lint:code — fails on a physical-direction class [negative]',
       async () => {
         const scaffold = getScaffold();
         const result = await withMutatedCopy(
@@ -472,7 +472,7 @@ function workerChecks(
     );
 
     // ── lint:tsc on codegened output ─────────────────────────────────────
-    // §6.4 — `build-install-and-typecheck` runs lint:tsc BEFORE codegen, so
+    // `build-install-and-typecheck` runs lint:tsc BEFORE codegen, so
     // `src/generated/` is empty at that point (vacuous pass on the
     // generator's output). This pair runs lint:tsc AFTER codegen and proves
     // it actually visited the generated dir + src/. Closes the gap that let
@@ -503,7 +503,7 @@ function workerChecks(
             result.output.slice(-2000),
         ).toBe(0);
 
-        // §6.4 no-op proof — tsc with `--listFiles` prints every visited
+        // no-op proof — tsc with `--listFiles` prints every visited
         // file on its own line. Count workspace-local paths (under the
         // worker dir, NOT in node_modules) and cross-check against the
         // worker's own `src/` tree. A short-circuit ("no inputs") would
@@ -522,7 +522,7 @@ function workerChecks(
           listedWorkerFiles.length,
           `worker ${name} lint:tsc visited only ${listedWorkerFiles.length} ` +
             `worker-local file(s) — must visit ≥${srcFiles} (src + ` +
-            `generated). A vacuous pass on an empty include is the §6.4 ` +
+            `generated). A vacuous pass on an empty include is the ` +
             `shape this test catches.\n` +
             `stdout tail:\n${result.stdout.slice(-1500)}`,
         ).toBeGreaterThanOrEqual(srcFiles);
@@ -541,7 +541,7 @@ function workerChecks(
           listedGenerated.length,
           `worker ${name} lint:tsc listed ${listedWorkerFiles.length} ` +
             `worker-local file(s) but NONE under src/generated — so this ` +
-            `row is green without codegen having run, the §6.4 vacuous pass ` +
+            `row is green without codegen having run, the vacuous pass ` +
             `it exists to catch.\n` +
             `stdout tail:\n${result.stdout.slice(-1500)}`,
         ).toBeGreaterThan(0);
@@ -585,7 +585,7 @@ function workerChecks(
       'openapi:codegen:check — passes with non-empty generated dir [positive]',
       async () => {
         const scaffold = getScaffold();
-        // §6.4 codegen no-op rule — populate this worker's `src/generated`
+        // codegen no-op rule — populate this worker's `src/generated`
         // first via the WORKER's OWN `openapi:codegen` (per-worker — each
         // worker shares the `edge.yaml` surface but generates independently);
         // an empty-vs-empty drift check is a false pass. Shared with the
@@ -602,7 +602,7 @@ function workerChecks(
         expect(
           generated,
           `worker ${name} has no generated artifacts — codegen check would ` +
-            `be empty-vs-empty (§6.4)`,
+            `be empty-vs-empty`,
         ).toBeGreaterThan(0);
 
         const check = await workerScript(
@@ -649,7 +649,7 @@ function workerChecks(
       'test:unit — passes; numTotalTests > 0 [positive]',
       async () => {
         const scaffold = getScaffold();
-        // Run vitest with a JSON reporter to count tests for the §6.4 proof.
+        // Run vitest with a JSON reporter to count tests for the proof.
         const result = await runVitestJson(
           ['run', '--config', 'vitest.unit.config.ts', '--coverage'],
           {
@@ -663,7 +663,7 @@ function workerChecks(
         ).toBe(0);
         expect(
           countTotalTests(result),
-          `worker ${name} test:unit ran 0 tests — no-op (§6.4)`,
+          `worker ${name} test:unit ran 0 tests — no-op`,
         ).toBeGreaterThan(0);
       },
       10 * 60_000,
@@ -771,7 +771,7 @@ function workerChecks(
       'test:integration — ≥1 integration test exists and passes [positive]',
       async () => {
         const scaffold = getScaffold();
-        // §6.4 — `test:integration` runs `--passWithNoTests`, so a green exit
+        // `test:integration` runs `--passWithNoTests`, so a green exit
         // alone is meaningless. Assert ≥1 `*.integration.test.ts` FILE exists.
         const { listScaffoldFiles } = await import('../harness/workspace.js');
         const files = await listScaffoldFiles(
@@ -783,7 +783,7 @@ function workerChecks(
         expect(
           integrationTests.length,
           `worker ${name} ships NO *.integration.test.ts — ` +
-            `\`test:integration --passWithNoTests\` would be meaningless (§6.4)`,
+            `\`test:integration --passWithNoTests\` would be meaningless`,
         ).toBeGreaterThan(0);
 
         const reportDir = await mkdtemp(path.join(tmpdir(), 'gco-worker-integration-'));
@@ -799,7 +799,7 @@ function workerChecks(
             `worker ${name} test:integration failed:\n` +
               result.output.slice(-2500),
           ).toBe(0);
-          // The worker bound to both D1s runs the generated D1 tests: every one passed, none skipped (§6.4).
+          // The worker bound to both D1s runs the generated D1 tests: every one passed, none skipped.
           if (name === SHARED_D1_BINDINGS.worker) {
             const report = await readFile(reportFile, 'utf-8');
             for (const block of D1_TEST_BLOCKS) {
@@ -858,7 +858,7 @@ function workerChecks(
           `worker ${name} bundle-size:check failed:\n` +
             result.output.slice(-2000),
         ).toBe(0);
-        // §6.4 no-op proof — a reported size of 0 means nothing was measured.
+        // no-op proof — a reported size of 0 means nothing was measured.
         expect(
           parseBundleSizeKb(result),
           `worker ${name} bundle-size:check reported a 0 KB bundle — no-op`,
@@ -898,7 +898,7 @@ function workerChecks(
   });
 }
 
-describe('run — worker checks per-instance (full-multi-stack, §6.7) [run]', () => {
+describe('run — worker checks per-instance (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   beforeAll(async () => {
     if (gate.skip) return;
@@ -908,7 +908,7 @@ describe('run — worker checks per-instance (full-multi-stack, §6.7) [run]', (
       if (localized) await requireLocalizedWorker(scaffold.projectDir, name);
     }
   });
-  // §6.7 — both workers in full-multi-stack are asserted, each with the battery
+  // both workers in full-multi-stack are asserted, each with the battery
   // and flag of its shape (see the header). The shared scaffold is installed
   // once by globalSetup and read-only across files.
   for (const instance of familyInstances(getScenario('full-multi-stack'), 'worker')) {

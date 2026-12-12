@@ -126,7 +126,7 @@ function addSchemaCommand(name: string, databases: Pick<DatabaseResource, 'type'
 }
 
 /**
- * Refuse a project with more than one Postgres database. A hub tenant has one database (RFC §8.1), each Go
+ * Refuse a project with more than one Postgres database. A hub tenant has one database, each Go
  * service opens one pool from one `PRIMARY_DB_URL`, and each database package builds its own migration image, so
  * a second database has nowhere to deploy. A new module takes a schema in the one database; a component that
  * needs a Postgres database of its own belongs in a second app. D1 databases are not counted.

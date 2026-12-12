@@ -45,9 +45,9 @@ export const CI_EXECUTION_FILE = 'acceptance/tests/run-ci-execution.acceptance.t
  * MEMBERSHIP. `run-ci-execution` fails when discovery stops producing one; the
  * parity inventory lists them; the ledger check fails when no run executed one.
  *
- * The §6.7 halving deleted go instance 2's `fmt-check`, `lint` and `test-cover`
- * POSITIVES against exactly one surviving cover — `make quality` @
- * `server/worker`, whose target chains all three. That cover could disappear
+ * Go instance 2 has no `fmt-check`, `lint` or `test-cover` POSITIVES of its own:
+ * its one cover is `make quality` @ `server/worker`, whose target chains all
+ * three. That cover could disappear
  * without anything else going red.
  */
 export const REQUIRED_CI_STEPS: readonly RequiredCiStep[] = [
@@ -55,7 +55,7 @@ export const REQUIRED_CI_STEPS: readonly RequiredCiStep[] = [
     key: 'make:quality:server/worker',
     why:
       "the SOLE cover for go instance 2's deleted fmt-check / lint / " +
-      'test-cover positives (phase-4-prune-coverage.md §C, rows G1/G3/G5) — ' +
+      'test-cover positives — ' +
       'instance-specific to `server/worker`',
     pinnedBy: CI_EXECUTION_FILE,
   },

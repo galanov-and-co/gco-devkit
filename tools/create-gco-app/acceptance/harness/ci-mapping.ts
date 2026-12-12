@@ -1,5 +1,5 @@
 /**
- * §6.6 governing-rule mapping — does every CI project-script step map to a
+ * Governing-rule mapping — does every CI project-script step map to a
  * real scaffolded `package.json` script / `Makefile` target?
  *
  * This sits ON TOP of `workflows.ts` (which does the parse / resolve / classify)
@@ -83,7 +83,7 @@ export interface MappingHit {
   readonly dir: string;
 }
 
-/** Verdict of the §6.6 mapping check for one scaffold. */
+/** Verdict of the mapping check for one scaffold. */
 export interface CiMappingReport {
   /** The underlying parse/resolve/classify analysis. */
   readonly analysis: ScaffoldCiAnalysis;
@@ -115,7 +115,7 @@ export interface CiMappingReport {
 }
 
 /**
- * Run the full §6.6 mapping check for one already-generated scaffold.
+ * Run the full mapping check for one already-generated scaffold.
  *
  * @param projectDir absolute scaffold project root.
  */

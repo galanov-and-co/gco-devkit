@@ -80,7 +80,7 @@ export default defineConfig({
     // timeouts; this is the ceiling.
     testTimeout: 15 * 60_000,
     hookTimeout: 15 * 60_000,
-    // Suite-wide temp-dir cleanup safety net (§6.8).
+    // Suite-wide temp-dir cleanup safety net.
     setupFiles: ['acceptance/harness/setup.ts'],
     // Build the two shared scaffolds (`root-only` + `full-multi-stack`) ONCE
     // per suite run so the build and run tiers don't each pay their own `pnpm install`.

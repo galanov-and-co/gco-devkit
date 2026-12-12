@@ -1,5 +1,5 @@
 /**
- * UNIT — the deploy workflows' shape (hub host plan Phase 41, 41.1): the shared staging and production
+ * UNIT — the deploy workflows' shape: the shared staging and production
  * reusables, the `deploy` action they call, and the scaffolded callers.
  *
  * The red cases each block exists for: a staging deploy that moves `prod`, or a second workflow that does; the

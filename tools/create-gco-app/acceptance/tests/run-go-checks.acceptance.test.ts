@@ -1,7 +1,7 @@
 /**
- * run — Go checks (execution plan §6.2, §6.3 Go rows, §6.4).
+ * run — Go checks.
  *
- * Covers every §6.3 Go row, three-phase, against an installed scaffold:
+ * Covers every Go check row, three-phase, against an installed scaffold:
  *
  *  | check                  | positive + no-op proof          | negative          |
  *  |------------------------|---------------------------------|-------------------|
@@ -11,21 +11,21 @@
  *  | test-cover (90% gate)  | tests > 0                       | failing test;     |
  *  |                        |                                 | coverage-drop     |
  *
- * §6.8 — Go's verification checks need the pinned Go toolchain (`goimports`,
+ * Go's verification checks need the pinned Go toolchain (`goimports`,
  * `golangci-lint`, `oapi-codegen`) the Go CI installs. The harness installs
  * those pinned tools once (`installGoTools`) before the checks run; a host
  * without Go gets a VISIBLE skip.
  *
- * §6.4 NO-OP RULES:
+ * NO-OP RULES:
  *  - `openapi-codegen-check` regenerates `pkg/api` and diffs — the positive
  *    first runs `make openapi-codegen` so `pkg/api` is non-empty (an
  *    empty-vs-empty diff is a false pass).
  *  - `test-cover` parses Go test output for "ok" package lines / coverage %.
  *
- * §6.7 — runs against the shared `full-multi-stack` scaffold (2 Go services:
+ * Runs against the shared `full-multi-stack` scaffold (2 Go services:
  * `server`, `worker`); both instances assert independently.
  *
- * PER-INSTANCE BATTERY (§6.7). The FIRST Go service (`server`) runs every row
+ * PER-INSTANCE BATTERY. The FIRST Go service (`server`) runs every row
  * above. The SECOND (`worker`) runs `openapi-codegen-check` only — positive and
  * negative — because that is the one property that is genuinely per-service:
  * each service generates into its own `pkg/api`, which its own check diffs.
@@ -148,7 +148,7 @@ function primeRootCodegen(
   return started;
 }
 
-/** Which Go instance to register, and with which §6.7 battery. */
+/** Which Go instance to register, and with which battery. */
 interface GoInstance {
   /** The Go component's name (`server`, `worker`, …). */
   readonly name: string;
@@ -158,7 +158,7 @@ interface GoInstance {
 
 /**
  * Run the Go check matrix against ONE Go service instance.
- * `full-multi-stack` registers this twice (§6.7 per-instance assertion).
+ * `full-multi-stack` registers this twice (the per-instance assertion).
  *
  * The FIRST Go service runs every row; every LATER one runs only the rows NOT
  * registered through `firstInstanceOnly` — `openapi-codegen-check`, both
@@ -209,7 +209,7 @@ function goChecks(
       `fmt-check — passes; component has .go source [positive] (${gate.reason})`,
       async () => {
         const scaffold = getScaffold();
-        // §6.4 no-op proof — the component must have ≥1 `.go` source for
+        // No-op proof — the component must have ≥1 `.go` source for
         // `fmt-check` to be meaningful.
         const goCount = await countGoSources(compDir(scaffold));
         expect(
@@ -260,7 +260,7 @@ function goChecks(
         result.exitCode,
         `go ${name} make lint failed:\n` + result.output.slice(-2000),
       ).toBe(0);
-      // §6.4 no-op proof — golangci-lint must actually have run.
+      // No-op proof — golangci-lint must actually have run.
       expect(
         golangciLintRan(result) ||
           (await countGoSources(compDir(scaffold))) > 0,
@@ -304,7 +304,7 @@ function goChecks(
       'openapi-codegen-check — passes; pkg/api non-empty [positive]',
       async () => {
         const scaffold = getScaffold();
-        // §6.4 codegen no-op rule — the openapi dist + pkg/api must exist and
+        // Codegen no-op rule — the openapi dist + pkg/api must exist and
         // be CURRENT before the diff. Build the openapi dist, then regenerate
         // THIS service's pkg/api via its own `make openapi-codegen`, so the
         // row does not depend on whether another row ran the root
@@ -320,14 +320,14 @@ function goChecks(
           },
         );
         const gen = await make(scaffold, 'openapi-codegen');
-        // The Go `pkg/api` must be populated — assert that directly (§6.4).
+        // The Go `pkg/api` must be populated — assert that directly.
         const apiFiles = await countFilesRecursive(
           path.join(compDir(scaffold), 'pkg', 'api'),
         );
         expect(
           apiFiles,
           `go ${name} pkg/api is empty after codegen — a codegen-check over ` +
-            `an empty dir is a false pass (§6.4). build/gen output:\n` +
+            `an empty dir is a false pass. build/gen output:\n` +
             build.output.slice(-800) + gen.output.slice(-800),
         ).toBeGreaterThan(0);
 
@@ -406,7 +406,7 @@ function goChecks(
           result.exitCode,
           `go ${name} make test-cover failed:\n` + goTestReport(result.output, 2500),
         ).toBe(0);
-        // §6.4 no-op proof — Go test output must show ≥1 "ok" package line.
+        // No-op proof — Go test output must show ≥1 "ok" package line.
         expect(
           /\bok\s+\S+/.test(result.output) || /coverage:/i.test(result.output),
           `go ${name} test-cover produced no test output — possible no-op`,
@@ -522,7 +522,7 @@ function goChecks(
   });
 }
 
-describe('run — Go checks per-instance (full-multi-stack, §6.7) [run]', () => {
+describe('run — Go checks per-instance (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   let env: NodeJS.ProcessEnv = process.env;
   beforeAll(async () => {
@@ -531,7 +531,7 @@ describe('run — Go checks per-instance (full-multi-stack, §6.7) [run]', () =>
     const shared = await loadSharedScaffolds();
     scaffold = shared.fullMultiStack;
   }, 15 * 60_000);
-  // §6.7 — both Go services in full-multi-stack are asserted, the second
+  // Both Go services in full-multi-stack are asserted, the second
   // through the reduced per-instance battery (see the header).
   goChecks(
     () => scaffold,

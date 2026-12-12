@@ -113,8 +113,8 @@ jobs:
         uses: googleapis/release-please-action@v5
         with:
           # A release PR opened with the default GITHUB_TOKEN triggers NO workflows —
-          # GitHub suppresses events from that token to prevent recursion. Measured on
-          # PR #118: zero check-runs. Once `secret-scan / Secret Scan` is a required
+          # GitHub suppresses events from that token to prevent recursion: such a release
+          # PR was measured with zero check-runs. Once `secret-scan / Secret Scan` is a required
           # check on main, a PR that can never report it can never merge, so every
           # future release PR would be stranded. The App token is what makes the checks run.
           token: ${{ steps.app-token.outputs.token }}

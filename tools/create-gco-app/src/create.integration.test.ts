@@ -2232,7 +2232,7 @@ describe('createProject — single compose.yaml', () => {
     const content = await readText(path.join(targetDir, 'compose.yaml'));
     expect(content).toContain('routers.worker-api.rule');
     expect(content).toContain('routers.worker-edge.rule');
-    // Workers route under the `/edge` type-prefix, disambiguated by name (F3).
+    // Workers route under the `/edge` type-prefix, disambiguated by name.
     expect(content).toContain('PathRegexp(`^/edge/api(/|$)`)');
     expect(content).toContain('PathRegexp(`^/edge/edge(/|$)`)');
   });

@@ -1,5 +1,5 @@
 /**
- * The values the `hy` E2E fixture formats (phase-7-cldr-data.md step 9, plan.md Phase 7 Q4), and what each surface
+ * The values the `hy` E2E fixture formats, and what each surface
  * must print for them in Armenian. The numbers are CLDR 48's, as Node 26 (ICU 78.3, CLDR 48.0) prints them with its own
  * `hy` data, and the date is CLDR 49's, as the pinned FormatJS prints it: Node's own `hy` date differs from it, so
  * every runtime formats `hy` dates through FormatJS (the i18n README, "Re-probing the engines"). `U+00A0` groups the

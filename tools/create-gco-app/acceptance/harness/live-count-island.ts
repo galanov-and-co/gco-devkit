@@ -1,8 +1,8 @@
 /**
- * The live-count island fixture (phase-7-cldr-data.md step 4): an island that formats a live count at runtime,
+ * The live-count island fixture: an island that formats a live count at runtime,
  * copied into a scaffolded website for measurement, on three pages. The compiled `hy` page formats the declared
- * type through step 5's compiled formatter (PD-80). The second `hy` page's island also formats an undeclared
- * percent, so FormatJS formats its number set (PD-81). The `de` page is on the browser allowlist. The templates never emit it;
+ * type through the compiled number formatter. The second `hy` page's island also formats an undeclared
+ * percent, so FormatJS formats its number set. The `de` page is on the browser allowlist. The templates never emit it;
  * `live-count-island-fixture.unit.test.ts` lists a fresh scaffold's files to prove that.
  *
  * Its chunk graph is the page-weight report's own: the gate follows each `<astro-island>`'s import graph and

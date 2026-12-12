@@ -1,7 +1,7 @@
 /**
- * UNIT — the second of 13.1's two gco-devkit releases (hub host plan; `portfolio/rules/secrets.md` §7): every
+ * UNIT — the CI secret names (`portfolio/rules/secrets.md` §7): every
  * `gco-*` reusable declares and reads each renamed CI secret under its full name alone, with no old-name fallback (the
- * last, `CLOUDFLARE_API_TOKEN`, dropped at hub plan step 13.6(b)), and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
+ * last was `CLOUDFLARE_API_TOKEN`), and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
  * `secrets: inherit`, was measured once: a one-off proof run in gco-devkit on 2026-11-13 (the PR that added this
  * file cites the run) read both an undeclared and a declared stub of the environment its job bound. The proof
  * workflows were then removed; this file holds the read shape that relies on it.
@@ -70,7 +70,7 @@ describe('every gco-* reusable reads a renamed secret by its full name alone', (
   });
 });
 
-describe('no reusable keeps an old name after 13.6(b)', () => {
+describe('no reusable keeps an old secret name', () => {
   it('no reusable declares or reads an old name', () => {
     const using = Object.fromEntries(
       reusables

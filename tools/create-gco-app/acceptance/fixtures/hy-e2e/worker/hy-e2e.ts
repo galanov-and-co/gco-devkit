@@ -1,5 +1,5 @@
 /**
- * The `hy` E2E fixture's Worker routes (phase-7-cldr-data.md step 9). Acceptance fixture only; the templates never
+ * The `hy` E2E fixture's Worker routes. Acceptance fixture only; the templates never
  * emit it.
  * - `/hy-sample`: a number and a date in `hy` through `catalogFor`, which reads `hy`'s catalog and its format data
  *   (`/_i18n/intl/hy.json`) through `ASSETS`.

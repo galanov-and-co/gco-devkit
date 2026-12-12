@@ -10,8 +10,8 @@
  *     formatjs       --formatjs <node_modules holding @formatjs/* and esbuild>
  *     fake-english|fake-root                 the negative controls: a fake Intl claiming every language
  *   Every `run` engine but formatjs and the fakes is judged against the package's own pinned FormatJS: its
- *   number, date, relativeTime and list are usable only where they print what that FormatJS prints (decisions.md
- *   decision 83).
+ *   number, date, relativeTime and list are usable only where they print what that FormatJS prints, so every
+ *   runtime prints one CLDR release for them.
  *   node scripts/registry-probe.ts write --cldr <dir> <result.json>...
  *     one result per registry engine (node workerd chromium webkit gecko hermes-ios hermes-android); writes the
  *     registry fields and the committed verdicts, `registry/probe/<engine>.json`
@@ -52,7 +52,7 @@ export const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
 /**
  * The codes whose date set is judged against CLDR alone: those whose date locale, as `resolveFormatLocale(code,
  * 'date')` gives it for a registry code, writes dates in a calendar the pinned FormatJS cannot print
- * (`DATE_CALENDARS`, decision 83). azb's date locale is fa.
+ * (`DATE_CALENDARS`). azb's date locale is fa.
  */
 export function calendarDates(codes: readonly string[]): ReadonlySet<string> {
   return new Set(codes.filter((code) => dateLocale(code) in DATE_CALENDARS));
@@ -240,8 +240,8 @@ async function run(args: string[]): Promise<void> {
   const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
   const { inputs } = buildInputs(codes, scripts, cldr);
   const reference = runNode(codes, inputs).raw;
-  // Every engine but FormatJS itself and the fakes has its format-data sets held to the pinned FormatJS
-  // (decisions.md decision 83).
+  // Every engine but FormatJS itself and the fakes has its format-data sets held to the pinned FormatJS, so every
+  // runtime prints one CLDR release for them.
   const formatjs =
     engine === 'formatjs' || engine.startsWith('fake-') ? undefined : await pinnedFormatjs(codes, inputs, { cldr });
   const started = performance.now();

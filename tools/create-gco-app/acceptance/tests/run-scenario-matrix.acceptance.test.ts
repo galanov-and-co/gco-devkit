@@ -1,10 +1,10 @@
 /**
- * run — the scenario→check matrix (execution plan §6.7).
+ * run — the scenario→check matrix.
  *
- * §6.7 names a "scenario → check matrix" as a REQUIRED DELIVERABLE: a data
+ * The suite requires a "scenario → check matrix" as a DELIVERABLE: a data
  * structure mapping each scenario to the checks it exercises. `scenarioCheckMatrix`
  * (`harness/run.ts`) IS that structure; this file asserts it directly and proves
- * the §6.7 per-instance contract.
+ * the per-instance contract.
  *
  * WHAT THIS ASSERTS:
  *  1. Every scenario maps to a non-empty, well-formed check list.
@@ -16,7 +16,7 @@
  *     website/mobile).
  *  3. The declared per-family check sets have not drifted from the run files
  *     that execute them (a pinned tripwire — see `EXPECTED_*` below).
- *  4. The structural per-instance CI-emission guarantee (§6.7): each instance
+ *  4. The structural per-instance CI-emission guarantee: each instance
  *     of a multi-* scenario gets its OWN generated CI workflow file — both
  *     `worker-api-ci.yml` and `worker-edge-ci.yml` exist; per-D1 `d1-*-ci.yml`.
  *  5. (retired) F5 — per-DB postgres host-port offsets. A project has one
@@ -24,7 +24,7 @@
  *     `structure-refused-scenarios` asserts the two-database shape is refused.
  *  6. The lefthook family matches the hooks the scaffolder actually emits,
  *     compared against each generated scaffold's own `lefthook.yml`.
- *  7. The matrix's union covers every §6.3-tagged run check family at least once.
+ *  7. The matrix's union covers every run-tagged check family at least once.
  *
  * WHY (2) AND (3) ARE SHAPED THIS WAY. The check they replace asserted that two
  * instances' check IDS do not overlap — but ids are built as
@@ -37,8 +37,8 @@
  * it. The tables are a DRIFT TRIPWIRE, not proof of execution — nothing here
  * runs a scaffolded check.
  *
- * This is a STRUCTURAL run file (Phase 1 generate only — no install) so the
- * required §6.7 deliverable is verified cheaply and always, independent of the
+ * This is a STRUCTURAL run file (generate only — no install) so the
+ * required matrix deliverable is verified cheaply and always, independent of the
  * Docker/Go capability gating that the executing run files carry.
  */
 
@@ -60,7 +60,7 @@ import {
   type RunTierCheck,
 } from '../harness/index.js';
 
-/** One multi-instance family of one scenario, and what §6.7 requires of it. */
+/** One multi-instance family of one scenario, and what the matrix requires of it. */
 interface PerInstanceExpectation {
   /** Scenario slug carrying ≥2 instances of `family`. */
   readonly slug: string;
@@ -177,7 +177,7 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
 };
 
 /**
- * The LATER instance's declared checks, per family (§6.7 halving) — pinned for
+ * The LATER instance's declared checks, per family (the later-instance halving) — pinned for
  * the same reason. The rationale for each survivor lives in the owning run
  * file's header; shrinking one of these lists means a per-instance property
  * lost its last cover, so it must be a deliberate edit in both places.
@@ -190,7 +190,7 @@ const EXPECTED_LATER_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
 };
 
 /**
- * The same survivor lists at ROW granularity — the granularity the §6.7
+ * The same survivor lists at ROW granularity — the granularity the
  * decision was made at, and the one the check-level tables above cannot reach.
  *
  * Six of the nine surviving check groups keep only PART of the group, so two
@@ -282,7 +282,7 @@ function scenarioFor(slug: string): Scenario {
   return scenario;
 }
 
-describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
+describe('run — scenario→check matrix [run]', () => {
   // ── (1) the matrix is well-formed for every scenario ────────────────────
   for (const scenario of SCENARIOS) {
     it(`${scenario.slug} — maps to a non-empty, well-formed check list`, () => {
@@ -327,7 +327,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
     const { slug, family, instances, mustKeep } = expectation;
     const [first, later] = instances;
 
-    it(`${slug} — ${family}: the later instance runs a PROPER SUBSET of the first (§6.7)`, () => {
+    it(`${slug} — ${family}: the later instance runs a PROPER SUBSET of the first`, () => {
       const checks = scenarioCheckMatrix(scenarioFor(slug));
       const firstChecks = checksFor(checks, family, first);
       const laterChecks = checksFor(checks, family, later);
@@ -335,7 +335,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
       expect(
         firstChecks.length,
         `${slug}: no ${family} checks for the first instance "${first}" — ` +
-          `§6.7 requires per-instance entries`,
+          `the matrix requires per-instance entries`,
       ).toBeGreaterThan(0);
       // NON-EMPTY: the later instance must still be asserted at all. An empty
       // list would satisfy "subset" trivially — that is the halving turning
@@ -358,7 +358,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
       expect(
         laterChecks.length,
         `${slug}: ${family} instance "${later}" declares the SAME ${laterChecks.length} ` +
-          `checks as "${first}" — the §6.7 halving is not encoded in the matrix`,
+          `checks as "${first}" — the later-instance halving is not encoded in the matrix`,
       ).toBeLessThan(firstChecks.length);
     });
 
@@ -427,7 +427,7 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
     }
     expect(
       total,
-      'the §6.7 halving keeps 12 of a later instance set of rows',
+      'the later-instance halving keeps 12 of a later instance set of rows',
     ).toBe(12);
   });
 
@@ -489,13 +489,13 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
         rootChecksFor(scenarioCheckMatrix(scenario)),
         `${scenario.slug}: the root family drifted. Every entry must name a row ` +
           `run-root-checks EXECUTES, and every row it executes must be declared — ` +
-          `a check that runs undeclared is coverage the §6.7 deliverable cannot see.`,
+          `a check that runs undeclared is coverage the matrix cannot see.`,
       ).toEqual(expected);
     });
   }
 
   // ── (7) the matrix union covers every run check family ───────────────────
-  it('the matrix union exercises every §6.3 run check family', () => {
+  it('the matrix union exercises every run check family', () => {
     const families = new Set<string>();
     for (const scenario of SCENARIOS) {
       for (const c of scenarioCheckMatrix(scenario)) families.add(c.family);
@@ -514,11 +514,11 @@ describe('run — scenario→check matrix (§6.7 deliverable) [run]', () => {
         `no scenario exercises the "${family}" check family`,
       ).toBe(true);
     }
-    // Emit the matrix summary so the run output carries the §6.7 deliverable.
+    // Emit the matrix summary so the run output carries the matrix.
     const summary = SCENARIOS.map(
       (s) => `  ${s.slug}: ${scenarioCheckMatrix(s).length} checks`,
     ).join('\n');
-    console.log(`[§6.7] scenario→check matrix:\n${summary}`);
+    console.log(`[matrix] scenario→check matrix:\n${summary}`);
   });
 });
 
@@ -545,7 +545,7 @@ const GENERATED_SLUGS = [
   'mobile-only',
 ] as const;
 
-describe('run — per-instance emission (§6.7) [run]', () => {
+describe('run — per-instance emission [run]', () => {
   const scaffolds = new Map<string, GeneratedScaffold>();
 
   beforeAll(async () => {
@@ -585,14 +585,14 @@ describe('run — per-instance emission (§6.7) [run]', () => {
   }
 
   it('multi-worker — emits a CI workflow per worker instance', async () => {
-    // §6.7 — both worker CI files exist; each runs that worker's checks.
+    // both worker CI files exist; each runs that worker's checks.
     await assertWorkflowsExist(scaffolds.get('multi-worker')!, [
       'worker-api-ci.yml',
       'worker-edge-ci.yml',
     ]);
   });
 
-  it('multi-website — emits a CI workflow per website instance (F13)', async () => {
+  it('multi-website — emits a CI workflow per website instance', async () => {
     await assertWorkflowsExist(scaffolds.get('multi-website')!, [
       'website-main-ci.yml',
       'website-admin-ci.yml',
@@ -607,8 +607,8 @@ describe('run — per-instance emission (§6.7) [run]', () => {
   });
 
   it('multi-schema-d1 — emits a CI workflow per D1 database (per-DB db:check)', async () => {
-    // §6.7 — multi-schema-d1 must run db:check PER D1; each D1 gets its own
-    // d1 CI workflow (D9 emits a d1 ci.yml per d1 component).
+    // multi-schema-d1 must run db:check PER D1; each D1 gets its own
+    // d1 CI workflow (a d1 ci.yml is emitted per d1 component).
     await assertWorkflowsExist(scaffolds.get('multi-schema-d1')!, [
       'd1-main-ci.yml',
       'd1-audit-ci.yml',
@@ -621,7 +621,7 @@ describe('run — per-instance emission (§6.7) [run]', () => {
       // The one part of the matrix that can be checked against the scaffolder's
       // real output rather than against a pinned table: `lefthook.yml` names
       // every hook the project has, so the declaration is either exactly that
-      // set or wrong. `run-lefthook` runs the §6.5 protocol against `full-stack`
+      // set or wrong. `run-lefthook` runs the hook protocol against `full-stack`
       // and `mobile-only`; before this the whole lefthook family was absent
       // from the matrix and that file was invisible to it.
       const scaffold = scaffolds.get(slug)!;
@@ -635,7 +635,7 @@ describe('run — per-instance emission (§6.7) [run]', () => {
           emitted.add(hook);
         }
       }
-      // §6.4 no-op guard — an unparsed or empty document would make the set
+      // no-op guard — an unparsed or empty document would make the set
       // comparison below pass only by comparing nothing against nothing.
       expect(
         emitted.size,

@@ -1,6 +1,5 @@
 /**
- * structure — mobile (Expo/React Native) component (execution plan §6.2,
- * §6.4, §6.7; design §9 structure row).
+ * structure — mobile (Expo/React Native) component.
  *
  * The generic all-scenario structure files already cover the mobile scaffold where a
  * mobile scenario flows through them:
@@ -14,23 +13,23 @@
  *
  * This file adds the mobile-SPECIFIC structural assertions that have no generic
  * home, on BOTH `create` and `add` entry points where the shape is add-path
- * sensitive (D7):
+ * sensitive (the two entry points must not drift apart):
  *  1. compose opt-out — NO `mobile-*` service (a non-docker cross-check of the
- *     docker-gated `structure-compose-config` guard; §5.17).
+ *     docker-gated `structure-compose-config` guard).
  *  2. absence shape — a mobile-ONLY project ships NO `packages/openapi` package
  *     (mobile consumes APIs via the openapi `calls:` graph, generating its
  *     react-query client in-place; there is no shared openapi workspace).
  *  3. per-instance CI — one `mobile-<name>-ci.yml` per mobile component, plus the
- *     per-type `mobile-deploy.yml` (§6.7 per-instance emission).
+ *     per-type `mobile-deploy.yml` (per-instance emission).
  *  4. release-please — each mobile component registered as release-type `node`.
  *  5. workspace membership — `mobile/<name>` joined to the pnpm workspace.
  *  6. app identity — the rendered `app.config.ts` carries the reverse-DNS bundle
- *     ID `co.galanov.<project>.<component>` (org-independent — design §5.9) on
+ *     ID `co.galanov.<project>.<component>` (org-independent) on
  *     BOTH `ios.bundleIdentifier` and `android.package`, and two mobile
  *     instances get DISTINCT bundle IDs.
  *  7. lefthook glob sanity — the 4 per-instance mobile pre-commit hooks
  *     (`-format`/`-lint-code`/`-lint-tsc`/`-test-unit`) each declare a glob that
- *     matches ≥1 scaffold file (§6.5 no-op guard, per instance).
+ *     matches ≥1 scaffold file (the no-op guard, per instance).
  *  9. i18n derivation — every language surface the mobile component owns is
  *     what `gco-i18n sync` wrote from the spec's `i18n` block: `locales.ts`
  *     lists the languages, `catalogs.ts` loads one built catalog per language
@@ -40,7 +39,7 @@
  *     narrower `maxTier: 0` with one language omitted, so a surface that kept
  *     the default set reads as a mismatch rather than a pass.
  *
- * STRUCTURAL only (Phase 1 generate, no install) — cheap and always-run,
+ * STRUCTURAL only (generated, never installed) — cheap and always-run,
  * independent of capability gating.
  */
 
@@ -483,7 +482,7 @@ describe('structure — mobile structural (mobile-only, create + add) [structure
       const get = () => (mode === 'create' ? created : added);
 
       // (1) compose opt-out — no `mobile-*` service (non-docker cross-check).
-      it('compose.yaml has NO mobile service (opt-out, §5.17)', async () => {
+      it('compose.yaml has NO mobile service (opt-out)', async () => {
         const keys = await composeServiceKeys(get().projectDir);
         const mobileServices = keys.filter((k) => k.startsWith('mobile-'));
         expect(
@@ -562,7 +561,7 @@ describe('structure — mobile i18n derivation from a narrower spec [structure]'
   }
 });
 
-describe('structure — mobile per-instance structural (full-multi-stack, §6.7) [structure]', () => {
+describe('structure — mobile per-instance structural (full-multi-stack) [structure]', () => {
   let scaffold: GeneratedScaffold;
 
   beforeAll(async () => {

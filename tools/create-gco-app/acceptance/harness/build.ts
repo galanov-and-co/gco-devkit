@@ -1,6 +1,6 @@
 /**
- * build (install + typecheck) helpers — the §6.4 "did real work" denominators
- * for typecheck / build checks (execution plan §6.2, §6.3, §6.4).
+ * build (install + typecheck) helpers — the "did real work" denominators
+ * for typecheck / build checks.
  *
  * A typecheck that exits 0 having compiled NOTHING is a false pass. `tsc
  * --noEmit` and `go build` leave nothing behind to inspect for the pure
@@ -30,7 +30,7 @@ const PRUNE_DIRS = new Set([
  * Recursively count files under `dir` whose name ends with one of `exts`
  * (include the dot, e.g. `.ts`). Build-output / dependency directories
  * (`node_modules`, `dist`, `.astro`, …) are pruned so the count reflects
- * genuine hand-written (or scaffolded) SOURCE — the §6.4 "did real work"
+ * genuine hand-written (or scaffolded) SOURCE — the "did real work"
  * denominator for a `tsc --noEmit` / `go build` check.
  *
  * Returns 0 for a missing directory (the caller asserts > 0).

@@ -1,5 +1,5 @@
 /**
- * Whether the pinned FormatJS resolves a `format_locale` tag exactly (decision 78): the rule `source.ts` holds a
+ * Whether the pinned FormatJS resolves a `format_locale` tag exactly: the rule `source.ts` holds a
  * `format_locale` outside the registry to, and `test/registry/resolve.ts` reads.
  *
  * Per format class, the `locale-data` file the tag's `localeChain` reads first is registered from this package's own
@@ -64,7 +64,7 @@ function scriptKeepingChain(tag: string): string[] {
 }
 
 /**
- * Whether `code` has FormatJS data for `set` (the mask's second input, decision 78): the installed package's
+ * Whether `code` has FormatJS data for `set` (the mask's second input): the installed package's
  * `locale-data` file for the code or its canonical alias, a truncation that drops no script, or a carried file.
  */
 export function hasFormatJsData(code: string, set: FormatDataSet): boolean {

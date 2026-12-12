@@ -1,8 +1,7 @@
 /**
- * structure — CI command extraction & the §2 governing-rule mapping check
- * (execution plan §6.2, §6.6, §2).
+ * structure — CI command extraction & the governing-rule mapping check.
  *
- * THE §2 RULE. "Every check must be auto-invoked somewhere, and is the SAME
+ * THE RULE. "Every check must be auto-invoked somewhere, and is the SAME
  * command in CI and locally." A scaffolded `.github/workflows/*.yml` is a thin
  * caller — its real `run:` steps live in the devkit's reusable workflows
  * (`.github/workflows/gco-*.yml`). So a CI job can run `pnpm run lint:tsc` /
@@ -17,8 +16,8 @@
  *  2. EVERY classified `project-script` / `make` step maps to a REAL script in
  *     the correct scaffolded `package.json` (root, the named workspace, or —
  *     for `pnpm --filter` — the filtered workspace) or a real `Makefile`
- *     target. An unmapped step is a §2 violation → the test FAILS.
- *  3. §6.4 no-op guard — the analysis must have actually FOUND and classified
+ *     target. An unmapped step is a rule violation → the test FAILS.
+ *  3. No-op guard — the analysis must have actually FOUND and classified
  *     `run:` steps (every scenario yields dozens) and produced ≥1 successful
  *     mapping. A check that vacuously passed on zero steps would be worthless.
  *  4. Every reusable-workflow `uses:` that pointed into the devkit `common/**`
@@ -64,7 +63,7 @@ interface CompositeScriptRef {
  * Every `pnpm <script>` invoked from an `&&`-chained script in any scaffolded
  * `package.json`, split into those that resolve and those that do not.
  *
- * WHY THIS IS NOT COVERED BY THE §2 MAPPING ABOVE. That check classifies steps
+ * WHY THIS IS NOT COVERED BY THE MAPPING ABOVE. That check classifies steps
  * invoked from a workflow `run:`. A composite script — `performance:all`,
  * `quality:local`, `lint:all`, `test:all` — is invoked by a developer, a
  * lefthook hook, or another script, never directly by CI, so no `run:` step
@@ -129,7 +128,7 @@ async function collectCompositeScriptRefs(
   return { refs, dangling };
 }
 
-describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) [structure]', () => {
+describe('structure — CI command ⇒ scaffolded command mapping [structure]', () => {
   const scaffolds = new Map<string, GeneratedScaffold>();
   const reports = new Map<string, CiMappingReport>();
 
@@ -151,7 +150,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
 
   for (const scenario of SCENARIOS) {
     describe(scenario.slug, () => {
-      it('§6.4 — the analyzer found and classified real run: steps', () => {
+      it('the analyzer found and classified real run: steps', () => {
         const report = reports.get(scenario.slug)!;
         // Every scenario emits ≥1 reusable workflow with dozens of `run:`
         // steps — a zero here means the parser/resolver silently failed.
@@ -193,7 +192,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
         ).toBeGreaterThan(0);
       });
 
-      it('§2 — every CI project-script / make step maps to a local command', () => {
+      it('every CI project-script / make step maps to a local command', () => {
         const report = reports.get(scenario.slug)!;
         const detail = report.violations
           .map(
@@ -204,7 +203,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
           .join('\n');
         expect(
           report.violations,
-          `${scenario.slug}: ${report.violations.length} §2 violation(s) — ` +
+          `${scenario.slug}: ${report.violations.length} mapping violation(s) — ` +
             `a CI check with no scaffolded local command:\n${detail}`,
         ).toEqual([]);
       });
@@ -214,7 +213,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
           scaffolds.get(scenario.slug)!.projectDir,
         );
 
-        // §6.4 no-op guard — any scaffold with a component ships composite
+        // No-op guard — any scaffold with a component ships composite
         // scripts (`lint:all`, `test:all`, `quality:local`, `performance:all`).
         // Zero references means the scan stopped seeing them and the assertion
         // below would pass against nothing.
@@ -244,7 +243,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
       it('classifier produced no unbucketed PROJECT-looking steps', () => {
         // `unknown` steps are allowed (release/deploy shell glue), but they are
         // surfaced here so a regression that mis-classifies a real project
-        // check as `unknown` (thus skipping the §2 check for it) is visible.
+        // check as `unknown` (thus skipping the mapping check for it) is visible.
         const report = reports.get(scenario.slug)!;
         const unknownPnpm = report.analysis.allRunSteps.filter(
           (s) =>
@@ -258,9 +257,9 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
         ).toEqual([]);
       });
 
-      // Phase 4 — the input-gated `pnpm run lint:svelte` step in
+      // The input-gated `pnpm run lint:svelte` step in
       // gco-website-ci.yml (conditional on the `svelte` workflow input) must
-      // still MAP to each scaffolded website's lint:svelte script. The §2 "no
+      // still MAP to each scaffolded website's lint:svelte script. The "no
       // violations" assertion above cannot catch a step the analyzer silently
       // DROPPED — an unmapped-but-uncollected step produces no violation (a
       // silent hole). So assert the pairing POSITIVELY: a `lint:svelte` hit is
@@ -292,7 +291,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
   }
 
   // A `pnpm run --if-present <script>` step is skipped wherever its script is
-  // absent, so the per-scenario §2 check never flags it. A misspelt script
+  // absent, so the per-scenario mapping check never flags it. A misspelt script
   // (`i18n:synk`) would be absent everywhere: fail one that maps in no scenario.
   it('every --if-present CI step maps to a script in at least one scenario', () => {
     const mapped = new Set(
@@ -314,7 +313,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
   });
 
   // A single explicit no-op-disproof for the headline scenario: report the
-  // exact run-step counts so the suite output proves the §6.6 check did work.
+  // exact run-step counts so the suite output proves the mapping check did work.
   it('full-stack — reports a non-trivial classified run-step inventory', () => {
     const report = reports.get('full-stack')!;
     // These thresholds are deliberately well below the observed counts
@@ -328,7 +327,7 @@ describe('structure — CI command ⇒ scaffolded command mapping (§6.6 / §2) 
     expect(report.hits.length).toBeGreaterThanOrEqual(20);
     // Emit the inventory so a human reading CI output can see real work done.
     console.log(
-      `[§6.6] full-stack run-step inventory — total=${report.totalRunSteps} ` +
+      `[ci-mapping] full-stack run-step inventory — total=${report.totalRunSteps} ` +
         `project-script=${report.projectScriptCount} make=${report.makeCount} ` +
         `infra=${report.infraCount} unknown=${report.unknownCount} ` +
         `mapped=${report.hits.length} violations=${report.violations.length} ` +

@@ -2,15 +2,14 @@
  * UNIT — gco-devkit's Release run publishes every released path FROM THAT
  * PATH'S RELEASE COMMIT, and Release runs never overlap (gco-devkit#600).
  *
- * WHY THIS FILE EXISTS. On 2026-09-26 release PRs #599 and #580 merged seconds
- * apart. Release run 36256523381 ran on the first merge commit (`9f78e09`), and
- * its release-please step found BOTH merged release PRs and cut both releases —
- * `create-gco-app-v4.2.4` at `ec82dbd`, `openapi-toolkit-v2.1.1` at `9f78e09`.
- * Every publish job then checked out the run's own push SHA, where
- * `tools/create-gco-app/package.json` still read `4.2.3`, and job 108444391742
- * died on `409 Cannot publish over existing version`. The second Release run
- * raced the first through release-please and died on `Label does not exist`,
- * so nothing ever published `4.2.4`.
+ * WHY THIS FILE EXISTS. When two release pull requests merge seconds apart, the
+ * Release run on the first merge commit finds BOTH merged release pull requests
+ * in its release-please step and cuts both releases, each at its own release
+ * commit. A publish job that checks out the run's own push SHA reads a
+ * `package.json` that still holds the previous version and dies on
+ * `409 Cannot publish over existing version`, and a second Release run racing
+ * the first through release-please dies on `Label does not exist`, so nothing
+ * publishes the new version.
  *
  * WHAT IS PINNED, and how.
  *   - The classify step's `run:` body is pulled out of `devkit-release.yml` by

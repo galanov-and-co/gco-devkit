@@ -1,11 +1,11 @@
 /**
- * The live-count island (phase-7-cldr-data.md steps 4 and 5, D13 option B): an island that formats a live count at
+ * The live-count island: an island that formats a live count at
  * runtime, copied into a fresh Tier 0 website (`maxTier: 0`) on three default-language pages. The page's language
- * decides its format data at build (PD-44). `hy` is off the browser allowlist for the number set:
- * - the compiled `hy` page's island formats the declared type only, through step 5's compiled formatter (PD-80):
+ * decides its format data at build. `hy` is off the browser allowlist for the number set:
+ * - the compiled `hy` page's island formats the declared type only, through the compiled formatter:
  *   no FormatJS module, and the page stays under the 30 KB `/*` script budget;
  * - the second `hy` page's island also formats an undeclared percent, so its number set formats through FormatJS
- *   alone (PD-81): `hy`'s number data and the `NumberFormat` polyfill, with its own budget entry.
+ *   alone: `hy`'s number data and the `NumberFormat` polyfill, with its own budget entry.
  * `de` is on the allowlist, so its island bundles neither. No island holds the root-pattern assert.
  *
  * Its own scaffold, not a shared one: it adds a dependency and pages, and its controls rebuild in place.

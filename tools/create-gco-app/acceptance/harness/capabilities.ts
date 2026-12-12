@@ -1,5 +1,5 @@
 /**
- * Tier + capability matrix for the acceptance suite (execution plan §6.2, §6.8).
+ * Tier + capability matrix for the acceptance suite.
  *
  * A *tier* governs how much of the positive and negative phases runs; a
  * *capability* is an external prerequisite (a tool/daemon being present).

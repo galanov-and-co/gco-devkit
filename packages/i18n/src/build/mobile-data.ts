@@ -49,7 +49,7 @@ export function pluralLookupPath(tag: string): string[] {
  * formatters it is its format locale's `localeChain`, the lookup web and Worker data take (`kmr` reads `ku.js`, its
  * canonical alias's; gco-devkit#652). A pseudo tag goes by its own tag too, as the runtime formats it: FormatJS looks
  * `ar-XB` up as `ar`, never as its English source. Where the install has no file on that path, the first carried
- * file along it, by its `@galanov-and-co/i18n/formatjs-data/` id (`carried-data.ts`, decision 78).
+ * file along it, by its `@galanov-and-co/i18n/formatjs-data/` id (`carried-data.ts`).
  */
 export function mobileDataFile(
   { pkg, set, tag }: { readonly pkg: string; readonly set: DataSet; readonly tag: string },

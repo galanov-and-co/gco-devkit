@@ -708,7 +708,7 @@ describe('release-gate.mjs decide', () => {
   });
 });
 
-describe("release-gate.mjs decide: the release PR's latest CI run (decision 82)", () => {
+describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e installs from the registry", () => {
   /** Decides `scenario`, plain or with `--before-merge`, and returns the one status posted with the log. */
   const verdict = (
     scenario: Scenario,

@@ -27,8 +27,8 @@ const tag = toLocaleTag;
 const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'node').length > 0);
 
 describe('loadFormatData routes Node through FormatJS for the sets Node lacks', () => {
-  // 41 and 27 before decision 78: ht, ny, myv, ss's kin and the rest now format a set as a format_locale Node prints.
-  // 33 and 24 before decision 83: a set Node prints otherwise than the pinned FormatJS now formats through it.
+  // ht, ny, myv, ss's kin and the rest format a set as a format_locale Node prints, and a set Node prints otherwise
+  // than the pinned FormatJS formats through it.
   it('covers the 41: the 31 with CLDR plural rules and 10 of the 46', () => {
     expect(NODE_GAPS).toHaveLength(41);
     expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(31);
@@ -73,7 +73,7 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
     expect(getNumberFormat(tag('pap'))).not.toBeInstanceOf(Intl.NumberFormat);
   });
 
-  // ny, PD-139's first case, formats every set as en since decision 78: Node prints it with no data loaded.
+  // ny, PD-139's first case, formats every set as en: Node prints it with no data loaded.
   it('formats ny as en with the engine’s own Intl', () => {
     expect(formatDataSets('ny', 'node')).toEqual([]);
     expect(resolveFormatLocale('ny', 'number')).toBe('en');
@@ -95,8 +95,7 @@ describe('a currency FormatJS’s data has a symbol for and no name', () => {
   });
 });
 
-// ts, carried: its data holds only `other`, where its plural rules select `one` for 1 (myv was this case before
-// decision 78 moved its relative time to ru).
+// ts, carried: its data holds only `other`, where its plural rules select `one` for 1.
 describe('the production path where the set is a gap: relative time of ts in Node', () => {
   it.each(['ts'])('%s prints CLDR 48’s string, for 1 day and for 3', async (code) => {
     await loadFormatData(code);

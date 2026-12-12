@@ -7,8 +7,7 @@
  * the single mechanism this portfolio relies on to notice that a native pin has
  * drifted off the SDK's own `bundledNativeModules.json`. Its semantics are
  * UNSTABLE across releases — which checks run, what they grade, and whether a
- * mismatch is an error or a warning have all moved — and that instability is
- * recorded as D2 in the plan's decisions log. The sole compensation on record was
+ * mismatch is an error or a warning have all moved. The sole compensation on record was
  * a MANUAL mutate-restore inside `node_modules`, verified by sha256, run once by
  * hand. A control that runs once is not a control.
  *

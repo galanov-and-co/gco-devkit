@@ -1,5 +1,5 @@
 /**
- * Step 12 of `createProject` — the `issues schema apply` preview (plan phase 7, step 7.6).
+ * Step 12 of `createProject` — the `issues schema apply` preview.
  *
  * WHY THIS FILE EXISTS. Step 12 is gated on `git`, and every other scaffold in this
  * repository's tests runs `--no-git`. So until this file, nothing reached the call at all:

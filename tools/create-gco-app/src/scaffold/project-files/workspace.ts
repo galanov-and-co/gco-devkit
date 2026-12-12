@@ -226,7 +226,7 @@ export const POSTGRES_MIGRATE_NEEDED = NEEDED_FLOORS[POSTGRES_MIGRATE]!;
 
 /**
  * First-party entries `add` raises across a release line rather than refusing, with the earlier line it raises from:
- * postgres-migrate from 2.x, whose cost `describePostgresMigrateCatalogChange` names (decision 40's behaviour, kept).
+ * postgres-migrate from 2.x, whose cost `describePostgresMigrateCatalogChange` names.
  * An entry admitting no release of that earlier line is refused like any other.
  */
 const RAISED_ACROSS_A_LINE: ReadonlyMap<string, string> = new Map([[POSTGRES_MIGRATE, '>=2.0.0 <3.0.0-0']]);
@@ -412,7 +412,7 @@ export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): 
 /**
  * Raise the project's catalog entry for postgres-migrate when it admits a release below the one the templates need
  * (`POSTGRES_MIGRATE_NEEDED`), add it when it is missing, or refuse it, before writing, when it admits no release from
- * 2.0.0 on: `planCatalog`'s rule for that one name (decision 40), which raises a range admitting only 2.x too. Returns
+ * 2.0.0 on: `planCatalog`'s rule for that one name, which raises a range admitting only 2.x too. Returns
  * what was written, or undefined when nothing was.
  */
 export async function ensurePostgresMigrateCatalog(

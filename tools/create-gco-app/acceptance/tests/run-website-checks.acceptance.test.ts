@@ -1,7 +1,7 @@
 /**
- * run — website checks (execution plan §6.2, §6.3 website rows, §6.4).
+ * run — website checks.
  *
- * Covers every §6.3 website row, three-phase, against an installed scaffold:
+ * Covers every website check row, three-phase, against an installed scaffold:
  *
  *  | check                     | positive + no-op proof       | negative          |
  *  |---------------------------|------------------------------|-------------------|
@@ -48,8 +48,7 @@
  *  |                           | (not a table parse)          | bloat the island  |
  *  |                           |                              | import graph;     |
  *  |                           |                              | a React island    |
- *  |                           |                              | page (decisions   |
- *  |                           |                              | §4)               |
+ *  |                           |                              | page              |
  *  | performance:lighthouse    | exit 0; this run saved one   | (no clean neg)    |
  *  |                           | scored lhr per configured    |                   |
  *  |                           | run × configured URL, each   |                   |
@@ -66,7 +65,7 @@
  * import graph. Two negatives split the mechanism: one breaches through the HTML
  * document (measurable long before any graph walk), one breaches through the
  * island's own import graph and grows the document by nothing. A third asserts
- * decisions §4 end to end — a React fallback island page fails the Svelte-sized
+ * the React fallback island end to end — a React fallback island page fails the Svelte-sized
  * `script` budget and passes ONLY with a per-page entry keyed on the real page
  * path (`/<componentName>/…`).
  *
@@ -77,7 +76,7 @@
  * `island-probe` page under `src/pages/<defaultLocale>/`) into its
  * `withMutatedCopy` copy and runs its positive there as well as its negative.
  *
- * SVELTE ISLANDS (Phase 4). The `lint:svelte` gate + the `.svelte` compile
+ * SVELTE ISLANDS. The `lint:svelte` gate + the `.svelte` compile
  * path of the existing checks are proved non-vacuously here:
  *  - `lint:svelte` positive proves the website contains `.svelte` sources and
  *    svelte-check reports a completed diagnostics run; its negative injects a
@@ -89,8 +88,7 @@
  *  - two `lint:code` negatives prove existing gates are NOT vacuous on
  *    `.svelte`: a deep cross-module import fires `local/module-boundary` (the
  *    mandatory silent-hole guard), and an `<img>` without `alt` fires
- *    `svelte/valid-compile` — the ENTIRE static a11y net for `.svelte` per
- *    decisions §2/§8, so its repeatable proof is MANDATORY (a11y keep-or-drop:
+ *    `svelte/valid-compile` — the ENTIRE static a11y net for `.svelte`, so its repeatable proof is MANDATORY (a11y keep-or-drop:
  *    KEPT, upgraded from optional; it costs one extra mutated-copy run but is
  *    the only static a11y coverage `.svelte` has).
  *
@@ -105,7 +103,7 @@
  * a violation a `.svelte`-blind scanner would miss, so it doubles as the
  * scanner's `.svelte`-coverage proof.
  *
- * §6.3 flags `performance:lighthouse` as positive+no-op only (threshold /
+ * `performance:lighthouse` is positive+no-op only (threshold /
  * environment sensitive) — no negative mutation. Its positive still gates on
  * exit 0, so lhci's `error`-level assertions (category scores >= 0.95 on
  * mobile, LCP, unused and unminified JS/CSS, font-display) fail the row, and a
@@ -127,13 +125,13 @@
  * keys (`VISUAL_ROW_KEYS`), so the Docker-run rows run and are timed on their
  * own; this file registers every other website row (`{ except: VISUAL_ROW_KEYS }`).
  *
- * §6.4 NO-OP RULES:
+ * NO-OP RULES:
  *  - lint:css / lint:code run with a JSON formatter → files-linted > 0.
  *  - test:unit / test:integration parse the vitest JSON reporter → tests > 0.
  *  - test:build attributes tests to each of its two files.
  *  - build asserts `dist/` is non-empty and parses assert-build's summary.
  *
- * §6.7 — `multi-website` asserts PER-INSTANCE: both `main` and `admin`
+ * `multi-website` asserts PER-INSTANCE: both `main` and `admin`
  * websites are asserted. The FIRST (`main`) runs every row above; the SECOND
  * (`admin`) runs three, chosen by which property is per-instance:
  *
@@ -155,7 +153,7 @@
  *  |                          | input.                                          |
  *  | `performance:page-weight`| the per-page budget key is the page path the    |
  *  | — React island           | interpolated `base` produces                    |
- *  | [decisions §4]           | (`/<name>/<defaultLocale>/react-probe`), and    |
+ *  |                          | (`/<name>/<defaultLocale>/react-probe`), and    |
  *  |                          | the three legs                                  |
  *  |                          | assert exactly that: no entry FAILS, an entry   |
  *  |                          | keyed `/react-probe` still FAILS, and one keyed |
@@ -292,7 +290,7 @@ function probeSelector(utility: string): string {
 }
 
 /**
- * Install the Playwright Chromium browser for a website instance (§6.8
+ * Install the Playwright Chromium browser for a website instance (the
  * "browsers" capability). The website `a11y` check runs axe in a REAL host
  * Chromium via `@axe-core/playwright` — unlike `vrt:check`, which uses the
  * pinned Playwright Docker image.
@@ -405,7 +403,7 @@ async function a11yEnv(): Promise<Record<string, string>> {
  * It stays because a crashed or timed-out run can still leave a daemon behind,
  * and the next run in that directory adopts it through the lock file and scans
  * STALE content: a negative against a mutated copy passing because the
- * surviving server still served the unmutated original (a §6.4 false-positive).
+ * surviving server still served the unmutated original (a no-op false-positive).
  * A copy carries its source's lock, so the shared directory's servers are
  * stopped before each copy is made.
  */
@@ -421,7 +419,7 @@ async function stopPreviews(websiteDir: string): Promise<void> {
 
 /**
  * Run the website check matrix against ONE website instance.
- * `full-multi-stack` registers this twice (§6.7 per-instance assertion).
+ * `full-multi-stack` registers this twice (the per-instance assertion).
  *
  * The FIRST website runs every row; every LATER one runs only the rows NOT
  * registered through `firstInstanceOnly` — see the header's per-instance table.
@@ -504,7 +502,7 @@ function websiteChecks(
           result.exitCode,
           `website ${name} build failed:\n` + result.output.slice(-2500),
         ).toBe(0);
-        // §6.4 no-op proof — Astro must have emitted dist/.
+        // No-op proof — Astro must have emitted dist/.
         const distCount = await countFilesRecursive(
           path.join(feDir(scaffold), 'dist'),
         );
@@ -607,7 +605,7 @@ function websiteChecks(
         await ensureBuilt();
         const css = await emittedCss(path.join(feDir(scaffold), 'dist'));
 
-        // §6.4 no-op proof: a stylesheet that emitted nothing would satisfy
+        // No-op proof: a stylesheet that emitted nothing would satisfy
         // every absence claim in the negative row below, so the positive row
         // is what establishes that this build emits utilities at all.
         expect(
@@ -712,7 +710,7 @@ function websiteChecks(
       async () => {
         const scaffold = getScaffold();
         // The scaffold's `lint:css` is stylelint; run it with the JSON
-        // formatter for the §6.4 files-linted proof.
+        // formatter for the files-linted proof.
         const result = await runCommand(
           'pnpm',
           [
@@ -731,7 +729,7 @@ function websiteChecks(
         ).toBe(0);
         expect(
           countStylelintFiles(result),
-          `website ${name} stylelint linted 0 files — no-op (§6.4)`,
+          `website ${name} stylelint linted 0 files — no-op`,
         ).toBeGreaterThan(0);
       },
       8 * 60_000,
@@ -866,7 +864,7 @@ function websiteChecks(
         expect(stylelintWarnings(result)).toEqual([]);
         expect(
           countStylelintFiles(result),
-          `website ${name} stylelint linted 0 files — no-op (§6.4)`,
+          `website ${name} stylelint linted 0 files — no-op`,
         ).toBeGreaterThan(0);
         expect(result.output).toContain('/src/styles/global.css"');
       },
@@ -890,7 +888,7 @@ function websiteChecks(
         ).toBe(0);
         expect(
           countEslintFiles(result),
-          `website ${name} eslint linted 0 files — no-op (§6.4)`,
+          `website ${name} eslint linted 0 files — no-op`,
         ).toBeGreaterThan(0);
       },
       8 * 60_000,
@@ -987,7 +985,7 @@ function websiteChecks(
         );
         expect(
           sources,
-          `website ${name} contains 0 authored .svelte sources — no-op (§6.4)`,
+          `website ${name} contains 0 authored .svelte sources — no-op`,
         ).toBeGreaterThan(0);
         expect(
           result.exitCode,
@@ -999,7 +997,7 @@ function websiteChecks(
         // accepts the older human summary for other callers.
         expect(
           countSvelteCheckFiles(result),
-          `website ${name} lint:svelte type-checked 0 files — no-op (§6.4). ` +
+          `website ${name} lint:svelte type-checked 0 files — no-op. ` +
             `Neither output shape carried a file count:\n` +
             result.output.slice(-1500),
         ).toBeGreaterThan(0);
@@ -1062,7 +1060,7 @@ function websiteChecks(
           result.exitCode,
           `website ${name} test:unit failed:\n` + result.output.slice(-2500),
         ).toBe(0);
-        // §6.4 no-op proof — the ISLAND test file itself must contribute > 0
+        // No-op proof — the ISLAND test file itself must contribute > 0
         // tests. This is the non-vacuous `.svelte`-collection proof: a
         // suite-wide total cannot distinguish "island test ran" from "island
         // test silently dropped, other tests carried the total".
@@ -1122,7 +1120,7 @@ function websiteChecks(
           result.exitCode,
           `website ${name} test:unit failed:\n` + result.output.slice(-2500),
         ).toBe(0);
-        // §6.4 no-op proof — the ARCHITECTURE FITNESS file itself must
+        // No-op proof — the ARCHITECTURE FITNESS file itself must
         // contribute > 0 tests. If it were silently not collected (renamed /
         // dropped from the scaffold) the scaffold would ship no cycle /
         // shared-isolation gate at all, yet a suite-wide total stays green.
@@ -1219,7 +1217,7 @@ function websiteChecks(
       10 * 60_000,
     );
 
-    // MANDATORY (decisions §2/§8): `svelte/valid-compile` is the ENTIRE static
+    // MANDATORY: `svelte/valid-compile` is the ENTIRE static
     // a11y net for `.svelte` (no eslint-plugin-svelte a11y category; hand-rolled
     // a11y, no headless lib) — its repeatable proof must live here.
     rows('lint:code:svelte-a11y:negative').skipIf(gate.skip)(
@@ -1284,7 +1282,7 @@ function websiteChecks(
         ).toBe(0);
         expect(
           countTotalTests(result),
-          `website ${name} test:unit ran 0 tests — no-op (§6.4)`,
+          `website ${name} test:unit ran 0 tests — no-op`,
         ).toBeGreaterThan(0);
       },
       10 * 60_000,
@@ -1368,7 +1366,7 @@ function websiteChecks(
         ).toBe(0);
         expect(
           countTotalTests(result),
-          `website ${name} test:integration ran 0 tests — no-op (§6.4)`,
+          `website ${name} test:integration ran 0 tests — no-op`,
         ).toBeGreaterThan(0);
       },
       10 * 60_000,
@@ -1414,7 +1412,7 @@ function websiteChecks(
       // Against the ECHO-STRIPPED output. `pnpm run` prints `$ tsx
       // scripts/a11y/check-accessibility.ts` before running it, and that single
       // line satisfies TWO of the three alternatives below — so against the raw
-      // output this §6.4 no-op proof could not fail, however little the check
+      // output this No-op proof could not fail, however little the check
       // did. The how-to's "assert attribution on echo-stripped output" rule
       // exists for exactly this shape: a needle that appears in the command as
       // well as in its output.
@@ -1425,7 +1423,7 @@ function websiteChecks(
           emitted.slice(-2000),
       ).toBe(true);
 
-      // §6.4 no-op proof, from the JSON report rather than the printed summary.
+      // No-op proof, from the JSON report rather than the printed summary.
       // The string match above is inert against the failure this row exists to
       // catch: a run that never reaches a page still prints the word
       // "accessibility" a dozen times. What distinguishes a real check is that
@@ -1629,7 +1627,7 @@ function websiteChecks(
         for (const suffix of [HEAD_TEST_SUFFIX, PICKER_TEST_SUFFIX]) {
           expect(
             countTestsForFile(result, suffix),
-            `website ${name} test:build did not collect ${suffix} — no-op (§6.4)`,
+            `website ${name} test:build did not collect ${suffix} — no-op`,
           ).toBeGreaterThan(0);
         }
       },
@@ -1716,7 +1714,7 @@ function websiteChecks(
             result.output.slice(-2500),
         ).toBe(0);
 
-        // §6.4 no-op proof, from the JSON report rather than the printed table.
+        // No-op proof, from the JSON report rather than the printed table.
         // Exit 0 alone is what this check looked like for its whole life while
         // reporting `javascript: 0 B` on every hydrated page — the blind spot
         // the plan exists to close. So assert what it MEASURED.
@@ -1942,7 +1940,7 @@ function websiteChecks(
       16 * 60_000,
     );
 
-    // ── decisions §4 — the sanctioned React fallback island ────────────────
+    // ── the sanctioned React fallback island ───────────────────────────────
     // Island JS lands in `javascript` against a SVELTE-sized `script` budget, so
     // a React island page fails until someone adds an explicit per-page entry.
     // That is the entire policy: the exception stays legitimate but becomes
@@ -1968,7 +1966,7 @@ function websiteChecks(
     // version bump.
     rows('performance:page-weight:react-island').skipIf(gate.skip)(
       'performance:page-weight — a React island page fails, and passes only ' +
-        'with a correctly-keyed per-page budget [decisions §4]',
+        'with a correctly-keyed per-page budget',
       async () => {
         const scaffold = getScaffold();
         await withMutatedCopy(
@@ -2009,7 +2007,7 @@ function websiteChecks(
             expect(
               noEntry.exitCode,
               `a React island page must FAIL the Svelte-sized script budget ` +
-                `(decisions §4 option (a)):\n` + noEntry.output.slice(-2500),
+                `(the per-page entry is the sanctioned fallback):\n` + noEntry.output.slice(-2500),
             ).not.toBe(0);
 
             const report = await readNewestPageWeightReport(copyFe);
@@ -2156,9 +2154,9 @@ function websiteChecks(
       20 * 60_000,
     );
 
-    // ── performance:lighthouse — POSITIVE + NO-OP ONLY (§6.3) ─────────────
+    // ── performance:lighthouse — POSITIVE + NO-OP ONLY ────────────────────
     rows('performance:lighthouse:positive').skipIf(gate.skip)(
-      'performance:lighthouse — runs [positive, no-op only — §6.3 no clean negative]',
+      'performance:lighthouse — runs [positive, no-op only — no clean negative]',
       async () => {
         const scaffold = getScaffold();
         await ensureBuilt();
@@ -2169,7 +2167,7 @@ function websiteChecks(
           timeout: 12 * 60_000,
           env: lighthouseEnv,
         });
-        // §6.3 flags performance:lighthouse as threshold/environment sensitive
+        // performance:lighthouse is threshold/environment sensitive
         // with NO clean deterministic negative; the positive still asserts the
         // exit code and that Lighthouse did the work. Never a word in the
         // output: pnpm echoes the script name and `lhci` with it, so a deleted
@@ -2242,7 +2240,7 @@ function websiteChecks(
   });
 }
 
-describe('run — website checks per-instance (full-multi-stack, §6.7) [run]', () => {
+describe('run — website checks per-instance (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   beforeAll(async () => {
     if (gate.skip) return;
@@ -2259,7 +2257,7 @@ describe('run — website checks per-instance (full-multi-stack, §6.7) [run]', 
       lighthouseEnv = { CHROME_PATH: await playwrightChromium(scaffold, 'main') };
     }
   }, 15 * 60_000);
-  // §6.7 — both websites in full-multi-stack are asserted, the second through
+  // Both websites in full-multi-stack are asserted, the second through
   // the reduced per-instance battery (see the header).
   websiteChecks(() => scaffold, 'main', 'full');
   websiteChecks(() => scaffold, 'admin', 'per-instance');

@@ -223,7 +223,7 @@ describe('skipAllowList', () => {
     const allow = skipAllowList(['docker']);
     expect(allow).toHaveLength(1);
     // `NoUnexpectedSkips` requires BOTH globs to match; the entry is deliberately
-    // blanket — the reporter cannot see WHY a test skipped (decisions.md §8).
+    // blanket — the reporter cannot see WHY a test skipped.
     expect(allow[0]).toEqual({ file: '**', fullName: '*' });
   });
 });

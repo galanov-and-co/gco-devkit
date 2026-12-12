@@ -682,7 +682,7 @@ describe('runTree', () => {
   }, 30_000);
 });
 
-// ─── create — the install-and-tsc proof, in one of two modes (decision 82) ───────────────────────────────────────
+// ─── create — the install-and-tsc proof, in one of two modes ─────────────────────────────────────────────────────
 // Every PR but create-gco-app's release PR proves the install and `tsc --noEmit` on this checkout: `create
 // --no-install --no-git` in a temp directory outside any repository, `dev use-local-deps`, then the install line that
 // create prints. The acceptance tiers install the checkout too. A catalog that moves a third-party major with a

@@ -233,7 +233,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
       })),
     );
 
-    // §6.4 no-op proof, by NAME. A `≥1` count cannot tell "every Node template was
+    // No-op proof, by NAME. A `≥1` count cannot tell "every Node template was
     // inspected" from "one was, and the rest silently stopped matching" — which is
     // exactly what a flag added to a `FROM` line does, and exactly what happened on
     // the golang side below when `--platform=` was introduced: the guard stayed green
@@ -256,7 +256,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
       IS_NODE_IMAGE.test(df.contents),
     );
 
-    // No-op guard (§6.4): assert the EXACT count, not merely ≥1. A `≥1` check
+    // No-op guard: assert the EXACT count, not merely ≥1. A `≥1` check
     // cannot tell "all four were inspected" from "one was inspected and three
     // were silently skipped" — which is precisely how the `g`-flag `lastIndex`
     // bug hid a missing d1 assertion behind a passing test.
@@ -365,7 +365,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
       })),
     );
 
-    // §6.4 no-op proof, by NAME and by SET — the same form the Node block above uses.
+    // No-op proof, by NAME and by SET — the same form the Node block above uses.
     // Set equality is the stronger of the two: per-path `toContain` would still pass
     // if a sixth template started matching without being declared here.
     expect(
@@ -397,7 +397,7 @@ describe('corepack pin — single source of truth', () => {
       .split('\0')
       .filter((entry) => entry.length > 0);
 
-    // No-op guards (§6.4). The scan must cover files at all, and specifically
+    // No-op guards. The scan must cover files at all, and specifically
     // the files that WOULD carry a literal if this refactor regressed.
     expect(tracked.length, 'expected `git ls-files` to list tracked files').toBeGreaterThan(0);
     for (const rel of NODE_DOCKERFILE_TEMPLATES) {
@@ -558,7 +558,7 @@ describe('corepack pin — Renovate reachability', () => {
     // BOTH subjects are real bytes: `toolchain.ts` is read from disk, and the
     // Dockerfile is a real render of a real template. A synthetic string would
     // prove nothing about what Renovate actually reads, and would sail straight
-    // through the silent reformat this guard exists to catch (decisions.md §4) —
+    // through the silent reformat this guard exists to catch —
     // matchStrings[1] hardcodes single quotes and the spacing around `=`, and
     // nothing in this package's gates enforces either.
     const subjects = [
@@ -1025,7 +1025,7 @@ describe('scanner image pins — Renovate reachability', () => {
  * - the manager being deleted, renamed, or duplicated (`depNameTemplate` lookup);
  * - `fileMatch` no longer reaching a repo-root `package.json`;
  * - `matchStrings` losing the `currentValue` group, which blinds Renovate while the
- *   pattern still matches — the vacuity the Phase 1 review found in the scanner guard;
+ *   pattern still matches — the same vacuity the scanner guard once had;
  * - a pattern widening until it captures a SIBLING image's tag. That last one is a real
  *   risk here and not merely theoretical: two of these three share both a registry and a
  *   version shape (`pipelinecomponents/*`, no leading `v`), which is the whole reason
@@ -1077,7 +1077,7 @@ describe('gco-infra linter image pins — Renovate reachability', () => {
       // Counting matches is NOT enough: Renovate reads the version from the
       // `currentValue` named group and nowhere else, so a renamed or deleted group
       // blinds it while the pattern still matches. Assert the captured value exists and
-      // is version-shaped. (Same hole the Phase 1 review closed in the scanner guard.)
+      // is version-shaped. (The scanner guard closes the same hole.)
       const captured = matchStrings.flatMap((matchString) =>
         [...ref.matchAll(new RegExp(matchString, 'g'))].map((m) => m.groups?.['currentValue']),
       );
@@ -1400,7 +1400,7 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
       expect(contents, `${relPath}: renders goose's version from create-gco-app`).not.toContain('gooseVersion');
       expect(contents, `${relPath}: names a goose version as a go.mod requirement`).not.toMatch(GOOSE_REQUIRE_LITERAL);
     }
-    // §6.4 no-op guard, by name: the sweep reached both CLI sites.
+    // No-op guard, by name: the sweep reached both CLI sites.
     expect([...new Set(cliSites)].sort()).toEqual(Object.keys(DERIVED_PINS).sort());
     // Every other template naming goose imports the library, whose version go.mod gives and gco-doctor's goose-version rule (gco-devkit#1002) checks.
     for (const { relPath, contents } of mentioning.filter((t) => !cliSites.includes(t.relPath))) {

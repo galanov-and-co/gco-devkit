@@ -262,7 +262,7 @@ describe('classify — the bot label', () => {
   // The case above puts the body reference against `BOT_LABEL` alone, so it cannot tell
   // "body wins" from "bot wins" — a `classify()` that checked the label first would still
   // report `closes` there, as long as `closes` outranks `bot`. This is the three-way case
-  // the Phase 5 QA checklist names: a real reference in the body with BOTH the `bot` and
+  // that matters most: a real reference in the body with BOTH the `bot` and
   // `no-issue` labels worn at once. The ordering is structural today — `classify()` checks
   // `closes`/`refs` unconditionally before it ever looks at either label — so this is what
   // would notice a later edit that moved a label check above the body check.
@@ -727,7 +727,7 @@ describe('main', () => {
 
 /**
  * gco-devkit#958. A run's event payload is frozen when the event fires, and a re-run
- * replays it. On release PR #952 two of three runs carried payloads from before `bot`
+ * replays it. On one release pull request two of three runs carried payloads from before `bot`
  * landed, failed, and could never pass on re-run — while GitHub judged the required check
  * per check suite, so the pull request stayed BLOCKED. The check therefore reads the pull
  * request's labels and body from the API at run time; the payload contributes the number.

@@ -1433,7 +1433,7 @@ function assertBindingTargetShape(component: Component, target: BindingTarget): 
  * Bind a worker to a D1 database (`add binding <worker> d1 <db>`), or a Go service to its Postgres
  * database (`add binding <go> <db>`).
  *
- * For a worker it writes only what RFC D4 lists: `.gco.spec.json`, the worker's generated file,
+ * For a worker it writes only generated parts: `.gco.spec.json`, the worker's generated file,
  * its `wrangler.toml` bindings region (keeping each hand-filled id), its `package.json` entries by
  * key, `compose.yaml`'s worker service and D1 migration chain by key, and the workflow files'
  * generated parts. A missing or unclosed region, or an existing workflow file without its marks, is
@@ -1583,7 +1583,7 @@ async function assertDockerfileCopiesEdge(projectRoot: string, component: Compon
 
 /**
  * Bind a worker to a host's Durable Object class (`add binding api durable-object tenant Tenant`) or to an HTTP worker
- * through a service binding (`add binding gateway worker api`). It writes only what RFC D4 lists: `.gco.spec.json`,
+ * through a service binding (`add binding gateway worker api`). It writes only generated parts: `.gco.spec.json`,
  * the worker's generated file, its `wrangler.toml` bindings region, its `package.json` entries by key, and the
  * workflow files' generated parts; and, for a Durable Object binding, the worker's compose service, which runs each
  * host it binds a class on. A missing host or class, a worker of the wrong role, the worker itself and a second binding
@@ -1683,7 +1683,7 @@ export function addI18nNotice(result: AddI18nResult): string {
 /**
  * Give a worker the i18n part (`add i18n <worker>`), as `add worker <name> --i18n` renders it.
  *
- * It writes only the part's own files and what RFC D4 generates: the generated file, `package.json`'s entries by key,
+ * It writes only the part's own files and generated parts: the generated file, `package.json`'s entries by key,
  * `wrangler.toml`'s `I18N_MODE` and `assets` keys by key outside the bindings region (`setI18nWranglerKeys`), and
  * `"i18n": true` in `.gco.spec.json`; then it runs `gco-i18n sync`. A file it cannot edit is refused, naming it,
  * before anything is written. A file only the part has that the worker holds already is kept. It fills in a partial

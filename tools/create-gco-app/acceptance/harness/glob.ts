@@ -1,6 +1,6 @@
 /**
- * A faithful equivalent of lefthook's `gobwas` glob matcher (execution plan
- * §6.5 — lefthook glob sanity).
+ * A faithful equivalent of lefthook's `gobwas` glob matcher, for the lefthook
+ * glob sanity check.
  *
  * WHY a custom matcher. The scaffolded `lefthook.yml` declares
  * `glob_matcher: gobwas`, so lefthook compiles every hook `glob:` with
@@ -19,7 +19,7 @@
  * A plain `minimatch`/`picomatch` matcher would NOT replicate this: their `*`
  * stops at `/` by default, so `website/main/src/*.css` would (wrongly) match
  * zero files even though gobwas matches `src/styles/global.css`. That is the
- * exact false-negative the §6.5 check must avoid.
+ * exact false-negative the glob check must avoid.
  *
  * CHOICE: rather than add a Go dependency or a JS gobwas port (none is in the
  * dependency tree), we translate the gobwas pattern to a JS `RegExp`. The
@@ -100,14 +100,14 @@ function escapeRegExp(literal: string): string {
 
 /**
  * True when `relPath` (a scaffold-relative POSIX path) matches the gobwas
- * `pattern`. This is the single predicate the §6.5 lefthook test uses.
+ * `pattern`. This is the single predicate the lefthook test uses.
  */
 export function gobwasMatch(pattern: string, relPath: string): boolean {
   return gobwasToRegExp(pattern).test(relPath);
 }
 
 /**
- * Count how many of `relPaths` match a gobwas `pattern`. The §6.5 "did real
+ * Count how many of `relPaths` match a gobwas `pattern`. The "did real
  * work" assertion needs `>= 1` for every hook glob.
  */
 export function countGobwasMatches(

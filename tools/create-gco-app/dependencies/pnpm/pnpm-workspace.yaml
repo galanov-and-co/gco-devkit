@@ -23,7 +23,7 @@ catalog:
   '@fontsource/noto-sans-ol-chiki': 5.3.0
   '@fontsource/noto-sans-tifinagh': 5.3.0
   # HELD on datetimeformat 8, listformat 9, numberformat 10, pluralrules 7 and relativetimeformat 13: the next majors
-  # are unmeasured (gco-wiki decisions.md, decision 78), and these pins are the releases `@galanov-and-co/i18n` tests,
+  # are unmeasured, and these pins are the releases `@galanov-and-co/i18n` tests,
   # whose carried data for gn, pap, ts and tpi loads into them. The `allowedVersions` caps in
   # `configs/renovate/default.json` hold them and carry the retirement condition.
   '@formatjs/intl-datetimeformat': 8.2.2

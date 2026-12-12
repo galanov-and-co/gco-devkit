@@ -1,8 +1,7 @@
 /**
- * negative-fixture mutations for the run tier (execution plan §6.1,
- * §6.3 "Negative fixture" column).
+ * negative-fixture mutations for the run tier.
  *
- * Every run check whose §6.3 row carries a deterministic negative fixture has a
+ * Every run check whose row carries a deterministic negative fixture has a
  * mutator here. Each mutator takes a FRESH COPY's project root (never the
  * canonical scaffold — `withMutatedCopy` makes the copy) and applies ONE
  * known-violation mutation so that running ONLY that check exits non-zero.
@@ -187,7 +186,7 @@ export async function mutateMaturityGateExemption(projectDir: string): Promise<v
  * would trip stale-entry assertion [3] instead, and a mutation that fires the
  * wrong assertion proves the wrong thing.
  *
- * EVERY MOBILE MANIFEST MOVES, NOT JUST THE GRADED ONE, AND THE §6.7 FIXTURE IS WHY.
+ * EVERY MOBILE MANIFEST MOVES, NOT JUST THE GRADED ONE, AND THE TWO-APP FIXTURE IS WHY.
  * A catalog is workspace-wide: `full-multi-stack` scaffolds two mobile apps, both
  * declaring `expo-router: catalog:expo`. Retargeting only the app under test while
  * deleting the entry left the OTHER app pointing at a catalog key that no longer
@@ -428,7 +427,7 @@ export async function mutateCommittedSecret(projectDir: string): Promise<string>
  * config.yaml`. `check-manifest-coverage` walks `edge/workers/*` for any
  * `package.json` carrying an `openapi:codegen` script and asserts each is
  * listed in the config. A fresh worker dir with the right script shape +
- * absent from the config is the §6.3 negative.
+ * absent from the config is the negative.
  */
 export async function mutateOpenapiManifestMissing(projectDir: string): Promise<void> {
   const probeDir = path.join(projectDir, 'edge', 'workers', 't3-probe');
@@ -1031,7 +1030,7 @@ export const REACT_PROBE_ROUTE = 'react-probe';
  * against a Svelte-sized `script` budget, so a React island page FAILS until an
  * explicit per-page budget entry is added. That policy is the whole reason the
  * budget was not raised to fit React, and a policy with no regression coverage
- * decays — Phase 4 checked it by hand once.
+ * decays — it was once checked by hand only.
  *
  * This writes the page only. The budget override is a separate step
  * (`setPageWeightBudgetOverride`) so one build serves every leg of the proof:
@@ -1169,7 +1168,7 @@ export async function setPageWeightBudgetOverride(
  * It is deliberately NOT `ffmpeg-static`, the obvious copyleft candidate: the
  * scaffold's own `osv-scanner.toml` carries a baseline `license.ignore = true`
  * override for it, so injecting it would produce a mutation that detects
- * nothing and reports green — the exact false-confidence shape §6.4 exists to
+ * nothing and reports green — the exact false-confidence shape the no-op rule exists to
  * prevent. Before changing this probe, confirm the replacement is absent from
  * `templates/root/osv-scanner.toml.eta`.
  *
@@ -1839,7 +1838,7 @@ export async function mutateMobileEasSyncAfterPrebuild(
  * forbids routes from reaching past a module barrel (a deep "@/modules/<m>/<x>"
  * path) or importing the generated API client ("@/generated/..."), turning
  * "routes are a thin composition layer" into a hard gate and closing the
- * coverage inversion (audit §2.3 rec 2a).
+ * coverage inversion.
  *
  * We inject a DEEP module import ("@/modules/orders/internal"), NOT a bare
  * "@/generated/..." one: `full-multi-stack` mobile instances (`rider`/`driver`)
@@ -1870,8 +1869,8 @@ export async function mutateMobileRestrictedImport(
  * (eslint.config.mjs.eta §7 — error-level, scoped to `src/**`) bans color
  * literals (`#hex`/`rgb(`/`hsl(`) in `style` objects AND Tailwind arbitrary-value
  * color classes (`text-[#...]`/`bg-[rgb(...)]`) in `className` — the RN
- * replacement for the Stylelint token enforcement the platform switch dropped
- * (audit §2.3 rec 2b). We inject a `text-[#ff0000]` arbitrary-value class as the
+ * replacement for the Stylelint token enforcement the platform switch dropped.
+ * We inject a `text-[#ff0000]` arbitrary-value class as the
  * FIRST class in the Welcome screen's root `className`; the class string is
  * otherwise lint-clean, so the ONLY violation is the color rule — the failure is
  * attributable to `no-restricted-syntax`, not an incidental error.
@@ -1992,7 +1991,7 @@ export const MOBILE_TYPE_PROBES = {
 } as const;
 
 /**
- * mobile `test:unit` (PD-253, no line height below 1.5) ← a display leading
+ * mobile `test:unit` (no line height below 1.5) ← a display leading
  * token below the floor, `--leading-display: 1.02` in the app's `@theme`, worn
  * by the home screen's text. That text would have Thai marks and the acute of a
  * capital "É" cut on iOS, and `tests/line-height-floor.unit.test.ts` must refuse

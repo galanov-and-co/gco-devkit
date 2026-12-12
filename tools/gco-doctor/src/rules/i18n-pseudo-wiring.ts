@@ -8,7 +8,7 @@ import type { Component } from '../manifest.js';
 import type { RuleResult } from '../types.js';
 
 /**
- * The pseudo-locale gates of a maxTier-shape product, wired or not (decisions.md PD-111 gap 1). Each gate is off
+ * The pseudo-locale gates of a maxTier-shape product, wired or not. Each gate is off
  * until the product turns it on, so a removed sweep or caller leaves every job green: this is what reports it.
  *
  * - The `en-XA` and `ar-XB` sweep of every website is one file at the product root, `e2e/i18n-sweep.e2e.test.ts`,

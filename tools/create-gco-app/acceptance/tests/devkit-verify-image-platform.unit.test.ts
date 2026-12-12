@@ -14,8 +14,7 @@
  *      reports as `unknown/unknown`, so the real amd64-only fixture has two
  *      entries and the real `vrt-runner` fixture has two entries. A guard that
  *      compared lengths would pass both. The fixtures inlined here are the shapes
- *      captured from ghcr.io in
- *      `infra/planning/2026/07/20260731-dedicated-github-runners/phase-10-fixture-and-guard-evidence.md`.
+ *      captured from ghcr.io.
  *   2. **An auth failure must not read as a wrong architecture.** `unauthorized`
  *      (no credential) and `denied: denied` (a credential without access) are the
  *      same arm in two wordings, both observed against ghcr.io; a missing manifest

@@ -1,6 +1,5 @@
 /**
- * structure — `docker compose config` (execution plan §6.2, §6.3 structure row,
- * §6.4 no-op rule).
+ * structure — `docker compose config`.
  *
  * For EVERY scenario that produces a `compose.yaml` (all 12 do), this asserts:
  *  - `docker compose config` PARSES it (non-zero exit on a malformed file is a
@@ -9,12 +8,12 @@
  *    scenario — derived from its components + databases.
  *  - every website and Worker service rebuilds on a change to `i18n/` or
  *    `.gco.spec.json`: its image runs `gco-i18n sync` at build, so the
- *    container never reads either from the host. This is the §6.4
+ *    container never reads either from the host. This is the
  *    "expected service keys present, not just valid YAML" no-op guard: a check
  *    that only confirmed "valid YAML" would pass on a compose file missing
  *    half its services.
  *
- * Docker-gated: a VISIBLE skip with reason when Docker is unavailable (§6.8) —
+ * Docker-gated: a VISIBLE skip with reason when Docker is unavailable —
  * never a silent pass. `docker compose config` is the one structure check that needs
  * the Docker CLI.
  *
@@ -56,7 +55,7 @@ function expectedServiceKeys(scenario: Scenario): string[] {
   const keys = new Set<string>(['traefik']);
 
   for (const comp of scenario.components) {
-    // Mobile is a compose OPT-OUT (design §5.17): a native Expo client has no
+    // Mobile is a compose OPT-OUT: a native Expo client has no
     // container in the local stack, so `updateCompose` adds NO service for it.
     // Because this set is asserted for EXACT equality, omitting mobile here is
     // itself the compose-opt-out guard — if the scaffolder ever emitted a
@@ -115,7 +114,7 @@ describe('structure — docker compose config (all scenarios) [structure]', () =
 
   for (const scenario of SCENARIOS) {
     describe(scenario.slug, () => {
-      it('Phase 1 — produces a compose.yaml', async () => {
+      it('generate — produces a compose.yaml', async () => {
         const scaffold = scaffolds.get(scenario.slug);
         expect(scaffold, `scaffold for ${scenario.slug}`).toBeDefined();
         expect(await scaffoldHas(scaffold!.projectDir, 'compose.yaml')).toBe(
@@ -131,10 +130,10 @@ describe('structure — docker compose config (all scenarios) [structure]', () =
           const config = await dockerComposeConfig(scaffold.projectDir);
 
           const expected = expectedServiceKeys(scenario);
-          // §6.4 no-op guard: the expected set is non-empty (every scenario has
+          // No-op guard: the expected set is non-empty (every scenario has
           // at least `traefik`), so this assertion can never vacuously pass.
           expect(expected.length).toBeGreaterThan(0);
-          // §6.4: assert exact service keys, not merely "valid YAML".
+          // Assert exact service keys, not merely "valid YAML".
           assertComposeServices(config, expected);
 
           // The i18n inputs reach a website or Worker only through its image build.

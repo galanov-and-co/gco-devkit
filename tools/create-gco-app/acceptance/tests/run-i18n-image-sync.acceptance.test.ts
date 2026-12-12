@@ -1,10 +1,10 @@
 /**
- * run — each website and Worker image's `gco-i18n sync` succeeds on its own build context (decisions.md PD-114),
+ * run — each website and Worker image's `gco-i18n sync` succeeds on its own build context,
  * without Docker.
  *
  * The image copies the root manifests, `.gco.spec.json`, `i18n/` and every Worker's `package.json`, never a website's
- * or mobile app's, and a plain `sync` there refuses every web sibling it cannot version-check. Phase 11's
- * first full run found that only by building the 12 images. This file rebuilds each image's context instead: it reads
+ * or mobile app's, and a plain `sync` there refuses every web sibling it cannot version-check. A full
+ * run finds that only by building the 12 images. This file rebuilds each image's context instead: it reads
  * the rendered Dockerfile, copies what its COPY lines name up to the stage that syncs, links the shared scaffold's
  * install in place of the image's, and runs that stage's sync command.
  *

@@ -548,7 +548,7 @@ export const OPENAPI_CODEGEN_PENDING_NOTICE =
 
 export interface CreateProjectResult {
   /**
-   * Worker/go components left unbound by an ambiguous DB spec (F15) — the
+   * Worker/go components left unbound by an ambiguous DB spec — the
    * `create` CLI prints a discoverability notice for these.
    */
   unboundComponents: AmbiguouslyUnboundComponent[];
@@ -564,7 +564,7 @@ export interface CreateProjectResult {
    */
   issueSchema?: ApplyIssueSchemaResult;
   /**
-   * True when the project has an OpenAPI consumer (worker or go) and step 10.1 did not generate
+   * True when the project has an OpenAPI consumer (worker or go) and the codegen step did not generate
    * the committed OpenAPI artifacts, because `install` was off or the codegen failed: the caller
    * tells the operator to run `pnpm openapi:codegen` before the first commit (gco-devkit#659).
    */

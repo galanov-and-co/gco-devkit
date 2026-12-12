@@ -26,7 +26,7 @@
  *    works with nothing selected" bugs) plus `full-multi-stack` (the superset:
  *    every component type ×2, D1 ×2 and the one Postgres database both Go
  *    services share, exercising every
- *    per-instance assertion §6.7 needs in a single installed scaffold). Build and
+ *    per-instance assertion in a single installed scaffold). Build and
  *    run share these two pre-installed scaffolds via the suite's `globalSetup`
  *    — paying the ~12-min `pnpm install` cost once each instead of 12 + 6
  *    times across files.
@@ -89,7 +89,8 @@ export interface Scenario {
   readonly databases: readonly ScenarioDatabase[];
   /**
    * True when the scenario has ≥2 instances of any one component/db type —
-   * per §6.7 these MUST assert per-instance check invocation.
+   * these MUST assert per-instance check invocation, so a check that runs
+   * only the first instance cannot pass.
    */
   readonly isMultiInstance: boolean;
 }
@@ -181,7 +182,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     slug: 'multi-website',
-    description: 'Two websites — per-instance CI/check invocation (F13).',
+    description: 'Two websites — per-instance CI/check invocation.',
     components: [
       { type: 'website', name: 'main' },
       { type: 'website', name: 'admin' },
@@ -200,7 +201,7 @@ export const SCENARIOS: readonly Scenario[] = [
     slug: 'multi-schema-d1',
     description:
       'One worker + two D1 databases — ambiguous spec leaves the worker ' +
-      'unbound (F15); per-DB db:check.',
+      'unbound; per-DB db:check.',
     components: [{ type: 'worker', name: 'api' }],
     databases: [
       { type: 'd1', name: 'main' },
@@ -238,8 +239,8 @@ export const SCENARIOS: readonly Scenario[] = [
       'postgres database, which both Go services bind. Realistic dual-runtime ' +
       'shape (edge workers w/ D1, Go services sharing postgres, native mobile ' +
       'clients) used by both build and run so they pay one install cost between ' +
-      'them. Multi-instance everywhere so per-instance assertions (F13/F15 + ' +
-      'distinct mobile bundle IDs) fire ' +
+      'them. Multi-instance everywhere so per-instance assertions (per-website and ' +
+      'per-database checks, distinct mobile bundle IDs) fire ' +
       'without needing a separate multi-* scaffold. The 2 mobile apps ' +
       '(`rider`, `driver`) get per-instance CI workflows, per-instance lefthook ' +
       'hooks, and distinct reverse-DNS bundle IDs. Worker `api` takes the i18n ' +
@@ -258,7 +259,7 @@ export const SCENARIOS: readonly Scenario[] = [
 
 /**
  * The shared `full-multi-stack` scaffold's worker bound to a D1 after generation, each D1 with its migration. The
- * scenario binds none: with two D1s, `create` binds no worker to either (F15). `global-setup.ts` binds this one to
+ * scenario binds none: with two D1s, `create` binds no worker to either. `global-setup.ts` binds this one to
  * both, so the generated D1 session and migration tests run in `run-worker-checks`, not skipped.
  */
 export const SHARED_D1_BINDINGS = {

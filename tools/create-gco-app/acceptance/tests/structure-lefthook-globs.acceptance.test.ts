@@ -1,6 +1,5 @@
 /**
- * structure — lefthook glob sanity + create-vs-add `lefthook.yml` equality
- * (execution plan §6.2, §6.5, §6.4).
+ * structure — lefthook glob sanity + create-vs-add `lefthook.yml` equality.
  *
  * The scaffolded `lefthook.yml` declares `glob_matcher: gobwas` and gives each
  * per-component hook command a `glob:`. A glob that matches ZERO files in the
@@ -12,8 +11,8 @@
  *    present in the scaffold — on the `create`-built AND the `add`-built tree;
  *  - the two trees' `lefthook.yml` documents are DEEP-EQUAL once parsed.
  *
- * §6.5 explicitly requires running this against BOTH a `create`-built scaffold
- * and an `add`-built one — the D7 drift class (per-component hooks duplicated
+ * This runs against BOTH a `create`-built scaffold
+ * and an `add`-built one — the add-vs-create drift class (per-component hooks duplicated
  * between `lefthook.yml.eta` and `lefthook.ts`) is an add-vs-create-only bug,
  * so a `create`-only check would miss it. Two scenarios are exercised: the
  * full-stack one (website + worker + go + d1 — the richest hook set) and the
@@ -68,7 +67,7 @@
  * probe island (`acceptance/fixtures/probe-island`) into a copy and runs the
  * hook's own `pnpm lint:svelte` over it.
  *
- * §6.4 no-op guards — the glob tests assert they FOUND glob-bearing hooks, and
+ * No-op guards — the glob tests assert they FOUND glob-bearing hooks, and
  * the equality test asserts, BEFORE comparing, that the document it is about to
  * compare actually carries every dimension listed above. Two empty maps are
  * deep-equal; without that guard a `lefthook.yml` that parsed to nothing would
@@ -100,7 +99,7 @@ const execFileAsync = promisify(execFile);
  * restated here. `portfolio/rules/devops/security-scanning.md` §7 requires every
  * repository to declare both branch guards AND to run this in its own gate.
  *
- * WHY THIS IS ASSERTED HERE AND NOT ONLY IN run. The `lefthook.yml` D7 checks in
+ * WHY THIS IS ASSERTED HERE AND NOT ONLY IN run. The `lefthook.yml` drift checks in
  * this file prove the scaffolder EMITS the guards. They cannot prove anything
  * about a project once it exists: `check:guards` is what detects a guard that
  * someone later comments out, from inside the generated repo. Shipping the
@@ -152,10 +151,10 @@ interface GlobHook {
 interface LefthookScenarioSpec {
   /** `scenarios.ts` slug. */
   readonly slug: string;
-  /** §6.4 floor for glob-bearing commands (the per-glob loop's no-op guard). */
+  /** No-op floor for glob-bearing commands (the per-glob loop's no-op guard). */
   readonly minGlobHooks: number;
   /**
-   * §6.4 floor for the facet-root coverage loop: the number of files this
+   * No-op floor for the facet-root coverage loop: the number of files this
    * scenario is known to place directly in a directory one of its globs names,
    * and to declare as that glob's business. Zero would make `assertFacetRootFilesCovered`
    * vacuous, which is precisely the state gco-devkit#485 lived in.
@@ -230,7 +229,7 @@ async function assertLefthookGlobsMatch(
   const globHooks = collectGlobHooks(lefthook);
   const files = await listScaffoldFiles(scaffold.projectDir);
 
-  // §6.4 no-op guard — the scaffold MUST have glob hooks; a zero here means we
+  // No-op guard — the scaffold MUST have glob hooks; a zero here means we
   // parsed nothing and the per-glob loop below is vacuous.
   expect(
     globHooks.length,
@@ -367,7 +366,7 @@ function assertFacetRootFilesCovered(
     }
   }
 
-  // §6.4 no-op guard for the synthetic half — a glob whose final segment names
+  // No-op guard for the synthetic half — a glob whose final segment names
   // no extension contributes no probe, and a scenario where that were true of
   // every hook would pass the check below having compared nothing.
   expect(
@@ -382,7 +381,7 @@ function assertFacetRootFilesCovered(
       synthetic.join('\n  '),
   ).toEqual([]);
 
-  // §6.4 no-op guard — a scaffold with no root-level source of any hook's own
+  // No-op guard — a scaffold with no root-level source of any hook's own
   // file kinds would pass the loop above having compared nothing.
   expect(
     candidates,
@@ -400,7 +399,7 @@ function assertFacetRootFilesCovered(
 }
 
 /**
- * §6.4 NO-OP GUARD for the deep equality — run BEFORE the comparison.
+ * NO-OP GUARD for the deep equality — run BEFORE the comparison.
  *
  * `toEqual` is satisfied by two empty maps, by two documents whose hook blocks
  * all parsed away, and by two documents that lost the same key. Each assertion
@@ -478,7 +477,7 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
 
     beforeAll(async () => {
       const scenario = getScenario(spec.slug);
-      // §6.5 — exercise BOTH entry points to catch D7 add-vs-create drift.
+      // Exercise BOTH entry points to catch add-vs-create drift.
       created = await generateViaCreate(scenario, { generateLockfile: false });
       added = await generateViaAdd(scenario, { generateLockfile: false });
     });
@@ -497,7 +496,7 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
       );
     });
 
-    it('add-built — every lefthook glob matches ≥1 scaffold file (D7 drift)', async () => {
+    it('add-built — every lefthook glob matches ≥1 scaffold file (add-vs-create drift)', async () => {
       expect(added.mode).toBe('add');
       await assertLefthookGlobsMatch(
         added,
@@ -539,10 +538,10 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
       await expect(run).resolves.toBeDefined();
     });
 
-    it('create and add produce an IDENTICAL lefthook.yml (D7 drift)', async () => {
-      // D7: the hooks must be identical whether built by `create` or by `add` —
+    it('create and add produce an IDENTICAL lefthook.yml (add-vs-create drift)', async () => {
+      // The hooks must be identical whether built by `create` or by `add` —
       // `updateLefthook` is the single source of truth. A divergent document is
-      // the exact drift §6.5 demands the add path be checked for. Assert the
+      // the exact drift the add path is checked for. Assert the
       // modes first: a variable swap here would compare `create` against
       // `create` and pass having tested nothing.
       expect(created.mode).toBe('create');
@@ -551,7 +550,7 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
       const createdDoc = await readYamlFile(created.projectDir, 'lefthook.yml');
       const addedDoc = await readYamlFile(added.projectDir, 'lefthook.yml');
 
-      // §6.4 — in FRONT of the comparison, so two empty documents cannot pass.
+      // No-op guard — in FRONT of the comparison, so two empty documents cannot pass.
       assertComparisonHasTeeth(createdDoc, spec);
 
       // The parsed documents, whole: every hook block, every command, every key

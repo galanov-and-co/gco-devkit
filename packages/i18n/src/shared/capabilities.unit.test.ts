@@ -113,7 +113,7 @@ describe('detectIntlCapabilities', () => {
     detectIntlCapabilities([toLocaleTag(tag)]).missingLocaleData.filter((p) => p.startsWith(`${api}:`));
 
   // ace formats every set as id (its registry format_locale); ltg every set as lv, since the pinned FormatJS has no
-  // ltg data (decision 78). No registry language formats one set as another locale and the rest as itself.
+  // ltg data. No registry language formats one set as another locale and the rest as itself.
   it.each([
     ['DateTimeFormat', 'lv'],
     ['NumberFormat', 'lv'],

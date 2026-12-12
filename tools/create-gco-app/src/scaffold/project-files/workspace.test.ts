@@ -481,7 +481,7 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(await planCatalog(within, ['drizzle-orm'])).toEqual({ changes: [], refusals: [] });
   });
 
-  // postgres-migrate keeps decision 40's raise from a range that admits only 2.x: its message names what the raise costs.
+  // postgres-migrate keeps its raise from a range that admits only 2.x: its message names what the raise costs.
   it('raises a postgres-migrate range that admits only 2.x to a caret on the pin, not refusing it', async () => {
     const pinned = await pinOnFloorLine('@galanov-and-co/postgres-migrate');
     const { root } = await workspaceWith("catalog:\n  '@galanov-and-co/postgres-migrate': ^2.0.1\n");

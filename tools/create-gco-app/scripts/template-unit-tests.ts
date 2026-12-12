@@ -3,7 +3,7 @@
  *
  * `templates/` holds real project source, and some of it ships real unit tests.
  * None of them was in any devkit gate: `vitest.config.ts` globbed `src/`,
- * `scripts/` and `acceptance/**` only, so the six tests Phase 2 added were
+ * `scripts/` and `acceptance/**` only, so the six tests then in the templates were
  * absent from the scaffolder's test count and `quality:local` could not fail on
  * them. Their only automated home was the run tier's `test:unit` row — a ~16-minute gate.
  *

@@ -5,7 +5,7 @@
  * ERR_PNPM_PEER_DEP_ISSUES.
  *
  * A floor rises above a major's first release only where a language's data does not load, or an export is missing,
- * below it. On the majors built on CLDR 49 (decision 78) only the tested releases were measured, so the floors of
+ * below it. On the majors built on CLDR 49 only the tested releases were measured, so the floors of
  * intl-datetimeformat 8.2.0, intl-listformat 9.1.0, intl-numberformat 10.1.0, intl-pluralrules 7.1.0 and
  * intl-relativetimeformat 13.0.3 are those releases: the carried data of gn, pap, ts and tpi was measured loading
  * into them, and into no earlier release of their majors.

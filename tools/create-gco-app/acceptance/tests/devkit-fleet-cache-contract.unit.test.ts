@@ -28,15 +28,15 @@
  *
  * EVERY FLEET JOB, NOT ONLY THE COMPOSITES. A triggered workflow's own job can enable a cache
  * as easily as a composite can: `devkit-ci.yml` carried `cache: pnpm` on Build & Test and on the
- * expo-doctor canary, and an ungated `actions/cache` for ffmpeg-static, all on a fleet route
- * (PD-71). So every job in `.github/workflows/*.yml` whose `runs-on` is §10's fleet
+ * expo-doctor canary, and an ungated `actions/cache` for ffmpeg-static, all on a fleet route.
+ * So every job in `.github/workflows/*.yml` whose `runs-on` is §10's fleet
  * expression is evaluated under `self-hosted`: setup-node's `cache:` with the same ternary
  * evaluator, and each `actions/cache` step's `if:` with a comparison evaluator that refuses what it
  * cannot parse in the same way. A hosted job (literal `ubuntu-latest`) keeps its cache.
  * `actions/setup-go`'s boolean `cache` input is ON BY DEFAULT, so an absent input counts as caching
  * on; an expression is evaluated under both environments and must be on when hosted, off on the
- * fleet (PD-73). The directory holds the `gco-*` reusables as well as the triggered workflows, and
- * §11 binds both. The fleet jobs read must be exactly the local entries of DA-12's fleet-route map,
+ * fleet. The directory holds the `gco-*` reusables as well as the triggered workflows, and
+ * §11 binds both. The fleet jobs read must be exactly the local entries of the fleet-route map,
  * so a job the gate stops reading goes red here.
  *
  * EVERY COMPOSITE. A composite under `.github/actions/**` has no `runs-on`: it runs wherever it is
@@ -354,8 +354,8 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
       problems.push(...found.problems);
       fleetJobs.push(...found.fleetJobs);
     }
-    // Not vacuous: the jobs read are exactly DA-12's local fleet jobs (another repository's are keyed by
-    // path), so the jobs PD-71 and PD-73 fixed are among them and the hosted engines job is not.
+    // Not vacuous: the jobs read are exactly the fleet-route map's local fleet jobs (another repository's are keyed by
+    // path), so the jobs that once cached on the fleet are among them and the hosted engines job is not.
     const localFleet = [...FLEET_ROUTE_CONTRACT.keys()].filter((job) => !job.includes('/')).sort();
     expect(localFleet).toEqual(
       expect.arrayContaining(['devkit-ci.yml#ci', 'gco-go-ci.yml#quality', 'gco-openapi-ci.yml#manifest-gate']),

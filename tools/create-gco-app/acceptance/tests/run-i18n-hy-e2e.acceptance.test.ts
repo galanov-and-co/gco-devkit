@@ -1,10 +1,11 @@
 /**
- * `hy` end to end (phase-7-cldr-data.md step 9, plan.md Phase 7 Q4, D13 option B): a date and a number in `hy`, a
+ * `hy` end to end: a date and a number in `hy`, a
  * Tier 1 language workerd and Chromium lack, formatted in the scaffold's Worker through `catalogFor`, in a page at
  * build as props, and in an island at runtime, each in Armenian conventions. The Worker and the island each carry a
  * control that formats without the data and prints something else. The props surface has none: Node prints `hy`
  * itself, so `loadFormatData('hy')` registers nothing and the props show Node's own data. A further control builds
- * the page with the compiled number module unguarded, which fails the build (PD-82).
+ * the page with the compiled number module unguarded, which fails the build: that module registers only in a
+ * browser.
  *
  * Its own `full-stack` scaffold, not a shared one: it adds pages, routes and a dependency.
  */
@@ -155,7 +156,7 @@ describe('run — hy end to end: the Worker, a page as props and a runtime islan
     console.log(result.stdout.slice(-2000));
   });
 
-  it.skipIf(gate.skip)('control: the compiled module unguarded registers in Node and fails the page’s build (PD-82)', async () => {
+  it.skipIf(gate.skip)('control: the compiled module unguarded registers in Node and fails the page’s build', async () => {
     const module = path.join(website, HY_E2E_COMPILED_MODULE);
     const source = await readFile(module, 'utf-8');
     const guard = "if (typeof document !== 'undefined') {";

@@ -33,14 +33,14 @@
  * - an open library release pull request for a component the catalog names, the component mapped through
  *   `.github/release-please-config.json`;
  * - a first-party catalog package with no component in `.github/release-please-config.json`;
- * - the release PR's latest `CI` run (decision 82), read once the tree is: missing, on another head, in progress, or
+ * - the release PR's latest `CI` run, read once the tree is: missing, on another head, in progress, or
  *   unreadable; stale, its merge commit (`github.sha`, from its checkout step's `HEAD is now at` line) on a first parent
  *   whose `tools/create-gco-app/` differs from `origin/main`'s, or not readable; its `expo-doctor semantics canary`
  *   missing, not `success`, or with its link step not `skipped`; its cli-e2e shard missing, not `success`, or with
  *   its registry-path evidence step not `success`. A job or step is found by its display name, and one not found is a
  *   reason, never `skipped`.
  *
- * WHY THE RUN (decision 82). Every pull request but this one installs the checkout in cli.e2e and the expo-doctor
+ * WHY THE RUN. Every pull request but this one installs the checkout in cli.e2e and the expo-doctor
  * canary, as the acceptance tiers do, so this PR's are the only registry installs of the pins the release ships. That
  * proof is only as fresh as the PR's last `CI` event: a pin PR merged since changes `tools/create-gco-app/` on `main`
  * and leaves the run stale. Each such reason names its remedy: a stale run or one that cannot be read, close and
@@ -54,7 +54,7 @@
  * manifest it cannot read, posts `error` and exits 1.
  * With no create-gco-app release pull request open it posts nothing and reads no run: `decide` exits 0, and
  * `--before-merge` exits 1, since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`. It
- * reads the run as plain `decide` does (decision 82), so the required status carries the run's reasons on every
+ * reads the run as plain `decide` does, so the required status carries the run's reasons on every
  * trigger, and the check before a merge refuses a run made before `main` last moved `tools/create-gco-app/`. A plain
  * `decide` on a Release trigger or the cron while the release PR's `CI` run is in progress posts `failure`; that run's
  * own completion decides again.
@@ -225,7 +225,7 @@ function readTree(git, head) {
 }
 
 /**
- * The reasons the release PR's latest `CI` run (decision 82) gives against the release, empty when it is fresh and
+ * The reasons the release PR's latest `CI` run gives against the release, empty when it is fresh and
  * green. Every PR but this one installs the checkout, so this run's cli.e2e shard and expo-doctor canary are the only
  * registry installs of the pins the release ships. Each reason names its remedy: a stale run, or one that cannot be
  * read, clears only on the release PR's next `CI` run; a red one is fixed on main first; a run in progress is waited

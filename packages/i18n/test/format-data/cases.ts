@@ -25,7 +25,7 @@ export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
   'uz-Cyrl': '3 кундан сўнг',
 };
 
-/** myv's relative time of 3 days: ru's, the format_locale it formats the set as since decision 78. */
+/** myv's relative time of 3 days: ru's, the format_locale it formats the set as. */
 export const MYV_THREE_DAYS = 'через 3 дня';
 
 /**

@@ -1,5 +1,5 @@
 /**
- * UNIT — the mode cli.e2e's install-and-tsc proof runs in (decision 82): from the registry on create-gco-app's release
+ * UNIT — the mode cli.e2e's install-and-tsc proof runs in: from the registry on create-gco-app's release
  * PR, linked to the checkout everywhere else.
  */
 

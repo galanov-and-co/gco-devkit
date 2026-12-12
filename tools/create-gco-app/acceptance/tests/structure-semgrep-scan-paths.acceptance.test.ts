@@ -25,7 +25,7 @@
  * keep it from being vacuous in the meantime — they prove the resolver rejects the
  * exact token that caused the original defect.
  *
- * §6.4 no-op guard — asserts a caller was found in EVERY scenario, so a scenario
+ * No-op guard — asserts a caller was found in EVERY scenario, so a scenario
  * that stopped emitting the workflow shows up as a failure rather than as zero
  * tokens checked.
  */

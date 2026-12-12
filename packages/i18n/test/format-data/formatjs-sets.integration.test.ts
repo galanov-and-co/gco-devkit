@@ -2,7 +2,7 @@
  * Which sets each runtime loads FormatJS data for, per registry language, pinned in `formatjs-sets.json`: the browser
  * module (`browserFormatDataSets`), the Worker's file (`formatDataSets(tag, 'workerd')`) and the Node build
  * (`loadFormatData`, `formatDataSets(tag, 'node')`). A re-probe, a registry edit or a routing change that moves any
- * of them fails here, naming the language, the runtime and the set (decisions.md decision 83); a move that is meant
+ * of them fails here, naming the language, the runtime and the set; a move that is meant
  * is written into the list in the same change.
  */
 import { readFileSync } from 'node:fs';

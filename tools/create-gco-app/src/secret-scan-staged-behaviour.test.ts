@@ -41,7 +41,7 @@ import { renderTemplate } from './engine/template.js';
  *
  * The `gitleaks` shim writes an invocation marker, runs `git diff --cached`, and
  * behaves like `ghcr.io/gitleaks/gitleaks:v8.30.1`: on a git error it prints
- * `ERR [git] <stderr>` and exits 0 (measured, plan review-1 M-1); on the fixture
+ * `ERR [git] <stderr>` and exits 0 (measured against that release); on the fixture
  * it prints `leaks found: 1` and exits 1; otherwise `no leaks found`, exit 0.
  *
  * A stale view is simulated where the container would meet it: a harness hook

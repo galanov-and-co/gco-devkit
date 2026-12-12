@@ -30,7 +30,7 @@
  * out, and the app would fail at runtime. Its FormatJS is its own install when it resolves every package, and the
  * tool's otherwise, as sync chooses the files.
  *
- * A language whose data comes from a file `@galanov-and-co/i18n` carries (gn, pap, ts, tpi; decision 78) is data an
+ * A language whose data comes from a file `@galanov-and-co/i18n` carries (gn, pap, ts, tpi) is data an
  * older FormatJS wrote, loaded by the component's newer classes, and FormatJS has changed its data shape inside a
  * major before. So for each carried payload a component gets, the payload is registered into the FormatJS class the
  * component installs, and that class formats one fixed sample in the language; any throw is refused, naming the

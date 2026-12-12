@@ -1,5 +1,5 @@
 /**
- * Unit coverage for `overridesSectionVerdicts`, the §6.4 no-op proof behind the
+ * Unit coverage for `overridesSectionVerdicts`, the no-op proof behind the
  * `deps:overrides:check` run rows.
  *
  * A hand-rolled reader held against one spelling of one document is an

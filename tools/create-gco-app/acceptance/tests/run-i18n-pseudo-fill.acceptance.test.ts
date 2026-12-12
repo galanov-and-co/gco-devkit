@@ -1,8 +1,7 @@
 /**
- * run — a scaffold's shipped catalogs, the pseudo-filled fixture, and `gco-i18n check` over both (decisions.md
- * PD-32, PD-138).
+ * run — a scaffold's shipped catalogs, the pseudo-filled fixture, and `gco-i18n check` over both.
  *
- * A fresh scaffold ships the template's translated catalog for every language of its set (decisions.md PD-138), and
+ * A fresh scaffold ships the template's translated catalog for every language of its set, and
  * every build/run row reads a tree `harness/pseudo-fill.ts` has been run over (in globalSetup for the shared scaffolds),
  * which writes whatever a fixture or a row left untranslated. These rows prove that a full tree is what `check`
  * passes, and that it does not hide what `check` exists to catch:

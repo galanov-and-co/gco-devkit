@@ -15,7 +15,7 @@ describe('the correctness suite in Node', () => {
     // Not vacuous: most of the 216 are formatted here (Node 210, workerd 145 numbers when this was written).
     expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
     // Node's own gaps load (Step 6): `pap`'s number and date among them, from its carried data, and nothing is left to
-    // skip. (`ht` was this case until decision 78; it formats both as fr, which Node prints.)
+    // skip. (`ht` formats both as fr, which Node prints.)
     expect(results.filter((r) => /^pap (number|date) \(/.test(r.name)).map((r) => r.name)).toEqual(['pap number (pap, FormatJS)', 'pap date (pap, FormatJS)']);
     expect(skipped).toEqual([]);
     expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, native)', actual: 'A ו-B', expected: 'A ו-B' });

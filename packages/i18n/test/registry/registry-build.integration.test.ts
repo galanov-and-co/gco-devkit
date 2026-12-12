@@ -30,7 +30,7 @@ import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
 
 const source = readRegistrySource(readFileSync(REGISTRY_YAML, 'utf8'));
 const core = readCldrCore();
-/** Every release the plural locales are derived against (decision 81): CLDR 48, then 49. */
+/** Every release the plural locales are derived against: CLDR 48, then 49. */
 const cores = readCldrCores();
 /** A code's plural signature under each of `cores`, as one string. */
 const signatures = (code: string): string => cores.map((c) => pluralSignature(code, c)).join(' | ');
@@ -206,7 +206,7 @@ describe('the plural locales (decisions.md PD-140)', () => {
   });
 });
 
-describe('the date calendars (decisions.md decision 83)', () => {
+describe('the date calendars', () => {
   it('are fa and ps in the Persian calendar and th in the Buddhist, and azb dates as fa', () => {
     expect(DATE_CALENDARS).toEqual({ fa: 'persian', ps: 'persian', th: 'buddhist' });
     expect(resolveFormatLocale('azb', 'date')).toBe('fa');

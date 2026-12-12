@@ -1,5 +1,5 @@
 /**
- * Wiki-section seeding (Phase 5.4).
+ * Wiki-section seeding.
  *
  * Scaffolded projects are wiki-native: their knowledge lives in the centralized
  * `gco-wiki` corpus, not in a local `docs/` tree. When a `gco-wiki` checkout is

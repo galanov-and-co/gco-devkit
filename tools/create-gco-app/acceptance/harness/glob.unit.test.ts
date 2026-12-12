@@ -1,13 +1,11 @@
 /**
  * Faithfulness proof for `harness/glob.ts` — the gobwas-equivalent matcher the
- * §6.5 lefthook glob check depends on.
+ * lefthook glob check depends on.
  *
- * RELOCATED from `acceptance/tests/structure-lefthook-globs.acceptance.test.ts`
- * (plan 20260727-acceptance-suite-runtime, step 4.10). These three rows read no
- * scaffold and spawn no process — they are pure in-memory pattern matching over
- * literal path strings — so gating them behind an acceptance run that no CI
- * workflow invokes bought nothing. Here the default `pnpm test` runs them on
- * every PR.
+ * These rows read no scaffold and spawn no process — they are pure in-memory
+ * pattern matching over literal path strings — so they live in the unit suite,
+ * which the default `pnpm test` runs on every PR, rather than in an acceptance
+ * file.
  *
  * IMPORT THE LEAF MODULE, NOT THE BARREL. `./glob.js`, never
  * `./index.js`: the barrel re-exports `capabilities` / `shared-scaffolds` /

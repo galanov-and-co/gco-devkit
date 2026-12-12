@@ -1,5 +1,5 @@
 /**
- * What `add binding` writes for a worker, and nothing else (RFC D4): the generated file
+ * What `add binding` writes for a worker, and nothing else: the generated file
  * `src/worker.generated.ts`, written whole; the marked bindings region of `wrangler.toml`, keeping
  * each hand-filled `database_id`; and `package.json`'s entries by key. Every byte of the worker
  * outside those is the product's and is left as it is.

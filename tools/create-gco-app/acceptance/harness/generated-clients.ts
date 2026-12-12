@@ -4,7 +4,7 @@
  * A mobile app's `src/utils/api-clients.ts` (and its unit test) imports the
  * generated client of every API in `packages/openapi/config.yaml`. No template
  * ships `src/generated`: `create` writes it with the root `openapi:codegen`
- * after its install (`src/create.ts` step 10.1). The shared scaffolds are built
+ * after its install (`src/create.ts`). The shared scaffolds are built
  * without that step, so every acceptance file whose checks read a mobile app's
  * sources — `tsc`, ESLint, Jest, Metro — primes the clients first, as a real
  * project has them.

@@ -328,7 +328,7 @@ describe('website component templates', () => {
     // default-locale page, so each needs its own negative.
     //
     // Anchored to the `<html>` tag, not matched as bare substrings. `lang="en"`
-    // as a substring is a false positive waiting for Phase 9: `hreflang="en"`
+    // as a substring is a false positive waiting for an alternates block: `hreflang="en"`
     // contains it, and the failure message would read as a derivation violation
     // in a diff that added a perfectly correct alternates block. Anchoring is
     // also strictly stronger — it pins the constraint to the document root
@@ -385,7 +385,7 @@ describe('mobile component templates', () => {
 describe('website component templates', () => {
   // `gco-i18n sync` writes a web component's per-language format-data module (`src/i18n/intl/<tag>.js`) importing
   // these four FormatJS packages; a website that does not declare them builds a module that resolves nothing, and
-  // the preflight refuses it (decisions.md PD-110).
+  // the preflight refuses it.
   it('renders the FormatJS packages the synced format data imports as catalog dependencies', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/website/package.json.eta');
     const pkg = JSON.parse(await renderTemplate(tplPath, fixtureContext)) as { dependencies?: Record<string, string> };
@@ -411,7 +411,7 @@ describe('worker component templates', () => {
     expect(output).toContain('wrangler');
   });
 
-  // `@galanov-and-co/i18n/workers` imports these four FormatJS classes (its format data, D13 option B); they are the
+  // `@galanov-and-co/i18n/workers` imports these four FormatJS classes (its format data); they are the
   // package's optional peers, so a worker that does not declare them fails to bundle ("Could not resolve").
   it('renders the FormatJS classes the i18n workers entry imports as catalog dependencies', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/worker/base/package.json.eta');
@@ -609,7 +609,7 @@ describe('go component templates', () => {
       expect(JSON.parse(line.slice('ENTRYPOINT'.length).trim())).toEqual(['api']);
     }
 
-    // D16: the hub's stack file runs `healthcheck` in every service's
+    // The hub's stack file runs `healthcheck` in every service's
     // container, the production image and the dev one alike.
     const stages = output.split(/^FROM /m).slice(1);
     const stage = (name: string): string => stages.find((s) => s.split('\n')[0]!.endsWith(` AS ${name}`)) ?? '';

@@ -79,8 +79,8 @@ describe('catalogFor reads a language’s format data with its catalog', () => {
       perLanguage[code] = intlReads();
     }
     const written = new Set(inject('assets').formatDataWritten);
-    // 113 before decision 78: ht, ny, dv, iu, myv, ltg and skr now format every set as a locale workerd prints.
-    // 106 before decision 83: hi's list now formats through FormatJS.
+    // ht, ny, dv, iu, myv, ltg and skr format every set as a locale workerd prints, so none is written for them;
+    // hi's list formats through FormatJS, so one is.
     expect(written.size).toBe(107);
     expect(perLanguage).toEqual(
       Object.fromEntries(LANGUAGES.map(({ code }) => [code, written.has(code) ? [`/_i18n/intl/${code}.json`] : []])),

@@ -1,5 +1,5 @@
 /**
- * UNIT — the `issues-schema` pair's own contract (plan step 3.6).
+ * UNIT — the `issues-schema` pair's own contract.
  *
  * `gco-issues-schema-verify.yml` is an INTERNAL reusable: the scaffolder emits no caller
  * for it, so none of the scaffold-facing guards reach it. `structure-reusable-workflow-contract`
@@ -170,7 +170,7 @@ describe('gco-issues-schema-verify — the reusable', () => {
     expect(body).toContain('--schema packages/issues/issue-schema.yaml');
   });
 
-  it('pins the permission set step 3.2 measured, gates both creation permissions on `apply`, and holds Projects write as the one constant write', async () => {
+  it('pins the measured permission set, gates both creation permissions on `apply`, and holds Projects write as the one constant write', async () => {
     const jobs = asRecord(asRecord(await doc(REUSABLE))?.['jobs']) ?? {};
     const steps = asRecord(jobs['verify'])?.['steps'];
     expect(Array.isArray(steps)).toBe(true);
@@ -185,7 +185,7 @@ describe('gco-issues-schema-verify — the reusable', () => {
         .map(([key, value]) => [key, String(value)]),
     );
 
-    // THE EXACT SET, not a superset. Step 3.2's whole product is this list — each name was
+    // THE EXACT SET, not a superset. Each name in this list was measured: it was
     // dropped in turn against the live store and the CLI's failure recorded — so a
     // permission added here without repeating that measurement is an unmeasured grant, and
     // one deleted is either dead weight or an exit-2 waiting for the next run.
@@ -377,7 +377,7 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     expect(asRecord(on['push'])?.['paths']).toEqual(FILTER);
     // `push` is restricted to `main`: a run on any other branch could not bind `prod`.
     expect(asRecord(on['push'])?.['branches']).toEqual(['main']);
-    // The daily run is the gate Phases 4 and 5 depend on; without it drift surfaces whenever
+    // The daily run is the gate the issue tooling depends on; without it drift surfaces whenever
     // a human next reads a board.
     expect(on['schedule']).toBeTruthy();
   });

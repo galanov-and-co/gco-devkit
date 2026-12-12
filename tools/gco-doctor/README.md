@@ -74,7 +74,7 @@ there too. A pattern that matches no directory, a matched directory without a
 and `deployments` on a website are errors. A Worker without `deployments` is checked
 as above.
 
-`expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) errors on any
+`expo-notifier` errors on any
 repository whose pnpm workspace declares a named catalog containing an `expo`
 key and which carries no workflow with a `schedule:` trigger calling
 `gco-mobile-expo-adoptable.yml@v1`. `create-gco-app` emits the Expo catalog and

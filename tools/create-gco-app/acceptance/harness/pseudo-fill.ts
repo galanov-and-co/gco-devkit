@@ -3,7 +3,7 @@
  * this checkout's `gco-i18n` translate run on its fake client, which calls no model.
  *
  * A fresh scaffold holds the template's translated catalog for every language it ships, so on one this run writes
- * nothing (decisions.md PD-138). It has work wherever a key lacks a current translation: a fixture added keys to
+ * nothing. It has work wherever a key lacks a current translation: a fixture added keys to
  * `i18n/en.json`, a row changed an English message, or a row emptied the catalogs. There `gco-i18n check` fails
  * (the `i18n-check` pre-commit hook refuses the commit) and the static build, where `t` throws on a missing key,
  * fails too. A row that needs either green fills the catalogs first, over the scaffold's own unmodified language

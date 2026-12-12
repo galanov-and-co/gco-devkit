@@ -5,11 +5,11 @@
  *
  * Two shared scaffolds:
  *  - `root-only` — the absence sentinel. Covers "scaffolder works with nothing
- *    selected" bugs (e.g. root-only audit findings F1–F4).
+ *    selected" bugs.
  *  - `full-multi-stack` — the SUPERSET: 2 websites + 2 workers + 2 Go services
  *    + 2 D1 + the one postgres both Go services bind. Single installed
  *    scaffold satisfies every build/run check (worker/go/website/root/e2e/lefthook)
- *    AND the §6.7 per-instance assertions (F13/F15) without needing separate
+ *    AND the per-instance assertions without needing separate
  *    multi-* scaffolds. Then worker `edge` is bound to both D1s
  *    (`SHARED_D1_BINDINGS`).
  *
@@ -168,7 +168,7 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
         `${install.exitCode}):\n${install.output}`,
     );
   }
-  // The pseudo-filled fixture (decisions.md PD-138): a fresh scaffold ships
+  // The pseudo-filled fixture: a fresh scaffold ships
   // its languages translated, so this writes nothing; it throws if a shipped
   // language lacks a key, where the build (`t` throws on a missing message)
   // and `gco-i18n check` would fail closed. Run once here, before the

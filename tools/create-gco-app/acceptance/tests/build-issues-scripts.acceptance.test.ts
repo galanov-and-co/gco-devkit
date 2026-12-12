@@ -1,5 +1,5 @@
 /**
- * build — the runtime guard on the scaffolded `issues:*` block (plan phase 7, steps 7.5/7.9).
+ * build — the runtime guard on the scaffolded `issues:*` block.
  *
  * `sync:issues-scripts:check` proves the two generated copies agree with each other. It
  * cannot prove they agree with what `@galanov-and-co/issues` actually WRITES: the generator

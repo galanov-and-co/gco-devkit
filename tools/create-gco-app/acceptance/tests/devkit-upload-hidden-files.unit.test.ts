@@ -3,8 +3,8 @@
  * hidden segment (`.out/`, `.vrt/`, `.maestro/`) sets `include-hidden-files: true`.
  *
  * WHAT IS GUARDED. Since v4.4 the action skips hidden files and directories unless `include-hidden-files` is true,
- * so such a step uploads nothing. With `if-no-files-found: warn` or `ignore` the job stays green. The Phase 7 sizing
- * run (gco-devkit#1301, run 44068909591) uploaded none of `acceptance/.out/`'s times and ledgers that way.
+ * so such a step uploads nothing. With `if-no-files-found: warn` or `ignore` the job stays green. A sizing
+ * run (gco-devkit#1301) uploaded none of `acceptance/.out/`'s times and ledgers that way.
  *
  * A segment written as an expression (`${{ inputs.website-path }}`) cannot be judged here and counts as visible;
  * the rule reads the literal text of each `path` line.

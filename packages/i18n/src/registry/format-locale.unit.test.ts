@@ -147,7 +147,7 @@ describe('plural rules', () => {
     expect(other).toHaveLength(46);
   });
 
-  // A language whose numbers the pinned FormatJS alone lacks (ny, decision 78) keeps its own CLDR plural rules.
+  // A language whose numbers the pinned FormatJS alone lacks (ny) keeps its own CLDR plural rules.
   it('are other only for every language CLDR has no number data for', () => {
     const proxied = LANGUAGES.filter((l) => !l.cldr.number);
     expect(proxied.length).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 /**
- * The FormatJS `locale-data` files this package carries for languages the pinned FormatJS majors no longer ship
- * (decision 78): `vendor/formatjs-data/<package without its scope>/<code>.js`, each a held release's file byte for
+ * The FormatJS `locale-data` files this package carries for languages the pinned FormatJS majors no longer ship:
+ * `vendor/formatjs-data/<package without its scope>/<code>.js`, each a held release's file byte for
  * byte (`vendor/formatjs-data/SOURCE`). Every reader looks here only after the install's own chain has no file:
  * `readPayload`, `mobileDataFile`, and through them `gco-i18n sync` and its preflight.
  */

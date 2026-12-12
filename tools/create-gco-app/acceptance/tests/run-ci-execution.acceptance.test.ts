@@ -1,7 +1,7 @@
 /**
- * run — CI command execution (execution plan §6.2, §6.6).
+ * run — CI command execution.
  *
- * §6.6: a scaffolded `.github/workflows/*.yml` is a thin caller — the real
+ * A scaffolded `.github/workflows/*.yml` is a thin caller — the real
  * `run:` steps live in the devkit reusable workflows. The structure tier's mapping check
  * (`structure-ci-command-mapping`) already proved every project-script / make step
  * MAPS to a real scaffolded command. The run tier goes further: it EXECUTES each
@@ -9,7 +9,7 @@
  *
  * This file:
  *  - generates + installs the `full-stack` scaffold (the richest CI surface),
- *  - reuses the §6.6 analyzer (`analyzeScaffoldCi` / `checkCiMapping`) to
+ *  - reuses the CI-mapping analyzer (`analyzeScaffoldCi` / `checkCiMapping`) to
  *    extract every classified `project-script` / `make` step,
  *  - dedupes them to the distinct (check, workspace) pairs,
  *  - RUNS each one and asserts exit 0 AND its proof of work: a line its tool
@@ -18,7 +18,7 @@
  *
  * The Go `make` steps need the pinned Go toolchain; openapi steps need the
  * codegen prerequisites. The runner resolves a step's working directory from
- * the §6.6 analysis and executes it exactly as CI would (`pnpm run <script>` /
+ * the CI-mapping analysis and executes it exactly as CI would (`pnpm run <script>` /
  * `make <target>`). No GitHub Actions runner is involved.
  *
  * ## Everything here runs against a COPY of the shared scaffold
@@ -50,7 +50,7 @@
  * written to anyway, and the `openapi-codegen-check` steps would read the
  * copy's own empty generated dirs and pass vacuously.
  *
- * §6.8 — fully run-gated (Node/pnpm + Docker + Go). A missing capability ⇒ a
+ * Fully run-gated (Node/pnpm + Docker + Go). A missing capability ⇒ a
  * VISIBLE skip.
  */
 
@@ -104,7 +104,7 @@ interface CiStepToRun {
  */
 const SKIP_CHECKS = new Set<string>([
   // Covered three-phase by dedicated run files (run-{website,worker,go,e2e,
-  // root}-checks). §6.6's value here is proving the OTHER, glue-style CI steps
+  // root}-checks). This file's value here is proving the OTHER, glue-style CI steps
   // execute; the per-check suites already prove these.
   'test:unit',
   'test:integration',
@@ -139,8 +139,8 @@ const SKIP_CHECKS = new Set<string>([
   'scan:semgrep',
   // Intrinsically environment-bound (documented in the dedicated files):
   //  - vrt:check / vrt:update need the pinned Playwright image + a committed
-  //    baseline set a fresh scaffold lacks (D3).
-  //  - performance:lighthouse / :psi are threshold / public-URL bound (§6.3,§8).
+  //    baseline set a fresh scaffold lacks.
+  //  - performance:lighthouse / :psi are threshold / public-URL bound.
   //  - stack:up does `docker compose build`, which cannot resolve a
   //    useLocalDeps-linked scaffold's host `link:` deps (see run-e2e-checks).
   'vrt:check',
@@ -151,7 +151,7 @@ const SKIP_CHECKS = new Set<string>([
 ]);
 
 /**
- * How many `it` slots the §6.6 execution loop registers.
+ * How many `it` slots the CI-step execution loop registers.
  *
  * Read by BOTH the loop and the ceiling asserted in the extraction test, so the
  * two cannot drift: as separate literals, lowering the loop without lowering
@@ -415,7 +415,7 @@ function relWorkflow(absPath: string): string {
   return idx === -1 ? absPath : absPath.slice(idx + 1);
 }
 
-describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
+describe('run — CI command execution (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   let workspaceCopy: string | undefined;
   let steps: CiStepToRun[] = [];
@@ -477,7 +477,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
   });
 
   it.skipIf(gate.skip)(
-    '§6.6 — every SKIP_CHECKS entry names a real CI step (no inert skips)',
+    'every SKIP_CHECKS entry names a real CI step (no inert skips)',
     () => {
       // A SKIP_CHECKS entry that matches no CI step skips NOTHING, and nothing
       // else in the suite notices: the set only ever subtracts, so a stale or
@@ -491,7 +491,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
           `step invokes: ${inert.join(', ')}. Each skips nothing — remove it, ` +
           `or fix the typo that broke the pairing.`,
       ).toEqual([]);
-      // §6.4 no-op guard — an empty analysis would make the filter above pass
+      // No-op guard — an empty analysis would make the filter above pass
       // only because every entry is "missing" from nothing.
       expect(
         ciChecks.size,
@@ -501,9 +501,9 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
   );
 
   it.skipIf(gate.skip)(
-    `§6.6 — the analyzer extracted script-bearing CI steps (${gate.reason})`,
+    `the analyzer extracted script-bearing CI steps (${gate.reason})`,
     () => {
-      // §6.4 no-op guard — a full-multi-stack scaffold's workflows must yield several
+      // No-op guard — a full-multi-stack scaffold's workflows must yield several
       // executable project-script / make steps; zero means the analysis was a
       // no-op and every "passes" assertion below would be vacuous.
       expect(
@@ -519,7 +519,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
       const missing = REQUIRED_STEPS.filter((r) => !discovered.has(r.key));
       expect(
         missing.map((r) => `${r.key} — ${r.why}`),
-        `the §6.6 discovery no longer produces ${missing.length} CI step(s) ` +
+        `the CI-step discovery no longer produces ${missing.length} CI step(s) ` +
           `that coverage elsewhere in this suite depends on, and NOTHING ELSE ` +
           `WOULD HAVE GONE RED: the execution slots below pass when the list ` +
           `shrinks. Discovered:\n  ` +
@@ -535,7 +535,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
       // unrelated. (Raising the loop and forgetting the ceiling fails loudly.)
       expect(
         steps.length,
-        `the §6.6 discovery produced ${steps.length} steps but the loop below ` +
+        `the CI-step discovery produced ${steps.length} steps but the loop below ` +
           `registers only ${CI_STEP_SLOTS} slots — the surplus steps are ` +
           `silently never executed. Raise CI_STEP_SLOTS.`,
       ).toBeLessThanOrEqual(CI_STEP_SLOTS);
@@ -547,7 +547,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
       const dropped = [...ifPresentChecks].filter((check) => !run.has(check));
       expect(
         dropped,
-        `the §6.6 discovery runs no step for ${dropped.length} \`--if-present\` ` +
+        `the CI-step discovery runs no step for ${dropped.length} \`--if-present\` ` +
           `check(s): ${dropped.join(', ')}. The skip for a package without the ` +
           `script must keep the packages that have it.`,
       ).toEqual([]);
@@ -556,7 +556,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
         'no `--if-present` CI step extracted — the assertion above is vacuous',
       ).toBeGreaterThan(0);
       console.log(
-        `[§6.6] run will execute ${steps.length} distinct CI step(s):\n` +
+        `[ci-execution] run will execute ${steps.length} distinct CI step(s):\n` +
           steps
             .map((s) => `  - ${s.kind} \`${s.check}\` @ ${s.dir} (${s.origin})`)
             .join('\n'),
@@ -569,7 +569,7 @@ describe('run — CI command execution (§6.6, full-multi-stack) [run]', () => {
   // lazily after `beforeAll`; vitest runs the body then.
   for (let i = 0; i < CI_STEP_SLOTS; i++) {
     it.skipIf(gate.skip)(
-      `§6.6 — CI step #${i + 1} executes and passes`,
+      `CI step #${i + 1} executes and passes`,
       async () => {
         if (i >= steps.length) {
           // Fewer than 40 steps — this slot executes nothing. The `expect`

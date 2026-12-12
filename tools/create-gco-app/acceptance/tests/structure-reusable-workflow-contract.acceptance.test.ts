@@ -18,9 +18,8 @@
  *  3. SECRETS — for an explicit `secrets:` block (not `inherit`), every key is a
  *     declared secret and every `required` secret is mapped.
  *
- * No-op guard (§6.4): asserts ≥1 reusable call was inspected, incl. the two
- * mobile reusables. See decisions.md, Decision 6, for why this is a dedicated
- * structure file.
+ * No-op guard: asserts ≥1 reusable call was inspected, incl. the two
+ * mobile reusables.
  *
  * SCOPE — this file is the SCAFFOLD-facing half only. The devkit-facing half
  * (that devkit's own reusables declare what they claim, and that the rules

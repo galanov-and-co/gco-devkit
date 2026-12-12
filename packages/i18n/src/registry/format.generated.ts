@@ -86,7 +86,7 @@ export const PLURAL_LOCALES: Readonly<Record<string, string>> = {
  * Per date locale (`resolveFormatLocale(code, 'date')`) whose calendar is not Gregorian: that calendar, as a
  * `-u-ca-` value, the first in cldr-core's `calendarPreferenceData` for the locale's region (its own, else its
  * likely subtags'), the same under each release in `CLDR_RELEASES`. The pinned FormatJS prints only the
- * Gregorian calendar, so the probe judges these locales' date sets against CLDR alone (decision 83).
+ * Gregorian calendar, so the probe judges these locales' date sets against CLDR alone.
  */
 export const DATE_CALENDARS: Readonly<Record<string, string>> = {
   "fa": "persian",

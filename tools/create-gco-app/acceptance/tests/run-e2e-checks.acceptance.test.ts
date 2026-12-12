@@ -1,24 +1,24 @@
 /**
- * run — e2e package checks (execution plan §6.2, §6.3 e2e rows, §6.4).
+ * run — e2e package checks.
  *
- * Covers the §6.3 e2e rows:
+ * Covers the e2e check rows:
  *
  *  | check               | positive + no-op proof              | negative        |
  *  |---------------------|-------------------------------------|-----------------|
  *  | format:check        | runs; files > 0                     | mis-indent      |
  *  | lint:code           | runs; files-linted > 0              | no-debugger     |
- *  | test:e2e (smoke)    | `@smoke`-tagged count > 0 (F7 bug)  | broken endpoint |
+ *  | test:e2e (smoke)    | `@smoke`-tagged count > 0           | broken endpoint |
  *
- * §6.4 — `test:e2e:smoke` is the F7 bug surface: a `--grep @smoke` that matches
- * ZERO tests is a silent no-op. The §6.4 rule mandates parsing the Playwright
+ * `test:e2e:smoke` is the untagged-smoke bug surface: a `--grep @smoke` that matches
+ * ZERO tests is a silent no-op. The no-op rule mandates parsing the Playwright
  * JSON reporter and asserting the `@smoke` count > 0.
  *
  * THE SMOKE TEST + LIVE STACK. The smoke test (`smoke.e2e.test.ts`) probes
  * health endpoints of a RUNNING stack — it needs `stack:up` (Docker). Bringing
  * the whole stack up reliably in CI is the heaviest run operation; this file:
- *  - ALWAYS asserts the F7 fix structurally — the smoke test SELECTS ≥1
+ *  - ALWAYS asserts the untagged-smoke fix structurally — the smoke test SELECTS ≥1
  *    `@smoke` test (`playwright test --grep @smoke --list` parses the spec
- *    inventory WITHOUT a live stack) — this is the durable F7 regression guard.
+ *    inventory WITHOUT a live stack) — this is the durable untagged-smoke guard.
  *  - the LIVE smoke run + the negative "broken endpoint" negative need Docker.
  *    They skip, with the gate's reason, only where Docker is both undeclared
  *    (`GCO_ACCEPTANCE_CAPS`) and absent. Wherever Docker is present they run,
@@ -34,7 +34,7 @@
  * in both projects, so a dropped tag fails without a stack, and the live row
  * requires each passed in both projects, none skipped.
  *
- * §6.3 e2e `format:check`/`lint:*` are build/run — here run as full run three-phase.
+ * The e2e `format:check`/`lint:*` are build/run — here run as full run three-phase.
  *
  * THE LOCALIZED PAGE FROM THE CONTAINER. The live stack is built from a copy
  * of the shared scaffold, which ships `uk` translated, so the `main`
@@ -351,7 +351,7 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
       ).toBe(0);
       expect(
         countEslintFiles(result),
-        `e2e eslint linted 0 files — no-op (§6.4)`,
+        `e2e eslint linted 0 files — no-op`,
       ).toBeGreaterThan(0);
     },
     8 * 60_000,
@@ -375,15 +375,15 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
     ).not.toBe(0);
   }, 10 * 60_000);
 
-  // ── test:e2e:smoke — the F7 no-op surface (§6.4) ────────────────────────
+  // ── test:e2e:smoke — the untagged-smoke no-op surface ─────────
   it.skipIf(gate.skip)(
-    'test:e2e:smoke — selects ≥1 @smoke-tagged test (F7 regression guard) [positive no-op]',
+    'test:e2e:smoke — selects ≥1 @smoke-tagged test (untagged-smoke regression guard) [positive no-op]',
     async () => {
-      // §6.4 / F7: `test:e2e:smoke` is `playwright test --grep @smoke`. The F7
+      // `test:e2e:smoke` is `playwright test --grep @smoke`. The untagged-smoke
       // bug was that NO test carried a `@smoke` tag, so the grep matched zero
       // tests and the smoke job silently passed having done nothing.
       // `--list --reporter=json` enumerates the SELECTED specs WITHOUT a live
-      // stack — the durable, environment-independent F7 guard.
+      // stack — the durable, environment-independent untagged-smoke guard.
       const result = await runCommand(
         'pnpm',
         [
@@ -401,7 +401,7 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
       const smokeCount = countPlaywrightTests(result);
       expect(
         smokeCount,
-        `\`test:e2e:smoke\` selected 0 @smoke-tagged tests — the F7 no-op ` +
+        `\`test:e2e:smoke\` selected 0 @smoke-tagged tests — the untagged-smoke no-op ` +
           `bug. A full-stack scaffold's smoke suite must tag ≥1 test ` +
           `\`@smoke\`. playwright --list output:\n` + result.output.slice(-2000),
       ).toBeGreaterThan(0);
@@ -544,7 +544,7 @@ async function serviceHealth(projectDir: string, projectName: string, service: s
 // and runs the smoke suite against it. The positive asserts the smoke
 // run exits 0 AND executed ≥1 test; the negative breaks the worker's
 // `/health` route in-place, rebuilds just that service, and asserts the smoke
-// run now FAILS — the §6.4 non-vacuous proof that the smoke suite actually
+// run now FAILS — the non-vacuous proof that the smoke suite actually
 // probes the live stack.
 describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
   const dockerGate = requireCapabilities('docker');

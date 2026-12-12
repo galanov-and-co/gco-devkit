@@ -1,21 +1,22 @@
 /**
- * Every file under `templates/` lands in a generated app's own source, whose
- * maintainer has no devkit plan to look a coordinate up in. A decision id, a
- * plan document or a plan label there points at nothing, so none may appear:
- * the comment states the reason, or names the wiki rule
- * (`portfolio/rules/documentation.md` §6). A standing wiki page (`rules/`,
- * `how-to/`, `overview/`) or a published standard is citable; a planning or
- * notes document, its section numbers, its decision, finding and step ids and
- * its acceptance tier names are not.
+ * Code, tests, configs and docs outlive the plan that wrote them, and their
+ * reader has no plan to look a coordinate up in. A decision id, a plan document,
+ * a plan step or a pull request number given as the reason points at nothing, so
+ * none may appear: the text states the reason, names the wiki rule, or points at
+ * an open follow-up as `TODO(<repo>#N)` (`portfolio/rules/code-style.md` §3). A
+ * standing wiki page (`rules/`, `how-to/`, `overview/`) or a published standard
+ * is citable; a planning or notes document, its section numbers, its decision,
+ * finding and step ids and its acceptance tier names are not.
  *
- * The same holds for devkit's reusable workflows (`.github/workflows/gco-*.yml`)
- * and composite actions (`.github/actions/**`): every product executes them
- * through the moving `v1` tag, and their reader is that product's maintainer.
+ * Every file under `templates/` lands in a generated app's own source, and every
+ * product executes devkit's reusable workflows (`.github/workflows/gco-*.yml`)
+ * and composite actions (`.github/actions/**`) through the moving `v1` tag.
  * devkit's own workflows (`.github/workflows/devkit-*.yml`) sit beside them and
- * are read by whoever copies a reusable's pattern from one, so they are held to
- * the same rule.
+ * are read by whoever copies a reusable's pattern from one. Those trees are held
+ * to a stricter set of shapes than the rest of the repository.
  */
 
+import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,21 +50,38 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   /\bnotes\/[0-9]{4}\//,
   /\(F[0-9]+(?:, ?F[0-9]+)*\)/,
   /\bfindings? F[0-9]+\b/,
-  // An acceptance tier name in prose: after a lowercase word (`a documented T3`,
-  // `by T3.`, `the T1` at a line's end, `tiers T0–T3`) or in parentheses. A type
-  // parameter or a local (`a: T1): T1`, `const T0 =`, `| T1 |`) follows punctuation,
-  // a declaration keyword or an operator instead.
-  /(?<=\b(?!(?:const|let|var|type|extends|keyof|typeof|infer|new|as|is|template)\b)[a-z]+ )T[0-3](?![\w-])(?!\s*[=:<[(])(?! (?:type|parameter)\b)/,
-  /\((?:see )?T[0-3](?:[,/–-] ?T[0-3])*\)/,
-  /(?<![\w-])T[0-3]-only\b/,
-  /(?<![\w-])[Tt][0-3] (?:exemptions?|base|gates?|tiers?|rows?|suites?|tests?|checks?)\b/,
-  /\bacceptance tier\b/,
   /\bowner(?:'s)? rul(?:ing|ed)\b/,
   /\bper the owner\b/,
   /\b(?:scaffolder|guardrails)-audit\b/,
   /\baudit(?:\.md)?,? (?:§|item [0-9]|rec [0-9])/,
   /\brec [0-9]+[a-z]?\b/,
   /\bPath [A-Z]\b/,
+  // A decision id with a hyphen (`(DA-3)`, `DA-1:`, `DA-7's`, `(A-4)`, `DE-13`), never
+  // an elliptic curve (`P-256`).
+  /(?<![\w/=#@.:-])(?!P-(?:224|256|384|521)\b)[A-Z]{1,2}-[0-9]{1,3}(?![\w/.-])/,
+  // An RFC's own decision or section (`RFC D4`, `RFC §8.1`), never a published RFC (`RFC 9110`).
+  /\bRFC (?:D[0-9]|§)/,
+  /\bDO plan\b/,
+  /\bplan run's evidence\b/,
+  // A plan step with a lettered part (`13.6(b)`).
+  /\b[0-9]+\.[0-9]+\([a-z]\)/,
+  // A pull request as the reason (`PR #118`, `PR 1595`, `PRs #599 and #580`); an open follow-up cites its issue.
+  /\bPRs? #?[0-9]+\b/,
+];
+
+/**
+ * An acceptance tier name (`T0`–`T3`) in prose. Templates and the reusables are scanned for it; the rest of the
+ * repository is not, because there `T0` is a clock constant (`toBe(T0)`, `T0 + 60 * MINUTE`) and `T1` a case label.
+ */
+const TIER_NAMES: readonly RegExp[] = [
+  // After a lowercase word (`a documented T3`, `by T3.`, `the T1` at a line's end, `tiers T0–T3`) or in
+  // parentheses. A type parameter or a local (`a: T1): T1`, `const T0 =`, `| T1 |`) follows punctuation, a
+  // declaration keyword or an operator instead.
+  /(?<=\b(?!(?:const|let|var|type|extends|keyof|typeof|infer|new|as|is|template)\b)[a-z]+ )T[0-3](?![\w-])(?!\s*[=:<[(])(?! (?:type|parameter)\b)/,
+  /\((?:see )?T[0-3](?:[,/–-] ?T[0-3])*\)/,
+  /(?<![\w-])T[0-3]-only\b/,
+  /(?<![\w-])[Tt][0-3] (?:exemptions?|base|gates?|tiers?|rows?|suites?|tests?|checks?)\b/,
+  /\bacceptance tier\b/,
 ];
 
 /**
@@ -71,9 +89,7 @@ const PLAN_COORDINATES: readonly RegExp[] = [
  */
 const TEMPLATE_COORDINATES: readonly RegExp[] = [
   ...PLAN_COORDINATES,
-  // A decision id with a hyphen (`(DA-3)`, `DA-1:`, `DA-7's`, `(A-4)`, `DE-13`), never
-  // an elliptic curve (`P-256`).
-  /(?<![\w/=#@.:-])(?!P-(?:224|256|384|521)\b)[A-Z]{1,2}-[0-9]{1,3}(?![\w/.-])/,
+  ...TIER_NAMES,
   // A lettered step (`5.12a`, `(5.9b)`, `5.8a's`), never a semver (`5.12.0`) nor a
   // ratio or unit (`1.5x`, `2.5s`, `0.5ms`).
   /(?<![\w./-])[0-9]+\.[0-9]+[a-f](?![\w.-])/,
@@ -224,7 +240,63 @@ async function reusableTexts(): Promise<Text[]> {
   ];
 }
 
-describe('templates, reusable workflows and composite actions carry no plan coordinate', () => {
+/**
+ * Tracked paths the durable scan leaves out, each for a reason:
+ * - `templates/`, `.github/workflows/` and `.github/actions/` have their own,
+ *   stricter scans above;
+ * - release history (`CHANGELOG.md`) and lockfiles record what happened;
+ * - the acceptance inventory is generated from test names, which are scanned
+ *   where they are written;
+ * - a fixture copied verbatim from another repository is that repository's
+ *   text, kept as data;
+ * - this file, whose examples are the coordinates it looks for.
+ */
+const NOT_DURABLE: readonly RegExp[] = [
+  /^tools\/create-gco-app\/templates\//,
+  /^\.github\/(?:workflows|actions)\//,
+  /(?:^|\/)CHANGELOG\.md$/,
+  /(?:^|\/)(?:pnpm-lock\.yaml|package-lock\.json|go\.sum)$/,
+  /^tools\/create-gco-app\/acceptance\/inventory\//,
+  /^tools\/create-gco-app\/acceptance\/fixtures\/ledger-firing\/gco-wiki\.osv-scanner\.toml$/,
+  /^tools\/create-gco-app\/scripts\/plan-coordinates\.unit\.test\.ts$/,
+];
+
+/** Roots that still carry plan citations. TODO(gco-devkit#1903): sweep each and drop it from this list. */
+const NOT_YET_SWEPT: readonly string[] = [
+  'packages/agent/',
+  'packages/agent-claude/',
+  'packages/agent-codex/',
+  'packages/agent-pi/',
+  'packages/i18n/',
+  'packages/issues/',
+  'packages/llm/',
+  'tools/i18n-cli/',
+  'tools/media-lab/',
+];
+
+/**
+ * Every other tracked text file in the repository: sources, tests, configs,
+ * READMEs and docs, relative to the repository root.
+ */
+async function durableTexts(): Promise<Text[]> {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: REPOSITORY, encoding: 'utf8' })
+    .split('\0')
+    .filter(
+      (file) =>
+        file !== '' &&
+        !NOT_DURABLE.some((pattern) => pattern.test(file)) &&
+        !NOT_YET_SWEPT.some((root) => file.startsWith(root)),
+    );
+  const texts = await Promise.all(
+    tracked.map(async (file) => {
+      const bytes = await readFile(path.join(REPOSITORY, file));
+      return bytes.includes(0) ? [] : [{ file, text: bytes.toString('utf8') }];
+    }),
+  );
+  return texts.flat();
+}
+
+describe('devkit carries no plan coordinate', () => {
   it('finds each coordinate shape in a line that holds it', () => {
     const lines = [
       'a floor (PD-253) here',
@@ -243,8 +315,6 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       'see design.md for the options',
       'devkit/planning/2026/07/x/design.md',
       'shares `edge.yaml` (F11). The toolkit',
-      '`performance:lighthouse` is a documented T3 exemption',
-      'the T1 base pairing test',
       "Known limits, by the owner's ruling that the test covers",
       'would stand for good (guardrails-audit item 8).',
       'coverage gate trips lint (audit §2.3 rec 2a).',
@@ -261,20 +331,37 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       'the barrel is the fix (§ 5.5).',
       'see design 5.12 for the rationale',
       'mainstream routes only, per the owner',
-      'the t3 gate covers SSR pages',
-      'proven served by acceptance tier 3',
       'Shared jest-expo base (design principle 5 — thin, leans on the preset).',
       'doors, not a network (D79–D82)',
       'one runner per box (D7)',
       'as D16 requires, the hub',
       'the edge contract (F11, F12) holds',
       'per language (S4, S5): the browser',
-      'gated on (T3) only',
       'as portfolio/rules/git.md says, and plan §5.12 adds',
       'ISO 8601 dates (§5.3)',
       'RFC 9110 semantics; see §5.12 for our choice',
       'the layout (../overview/arch.md §5.2) holds',
-      // The issue's own examples, verbatim from origin/main before this change.
+      "      # Narrowed to what step 3.2 measured. `permission-*` inputs are the action's kebab-case",
+      ' * The route guard (reusable production deploy plan, D2, D4, D5).',
+      '    # D6: the version wrangler uploaded must be the one the deployment routes at 100%.',
+      'as D5 requires, refuse custom domains',
+      'the decisions D2–D5 hold',
+      'the adapter maps the binding (RFC D4)',
+      'a service owns its schemas (RFC §8.1)',
+      'decision 82 of the DO plan',
+      "durations-sources.tsv in the plan run's evidence",
+      'until hub plan step 13.6(b), which dropped it',
+      'PR #118: zero check-runs',
+      'release PRs #599 and #580 merged seconds apart',
+    ];
+    for (const line of lines) expect(findings('x', line)).toEqual([`x:1: ${line.trim()}`]);
+    // Tier names, which only templates and the reusables are scanned for.
+    for (const line of [
+      '`performance:lighthouse` is a documented T3 exemption',
+      'the T1 base pairing test',
+      'the t3 gate covers SSR pages',
+      'proven served by acceptance tier 3',
+      'gated on (T3) only',
       ' * `performance:lighthouse` is a documented T3 positive-and-no-op exemption with',
       '// for them to read: the run says so and collects none. SSR pages are proven served, in workerd, by T3.',
       'covered by T1/T2.',
@@ -283,17 +370,18 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       '(T0–T3)',
       'tiers T0–T3',
       'the T3-only exemption',
-      "      # Narrowed to what step 3.2 measured. `permission-*` inputs are the action's kebab-case",
-      ' * The route guard (reusable production deploy plan, D2, D4, D5).',
-      '    # D6: the version wrangler uploaded must be the one the deployment routes at 100%.',
-      'as D5 requires, refuse custom domains',
-      'the decisions D2–D5 hold',
-    ];
-    for (const line of lines) expect(findings('x', line)).toEqual([`x:1: ${line.trim()}`]);
+    ]) {
+      expect(findings('x', line, TEMPLATE_COORDINATES)).toEqual([`x:1: ${line.trim()}`]);
+      expect(findings('x', line)).toEqual([]);
+    }
     for (const line of [
       'no line height below 1.5 (`portfolio/rules/i18n.md`)',
       '"hash": "xQPD-9aB"',
       'binds a Cloudflare (D1) database',
+      'reads the weight as RFC 9110 does',
+      'the PRNG seed and the PR body',
+      'expect(await alarmOf(stub)).toBe(T0);',
+      'return T0 + 60 * MINUTE;',
       'the hash "s8t2uPkAHD-T1-Jj"',
       'a page per shipped language, some hundreds at tier 3',
       'the owner of the token, its owner',
@@ -348,6 +436,7 @@ describe('templates, reusable workflows and composite actions carry no plan coor
         'x',
         ' * no negative case, so no acceptance row reddens on a wrong URL here — the T1\n' +
           ' * base pairing test',
+        TEMPLATE_COORDINATES,
       ),
     ).toEqual([
       'x:1: * no negative case, so no acceptance row reddens on a wrong URL here — the T1',
@@ -463,5 +552,13 @@ describe('templates, reusable workflows and composite actions carry no plan coor
     expect(texts.flatMap(({ file, text }) => findings(file, text, REUSABLE_COORDINATES))).toEqual(
       [],
     );
+  });
+
+  it('finds none in any other durable file', async () => {
+    const texts = await durableTexts();
+    for (const root of ['tools/create-gco-app/src/', 'packages/do-scheduler/', 'configs/']) {
+      expect(texts.some(({ file }) => file.startsWith(root)), root).toBe(true);
+    }
+    expect(texts.flatMap(({ file, text }) => findings(file, text))).toEqual([]);
   });
 });

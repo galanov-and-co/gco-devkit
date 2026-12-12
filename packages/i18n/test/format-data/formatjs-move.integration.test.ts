@@ -1,5 +1,5 @@
 /**
- * The FormatJS majors move (decision 78), per language, on Node's production path (`loadFormatData`) and in a web
+ * The FormatJS majors on CLDR 49, per language, on Node's production path (`loadFormatData`) and in a web
  * realm (the browser module, as a page registers its data): the 12 format every set as their `format_locale`, ss, ve
  * and nr print South African numbers, mni-Mtei prints Meetei Mayek digits and never Bengali script, gn, pap, ts and
  * tpi print what they printed on the held majors, and each keeps its own plural rules.

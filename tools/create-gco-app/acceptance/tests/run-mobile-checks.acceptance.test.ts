@@ -1,9 +1,8 @@
 /**
- * run — mobile (Expo/React Native) checks (execution plan §6.2, §6.3, §6.4;
- * design §9 mobile row).
+ * run — mobile (Expo/React Native) checks.
  *
  * Covers every mobile run check three-phase against the installed shared
- * `full-multi-stack` scaffold (2 mobile instances: `rider`, `driver` — §6.7):
+ * `full-multi-stack` scaffold (2 mobile instances: `rider`, `driver`):
  *
  *  | check        | positive + no-op proof                 | negative              |
  *  |--------------|----------------------------------------|-----------------------|
@@ -15,7 +14,7 @@
  *  |              |                                        | its workspace shape   |
  *  | format:check | runs; matched >0 files (not "No files")| mis-indented file     |
  *  | lint:code    | files-linted > 0 (ESLint composition   | no-unused-vars;       |
- *  |              | loads — §5.2 plugin-collision guard)   | + test-filename rule; |
+ *  |              | loads — plugin-collision guard)        | + test-filename rule; |
  *  |              |                                        | + no-restricted-      |
  *  |              |                                        | imports (thin routes);|
  *  |              |                                        | + no-restricted-syntax|
@@ -47,20 +46,20 @@
  * hermesc runs. The describe titles are shared, so a row's name does not depend
  * on the file.
  *
- * §6.4 NO-OP RULES applied here:
+ * NO-OP RULES applied here:
  *  - lint:code is check-only (`eslint . --max-warnings 0`); the positive proof runs
  *    `eslint . --max-warnings 0 --format json` (non-mutating) — mirroring the
  *    gate exactly, so exit 0 == lint:code passes — and the linted-file count is
  *    available. A >0 file count ALSO proves the mobile ESLint flat-config
  *    composition
- *    actually LOADS (expo + shared-strict dedup, design §5.2 — the "Cannot
+ *    actually LOADS (expo + shared-strict dedup — the "Cannot
  *    redefine plugin" class): a broken composition throws at load, linting 0
  *    files.
  *  - test:unit parses the Jest `--json` reporter for numTotalTests > 0 (Jest and
  *    Vitest both expose a top-level `numTotalTests`; the shared `countTotalTests`
  *    reads it — see the note in `harness/run.ts`). The Jest run also executes the
  *    ported architecture-fitness test (`tests/architecture.unit.test.ts`), which
- *    "rides along" (design §9) — no separate check needed.
+ *    "rides along" — no separate check needed.
  *  - format:check asserts prettier matched >0 files (output lacks "No files
  *    matching the pattern were found"), so a prettier-ignore that swallowed the
  *    whole tree would fail rather than vacuously pass.
@@ -79,10 +78,9 @@
  *    `local/test-filename-pattern` rule — the backstop against Jest silently
  *    skipping a test whose filename lacks the `.unit`/`.integration` infix) AND
  *    `mutateMobileRestrictedImport` (a route importing a forbidden deep module
- *    path — fires `no-restricted-imports`, the thin-route guard, audit §2.3 rec
- *    2a) AND `mutateMobileColorLiteral` (a `text-[#…]` arbitrary color class —
- *    fires `no-restricted-syntax`, the token-discipline guard, audit §2.3 rec
- *    2b). Each new mutation's assertion pins the specific rule name in the
+ *    path — fires `no-restricted-imports`, the thin-route guard) AND
+ *    `mutateMobileColorLiteral` (a `text-[#…]` arbitrary color class — fires
+ *    `no-restricted-syntax`, the token-discipline guard). Each new mutation's assertion pins the specific rule name in the
  *    ESLint output so it cannot vacuously pass on an unrelated error.
  *  - test:unit → `mutateMobileTestUnit` (a deliberately-failing Jest test). The
  *    assertion pins the injected test's NAME as Jest's default reporter prints
@@ -94,7 +92,7 @@
  *    gate fired" from "Jest never started". A run that fails to reach the test
  *    names now reddens the row instead of satisfying it.
  *  - test:unit → `mutateMobileLeadingBelowFloor` (`--leading-display: 1.02` in
- *    the app's `@theme`, PD-253's 1.5 floor) AND `mutateMobileFaceWithoutNnbsp`
+ *    the app's `@theme`, under the 1.5 line-height floor) AND `mutateMobileFaceWithoutNnbsp`
  *    (two cmap-only Latin faces without U+202F listed in `BUNDLED_FACES`,
  *    U+202F allowed to fall back for the second only: the first must be named
  *    and the second must not, so an allowance that reaches past its face, or
@@ -118,7 +116,7 @@
  *    was written — after first proving both native projects were generated.
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * PER-INSTANCE BATTERY (§6.7). The FIRST app (`rider`) runs every row above.
+ * PER-INSTANCE BATTERY. The FIRST app (`rider`) runs every row above.
  * The SECOND (`driver`) runs three, the `build` one in
  * `run-mobile-hermes-export`:
  *
@@ -138,13 +136,13 @@
  *  | [positive]                    | / `app.config` / bundle identity                 |
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * §6.7 DOCUMENTED EXEMPTIONS — mobile checks NOT covered here, each with its
- * rationale (no silent skips; mirrors the three §6.4 exemptions
+ * DOCUMENTED EXEMPTIONS — mobile checks NOT covered here, each with its
+ * rationale (no silent skips; mirrors the three suite-wide exemptions
  * `performance:lighthouse` / `osv-scan` / `gco-doctor`):
  *
  *  - `lint:tsc` (`tsc --noEmit`) — NOT duplicated here. It is the build
  *    (install + typecheck) tier's mobile work item (`build-install-and-typecheck`),
- *    the empirical backstop for the §5.1 tsconfig composition. Running it again
+ *    the empirical backstop for the mobile tsconfig composition. Running it again
  *    at the run tier would be redundant cost with no new coverage.
  *
  *  - `expo-doctor` (CI `lint` job runs `pnpm dlx expo-doctor`) — EXEMPT, no
@@ -154,17 +152,16 @@
  *    (SDK compatibility, duplicate/native-module advisories). Its findings drift
  *    with the registry, so a pinned negative fixture decays exactly like a
  *    CVE-pinned `osv-scan` fixture. It is also `pnpm dlx` (not a scaffolded
- *    `package.json` script), so §6.6's mapping/execution tiers correctly treat
- *    it as infra, not a project check. Verified live in a real scaffold in
- *    Phase 9 (post-plan, account/network-gated).
+ *    `package.json` script), so the CI mapping/execution tiers correctly treat
+ *    it as infra, not a project check. Verified live in a real scaffold, by
+ *    hand (account/network-gated).
  *
  *  - `test:integration` (`jest --passWithNoTests`) — EXEMPT here by scope. Its
- *    §6.4 shape (assert ≥1 integration test FILE exists, else the pass is
+ *    no-op shape (assert ≥1 integration test FILE exists, else the pass is
  *    vacuous) is the same as the worker's; the mobile template ships
  *    `tests/msw-setup.integration.test.ts`, and the CI step is covered by the
- *    §6.6 mapping tier. The design (§9 mobile row) deliberately scopes the
- *    mobile run execution triad to format/lint/test:unit + the architecture
- *    fitness test; integration wiring is proven by the lefthook `-test-unit`
+ *    CI mapping tier. The mobile run execution triad is deliberately scoped to
+ *    format/lint/test:unit + the architecture fitness test; integration wiring is proven by the lefthook `-test-unit`
  *    hook + the website/worker integration precedent rather than re-paid here.
  *
  *  - NATIVE builds (`eas build`), Maestro E2E
@@ -176,8 +173,8 @@
  *    steps are exempt)
  *    a macOS host + a device emulator, with no pinned-container path (unlike
  *    the website VRT Playwright image). Proven in the generated project's own
- *    nightly E2E job + deploy workflow, and exercised in Phase 9 (account-gated,
- *    user-run). Design §9 lists these as deliberately out of scope.
+ *    nightly E2E job + deploy workflow, and exercised by hand (account-gated).
+ *    They are deliberately out of this suite's scope.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -210,7 +207,7 @@ import {
   WITHOUT_NODE_MODULES,
 } from '../harness/index.js';
 
-// §6.8 — gate on the ACTUAL prerequisites, not the full run capability set. The
+// Gate on the ACTUAL prerequisites, not the full run capability set. The
 // mobile execution checks (`format:check`/`lint:code`/`test:unit`) are
 // pure-Node: prettier, eslint, and jest-expo. They need NO Docker / DinD /
 // browsers (unlike the website a11y/vrt tier, which runs in the pinned
@@ -403,7 +400,7 @@ function mobileScript(
 
 /**
  * Run the mobile check matrix against ONE mobile instance. `full-multi-stack`
- * registers this twice — once per §6.7 per-instance mobile app.
+ * registers this twice — once per mobile app.
  *
  * The FIRST app runs every row; every LATER one runs only the rows NOT
  * registered through `firstInstanceOnly` — see the header's per-instance table.
@@ -444,7 +441,7 @@ function mobileChecks(
           `mobile ${name} deps:expo-catalog:check failed:\n${result.output.slice(-3000)}`,
         ).toBe(0);
 
-        // §6.4 — exit 0 here is worth nothing on its own. Both halves of this
+        // Exit 0 here is worth nothing on its own. Both halves of this
         // gate range over sets they DERIVE, so a derivation that reached
         // nothing and a subtree walk that saw only the direct dependencies both
         // satisfy every assertion silently. The check prints the four sizes for
@@ -528,12 +525,12 @@ function mobileChecks(
           result.exitCode,
           `mobile ${name} format:check failed:\n` + result.output.slice(-2000),
         ).toBe(0);
-        // §6.4 no-op proof — prettier must have MATCHED files. A `.prettierignore`
+        // No-op proof — prettier must have MATCHED files. A `.prettierignore`
         // (or glob) that swallowed the whole tree prints "No files matching the
         // pattern were found" and still exits 0 — a false pass.
         expect(
           /No files matching the pattern were found/i.test(result.output),
-          `mobile ${name} format:check matched ZERO files — no-op (§6.4)`,
+          `mobile ${name} format:check matched ZERO files — no-op`,
         ).toBe(false);
       },
       8 * 60_000,
@@ -569,9 +566,9 @@ function mobileChecks(
         const scaffold = getScaffold();
         // Mirror the emitted `lint:code` gate exactly (`eslint . --max-warnings
         // 0`, fails on errors AND warnings) so exit 0 == the gate passes, plus
-        // `--format json` (non-mutating) so the §6.4 no-op proof can count
+        // `--format json` (non-mutating) so the no-op proof can count
         // linted files WITHOUT mutating the shared scaffold. A >0 count also
-        // proves the mobile flat-config composition loaded (design §5.2).
+        // proves the mobile flat-config composition loaded.
         const result = await runCommand(
           'pnpm',
           ['exec', 'eslint', '.', '--max-warnings', '0', '--format', 'json'],
@@ -587,7 +584,7 @@ function mobileChecks(
         ).toBe(0);
         expect(
           countEslintFiles(result),
-          `mobile ${name} eslint linted 0 files — no-op (§6.4)`,
+          `mobile ${name} eslint linted 0 files — no-op`,
         ).toBeGreaterThan(0);
       },
       8 * 60_000,
@@ -794,7 +791,7 @@ function mobileChecks(
       'test:unit — passes; numTotalTests > 0 (+ architecture fitness) [positive]',
       async () => {
         const scaffold = getScaffold();
-        // Run Jest with the scaffold's own unit config + `--json` so the §6.4
+        // Run Jest with the scaffold's own unit config + `--json` so the no-op
         // proof can read numTotalTests. `--coverage` mirrors the real
         // `test:unit` script (and its 90% gate); Jest writes the JSON report to
         // stdout and the human summary + coverage table to stderr.
@@ -832,7 +829,7 @@ function mobileChecks(
         ).toBe(0);
         expect(
           countTotalTests(result),
-          `mobile ${name} test:unit ran 0 tests — no-op (§6.4)`,
+          `mobile ${name} test:unit ran 0 tests — no-op`,
         ).toBeGreaterThan(0);
       },
       12 * 60_000,
@@ -892,7 +889,7 @@ function mobileChecks(
       10 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
     );
 
-    // ── test:unit — PD-253's 1.5 floor and font coverage ─────────────────
+    // ── test:unit — the 1.5 line-height floor and font coverage ──────────
     // Each runs the ONE scaffolded test file the mutation targets, from Jest's
     // JSON report: the row is red unless that file ran, the named test in it
     // failed, and its failure names the planted defect. `test:unit:positive` runs
@@ -1112,7 +1109,7 @@ function mobileChecks(
               await isFile(path.join(copy, 'node_modules', '.modules.yaml')),
               'no node_modules/.modules.yaml after the hook',
             ).toBe(true);
-            // §6.4 — the hook's sync did the writing: it reports a count, and
+            // The hook's sync did the writing: it reports a count, and
             // the copy held no built file when it started.
             expect(hookOutput).toMatch(/i18n sync: [1-9]\d* written/);
             const prebuilds = {
@@ -1239,7 +1236,7 @@ function mobileChecks(
   });
 }
 
-describe('run — mobile checks per-instance (full-multi-stack, §6.7) [run]', () => {
+describe('run — mobile checks per-instance (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   beforeAll(async () => {
     if (gate.skip) return;
@@ -1250,7 +1247,7 @@ describe('run — mobile checks per-instance (full-multi-stack, §6.7) [run]', (
     // made from this scaffold: prime them first, as `create` does.
     await primeGeneratedClients(scaffold);
   }, 12 * 60_000);
-  // §6.7 — both mobile apps in full-multi-stack are asserted, the second
+  // Both mobile apps in full-multi-stack are asserted, the second
   // through the reduced per-instance battery (see the header). The shared
   // scaffold is installed once by globalSetup and read-only across files.
   mobileChecks(() => scaffold, 'rider', 'full');

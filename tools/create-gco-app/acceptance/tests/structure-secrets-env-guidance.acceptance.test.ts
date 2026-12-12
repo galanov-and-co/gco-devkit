@@ -1,6 +1,5 @@
 /**
- * structure — secrets/env tier alignment + wiki-catalog guidance
- * (secrets-management plan, Phase 3).
+ * structure — secrets/env tier alignment + wiki-catalog guidance.
  *
  * Proves the scaffolder emits env templates aligned to the portfolio tier model
  * (`portfolio/rules/secrets.md`) and starter guidance pointing the owner at the
@@ -20,7 +19,7 @@
  *
  * Scope note: the born-compliant CI *workflow* assertions (shared secrets by
  * reference, `env`/`vars` public config, `secrets: inherit`, packages-read) are
- * owned by the plan's Phase 4.5 acceptance, NOT here.
+ * owned by `structure-ci-born-compliance`, NOT here.
  */
 
 import { readFile } from 'node:fs/promises';

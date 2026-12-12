@@ -19,7 +19,7 @@
  *
  * A format-data set (number, date, relativeTime, list) the pinned FormatJS claims for the language must also print
  * what FormatJS prints on the same sample, else it is `mismatch`: such a set then formats through FormatJS in that
- * engine, so every runtime prints one CLDR release for it (decisions.md decision 83). FormatJS prints only the
+ * engine, so every runtime prints one CLDR release for it. FormatJS prints only the
  * Gregorian calendar, so the date set of a language whose date locale writes dates in another calendar
  * (`DATE_CALENDARS`) is judged against CLDR alone, and keeps the engine's calendar where its Gregorian sample matches.
  *

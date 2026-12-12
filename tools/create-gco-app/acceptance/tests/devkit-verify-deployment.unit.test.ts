@@ -1,5 +1,5 @@
 /**
- * UNIT — the `verify-deployment` composite, EXECUTED (reusable production deploy plan, D6, D7).
+ * UNIT — the `verify-deployment` composite, EXECUTED.
  *
  * `.github/actions/verify-deployment/verify.mjs` runs against a local HTTP server. The www
  * check's `https://www.<host>/…` request is rewritten onto that server by an injected

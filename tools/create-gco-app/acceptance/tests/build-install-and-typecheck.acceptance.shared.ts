@@ -1,5 +1,5 @@
 /**
- * build — install + typecheck tier (execution plan §6.2, §6.3 build rows, §6.4).
+ * build — install + typecheck tier.
  *
  * THE CHECKS, NOT A TEST FILE. One file per component family registers them
  * (`build-install-and-typecheck-<family>.acceptance.test.ts`, through
@@ -14,9 +14,9 @@
  * against them — paying ZERO `pnpm install` cost per file. Previous design
  * iterated all 12 SCENARIOS with 12 fresh installs (~144 min); the superset
  * `full-multi-stack` scaffold covers every component / database type and
- * exercises the per-instance assertions §6.7 needs.
+ * exercises the per-instance assertions.
  *
- * THE build CHECKS (§6.3 rows tagged build):
+ * THE build CHECKS (the rows tagged build):
  *  - `FE/worker/e2e/d1 lint:tsc` — run each TypeScript workspace's REAL
  *    typecheck script:
  *      · website → `lint:tsc`   (`tsc --noEmit`)
@@ -27,18 +27,18 @@
  *  - `Go build` — `go build ./...` for every Go component.
  *  - `d1 db:check` — `drizzle-kit check` (offline migration-folder integrity).
  *
- * THREE PHASES (§6.1), per check:
- *  - Phase 1 — generate WITH a lockfile (`generateLockfile: true`) so
- *    `pnpm install --frozen-lockfile` is deterministic (§6.8).
+ * THREE PHASES, per check:
+ *  - generate — WITH a lockfile (`generateLockfile: true`) so
+ *    `pnpm install --frozen-lockfile` is deterministic.
  *  - positive: run the real script, assert exit 0 AND it did real
- *    work (§6.4 — see "no-op proofs" below).
+ *    work (see "no-op proofs" below).
  *  - negative: on a FRESH COPY (`withMutatedCopy`, never the
  *    canonical scaffold), apply ONE known-violation mutation, run ONLY that
  *    check, assert NON-ZERO exit, discard the copy. A negative that does NOT
  *    see a non-zero exit means the check does not catch what it claims —
  *    `negativeCheck` throws on that.
  *
- * §6.4 NO-OP / "DID REAL WORK" PROOFS — a typecheck that exits 0 having
+ * NO-OP / "DID REAL WORK" PROOFS — a typecheck that exits 0 having
  * compiled nothing is a false pass:
  *  - `tsc --noEmit` (website/worker/e2e) emits no artifact, so the proof is
  *    "the workspace genuinely has ≥1 `.ts/.tsx/.astro` source to compile"
@@ -65,7 +65,7 @@
  *    (`checkHandler`) reports and exits 1 on. A single-field journal-metadata
  *    corruption.
  *
- * CAPABILITY GATING (§6.8): build needs Node/pnpm + Go. A missing capability ⇒ a
+ * CAPABILITY GATING: build needs Node/pnpm + Go. A missing capability ⇒ a
  * VISIBLE skip with reason, never a silent pass. Go-only checks are
  * additionally gated on Go alone so a Node-only host still runs the TS tier.
  *
@@ -210,7 +210,7 @@ function workItemsFor(
       });
     } else if (comp.type === 'mobile') {
       // mobile `lint:tsc` (`tsc --noEmit`) is the empirical backstop for the
-      // §5.1 tsconfig composition (`@galanov-and-co/config-typescript/base` +
+      // tsconfig composition (`@galanov-and-co/config-typescript/base` +
       // `expo/tsconfig.base`). Its tsconfig `include` is `**/*.{ts,tsx}`, so any
       // hand-written source is genuinely compiled; `src/utils/env.ts` is an
       // always-present source and the negative mutation target. This is the ONLY
@@ -544,18 +544,18 @@ export function registerBuildChecks(family: BuildFamily): void {
       if (family !== 'e2e' && items === 0) continue;
 
       describe(scenario.slug, () => {
-        // ── Phase 1 — shared scaffold smoke check ──────────────────────────
+        // ── generate — shared scaffold smoke check ─────────────────────────
         // globalSetup performed the actual `pnpm install --frozen-lockfile`
         // before any test ran; here we just assert the fixture round-trip
         // produced a usable scaffold for the suite that follows.
         if (family === 'e2e') it.skipIf(buildGate.skip)(
-          `Phase 1 — shared scaffold ready (${buildGate.reason})`,
+          `generate — shared scaffold ready (${buildGate.reason})`,
           () => {
             const scaffold = scaffolds.get(scenario.slug);
             expect(scaffold, `scaffold for ${scenario.slug}`).toBeDefined();
             expect(
               scaffold!.hasLockfile,
-              `${scenario.slug}: Phase 1 must generate a pnpm-lock.yaml`,
+              `${scenario.slug}: the generate phase must write a pnpm-lock.yaml`,
             ).toBe(true);
           },
         );
@@ -576,7 +576,7 @@ export function registerBuildChecks(family: BuildFamily): void {
               const scaffold = scaffolds.get(scenario.slug)!;
               const workspaceDir = path.join(scaffold.projectDir, ws.relDir);
 
-              // §6.4 no-op proof — the workspace must actually HAVE TS source to
+              // No-op proof — the workspace must actually HAVE TS source to
               // compile; a `tsc` over an empty workspace is a false pass.
               const tsCount = await countTsSources(workspaceDir);
               expect(
@@ -720,7 +720,7 @@ export function registerBuildChecks(family: BuildFamily): void {
               const scaffold = scaffolds.get(scenario.slug)!;
               const componentDir = path.join(scaffold.projectDir, go.relDir);
 
-              // §6.4 no-op proof — the component must have ≥1 `.go` source.
+              // No-op proof — the component must have ≥1 `.go` source.
               const goCount = await countGoSources(componentDir);
               expect(
                 goCount,
@@ -772,7 +772,7 @@ export function registerBuildChecks(family: BuildFamily): void {
               const scaffold = scaffolds.get(scenario.slug)!;
 
               // `drizzle-kit check` on ZERO migrations is vacuous ("Everything's
-              // fine"). §6.4 wants REAL migrations checked — but generating them
+              // fine"). The no-op rule wants REAL migrations checked — but generating them
               // WRITES: a column into `public/schema.ts`, a migration, a snapshot
               // and a journal. So the whole positive runs on a COPY; the shared
               // scaffold is read-only and every later test reads it.
@@ -826,8 +826,8 @@ export function registerBuildChecks(family: BuildFamily): void {
                   // `copyProjectDir` is deliberate: `d1Dir` is where the snapshots
                   // were counted, so this ties the count and the check to one
                   // directory. Reverting `positiveCheck(copied, …)` to
-                  // `positiveCheck(scaffold, …)` — decisions.md §7's exact
-                  // regression — fails HERE and nowhere else.
+                  // `positiveCheck(scaffold, …)` — a regression that once shipped —
+                  // fails HERE and nowhere else.
                   expect(
                     result.cwd,
                     `${scenario.slug}/${d1.id}: db:check ran in ${result.cwd}, ` +
@@ -884,7 +884,7 @@ export function registerBuildChecks(family: BuildFamily): void {
       expect(goCount).toBeGreaterThanOrEqual(2);
       expect(d1Count).toBeGreaterThanOrEqual(2);
       console.log(
-        `[§6.3 build] check inventory across ${buildScenarios.length} shared scenarios — ` +
+        `[build] check inventory across ${buildScenarios.length} shared scenarios — ` +
           `ts-typecheck/build=${tsCount} go-build=${goCount} ` +
           `d1-db-check=${d1Count} | scaffolds-loaded=${scaffolds.size} ` +
           `go-capability=${has('go') ? 'present' : 'MISSING'}`,

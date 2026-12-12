@@ -1,5 +1,5 @@
 /**
- * The `ssr-format` fixture (phase-11-scaffolder.md step 32, decisions.md PD-84): a page that formats a number and a
+ * The `ssr-format` fixture: a page that formats a number and a
  * date through the server `t` alone and hands a third formatted message to a compiled island. Its static build (the
  * twin, formatted in Node) and its SSR build (formatted in workerd per request) must print the same text. The
  * templates never emit it; `installSsrFormat` copies it into a scaffold's website.

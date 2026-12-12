@@ -44,7 +44,7 @@ export {
 // Pre-built shared scaffolds (globalSetup) — build/run read from here.
 export { loadSharedScaffolds, type SharedScaffolds } from './shared-scaffolds.js';
 
-// Phase 1 — generation (§6.1, §6.7).
+// Generation.
 export {
   generateViaCreate,
   generateViaAdd,
@@ -76,7 +76,7 @@ export {
   type ServedRoute,
 } from './website-serve.js';
 
-// Tier + capability matrix (§6.2, §6.8) and the declared-capability contract.
+// Tier + capability matrix and the declared-capability contract.
 export {
   Tier,
   requireTier,
@@ -118,7 +118,7 @@ export {
   type VerifiableEntry,
 } from './integrity.js';
 
-// §6.2 / §6.4 — build (install + typecheck) "did real work" helpers.
+// build (install + typecheck) "did real work" helpers.
 export {
   countSourceFiles,
   countTsSources,
@@ -134,10 +134,10 @@ export {
   primeGeneratedClients,
 } from './generated-clients.js';
 
-// The pinned Go tools a scaffold's Go half runs (§6.8), installed when missing.
+// The pinned Go tools a scaffold's Go half runs, installed when missing.
 export { GO_TOOLS, goBin, goEnv, installGoTools, type GoTool } from './go-tools.js';
 
-// Subprocess execution + no-op assertions (§6.4).
+// Subprocess execution + no-op assertions.
 export {
   runCommand,
   runScript,
@@ -152,7 +152,7 @@ export {
   type VitestJsonResult,
 } from './exec.js';
 
-// Three-phase wrappers (§6.1).
+// Three-phase wrappers.
 export {
   positiveCheck,
   negativeCheck,
@@ -161,7 +161,7 @@ export {
   type CheckKind,
 } from './phases.js';
 
-// Isolation & cleanup (§6.8).
+// Isolation & cleanup.
 export {
   makeScenarioDir,
   projectDirFor,
@@ -187,7 +187,7 @@ export {
   websiteImage,
 } from './read-sets.js';
 
-// Structure-tier assertions (§6.2, §6.4).
+// Structure-tier assertions.
 export {
   dockerComposeConfig,
   assertComposeServices,
@@ -205,7 +205,7 @@ export {
   type DanglingCopyOptions,
 } from './structural.js';
 
-// §6.6 — CI command extraction, resolution & classification.
+// CI command extraction, resolution & classification.
 export {
   analyzeWorkflow,
   analyzeScaffoldCi,
@@ -226,10 +226,10 @@ export {
 // The string aapt2 compiles from a `strings.xml` element, however the writer spelled it.
 export { androidStringResource } from './android-string.js';
 
-// §6.5 — gobwas-faithful glob matcher for lefthook glob sanity.
+// gobwas-faithful glob matcher for lefthook glob sanity.
 export { gobwasMatch, gobwasToRegExp, countGobwasMatches } from './glob.js';
 
-// §6.6 — the governing-rule mapping check (CI run-step ⇒ scaffolded command).
+// the governing-rule mapping check (CI run-step ⇒ scaffolded command).
 export {
   checkCiMapping,
   type CiMappingReport,
@@ -237,7 +237,7 @@ export {
   type MappingHit,
 } from './ci-mapping.js';
 
-// §6.2 / §6.3 / §6.4 / §6.7 — run (full-execution) no-op parsers + scenario→check matrix.
+// run (full-execution) no-op parsers + scenario→check matrix.
 export {
   websiteDir,
   workerDir,
@@ -326,10 +326,10 @@ export {
 
 export { FLEET_TBT_CEILING_MS, fleetTbtVerdict, type FleetTbtVerdict } from './lighthouse-tbt.js';
 
-// §6.3 — negative-fixture mutations for the run tier.
+// negative-fixture mutations for the run tier.
 export * as mutations from './run-mutations.js';
 
-// §6.3 — the incompressible payload both `performance:page-weight` negatives
+// the incompressible payload both `performance:page-weight` negatives
 // breach the budget with (the lefthook fixture builds its page directly).
 export {
   buildBudgetBreachingMarkup,
@@ -339,7 +339,7 @@ export {
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
 
-// §6.5 — real-git-repo helpers for the lefthook hook test protocol.
+// real-git-repo helpers for the lefthook hook test protocol.
 export {
   git,
   initGitScaffold,
@@ -364,7 +364,7 @@ export {
   type GitScaffold,
 } from './git.js';
 
-// §6.4 — live full-stack overlay (vendor + compose override) for the e2e smoke
+// live full-stack overlay (vendor + compose override) for the e2e smoke
 // run. Lets a `useLocalDeps`-linked scaffold's `docker compose build` succeed
 // by vendoring the host `link:` packages INSIDE the build context.
 export {

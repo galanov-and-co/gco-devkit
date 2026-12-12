@@ -3610,7 +3610,6 @@ describe('addComponent — project-wide lefthook hooks', () => {
 
 // ──────────────────────────────────────────────────────────────
 // The `issues:*` block — create/add parity, idempotency, reconciliation
-// (plan phase 7, steps 7.3 and 7.8; D13)
 // ──────────────────────────────────────────────────────────────
 
 /**

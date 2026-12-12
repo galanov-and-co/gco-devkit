@@ -2,11 +2,10 @@
  * UNIT — no shared resource in this repo carries a FIXED name under the system
  * temp directory, and the shared-scaffold fixture path is declared exactly once.
  *
- * WHY THIS FILE EXISTS. Two collisions of one class shipped here (plan
- * `20260731-parallel-safe-ci-and-worktrees`, C-5 and C-6), and neither was
- * caught by any gate:
+ * WHY THIS FILE EXISTS. Two collisions of one class shipped here, and neither
+ * was caught by any gate:
  *
- *   C-5 — `acceptance/global-setup.ts` and `acceptance/harness/
+ *   The shared-scaffolds collision — `acceptance/global-setup.ts` and `acceptance/harness/
  *     shared-scaffolds.ts` each DECLARED `path.join(tmpdir(),
  *     'cga-acceptance-shared-scaffolds.json')`, with a comment on each copy
  *     asking the reader to keep the two in lockstep by hand. `setup()` deletes
@@ -17,7 +16,7 @@
  *     worktree destroyed a 46-minute run-tier fixture in another. The victim
  *     failed in its own `teardown()`, naming nothing about the cause.
  *
- *   C-6 — `gco-iam/utils/tests/capture-animation.unit.test.ts` built
+ *   The capture-animation collision — `gco-iam/utils/tests/capture-animation.unit.test.ts` built
  *     `path.join(os.tmpdir(), 'capture-animation-test')` while every
  *     neighbouring suite used `mkdtemp`.
  *
@@ -53,14 +52,14 @@ import { sharedScaffoldsFixturePath } from '../harness/fixture-path.js';
 
 // ─── Pre-fix fixtures — every one of these MUST be flagged ────────────────────
 
-/** C-5 verbatim, as both call sites carried it. */
+/** The shared-scaffolds collision verbatim, as both call sites carried it. */
 const C5_PRE_FIX = `
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 const FIXTURE_PATH = path.join(tmpdir(), 'cga-acceptance-shared-scaffolds.json');
 `;
 
-/** C-6 verbatim. */
+/** The capture-animation collision verbatim. */
 const C6_PRE_FIX = `
 const outputDir = path.join(os.tmpdir(), 'capture-animation-test');
 `;
@@ -90,9 +89,9 @@ const ALLOWED = {
   'a bare tmpdir naming no child': 'const r = await run(cmd, args, { cwd: tmpdir() });',
   'a separator-only join': "const d = path.join(tmpdir(), '/');",
   'the shape described inside a comment':
-    "// never write path.join(tmpdir(), 'fixed-name') — see C-5\nconst d = tmpdir();",
+    "// never write path.join(tmpdir(), 'fixed-name') — see temp-path-guard.ts\nconst d = tmpdir();",
   'the shape described inside a block comment':
-    "/**\n * `path.join(tmpdir(), 'cga-acceptance-shared-scaffolds.json')` is C-5.\n */\nconst d = tmpdir();",
+    "/**\n * `path.join(tmpdir(), 'cga-acceptance-shared-scaffolds.json')` collides.\n */\nconst d = tmpdir();",
 } as const;
 
 /**
@@ -101,7 +100,7 @@ const ALLOWED = {
  * flag them.
  *
  * The exemption is a single exact path, never a pattern: a `*.unit.test.ts`
- * glob would exempt every test in the repo, which is where two of C-5/C-6's
+ * glob would exempt every test in the repo, which is where both collisions'
  * shapes actually lived. Both scans below assert they SAW this file before
  * dropping it, so renaming it turns the exemption into a failure rather than
  * into silent coverage loss.
@@ -114,7 +113,7 @@ const GUARD_FIXTURE_FILE =
 describe('devkit — no fixed-name path under the shared system temp dir', () => {
   // ── The guard fires on every pre-fix shape ─────────────────────────────────
 
-  it('negative — flags C-5 exactly as it shipped', () => {
+  it('negative — flags the shared-scaffolds collision exactly as it shipped', () => {
     const findings = findFixedTempPaths(C5_PRE_FIX);
     expect(findings).toHaveLength(1);
     expect(findings[0]!.shape).toBe('join');
@@ -122,7 +121,7 @@ describe('devkit — no fixed-name path under the shared system temp dir', () =>
     expect(findings[0]!.excerpt).toContain('cga-acceptance-shared-scaffolds.json');
   });
 
-  it('negative — flags C-6 exactly as it shipped', () => {
+  it('negative — flags the capture-animation collision exactly as it shipped', () => {
     const findings = findFixedTempPaths(C6_PRE_FIX);
     expect(findings).toHaveLength(1);
     expect(findings[0]!.shape).toBe('join');
@@ -243,7 +242,7 @@ describe('devkit — no fixed-name path under the shared system temp dir', () =>
     ).toEqual([]);
   });
 
-  // ── C-5's own fix: one definition, both call sites importing it ────────────
+  // ── The shared-scaffolds fix: one definition, both call sites importing it ─
 
   it('the shared-scaffold fixture name is written in exactly one file', async () => {
     const files = await collectSourceFiles(DEVKIT_ROOT);
@@ -279,7 +278,7 @@ describe('devkit — no fixed-name path under the shared system temp dir', () =>
     const a = sharedScaffoldsFixturePath('/w/gco-devkit');
     const b = sharedScaffoldsFixturePath('/w/gco-devkit-worktree-feat-x');
     // Same basename in two parents is the case that matters: it is how Compose
-    // defaulted two worktrees into one project (C-1), and a basename-only
+    // defaulted two worktrees into one project, and a basename-only
     // namespace would reproduce it here.
     const c = sharedScaffoldsFixturePath('/other/gco-devkit');
 

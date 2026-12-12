@@ -146,7 +146,7 @@ function checkRoutes(context: Context, env: string, table: Table, line?: number)
     ...(table['route'] === undefined ? [] : [table['route']]),
   ];
   // An environment may declare no route: a Worker reached only through bindings, a Durable Object host among them,
-  // deploys with none, and the route guard passes it (decision 86). `workers_dev = false` still keeps it unpublished.
+  // deploys with none, and the route guard passes it. `workers_dev = false` still keeps it unpublished.
   if (entries.length === 0) return patterns;
   for (const route of entries) {
     if (typeof route === 'string') {
@@ -314,8 +314,8 @@ function checkProdSiteUrl(
   if (patterns === undefined) return;
   const line = lineOf(context.text, '[env.production]');
   if (patterns.length === 0) {
-    // A website always serves its site, so a production environment with no route is a defect: decision 86 lets only
-    // a Worker reached through bindings declare none.
+    // A website always serves its site, so a production environment with no route is a defect: only a Worker
+    // reached through bindings may declare none.
     report(
       context,
       `config.PROD_SITE_URL host ${url.hostname} is served by no [env.production] route`,

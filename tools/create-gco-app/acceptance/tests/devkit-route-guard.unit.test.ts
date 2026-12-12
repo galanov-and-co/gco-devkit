@@ -1,5 +1,5 @@
 /**
- * UNIT — the `deploy-workers` route guard, EXECUTED (reusable production deploy plan, D2–D5).
+ * UNIT — the `deploy-workers` route guard, EXECUTED.
  *
  * The guard is `.github/actions/deploy-workers/route-guard.mjs`. These rows run it:
  *

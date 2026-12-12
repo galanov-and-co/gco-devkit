@@ -32,7 +32,7 @@ function newShapeProduct(installed: boolean): string {
   const spec = JSON.parse(fs.readFileSync(path.join(root, '.gco.spec.json'), 'utf-8')) as Record<string, unknown>;
   fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify({ ...spec, org: 'galanov-and-co', domain: 'demo.dev' }));
   fs.writeFileSync(path.join(root, 'package.json'), '{ "name": "web-only", "private": true }\n');
-  // The preflight refuses a page whose sync-written format data has no FormatJS install or declaration (PD-110): stub
+  // The preflight refuses a page whose sync-written format data has no FormatJS install or declaration: stub
   // the tool's own install.
   for (const pkg of FORMATJS) {
     const manifest = path.join(TOOL, 'node_modules', pkg, 'package.json');

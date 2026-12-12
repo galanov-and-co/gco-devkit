@@ -6,7 +6,7 @@
  * BuildKit keys a COPY on content, so the install layer stays cached with its older validation stamp, while the
  * component's later `COPY <component>/` re-runs when anything else in the directory changed, carrying the new
  * mtime. pnpm 11 then finds the manifest newer than `node_modules` before the CMD's `pnpm run`/`exec` and
- * reinstalls as `node`, which cannot write /app: the Worker exited at start (Phase 11's full run, after a prebuild).
+ * reinstalls as `node`, which cannot write /app: the Worker exited at start (seen in a full acceptance run, after a prebuild).
  * Every Node image turns that check off (`pnpm_config_verify_deps_before_run=false`).
  *
  * Per Node image the row builds, sets the component's `package.json` mtime to now with its content unchanged, adds

@@ -195,7 +195,7 @@ describe('Hebrew’s list before a Latin item', () => {
   });
 });
 
-describe('a format-data set held to the pinned FormatJS (decisions.md decision 83)', () => {
+describe('a format-data set held to the pinned FormatJS', () => {
   /** Node's run with `de`'s output for `set` replaced: what a FormatJS that prints otherwise would print. */
   const formatjsWith = (set: 'number' | 'date' | 'relativeTime' | 'list', claimed: boolean, out: unknown): typeof node.raw => {
     const de = node.raw.languages['de'];

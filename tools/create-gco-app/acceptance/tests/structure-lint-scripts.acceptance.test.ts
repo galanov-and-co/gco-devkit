@@ -5,7 +5,7 @@
  * Two conventions, both provable by reading the strings a `full-multi-stack`
  * scaffold emits, with no install and no Docker:
  *
- * 1. CI-lint hardening (Phase 8) — every ESLint component type ships a
+ * 1. CI-lint hardening — every ESLint component type ships a
  *    CHECK-ONLY `lint:code` (non-mutating, fails on any error OR warning) for
  *    CI, plus a separate `lint:fix` autofixer for local/AI dev + the pre-commit
  *    hook. The Go component keeps golangci-lint check-only and adds a
@@ -72,7 +72,7 @@ afterAll(async () => {
   if (scaffold) await cleanupDir(scaffold.scenarioDir);
 });
 
-describe('structure — CI-lint hardening: check-only lint:code + lint:fix (Phase 8) [structure]', () => {
+describe('structure — CI-lint hardening: check-only lint:code + lint:fix [structure]', () => {
   // Every ESLint surface: the two websites, the two workers, the two mobile
   // apps, and the e2e workspace.
   const eslintDirs: { label: string; dir: string }[] = [

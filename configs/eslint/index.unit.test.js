@@ -234,7 +234,7 @@ const UNRESTRICTED_CASES = [
   ['the helper, then a \\D strip', "toAsciiDigits(raw).replace(/\\D/g, '');"],
   ['the namespaced helper, then replaceAll', "i18n.toAsciiDigits(raw).replaceAll(/\\D/g, '');"],
   [
-    'the SignIn.svelte:286 line after its Phase 13 fix',
+    'the SignIn.svelte:286 line after its fix',
     "    code = toAsciiDigits(target.value).replace(/\\D/g, '').slice(0, CODE_LENGTH);",
   ],
 ];

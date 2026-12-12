@@ -39,7 +39,7 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   schema to a migration. The hub grants a migration role nothing on another service's schema. Unless
   some migration granted that schema to `PUBLIC`, the hub therefore refuses the reference at deploy,
   or the function fails when it runs. A sibling schema of the same service is the exception: one
-  migration role owns all of a service's schemas (RFC §8.1), so the hub does not refuse a reference
+  migration role owns all of a service's schemas, so the hub does not refuse a reference
   into it.
 - A migration never changes its role or session authorization. After each migration, `generate`
   checks that it ends as its schema's role in the session it started in. It also compares the catalog

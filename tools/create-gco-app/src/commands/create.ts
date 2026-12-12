@@ -242,7 +242,7 @@ export function registerCreate(program: Command): void {
           p.log.warn(GIT_HOOKS_PENDING_NOTICE);
         }
 
-        // Step 7.6: the work-tracking schema for the new repository. Printed
+        // The work-tracking schema for the new repository. Printed
         // AFTER the spinner stops — a failure here is reported, never swallowed,
         // and its message always names the daily-verify fallback.
         //

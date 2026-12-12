@@ -32,9 +32,8 @@ import type { Component } from '../engine/template.js';
  * {@link hasMobileComponent}, so the two cannot drift apart again without
  * someone editing this file.
  *
- * NOT CLOSED BY THE CALLER TEMPLATE EXISTING. The plan deferred H1's
- * registration on the premise that emitting step 3.4's caller would close the
- * window. It does not: the caller is mobile-gated and the catalog was not, so
+ * NOT CLOSED BY THE CALLER TEMPLATE EXISTING. Emitting the caller workflow
+ * does not close the window on its own: the caller is mobile-gated and the catalog was not, so
  * the window stayed open for every non-mobile scaffold permanently. Gating the
  * catalog is what closes it.
  */

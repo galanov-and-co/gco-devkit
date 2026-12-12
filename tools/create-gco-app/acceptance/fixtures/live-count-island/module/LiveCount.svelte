@@ -1,6 +1,6 @@
 <!--
   An island whose value changes in the browser: it formats a live count at runtime, so the page's
-  language needs number data in the browser (phase-7-cldr-data.md, Design, "Browser"). Acceptance
+  language needs number data in the browser. Acceptance
   fixture only; the templates never emit it.
 -->
 <script lang="ts">

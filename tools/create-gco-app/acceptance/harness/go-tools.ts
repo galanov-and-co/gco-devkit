@@ -1,5 +1,5 @@
 /**
- * The pinned Go tools a scaffold's Go half runs (§6.8): `goimports`,
+ * The pinned Go tools a scaffold's Go half runs: `goimports`,
  * `golangci-lint`, `oapi-codegen` and `sqlc`, installed into `$GOPATH/bin`
  * when missing.
  *
@@ -18,7 +18,7 @@ import { runCommand } from './exec.js';
 /**
  * The Go tools the Go CI installs, version-pinned exactly as
  * `.github/workflows/gco-go-ci.yml` does — so local ↔ CI ↔ test use the
- * same versions (§6.8 pinned-versions rule).
+ * same versions (the pinned-versions rule).
  */
 export const GO_TOOLS = {
   goimports: 'golang.org/x/tools/cmd/goimports@v0.33.0',

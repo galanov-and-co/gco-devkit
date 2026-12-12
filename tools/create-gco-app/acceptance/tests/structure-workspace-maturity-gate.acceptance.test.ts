@@ -27,8 +27,8 @@
  *
  * Asserted on BOTH `create` and `add`: the exclude block is a root-config
  * emission, and the add path re-renders the root workspace separately, so parity
- * between the two is its own property. STRUCTURAL only (Phase 1 generate, no
- * install) — cheap, always-run.
+ * between the two is its own property. STRUCTURAL only (generate, no install) —
+ * cheap, always-run.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

@@ -1,5 +1,5 @@
 /**
- * Unit tests for readManifest — `name` identity enforcement (Phase 5.3).
+ * Unit tests for readManifest — `name` identity enforcement.
  *
  * `.gco.spec.json` is the single source of truth for project identity. A
  * missing/empty `name` is a hard error; a present `name` is returned verbatim.

@@ -1,7 +1,7 @@
 /**
- * Real-git-repo helpers for the §6.5 lefthook hook test protocol.
+ * Real-git-repo helpers for the lefthook hook test protocol.
  *
- * §6.5 requires each lefthook hook to be tested INDIVIDUALLY in a real git
+ * The protocol tests each lefthook hook INDIVIDUALLY in a real git
  * repo: `git init`, commit a clean baseline, add a bare local remote for
  * `pre-push`. Then per hook — Fires / Blocks / No-op-safe / `stage_fixed` /
  * `commit-msg`. This module owns the git plumbing so the run lefthook test file
@@ -150,7 +150,7 @@ export async function cleanupGitScaffold(scaffold: GitScaffold): Promise<void> {
 }
 
 /**
- * Run a single lefthook hook in verbose mode WITHOUT committing — the §6.5
+ * Run a single lefthook hook in verbose mode WITHOUT committing — the protocol's
  * "Fires" probe. `lefthook run <hook> --verbose --force` executes the hook's
  * commands against currently-staged files and prints which commands ran.
  *
@@ -176,7 +176,7 @@ export function lefthookRun(
  * `main-lint-code`) without firing its siblings.
  *
  * NOTE: the lefthook 2.x flag is `--command` (singular). `--force` is NOT
- * passed: the §6.5 NO-OP-SAFE check needs lefthook's real "skip when nothing
+ * passed: the NO-OP-SAFE check needs lefthook's real "skip when nothing
  * in scope matches the glob" behavior (the staged set for pre-commit, the push
  * set for pre-push) — `--force` would defeat it. The FIRES
  * and STAGE_FIXED checks stage a glob-MATCHING file, so the command runs
@@ -290,7 +290,7 @@ export function gitStage(
 
 /**
  * Attempt a real `git commit` — hooks LIVE. Returns the result without
- * throwing; the §6.5 "Blocks" assertion checks `exitCode !== 0`.
+ * throwing; the "Blocks" assertion checks `exitCode !== 0`.
  */
 export function gitCommit(
   worktree: string,
@@ -302,7 +302,7 @@ export function gitCommit(
 
 /**
  * Attempt a real `git push` to the bare `origin` — `pre-push` hooks LIVE.
- * Returns the result without throwing; the §6.5 "Blocks" assertion checks
+ * Returns the result without throwing; the "Blocks" assertion checks
  * `exitCode !== 0`.
  */
 export function gitPush(
@@ -485,7 +485,7 @@ export async function stagedPaths(worktree: string): Promise<string[]> {
 
 /**
  * Read whether a path is currently STAGED in the index (`git diff --cached
- * --name-only`). The §6.5 `stage_fixed` assertion uses this to confirm a
+ * --name-only`). The `stage_fixed` assertion uses this to confirm a
  * `--fix`-hook re-staged the file it auto-corrected.
  */
 export async function isStaged(

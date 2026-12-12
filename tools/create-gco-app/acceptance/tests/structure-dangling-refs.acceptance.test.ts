@@ -1,27 +1,26 @@
 /**
- * structure — no dangling file references (execution plan §6.2, §6.6
- * "no dangling file refs"; the F4-class check).
+ * structure — no dangling file references.
  *
  * For EVERY scenario, asserts that no template emitted a reference to a
  * file/dir the scaffold did not actually produce. Concretely: every Dockerfile
  * `COPY <src>` referenced by `compose.yaml`'s `build:` blocks must resolve to a
  * path that EXISTS inside that build's context.
  *
- * This is the durable replacement for the F4 bug — the website Dockerfile's
+ * This guards against a bug that shipped once — the website Dockerfile's
  * ungated `COPY packages/ ./packages/` failing when a pure-website scaffold
  * has no `packages/` dir. `findDanglingComposeBuildRefs` is context-aware: the
  * Go service builds with `context: ./server/api`, so its `COPY go.mod ./` is
  * checked against `server/api/`, not the project root — a naive root-relative
  * scan would mis-report.
  *
- * No-op guard (§6.4): a "no dangling refs" assertion is only meaningful if the
+ * No-op guard: a "no dangling refs" assertion is only meaningful if the
  * scan actually INSPECTED Dockerfiles. Each scenario that has buildable
  * services also asserts `scannedDockerfiles > 0`; `root-only` (traefik only,
  * no `build:` blocks) is the documented exception and asserts zero.
  *
  * Build-time artifacts a clean pre-install scaffold legitimately lacks
  * (`pnpm-lock.yaml`) are NOT flagged — `findDanglingComposeBuildRefs` ignores
- * them by default (§6.8).
+ * them by default.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -66,8 +65,7 @@ async function countBuildDockerfiles(projectDir: string): Promise<number> {
 
 /**
  * Scenarios whose compose has NO buildable services (traefik image only).
- * `mobile-only` joins `root-only` here: mobile is a compose opt-out (design
- * §5.17), so a mobile-only project's compose.yaml carries only `traefik` and
+ * `mobile-only` joins `root-only` here: mobile is a compose opt-out, so a mobile-only project's compose.yaml carries only `traefik` and
  * no `build:` blocks — the same build-less shape as root-only.
  */
 const NO_BUILD_SCENARIOS = new Set(['root-only', 'mobile-only']);
@@ -95,7 +93,7 @@ describe('structure — no dangling Dockerfile COPY refs (all scenarios) [struct
       const scaffold = scaffolds.get(scenario.slug)!;
       const dockerfileCount = await countBuildDockerfiles(scaffold.projectDir);
 
-      // §6.4 no-op guard — the scan must have inspected real Dockerfiles
+      // No-op guard — the scan must have inspected real Dockerfiles
       // (except the documented build-less scenario).
       if (NO_BUILD_SCENARIOS.has(scenario.slug)) {
         expect(dockerfileCount).toBe(0);

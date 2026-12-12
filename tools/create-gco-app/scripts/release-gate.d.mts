@@ -7,7 +7,7 @@ export const RELEASE_BRANCH: string;
 export const CATALOG_PATH: string;
 export const RELEASE_CONFIG_PATH: string;
 export const DESCRIPTION_LIMIT: number;
-/** The workflow file whose latest run on the release PR `decide` reads (decision 82). */
+/** The workflow file whose latest run on the release PR `decide` reads. */
 export const CI_WORKFLOW_FILE: string;
 /** The display names of the jobs and steps `decide` finds in that run; one not found is a refusal. */
 export const CANARY_JOB: string;

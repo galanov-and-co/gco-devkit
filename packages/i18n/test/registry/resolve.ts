@@ -25,7 +25,7 @@ function ownsSet(code: string, set: DataSet): boolean {
 /**
  * How `set` of `code` resolves in `engine`, or a refusal naming the code and set. A set CLDR or the pinned FormatJS
  * lacks goes to the `format_locale`: a registry language that owns the set, or a tag outside the registry the pinned
- * FormatJS resolves exactly (decision 78), which no engine was probed for and so is a gap everywhere.
+ * FormatJS resolves exactly, which no engine was probed for and so is a gap everywhere.
  */
 export function resolve(code: string, set: DataSet, engine: Engine): Way {
   const language = getLanguage(code);

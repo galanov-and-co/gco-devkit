@@ -2,8 +2,7 @@
  * The ONE place that reads both halves of "the same property at two levels".
  *
  * `local/no-hardcoded-user-string` enforces at SOURCE level the property the
- * pseudo-locale sweep (`templates/root/e2e/i18n-sweep.e2e.test.ts`, decisions.md
- * PD-111) enforces on the RENDERED page: no unbracketed copy, over the same
+ * pseudo-locale sweep (`templates/root/e2e/i18n-sweep.e2e.test.ts`) enforces on the RENDERED page: no unbracketed copy, over the same
  * user-facing attributes. That claim is only true if the two lists are the same
  * list, and the template cannot import the rule's: a scaffolded project cannot
  * reach devkit's `packages/` (the template is not a package), so the set is

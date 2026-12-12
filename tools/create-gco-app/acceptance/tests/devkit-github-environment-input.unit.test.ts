@@ -1,5 +1,5 @@
 /**
- * UNIT — hub host plan steps 13.1b and 13.6(b) (`portfolio/rules/secrets.md` §7): a production-capable CI secret
+ * UNIT — the environment copies of `portfolio/rules/secrets.md` §7: a production-capable CI secret
  * moves from the organization to `prod` (and, for the Workers token, `stg`) environment copies in each repository that
  * reads it. GitHub reads an environment secret from the environment the reading job binds, so every `gco-*` reusable
  * job that reads one of those secrets binds a GitHub environment its caller names through the `github-environment`
@@ -16,7 +16,7 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const WORKFLOWS = path.join(DEVKIT_ROOT, '.github', 'workflows');
 const read = (name: string) => readFileSync(path.join(WORKFLOWS, name), 'utf-8');
 
-/** The production-capable organization secrets 13.1b and 13.6(b) move to environment copies. */
+/** The production-capable organization secrets that move to environment copies. */
 const MOVING = [
   'CLOUDFLARE__CI__WORKERS_RW_TOKEN',
   'EXPO__CI__RW_TOKEN',

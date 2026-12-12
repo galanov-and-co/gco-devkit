@@ -356,7 +356,7 @@ function refuseOwnAssets(text: string, file: string, worker: string): void {
 }
 
 /**
- * A worker's `wrangler.toml` with the i18n part's keys set by key (RFC D4, decisions.md 19): `I18N_MODE` in the
+ * A worker's `wrangler.toml` with the i18n part's keys set by key: `I18N_MODE` in the
  * top-level `vars` and in each `[env.X]` table's above the generated bindings region, and the `assets` entry of the
  * top level and of each such environment, in the form the file holds each table (its own section or an inline table),
  * every other key and comment kept. A table the file lacks is written as the template writes it. The generated

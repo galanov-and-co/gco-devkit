@@ -2,8 +2,8 @@
 /**
  * Generate the scaffolded `issues:*` block from the package that owns it.
  *
- * ── Why this exists (plan phase 7, D13) ──────────────────────────────────────
- * After phase 7 the same script block lives in three places: `@galanov-and-co/issues`'s own
+ * ── Why this exists ──────────────────────────────────────────────────────────
+ * The same script block lives in three places: `@galanov-and-co/issues`'s own
  * `install-scripts` writer, this repo's root template (`templates/root/package.json.eta`),
  * and the add-mode patcher (`src/scaffold/update-root-package-json.ts`). The patcher's
  * OpenAPI block is hand-copied and held in step by a comment — a convention whose failure
