@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/gco-doctor",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "type": "module",
   "description": "GCO project compliance and production-readiness checker.",
   "repository": {
