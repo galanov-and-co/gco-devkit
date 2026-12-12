@@ -143,7 +143,7 @@ async function checkDatabaseResource(
             line: i + 1,
             message: 'D1 database ID is a placeholder',
             action:
-              'Create the D1 database with `wrangler d1 create <name>` and replace the placeholder ID',
+              'Create the D1 database with `wrangler d1 create <name> --location enam` and replace the placeholder ID',
           });
         }
       }

@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { Component, DatabaseResource, ProjectManifest } from '../src/manifest.js';
-import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, bindingParityRule } from '../src/rules/binding-parity.js';
+import type { Binding, Component, DatabaseResource, ProjectManifest } from '../src/manifest.js';
+import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, bindingEnvName, bindingParityRule } from '../src/rules/binding-parity.js';
 import { rules } from '../src/runner.js';
 
 let root: string;
@@ -374,5 +374,24 @@ describe('the region marks', () => {
       new RegExp(`export const ${name} =\\s*'([^']*)'`).exec(marks)?.[1]?.replaceAll('\\`', '`');
     expect(value('BINDINGS_BEGIN_MARK')).toBe(BINDINGS_BEGIN_MARK);
     expect(value('BINDINGS_END_MARK')).toBe(BINDINGS_END_MARK);
+  });
+});
+
+describe('the env names', () => {
+  it("equal create-gco-app's, which writes the names this rule checks", async () => {
+    // Loaded by URL so this package's typecheck stays inside its own tree.
+    const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../create-gco-app/src/manifest/bindings.ts');
+    const createGcoApp = (await import(pathToFileURL(source).href)) as { bindingEnvName: (binding: Binding) => string };
+    const cases: Binding[] = [
+      { kind: 'd1', to: 'main' },
+      { kind: 'd1', to: 'audit-log' },
+      { kind: 'durable-object', to: 'tenant', class: 'Tenant' },
+      { kind: 'durable-object', to: 'chat-room', class: 'ChatRoom' },
+      { kind: 'durable-object', to: 'cache', class: 'HttpCache2' },
+      { kind: 'worker', to: 'api' },
+      { kind: 'worker', to: 'chat-room' },
+    ];
+
+    expect(cases.map(bindingEnvName)).toEqual(cases.map(createGcoApp.bindingEnvName));
   });
 });
