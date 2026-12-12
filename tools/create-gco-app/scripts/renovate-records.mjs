@@ -136,7 +136,7 @@ export function catalogWrangler(text) {
 }
 
 /** The exact version the catalog's top-level `catalog:` block pins `name` to; comment lines are skipped. */
-function catalogVersion(text, name) {
+export function catalogVersion(text, name) {
   const entry = new RegExp(`^ {2}["']?${name.replace(/[/.]/g, '\\$&')}["']?: ["']?([^"'\\s]+)["']?\\s*$`);
   let inCatalog = false;
   for (const line of text.split('\n')) {

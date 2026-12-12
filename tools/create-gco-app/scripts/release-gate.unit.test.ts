@@ -21,7 +21,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
 import { REGISTRY_MARKER_VARIABLE } from '../acceptance/harness/cli-e2e-install-mode.js';
 import {
@@ -32,6 +32,7 @@ import {
   CONTEXT,
   DESCRIPTION_LIMIT,
   EVIDENCE_STEP,
+  firstPartyCatalog,
   LINK_STEP,
   RELEASE_BRANCH,
   RELEASE_CONFIG_PATH,
@@ -1453,5 +1454,30 @@ describe('the context', () => {
       }
     }
     expect(named).toEqual([]);
+  });
+});
+
+// The reader is hand-rolled, so it is held to `yaml` over the real catalog and over that catalog's `yaml` round trip.
+describe('firstPartyCatalog', () => {
+  /** Each first-party `[name, spec]` of the default catalog and every named one, as `yaml` reads them, once each. */
+  function parsed(text: string): [string, string][] {
+    const doc = parseYaml(text) as { catalog?: Record<string, unknown>; catalogs?: Record<string, Record<string, unknown>> };
+    const pairs = [doc.catalog ?? {}, ...Object.values(doc.catalogs ?? {})].flatMap((catalog) =>
+      Object.entries(catalog)
+        .filter(([name]) => name.startsWith('@galanov-and-co/'))
+        .map(([name, value]): [string, string] => [name, String(value)]),
+    );
+    return [...new Map(pairs.map((pair) => [pair.join(' '), pair])).values()];
+  }
+  const sorted = (pairs: [string, string][]) => pairs.map((pair) => pair.join(' ')).sort();
+
+  it.each([
+    ['the real catalog', (text: string) => text],
+    ["the real catalog's yaml round trip", (text: string) => stringifyYaml(parseYaml(text))],
+  ])('reads the first-party entries yaml reads, in %s', (_what, shape) => {
+    const text = shape(readFileSync(path.join(DEVKIT_ROOT, CATALOG_PATH), 'utf8'));
+    const expected = sorted(parsed(text));
+    expect(expected.length).toBeGreaterThan(0);
+    expect(sorted(firstPartyCatalog(text))).toEqual(expected);
   });
 });
