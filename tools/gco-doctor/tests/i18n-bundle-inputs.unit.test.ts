@@ -22,24 +22,11 @@ const WORKER_GATED = {
 };
 const SSR_GATED = { build: 'astro build && gco-i18n bundle-inputs --record .astro/gco-i18n-ssr-inputs.json --root ../..' };
 
-/** `src/config/frontend-mode.ts` as `pnpm mode:static` and `pnpm mode:ssr` write it. */
-const MODE_LINE = {
-  static: "export { modeConfig } from './modes/static.ts';\n",
-  ssr: "export { modeConfig } from './modes/ssr-workers.ts';\n",
-};
-/** The Cloudflare adapter. A website with a mode file declaring it is in the mode that file names. */
-const ADAPTER = { dependencies: { '@astrojs/cloudflare': 'catalog:' } };
-const DIRECTORY = Symbol('directory');
-
 /**
  * A product of `components` by path. A Worker opts in to i18n with `"i18n": true`, as create-gco-app writes it for one
- * scaffolded with i18n; `plain` leaves the key out. `mode` is a website's `src/config/frontend-mode.ts` source, or
- * `DIRECTORY` for a directory at that path, which cannot be read as a file.
+ * scaffolded with i18n; `plain` leaves the key out.
  */
-function product(
-  i18n: unknown,
-  components: Record<string, { type: string; pkg: object; plain?: boolean; mode?: string | typeof DIRECTORY }>,
-): string {
+function product(i18n: unknown, components: Record<string, { type: string; pkg: object; plain?: boolean }>): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-bundle-inputs-'));
   roots.push(root);
   const spec = {
@@ -58,12 +45,6 @@ function product(
   for (const [p, c] of Object.entries(components)) {
     fs.mkdirSync(path.join(root, p), { recursive: true });
     fs.writeFileSync(path.join(root, p, 'package.json'), JSON.stringify(c.pkg));
-    if (c.mode === DIRECTORY) {
-      fs.mkdirSync(path.join(root, p, 'src/config/frontend-mode.ts'), { recursive: true });
-    } else if (c.mode !== undefined) {
-      fs.mkdirSync(path.join(root, p, 'src/config'), { recursive: true });
-      fs.writeFileSync(path.join(root, p, 'src/config/frontend-mode.ts'), c.mode);
-    }
   }
   return root;
 }
@@ -115,9 +96,15 @@ describe('bundleInputGate', () => {
   it('reports a Worker and an SSR website whose build does not run the gate, with the fix for each', async () => {
     const root = product(NEW_SHAPE, {
       'edge/workers/api': { type: 'worker', pkg: { scripts: { build: 'wrangler deploy --dry-run --outdir dist' } } },
-      'website/web': { type: 'website', pkg: { scripts: { build: 'astro build' }, ...ADAPTER }, mode: MODE_LINE.ssr },
-      // The mode file decides, not the adapter.
-      'website/dev': { type: 'website', pkg: { scripts: { build: 'astro build' } }, mode: MODE_LINE.ssr },
+      'website/web': {
+        type: 'website',
+        pkg: { scripts: { build: 'astro build' }, dependencies: { '@astrojs/cloudflare': 'catalog:' } },
+      },
+      // Where `pnpm mode:ssr` puts the adapter in a scaffold.
+      'website/dev': {
+        type: 'website',
+        pkg: { scripts: { build: 'astro build' }, devDependencies: { '@astrojs/cloudflare': 'catalog:' } },
+      },
     });
     const results = await gate(root);
     expect(results.map((r) => [r.resource, r.file])).toEqual([
@@ -133,40 +120,12 @@ describe('bundleInputGate', () => {
   it('passes gated builds, and does not ask a static website, a mobile app or a Go service for one', async () => {
     const root = product(NEW_SHAPE, {
       'edge/workers/api': { type: 'worker', pkg: { scripts: WORKER_GATED } },
-      'website/ssr': { type: 'website', pkg: { scripts: SSR_GATED, ...ADAPTER }, mode: MODE_LINE.ssr },
-      'website/static': { type: 'website', pkg: { scripts: { build: 'astro build' }, ...ADAPTER }, mode: MODE_LINE.static },
-      // No mode file and no adapter: a website outside the mode switch that builds no Worker script.
-      'website/handmade': { type: 'website', pkg: { scripts: { build: 'astro build' } } },
+      'website/ssr': { type: 'website', pkg: { scripts: SSR_GATED, devDependencies: { '@astrojs/cloudflare': '1' } } },
+      'website/static': { type: 'website', pkg: { scripts: { build: 'astro build' } } },
       'mobile/app': { type: 'mobile', pkg: { scripts: { build: 'expo export' } } },
       'services/go': { type: 'go', pkg: {} },
     });
     expect(await gate(root)).toEqual([]);
-  });
-
-  it('reports a website whose mode file names neither mode, rather than guessing one', async () => {
-    const root = product(NEW_SHAPE, {
-      'website/web': { type: 'website', pkg: { scripts: { build: 'astro build' }, ...ADAPTER }, mode: 'export {};\n' },
-    });
-    const results = await gate(root);
-    expect(results.map((r) => [r.resource, r.file])).toEqual([['website/web', 'src/config/frontend-mode.ts']]);
-    expect(results[0]?.message).toContain("neither './modes/static.ts' nor './modes/ssr-workers.ts'");
-  });
-
-  it('reads the adapter for a website with no mode file, which is outside the mode switch', async () => {
-    const root = product(NEW_SHAPE, {
-      'website/ssr': { type: 'website', pkg: { scripts: { build: 'astro build' }, ...ADAPTER } },
-      'website/static': { type: 'website', pkg: { scripts: { build: 'astro build' } } },
-    });
-    expect((await gate(root)).map((r) => [r.resource, r.file])).toEqual([['website/ssr', 'package.json']]);
-  });
-
-  it('reports a mode file that cannot be read, rather than skipping the website', async () => {
-    const root = product(NEW_SHAPE, {
-      'website/web': { type: 'website', pkg: { scripts: { build: 'astro build' }, ...ADAPTER }, mode: DIRECTORY },
-    });
-    const results = await gate(root);
-    expect(results.map((r) => [r.resource, r.file])).toEqual([['website/web', 'src/config/frontend-mode.ts']]);
-    expect(results[0]?.message).toContain('cannot be read (EISDIR)');
   });
 
   it('does not ask a Worker without "i18n": true for the gate, which carries no catalog', async () => {

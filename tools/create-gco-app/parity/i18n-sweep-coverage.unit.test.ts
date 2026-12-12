@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url';
 import { PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
-import { FRONTEND_MODE_FILE as DOCTOR_FRONTEND_MODE_FILE, frontendMode } from '../../gco-doctor/src/rules/i18n-bundle-inputs.js';
 import {
   buildFrontendModeContent,
   FRONTEND_MODE_FILE as WEBSITE_FRONTEND_MODE_FILE,
@@ -211,8 +210,9 @@ describe('sweptPages', () => {
 // The sweep reads a website's mode from the line `pnpm mode:static` / `pnpm mode:ssr` write. It cannot import the
 // website's own parser (the path differs per product), so these hold its reading to that parser's.
 describe('servesPseudoLocales', () => {
-  const STATIC = "export { modeConfig } from './modes/static.ts';\n";
-  const SSR = "export { modeConfig } from './modes/ssr-workers.ts';\n";
+  // Each line as the switch writes it.
+  const STATIC = buildFrontendModeContent('static');
+  const SSR = buildFrontendModeContent('ssr');
 
   it('reads the file the website reads its mode from', () => {
     expect(FRONTEND_MODE_FILE).toBe(WEBSITE_FRONTEND_MODE_FILE);
@@ -229,17 +229,6 @@ describe('servesPseudoLocales', () => {
     const scaffolded = readFileSync(fileURLToPath(new URL(`../templates/components/website/${FRONTEND_MODE_FILE}`, import.meta.url)), 'utf8');
     expect(parseFrontendMode(scaffolded)).toBe('static');
     expect(servesPseudoLocales(scaffolded)).toBe(true);
-  });
-
-  // gco-doctor's i18n rule reads the same file to decide whether a website needs the bundle-input gate.
-  it("reads each line the switch writes as the website and gco-doctor's i18n rule read it", () => {
-    expect(DOCTOR_FRONTEND_MODE_FILE).toBe(WEBSITE_FRONTEND_MODE_FILE);
-    for (const mode of ['static', 'ssr'] as const) {
-      const line = buildFrontendModeContent(mode);
-      expect(parseFrontendMode(line)).toBe(mode);
-      expect(frontendMode(line)).toBe(mode);
-      expect(servesPseudoLocales(line)).toBe(mode === 'static');
-    }
   });
 
   it('fails, as the website does, on a line that names neither mode', () => {

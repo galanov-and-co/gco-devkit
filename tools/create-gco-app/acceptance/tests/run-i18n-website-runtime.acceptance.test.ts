@@ -16,8 +16,8 @@
  * re-exporting `catalogFor` from `@galanov-and-co/i18n/workers`, so each SSR
  * server script carries the FormatJS classes. `pnpm mode:ssr` puts the
  * bundle-input gate (`gco-i18n bundle-inputs`, on the inputs the build records)
- * after the build, which `gco-doctor` asks of a website in SSR mode, and
- * `pnpm mode:static` takes it out again. A build tool imported
+ * after the build, which `gco-doctor` asks of a website on the Cloudflare
+ * adapter, and `pnpm mode:static` takes it out again. A build tool imported
  * into the server script is refused by the gate, which is the negative.
  *
  * What it no longer owns, and where that went:
@@ -357,9 +357,8 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
         );
         expect(ssrWrangler).not.toContain("{{");
         // SSR mode makes a Worker script, so the switch has every build run
-        // the bundle-input gate, and the doctor's rule for a website in SSR
-        // mode is satisfied. The doctor reads each website's mode file, so the
-        // other website, still static, is not held to it.
+        // the bundle-input gate, and the doctor's rule for a website on the
+        // Cloudflare adapter is satisfied.
         const ssrScripts = await scriptsOf(cwd);
         // SSR mode releases one build per environment (gco-devkit#739).
         expect(ssrScripts["build:release"], `${website}: mode:ssr wrote no build:release`).toBe("tsx scripts/build-release.ts");

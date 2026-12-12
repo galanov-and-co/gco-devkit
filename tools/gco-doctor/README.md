@@ -103,18 +103,12 @@ gives. The doctor does not depend on the tool, whose dependencies it would
 otherwise carry into every project.
 
 The rule also asks for the bundle-input gate in every component whose build
-makes a Worker script that can carry a catalog: a `worker` with `"i18n": true`,
-and a `website` whose `src/config/frontend-mode.ts` re-exports
-`./modes/ssr-workers.ts` (SSR mode). Its `build` script, or a script that
+makes a Worker script: a `worker` with `"i18n": true`, and a `website` that
+depends on `@astrojs/cloudflare` (SSR mode). Its `build` script, or a script that
 `build` runs by name (`pnpm <script>`, `pnpm run <script>`, `npm run <script>`,
 each with one-token flags such as `--silent`), must run `gco-i18n bundle-inputs`.
-A website without that file is outside the mode switch, built by hand or older
-than it, and is asked when it depends on `@astrojs/cloudflare`. A mode file that
-names neither mode, or cannot be read, is reported, since the mode cannot be told.
-A static website is not asked: its Worker script bundles only the locale router,
-which imports routing and no catalog or FormatJS data. A mobile app and a Go
-service build no Worker script and are not asked, nor is a Worker without
-`"i18n": true`, which carries no catalog. The check reads the script text: it does not see the order of the
+A static website, a mobile app and a Go service build no Worker script and are
+not asked, nor is a Worker without `"i18n": true`, which carries no catalog. The check reads the script text: it does not see the order of the
 commands or whether a failure stops the build, so `gco-i18n bundle-inputs || true`,
 or the gate placed before the build, passes it. A flag whose value is a separate
 token is read as the script name: `pnpm --filter web build` is followed to `web`,
