@@ -33,7 +33,8 @@
  * `latest`, so a third-party release cannot break every image build at once.
  *
  * The four Node `Dockerfile.eta` templates render this via
- * `it.dependencies.corepackVersion`; devkit itself holds no other copy.
+ * `it.dependencies.corepackVersion`. The one other copy is `packages/vrt-runner`'s
+ * `ARG COREPACK_VERSION`, an image devkit publishes rather than renders.
  */
 // renovate: datasource=npm depName=corepack
 export const COREPACK_VERSION = '0.36.0';
