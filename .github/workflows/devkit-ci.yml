@@ -585,19 +585,16 @@ jobs:
           matrix="$(node tools/create-gco-app/scripts/acceptance-shards.mjs run --bound 1200 --select "$SELECTED")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
           echo "Matrix: ${matrix}"
-          # Seconds, from acceptance-parity's 253 green executions from 2026-11-14 to 2026-11-17 07:33 UTC (the parity
-          # baseline in the plan run's evidence, which gco-devkit#1340 cites). --bound 900 is their p90 wall time,
-          # 904 s, rounded down to 15 whole minutes; that takes 4 s from the room the checks entry has for the structure
-          # files. --install 175 and --checks 228 are their medians, taken before the guards probed once and listed
-          # the suite once (gco-devkit#1340): setup and install 175; collect 53, base fetch 1, inventory 140 and lint
-          # 34. They stand until at least 10 green executions of the current shape exist, because a median of fewer
-          # is not the sample the rule below asks for. gco-devkit#1357 tracks the per-run guard and install times until
-          # then.
+          # Seconds, from the 154 green `Acceptance parity (checks)` executions on main pushes from 2026-11-28 to
+          # 2026-12-12, all of the current guards (probe once, list the suite once) and install. --bound 1440 is their
+          # p90 wall time, 1,493 s, rounded down to 24 whole minutes. --install 220 is their median from job start to
+          # the end of `Install dependencies`. --checks 274 is the sum of the guards' medians: collect 77, base fetch 1,
+          # inventory 147.5 and lint 48, rounded up. At these figures every structure file fits in the checks entry.
           # Re-derive --bound from the p90 wall time, and --install and --checks from the medians, of at least 10 green
-          # executions of the current shape (gco-devkit#1357), and again whenever the guards or the install change. A
-          # median bound leaves no headroom, so the next re-weigh would split the entry. A second entry opens once the
-          # structure files outgrow the room the checks entry leaves.
-          parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 900 --install 175 --checks 228)"
+          # executions of the current shape whenever the guards or the install change. A median bound leaves no
+          # headroom, so the next re-weigh would split the entry. A second entry opens once the structure files outgrow
+          # the room the checks entry leaves.
+          parity="$(node tools/create-gco-app/scripts/acceptance-shards.mjs parity --bound 1440 --install 220 --checks 274)"
           echo "parity-matrix=${parity}" >> "$GITHUB_OUTPUT"
           echo "Parity matrix: ${parity}"
 
