@@ -797,12 +797,6 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
       {
         file: 'renovate.json',
         key: 'dependencyDashboardApproval',
-        value: true,
-        matchers: { matchPackageNames: ['vitest', '@vitest/**'], matchUpdateTypes: ['major'] },
-      },
-      {
-        file: 'renovate.json',
-        key: 'dependencyDashboardApproval',
         value: false,
         matchers: renovateMajor,
       },
