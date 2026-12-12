@@ -90,6 +90,12 @@ function makeTargetDir(): string {
 }
 
 // Track all temp dirs created so afterEach can clean them up even if assigned mid-test
+/**
+ * The bound of a test that runs a full create, or more than one create or add. Such a test takes 4 to 8 s on an idle
+ * machine and ran past the 60 s default on a loaded fleet runner (gco-devkit#1773, gco-devkit#1916).
+ */
+const FULL_CREATE_TIMEOUT_MS = 180_000;
+
 const tempDirs: string[] = [];
 
 /** The `overrides:` heading and the three lines each of these entries renders as. */
@@ -179,7 +185,7 @@ describe('createProject — full create (all component types)', () => {
     expect(await dirExists(path.join(targetDir, 'docs'))).toBe(false);
     // The file's first full create also pays its cold template and module loading, so it gets the full-create
     // budget its siblings have; at the default 60 s it times out on a loaded fleet runner (gco-devkit#1773).
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('registers gco-wiki-mcp and the ../gco-wiki writable roots across assistant configs', async () => {
     const targetDir = makeTargetDir();
@@ -1251,7 +1257,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
     expect(parsed.overrides).toEqual(expected);
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 
   // A root-only project carries no ESLint, so `deps:overrides:check` would grade
   // the floors NOT USED there and the scaffold's weekly
@@ -1329,7 +1335,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
-    180_000,
+    FULL_CREATE_TIMEOUT_MS,
   );
 
   // gco-devkit#1172: a D1 and a Postgres database both lint with ESLint 10, so
@@ -1356,7 +1362,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       await readText(path.join(targetDir, 'pnpm-workspace.yaml')),
     ) as { overrides?: Record<string, string> };
     expect(parsed.overrides).toEqual(expected);
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('addDatabase d1 on a root-only project inserts the floor, reason and RETIRE comment included', async () => {
     const targetDir = makeTargetDir();
@@ -1512,7 +1518,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(parsed.overrides).toEqual(WRANGLER_FLOORS);
     const expected = overridesFor([{ type: 'worker' }], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 
   // The shape is checked before the component is scaffolded: refusing only at
   // the workspace step left `website/main/` on disk with no manifest entry, so
@@ -1571,7 +1577,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     await addComponent('go', 'payments', { projectRoot: targetDir, skipInstall: true });
 
     expect(await readText(wsPath)).toBe(before);
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 });
 
 describe('createProject — root codegen covers later Go services and Workers', () => {
@@ -1609,7 +1615,7 @@ describe('createProject — root codegen covers later Go services and Workers', 
       'worker-api',
       'worker-jobs',
     ]);
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 });
 
 // ─── 5. Duplicate component prevention ───────────────────────────────────────
@@ -1758,7 +1764,7 @@ describe('createProject — compat date', () => {
 
     expect(Object.keys(workerFiles[0]!)).toContain('wrangler.toml');
     expect(workerFiles[1]).toStrictEqual(workerFiles[0]);
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 });
 
 describe("createProject — a new D1's journal table", () => {
@@ -1830,7 +1836,7 @@ describe('createProject — single compose.yaml', () => {
 
     expect(await fileExists(path.join(targetDir, 'compose.server.yaml'))).toBe(false);
     expect(await fileExists(path.join(targetDir, 'compose.edge.yaml'))).toBe(false);
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('Go component: postgres and Go service appear in compose.yaml', async () => {
     const targetDir = makeTargetDir();
@@ -1935,7 +1941,7 @@ describe('createProject — single compose.yaml', () => {
     for (const file of ['compose.yaml', 'packages/openapi/config.yaml', 'e2e/smoke.e2e.test.ts']) {
       expect(await readText(path.join(targetDir, file)), file).not.toMatch(/\/api\/(web|billing)\b/);
     }
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it("ranks a later Go service's router above the first's, and the first's above a website's", async () => {
     const targetDir = makeTargetDir();
@@ -1964,7 +1970,7 @@ describe('createProject — single compose.yaml', () => {
     // The shortest later name, one letter, is the closest its rule comes to the first's length.
     expect(priority('go-b')).toBeGreaterThan(priority('go-web'));
     expect(priority('go-web')).toBeGreaterThan(priority('website-main'));
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it("routes the standalone dev proxy's /server and /edge keys only within their path segments", async () => {
     const targetDir = makeTargetDir();
@@ -2111,7 +2117,7 @@ describe('createProject — single compose.yaml', () => {
     expect(parsed.services['worker-api']?.labels).toContain(
       'traefik.http.routers.worker-api.rule=PathRegexp(`^/edge/api(/|$)`)',
     );
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('multi-website: each website has a Traefik host of its own and keeps its /<name> base', async () => {
     const targetDir = makeTargetDir();
@@ -2150,7 +2156,7 @@ describe('createProject — single compose.yaml', () => {
     expect(await readText(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts'))).toContain(
       "await page.goto(websiteURL(websiteNamed('main'), 'en/'));",
     );
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('adding a second website leaves an edited router rule of the first alone', async () => {
     const targetDir = makeTargetDir();
@@ -2183,7 +2189,7 @@ describe('createProject — single compose.yaml', () => {
     expect(content).toContain('traefik.http.routers.website-admin.rule=Host(`admin.localhost`)');
     // The kept rule is named, as the rebase names the files it leaves to the owner.
     expect(result.staleAfterRebase).toContain('compose.yaml');
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('adding a third website names no router rule, edited or not: only 1 → 2 moves one', async () => {
     const targetDir = makeTargetDir();
@@ -2212,7 +2218,7 @@ describe('createProject — single compose.yaml', () => {
     expect(content).toContain('traefik.http.routers.website-ops.rule=Host(`ops.localhost`)');
     expect(result.rebasedFiles).toEqual([]);
     expect(result.staleAfterRebase).toEqual([]);
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('multi-worker: each worker has a distinct path-segment router', async () => {
     const targetDir = makeTargetDir();
@@ -2548,7 +2554,7 @@ describe('createProject — single compose.yaml', () => {
     expect(services['worker-d1-migrate-api-db']).toBeDefined();
     expect(services['d1-migrate-db']).toBeUndefined();
     expect(parsed['include']).toBeUndefined();
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('volumes declared in compose.yaml when workers and D1 exist', async () => {
     const targetDir = makeTargetDir();
@@ -2816,7 +2822,7 @@ describe('createProject — project-wide lefthook hooks', () => {
 
     // gco-doctor still present
     expect(parsed['pre-push'].commands['gco-doctor']).toBeDefined();
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('website-only: no openapi-codegen-check, but page-weight present', async () => {
     const targetDir = makeTargetDir();
@@ -2839,7 +2845,7 @@ describe('createProject — project-wide lefthook hooks', () => {
 
     expect(parsed['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
     expect(parsed['pre-push'].commands['main-page-weight']).toBeDefined();
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('go-only: openapi-codegen-check present, no page-weight', async () => {
     const targetDir = makeTargetDir();
@@ -2861,7 +2867,7 @@ describe('createProject — project-wide lefthook hooks', () => {
 
     expect(parsed['pre-commit'].commands['openapi-codegen-check']).toBeDefined();
     expect(content).not.toMatch(/-page-weight:/);
-  });
+  }, FULL_CREATE_TIMEOUT_MS);
 
   it('two workers: openapi-codegen-check appears exactly once (dedup on second add)', async () => {
     const targetDir = makeTargetDir();
@@ -2996,7 +3002,7 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
       'notifier caller after add',
     ).toBe(true);
     expect(await expoNotifierRule.run(targetDir, {} as never)).toEqual([]);
-  }, 180_000);
+  }, FULL_CREATE_TIMEOUT_MS);
 });
 
 describe('createProject — durableObjects', () => {
