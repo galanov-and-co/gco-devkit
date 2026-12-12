@@ -86,9 +86,9 @@ export function forbiddenClass(specifier: string, allowed: readonly ImportClass[
 
 /**
  * Node's globals, which a Worker has only under `nodejs_compat`. A static frontend's Worker runs without it (gco-iam's
- * at `compatibility_date = "2026-07-18"`, no flags), where code reaching one fails its request; vitest-pool-workers
- * turns `nodejs_compat` on in its pool from 2026-08-04, so a workerd test passes over the same code. An import is
- * caught by its specifier; these are reached without one.
+ * at `compatibility_date = "2026-07-18"`, no flags), where code reaching one fails its request; workerd turns
+ * `nodejs_compat` on from 2026-08-04, before the workerd tests' date, so a workerd test passes over the same code. An
+ * import is caught by its specifier; these are reached without one.
  */
 export const NODE_GLOBALS = ['Buffer', 'clearImmediate', 'global', 'process', 'require', 'setImmediate'] as const;
 

@@ -1,6 +1,6 @@
 /**
  * The `./routing` entry point inside workerd, the runtime a static frontend's Worker entry runs in, with the test
- * Worker's real `ASSETS` binding (vitest-pool-workers). workerd has no DOM, so the router running here at all is
+ * Worker's real `ASSETS` binding (@cloudflare/vitest-plugin). workerd has no DOM, so the router running here at all is
  * the proof that it needs none.
  */
 import { env } from 'cloudflare:workers';

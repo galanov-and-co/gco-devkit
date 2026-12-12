@@ -1,5 +1,5 @@
 /**
- * `catalogFor` inside workerd, reading through the test Worker's real `ASSETS` binding (vitest-pool-workers).
+ * `catalogFor` inside workerd, reading through the test Worker's real `ASSETS` binding (@cloudflare/vitest-plugin).
  * Each test counts the reads that reach `ASSETS`: a read is a cache miss.
  */
 import { env } from 'cloudflare:workers';
