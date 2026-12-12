@@ -438,6 +438,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
   const NAMED = [
     'expo-sdk',
     'agent vendor pins',
+    'agent pi pins',
     'goose',
     'renovate',
     'first-party pins',

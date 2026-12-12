@@ -760,10 +760,11 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     JSON.stringify(r.matchDepNames) === '["renovate"]' &&
     JSON.stringify(r.matchUpdateTypes) === '["major"]';
 
-  it('the preset holds every Renovate major for Dependency Dashboard approval by default, and nothing else sets approval', () => {
+  it('the preset holds every Renovate major for Dependency Dashboard approval by default, and only named holds set approval', () => {
     // The hold is the only fail-closed default for a repository without the renovate-config workflow, so approval is
     // allowlisted like the gate: a later rule anywhere that sets it (a broad "majors open without approval" rule, one
-    // matched by manager alone, a hold narrowed by file) fails here. `masterIssueApproval` is its old name, which
+    // matched by manager alone, a hold narrowed by file) fails here. The other `true` entries each defer one blocked
+    // update, named by package, until its blocking issue closes. `masterIssueApproval` is its old name, which
     // Renovate migrates to `dependencyDashboardApproval`.
     const renovateMajor = {
       matchManagers: ['custom.regex'],
@@ -771,7 +772,28 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
       matchUpdateTypes: ['major'],
     };
     expect(findKeys(['dependencyDashboardApproval', 'masterIssueApproval'])).toEqual([
+      {
+        file: PRESET,
+        key: 'dependencyDashboardApproval',
+        value: true,
+        matchers: { matchPackageNames: ['stylelint-use-logical'], matchUpdateTypes: ['major'] },
+      },
       { file: PRESET, key: 'dependencyDashboardApproval', value: true, matchers: renovateMajor },
+      {
+        file: 'renovate.json',
+        key: 'dependencyDashboardApproval',
+        value: true,
+        matchers: {
+          matchFileNames: [
+            'packages/agent/package.json',
+            'packages/agent-pi/package.json',
+            'packages/agent-claude/package.json',
+            'packages/agent-codex/package.json',
+          ],
+          matchDepTypes: ['dependencies'],
+          matchPackageNames: ['@earendil-works/**'],
+        },
+      },
       {
         file: 'renovate.json',
         key: 'dependencyDashboardApproval',
