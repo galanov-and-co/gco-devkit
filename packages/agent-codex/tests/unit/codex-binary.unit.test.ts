@@ -63,7 +63,7 @@ describe('codexBinary (D14)', () => {
     expect(isAbsolute(path)).toBe(true);
     expect(path).toContain(`${sep}vendor${sep}${target.triple}${sep}bin${sep}codex`);
     expect(path.split(sep).join('/')).toContain(
-      `node_modules/.pnpm/@openai+codex@0.169.0-${process.platform}-${process.arch}/node_modules/@openai/codex/`,
+      `node_modules/.pnpm/@openai+codex@0.174.0-${process.platform}-${process.arch}/node_modules/@openai/codex/`,
     );
   });
 
