@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.1](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.2.0...eslint-rules-v4.2.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **d1-migrate:** declare its Node floor; fix five package READMEs ([#1893](https://github.com/galanov-and-co/gco-devkit/issues/1893)) ([41ec179](https://github.com/galanov-and-co/gco-devkit/commit/41ec179a062d60e34d564a9bf6d38bda39646877))
+
 ## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.1.0...eslint-rules-v4.2.0) (2026-12-09)
 
 
