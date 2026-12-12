@@ -12,7 +12,20 @@ import { fileURLToPath } from 'node:url';
 import { PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
-import { englishOutsidePseudo, leakedMessages, messagePatterns, sweptPages, uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
+import {
+  buildFrontendModeContent,
+  FRONTEND_MODE_FILE as WEBSITE_FRONTEND_MODE_FILE,
+  parseFrontendMode,
+} from '../templates/components/website/scripts/frontend-mode.js';
+import {
+  englishOutsidePseudo,
+  FRONTEND_MODE_FILE,
+  leakedMessages,
+  messagePatterns,
+  servesPseudoLocales,
+  sweptPages,
+  uncovered,
+} from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 import type { Locus } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 
 const TOKEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
@@ -191,5 +204,36 @@ describe('sweptPages', () => {
 
   it('visits nothing, and fails nothing, when the manifest lists no website', () => {
     expect(sweptPages([], () => [''])).toEqual([]);
+  });
+});
+
+// The sweep reads a website's mode from the line `pnpm mode:static` / `pnpm mode:ssr` write. It cannot import the
+// website's own parser (the path differs per product), so these hold its reading to that parser's.
+describe('servesPseudoLocales', () => {
+  // Each line as the switch writes it.
+  const STATIC = buildFrontendModeContent('static');
+  const SSR = buildFrontendModeContent('ssr');
+
+  it('reads the file the website reads its mode from', () => {
+    expect(FRONTEND_MODE_FILE).toBe(WEBSITE_FRONTEND_MODE_FILE);
+  });
+
+  it('holds a static website to the sweep and an SSR one to the 404 check, as the website itself reads each line', () => {
+    expect(parseFrontendMode(STATIC)).toBe('static');
+    expect(servesPseudoLocales(STATIC)).toBe(true);
+    expect(parseFrontendMode(SSR)).toBe('ssr');
+    expect(servesPseudoLocales(SSR)).toBe(false);
+  });
+
+  it('sweeps the website a scaffold starts with', () => {
+    const scaffolded = readFileSync(fileURLToPath(new URL(`../templates/components/website/${FRONTEND_MODE_FILE}`, import.meta.url)), 'utf8');
+    expect(parseFrontendMode(scaffolded)).toBe('static');
+    expect(servesPseudoLocales(scaffolded)).toBe(true);
+  });
+
+  it('fails, as the website does, on a line that names neither mode', () => {
+    const neither = "export { modeConfig } from './modes/other.ts';\n";
+    expect(() => parseFrontendMode(neither)).toThrow();
+    expect(() => servesPseudoLocales(neither)).toThrow(`${FRONTEND_MODE_FILE} names neither mode`);
   });
 });

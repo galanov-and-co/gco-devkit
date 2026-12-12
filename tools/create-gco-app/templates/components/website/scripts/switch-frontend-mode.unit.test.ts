@@ -84,6 +84,94 @@ describe('getDependencyChanges', () => {
   });
 });
 
+/** The website root: this file is in `scripts/`. */
+const WEBSITE_ROOT = path.resolve(import.meta.dirname, '..');
+
+/**
+ * SSR mode's config fragment. `tsconfig.json` excludes it from `include`, so a mode checks it only when
+ * `src/config/frontend-mode.ts` re-exports it, in SSR mode; `eslint.config.js` ignores it in static mode.
+ */
+const SSR_FRAGMENT = 'src/config/modes/ssr-workers.ts';
+
+/** A static import or re-export's specifier, a side-effect import's, or a dynamic `import('…')`'s. */
+const IMPORT_SPECIFIER =
+  /^\s*(?:import|export)\b[^;]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm;
+
+/** The package a bare specifier names (`@scope/name/sub?url` → `@scope/name`), or undefined for any other kind. */
+function packageOf(specifier: string): string | undefined {
+  // Relative and absolute paths, `node:` and the other schemes (`astro:`, `cloudflare:`), the `@/` and `#` aliases.
+  if (/^(?:\.|\/|@\/|#|[a-z][\w-]*:)/.test(specifier)) return undefined;
+  const segments = specifier.split('?')[0]!.split('/');
+  return specifier.startsWith('@') ? segments.slice(0, 2).join('/') : segments[0];
+}
+
+/**
+ * The website's TypeScript, Astro and Svelte files, outside dependencies, build output and dot directories.
+ *
+ * `*.eta` files are not read. In the template they are not source yet (`astro.config.ts.eta` is TypeScript only once
+ * the scaffolder renders it), so devkit's run of this test skips them. A generated website holds no `.eta`: there the
+ * rendered files are plain sources, and the website's own `test:unit` reads them.
+ */
+async function sourceFiles(dir = ''): Promise<string[]> {
+  const files: string[] = [];
+  for (const entry of await fs.readdir(path.join(WEBSITE_ROOT, dir), { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!['node_modules', 'dist'].includes(entry.name) && !entry.name.startsWith('.')) {
+        files.push(...(await sourceFiles(rel)));
+      }
+    } else if (entry.isFile() && /\.(?:tsx?|astro|svelte)$/.test(entry.name)) {
+      files.push(rel);
+    }
+  }
+  return files;
+}
+
+/** Every package the sources a mode type-checks import, with the files importing each. */
+async function importedPackages(mode: 'static' | 'ssr'): Promise<Map<string, string[]>> {
+  const imported = new Map<string, string[]>();
+  for (const file of await sourceFiles()) {
+    if (mode === 'static' && file === SSR_FRAGMENT) continue;
+    const text = await fs.readFile(path.join(WEBSITE_ROOT, file), 'utf8');
+    for (const match of text.matchAll(IMPORT_SPECIFIER)) {
+      const name = packageOf(match[1] ?? match[2] ?? match[3] ?? '');
+      if (name) imported.set(name, [...(imported.get(name) ?? []), file]);
+    }
+  }
+  return imported;
+}
+
+/**
+ * Each mode type-checks and lints every source file, not only the active mode's, but for SSR_FRAGMENT in static mode:
+ * a package one mode removes, imported by any of them, fails that mode's `lint:tsc`, `lint:code`, `lint:astro` and
+ * `lint:svelte`. SSR mode once removed the OG renderer `src/og/endpoints/static.ts` imports, and static mode checked
+ * the fragment, which imports the adapter static mode removes (gco-devkit#832).
+ */
+describe('the packages each mode removes', () => {
+  it('reads the imports of the sources it checks', async () => {
+    // Without this, an import reader that finds nothing passes the next test vacuously.
+    const imported = await importedPackages('ssr');
+    expect(imported.get('astro')).toBeDefined();
+    expect(
+      imported.get('satori'),
+      'the dynamic import in src/og/endpoints/static.ts',
+    ).toBeDefined();
+    expect(
+      imported.get('@astrojs/cloudflare'),
+      'the SSR config fragment, which SSR mode checks',
+    ).toEqual([SSR_FRAGMENT]);
+  });
+
+  it.each(['static', 'ssr'] as const)(
+    'are imported by no source file %s mode checks',
+    async (mode) => {
+      const imported = await importedPackages(mode);
+      const removed = getDependencyChanges(mode).remove.filter((name) => imported.has(name));
+      expect(Object.fromEntries(removed.map((name) => [name, imported.get(name)]))).toEqual({});
+    },
+  );
+});
+
 /**
  * The package.json of a website switched to SSR before SSR prerendered the OG image: that switch removed the
  * build-time renderer and added `workers-og` by name, so pnpm wrote its resolved range.

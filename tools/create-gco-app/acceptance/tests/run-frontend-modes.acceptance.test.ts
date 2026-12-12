@@ -20,7 +20,11 @@
  *  | ssr    | `pnpm run mode:ssr`            | exit 0; the SSR fragment is in  |
  *  | ssr    | `pnpm run scan:osv` after it   | no vulnerability or licence     |
  *  |        |                                | violation names a package the   |
- *  |        |                                | switch added to the lockfile    |
+ *  |        |                                | switch declares or added to the |
+ *  |        |                                | lockfile                        |
+ *  | ssr    | `lint:code`, `lint:tsc`,       | exit 0; each read >0 files;     |
+ *  |        | `lint:astro`, `lint:svelte`,   | `test:unit` ran the tests that  |
+ *  |        | `test:unit`, before any build  | reach SSR's server `t`          |
  *  | ssr    | `astro dev`, twice             | as static                       |
  *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
  *  |        |                                | prerendered HTML document       |
@@ -70,10 +74,12 @@
  * marks `prerender`; when the SSR endpoint was a separate route, its advertised
  * URL answered 404 while every locale page answered 200.
  *
- * The scan after `mode:ssr` grades only what the switch installed: the shared
+ * The scan after `mode:ssr` grades only what the switch installs: the shared
  * scaffold links devkit packages, whose own graph brings findings of its own
- * (`smol-toml` resolves UNKNOWN), so the row compares the lockfile before and
- * after the switch. The switch once installed `workers-og`, whose UNKNOWN
+ * (`smol-toml` resolves UNKNOWN), so the row grades each package new to the
+ * lockfile and every version of each package the switch declares, which a
+ * fresh website or the scaffold's workers may already hold (`SSR_PACKAGES`).
+ * The switch once installed `workers-og`, whose UNKNOWN
  * licence and vulnerable `satori` failed a published scaffold's `scan:osv`
  * (gco-devkit#1858). Like `run-root-checks`' scan, it needs the network
  * (deps.dev) and has no skip.
@@ -87,14 +93,19 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import semver from 'semver';
 import { parse as parseToml } from 'smol-toml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  astroCheckSummary,
   commandFailureMessage,
+  countEslintFiles,
+  countSvelteCheckFiles,
+  countTestsForFile,
   countTotalTests,
   describeLicenseOutcome,
   findingsOnNewPackages,
@@ -120,6 +131,7 @@ import {
   type GeneratedScaffold,
   type ServeResult,
 } from '../harness/index.js';
+import { SSR_PACKAGES } from '../harness/ssr-packages.js';
 
 const gate = requireTier(Tier.Run);
 
@@ -474,28 +486,110 @@ async function expectServerSuggestion(cwd: string, probed: readonly ProbeAnswer[
     );
 }
 
+/** The package name of a lockfile key, `name@version`. */
+const keyName = (key: string): string => key.slice(0, key.lastIndexOf('@'));
+
 /**
  * `scan:osv` from the project root, after `mode:ssr`: no vulnerability and no licence violation names a package that
- * is in the lockfile now and was not in `before`. Both halves of the scan must have run, the switch must have added
- * packages, and the findings must be readable (`findingsOnNewPackages` reports an unread table), or the comparison
- * grades nothing.
+ * is in the lockfile now and either was not in `before` or is one the switch declares (`SSR_PACKAGES`). Both halves
+ * of the scan must have run, the graded set must hold packages, and the findings must be readable
+ * (`findingsOnNewPackages` reports an unread table), or the comparison grades nothing.
  */
-async function expectNoFindingsOnSwitchedPackages(projectDir: string, before: ReadonlySet<string>): Promise<void> {
+async function expectNoFindingsOnSwitchedPackages(
+  projectDir: string,
+  websiteRoot: string,
+  before: ReadonlySet<string>,
+): Promise<void> {
+  const pkg = JSON.parse(await readFile(path.join(websiteRoot, 'package.json'), 'utf-8')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const declared = { ...pkg.dependencies, ...pkg.devDependencies };
+  expect(
+    SSR_PACKAGES.filter((name) => declared[name] === undefined),
+    'packages mode:ssr installs that the switched website does not declare',
+  ).toEqual([]);
   const after = lockfilePackages(await readFile(path.join(projectDir, 'pnpm-lock.yaml'), 'utf-8'));
-  const added = [...after].filter((key) => !before.has(key));
-  expect(added.length, 'mode:ssr added no package to the lockfile').toBeGreaterThan(0);
+  // `before` without the switch's own packages, so each of their versions counts as new and is graded.
+  const baseline = new Set([...before].filter((key) => !SSR_PACKAGES.includes(keyName(key))));
+  const added = [...after].filter((key) => !baseline.has(key));
+  expect(
+    SSR_PACKAGES.filter((name) => !added.some((key) => keyName(key) === name)),
+    'packages mode:ssr installs that the lockfile does not hold',
+  ).toEqual([]);
   const timeout = 10 * 60_000;
   const scan = await runCommand('pnpm', ['run', 'scan:osv'], { cwd: projectDir, timeout });
   const tail = scan.output.slice(-3000);
   expect(osvVulnerabilityTotal(scan), `ssr scan:osv printed no vulnerability summary:\n${tail}`).toBeDefined();
   expect(licenseResolutionRan(scan), `ssr scan:osv: ${describeLicenseOutcome(scan)}\n${tail}`).toBe(true);
   expect(
-    findingsOnNewPackages(scan, before, after),
-    `scan:osv findings on packages mode:ssr installed (${added.length} added)`,
+    findingsOnNewPackages(scan, baseline, after),
+    `scan:osv findings on packages mode:ssr installed (${added.length} graded)`,
   ).toEqual([]);
   console.log(
-    `[frontend-modes] ssr scan:osv exit ${scan.exitCode}: no finding on the ${added.length} packages mode:ssr added`,
+    `[frontend-modes] ssr scan:osv exit ${scan.exitCode}: no finding on the ${added.length} packages mode:ssr installed or added`,
   );
+}
+
+/**
+ * The website's own gates, right after `mode:ssr` and before any dev server or build, as a product runs them, one at
+ * a time: each exits 0 and reports the work it did.
+ * Every one of them failed here once (gco-devkit#832, gco-devkit#1389): each mode type-checks and lints every source
+ * file in its TypeScript program, so a package the switch removes or a directive only one mode needs fails the other
+ * mode, and the server `t` this mode's unit tests reach imports `cloudflare:workers`, which only the vitest alias
+ * resolves outside workerd. `tsconfig.json` excludes SSR mode's config fragment from `include`; this mode's
+ * `src/config/frontend-mode.ts` re-exports it, so the program holds it and the adapter's types.
+ */
+async function expectWebsiteGates(cwd: string): Promise<void> {
+  const timeout = 8 * 60_000;
+  const run = (args: string[]): Promise<CommandResult> =>
+    runCommand('pnpm', ['run', ...args], { cwd, timeout, unsetEnv: isTestRunnerEnv });
+  const passed = (label: string, result: CommandResult): void =>
+    expect(result.exitCode, commandFailureMessage(`ssr ${label}`, result, timeout)).toBe(0);
+
+  const code = await run(['lint:code', '--format', 'json']);
+  passed('lint:code', code);
+  expect(countEslintFiles(code), 'ssr lint:code linted no file (§6.4)').toBeGreaterThan(0);
+  expect(code.output, 'ssr lint:code did not lint the SSR config fragment').toContain(
+    '/src/config/modes/ssr-workers.ts',
+  );
+
+  const tsc = await run(['lint:tsc', '--extendedDiagnostics', '--listFiles']);
+  passed('lint:tsc', tsc);
+  const tscFiles = Number(/^Files:\s+(\d+)/m.exec(tsc.output)?.[1] ?? 0);
+  expect(tscFiles, 'ssr lint:tsc read no file (§6.4)').toBeGreaterThan(0);
+  for (const file of ['/src/config/modes/ssr-workers.ts', '/@astrojs/cloudflare/dist/index.d.ts']) {
+    expect(tsc.output, `ssr lint:tsc did not check ${file}`).toContain(file);
+  }
+
+  const astro = await run(['lint:astro']);
+  passed('lint:astro', astro);
+  expect(astroCheckSummary(astro.output)?.files ?? 0, 'ssr lint:astro checked no file (§6.4)').toBeGreaterThan(0);
+
+  const svelte = await run(['lint:svelte', '--output', 'machine']);
+  passed('lint:svelte', svelte);
+  expect(countSvelteCheckFiles(svelte), 'ssr lint:svelte checked no file (§6.4)').toBeGreaterThan(0);
+
+  const dir = await mkdtemp(path.join(tmpdir(), 'gco-frontend-modes-unit-'));
+  try {
+    const reportFile = path.join(dir, 'report.json');
+    const unit = await run(['test:unit', '--reporter=json', `--outputFile.json=${reportFile}`]);
+    passed('test:unit', unit);
+    const report = { ...unit, report: await readFile(reportFile, 'utf-8').catch(() => '') };
+    expect(countTotalTests(report), 'ssr test:unit ran no test (§6.4)').toBeGreaterThan(0);
+    // This file imports the server `t` the mode's re-export names, here SSR's: the one that reads `cloudflare:workers`.
+    expect(
+      countTestsForFile(report, 'src/i18n/served-locale.unit.test.ts'),
+      'ssr test:unit ran no test of src/i18n/served-locale.unit.test.ts',
+    ).toBeGreaterThan(0);
+    console.log(
+      `[frontend-modes] ssr gates green: eslint ${countEslintFiles(code)} files, tsc ${tscFiles}, ` +
+        `astro check ${astroCheckSummary(astro.output)!.files}, svelte-check ${countSvelteCheckFiles(svelte)}, ` +
+        `test:unit ${countTotalTests(report)} tests`,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 async function build(cwd: string, mode: string): Promise<void> {
@@ -566,7 +660,8 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           expect(await readFile(path.join(cwd, 'src/config/frontend-mode.ts'), 'utf-8')).toContain(
             "from './modes/ssr-workers.ts'",
           );
-          await expectNoFindingsOnSwitchedPackages(copy, before);
+          await expectNoFindingsOnSwitchedPackages(copy, cwd, before);
+          await expectWebsiteGates(cwd);
           // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
           // routes answer 404 (decisions.md PD-106).
           const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');

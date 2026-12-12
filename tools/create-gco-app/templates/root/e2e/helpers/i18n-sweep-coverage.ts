@@ -179,3 +179,25 @@ export function sweptPages<W extends { readonly name: string; readonly dir: stri
     return routes.map((route) => ({ website, route }));
   });
 }
+
+/**
+ * The file that names a website's mode, relative to the website: the one-line re-export `pnpm mode:static` and
+ * `pnpm mode:ssr` write. The website reads its mode from the same line (`scripts/frontend-mode.ts`).
+ */
+export const FRONTEND_MODE_FILE = 'src/config/frontend-mode.ts';
+
+/**
+ * Whether a website whose `FRONTEND_MODE_FILE` holds `source` serves the pseudo-locales. A static website serves
+ * both outside production, and the sweep visits them. An SSR website serves neither, in any environment: its server
+ * reads each catalog through `ASSETS`, and `gco-i18n sync`'s `public/.assetsignore` keeps the pseudo-locale catalogs
+ * out of it, so their routes answer 404, which the sweep checks in place of visiting them. A line that names neither
+ * mode fails, as it does in the website, rather than choosing one by default.
+ */
+export function servesPseudoLocales(source: string): boolean {
+  if (source.includes('./modes/static.ts')) return true;
+  if (source.includes('./modes/ssr-workers.ts')) return false;
+  throw new Error(
+    `${FRONTEND_MODE_FILE} names neither mode: it re-exports neither './modes/static.ts' nor './modes/ssr-workers.ts'. ` +
+      `\`pnpm mode:static\` / \`pnpm mode:ssr\` write it. Got: ${JSON.stringify(source.trim())}`,
+  );
+}

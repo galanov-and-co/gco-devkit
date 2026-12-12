@@ -1,6 +1,5 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
 import type { T } from '@galanov-and-co/i18n';
-// @ts-expect-error — `cloudflare:workers` resolves only under the Cloudflare adapter (run `pnpm mode:ssr`)
 import { env } from 'cloudflare:workers';
 
 // Written by `gco-i18n sync`: `catalogFor`, re-exported from `@galanov-and-co/i18n/workers`.
@@ -18,7 +17,6 @@ import { TIME_ZONE } from './time-zone.ts';
 export const SERVED_LOCALES: readonly string[] = USER_FACING_LOCALES;
 
 /** The `ASSETS` binding at this website's serving base, where its `/_i18n/` files are served, on localhost. */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- `env` is the adapter's untyped binding map
 const assets = servedUnder(env, import.meta.env.BASE_URL);
 
 /**

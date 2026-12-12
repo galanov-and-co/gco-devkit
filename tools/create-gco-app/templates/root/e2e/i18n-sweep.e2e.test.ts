@@ -1,14 +1,21 @@
-import { getLanguage, getPseudoLocale, PROBED } from '@galanov-and-co/i18n/registry';
+import {
+  getLanguage,
+  getPseudoLocale,
+  PROBED,
+  PSEUDO_LOCALES,
+} from '@galanov-and-co/i18n/registry';
 import type { Engine } from '@galanov-and-co/i18n/registry';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import {
   englishOutsidePseudo,
+  FRONTEND_MODE_FILE,
   leakedMessages,
   messagePatterns,
+  servesPseudoLocales,
   sweptPages,
   uncovered,
   withoutPseudoRuns,
@@ -20,6 +27,11 @@ import type { Website } from './helpers/websites.js';
 /**
  * The pseudo-locale sweeps and the browser's `Intl` capability probe, over every website the
  * project declares in `.gco.spec.json`, against the running stack.
+ *
+ * A website in SSR mode serves no pseudo-locale, in any environment, so the sweeps are not registered for it.
+ * In their place each of its routes must answer 404 in each pseudo-locale, so a change that starts serving one
+ * turns the run red. The mode is read from the line `pnpm mode:static` / `pnpm mode:ssr` write
+ * (`servesPseudoLocales`).
  *
  * `en-XA`: every route under each website's `src/pages/[locale]/` is visited in `en-XA`. Every
  * island on the page (`client:only` included) must hydrate, and each control inside an island
@@ -404,8 +416,27 @@ function expectCovered(visit: Visit, website: Website, label: string): void {
 const PAGES = sweptPages(WEBSITES, routes);
 
 for (const website of WEBSITES) {
+  const found = PAGES.filter((page) => page.website === website).map((page) => page.route);
+  const served = servesPseudoLocales(
+    readFileSync(path.join(REPO_ROOT, website.dir, FRONTEND_MODE_FILE), 'utf8'),
+  );
+
+  if (!served) {
+    test.describe(`${website.name}: SSR mode serves no pseudo-locale`, () => {
+      console.log(`i18n-sweep ${website.name}: SSR mode, routes ${JSON.stringify(found)}`);
+      for (const { code } of PSEUDO_LOCALES) {
+        for (const route of found) {
+          test(`${code} ${website.base}${code}/${route} answers 404`, async ({ page }) => {
+            const response = await page.goto(websiteURL(website, `${code}/${route}`));
+            expect(response?.status()).toBe(404);
+          });
+        }
+      }
+    });
+    continue;
+  }
+
   test.describe(`${website.name}: pseudo-locale sweep`, () => {
-    const found = PAGES.filter((page) => page.website === website).map((page) => page.route);
     console.log(`i18n-sweep ${website.name}: routes ${JSON.stringify(found)}`);
 
     for (const route of found) {

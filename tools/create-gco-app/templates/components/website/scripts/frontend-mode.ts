@@ -47,6 +47,14 @@ export function parseFrontendMode(source: string): FrontendMode {
   );
 }
 
+/** The line `pnpm mode:static` / `pnpm mode:ssr` write to {@link FRONTEND_MODE_FILE} for `mode`. */
+export function buildFrontendModeContent(mode: FrontendMode): string {
+  if (mode === 'static') {
+    return `export { modeConfig } from './modes/static.ts';\n`;
+  }
+  return `export { modeConfig } from './modes/ssr-workers.ts';\n`;
+}
+
 /** The mode this component is in. */
 export async function detectFrontendMode(componentDir: string): Promise<FrontendMode> {
   return parseFrontendMode(await readFile(path.join(componentDir, FRONTEND_MODE_FILE), 'utf-8'));
