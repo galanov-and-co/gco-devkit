@@ -508,7 +508,7 @@ describe('go component templates', () => {
     assertNoUnprocessedTags(output, 'components/go/go.mod.eta');
     expect(output).toContain('test-org/test-project');
     expect(output).toContain('edge/workers/api');
-    expect(output).toContain('go 1.26');
+    expect(output).toContain('go 1.27');
   });
 
   it('renders cmd/main.go.eta with orgRepo and component path', async () => {

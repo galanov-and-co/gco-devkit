@@ -73,7 +73,7 @@ RUN src=<%= it.dbPath %>/node_modules/@galanov-and-co/postgres-migrate/go; \
 # Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod, so a project with both builds
 # them off one shared base layer. `--platform=$BUILDPLATFORM` compiles natively and cross-compiles for each
 # target platform, never under emulation.
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS migrate-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS migrate-builder
 ARG TARGETOS
 ARG TARGETARCH
 # The program's go.mod declares the lowest Go its dependencies allow; this stage builds it with the Go above

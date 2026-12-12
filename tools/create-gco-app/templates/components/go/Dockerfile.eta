@@ -10,7 +10,7 @@
 # `production` is deliberately NOT pinned: it must resolve to the target platform.
 # The tag is go.mod's full `go` version: official golang images set GOTOOLCHAIN=local, so a
 # cached image older than that version fails `go mod download`.
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS base
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS base
 
 RUN apk add --no-cache ca-certificates
 
