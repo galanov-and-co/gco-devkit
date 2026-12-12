@@ -541,7 +541,8 @@ function websiteChecks(
       );
       expect(
         result.exitCode,
-        `website ${name} build must FAIL on a build-breaking import`,
+        `website ${name} build must FAIL on a build-breaking import:\n` +
+          result.output.slice(-2500),
       ).not.toBe(0);
     }, 12 * 60_000);
 
@@ -701,7 +702,11 @@ function websiteChecks(
         },
         { label: `fe-${name}-format-neg` },
       );
-      expect(result.exitCode).not.toBe(0);
+      expect(
+        result.exitCode,
+        `website ${name} format:check must FAIL on an unformatted file:\n` +
+          result.output.slice(-2500),
+      ).not.toBe(0);
     }, 10 * 60_000);
 
     // ── lint:css ─────────────────────────────────────────────────────────
@@ -909,7 +914,8 @@ function websiteChecks(
       );
       expect(
         result.exitCode,
-        `website ${name} lint:code must FAIL on a no-debugger violation`,
+        `website ${name} lint:code must FAIL on a no-debugger violation:\n` +
+          result.output.slice(-2500),
       ).not.toBe(0);
     }, 10 * 60_000);
 
@@ -959,7 +965,11 @@ function websiteChecks(
         },
         { label: `fe-${name}-astro-neg` },
       );
-      expect(result.exitCode).not.toBe(0);
+      expect(
+        result.exitCode,
+        `website ${name} lint:astro must FAIL on an astro type error:\n` +
+          result.output.slice(-2500),
+      ).not.toBe(0);
     }, 10 * 60_000);
 
     // ── lint:svelte (svelte-check on .svelte islands) ────────────────────
@@ -1017,7 +1027,8 @@ function websiteChecks(
         });
         expect(
           result.exitCode,
-          `website ${name} lint:svelte must FAIL on a .svelte type error`,
+          `website ${name} lint:svelte must FAIL on a .svelte type error:\n` +
+            result.output.slice(-2500),
         ).not.toBe(0);
         // Attribute the failure to the svelte-check type error, not an
         // incidental one. The mutator annotates `count: number` while
@@ -1088,7 +1099,8 @@ function websiteChecks(
         expect(
           result.exitCode,
           `website ${name} test:unit must FAIL when the .svelte island test's ` +
-            `assertion is broken`,
+            `assertion is broken:\n` +
+            result.output.slice(-2500),
         ).not.toBe(0);
         // Attribute the failure to the flipped island assertion, not an
         // incidental one. The mutator flips the expected button text to
@@ -1301,7 +1313,11 @@ function websiteChecks(
         },
         { label: `fe-${name}-testunit-neg` },
       );
-      expect(result.exitCode).not.toBe(0);
+      expect(
+        result.exitCode,
+        `website ${name} test:unit must FAIL on a failing test:\n` +
+          result.output.slice(-2500),
+      ).not.toBe(0);
     }, 12 * 60_000);
 
     rows('test:unit:coverage-drop:negative').skipIf(gate.skip)(
@@ -1387,7 +1403,11 @@ function websiteChecks(
           },
           { label: `fe-${name}-testint-neg` },
         );
-        expect(result.exitCode).not.toBe(0);
+        expect(
+          result.exitCode,
+          `website ${name} test:integration must FAIL on a failing test:\n` +
+            result.output.slice(-2500),
+        ).not.toBe(0);
       },
       12 * 60_000,
     );
@@ -1491,7 +1511,8 @@ function websiteChecks(
         ).not.toBe(0);
         expect(
           /image-alt|alternative text|alt/i.test(result.output),
-          `the failure must name the missing-alt violation`,
+          `the failure must name the missing-alt violation:\n` +
+            result.output.slice(-2500),
         ).toBe(true);
       },
       18 * 60_000,
@@ -1597,7 +1618,8 @@ function websiteChecks(
       );
       expect(
         result.exitCode,
-        `website ${name} seo:check must FAIL on a placeholder/broken title`,
+        `website ${name} seo:check must FAIL on a placeholder/broken title:\n` +
+          result.output.slice(-2500),
       ).not.toBe(0);
     }, 16 * 60_000);
 
@@ -1835,7 +1857,8 @@ function websiteChecks(
         expect(
           result.exitCode,
           `website ${name} performance:page-weight must FAIL on a bundle ` +
-            `bloated past budget`,
+            `bloated past budget:\n` +
+            result.output.slice(-2500),
         ).not.toBe(0);
       },
       16 * 60_000,
