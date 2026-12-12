@@ -70,10 +70,11 @@ async function runOne(context: RunContext, tasks: TaskMap, row: DueTask): Promis
   if (definition === undefined) {
     // A task the code no longer registers would stay due forever and wake the object on every alarm.
     const attempts = row.attempts + 1;
-    if (writeAhead(storage.sql, row, { attempts, dueAt: null, failedAt: now, now })) {
+    const written = writeAhead(storage.sql, row, { attempts, dueAt: null, failedAt: now, now });
+    if (written) {
       log('error', 'scheduler_task_unknown', { task: row.task, ref: row.ref });
     }
-    return true;
+    return written;
   }
   const attempts = definition.attempts ?? DEFAULT_ATTEMPTS;
   // A repeating task that gave up at an earlier match holds its last attempt's number: its next match starts again.
