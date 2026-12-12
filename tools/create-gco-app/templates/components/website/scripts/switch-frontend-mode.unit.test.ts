@@ -13,6 +13,7 @@ import {
   PEERS_CHECK_FAILED,
   resolveDependencyOperations,
 } from './dependency-install.ts';
+import { detectFrontendMode } from './frontend-mode.ts';
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { SSR_ONLY_SOURCES, withModeExclude } from './mode-tsconfig.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
@@ -88,8 +89,11 @@ describe('getDependencyChanges', () => {
 /** The website root: this file is in `scripts/`. */
 const WEBSITE_ROOT = path.resolve(import.meta.dirname, '..');
 
-/** The scaffolded `tsconfig.json`, which is static mode's. */
+/** The website's `tsconfig.json`, as its last mode switch wrote it. A scaffold ships static mode's. */
 const TSCONFIG = await fs.readFile(path.join(WEBSITE_ROOT, 'tsconfig.json'), 'utf8');
+
+/** The mode the website is in. */
+const MODE = await detectFrontendMode(WEBSITE_ROOT);
 
 /** The `exclude` a mode's `tsconfig.json` holds, as the switch writes it. */
 function excludeIn(mode: 'static' | 'ssr'): string[] {
@@ -97,14 +101,16 @@ function excludeIn(mode: 'static' | 'ssr'): string[] {
 }
 
 describe('withModeExclude', () => {
-  it("is what the scaffold ships: static mode, with SSR mode's config fragment left out", () => {
-    expect(withModeExclude(TSCONFIG, 'static')).toBe(TSCONFIG);
-    expect(excludeIn('static')).toEqual(['dist', ...SSR_ONLY_SOURCES]);
+  it("is the website's own: its mode's exclude, which a switch to the other mode and back restores", () => {
+    const other = MODE === 'static' ? 'ssr' : 'static';
+    expect(withModeExclude(TSCONFIG, MODE)).toBe(TSCONFIG);
+    expect(withModeExclude(withModeExclude(TSCONFIG, other), MODE)).toBe(TSCONFIG);
   });
 
-  it('type-checks every source in SSR mode, and round-trips', () => {
-    expect(excludeIn('ssr')).toEqual(['dist']);
-    expect(withModeExclude(withModeExclude(TSCONFIG, 'ssr'), 'static')).toBe(TSCONFIG);
+  it("leaves SSR mode's config fragment out in static mode and type-checks every source in SSR mode", () => {
+    expect(excludeIn('static')).toEqual(expect.arrayContaining(['dist', ...SSR_ONLY_SOURCES]));
+    expect(excludeIn('ssr')).toContain('dist');
+    expect(excludeIn('ssr').filter((entry) => SSR_ONLY_SOURCES.includes(entry))).toEqual([]);
   });
 
   it('keeps entries the project added, and reads a multi-line array with a trailing comma', () => {
