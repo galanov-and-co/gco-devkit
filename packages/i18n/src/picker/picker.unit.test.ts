@@ -2,9 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeMatchTable } from '../build/picker-table.js';
-import { localeCookie } from '../routing/cookie.js';
+import { localeCookie, OFFER_DISMISSED_COOKIE } from '../routing/cookie.js';
 import { initLanguagePicker } from './index.js';
-import { OFFER_DISMISSED_COOKIE } from './offer.js';
 import { SHIPPED, pickerPage } from './page.fixture.js';
 
 const TABLE = writeMatchTable(SHIPPED.filter((tag) => !tag.includes('-X')));

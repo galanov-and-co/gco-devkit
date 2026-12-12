@@ -8,6 +8,9 @@ import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { readFormatData, readTimeZoneData } from '../../build/format-data.js';
+import { resolveFormatLocale } from '../../registry/format-locale.js';
+import { DATE_CALENDARS } from '../../registry/format.generated.js';
+import { LANGUAGES } from '../../registry/languages.js';
 import { toLocaleTag } from '../locale.js';
 import { clearFormatterCaches } from './cache.js';
 import { calendarTag, formatDate, formatDateToParts, getDateTimeFormat } from './date.js';
@@ -140,7 +143,7 @@ describe('a language whose calendar FormatJS cannot print, with Hermes’s class
     expect(Recording.built.filter(([locale]) => locale !== undefined)).toEqual([['th-u-ca-gregory', LONG]]);
   });
 
-  it('takes a regional tag’s calendar from its region’s first in CLDR', () => {
+  it('takes a regional tag’s calendar from its region’s first in CLDR where CLDR has the locale, else from its language', () => {
     const built = (code: string): Construction[] => {
       Recording.built.length = 0;
       getDateTimeFormat(tag(code), LONG);
@@ -153,9 +156,22 @@ describe('a language whose calendar FormatJS cannot print, with Hermes’s class
     expect(built('ps-AF')).toEqual([['ps-AF-u-ca-persian', LONG]]);
     expect(built('ps-PK')).toEqual([]);
     expect(getDateTimeFormat(tag('ps-PK'), LONG)).toBeInstanceOf(FormatJs);
-    // A region without an ICU locale of the language's still decides, where an engine's own ICU resolves th-IR to th.
-    expect(built('th-IR')).toEqual([['th-IR-u-ca-persian', LONG]]);
-    expect(built('fa-US')).toEqual([]);
+    // CLDR has no th-IR or fa-US: the language decides, as an engine's own ICU resolves them to th and fa.
+    expect(built('th-IR')).toEqual([['th-IR-u-ca-buddhist', LONG]]);
+    expect(built('fa-US')).toEqual([['fa-US-u-ca-persian', LONG]]);
+    // A script before the region: no regional locale of CLDR's, so the language decides.
+    expect(built('ps-Arab-PK')).toEqual([['ps-Arab-PK-u-ca-persian', LONG]]);
+    // The engine's own ICU agrees on each: the calendar a phone prints is the web's.
+    const printed = {
+      'th-IR': 'buddhist',
+      'fa-US': 'persian',
+      'fa-AF': 'persian',
+      'ps-PK': 'gregory',
+      'ps-Arab-PK': 'persian',
+    };
+    for (const [code, calendar] of Object.entries(printed)) {
+      expect(native(code, LONG).resolvedOptions().calendar, code).toBe(calendar);
+    }
   });
 
   it('leaves every other language on FormatJS’s class', () => {
@@ -179,6 +195,18 @@ describe('without the ./react-native entry', () => {
     Object.defineProperty(Intl, 'DateTimeFormat', { value: Recording, writable: true, configurable: true });
     getDateTimeFormat(tag('th'), LONG);
     expect(Recording.built).toEqual([['th', LONG]]);
+  });
+
+  it('prints the calendar DATE_CALENDARS names in every language whose date locale it names', () => {
+    const year = (parts: Intl.DateTimeFormatPart[]): string | undefined => parts.find((part) => part.type === 'year')?.value;
+    const codes = LANGUAGES.map((language) => language.code).filter((code) => resolveFormatLocale(code, 'date') in DATE_CALENDARS);
+    expect(codes.sort()).toEqual(['azb', 'fa', 'ps', 'th']);
+    for (const code of codes) {
+      const locale = resolveFormatLocale(code, 'date');
+      const expected = year(native(`${locale}-u-ca-${DATE_CALENDARS[locale]!}`, LONG).formatToParts(INSTANT));
+      expect(expected, code).not.toBe(year(native(`${locale}-u-ca-gregory`, LONG).formatToParts(INSTANT)));
+      expect(year(formatDateToParts(INSTANT, tag(code), LONG)), code).toBe(expected);
+    }
   });
 });
 

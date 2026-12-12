@@ -96,11 +96,18 @@ export const DATE_CALENDARS: Readonly<Record<string, string>> = {
 
 /**
  * Per region whose first calendar in cldr-core's `calendarPreferenceData` is one of `DATE_CALENDARS`' calendars:
- * that calendar, the same under each release in `CLDR_RELEASES`. A regional tag of a language in `DATE_CALENDARS`
- * takes its region's calendar here (`fa-AF` the Persian), and a region not named here the Gregorian (`ps-PK`).
+ * that calendar, the same under each release in `CLDR_RELEASES`. A regional tag of `DATE_CALENDAR_LOCALES` takes
+ * its region's calendar here (`fa-AF` the Persian), and a region not named here the Gregorian (`ps-PK`).
  */
 export const DATE_CALENDAR_REGIONS: Readonly<Record<string, string>> = {
   "AF": "persian",
   "IR": "persian",
   "TH": "buddhist",
 };
+
+/**
+ * The regional locales cldr-core's `availableLocales` lists of a language in `DATE_CALENDARS`, the same under each
+ * release in `CLDR_RELEASES`. Only these take their region's calendar (`DATE_CALENDAR_REGIONS`); any other
+ * regional tag of the language takes the language's (`th-IR` the Buddhist), as an engine's own `Intl` resolves it.
+ */
+export const DATE_CALENDAR_LOCALES: readonly string[] = ["fa-AF","ps-PK"];

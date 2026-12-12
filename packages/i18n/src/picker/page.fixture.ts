@@ -18,8 +18,11 @@ const LANGUAGES: readonly (readonly [string, string, 'ltr' | 'rtl', string])[] =
 /** The shipped set the fixture's rows cover, with the two pseudo-locales a non-production build adds. */
 export const SHIPPED = [...LANGUAGES.map(([tag]) => tag), 'en-XA', 'ar-XB'];
 
-/** The fixture page's body for a page in `current`, its rows in `LANGUAGES` order. */
-export function pickerPage(current = 'en', { offer = true } = {}): string {
+/**
+ * The fixture page's body for a page in `current`, its rows in `LANGUAGES` order: with the module's hidden offer, or
+ * with `suggestion` a line the server rendered whole, offering `ar`, in its place.
+ */
+export function pickerPage(current = 'en', { offer = true, suggestion = false } = {}): string {
   const rows = LANGUAGES.map(
     ([tag, own, dir, name]) =>
       `<li><a href="/${tag}/docs/" hreflang="${tag}"${tag === current ? ' aria-current="true"' : ''}>` +
@@ -32,9 +35,14 @@ export function pickerPage(current = 'en', { offer = true } = {}): string {
     `<ul data-lang-list>${rows}</ul>`,
     '<p role="status" data-lang-empty hidden>No language matches</p>',
     '</div>',
-    offer
+    offer && !suggestion
       ? '<p data-lang-offer="/i18n/offer" hidden><span data-lang-offer-line></span> <a data-lang-offer-link></a> ' +
         '<button type="button" data-lang-offer-close>×</button></p>'
+      : '',
+    suggestion
+      ? '<div data-lang-suggestion lang="ar" dir="rtl"><p><span data-lang-offer-line>هذه الصفحة بالعربية.</span> ' +
+        '<a data-lang-offer-link href="/ar/docs/" hreflang="ar">اقرأها</a></p>' +
+        '<button type="button" data-lang-offer-close aria-label="إغلاق">×</button></div>'
       : '',
     '<footer><button type="button" popovertarget="languages">Change language</button></footer>',
   ].join('');

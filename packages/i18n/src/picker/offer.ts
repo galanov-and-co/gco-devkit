@@ -3,7 +3,7 @@
  * with no stored choice (`locale`) and no dismissal (`lang-offer`), on a matcher hit whose language differs from the
  * page's and that a row links (`portfolio/rules/i18n.md` §8: a stored choice outranks the browser).
  */
-import { localeCookie } from '../routing/cookie.js';
+import { localeCookie, OFFER_DISMISSED_COOKIE } from '../routing/cookie.js';
 import { leanMatch } from './match.js';
 
 /** The strings `<prefix>/<tag>.json` holds, written by `gco-i18n sync` from the catalog. */
@@ -12,9 +12,6 @@ interface OfferStrings {
   readonly link: string;
   readonly close: string;
 }
-
-/** The dismissal: closing the line keeps it closed for a year, on every page. */
-export const OFFER_DISMISSED_COOKIE = localeCookie('').replace('locale=', 'lang-offer=1');
 
 const language = (tag: string): string => tag.split('-')[0]!.toLowerCase();
 

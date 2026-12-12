@@ -55,6 +55,8 @@ export interface CldrCore {
   };
   /** `calendarPreferenceData.json`: per region, its calendars by preference (`TH` → `buddhist`, `gregorian`). */
   readonly calendarPreference: Readonly<Record<string, readonly string[]>>;
+  /** `availableLocales.json`'s `full` list: the locales CLDR has data for, a default-content locale (`fa-IR`) not among them. */
+  readonly availableLocales: readonly string[];
 }
 
 /**
@@ -95,6 +97,7 @@ export function readCldrCore(release: (typeof CLDR_RELEASES)[number] = CLDR_RELE
   const calendars = require(`${release}/supplemental/calendarPreferenceData.json`) as {
     supplemental: { calendarPreferenceData: Record<string, string[]> };
   };
+  const available = require(`${release}/availableLocales.json`) as { availableLocales: { full: string[] } };
   return {
     version,
     likelySubtags: likely.supplemental.likelySubtags,
@@ -106,6 +109,7 @@ export function readCldrCore(release: (typeof CLDR_RELEASES)[number] = CLDR_RELE
       ranges: ranges.supplemental.plurals,
     },
     calendarPreference: calendars.supplemental.calendarPreferenceData,
+    availableLocales: available.availableLocales.full,
   };
 }
 
@@ -468,6 +472,33 @@ export function dateCalendarRegions(calendars: Readonly<Record<string, string>>,
   return named;
 }
 
+/** A language-region locale: `fa-AF`, `es-419`; no script. */
+const REGIONAL = /^[a-z]{2,3}-(?:[A-Z]{2}|\d{3})$/;
+
+/**
+ * The regional locales CLDR has data for (`availableLocales`) of a language in `calendars` (the date calendars):
+ * `fa-AF`, `ps-PK`. An engine's own `Intl` resolves such a tag to itself and writes its region's calendar; it resolves
+ * any other regional tag of the language (`th-IR`, `fa-US`) to the language, and writes the language's. A
+ * default-content locale (`fa-IR`) is not listed, and its region's calendar is its language's. The list must be the
+ * same under every release in `cores`; a locale one release lists and another does not stops the build, naming it.
+ */
+export function dateCalendarLocales(calendars: Readonly<Record<string, string>>, cores: readonly CldrCore[]): string[] {
+  const languages = new Set(Object.keys(calendars).map(languageOf));
+  const of = (core: CldrCore): string[] =>
+    core.availableLocales.filter((locale) => REGIONAL.test(locale) && languages.has(languageOf(locale))).sort();
+  const [first = [], ...rest] = cores.map(of);
+  for (const [index, locales] of rest.entries()) {
+    const differing = [...first.filter((l) => !locales.includes(l)), ...locales.filter((l) => !first.includes(l))][0];
+    if (differing !== undefined) {
+      throw new Error(
+        `DATE_CALENDAR_LOCALES ${differing}: listed under only one of cldr-core ${cores[0]?.version ?? '?'} and ` +
+          `${cores[index + 1]?.version ?? '?'}; the releases in CLDR_RELEASES must agree on a date language's regional locales`,
+      );
+    }
+  }
+  return first;
+}
+
 /**
  * Per locale of `locales` whose calendar is not Gregorian, that calendar as a `-u-ca-` value (`dateCalendar`). It must
  * be the same under every release in `cores`, as the plural locales are; a locale where two releases differ stops the
@@ -557,14 +588,23 @@ export function generateFormatModule(source: RegistrySource, cores: readonly Cld
     '',
     '/**',
     " * Per region whose first calendar in cldr-core's `calendarPreferenceData` is one of `DATE_CALENDARS`' calendars:",
-    ' * that calendar, the same under each release in `CLDR_RELEASES`. A regional tag of a language in `DATE_CALENDARS`',
-    " * takes its region's calendar here (`fa-AF` the Persian), and a region not named here the Gregorian (`ps-PK`).",
+    ' * that calendar, the same under each release in `CLDR_RELEASES`. A regional tag of `DATE_CALENDAR_LOCALES` takes',
+    " * its region's calendar here (`fa-AF` the Persian), and a region not named here the Gregorian (`ps-PK`).",
     ' */',
     `export const DATE_CALENDAR_REGIONS: Readonly<Record<string, string>> = {\n${Object.entries(
       dateCalendarRegions(dateCalendars(source, cores), cores),
     )
       .map(([region, calendar]) => `  ${json(region)}: ${json(calendar)},`)
       .join('\n')}\n};`,
+    '',
+    '/**',
+    " * The regional locales cldr-core's `availableLocales` lists of a language in `DATE_CALENDARS`, the same under each",
+    " * release in `CLDR_RELEASES`. Only these take their region's calendar (`DATE_CALENDAR_REGIONS`); any other",
+    " * regional tag of the language takes the language's (`th-IR` the Buddhist), as an engine's own `Intl` resolves it.",
+    ' */',
+    `export const DATE_CALENDAR_LOCALES: readonly string[] = ${json(
+      dateCalendarLocales(dateCalendars(source, cores), cores),
+    )};`,
     '',
   ].join('\n');
 }

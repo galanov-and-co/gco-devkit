@@ -12,7 +12,7 @@ import { SHIPPED, pickerPage } from './page.fixture.js';
 function page(
   current = 'en',
   edit: (document: Document) => void = () => undefined,
-  options?: { offer?: boolean },
+  options?: { offer?: boolean; suggestion?: boolean },
 ): Document {
   const document = new DOMParser().parseFromString(
     `<!doctype html><html lang="${current}"><body>${pickerPage(current, options)}`,
@@ -207,6 +207,64 @@ describe('checkPickerMarkup', () => {
     ],
   ])('names %s', (_, edit, problem) => {
     expect(check(page('en', edit)).join('\n')).toMatch(problem);
+  });
+
+  it('finds nothing in a complete suggestion line the server rendered', () => {
+    expect(check(page('en', undefined, { suggestion: true }))).toEqual([]);
+  });
+
+  // One seeded fixture per check of the server-rendered line: each fails, naming what is wrong.
+  it.each<[string, (document: Document) => void, RegExp]>([
+    [
+      'a suggestion the module would decide again',
+      (d) => one(d, '[data-lang-suggestion]').setAttribute('data-lang-offer', '/i18n/offer'),
+      /\[data-lang-suggestion\] carries data-lang-offer/,
+    ],
+    [
+      'a suggestion hidden',
+      (d) => one(d, '[data-lang-suggestion]').setAttribute('hidden', ''),
+      /\[data-lang-suggestion\] is hidden/,
+    ],
+    [
+      'a suggestion in no shipped language',
+      (d) => one(d, '[data-lang-suggestion]').setAttribute('lang', 'en-XA'),
+      /\[data-lang-suggestion\] lang="en-XA" is not a shipped language/,
+    ],
+    [
+      'a suggestion in the wrong direction',
+      (d) => one(d, '[data-lang-suggestion]').setAttribute('dir', 'ltr'),
+      /\[data-lang-suggestion\] dir="ltr", not "rtl"/,
+    ],
+    [
+      'a suggestion with an empty line',
+      (d) => (one(d, '[data-lang-suggestion] [data-lang-offer-line]').textContent = ''),
+      /no written \[data-lang-offer-line\] in the suggestion/,
+    ],
+    [
+      'a suggestion whose link is not an a',
+      (d) =>
+        one(d, '[data-lang-suggestion] [data-lang-offer-link]').replaceWith(
+          Object.assign(d.createElement('span'), { textContent: 'اقرأها' }),
+        ),
+      /no written a\[data-lang-offer-link\] in the suggestion/,
+    ],
+    [
+      'a suggestion whose link leads to another language',
+      (d) => one(d, '[data-lang-suggestion] [data-lang-offer-link]').setAttribute('hreflang', 'de'),
+      /the suggestion's link has no href or its hreflang is not "ar"/,
+    ],
+    [
+      'a suggestion whose close is unnamed',
+      (d) => one(d, '[data-lang-suggestion] [data-lang-offer-close]').removeAttribute('aria-label'),
+      /the suggestion's button\[data-lang-offer-close\] has no aria-label/,
+    ],
+    [
+      'a suggestion with no close',
+      (d) => one(d, '[data-lang-suggestion] [data-lang-offer-close]').remove(),
+      /no button\[data-lang-offer-close\] in the suggestion/,
+    ],
+  ])('names %s', (_, edit, problem) => {
+    expect(check(page('en', edit, { suggestion: true })).join('\n')).toMatch(problem);
   });
 
   it('names a second root and a search that is not an input', () => {

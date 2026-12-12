@@ -3,6 +3,18 @@
 declare module '@tailwindcss/vite';
 
 /**
+ * A component imported into a `.ts` file, which plain `tsc` cannot read: the picker build test renders
+ * `LanguagePicker.astro` through the container API. `astro check` resolves each `.astro` file itself, so a page still
+ * gets the component's real `Props`.
+ */
+declare module '*.astro' {
+  import type { AstroComponentFactory } from 'astro/runtime/server/index.js';
+
+  const component: AstroComponentFactory;
+  export default component;
+}
+
+/**
  * `cloudflare:workers`, a workerd built-in. SSR mode's server `t` (`src/i18n/server-t/ssr-workers.ts`) imports its
  * `env`, and both modes type-check that file. `env` is typed `Cloudflare.Env`, as `@cloudflare/workers-types`
  * declares it, and the `ASSETS` binding the server reads catalogs through is merged into that interface. So the

@@ -150,5 +150,38 @@ export function checkPickerMarkup(
       problems.push('no button[data-lang-offer-close] in the offer');
     }
   }
+
+  const suggestion = document.querySelector('[data-lang-suggestion]');
+  if (suggestion !== null) problems.push(...suggestionProblems(suggestion, shipped));
+  return problems;
+}
+
+/**
+ * The problems in a suggestion line the server rendered whole (`offerTag` from `./routing`), which the module neither
+ * decides nor fills: shown, in a shipped language with its `dir`, its line and link written, the link leading to that
+ * language, and the close button named.
+ */
+function suggestionProblems(suggestion: MarkupElement, shipped: readonly string[]): string[] {
+  const problems: string[] = [];
+  const tag = attribute(suggestion, 'lang');
+  if (suggestion.hasAttribute('data-lang-offer'))
+    problems.push('[data-lang-suggestion] carries data-lang-offer; the module would decide it again');
+  if (suggestion.hasAttribute('hidden')) problems.push('[data-lang-suggestion] is hidden');
+  if (!shipped.includes(tag) || PSEUDO.has(tag))
+    problems.push(`[data-lang-suggestion] lang="${tag}" is not a shipped language`);
+  else if (DIRECTION.has(tag) && attribute(suggestion, 'dir') !== DIRECTION.get(tag))
+    problems.push(`[data-lang-suggestion] dir="${attribute(suggestion, 'dir')}", not "${DIRECTION.get(tag) ?? ''}"`);
+  const line = suggestion.querySelector('[data-lang-offer-line]');
+  if (line === null || (line.textContent ?? '').trim() === '')
+    problems.push('no written [data-lang-offer-line] in the suggestion');
+  const link = suggestion.querySelector('a[data-lang-offer-link]');
+  if (link === null || (link.textContent ?? '').trim() === '')
+    problems.push('no written a[data-lang-offer-link] in the suggestion');
+  else if (attribute(link, 'href') === '' || attribute(link, 'hreflang') !== tag)
+    problems.push(`the suggestion's link has no href or its hreflang is not "${tag}"`);
+  const close = suggestion.querySelector('button[data-lang-offer-close]');
+  if (close === null) problems.push('no button[data-lang-offer-close] in the suggestion');
+  else if (attribute(close, 'aria-label') === '')
+    problems.push('the suggestion\'s button[data-lang-offer-close] has no aria-label');
   return problems;
 }
