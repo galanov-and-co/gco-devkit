@@ -31,7 +31,7 @@ describe('the Pi declaration', () => {
         'edge build: the `all` level has no `bash`, so nothing runs a command',
         'edge build: files are the Worker request’s own temporary ones, gone when the request ends',
         'edge build: a file the Worker’s own code rewrites to the same size during a `read` is not seen as changed: the runtime keeps no modification time, and only the tools’ own writes set one',
-        'edge build: a file whose name holds a backslash, a tab, a line break, a space or control character at its end, or a percent escape other than the upper-hex ones the runtime keeps (`%00`, `%2F`, and a byte that is part of no whole UTF-8 character, `%80`), is given to the runtime under another spelling, so the Worker’s own code does not reach it with the name the tools were given',
+        'edge build: a path holding `%` or `\\` is refused (`invalid`): the runtime reads a path as a file URL, so such a name may name another file there',
       ],
       midTurnInput: true,
       steerRefusal: false,

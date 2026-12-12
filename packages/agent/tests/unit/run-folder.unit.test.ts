@@ -27,6 +27,13 @@ describe('the run folder, its paths joined as strings (D16, D29)', () => {
     expect(unnamed).toBe(join(scratch, 'agent', 'r2', '3-file'));
     expect(readFileSync(unnamed, 'utf8')).toBe('x');
   });
+
+  it('writes a % in the name as _, which the edge build’s file system would refuse', () => {
+    const folder = new RunFolder(scratch, 'r3', files);
+    expect(folder.write('my%20notes 100%.txt', new Uint8Array([120]))).toBe(
+      join(scratch, 'agent', 'r3', '1-my_20notes 100_.txt'),
+    );
+  });
 });
 
 describe('the server build’s read of a file a session names', () => {

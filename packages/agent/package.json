@@ -71,7 +71,7 @@
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "catalog:",
-    "@vitest/coverage-istanbul": "^4.0.0",
+    "@vitest/coverage-istanbul": "^5.0.0",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
     "prettier": "catalog:",

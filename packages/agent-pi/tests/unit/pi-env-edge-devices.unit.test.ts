@@ -51,7 +51,6 @@ vi.mock('../../../agent/src/runtime-fs.js', () => {
     throw new Error(`the made-up file system has no ${name}`);
   };
   return {
-    pathsAreUrls: () => false,
     lstatSync: (path: string) => stats(entry(path)),
     readdirSync: (path: string) =>
       [...disk.entries.keys()]

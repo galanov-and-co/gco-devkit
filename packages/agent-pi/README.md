@@ -337,15 +337,13 @@ export default {
   the rows, and `tests/workers/env-edge.cases.ts` holds each to the Node answer, on Node and in `workerd`, but
   for the rows the known differences name.
 
-  The edge build tells whether the runtime reads a path as a file URL from the file system alone, by a look
-  through `node:fs` at `/%2e`, `/%2E` and the root directory's listing that writes nothing. It looks in
-  `createAgent`. When the look does not decide, `createAgent` throws an `AgentError` of kind `invalid` whose
-  `cause` is a `RuntimeUnknownError` (read `cause.name`), before a request is sent or a file is touched. The
-  server build makes no look: it gives Node every path as it is.
+  The edge build refuses a path holding `%` or `\` as `invalid`, naming the path, before the runtime sees it:
+  `workerd` reads a path as a file URL, so such a name may name another file there. The server build gives Node
+  every path as it is.
 
   What the rule is held over, what is known to differ, and what was not measured.
 
-  Measured. `tests/workers/env-matrix.ts` has 863 rows, and `tests/workers/env-edge.cases.ts` holds the edge
+  Measured. `tests/workers/env-matrix.ts` has 742 rows, and `tests/workers/env-edge.cases.ts` holds the edge
   environment to the Node environment's answer for each row, but for the rows the known differences name:
 
   - The methods: `absolutePath`, `joinPath`, `readTextFile`, `readTextLines`, `readBinaryFile`, `openTextLineReader`,
@@ -359,7 +357,7 @@ export default {
     a directory read page by page. The directory that is closed is the one the path is in, not the entry the path
     names.
   - Where: on one device; on macOS 26 as a user and on Debian 12 as a user and as uid 0, both with Node 26.9.0; and in
-    `workerd` 1.20260815.1. The record, `tests/workers/env-matrix.node.json`, is macOS's. The unit tier measures the
+    `workerd` 1.20261127.1. The record, `tests/workers/env-matrix.node.json`, is macOS's. The unit tier measures the
     Node environment again beside the edge environment on the machine it runs on.
   - What is compared: whether the method answered a value or an error, the value, the error's code, and the files
     afterwards. An error's `message`, `path` and `cause` are not compared, and they differ.
@@ -450,17 +448,11 @@ export default {
     runtime’s".
   - Sizes. A link and a directory have the size 0, where Node gives the length of the link's target and the platform's
     size of a directory. Case: `cases`, "a link’s size and a directory’s are the runtime’s".
-  - Names. `workerd` reads a path as a file URL, in which two spellings can name one entry. The environment keeps one
-    entry for one spelled name: it gives the runtime another spelling of a name that holds a backslash, a tab, a line
-    break, a space or control character at its end, or a percent escape. The Worker's own `node:fs` does not reach
-    such an entry with the spelled name: it lists `my%20notes.txt` as `my%2520notes.txt` and opens it as
-    `my%252520notes.txt`. Three escapes are given as they are spelled, since the runtime keeps them and stores no
-    character as one of them: in upper hex, that of NUL, of the separator, and of a byte outside ASCII that is part of
-    no whole UTF-8 character (`%00`, `%2F`, `%80`). A name whose only escapes are of those, and any name without the
-    characters above, is the entry the Worker's own code reaches with that name. Cases: `cases`, "one name, one
-    entry"; `tests/workers/runtime-names.workers.test.ts`, which holds the record
-    the core's `tests/workers/runtime-names.workerd.json` to the runtime; the core's `tests/unit/runtime-names.unit.test.ts`, "an entry the
-    runtime lists under an escape it keeps".
+  - Names. Cloudflare documents that `workerd` handles a path as a file URL, in which two spellings can name one entry
+    (`my%20notes.txt` and `my notes.txt`; `a\b` and `a/b`). So a path holding `%` or `\` is refused as `invalid`
+    by every method, before the runtime sees it (the core's `src/runtime-fs.ts`). Every other name, a space or a
+    character outside ASCII in it, is stored and listed as it is, the entry the Worker's own code reaches with that
+    name. Cases: `cases`, "a path holding % or \"; the rows "a file named …".
   - Limits. A path of more than 4,096 characters as stored, where a character stored as an escape counts three for
     each of its bytes, or of more than 48 names, is refused as `unknown`. A name has no limit of its own, where Node
     refuses one of more than 255 bytes. Cases: `cases`, "a name of 300 characters", "a path of more than 48 names" and
@@ -471,10 +463,6 @@ export default {
   - Identity. `workerd` gives an entry no identity, so a file and its hard link are two files to a rename: a rename of
     one onto the other removes the source's name, where Node leaves both. Case: the row "renameFile: file onto its
     hard link".
-  - Link targets. `workerd` resolves a link's target when the link is made, by the text alone: a relative target from
-    `/bundle`, and a `..` against the name before it. The environment makes no link itself. A link the Worker's own
-    code made points where the runtime put it, and a rename copies that. Cases: the rows of a link with a relative
-    target or a `..` in it, with `workerd`'s answers in `tests/workers/env-matrix.workerd.json`.
   - Permissions. `workerd` keeps none: no directory is closed to writing but `/`, `/bundle` and `/dev`, where a write
     is refused as `permission_denied`. Cases: the rows "in a directory closed to writing"; `cases`, "is closed to
     writing".
@@ -497,7 +485,8 @@ export default {
     empty directory and with a missing path.
   - An entry that is no file, directory or link.
   - A change another process makes while a method runs.
-  - Another version of Node or of `workerd`, and Cloudflare's deployed runtime.
+  - Another version of Node or of `workerd`, and Cloudflare's deployed runtime but for how it stores a name
+    (measured on 2026-12-12: as 1.20261127.1 does).
 - **Events go to a callback.** `eventLog` takes `onEvent(fn)` entries only, and the Worker sends the events
   wherever it keeps logs. The rest of the configuration, the run's stream, `run.stop()` and `run.kill()` are the
   server build's.
