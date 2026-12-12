@@ -77,6 +77,22 @@ export function deleteTask(
   return row === undefined ? undefined : { dueAt: row.due_at };
 }
 
+/** One task's row, read by its key: its cron and next due time. `undefined` when there is none. */
+export function readTask(
+  sql: SqlStorage,
+  task: string,
+  ref: string,
+): { cron: string | null; dueAt: number | null } | undefined {
+  const row = sql
+    .exec<{ cron: string | null; due_at: number | null }>(
+      `SELECT cron, due_at FROM ${TABLE} WHERE task = ? AND ref = ?`,
+      task,
+      ref,
+    )
+    .toArray()[0];
+  return row === undefined ? undefined : { cron: row.cron, dueAt: row.due_at };
+}
+
 export function dueTasks(sql: SqlStorage, now: number, limit: number): DueTask[] {
   return sql
     .exec<DueRow>(DUE_SQL, now, limit)

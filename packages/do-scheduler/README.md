@@ -77,6 +77,7 @@ export class Room extends DurableObject<Env> {
 | `schedule(name, { ref?, at })` | Runs the task once at `at`, a whole number of Unix ms. One task per name and ref: scheduling again replaces it and resets its attempts. |
 | `schedule(name, { ref?, cron })` | Runs the task on `cron`, a five-field UTC expression ([Repeating tasks](#repeating-tasks)), from its first match after now. Never with `at` as well. |
 | `cancel(name, { ref? }?)` | Removes the task, if there is one. |
+| `task(name, { ref? }?)` | Reads the task: `{ cron, dueAt }`, or `null` when there is none ([Reading a task](#reading-a-task)). Writes nothing. |
 | `alarm()` | Runs up to 50 due tasks, as [the guard](#what-the-guard-allows) allows. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
 | `start()` | Awaited in the constructor's `blockConcurrencyWhile`, after the migrations. Clears a trip from another version and resolves to whether it marked a re-arm. Sets no alarm, creates no table, never throws. |
 | `rearmIfPending()` | Called first by `fetch`, every RPC method and the WebSocket handlers, never by `alarm()`. Performs a marked re-arm and resolves to whether it found the mark. Never throws. |
@@ -243,8 +244,8 @@ again as the guard allows, so that wake can make two `setAlarm` calls.
 ### Spend limits
 
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
-`SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `status()` and `resetBreaker()`
-throw it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. A `resetBreaker()` whose re-arm failed is
+`SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `task()`, `status()` and
+`resetBreaker()` throw it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. A `resetBreaker()` whose re-arm failed is
 retried by the next `resetBreaker()` on that instance.
 
 ### Status and the sweep line
@@ -256,6 +257,15 @@ so 1,000 means 1,000 or more) and `failedTasks` (the oldest 100). It only reads,
 periodic sweep calls it once per class with that class's `status()` results, and it logs one `do_sweep_summary` line with
 `class`, `objects`, `tripped` and `failedTasks`, however many objects there are. `failedTasks` sums the objects' counts, so
 it is a lower bound when any object is at 1,000.
+
+## Reading a task
+
+`task(name, { ref? })` resolves to the task scheduled under that name and ref as `{ cron, dueAt }`: `cron` is its
+expression, `null` for a task that runs once, and `dueAt` its next run in Unix ms, `null` for a task that gave up and
+has no next run. It resolves to `null` when there is no such task, and on an object without the table. A product reads
+its tasks through it and never queries the table itself: it reads through the same path as `cancel()`, so a table
+at an older version is brought up to date first. It never creates the table, sets no alarm and never runs the daily
+step, and refuses a name and a ref as `cancel()` does.
 
 ## The table
 
@@ -277,8 +287,8 @@ and serves the failed count and list; `__scheduled_task_ended_by_failed_at` hold
 serves their deletion.
 
 - **Created by `schedule()` only**, at its first call in a wake, after which an in-memory flag skips the check. A
-  `cancel()` or an alarm on an object without the table creates nothing and writes nothing, so an object that never
-  schedules stays empty.
+  `cancel()`, a `task()` or an alarm on an object without the table creates nothing and writes nothing, so an object
+  that never schedules stays empty.
 - **Upgraded by the package.** The table's version is a key in the object's synchronous KV store
   (`ctx.storage.kv`), `__scheduled_task.version`; no key means the first version. The package's list of table steps
   runs at the first access in a wake that finds the table, `status()` excepted, each step once per object.
