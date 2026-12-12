@@ -1,4 +1,4 @@
-# @packages/eslint-local
+# @galanov-and-co/eslint-rules
 
 Custom ESLint plugin for enforcing project-specific rules across the monorepo.
 
@@ -240,6 +240,24 @@ import { formatDate } from "../utils/date";
 }
 ```
 
+### `no-global-regex-test-predicate` Rule
+
+Forbids a `g`- or `y`-flagged regex as a `.test()` predicate. `test()` on such a regex advances its `lastIndex` and
+starts the next call from there, so a predicate reused across subjects (`subjects.filter((s) => RE.test(s))`) silently
+skips some.
+
+**Options:** none.
+
+```typescript
+/docker/g.test(path);                                 // Error: an inline global regex
+const RE = /docker/gm; paths.filter((p) => RE.test(p)); // Error: a const bound to one
+const RE = /docker/m; paths.filter((p) => RE.test(p));  // Valid
+while ((match = GLOBAL.exec(text))) {}                // Valid: `.exec()` iteration is not checked
+```
+
+It sees a regex literal and a `const` (or a `let` never reassigned) bound to one. A regex built with
+`new RegExp(source, flags)` is out of its reach: drop `g` and `y` from such a predicate by hand.
+
 ### `no-hardcoded-user-string` Rule
 
 Forbids user-facing copy written as a literal in markup instead of resolved through the message
@@ -350,19 +368,19 @@ width), or write an `rtl:` pair; `start-1/2` with the translate kept moves the b
 ## Installation
 
 ```bash
-pnpm add -D @packages/eslint-local@workspace:*
+pnpm add -D @galanov-and-co/eslint-rules
 ```
 
 Ensure peer dependencies are installed:
 
-- `eslint ^9.39.0`
+- `eslint ^9.39.0 || ^10.0.0`
 
 ## Usage
 
 ### Basic Usage
 
 ```javascript
-import local from "@packages/eslint-local";
+import local from "@galanov-and-co/eslint-rules";
 
 export default [
   {
@@ -377,11 +395,11 @@ export default [
 ];
 ```
 
-### Usage with @packages/config-eslint
+### Usage with @galanov-and-co/config-eslint
 
 ```javascript
-import { createTestConfig, prettierConfig } from "@packages/config-eslint";
-import local from "@packages/eslint-local";
+import { createTestConfig, prettierConfig } from "@galanov-and-co/config-eslint";
+import local from "@galanov-and-co/eslint-rules";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
@@ -502,6 +520,6 @@ See the Modulith Architecture Rules (`portfolio/rules/edge/modulith.md` in the
 
 ## Related Packages
 
-- **@packages/config-eslint** - Shared ESLint base configurations
-- **@packages/config-prettier** - Shared Prettier configuration
+- **@galanov-and-co/config-eslint** - Shared ESLint base configurations
+- **@galanov-and-co/config-prettier** - Shared Prettier configuration
 - **@d1/main** - D1 package (schema + migrations, used with `schema-ownership` rule)

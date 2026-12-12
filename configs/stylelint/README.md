@@ -38,18 +38,20 @@ The config holds rules only. Overrides that name the project's file layout stay 
 ```json
 {
   "devDependencies": {
-    "@galanov-and-co/config-stylelint": "^1.0.0",
+    "@galanov-and-co/config-stylelint": "^1.0.2",
     "browserslist-config-baseline": "^0.5.0",
+    "postcss-html": "^2.0.0",
     "stylelint": "^17.10.0",
-    "stylelint-config-html": "^1.1.0",
+    "stylelint-config-html": "^2.0.0",
     "stylelint-config-standard": "^40.0.0",
     "stylelint-declaration-strict-value": "^1.11.1",
     "stylelint-high-performance-animation": "^2.0.0",
     "stylelint-no-unsupported-browser-features": "^8.1.1",
-    "stylelint-order": "^8.1.1",
+    "stylelint-order": "^9.0.0",
     "stylelint-use-logical": "^2.1.3"
   }
 }
 ```
 
-`postcss-html` is a peer of `stylelint-config-html`; pnpm installs it with the peers.
+Each line is a peer of this config, at the majors a new project takes. `stylelint-config-html` 2 needs `postcss-html`
+2; the config still admits `stylelint-config-html` 1 with `postcss-html` 1, and `stylelint-order` 8.

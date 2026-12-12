@@ -1,4 +1,4 @@
-# @packages/workers-logging
+# @galanov-and-co/workers-logging
 
 Shared structured logging helper for Cloudflare Workers.
 
@@ -39,7 +39,7 @@ Each method writes to the matching `console.*` method and emits a structured pay
 
 ```typescript
 import { Hono } from 'hono';
-import { log } from '@packages/workers-logging';
+import { log } from '@galanov-and-co/workers-logging';
 
 const app = new Hono();
 
