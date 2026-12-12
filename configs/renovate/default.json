@@ -224,6 +224,12 @@
       "allowedVersions": "<41"
     },
     {
+      "description": "Hold the `stylelint-use-logical` 3 major for Dependency Dashboard approval (gco-devkit#1513). 3.0.0 peers `stylelint` `> 18`, a typo for `>= 18` that csstools/stylelint-use-logical#58 fixes, unreleased so far. Approval opens no branch and no PR, so the update runs no CI; it waits under Pending Approval on each repository's Dependency Dashboard, and gco-devkit#1513 says to tick it there once the fixed release is out.",
+      "matchPackageNames": ["stylelint-use-logical"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "Hold `msw` on 2. msw 3 removes `msw/native`, which the mobile template's and nightale's mobile tests import, and under `msw/node` the template's test fails both ways it can load. It also breaks the integration setup of the website template and of freerun's, gco-iam's and nightale's web frontends until two edits are made: `onUnhandledRequest` becomes `onUnhandledFrame`, and the integration config stops resolving the `browser` condition. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it in the PR that moves the catalog to msw 3, once the mobile tests pass on it and the website template carries both edits (gco-devkit#1475). Each of those frontends' msw 3 PRs needs the same edits, and a catalog-only PR does not run freerun's website suite, so a green one proves nothing there. Nothing signals that: `check-stale-overrides` reports this cap as needed while a newer major exists. Renovate proposes msw 3 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
       "matchPackageNames": ["msw"],
       "allowedVersions": "<3"
