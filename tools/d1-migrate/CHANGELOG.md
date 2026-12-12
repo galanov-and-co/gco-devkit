@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/d1-migrate-v2.1.0...d1-migrate-v2.1.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **d1-migrate:** declare its Node floor; fix five package READMEs ([#1893](https://github.com/galanov-and-co/gco-devkit/issues/1893)) ([41ec179](https://github.com/galanov-and-co/gco-devkit/commit/41ec179a062d60e34d564a9bf6d38bda39646877))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/d1-migrate-v2.0.1...d1-migrate-v2.1.0) (2026-11-19)
 
 

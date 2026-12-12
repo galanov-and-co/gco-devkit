@@ -22,7 +22,7 @@
   "tools/create-gco-app": "10.2.3",
   "tools/gco-doctor": "7.1.0",
   "tools/i18n-cli": "8.0.0",
-  "tools/d1-migrate": "2.1.0",
+  "tools/d1-migrate": "2.1.1",
   "tools/postgres-migrate": "3.2.6",
   "packages/vrt-runner": "2.1.1"
 }
