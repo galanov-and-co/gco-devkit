@@ -41,7 +41,7 @@ catalog:
   '@galanov-and-co/config-eslint': 4.0.1
   '@galanov-and-co/config-playwright': 2.0.1
   '@galanov-and-co/config-prettier': 2.0.1
-  '@galanov-and-co/config-stylelint': 1.0.1
+  '@galanov-and-co/config-stylelint': 1.0.2
   '@galanov-and-co/config-typescript': 2.0.1
   '@galanov-and-co/create-worktree': 2.1.0
   '@galanov-and-co/d1-migrate': 2.1.0
