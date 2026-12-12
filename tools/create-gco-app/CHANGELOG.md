@@ -1,5 +1,19 @@
 # Changelog
 
+## [10.2.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.2...create-gco-app-v10.2.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **create-gco-app:** keep an SSR website's gates and e2e sweep green ([51ae9c5](https://github.com/galanov-and-co/gco-devkit/commit/51ae9c5b712ccfbb8cd18fbb1edad60d8e70011b))
+* **deps:** land devalue 6, undici 8, stylelint-config-html 2, postcss-html 2, jest-dom 8 and the scaffold Go refresh ([#1871](https://github.com/galanov-and-co/gco-devkit/issues/1871)) ([e1d9b48](https://github.com/galanov-and-co/gco-devkit/commit/e1d9b483156a304a4070765c1bb69b1ee807d399))
+
+
+### Dependencies
+
+* **create-gco-app:** Update dependency @galanov-and-co/config-stylelint to v1.0.2 ([#1881](https://github.com/galanov-and-co/gco-devkit/issues/1881)) ([258f55f](https://github.com/galanov-and-co/gco-devkit/commit/258f55f8e6944ea297d5c08b6a03bf0d5d174349))
+* **create-gco-app:** Update dependency @galanov-and-co/i18n to v4.0.2 ([#1874](https://github.com/galanov-and-co/gco-devkit/issues/1874)) ([d2b8a9a](https://github.com/galanov-and-co/gco-devkit/commit/d2b8a9a1c75347f21a5ef0f843d1a0a1613d5f9f))
+
 ## [10.2.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.1...create-gco-app-v10.2.2) (2026-12-11)
 
 
