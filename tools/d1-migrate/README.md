@@ -6,12 +6,32 @@ under the current working directory, generates migrations with `drizzle-kit`
 and applies them via `wrangler`.
 
 ```
-d1-migrate [local|staging|production|status|generate|check]
+d1-migrate [local|staging|production|status|generate|check] [--persist-to <dir>]
 ```
+
+With no command it runs `local`. `local`, `staging` and `production` apply
+each schema's migrations with `wrangler d1 migrations apply`, `local` with
+`--local` and the other two with `--remote --env <name>`. `status` lists
+the local state's migrations with `wrangler d1 migrations list --local`;
+`generate` and `check` run the matching `drizzle-kit` command (see below for
+`generate`).
+
+`--persist-to <dir>` sets where `local` and `status` keep the local D1 state,
+so it lands where every worker bound to the database reads it. Without the
+flag the `D1_PERSIST_DIR` environment variable sets it, and with neither
+wrangler uses its default. The other commands ignore both.
 
 Run with the working directory set to the D1 database package (the GCO db
 `package.json` scripts do this). Structural validation of schema directories
 and `wrangler.toml` bindings is handled separately by `gco-doctor`.
+
+## Node-only
+
+It spawns `drizzle-kit` and `wrangler` from `PATH` (the database package's
+own devDependencies, under `pnpm exec` or a package script) and depends on
+Node built-ins, so it never runs in a Cloudflare Worker or on Hermes.
+**Requires Node >= 26.5.0**, the floor its `package.json` declares in
+`engines`.
 
 ## generate
 
@@ -104,6 +124,10 @@ for other generators of drizzle-kit SQLite migrations:
   back byte for byte.
 - `findUnnamedSnapshot(migrationsDir)` — the last snapshot no journal entry
   names, if any.
+- `splitStatements(sql, breakpoints)` — a migration's statements: split at
+  drizzle-kit's `--> statement-breakpoint` markers when `breakpoints` is true,
+  otherwise at each `;` outside quotes and comments; trimmed, empty ones
+  dropped.
 
 ## Tests
 

@@ -15,9 +15,7 @@ in the `gco-wiki` corpus). It spawns `gh` from `PATH` for every call to the GitH
 be authenticated (`gh auth status`). A missing `gh` is reported as such rather than as an API failure.
 
 Because it spawns processes it depends on Node built-ins, so it never runs in a Cloudflare Worker or
-on Hermes. **Requires Node >= 26.5.0** — the floor this repository already targets: the root
-`package.json` declares `"node": ">=26.5.0"` and every workflow that runs this package, including
-`gco-issues-schema-verify.yml`, sets `node-version: 26.9.0`.
+on Hermes. **Requires Node >= 26.5.0**, the floor its `package.json` declares in `engines`.
 
 ## Install
 
