@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.2](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.2.1...issues-v3.2.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **d1-migrate:** declare its Node floor; fix five package READMEs ([#1893](https://github.com/galanov-and-co/gco-devkit/issues/1893)) ([41ec179](https://github.com/galanov-and-co/gco-devkit/commit/41ec179a062d60e34d564a9bf6d38bda39646877))
+
 ## [3.2.1](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.2.0...issues-v3.2.1) (2026-10-24)
 
 
