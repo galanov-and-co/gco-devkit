@@ -35,7 +35,7 @@ const websiteTsConfig = createTsConfig(
 // SSR mode's config fragment imports `@astrojs/cloudflare`, which only `pnpm mode:ssr` installs. tsconfig.json
 // excludes it from `include`, so it is in the TypeScript program only when `src/config/frontend-mode.ts` re-exports
 // it, in SSR mode. A typed lint of a file outside the program fails, so static mode ignores it. The mode is read as
-// `scripts/frontend-mode.ts` reads it.
+// `.lighthouserc.cjs` reads it: any line that does not re-export the SSR fragment counts as static here.
 const SSR_FRAGMENT = 'src/config/modes/ssr-workers.ts';
 const ssr = readFileSync(
   new URL('./src/config/frontend-mode.ts', import.meta.url),
