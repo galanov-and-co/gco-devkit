@@ -3,6 +3,9 @@
   "version": "2.1.0",
   "type": "module",
   "description": "D1 migration runner: discovers compliant schema directories, applies migrations via wrangler, and refuses a generated migration that would damage rows.",
+  "engines": {
+    "node": ">=26.5.0"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
