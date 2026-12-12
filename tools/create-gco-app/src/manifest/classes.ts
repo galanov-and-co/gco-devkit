@@ -11,9 +11,10 @@ export const CLASS_NAME_PATTERN = /^[A-Z][A-Za-z0-9]*$/;
 
 /**
  * Names a class may not take, since its module or its name collides with what every host holds: `Index` would be the
- * entry, `Env` the env module and the type each class imports, `DurableObject` the base class it extends.
+ * entry, `Env` the env module and the type each class imports, `DurableObject` the base class it extends, and
+ * `ObjectShell` and `ObjectStub` the shell and stub modules, whose exports are not a class to deploy.
  */
-const RESERVED_CLASS_NAMES = ['Index', 'Env', 'DurableObject'];
+const RESERVED_CLASS_NAMES = ['Index', 'Env', 'DurableObject', 'ObjectShell', 'ObjectStub'];
 
 /** Why `name` cannot be a class, or undefined when it can. */
 export function classNameProblem(name: string): string | undefined {

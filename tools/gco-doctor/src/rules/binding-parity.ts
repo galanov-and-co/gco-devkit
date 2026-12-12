@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 
-import type { Component } from '../manifest.js';
+import type { Binding, Component } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
 
 /**
@@ -52,12 +52,23 @@ const d1Table = (env: string): string => (env === '' ? '[[d1_databases]]' : `[[e
 
 const blockLabel = (env: string): string => (env === '' ? 'The top level' : `[env.${env}]`);
 
-/** `chat-room` → `CHAT_ROOM`; `ChatRoom` → `CHAT_ROOM`: create-gco-app's env name for a class or a worker. */
+/** `chat-room` → `CHAT_ROOM`; `ChatRoom` → `CHAT_ROOM`. */
 function upperSnake(name: string): string {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/-/g, '_')
     .toUpperCase();
+}
+
+/**
+ * The env name create-gco-app gives a binding: `DB_<DATABASE>` for a D1, the class in upper snake case for a Durable
+ * Object, the called worker's name in upper snake case for a service. A test holds it equal to create-gco-app's
+ * `bindingEnvName`, which writes the names this rule checks.
+ */
+export function bindingEnvName(binding: Binding): string {
+  if (binding.kind === 'd1') return `DB_${binding.to.toUpperCase()}`;
+  if (binding.kind === 'durable-object') return upperSnake(binding.class ?? '');
+  return upperSnake(binding.to);
 }
 
 /** A Durable Object or service binding as the manifest records it, with the env name create-gco-app gives it. */
@@ -136,7 +147,7 @@ async function crossScriptParity(
   const generatedFile = path.posix.join(worker.path, GENERATED_FILE);
   const bound: CrossScriptBinding[] = (worker.bindings ?? []).flatMap((b) =>
     b.kind === 'durable-object' || b.kind === 'worker'
-      ? [{ kind: b.kind, to: b.to, ...(b.class === undefined ? {} : { class: b.class }), envName: upperSnake(b.kind === 'durable-object' ? (b.class ?? '') : b.to) }]
+      ? [{ kind: b.kind, to: b.to, ...(b.class === undefined ? {} : { class: b.class }), envName: bindingEnvName(b) }]
       : [],
   );
   const byName = new Map(bound.map((b) => [b.envName, b]));
@@ -260,7 +271,7 @@ async function workerParity(projectRoot: string, worker: Component, components: 
   }
 
   const bound = (worker.bindings ?? []).filter((b) => b.kind === 'd1');
-  const expected = new Map(bound.map((b) => [`DB_${b.to.toUpperCase()}`, b.to]));
+  const expected = new Map(bound.map((b) => [bindingEnvName(b), b.to]));
   const findings: RuleResult[] = [];
   const restoreGenerated = `Restore it from version control (git diff and git log -p -- ${path.posix.join(worker.path, GENERATED_FILE)} show where it went)`;
   const restoreEntry = (name: string): string =>

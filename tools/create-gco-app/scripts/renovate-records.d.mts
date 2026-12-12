@@ -20,6 +20,7 @@ export function mergeBase(head: string): string;
 export function nameAllowed(itemPath: string, names: Iterable<string>): boolean;
 export function recordProblems(before: string, after: string, names: Iterable<string>): string[];
 export function catalogWrangler(text: string): string;
+export function catalogVersion(text: string, name: string): string;
 export function encodedDate(workerd: string): string | undefined;
 export function renderCompatDate(wrangler: string, workerd: string): string;
 export function compatDateProblems(text: string, wrangler: string, workerd: string): string[];

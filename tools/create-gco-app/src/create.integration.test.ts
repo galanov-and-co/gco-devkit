@@ -3031,6 +3031,32 @@ describe('createProject — durableObjects', () => {
     expect(await readText(path.join(targetDir, 'edge/workers/api/src/index.ts'))).not.toContain('classes.generated');
   });
 
+  it('binds the only D1 to the HTTP worker and not to the host', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'hosts',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      durableObjects: ['tenant'],
+      databases: { d1: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    const spec = (await readJson(path.join(targetDir, '.gco.spec.json'))) as {
+      components: { name: string; bindings?: unknown }[];
+    };
+    expect(spec.components.map((c) => [c.name, c.bindings])).toEqual([
+      ['api', [{ kind: 'd1', to: 'main' }]],
+      ['tenant', undefined],
+    ]);
+    expect(await readText(path.join(targetDir, 'edge/workers/tenant/wrangler.toml'))).not.toContain('DB_MAIN');
+  });
+
   it('refuses a host named like another component, or one whose class cannot be, before writing anything', async () => {
     for (const [durableObjects, message] of [
       [['api'], 'Duplicate component name "api" for type "worker".'],

@@ -683,11 +683,12 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
 
   // Resolve each component's binding the same way `addComponent` will: the
   // `create` flow never passes explicit per-component databases, so every
-  // worker/go inherits an implicit single-DB binding when exactly one DB of
-  // the matching type exists (and stays unbound otherwise). Computing it here
-  // lets the README render (step 5) and the F15 notice see the final bindings.
+  // worker/go but a host inherits an implicit single-DB binding when exactly
+  // one DB of the matching type exists (and stays unbound otherwise). A host
+  // binds a D1 only when asked. Computing it here lets the README render
+  // (step 5) and the F15 notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
-    const bindings = inferImplicitBinding(type, requestedDatabases);
+    const bindings = hosts.includes(name) ? [] : inferImplicitBinding(type, requestedDatabases);
     const bare: Component = { type, name, path: resolveComponentPath(type, name) };
     const plain = hosts.includes(name) ? withHostClasses(bare, [hostClassName(name)]) : bare;
     const unbound = type === 'worker' && localized.has(name) ? withI18n(plain) : plain;

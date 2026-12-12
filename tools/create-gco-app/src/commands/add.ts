@@ -117,6 +117,7 @@ export function registerAdd(program: Command): void {
           }
           if (!result.created) for (const file of result.writtenFiles) console.log(`  ${file}`);
           for (const file of result.keptFiles) console.log(`  kept ${file}: already on disk, now the class's module`);
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
           await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -209,6 +210,9 @@ export function registerAdd(program: Command): void {
 
           if (result.workflowFiles.length > 0) {
             console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
+          }
+          if (result.readmeParagraphAdded) {
+            console.log(`  README.md: added the paragraph on the ${verb}'s language UI, under "Languages"`);
           }
 
           // The project just gained its first Go service or Worker, so every

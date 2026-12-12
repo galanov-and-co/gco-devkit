@@ -694,6 +694,37 @@ describe("addComponent — release.yml's text after the end mark", () => {
   }, 120_000);
 });
 
+describe("addComponent — the root README's language paragraphs", () => {
+  const languages = (readme: string) => readme.slice(readme.indexOf('## Languages'), readme.indexOf('## Dev Stack'));
+  const create = (dir: string, components: { website?: string[]; mobile?: string[] }) =>
+    createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: dir,
+      components,
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+
+  it('writes what create writes for the same components, once', async () => {
+    const created = path.join(tmpDir, 'created');
+    const added = path.join(tmpDir, 'added');
+    await create(created, { website: ['main'], mobile: ['app'] });
+    await create(added, { mobile: ['app'] });
+
+    const first = await addComponent('website', 'main', { projectRoot: added });
+    const second = await addComponent('website', 'docs', { projectRoot: added });
+
+    expect([first.readmeParagraphAdded, second.readmeParagraphAdded]).toEqual([true, false]);
+    expect(languages(await readText(path.join(added, 'README.md')))).toBe(
+      languages(await readText(path.join(created, 'README.md'))),
+    );
+  }, 240_000);
+});
+
 describe('addComponent — release permissions', () => {
   it("gains packages: write in release.yml's generated part when add brings the first artifact", async () => {
     await addComponent('mobile', 'app', { projectRoot: tmpDir });
@@ -1111,6 +1142,14 @@ describe('worker wrangler.toml gets DB binding when D1 database exists', () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('component-to-database binding model', () => {
+  it('binds a new host to no D1, even the only one in the project', async () => {
+    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    const result = await addDurableObject('tenant', { projectRoot: tmpDir });
+
+    expect(result.host.bindings).toBeUndefined();
+    expect(await readText(path.join(tmpDir, 'edge', 'workers', 'tenant', 'wrangler.toml'))).not.toContain('DB_MAIN');
+  });
+
   it('implicit-binds a worker to the only D1 in the project', async () => {
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
@@ -4205,6 +4244,17 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
     expect(result.catalogChanges).toEqual([{ name: '@cloudflare/vitest-plugin', range: plugin }]);
     expect((await catalogOf())['@cloudflare/vitest-plugin']).toBe(plugin);
+  });
+
+  it('reports the lines a new host writes into the catalog', async () => {
+    const plugin = (await sources())['@cloudflare/vitest-plugin']!;
+    await writeCatalog((catalog) => {
+      delete catalog['@cloudflare/vitest-plugin'];
+    });
+
+    const result = await addDurableObject('tenant', { projectRoot: tmpDir });
+
+    expect(result.catalogChanges).toEqual([{ name: '@cloudflare/vitest-plugin', range: plugin }]);
   });
 
   // A caret on a prerelease of the floor's line's first release admits a release below the floor within its major.

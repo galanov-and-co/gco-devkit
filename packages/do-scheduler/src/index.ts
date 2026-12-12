@@ -6,6 +6,7 @@ export type {
   FailedTaskStatus,
   ScheduleOnce,
   ScheduleRepeating,
+  ScheduledTask,
   ScheduleWhen,
   Scheduler,
   SchedulerOptions,

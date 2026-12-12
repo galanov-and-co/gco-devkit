@@ -9,7 +9,7 @@ import { hashSeed, nextMatch } from './cron.js';
 import { logFailure, typedFailures } from './errors.js';
 import { FailedStep } from './failed.js';
 import { isPaused } from './pause.js';
-import { OBJECT_WIDE_REF, deleteTask, earliestDueAt, upsertTask } from './queries.js';
+import { OBJECT_WIDE_REF, deleteTask, earliestDueAt, readTask, upsertTask } from './queries.js';
 import { FIRST_RETRY_MS, runDue } from './run.js';
 import { startFindsRearm } from './start.js';
 import { readStatus } from './status.js';
@@ -83,6 +83,14 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
         await alarm.cancelled(removed?.dueAt);
         failedStep.maybeRun(Date.now());
       });
+    },
+
+    async task(name, target: TaskTarget = {}) {
+      const ref = refOf(tasks, name, target);
+      // `readable()`, as every read: it creates nothing, and brings an older table up to date first.
+      return typedFailures('task', () =>
+        Promise.resolve(table.readable() ? (readTask(storage.sql, name, ref) ?? null) : null),
+      );
     },
 
     async alarm() {

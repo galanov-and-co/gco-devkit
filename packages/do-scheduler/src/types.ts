@@ -88,6 +88,14 @@ export interface ScheduleRepeating {
 /** When a task runs: once at `at`, or on `cron`, never both. */
 export type ScheduleWhen = ScheduleOnce | ScheduleRepeating;
 
+/** A task as `task()` reads it. */
+export interface ScheduledTask {
+  /** The task's cron expression; `null` for a task that runs once. */
+  cron: string | null;
+  /** When it runs next, in Unix milliseconds; `null` for a task that failed and has no next run. */
+  dueAt: number | null;
+}
+
 /** Which task row a call means. */
 export interface TaskTarget {
   ref?: string;
@@ -102,6 +110,8 @@ export interface Scheduler<Name extends string> {
   schedule(name: Name, when: ScheduleWhen): Promise<void>;
   /** Removes the task scheduled under `name` and `ref`, if there is one. */
   cancel(name: Name, target?: TaskTarget): Promise<void>;
+  /** Reads the task scheduled under `name` and `ref`: `null` when there is none. Creates nothing. */
+  task(name: Name, target?: TaskTarget): Promise<ScheduledTask | null>;
   /** The object's `alarm()` handler delegates here. Never throws. */
   alarm(): Promise<void>;
   /**

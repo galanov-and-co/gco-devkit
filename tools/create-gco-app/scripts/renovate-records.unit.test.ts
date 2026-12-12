@@ -23,10 +23,13 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
+import { CATALOG_PATH as CATALOG_FILE } from './release-gate.mjs';
 import {
   BOT_EMAIL,
   BOT_NAME,
+  catalogVersion,
   catalogWrangler,
   COMPAT_DATE,
   PUSH_TOKEN_VAR,
@@ -894,6 +897,20 @@ describe('the compat date record, moved with the catalog wrangler', () => {
 
   it('refuses a catalog that pins no wrangler', () => {
     expect(() => catalogWrangler('catalog:\n  hono: 4.0.0\n')).toThrow(/pins no wrangler/);
+  });
+
+  // The reader is hand-rolled, so it is held to `yaml` over the real catalog and over that catalog's `yaml` round trip.
+  it.each([
+    ['the real catalog', (text: string) => text],
+    ["the real catalog's yaml round trip", (text: string) => stringifyYaml(parseYaml(text))],
+  ])("reads each entry of the default catalog as yaml does, in %s", (_what, shape) => {
+    const text = shape(readFileSync(path.join(DEVKIT_ROOT, CATALOG_FILE), 'utf8'));
+    const entries = Object.entries((parseYaml(text) as { catalog: Record<string, unknown> }).catalog);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [name, value] of entries) {
+      if (/^\d+\.\d+\.\d+$/.test(String(value))) expect(catalogVersion(text, name), name).toBe(String(value));
+      else expect(() => catalogVersion(text, name), name).toThrow(/not an exact version/);
+    }
   });
 });
 
