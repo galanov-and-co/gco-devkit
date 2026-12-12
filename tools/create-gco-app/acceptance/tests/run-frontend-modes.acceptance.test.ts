@@ -535,10 +535,10 @@ async function expectNoFindingsOnSwitchedPackages(
  * The website's own gates, right after `mode:ssr` and before any dev server or build, as a product runs them, one at
  * a time: each exits 0 and reports the work it did.
  * Every one of them failed here once (gco-devkit#832, gco-devkit#1389): each mode type-checks and lints every source
- * file its `tsconfig.json` does not exclude, so a package the switch removes or a directive only one mode needs fails
- * the other mode, and the server `t` this mode's unit tests reach imports `cloudflare:workers`, which only the vitest
- * alias resolves outside workerd. Static mode excludes SSR mode's config fragment; this mode type-checks it, with the
- * adapter's types.
+ * file in its TypeScript program, so a package the switch removes or a directive only one mode needs fails the other
+ * mode, and the server `t` this mode's unit tests reach imports `cloudflare:workers`, which only the vitest alias
+ * resolves outside workerd. `tsconfig.json` excludes SSR mode's config fragment from `include`; this mode's
+ * `src/config/frontend-mode.ts` re-exports it, so the program holds it and the adapter's types.
  */
 async function expectWebsiteGates(cwd: string): Promise<void> {
   const timeout = 8 * 60_000;
@@ -550,6 +550,9 @@ async function expectWebsiteGates(cwd: string): Promise<void> {
   const code = await run(['lint:code', '--format', 'json']);
   passed('lint:code', code);
   expect(countEslintFiles(code), 'ssr lint:code linted no file (§6.4)').toBeGreaterThan(0);
+  expect(code.output, 'ssr lint:code did not lint the SSR config fragment').toContain(
+    '/src/config/modes/ssr-workers.ts',
+  );
 
   const tsc = await run(['lint:tsc', '--extendedDiagnostics', '--listFiles']);
   passed('lint:tsc', tsc);

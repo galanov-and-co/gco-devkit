@@ -7,8 +7,10 @@ import type { ModeConfig } from './types.ts';
  * SSR Workers mode fragment — Cloudflare Workers deployment target.
  * Uses the Cloudflare adapter and server output to enable server-side rendering.
  *
- * Run `pnpm mode:ssr` to switch to this mode, which installs `@astrojs/cloudflare`. Static mode does not install it
- * and leaves this file out of its type check and lint (`scripts/mode-tsconfig.ts`).
+ * Run `pnpm mode:ssr` to switch to this mode, which installs `@astrojs/cloudflare`. Static mode does not install it.
+ * `tsconfig.json` excludes this file from `include`, so it is type-checked and linted only when
+ * `src/config/frontend-mode.ts` re-exports it, in SSR mode. In a static website an IDE that opens this file shows
+ * TS2307 for the adapter import; that is expected.
  *
  * The Open Graph image is prerendered: `prerenderEnvironment: 'node'` renders
  * prerendered routes in Node at build, where `src/og/endpoints/static.ts` runs

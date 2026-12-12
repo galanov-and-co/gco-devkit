@@ -13,9 +13,7 @@ import {
   PEERS_CHECK_FAILED,
   resolveDependencyOperations,
 } from './dependency-install.ts';
-import { detectFrontendMode } from './frontend-mode.ts';
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
-import { SSR_ONLY_SOURCES, withModeExclude } from './mode-tsconfig.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
 
@@ -89,46 +87,11 @@ describe('getDependencyChanges', () => {
 /** The website root: this file is in `scripts/`. */
 const WEBSITE_ROOT = path.resolve(import.meta.dirname, '..');
 
-/** The website's `tsconfig.json`, as its last mode switch wrote it. A scaffold ships static mode's. */
-const TSCONFIG = await fs.readFile(path.join(WEBSITE_ROOT, 'tsconfig.json'), 'utf8');
-
-/** The mode the website is in. */
-const MODE = await detectFrontendMode(WEBSITE_ROOT);
-
-/** The `exclude` a mode's `tsconfig.json` holds, as the switch writes it. */
-function excludeIn(mode: 'static' | 'ssr'): string[] {
-  return (JSON.parse(withModeExclude(TSCONFIG, mode)) as { exclude: string[] }).exclude;
-}
-
-describe('withModeExclude', () => {
-  it("is the website's own: its mode's exclude, which a switch to the other mode and back restores", () => {
-    const other = MODE === 'static' ? 'ssr' : 'static';
-    expect(withModeExclude(TSCONFIG, MODE)).toBe(TSCONFIG);
-    expect(withModeExclude(withModeExclude(TSCONFIG, other), MODE)).toBe(TSCONFIG);
-  });
-
-  it("leaves SSR mode's config fragment out in static mode and type-checks every source in SSR mode", () => {
-    expect(excludeIn('static')).toEqual(expect.arrayContaining(['dist', ...SSR_ONLY_SOURCES]));
-    expect(excludeIn('ssr')).toContain('dist');
-    expect(excludeIn('ssr').filter((entry) => SSR_ONLY_SOURCES.includes(entry))).toEqual([]);
-  });
-
-  it('keeps entries the project added, and reads a multi-line array with a trailing comma', () => {
-    const own = '{\n  "exclude": [\n    "dist",\n    "vendor",\n  ],\n  "include": ["**/*"]\n}\n';
-    expect(withModeExclude(own, 'static')).toBe(
-      '{\n  "exclude": ["dist", "vendor", "src/config/modes/ssr-workers.ts"],\n  "include": ["**/*"]\n}\n',
-    );
-    expect(withModeExclude(withModeExclude(own, 'static'), 'ssr')).toContain(
-      '"exclude": ["dist", "vendor"]',
-    );
-  });
-
-  it('refuses a tsconfig.json with no exclude array, rather than guess where to write one', () => {
-    expect(() => withModeExclude('{ "include": ["**/*"] }', 'static')).toThrow(
-      'has no "exclude" array',
-    );
-  });
-});
+/**
+ * SSR mode's config fragment. `tsconfig.json` excludes it from `include`, so a mode checks it only when
+ * `src/config/frontend-mode.ts` re-exports it, in SSR mode; `eslint.config.js` ignores it in static mode.
+ */
+const SSR_FRAGMENT = 'src/config/modes/ssr-workers.ts';
 
 /** A static import or re-export's specifier, a side-effect import's, or a dynamic `import('…')`'s. */
 const IMPORT_SPECIFIER =
@@ -166,10 +129,9 @@ async function sourceFiles(dir = ''): Promise<string[]> {
 
 /** Every package the sources a mode type-checks import, with the files importing each. */
 async function importedPackages(mode: 'static' | 'ssr'): Promise<Map<string, string[]>> {
-  const excluded = excludeIn(mode);
   const imported = new Map<string, string[]>();
   for (const file of await sourceFiles()) {
-    if (excluded.includes(file)) continue;
+    if (mode === 'static' && file === SSR_FRAGMENT) continue;
     const text = await fs.readFile(path.join(WEBSITE_ROOT, file), 'utf8');
     for (const match of text.matchAll(IMPORT_SPECIFIER)) {
       const name = packageOf(match[1] ?? match[2] ?? match[3] ?? '');
@@ -180,10 +142,10 @@ async function importedPackages(mode: 'static' | 'ssr'): Promise<Map<string, str
 }
 
 /**
- * Each mode type-checks and lints every source file `tsconfig.json` does not exclude, not only the active mode's: a
- * package one mode removes, imported by any of them, fails that mode's `lint:tsc`, `lint:code`, `lint:astro` and
- * `lint:svelte`. SSR mode once removed the OG renderer `src/og/endpoints/static.ts` imports, and static mode the
- * adapter `src/config/modes/ssr-workers.ts` imports, before static mode excluded that file (gco-devkit#832).
+ * Each mode type-checks and lints every source file, not only the active mode's, but for SSR_FRAGMENT in static mode:
+ * a package one mode removes, imported by any of them, fails that mode's `lint:tsc`, `lint:code`, `lint:astro` and
+ * `lint:svelte`. SSR mode once removed the OG renderer `src/og/endpoints/static.ts` imports, and static mode checked
+ * the fragment, which imports the adapter static mode removes (gco-devkit#832).
  */
 describe('the packages each mode removes', () => {
   it('reads the imports of the sources it checks', async () => {
@@ -197,7 +159,7 @@ describe('the packages each mode removes', () => {
     expect(
       imported.get('@astrojs/cloudflare'),
       'the SSR config fragment, which SSR mode checks',
-    ).toEqual(SSR_ONLY_SOURCES);
+    ).toEqual([SSR_FRAGMENT]);
   });
 
   it.each(['static', 'ssr'] as const)(

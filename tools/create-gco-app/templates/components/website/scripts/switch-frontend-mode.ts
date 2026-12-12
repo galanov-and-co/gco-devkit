@@ -20,8 +20,7 @@
  *  2. Remove old dependencies, then run `pnpm peers check`, on every switch,
  *     with or without a change: the install exits 0 on an unmet peer, and the
  *     check fails the switch on it
- *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports, and write tsconfig.json's `exclude`, which
- *     leaves SSR mode's config fragment out of static mode's type check and lint (`./mode-tsconfig.ts`)
+ *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
  *  5. Write the wrangler.toml rendered in the preflight
  *  6. Drop the previous build's mode artifacts
@@ -50,7 +49,6 @@ import {
 import { deployScripts } from './deploy-scripts.ts';
 import { buildFrontendModeContent } from './frontend-mode.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
-import { withModeExclude } from './mode-tsconfig.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import {
   decidePreflight,
@@ -222,13 +220,9 @@ async function switchDependencies(mode: Mode): Promise<void> {
   await installDependencyChange(install, remove, runPnpm);
 }
 
-/**
- * Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports, and tsconfig.json's `exclude`
- * with the sources the mode leaves out of its type check.
- */
-async function switchFrontendMode(mode: Mode, tsconfig: string): Promise<void> {
-  console.log('[3/7] Updating src/config/frontend-mode.ts, src/i18n/server-t.ts and tsconfig.json');
-  await fs.writeFile(path.join(WEBSITE_ROOT, 'tsconfig.json'), tsconfig, 'utf8');
+/** Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports. */
+async function switchFrontendMode(mode: Mode): Promise<void> {
+  console.log('[3/7] Updating src/config/frontend-mode.ts and src/i18n/server-t.ts');
   await fs.writeFile(
     path.join(WEBSITE_ROOT, 'src/config/frontend-mode.ts'),
     buildFrontendModeContent(mode),
@@ -370,14 +364,9 @@ async function main(): Promise<void> {
 
   const wranglerToml = await renderNextWranglerToml(mode);
   await preflightWorkerNames(mode, retargetWorkers, wranglerToml);
-  // Rendered before anything is written, so a tsconfig.json the switch cannot edit refuses the switch.
-  const tsconfig = withModeExclude(
-    await fs.readFile(path.join(WEBSITE_ROOT, 'tsconfig.json'), 'utf8'),
-    mode,
-  );
 
   await switchDependencies(mode);
-  await switchFrontendMode(mode, tsconfig);
+  await switchFrontendMode(mode);
   await switchOgEndpoint(mode);
   await switchWranglerToml(wranglerToml.text);
   await dropModeArtifacts();

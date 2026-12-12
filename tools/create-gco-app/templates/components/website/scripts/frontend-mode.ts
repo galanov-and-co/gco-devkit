@@ -11,9 +11,9 @@
  * making every caller read `static`.
  *
  * Importing `src/config/frontend-mode.ts` instead would be the obvious move and
- * is wrong: in SSR mode it loads `@astrojs/cloudflare` and the Vite plugin it
- * runs, the build's own machinery, to answer what the re-export line already
- * says.
+ * is wrong: in SSR mode it pulls in `@astrojs/cloudflare`, an adapter that only
+ * exists after `pnpm mode:ssr` has installed it, so the import is a hard failure
+ * in exactly one of the two modes this function exists to tell apart.
  *
  * WHY A SCRIPT CARES. Under `output: 'server'` the scaffold's pages carry no
  * `prerender` export, so `astro build` emits no HTML into `dist/` at all — a

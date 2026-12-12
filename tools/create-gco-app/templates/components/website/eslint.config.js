@@ -32,11 +32,15 @@ const websiteTsConfig = createTsConfig(
   { plugin: rules, platform: 'web' },
 );
 
-// Lint what `tsc` checks: a typed lint of a file outside the TypeScript program fails. The mode switch writes
-// `exclude` (`scripts/mode-tsconfig.ts`): static mode leaves out SSR mode's config fragment.
-const { exclude: tsconfigExclude = [] } = JSON.parse(
-  readFileSync(new URL('./tsconfig.json', import.meta.url), 'utf8'),
-);
+// SSR mode's config fragment imports `@astrojs/cloudflare`, which only `pnpm mode:ssr` installs. tsconfig.json
+// excludes it from `include`, so it is in the TypeScript program only when `src/config/frontend-mode.ts` re-exports
+// it, in SSR mode. A typed lint of a file outside the program fails, so static mode ignores it. The mode is read as
+// `scripts/frontend-mode.ts` reads it.
+const SSR_FRAGMENT = 'src/config/modes/ssr-workers.ts';
+const ssr = readFileSync(
+  new URL('./src/config/frontend-mode.ts', import.meta.url),
+  'utf8',
+).includes('./modes/ssr-workers.ts');
 
 export default defineConfig([
   {
@@ -61,7 +65,7 @@ export default defineConfig([
       // What `gco-i18n sync` writes where the catalog holds the language picker's keys: generated and
       // committed, so `gco-i18n check` refuses any edit to it, a lint fix's included.
       'src/i18n/picker-table.ts',
-      ...tsconfigExclude,
+      ...(ssr ? [] : [SSR_FRAGMENT]),
     ],
   },
 
