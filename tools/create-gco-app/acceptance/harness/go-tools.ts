@@ -10,7 +10,7 @@
  * still runs it.
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import path from 'node:path';
 import { GO_NETWORK_TRIES, goNetworkRetryPause, isGoNetworkFailure } from '../../src/scaffold/go-network.js';
 import { runCommand } from './exec.js';
@@ -22,7 +22,7 @@ import { runCommand } from './exec.js';
  */
 export const GO_TOOLS = {
   goimports: 'golang.org/x/tools/cmd/goimports@v0.33.0',
-  'golangci-lint': 'github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8',
+  'golangci-lint': 'github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0',
   'oapi-codegen': 'github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0',
   sqlc: 'github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0',
 } as const;
@@ -51,25 +51,40 @@ export function goEnv(): Record<string, string> {
   }
 }
 
-/** Whether a binary already resolves on the current PATH (+ $GOPATH/bin). */
-function toolPresent(bin: string, env: NodeJS.ProcessEnv): boolean {
+/**
+ * Whether `go version -m` output describes a build of `spec` (`<package>@<version>`) by `goVersion`: its
+ * `mod` line names the module the package lives in, at the pinned version, and its first line names the Go
+ * that built it. A binary built from another version, such as a golangci-lint v1 left in `$GOPATH/bin` once
+ * the pin moved to v2, does not match. Nor does one an older Go built: golangci-lint panics on code that
+ * needs a newer Go than its own build, and a self-hosted runner keeps `$GOPATH/bin` across a Go bump.
+ */
+export function buildMatchesPin(versionOutput: string, spec: string, goVersion: string): boolean {
+  const builtBy = /^\S+:\s+(go\S+)/.exec(versionOutput);
+  if (builtBy?.[1] !== goVersion) return false;
+  const at = spec.lastIndexOf('@');
+  const pkg = spec.slice(0, at);
+  const version = spec.slice(at + 1);
+  const mod = /^\s*mod\s+(\S+)\s+(\S+)/m.exec(versionOutput);
+  if (!mod) return false;
+  const [, modPath, modVersion] = mod;
+  return (pkg === modPath || pkg.startsWith(`${modPath}/`)) && modVersion === version;
+}
+
+/** Whether the binary at `bin` is a build of the pinned `spec` by the Go now in use. */
+function toolAtPin(bin: string, spec: string, env: NodeJS.ProcessEnv): boolean {
   try {
-    execFileSync(bin, ['--version'], { stdio: 'ignore', env });
-    return true;
+    const opts: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'], env };
+    const goVersion = execFileSync('go', ['env', 'GOVERSION'], opts).trim();
+    return buildMatchesPin(execFileSync('go', ['version', '-m', bin], opts), spec, goVersion);
   } catch {
-    try {
-      execFileSync(bin, ['version'], { stdio: 'ignore', env });
-      return true;
-    } catch {
-      return false;
-    }
+    return false;
   }
 }
 
 /**
  * Ensure the pinned Go tools in `tools` (all four by default) are installed
  * and return an env with `$GOPATH/bin` on `PATH` so `make` finds them.
- * Installs only the missing ones — idempotent across files in one run.
+ * Installs only the ones missing or built from another version or by another Go — idempotent across files in one run.
  */
 export async function installGoTools(
   tools: readonly GoTool[] = Object.keys(GO_TOOLS) as GoTool[],
@@ -81,7 +96,7 @@ export async function installGoTools(
   };
   for (const name of tools) {
     const spec = GO_TOOLS[name];
-    if (toolPresent(path.join(bin, name), env)) continue;
+    if (toolAtPin(path.join(bin, name), spec, env)) continue;
     await goInstall(spec);
   }
   return env;

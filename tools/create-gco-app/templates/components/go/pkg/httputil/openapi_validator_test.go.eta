@@ -106,7 +106,7 @@ func TestOpenAPIValidation_ValidRequest_PassesThrough(t *testing.T) {
 		})
 	}))
 
-	req := httptest.NewRequest(http.MethodGet, "/health", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", http.NoBody)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -127,7 +127,7 @@ func TestOpenAPIValidation_UnknownRoute_IsRefused(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest(http.MethodGet, "/unknown", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/unknown", http.NoBody)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -147,7 +147,7 @@ func TestOpenAPIValidation_RequestValidationFiresForMalformedBody(t *testing.T) 
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest(http.MethodPost, "/echo", bytes.NewBufferString(`{}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/echo", bytes.NewBufferString(`{}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -177,7 +177,7 @@ func TestOpenAPIValidation_ResponsePassedThroughUnmodified(t *testing.T) {
 		})
 	}))
 
-	req := httptest.NewRequest(http.MethodGet, "/health", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", http.NoBody)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -326,7 +326,7 @@ func (m specMiddleware) serve(t *testing.T, opts httputil.OpenAPIValidationOptio
 }
 
 func get(path string, headers ...string) *http.Request {
-	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, http.NoBody)
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}
@@ -436,7 +436,7 @@ func TestOpenAPIValidation_SecurityFailureWinsOverValidation(t *testing.T) {
 		"Authenticate rejecting": {Authenticate: testAuthenticate},
 	} {
 		t.Run(name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/bearer", bytes.NewBufferString(`{}`))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/bearer", bytes.NewBufferString(`{}`))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Authorization", "Bearer bad")
 
@@ -447,7 +447,7 @@ func TestOpenAPIValidation_SecurityFailureWinsOverValidation(t *testing.T) {
 
 // Once authenticated, a body that breaks the schema is still the 422 it was.
 func TestOpenAPIValidation_AuthenticatedInvalidBodyIsStillValidation(t *testing.T) {
-	req := httptest.NewRequest(http.MethodPost, "/bearer", bytes.NewBufferString(`{}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/bearer", bytes.NewBufferString(`{}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer good")
 
@@ -473,7 +473,7 @@ func TestOpenAPIValidation_AuthenticatedValidBodyReachesHandler(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest(http.MethodPost, "/bearer", bytes.NewBufferString(`{"name":"x"}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/bearer", bytes.NewBufferString(`{"name":"x"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer good")
 	rec := httptest.NewRecorder()
@@ -561,7 +561,7 @@ func (m apiMux) serve(t *testing.T, opts httputil.OpenAPIValidationOptions, req 
 }
 
 func request(method, target string, headers ...string) *http.Request {
-	req := httptest.NewRequest(method, target, http.NoBody)
+	req := httptest.NewRequestWithContext(context.Background(), method, target, http.NoBody)
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}

@@ -112,17 +112,17 @@ func TestBuildHandler_HealthAndMetricsAtTheRoot(t *testing.T) {
 
 	for _, path := range []string{"/health", apiPrefix + "/health"} {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))
 		assert.Equal(t, http.StatusOK, rec.Code, path)
 		assert.Equal(t, "ok", rec.Body.String(), path)
 	}
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nowhere", http.NoBody))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/nowhere", http.NoBody))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
@@ -153,19 +153,19 @@ func TestBuildHandler_CapsTheAPIAlone(t *testing.T) {
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, apiPrefix+"/hold", http.NoBody))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, apiPrefix+"/hold", http.NoBody))
 	})
 
 	<-entered
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, apiPrefix+"/health", http.NoBody))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, apiPrefix+"/health", http.NoBody))
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Equal(t, "1", rec.Header().Get("Retry-After"))
 
 	for _, path := range []string{"/health", "/metrics"} {
 		rec = httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))
 		assert.Equal(t, http.StatusOK, rec.Code, path)
 	}
 
@@ -175,7 +175,7 @@ func TestBuildHandler_CapsTheAPIAlone(t *testing.T) {
 
 func TestBadRequest(t *testing.T) {
 	rec := httptest.NewRecorder()
-	badRequest(rec, httptest.NewRequest(http.MethodPost, "/", http.NoBody), io.ErrUnexpectedEOF)
+	badRequest(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody), io.ErrUnexpectedEOF)
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "unexpected EOF")
