@@ -66,11 +66,12 @@
       "groupSlug": "formatjs-i18n"
     },
     {
-      "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'npm non-major dependencies'. These two keys move only after the runner images (gco-infra's `gco-runner` `ARG PLAYWRIGHT_VERSION`, and `vrt-runner`) carry their browser revisions, which `setup-browser-cache`'s `assert-baked-browsers` enforces: a Playwright ahead of the image fails every browser job with `PLAYWRIGHT / RUNNER-IMAGE SKEW`, and in the npm group that took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`, and the `playwright` binary the guard runs comes from `@playwright/test`. This rule must sit after the npm group rule: later packageRules win.",
+      "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'npm non-major dependencies'. These two keys move only after the runner images (gco-infra's `gco-runner` `ARG PLAYWRIGHT_VERSION`, and `vrt-runner`) carry their browser revisions, which `setup-browser-cache`'s `assert-baked-browsers` enforces: a Playwright ahead of the image fails every browser job with `PLAYWRIGHT / RUNNER-IMAGE SKEW`, and in the npm group that took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`, and the `playwright` binary the guard runs comes from `@playwright/test`. This rule must sit after the npm group rule: later packageRules win. WAITS 10 DAYS, LONGER THAN THE IMAGES, SO THE IMAGES' PULL REQUESTS OPEN FIRST. gco-infra's `ARG PLAYWRIGHT_VERSION` is tracked as npm `@playwright/test` by a custom manager in gco-infra's renovate.json, and vrt-runner's `FROM mcr.microsoft.com/playwright` by the dockerfile manager; neither is an npm-manager update, so both keep the preset's 7 days. The 3 days between are for landing the image, baking it with the outgoing version beside the new one (`ARG PLAYWRIGHT_TRANSITION_VERSION`) and launching boxes from it. The wait orders the pull requests and nothing more: merge this group only once every live `gco-ci` box runs an image that bakes its version.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["@playwright/test", "playwright-core"],
       "groupName": "playwright",
-      "groupSlug": "playwright"
+      "groupSlug": "playwright",
+      "minimumReleaseAge": "10 days"
     },
     {
       "description": "Group routine Go module updates",

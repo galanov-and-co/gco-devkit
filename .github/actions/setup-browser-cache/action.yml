@@ -235,7 +235,9 @@ runs:
     #   firefox or webkit job must not read it as covering its own libraries.
     #
     #   ITS VALUE IS THE IMAGE'S PLAYWRIGHT VERSION, AND EQUALITY WITH THIS JOB'S OWN
-    #   RESOLVED VERSION IS THE CONDITION. A bare "deps are baked" boolean would be too
+    #   RESOLVED VERSION IS THE CONDITION. While a pin moves, the image bakes the old and the
+    #   new version side by side and the value lists both, space-separated, so equality with
+    #   ANY listed version is the condition. A bare "deps are baked" boolean would be too
     #   weak, and the measurement is in the Dockerfile beside the declaration:
     #   `install-deps` installs two different kinds of package — the shared objects
     #   chromium is dynamically linked against, AND a `tools` set nothing links against
@@ -305,7 +307,11 @@ runs:
         # the whole command is counted as an invocation and compared like one. This block
         # deliberately names only the flag.
         BAKED_FOR="${GCO_PLAYWRIGHT_CHROMIUM_SYSTEM_DEPS_BAKED:-}"
-        if [ -n "$BAKED_FOR" ] && [ "$BAKED_FOR" = "$INSTALLED_PLAYWRIGHT_VERSION" ]; then
+        BAKED_MATCH=false
+        for baked_version in $BAKED_FOR; do
+          if [ "$baked_version" = "$INSTALLED_PLAYWRIGHT_VERSION" ]; then BAKED_MATCH=true; fi
+        done
+        if [ "$BAKED_MATCH" = true ]; then
           echo "Runner image baked Playwright ${BAKED_FOR}'s chromium system dependencies, and this job resolved the same version - installing browsers without the dependency install."
           pnpm exec playwright install chromium
         else
