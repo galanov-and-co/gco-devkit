@@ -62,6 +62,8 @@ describe('shared Renovate preset: Playwright group', () => {
       matchPackageNames: COUPLED,
       groupName: 'playwright',
       groupSlug: 'playwright',
+      // Longer than the 7 days the runner images' own pins wait, so their PRs open first.
+      minimumReleaseAge: '10 days',
     });
   });
 
