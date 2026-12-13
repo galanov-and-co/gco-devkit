@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.0.2...i18n-v4.1.0) (2026-12-13)
+
+
+### Features
+
+* **i18n:** ship the server offer from ./routing and align calendars ([#1896](https://github.com/galanov-and-co/gco-devkit/issues/1896)) ([1647d4f](https://github.com/galanov-and-co/gco-devkit/commit/1647d4fb273af55bf0c656588b5dffced2e4d185))
+
 ## [4.0.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.0.1...i18n-v4.0.2) (2026-12-11)
 
 
