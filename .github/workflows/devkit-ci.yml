@@ -696,7 +696,9 @@ jobs:
           NAME: ${{ matrix.name }}
           FILES: ${{ matrix.files }}
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
-          GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES: 40
+          # The e2e file's live-stack setup took 23 to 49 min (median 36, p90 46) over 35 CI runs, and 5 hit the
+          # 45-min hook (40 + the 5-min grace); 55 gives a 60-min hook (gco-devkit#1930).
+          GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES: 55
           GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY: 3
         run: |
           # The entry's number names its ledger and its times; the lane prefixes both.

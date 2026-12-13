@@ -60,9 +60,12 @@ export const BUILDX_BUILDER_ENV = 'BUILDX_BUILDER';
 
 /**
  * The most cache the run's builder keeps between builds, in MB: a backstop above the largest file's
- * cache (the e2e row's, about 15 GB), so GC never evicts a layer the file still uses.
+ * cache, so GC never evicts a layer the file still uses. The e2e row's file outgrew 20,000 MB: GC
+ * evicted its website's `pnpm install` layer, and the rebuild that asserts the layer cached failed
+ * (gco-devkit#1915). Left to grow, its cache reached 26.79GB on CI and 24.04GB locally, both on runs
+ * that did not finish (gco-devkit#1930), so 30,000 is a margin over figures that are not yet a peak.
  */
-export const BUILDER_MAX_USED_MB = 20_000;
+export const BUILDER_MAX_USED_MB = 30_000;
 
 /**
  * GC's free-space floor, in MB: 0 turns it off. Leaving the value out would bring back BuildKit's
@@ -72,10 +75,12 @@ export const BUILDER_MIN_FREE_MB = 0;
 
 /**
  * The free Docker disk one image-building file needs, in GB: its builder cache plus the images
- * `default-load` keeps a second copy of. The largest, the e2e row's file, took 27.3 and 27.4 GB in
- * two runs (see the PR for #1249).
+ * `default-load` keeps a second copy of. The largest is the e2e row's file. In November it took 27.3 and
+ * 27.4 GB (see the PR for #1249). Measured again with its cache left to grow: the eight images loaded
+ * before the disk filled took 19.8 GB, beside a cache of 24 GB and more (gco-devkit#1930). So 52 is
+ * {@link BUILDER_MAX_USED_MB}'s 30 GB plus about 22 GB of images.
  */
-export const IMAGE_FILE_NEED_GB = 30;
+export const IMAGE_FILE_NEED_GB = 52;
 
 /** How long a file's first build waits for another run's image file before it fails. */
 export const DISK_WAIT_MS = 30 * 60_000;

@@ -65,7 +65,7 @@ export async function websiteVrtImageRef(
  * on hosted `ubuntu-latest`), plus the amd64 runner image the harness builds (3.50 GB, the 2.1.0
  * release's amd64 size), plus a margin for what nobody measured: the peak while `--load` streams
  * the image into the daemon, and compressed layers a containerd image store may keep beside it.
- * The turn's default is the e2e file's 30 GB.
+ * The turn's default is the e2e file's 52 GB.
  */
 export const VRT_IMAGE_FILE_NEED_GB = 10;
 
