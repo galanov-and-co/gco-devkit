@@ -71,6 +71,15 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '4.1.0',
+    because:
+      "the website's `src/i18n/offer.ts` imports `offerTag` and `OfferOptions`, and `src/scripts/language-picker.ts` " +
+      'imports `OFFER_DISMISSED_COOKIE`, from `@galanov-and-co/i18n/routing`, all from 4.1.0; below it the site ' +
+      'fails `tsc`',
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:
@@ -190,6 +199,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
       "a D1 database's `db:generate` runs `d1-migrate generate`, which from 2.1.0 checks the migration drizzle-kit " +
       'writes with the rebuild guard and refuses one whose table rebuild would damage rows; below it nothing checks it',
     source: 'tools/d1-migrate/package.json',
+  },
+  {
+    name: '@galanov-and-co/do-scheduler',
+    floor: '1.2.0',
+    because:
+      "a Durable Object host's `src/object-shell.ts` exports `task()`, which calls the scheduler's `task()` and " +
+      'returns its `ScheduledTask`, both from 1.2.0; below it the host fails `tsc`',
+    source: 'packages/do-scheduler/package.json',
   },
 ];
 

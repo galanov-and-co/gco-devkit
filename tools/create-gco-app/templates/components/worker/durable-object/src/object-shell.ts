@@ -1,5 +1,6 @@
 import {
   createScheduler,
+  type ScheduledTask,
   type Scheduler,
   type SchedulerStatus,
   type ScheduleWhen,
@@ -24,8 +25,8 @@ import type { Env } from '#/env.js';
  *
  * The scheduler (`@galanov-and-co/do-scheduler`) is the object's one alarm owner: the shell's `alarm()` delegates to
  * it. A class that declares its own `alarm()` fails its constructor, and one with a class field named `alarm` fails
- * its start. A class schedules its tasks through this
- * file's `schedule()` and `cancel()`, never through the object, so no RPC caller reaches them.
+ * its start. A class schedules and reads its tasks through this
+ * file's `schedule()`, `cancel()` and `task()`, never through the object, so no RPC caller reaches them.
  */
 
 /** A class's migrations, as drizzle-kit's `migrations.js` in `drizzle/<Class>/` exports them. */
@@ -178,7 +179,7 @@ const SHELL_ALARM = 'alarm';
 /** The method that passes the guard on an object not set up. */
 const CREATE = 'createObject';
 
-/** The type-only key of the class's task names, which `schedule()` and `cancel()` read from the object's type. */
+/** The type-only key of the class's task names, which `schedule()`, `cancel()` and `task()` read from its type. */
 declare const TASK_NAMES: unique symbol;
 
 /**
@@ -187,7 +188,7 @@ declare const TASK_NAMES: unique symbol;
  * `ObjectShell`, or `ObjectShell<never, Room>` when it passes hooks, which are otherwise given `unknown`.
  */
 export class ObjectShell<Name extends string = never, Self = unknown> extends DurableObject<Env> {
-  /** The class's task names, for the types of `schedule()` and `cancel()` alone: no such property exists. */
+  /** The class's task names, for the types of `schedule()`, `cancel()` and `task()` alone: no such property exists. */
   declare readonly [TASK_NAMES]?: Name;
 
   /** The class's Drizzle database. */
@@ -343,6 +344,19 @@ export async function cancel<Name extends string>(
   target?: TaskTarget,
 ): Promise<void> {
   await stateOf(object).scheduler.cancel(name, target);
+}
+
+/**
+ * Reads the class's task `name` for `target.ref` on `object`, as do-scheduler's `task()`: its `cron` and next `dueAt`,
+ * or `null` when there is none. It writes nothing. A module function, not a member of the object, so no RPC caller
+ * reaches it.
+ */
+export function task<Name extends string>(
+  object: ObjectShell<Name, never>,
+  name: NoInfer<Name>,
+  target?: TaskTarget,
+): Promise<ScheduledTask | null> {
+  return stateOf(object).scheduler.task(name, target);
 }
 
 /**

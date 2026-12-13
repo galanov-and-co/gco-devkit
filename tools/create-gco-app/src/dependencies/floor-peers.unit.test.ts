@@ -10,10 +10,10 @@ import { NEEDED_FLOORS } from './needed-floors.js';
  * `add` holds a project's first-party entry at or above its needed floor, so a project may sit at the floor itself.
  * The floor's own `peerDependencies` must then admit every pin the scaffold catalog holds for them, or a project at the
  * floor fails `strictPeerDependencies`. When an i18n 4.x minor adopts a later FormatJS major and the catalog follows it,
- * floor 4.0.0 still peers the major before: this file goes red until a row in `first-party-floors.test.ts` raises it.
+ * the floor still peers the major before: this file goes red until a row in `first-party-floors.test.ts` raises it.
  *
  * WHY A VENDORED TABLE. A floor names a published release, whose `package.json` never changes, so its peers are copied
- * here once. Reading them from the release tag (`git show i18n-v4.0.0:packages/i18n/package.json`) needs the tags, and
+ * here once. Reading them from the release tag (`git show i18n-v4.1.0:packages/i18n/package.json`) needs the tags, and
  * CI checks out shallow, without them; the npm registry needs the network. Each entry is the release's peers as
  * published: `workspace:^x` is written as `^x`, the form pnpm publishes. To write an entry when a floor is raised, take
  * the `peerDependencies` of `git show <package>-v<floor>:<dir>/package.json`, with `workspace:` dropped; that is the
@@ -23,10 +23,11 @@ import { NEEDED_FLOORS } from './needed-floors.js';
  */
 const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Record<string, string>> }>> = {
   '@galanov-and-co/d1-migrate': { version: '2.1.0', peers: {} },
+  '@galanov-and-co/do-scheduler': { version: '1.2.0', peers: {} },
   '@galanov-and-co/eslint-rules': { version: '4.2.0', peers: { eslint: '^9.39.0 || ^10.0.0' } },
   '@galanov-and-co/gco-doctor': { version: '7.1.0', peers: {} },
   '@galanov-and-co/i18n': {
-    version: '4.0.0',
+    version: '4.1.0',
     peers: {
       '@formatjs/intl-datetimeformat': '^8.2.0',
       '@formatjs/intl-getcanonicallocales': '^3.0.0',

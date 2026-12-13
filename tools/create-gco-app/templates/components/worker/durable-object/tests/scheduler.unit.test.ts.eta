@@ -21,6 +21,7 @@ import {
   ObjectShell,
   schedule,
   shellHooks,
+  task,
   type ObjectStatus,
 } from '@/object-shell';
 <% if (!classFirst) { -%>
@@ -381,6 +382,27 @@ describe('scheduler', () => {
     expect((await stub.objectStatus()).failedTaskCount).toBe(1);
   });
 
+  it("task() reads the class's task for a ref, once or on a cron, and null for a ref with none; it writes nothing", async () => {
+    const stub = await schedulerObject();
+    const at = await scheduleOk(stub, 'once', HOUR);
+    await runInDurableObject(stub, (instance: SchedulerObject) =>
+      schedule(instance, 'ok', { ref: 'daily', cron: '0 3 * * *' }),
+    );
+    const alarm = await alarmOf(stub);
+
+    const read = await runInDurableObject(stub, async (instance: SchedulerObject) => ({
+      once: await task(instance, 'ok', { ref: 'once' }),
+      daily: await task(instance, 'ok', { ref: 'daily' }),
+      none: await task(instance, 'ok', { ref: 'none' }),
+    }));
+
+    expect(read.once).toEqual({ cron: null, dueAt: at });
+    expect(read.daily?.cron).toBe('0 3 * * *');
+    expect(read.daily?.dueAt).toBeGreaterThan(Date.now());
+    expect(read.none).toBeNull();
+    expect(await alarmOf(stub)).toBe(alarm);
+  });
+
   it("a domain method schedules the class's task through this and arms it", async () => {
     const stub = await schedulerObject();
     await stub.remind('later', HOUR);
@@ -407,6 +429,20 @@ describe('scheduler', () => {
     });
   });
 
+  it('task() on an object not set up reads null and creates no table', async () => {
+    const stub = examples.get(examples.idFromName(crypto.randomUUID()));
+    const result = await runInDurableObject(stub, async (instance, state) => ({
+      result: await task(instance, 'welcome'),
+      tables: state.storage.sql
+        .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .toArray()
+        .map((t) => t.name)
+        .filter((name) => !name.startsWith('_cf_') && !name.startsWith('sqlite_')),
+      alarm: await state.storage.getAlarm(),
+    }));
+    expect(result).toEqual({ result: null, tables: [], alarm: null });
+  });
+
   it('a task name the class does not declare does not compile', async () => {
     const stub = examples.get(examples.idFromName(crypto.randomUUID()));
     await stub.createObject();
@@ -414,6 +450,8 @@ describe('scheduler', () => {
       await schedule(instance, 'welcome', { at: Date.now() + HOUR });
       // @ts-expect-error -- the example class declares no task of this name
       await schedule(instance, 'farewell', { at: Date.now() + HOUR }).catch(() => undefined);
+      // @ts-expect-error -- the example class declares no task of this name
+      await task(instance, 'farewell').catch(() => undefined);
     });
   });
 });
