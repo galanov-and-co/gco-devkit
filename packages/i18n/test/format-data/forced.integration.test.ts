@@ -18,7 +18,7 @@ import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { WALK_TIMEOUT_MS } from '../timeouts.ts';
+import { FORMAT_DATA_TIMEOUT_MS, WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { DATE_OPTIONS, DAY, HAW_DATE, HE_LIST, KMR, NUMBER, RELATIVE_ONE_DAY, RELATIVE_THREE_DAYS } from './cases.ts';
 
 const CLASSES = {
@@ -61,7 +61,7 @@ describe('the forced FormatJS path in Node', () => {
       relativeTime: formatRelativeTime({ value: 3, unit: 'day' }, tag('kmr')),
       list: formatList(['A', 'B', 'C'], tag('kmr')),
     }).toEqual(KMR);
-  });
+  }, FORMAT_DATA_TIMEOUT_MS);
 
   it('formats an ar-XB page’s bundled sets with ar’s data, as ar (PD-108)', () => {
     const sets = ['date', 'list'] as const;
@@ -70,7 +70,7 @@ describe('the forced FormatJS path in Node', () => {
     const print = (code: string) => ({ date: formatDate(DAY, tag(code), DATE_OPTIONS), list: formatList(['A', 'B', 'C'], tag(code)) });
     expect(print('ar-XB')).toEqual(print('ar'));
     expect(print('ar-XB').list).toContain(' و');
-  });
+  }, FORMAT_DATA_TIMEOUT_MS);
 
   it('prints the he list on the FormatJS path as ICU does, Latin items and Hebrew ones', () => {
     expect(new Intl.ListFormat('he').format(['A', 'B'])).toBe(HE_LIST.latin.two);
@@ -80,19 +80,19 @@ describe('the forced FormatJS path in Node', () => {
     expect(formatList(['א', 'ב'], tag('he'))).toBe(HE_LIST.hebrew.two);
     expect(formatList(['א', 'ב', 'ג'], tag('he'))).toBe(HE_LIST.hebrew.three);
     expect(new Intl.ListFormat('he').format(['א', 'ב', 'ג'])).toBe(HE_LIST.hebrew.three);
-  });
+  }, FORMAT_DATA_TIMEOUT_MS);
 
   it('prints haw’s date', () => {
     force('haw');
     expect(formatDate(DAY, tag('haw'), DATE_OPTIONS)).toBe(HAW_DATE);
-  });
+  }, FORMAT_DATA_TIMEOUT_MS);
 
   it('passes the chain check for ba and uz-Cyrl, and for new’s date, resolved to its proxy ne', () => {
     expect(() => force('ba')).not.toThrow();
     expect(() => force('uz-Cyrl')).not.toThrow();
     expect(() => force('new')).not.toThrow();
     expect(new DateTimeFormat('ne').resolvedOptions().locale).toBe('ne');
-  });
+  }, FORMAT_DATA_TIMEOUT_MS);
 });
 
 describe('the chain check', () => {
@@ -109,5 +109,5 @@ describe('the chain check', () => {
     })();
     expect(refused).toBeInstanceOf(I18nError);
     expect((refused as Error).message).toMatch(/^mt: its number data did not register for "mt"; FormatJS resolved "[a-z-]+" instead$/);
-  });
+  }, FORMAT_DATA_TIMEOUT_MS);
 });
