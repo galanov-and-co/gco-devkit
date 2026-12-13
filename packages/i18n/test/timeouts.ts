@@ -31,3 +31,15 @@ export const WALK_TIMEOUT_MS = 180_000;
  * slot running one (job 112509210802). All three are inside 180 s: 360 s is margin, 3.3× the slowest.
  */
 export const REDRAW_TIMEOUT_MS = 360_000;
+
+/**
+ * The timeout of a test that reads one or a few languages' FormatJS data from disk and registers it, on Vitest's 5 s
+ * default until gco-devkit#1926. The six tests in `format-data/forced.integration.test.ts` on this constant (all but
+ * the walk, which is on `WALK_TIMEOUT_MS`) took 13–86 ms each in file order over three local runs on an idle machine;
+ * the chain check takes 20 ms as the first test in a fresh process (reading `tr`'s four sets 4 ms, registering them
+ * 15 ms). On warm CI fleet slots the chain check stayed under Vitest's 300 ms slow-test report
+ * and the file's other tests on this constant under 0.6 s. On a freshly started fleet box the chain check took 5.2 s
+ * and failed, while the six tests before it ran 53–491 ms, faster than on the warm slots: a one-off stall of the box,
+ * not the test's own work, and one that may land in any such test. 30 s is about 6 times that stall.
+ */
+export const FORMAT_DATA_TIMEOUT_MS = 30_000;
