@@ -24,9 +24,9 @@ minimumReleaseAgeExclude:
   - "@galanov-and-co/*"
   # Dated owner exemption (owner 2026-12-13, finish pi upgrade without waiting), in
   # place of an advisory: packages/agent-pi moves to pi 1.10.0 (gco-devkit#1884), and these
-  # six are 1.10.0's own @earendil-works closure. Remove after the latest instant,
-  # 2026-12-18T22:22:41Z, when the last clears the seven-day window; the root guard
-  # (check-maturity-gate.mjs) fails CI from then until they are gone.
+  # six are 1.10.0's own @earendil-works closure. Remove all six from the first instant,
+  # 2026-12-18T22:19:54Z: the root guard (check-maturity-gate.mjs) refuses each from its own
+  # instant, so CI fails from then until they are gone.
   - "@earendil-works/chord@1.10.0"
   - "@earendil-works/pi-ai@1.10.0"
   - "@earendil-works/pi-codemode@1.10.0"

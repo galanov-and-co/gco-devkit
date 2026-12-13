@@ -25,21 +25,18 @@ and media, is the core's: [`@galanov-and-co/agent`](../agent/README.md).
 
 In this file a path under `src/` or `tests/` is this package's, but for the ones the text gives to the core.
 
-Under pnpm, three packages this one brings carry build scripts, and `pnpm install` ends `ERR_PNPM_IGNORED_BUILDS`
-until the consumer rules on each: `@google/genai` and `protobufjs`, through `pi-ai`, and `esbuild`, through `chord`.
-The package needs none of the scripts, so `false` is enough for each, in the consumer's `pnpm-workspace.yaml`:
+Under pnpm, one package this one brings carries a build script, and `pnpm install` ends `ERR_PNPM_IGNORED_BUILDS`
+until the consumer rules on it: `protobufjs`, through `pi-ai`. The package needs no script, so `false` is enough, in
+the consumer's `pnpm-workspace.yaml`. `chord` takes `esbuild` only as an optional peer, so it brings none.
 
 ```yaml
 allowBuilds:
-  '@google/genai': false
-  esbuild: false
   protobufjs: false
 ```
 
 The package pins `pi-ai`, `pi-durable` and `chord` at one exact version and is tested on the set its lockfile holds.
-The Pi packages name each other by caret ranges: a fresh pnpm install keeps the pinned three as the only copies, and
-`pi-telemetry`, which only `pi-ai` names, resolves to the newest release that range allows. A consumer holds the
-tested set with `overrides` naming the four packages at the pinned version.
+The Pi packages pin each other exactly too (`pi-schema`, `pi-telemetry`, `pi-codemode` and `pi-images` among them),
+so a fresh install resolves the tested set with no `overrides`.
 
 ## Usage
 
