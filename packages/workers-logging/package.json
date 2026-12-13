@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/workers-logging",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "type": "module",
   "description": "Shared structured logging helper for Cloudflare Workers",
   "repository": {

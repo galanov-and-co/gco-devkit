@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.2](https://github.com/galanov-and-co/gco-devkit/compare/workers-logging-v2.0.1...workers-logging-v2.0.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **d1-migrate:** declare its Node floor; fix five package READMEs ([#1893](https://github.com/galanov-and-co/gco-devkit/issues/1893)) ([41ec179](https://github.com/galanov-and-co/gco-devkit/commit/41ec179a062d60e34d564a9bf6d38bda39646877))
+
+
+### Dependencies
+
+* update vitest monorepo to v5 ([#1499](https://github.com/galanov-and-co/gco-devkit/issues/1499)) ([04d5838](https://github.com/galanov-and-co/gco-devkit/commit/04d583828c1176571aa4e0401ec28ff5bc2056f0)), closes [#1395](https://github.com/galanov-and-co/gco-devkit/issues/1395)
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/workers-logging-v1.0.0...workers-logging-v2.0.1) (2026-07-18)
 
 
