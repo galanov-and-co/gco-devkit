@@ -71,6 +71,15 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '4.1.0',
+    because:
+      "the website's `src/i18n/offer.ts` imports `offerTag` and `OfferOptions`, and `src/scripts/language-picker.ts` " +
+      'imports `OFFER_DISMISSED_COOKIE`, from `@galanov-and-co/i18n/routing`, all from 4.1.0; below it the site ' +
+      'fails `tsc`',
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:

@@ -252,28 +252,36 @@ describe('planCatalog and applyCatalogPlan', () => {
     expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '@galanov-and-co/i18n': ^${i18n} # pinned by hand\n`);
   });
 
-  // postgres-migrate's floor is past its line's first release, so an exact release on that line sits below it.
-  it('raises an exact first-party entry below its floor to the exact pin', async () => {
-    const name = '@galanov-and-co/postgres-migrate';
-    const pinned = await pinOnFloorLine(name);
-    const exact = `${major(NEEDED_FLOORS[name]!)}.0.0`;
-    expect(semver.lt(exact, NEEDED_FLOORS[name]!)).toBe(true);
-    const { root, wsPath } = await workspaceWith(`catalog:\n  '${name}': ${exact}\n`);
+  // postgres-migrate's and i18n's floors are past their lines' first release, so an exact release on that line sits
+  // below each: a project scaffolded before a floor was raised holds one.
+  it.each(['@galanov-and-co/postgres-migrate', I18N])(
+    'raises an exact %s entry below its floor to the exact pin',
+    async (name) => {
+      const pinned = await pinOnFloorLine(name);
+      const exact = `${major(NEEDED_FLOORS[name]!)}.0.0`;
+      expect(semver.lt(exact, NEEDED_FLOORS[name]!)).toBe(true);
+      const { root, wsPath } = await workspaceWith(`catalog:\n  '${name}': ${exact}\n`);
 
-    const plan = await planCatalog(root, [name]);
-    await applyCatalogPlan(root, plan);
+      const plan = await planCatalog(root, [name]);
+      await applyCatalogPlan(root, plan);
 
-    expect(plan.changes).toEqual([{ name, range: pinned, previous: exact }]);
-    expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '${name}': ${pinned}\n`);
-  });
+      expect(plan.changes).toEqual([{ name, range: pinned, previous: exact }]);
+      expect(await readFile(wsPath, 'utf-8')).toBe(`catalog:\n  '${name}': ${pinned}\n`);
+    },
+  );
 
-  // postgres-migrate's floor is past its line's first minor, so a caret on that line's first release and a tilde on
-  // the minor before the floor's each admit real releases below it, on its line.
-  it.each([
-    ['a caret on its line', (floor: semver.SemVer) => `^${floor.major}.0.0`],
-    ['a tilde on the minor before its floor', (floor: semver.SemVer) => `~${floor.major}.${floor.minor - 1}.0`],
-  ])('raises postgres-migrate at %s, which admits a release below its floor, to a caret on the pin', async (_, spell) => {
-    const name = '@galanov-and-co/postgres-migrate';
+  // postgres-migrate's and i18n's floors are past their lines' first minor, so a caret on that line's first release
+  // and a tilde on the minor before the floor's each admit real releases below it, on its line.
+  it.each(
+    ['@galanov-and-co/postgres-migrate', I18N].flatMap((name) => [
+      [name, 'a caret on its line', (floor: semver.SemVer) => `^${floor.major}.0.0`] as const,
+      [
+        name,
+        'a tilde on the minor before its floor',
+        (floor: semver.SemVer) => `~${floor.major}.${floor.minor - 1}.0`,
+      ] as const,
+    ]),
+  )('raises %s at %s, which admits a release below its floor, to a caret on the pin', async (name, _, spell) => {
     const pinned = await pinOnFloorLine(name);
     const floor = new semver.SemVer(NEEDED_FLOORS[name]!);
     expect(floor.minor).toBeGreaterThan(0);
