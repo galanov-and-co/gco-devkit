@@ -13,6 +13,7 @@ import {
   DISK_WAIT_MS,
   DOCKER_CALL_TIMEOUT_MS,
   IMAGE_FILE_HOOK_TIMEOUT_MS,
+  E2E_IMAGE_FILE_NEED_GB,
   IMAGE_FILE_NEED_GB,
   IS_RUNNING_BOUND_MS,
   KEPT_PID_LIVE,
@@ -589,14 +590,15 @@ describe('the Docker disk check', () => {
 
   it('alone, needs one file of free disk, and fails at once without it', async () => {
     quiet();
-    expect(IMAGE_FILE_NEED_GB).toBe(52);
-    const enough = check([52], [[], [SELF_NAME]]);
+    expect(IMAGE_FILE_NEED_GB).toBe(30);
+    expect(E2E_IMAGE_FILE_NEED_GB).toBe(52);
+    const enough = check([30], [[], [SELF_NAME]]);
     await reserveDiskForImageFile(SELF_NAME, enough.opts);
     expect(enough.sleep).not.toHaveBeenCalled();
     expect(enough.stop).not.toHaveBeenCalled();
-    const short = check([51.9], [[], [SELF_NAME]]);
+    const short = check([29.9], [[], [SELF_NAME]]);
     await expect(reserveDiskForImageFile(SELF_NAME, short.opts)).rejects.toThrow(
-      'need 52 GB free on the Docker disk, have 51.9 GB',
+      'need 30 GB free on the Docker disk, have 29.9 GB',
     );
     expect(short.sleep).not.toHaveBeenCalled();
     // Reading the disk started the builder; giving up stops it again.

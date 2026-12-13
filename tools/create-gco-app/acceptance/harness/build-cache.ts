@@ -18,7 +18,8 @@
  * - One image file builds at a time per Docker engine. Each image file takes its turn in a
  *   `beforeAll` of its own ({@link takeImageFileTurn}, timeout {@link IMAGE_FILE_HOOK_TIMEOUT_MS}):
  *   it waits while another run is inside an image file, then needs {@link IMAGE_FILE_NEED_GB} free,
- *   or the figure the file passes to `reserveImageFile({ needGb })` (10 GB for the visual file),
+ *   or the figure the file passes to `reserveImageFile({ needGb })` (52 GB for the e2e file, 10 GB
+ *   for the visual file),
  *   or fails with the shortfall. The wait never counts against a build's or a test's own timeout,
  *   and while the file holds its turn its builds ask Docker nothing about it.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
@@ -74,13 +75,22 @@ export const BUILDER_MAX_USED_MB = 30_000;
 export const BUILDER_MIN_FREE_MB = 0;
 
 /**
- * The free Docker disk one image-building file needs, in GB: its builder cache plus the images
- * `default-load` keeps a second copy of. The largest is the e2e row's file. In November it took 27.3 and
- * 27.4 GB (see the PR for #1249). Measured again with its cache left to grow: the eight images loaded
- * before the disk filled took 19.8 GB, beside a cache of 24 GB and more (gco-devkit#1930). So 52 is
+ * The free Docker disk an image-building file needs by default, in GB: its builder cache plus the
+ * images `default-load` keeps a second copy of. The postgres-database, dev-image-start and
+ * d1-schema-from-source files take it; their caches were 6.9, 12.8 and 7.4 GB at the file's end on CI
+ * (gco-devkit#1930). The e2e file passes {@link E2E_IMAGE_FILE_NEED_GB}, the visual file its own figure.
+ * Four runners can share one host disk, each with its own Docker engine, so a figure above a file's
+ * need fails it while a sibling runner's file holds the disk.
+ */
+export const IMAGE_FILE_NEED_GB = 30;
+
+/**
+ * The free Docker disk the e2e row's file needs, in GB. In November it took 27.3 and 27.4 GB (see
+ * the PR for #1249). Measured again with its cache left to grow: the eight images loaded before the
+ * disk filled took 19.8 GB, beside a cache of 24 GB and more (gco-devkit#1930). So 52 is
  * {@link BUILDER_MAX_USED_MB}'s 30 GB plus about 22 GB of images.
  */
-export const IMAGE_FILE_NEED_GB = 52;
+export const E2E_IMAGE_FILE_NEED_GB = 52;
 
 /** How long a file's first build waits for another run's image file before it fails. */
 export const DISK_WAIT_MS = 30 * 60_000;

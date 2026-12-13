@@ -377,6 +377,7 @@ export {
 } from './live-stack.js';
 
 export {
+  E2E_IMAGE_FILE_NEED_GB,
   IMAGE_FILE_HOOK_TIMEOUT_MS,
   composeBuildEnv,
   reserveImageFile,
