@@ -1,4 +1,4 @@
-// The workerd host of the ./workers tests (vitest-pool-workers): a real ASSETS binding over the files
+// The workerd host of the ./workers tests (@cloudflare/vitest-plugin): a real ASSETS binding over the files
 // vitest.workers.config.ts writes (test/workers/assets.ts). Local only, never deployed.
 {
   "name": "gco-i18n-workers-test",

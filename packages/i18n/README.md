@@ -1125,7 +1125,7 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   and returns each case's actual and expected output, with the expected output from the engine's own `Intl`
   at the locale the registry resolves each data set to. `plan.ts` builds its plan per engine from the
   registry and lists the languages it skips where the engine lacks the data. It runs in Node
-  (`correctness.integration.test.ts`) and in workerd (`correctness.workers.test.ts`, vitest-pool-workers),
+  (`correctness.integration.test.ts`) and in workerd (`correctness.workers.test.ts`, @cloudflare/vitest-plugin),
   both in `pnpm test`, and in Chromium, and the probed workerd build, with an `alt` and an `aria-label`
   read back from the DOM in Chromium, WebKit and Gecko (`correctness.engines.test.ts`, `pnpm test:engines`).
   On Hermes it runs in a scratch React Native app, bundled with esbuild.
