@@ -1,0 +1,2 @@
+{"format":1,"type":"record","seq":1,"ordinal":4,"payload":{"type":"document","id":7,"content":{"version":1,"kind":"base","value":{}}}}
+{"format":1,"type":"record","seq":2,"ordinal":0,"payload":{"type":"document","id":7,"content":{"version":1,"kind":"base","value":{"model":{"provider":"openrouter","modelId":"openai/gpt-5-nano"},"extensions":["session-1"],"cwd":"/"}}}}

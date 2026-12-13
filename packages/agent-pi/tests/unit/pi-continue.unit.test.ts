@@ -1,6 +1,9 @@
 // Continue, and a stop before the first turn, on the real `pi-durable` `Harness` against the mock server (W9, D4,
 // D20): a run storage copied while its requests were in flight is what a killed process leaves; a start on it aborts
 // every stored conversation before anything is submitted, so no placed request is sent a second time.
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import { createRegistry, Harness } from '@earendil-works/pi-durable';
+import { openNodeJsonlStorage } from '@earendil-works/pi-durable/storage/jsonl/node';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +17,7 @@ import {
 } from '../../../agent/tests/contract/replay/pi-server.js';
 import { signalOf } from '../../../agent/tests/fake/request-signal.js';
 import { createPiHarness, type OpenHarness } from '../../src/adapter.server.js';
+import { createPiModels } from '../../src/provider.js';
 import {
   answering,
   hanging,
@@ -149,40 +153,6 @@ describe('continue on Pi (W9, D4)', () => {
       ['placed B', 'a later message'],
     ]);
   });
-
-  it('control: opened without the abort pass, the stored conversation’s placed request is sent again', async () => {
-    const { context, ids } = await crashed('placed A', 'placed B');
-    const server = serve([refusing('placed A'), refusing('placed B')]);
-    const { Harness } = await import('@earendil-works/pi-durable');
-    const { openNodeJsonlStorage } = await import('@earendil-works/pi-durable/storage/jsonl/node');
-    const { BACKGROUND_CONTEXT } = await import('@earendil-works/chord/context');
-    const { createPiModels } = await import('../../src/provider.js');
-    const { createRegistry } = await import('@earendil-works/pi-durable');
-    const models = createPiModels(server.fetch);
-    models.register(specOf().access, specOf().model);
-    const storage = await openNodeJsonlStorage(
-      join(context.logDir!, 'r1', 'pi'),
-      BACKGROUND_CONTEXT,
-    );
-    const harness = await Harness.open(
-      storage,
-      {
-        models: models.models,
-        registry: createRegistry(),
-        settings: { extensions: [], retry: { enabled: false }, stream: { maxRetries: 0 } },
-      },
-      BACKGROUND_CONTEXT,
-    );
-    harness.resume();
-    await received(server, 2);
-    await harness.close(BACKGROUND_CONTEXT);
-    // Each placed request went out a second time: what the adapter's pass prevents.
-    expect(sent(server).sort()).toEqual([
-      ['placed A', 'placed A'],
-      ['placed B', 'placed B'],
-    ]);
-    expect(Object.keys(ids)).toHaveLength(2);
-  });
 });
 
 /** A model the catalog lacks: registered with a 128,000-token window, which places the staging below. */
@@ -257,6 +227,8 @@ async function crashedCompacting(): Promise<HarnessContext> {
   return { runId: 'r1', logDir: copy };
 }
 
+// Under the adapter's settings, with Pi's retries off, a placed request is never sent again whether or not the pass
+// ran: the stored compaction below is what the pass guards, and its control is the one that fails without it.
 describe('a kill during a background compaction (D4)', () => {
   it('a continued run sends no second compaction request: every abort() passed background: true', async () => {
     const context = await crashedCompacting();
@@ -275,18 +247,81 @@ describe('a kill during a background compaction (D4)', () => {
     expect(sent(server)).toEqual([['another', 'another']]);
   });
 
-  it('control: with background stripped from every abort(), the compaction’s request is sent again', async () => {
+  it('control: an abort() without background leaves the stored compaction, which sends its request again', async () => {
     const context = await crashedCompacting();
     const server = serve([refusing('another')]);
     const compactions = compactionsOver(server.fetch);
-    const wrapped = wrappedPi(compactions.fetch);
-    wrapped.stripBackground = true;
-    const harness = createPiHarness(wrapped.deps)(context);
-    const another = reading(harness.start(specOf({ model: UNLISTED }), 'another'));
+    const models = createPiModels(compactions.fetch);
+    models.register(specOf().access, UNLISTED);
+    const storage = await openNodeJsonlStorage(
+      join(context.logDir!, 'r1', 'pi'),
+      BACKGROUND_CONTEXT,
+    );
+    // The adapter's own settings, and every stored conversation aborted as the pass does, but for `background`.
+    const harness = await Harness.open(
+      storage,
+      {
+        models: models.models,
+        registry: createRegistry(),
+        settings: {
+          extensions: [],
+          retry: { enabled: false },
+          stream: { maxRetries: 0 },
+          compaction: { backgroundTokens: 0 },
+        },
+      },
+      BACKGROUND_CONTEXT,
+    );
+    const inspection = await harness.inspect(BACKGROUND_CONTEXT);
+    const ids = new Set(inspection.tasks.map((task) => task.record.conversationId));
+    for (const id of ids)
+      await (await harness.conversation(id, BACKGROUND_CONTEXT))!.abort(BACKGROUND_CONTEXT);
+    harness.resume();
     await compactions.first;
-    await finish(another);
-    await harness.end?.();
+    await harness.close(BACKGROUND_CONTEXT);
     expect(compactions.count).toBe(1);
+  });
+});
+
+describe('a transcript the released package wrote on pi-durable 1.0.3 (gco-devkit#1884)', () => {
+  /** A run's log directory holding `tests/fixtures/pi-1.0.3/<name>`, the run's `pi/` folder as that release left it. */
+  const stored = (name: string): HarnessContext => {
+    const logDir = tempDir();
+    cpSync(join(import.meta.dirname, '../fixtures/pi-1.0.3', name), join(logDir, 'r1'), {
+      recursive: true,
+    });
+    return { runId: 'r1', logDir };
+  };
+
+  it('a finished conversation resumes: its history and the wake go out, and the turn counts only its own call', async () => {
+    const server = serve([answering('the input', 'two')]);
+    const harness = createPiHarness({ open: openPi, fetch: server.fetch })(stored('finished'));
+    const read = reading(harness.start(specOf({ resumeId: '2' }), 'the wake'));
+    await read.turns(1);
+    expect(read.events[0]).toEqual({ type: 'acknowledged', sessionId: '2' });
+    expect(server.requests.map((request) => usersOf(request.body))).toEqual([
+      ['the input', 'the wake'],
+    ]);
+    expect(read.events.at(-1)).toMatchObject({
+      type: 'turnEnd',
+      text: 'two',
+      usage: { input: 10, cached: 0, output: 5 },
+    });
+    await read.session.close();
+    await harness.end?.();
+  });
+
+  it('a conversation whose request was in flight when the process died resumes without sending that request again', async () => {
+    const server = serve([answering('the input', 'two')]);
+    const harness = createPiHarness({ open: openPi, fetch: server.fetch })(stored('in-flight'));
+    const read = reading(harness.start(specOf({ resumeId: '2' }), 'the wake'));
+    await read.turns(1);
+    expect(server.requests.map((request) => usersOf(request.body))).toEqual([
+      ['the input', 'the wake'],
+    ]);
+    expect(read.events.at(-1)).toMatchObject({ type: 'turnEnd', text: 'two', continues: false });
+    await read.session.close();
+    await harness.end?.();
   });
 });
 
@@ -296,14 +331,35 @@ describe('a Pi start’s abort pass (D4, D20, D29 S1)', () => {
     return { harness, read: reading(harness.start(specOf(), 'hi')) };
   };
 
-  it('attaches the conversation’s events only after its abort() resolved, and before its submit()', async () => {
+  it('a pass that failed is made again by the next start, which then succeeds', async () => {
+    const server = serve([answering('hi', 'answered')]);
+    const wrapped = wrappedPi(server.fetch);
+    wrapped.abortGate = gate();
+    wrapped.abortGate.reject(new Error('the abort was refused'));
+    const { harness, read } = started(wrapped);
+    await finish(read);
+    expect(read.events).toMatchObject([{ type: 'error', error: { kind: 'unknown' } }]);
+    wrapped.abortGate = undefined;
+    const again = reading(harness.start(specOf(), 'hi'));
+    await again.turns(1);
+    await again.session.close();
+    await harness.end?.();
+    expect(again.events.at(-1)).toMatchObject({
+      type: 'turnEnd',
+      text: 'answered',
+      continues: false,
+    });
+    expect(wrapped.calls.filter((call) => call === 'inspect')).toHaveLength(2);
+  });
+
+  it('observes the conversation only after its abort() resolved, and before its submit()', async () => {
     const server = serve([refusing('hi')]);
     const wrapped = wrappedPi(server.fetch);
     const { harness, read } = started(wrapped);
     await finish(read);
     await harness.end?.();
     const id = String((read.events[0] as { sessionId: string }).sessionId);
-    const order = [`abort:${id}`, `aborted:${id}`, `watch:${id}`, `submit:${id}`].map((call) =>
+    const order = [`abort:${id}`, `aborted:${id}`, `observe:${id}`, `submit:${id}`].map((call) =>
       wrapped.calls.indexOf(call),
     );
     expect(order.every((at) => at >= 0)).toBe(true);
@@ -334,8 +390,7 @@ describe('a Pi start’s abort pass (D4, D20, D29 S1)', () => {
         },
       ]);
       expect(wrapped.calls.filter((call) => call.startsWith('submit'))).toEqual([]);
-      expect(wrapped.calls.filter((call) => call.startsWith('watch'))).toEqual([]);
-      expect(wrapped.calls.filter((call) => call.startsWith('stop'))).toEqual([]);
+      expect(wrapped.calls.filter((call) => call.startsWith('observe'))).toEqual([]);
       expect(server.requests).toEqual([]);
       expect(unhandled).toEqual([]);
       expect(wrapped.open).toMatchObject({ now: 0, opened: 1, closed: 1 });

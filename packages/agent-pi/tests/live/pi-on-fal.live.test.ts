@@ -29,9 +29,9 @@ import { createPiModels } from '../../src/provider.js';
 import { ANTHROPIC_MODEL, OPENAI_MODEL } from './pi-agent.js';
 
 const context = BACKGROUND_CONTEXT;
-const RED_DISC = readFileSync(join(import.meta.dirname, '../fixtures/red-disc.png')).toString(
-  'base64',
-);
+const RED_DISC = readFileSync(
+  join(import.meta.dirname, '../../../agent/tests/fixtures/red-disc.png'),
+).toString('base64');
 const image = { type: 'image' as const, data: RED_DISC, mimeType: 'image/png' };
 
 const SCHEMA: JsonSchema = {
@@ -100,7 +100,7 @@ async function run(content: Content, options: Options): Promise<Ran> {
     parameters: { type: 'object', properties: {}, additionalProperties: false } as never,
     execute: () => {
       took.push('take_photo');
-      return Promise.resolve({ content: [image] });
+      return Promise.resolve({ output: [image] });
     },
   });
   const word = defineTool({
@@ -109,7 +109,7 @@ async function run(content: Content, options: Options): Promise<Ran> {
     parameters: { type: 'object', properties: {}, additionalProperties: false } as never,
     execute: () => {
       took.push('secret_word');
-      return Promise.resolve({ content: [{ type: 'text' as const, text: 'heliotrope' }] });
+      return Promise.resolve({ output: [{ type: 'text' as const, text: 'heliotrope' }] });
     },
   });
   const extension = defineExtension({ name: 'd22', tools: [photo, word] });

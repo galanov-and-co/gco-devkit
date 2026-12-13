@@ -33,7 +33,9 @@ const EDGE_DECOYS = [
   'OPENAI_PROJECT_ID',
   'OPENAI_LOG',
 ] as const;
-const REFERENCE = readFileSync(path.join(import.meta.dirname, '../fixtures/reference.png'));
+const REFERENCE = readFileSync(
+  path.join(import.meta.dirname, '../../../agent/tests/fixtures/reference.png'),
+);
 /** The response headers the log keeps: what a cost is read from, and the reply's type. */
 const KEPT = ['content-type', 'x-fal-billable-units', 'x-fal-request-id'];
 

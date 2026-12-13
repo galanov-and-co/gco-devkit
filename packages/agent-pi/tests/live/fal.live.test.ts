@@ -39,7 +39,8 @@ import {
   submitsOf,
 } from './fal-agent.js';
 
-const FIXTURES = join(import.meta.dirname, '../fixtures');
+// The core's fixtures: the reference picture, and the fal probes beside its others.
+const FIXTURES = join(import.meta.dirname, '../../../agent/tests/fixtures');
 const REFERENCE = new Uint8Array(readFileSync(join(FIXTURES, 'reference.png')));
 const PROMPT = 'Redraw this scene as a flat paper cut-out, keeping the moon and the hill.';
 

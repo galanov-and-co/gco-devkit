@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
-  "version": "1.0.3",
-  "recordedAt": "2026-10-05T22:23:45.335Z",
+  "version": "1.10.0",
+  "recordedAt": "2026-12-13T14:26:35.950Z",
   "source": "live",
   "case": "error-invalid",
   "frames": [
@@ -12,7 +12,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e2a-70e8-7249-8ec6-4746addcd76f"
+          "x-session-id": "01a26fcc-6389-7648-b231-bff8fcf66480"
         },
         "body": {
           "model": "openai/does-not-exist-zz9",

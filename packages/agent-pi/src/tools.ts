@@ -1,7 +1,6 @@
 // A Pi session's tools (D10, D13): the vendor's own per built-in level, and ours as `pi-durable` tools whose
 // `execute` calls the core. A tool invocation awaits `execute`, and an abort only fires the invocation's signal, so
 // the call-back is raced against that signal: a handler that ignores it cannot hold up a kill (D20).
-import type { TSchema } from '@earendil-works/pi-ai';
 import {
   defineExtension,
   defineTool,
@@ -24,7 +23,7 @@ import {
   type ToolSpec,
 } from '@galanov-and-co/agent/harness';
 
-type AnyTool = ToolRegistration<TSchema>;
+type AnyTool = ToolRegistration;
 
 /**
  * The vendor's tools at a level in a build, in the declaration's order (D10). `bash`, which the server build alone
@@ -72,7 +71,7 @@ function ourTool(spec: ToolSpec, tools: SessionTools): AnyTool {
         tools.call({ callId: api.callId, name: spec.name, args }),
         context.abortSignal,
       );
-      return { content: [{ type: 'text', text: result.text }], isError: !result.ok };
+      return { output: [{ type: 'text', text: result.text }], isError: !result.ok };
     },
   });
 }

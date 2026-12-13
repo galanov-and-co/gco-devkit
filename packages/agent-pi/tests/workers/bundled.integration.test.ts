@@ -17,7 +17,9 @@ import { decoysIn, HOST_DECOYS } from './decoys.js';
 import { replayOutbound, type OutboundLog } from './outbound.js';
 
 const KEY = 'the-passed-key';
-const NONCE = 'FALCON-CORAL';
+// The input and nonce are the recording's own: the live case draws a fresh nonce each recording.
+const INPUT = String(recording.frames[0]!.request.body.messages[0]!.content);
+const NONCE = /holding exactly the text (\S+?)\./.exec(INPUT)![1]!;
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const out = mkdtempSync(path.join(tmpdir(), 'agent-bundled-test-'));
@@ -48,12 +50,7 @@ describe('the bundled Worker, replayed', () => {
     const response = await worker.dispatchFetch('https://edge.test/', {
       method: 'POST',
       body: JSON.stringify({
-        input: [
-          'Follow these steps exactly, one tool call at a time.',
-          `1. Call the write tool once to create the file out.txt (that relative path) holding exactly the text ${NONCE}.`,
-          '2. Call the read tool once on out.txt (that relative path).',
-          '3. Answer with the text the read tool returned as nonce.',
-        ].join('\n'),
+        input: INPUT,
         output: {
           type: 'object',
           properties: { nonce: { type: 'string' } },
