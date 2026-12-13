@@ -241,7 +241,11 @@ describe('main --all', () => {
     status: 200,
     body: { content: Buffer.from(JSON.stringify(value)).toString('base64') },
   });
-  const pageOne = Array.from({ length: 100 }, (_, n) => ({ name: `plain-${String(n).padStart(3, '0')}`, archived: false }));
+  // A full first page that holds an archived repository: the listing must still read page 2.
+  const pageOne = Array.from({ length: 100 }, (_, n) => ({
+    name: `plain-${String(n).padStart(3, '0')}`,
+    archived: n === 50,
+  }));
 
   function table(extra: Record<string, Answer>): Record<string, Answer> {
     return {

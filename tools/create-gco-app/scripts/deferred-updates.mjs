@@ -183,7 +183,7 @@ export function githubReader(token, fetchImpl = fetch) {
   };
 }
 
-async function readAll(get, path, pick) {
+export async function readAll(get, path, pick) {
   const items = [];
   for (let page = 1; page <= 50; page += 1) {
     const separator = path.includes('?') ? '&' : '?';
@@ -317,9 +317,9 @@ export async function main(argv, env, get = env.GH_TOKEN ? githubReader(env.GH_T
   if (local) {
     repos.push({ name: local, config: JSON.parse(readFileSync(path.join(cwd, 'renovate.json'), 'utf8')) });
   } else {
-    const names = await readAll(get, '/installation/repositories', (body) =>
-      (body?.repositories ?? []).filter((repo) => !repo.archived).map((repo) => repo.name),
-    );
+    // Filter after paging: readAll stops on a short page, so the page itself must be whole.
+    const installed = await readAll(get, '/installation/repositories', (body) => body?.repositories ?? []);
+    const names = installed.filter((repo) => !repo.archived).map((repo) => repo.name);
     for (const name of names.sort()) {
       const config = await readRepoConfig(get, org, name);
       if (config && extendsPreset(config)) repos.push({ name, config });

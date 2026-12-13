@@ -143,6 +143,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
   // mints a read-only token for the weekly check of every repository's deferred updates. Its built-in token is read-only.
   "devkit-deferred-updates.yml#weekly",
+  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
+  // mints a read-only token for the weekly check of every repository's release-age exceptions.
+  "devkit-release-age-exceptions.yml#weekly",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -338,7 +341,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 57 -> 47: the ten fleet jobs of the frontend CI and PSI reusables left with them.
     // 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, the workspace test shards a push to `main` no longer runs.
     // 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, the deferred-updates check on a Renovate config PR.
-    expect(fleet).toHaveLength(49);
+    // 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, the release-age check on a PR that changes it.
+    expect(fleet).toHaveLength(50);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -357,12 +361,13 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 59 -> 49 and 57 -> 47: the ten fleet jobs of the frontend reusables left with them; the website ones stay.
   // 49 -> 50 and 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, a local fleet job, the nightly's test shards.
   // 50 -> 51 and 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, a local fleet job holding no secret.
-  it("pins the complete 51-job fleet map and re-derives all 49 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(51);
+  // 51 -> 52 and 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, a local fleet job holding no secret.
+  it("pins the complete 52-job fleet map and re-derives all 50 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(52);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(49);
+    expect(expectedLocal.size).toBe(50);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -420,7 +425,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 70 -> 71: `devkit-deferred-updates.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
     // 71 -> 70: `devkit-ci.yml#acceptance-stop` left: pull requests on this private repository run no acceptance
     // (galanov-and-co/gco-portfolio#236), so there is no fleet entry left to stop.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(70);
+    // 70 -> 71: `devkit-release-age-exceptions.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(71);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
