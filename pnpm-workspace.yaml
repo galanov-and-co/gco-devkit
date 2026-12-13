@@ -34,20 +34,7 @@ minimumReleaseAgeExclude:
   - "@earendil-works/pi-schema@1.10.0"
   - "@earendil-works/pi-telemetry@1.10.0"
 
-# GHSA-rgj7-g3m4-5g8c (sharp, fixed 0.35.4), GHSA-wq5f-xc86-pv6w (sharp, fixed
-# 0.35.5) and the current undici advisories (fixed 7.30.1): miniflare
-# 5.20260815.0-alpha, under @cloudflare/vitest-pool-workers 0.23.0 (packages/i18n's
-# workerd tests), pins both exactly, so no in-range update reaches the fix. The
-# `undici@7` key moves every undici 7 request onto the 8 line, which miniflare's own
-# newest release (5.20261208.1) declares; jsdom's undici ^8 is untouched, and the
-# workerd suites of packages/i18n, packages/agent-pi and packages/do-scheduler pass on
-# it. Remove once no package in the tree declares undici 7. Zod 4.4.3 is also
-# exact-pinned by pool-workers; GHSA-mrhx-c7xc-m3w5 is fixed in 4.6.6. Remove the
-# Zod 4 override once the pool pins a patched release.
 overrides:
-  "sharp@0.35.2": 0.35.6
-  "undici@7": "^8.0.0"
-  "zod@4": "^4.6.6"
   # minimatch floors: GHSA-g3hv-75wg-m249 (fixed only in 11.0.1+), GHSA-cf2h-pxjq-68xw
   # (11.0.0 to 11.0.6), GHSA-hqmv-qgp3-jx75 (11.0.3 to 11.0.7) and GHSA-c859-jr93-m5j4
   # (7.4.0 to 11.0.7), all fixed in 11.0.8, and GHSA-3924-r96c-gp9w (11.0.6 to 11.0.9),
@@ -62,8 +49,9 @@ overrides:
   "@typescript-eslint/typescript-estree>minimatch": "^11.0.10"
   "@expo/fingerprint>minimatch": "^11.0.10"
   # GHSA-37g9-w4hg-h9qr (ws, unbounded automatic pong responses; fixed in 8.23.0 and 7.5.14).
-  # miniflare (under wrangler and the vitest pools) pins ws 8.21.0 exactly, so no in-range
-  # update reaches the fix; every other ws 7 and 8 copy took it in range. RETIRE when every
+  # miniflare 5.20261127.1-beta (under wrangler, @cloudflare/vitest-plugin and
+  # packages/agent-pi) pins ws 8.21.0 exactly, so no in-range update reaches the fix;
+  # every other ws 7 and 8 copy took it in range. RETIRE when every
   # miniflare in the tree declares ws >= 8.23.0 (`pnpm why -r ws` shows no 8.x below it
   # without this line).
   "ws@8": "^8.23.0"
@@ -71,7 +59,7 @@ overrides:
 allowBuilds:
   esbuild: true
   ffmpeg-static: true
-  # workerd (through @cloudflare/vitest-pool-workers in packages/i18n) checks from its
+  # workerd (through miniflare, under wrangler and @cloudflare/vitest-plugin) checks from its
   # postinstall that the platform binary its optional dependency installed runs.
   workerd: true
   # lefthook installs the git hooks from its own postinstall. pnpm blocks the
