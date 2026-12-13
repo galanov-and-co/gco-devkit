@@ -335,7 +335,7 @@ describe('startAcceptanceBuilder', () => {
       '--buildkitd-config',
       BUILDKITD_CONFIG_PATH,
       '--buildkitd-flags',
-      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,20000',
+      '--allow-insecure-entitlement=network.host --oci-worker-gc --oci-worker-gc-keepstorage=1000,0,24000',
     ]);
   });
 
@@ -589,14 +589,14 @@ describe('the Docker disk check', () => {
 
   it('alone, needs one file of free disk, and fails at once without it', async () => {
     quiet();
-    expect(IMAGE_FILE_NEED_GB).toBe(30);
-    const enough = check([30], [[], [SELF_NAME]]);
+    expect(IMAGE_FILE_NEED_GB).toBe(34);
+    const enough = check([34], [[], [SELF_NAME]]);
     await reserveDiskForImageFile(SELF_NAME, enough.opts);
     expect(enough.sleep).not.toHaveBeenCalled();
     expect(enough.stop).not.toHaveBeenCalled();
-    const short = check([29.9], [[], [SELF_NAME]]);
+    const short = check([33.9], [[], [SELF_NAME]]);
     await expect(reserveDiskForImageFile(SELF_NAME, short.opts)).rejects.toThrow(
-      'need 30 GB free on the Docker disk, have 29.9 GB',
+      'need 34 GB free on the Docker disk, have 33.9 GB',
     );
     expect(short.sleep).not.toHaveBeenCalled();
     // Reading the disk started the builder; giving up stops it again.
