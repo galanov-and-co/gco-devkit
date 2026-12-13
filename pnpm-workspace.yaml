@@ -22,6 +22,17 @@ minimumReleaseAgeExclude:
   # not add a vendor glob or a new third-party version without a separate security
   # review.
   - "@galanov-and-co/*"
+  # Dated owner exemption (owner 2026-12-13, finish pi upgrade without waiting), in
+  # place of an advisory: packages/agent-pi moves to pi 1.10.0 (gco-devkit#1884), and these
+  # six are 1.10.0's own @earendil-works closure. Remove after the latest instant,
+  # 2026-12-18T22:22:41Z, when the last clears the seven-day window; the root guard
+  # (check-maturity-gate.mjs) fails CI from then until they are gone.
+  - "@earendil-works/chord@1.10.0"
+  - "@earendil-works/pi-ai@1.10.0"
+  - "@earendil-works/pi-codemode@1.10.0"
+  - "@earendil-works/pi-durable@1.10.0"
+  - "@earendil-works/pi-schema@1.10.0"
+  - "@earendil-works/pi-telemetry@1.10.0"
 
 # GHSA-rgj7-g3m4-5g8c (sharp, fixed 0.35.4), GHSA-wq5f-xc86-pv6w (sharp, fixed
 # 0.35.5) and the current undici advisories (fixed 7.30.1): miniflare

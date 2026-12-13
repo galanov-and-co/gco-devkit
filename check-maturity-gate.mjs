@@ -9,9 +9,18 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
-// Temporary exact security exceptions, as [name@version, Date.parse(maturity instant)].
-// None is open. Remove an entry here and in pnpm-workspace.yaml once it matures.
-export const temporaryExceptions = new Map();
+// Temporary exact exceptions, as [name@version, Date.parse(maturity instant)]: security fixes, or an
+// owner-dated exemption. Remove an entry here and in pnpm-workspace.yaml once it matures.
+export const temporaryExceptions = new Map([
+  // Owner 2026-12-13, finish pi upgrade without waiting (gco-devkit#1884), in place of an advisory:
+  // pi 1.10.0's own @earendil-works closure for packages/agent-pi, each at its publish time plus seven days.
+  ['@earendil-works/pi-telemetry@1.10.0', Date.parse('2026-12-18T22:19:54Z')],
+  ['@earendil-works/pi-ai@1.10.0', Date.parse('2026-12-18T22:20:00Z')],
+  ['@earendil-works/pi-codemode@1.10.0', Date.parse('2026-12-18T22:20:07Z')],
+  ['@earendil-works/pi-durable@1.10.0', Date.parse('2026-12-18T22:20:22Z')],
+  ['@earendil-works/chord@1.10.0', Date.parse('2026-12-18T22:21:50Z')],
+  ['@earendil-works/pi-schema@1.10.0', Date.parse('2026-12-18T22:22:41Z')],
+]);
 
 class GuardError extends Error {
   constructor(message, status = 1) {
