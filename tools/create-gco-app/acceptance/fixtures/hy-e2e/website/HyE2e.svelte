@@ -1,5 +1,5 @@
 <!--
-  The `hy` E2E fixture's island (phase-7-cldr-data.md step 9): it shows the page's build-time values, given as
+  The `hy` E2E fixture's island: it shows the page's build-time values, given as
   formatted props, and formats a count and a date at runtime, after hydration, so its runtime output comes from the
   browser. The count is the declared compiled type; the date formats through FormatJS. Acceptance fixture only.
 -->

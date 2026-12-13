@@ -1,5 +1,5 @@
 /**
- * SSR mode formats as the static build does (phase-11-scaffolder.md step 32 and Q2, decisions.md PD-84): the
+ * SSR mode formats as the static build does: the
  * `ssr-format` fixture's `hy` page, built static (its twin, formatted in Node at build) and then switched with
  * `pnpm mode:ssr`, built, and served in workerd by `wrangler dev`, prints its number, its date and its island's
  * first-paint text exactly as the twin does, element by element. `hy` is a Tier 1 language workerd lacks, so the

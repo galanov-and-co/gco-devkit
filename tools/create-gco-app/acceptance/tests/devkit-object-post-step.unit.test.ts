@@ -1,6 +1,6 @@
 /**
  * The object post-step (`templates/components/worker/durable-object/scripts/object-post-step.mjs`) on migrations
- * drizzle-kit 0.31.11 wrote (Phase 28, step 28.2).
+ * drizzle-kit 0.31.11 wrote.
  *
  * WHAT. Each case runs the template's post-step, imported in place, on a captured class directory: drizzle-kit's
  * `.sql`, snapshots and journal under `<case>/kit/`, the class's `withoutRowid` in `<case>/case.json`. The cases the

@@ -896,7 +896,7 @@ describe('the reusable and the composite action', () => {
   it('declares explicit least-privilege permissions including actions: read for H2', async () => {
     const doc = asRecord(parseYaml(await readFile(REUSABLE, 'utf8')));
     // `cicd.md` §7 — explicit, never the repository or organization default. `issues:
-    // write` is the DE-13 scope that pins the job to a hosted runner; `actions: read` is
+    // write` is the hosted-only write scope that pins the job to a hosted runner; `actions: read` is
     // what makes H2 reachable at all, and is deliberately NOT `actions: write`.
     expect(asRecord(doc?.['permissions'])).toEqual({
       contents: 'read',

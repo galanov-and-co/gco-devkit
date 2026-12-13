@@ -1,20 +1,20 @@
 /**
- * The regression guard for DE-4's collision class: a **fixed name under the
+ * The regression guard for one collision class: a **fixed name under the
  * shared system temp directory**.
  *
  * WHAT THE CLASS IS. `os.tmpdir()` is one directory for every user and every
  * checkout on a host. A path built by joining it to a STRING LITERAL is
  * therefore the same path in every worktree, every runner and every user
  * account on the box — so two runs share it without either one noticing.
- * C-5 (`cga-acceptance-shared-scaffolds.json`, deleted on entry by a harness
- * that then measured whatever survived) and C-6 (`capture-animation-test`) are
+ * The shared-scaffolds collision (`cga-acceptance-shared-scaffolds.json`, deleted on entry by a harness
+ * that then measured whatever survived) and the capture-animation one (`capture-animation-test`) are
  * both instances. `mkdtemp` is the fix: it appends random characters, so the
  * path a process gets is one no other process can name.
  *
  * WHY A GUARD AND NOT A CODE REVIEW. Both instances entered the tree the same
  * way — a plausible-looking `path.join(tmpdir(), '<name>')` in a diff about
- * something else. Neither was caught by any gate, and C-5 sat in the backlog
- * from an earlier plan while the collision it names went on destroying runs.
+ * something else. Neither was caught by any gate, and the shared-scaffolds one
+ * sat in the backlog while it went on destroying runs.
  *
  * WHAT IT FLAGS, AND WHAT IT DELIBERATELY DOES NOT:
  *

@@ -1,5 +1,5 @@
 /**
- * The `hy` E2E fixture (phase-7-cldr-data.md step 9, plan.md Phase 7 Q4): `hy`, a Tier 1 language workerd and
+ * The `hy` E2E fixture: `hy`, a Tier 1 language workerd and
  * Chromium lack, formatted in a scaffold's Worker (`catalogFor`), in a page at build (props) and in an island at
  * runtime. The templates never emit it; `installHyE2e` copies it into a scaffold that has a website and a worker.
  */
@@ -13,7 +13,7 @@ import { runCommand } from './exec.js';
 export const HY_E2E_FIXTURE = path.join(PACKAGE_ROOT, 'acceptance', 'fixtures', 'hy-e2e');
 /** Where the island's module lands in the website. */
 export const HY_E2E_MODULE = path.join('src', 'modules', 'hy-e2e');
-/** The compiled number module the island imports (PD-80), which registers only in a browser (PD-82). */
+/** The compiled number module the island imports, which registers only in a browser. */
 export const HY_E2E_COMPILED_MODULE = path.join(HY_E2E_MODULE, 'format-data', 'hy.js');
 
 /** The island's one number type, declared for the compiled formatter: the integer count with grouping. */

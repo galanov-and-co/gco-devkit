@@ -4,7 +4,7 @@
  * WHAT IS GUARDED. `.github/actions/pseudo-scan/action.yml` dry-runs `wrangler deploy` over a built component and
  * scans what it would upload. A dist/ without wrangler's `.wrangler/deploy/config.json` pointer (an artifact, a
  * release archive) needs the Worker config the Astro SSR build wrote: `dist/server/wrangler.json`, or under a frontend
- * `base` `dist/<name>/server/wrangler.json` (decisions.md PD-114). Two written configs are refused rather than one
+ * `base` `dist/<name>/server/wrangler.json`. Two written configs are refused rather than one
  * picked by glob order. A miss passes no `--config`, so wrangler reads `wrangler.toml`, whose SSR entry point exists
  * only in the build: wrangler fails ("missing entrypoint after custom build", measured on a based SSR build), and the
  * step fails with it.

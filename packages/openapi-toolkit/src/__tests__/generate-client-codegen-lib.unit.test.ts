@@ -237,7 +237,7 @@ describe('buildClientOrvalConfig', () => {
     expect(config['backend-api']?.output).toMatchObject({ client: 'fetch' });
   });
 
-  it('emits client: react-query when the caller opts in (Path B)', () => {
+  it('emits client: react-query when the caller opts in', () => {
     const config = buildClientOrvalConfig({
       callerAbsPath: CALLER_ABS,
       openapiDistDir: DIST_DIR,

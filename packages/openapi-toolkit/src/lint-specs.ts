@@ -1,6 +1,6 @@
 /**
  * Reads config.yaml and runs `redocly lint` for each spec file plus common.yaml.
- * Implements Decision D4: per-file lint invocation (bypasses apis: section in redocly.yaml).
+ * Lints each file on its own rather than through the `apis:` section of redocly.yaml.
  *
  * Also checks for cross-spec path collisions: two specs sharing the same layer prefix
  * must not define the same route path, as they would conflict at runtime

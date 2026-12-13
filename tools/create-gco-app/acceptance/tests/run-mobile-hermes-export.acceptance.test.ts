@@ -1,6 +1,6 @@
 /**
- * run — mobile `expo export` to Hermes bytecode (execution plan §6.3 mobile
- * `build` rows, §6.4; gco-devkit#215, gco-devkit#1311).
+ * run — mobile `expo export` to Hermes bytecode (the mobile `build` rows;
+ * gco-devkit#215, gco-devkit#1311).
  *
  *  | check        | positive + no-op proof                 | negative              |
  *  |--------------|----------------------------------------|-----------------------|
@@ -25,7 +25,7 @@
  * The describe titles are `run-mobile-checks`' own, so a row's name does not
  * depend on the file.
  *
- * §6.7 — the first app (`rider`) runs both rows; the later one (`driver`) runs
+ * The first app (`rider`) runs both rows; the later one (`driver`) runs
  * the positive only, the end-to-end exercise of that app's Metro / `app.config`
  * / bundle identity (see `run-mobile-checks`' per-instance table).
  */
@@ -178,7 +178,7 @@ function mobileHermesExport(
             result.exitCode,
             `mobile ${name} expo export failed:\n` + result.output.slice(-3000),
           ).toBe(0);
-          // §6.4 no-op proof — a real Hermes bundle must exist. An export that
+          // No-op proof — a real Hermes bundle must exist. An export that
           // silently emitted nothing (bad entry / empty graph) would exit 0 and
           // vacuously pass without this.
           const iosBundles = await readdir(
@@ -186,7 +186,7 @@ function mobileHermesExport(
           ).catch(() => [] as string[]);
           expect(
             iosBundles.some((f) => f.endsWith('.hbc')),
-            `mobile ${name} expo export emitted no Hermes bundle — no-op (§6.4)`,
+            `mobile ${name} expo export emitted no Hermes bundle — no-op`,
           ).toBe(true);
           // gco-devkit#215 — a bundle EXISTING is not a bundle carrying the
           // app's design tokens. `metro.config.js`'s `cssEntryFile` only tells
@@ -260,7 +260,7 @@ function mobileHermesExport(
           `mobile ${name} expo export must still exit 0 without the token ` +
             'entry import — the whole point of #215 is that nothing reports',
         ).toBe(0);
-        // §6.4 no-op proof, and it is load-bearing HERE in a way it is not in a
+        // No-op proof, and it is load-bearing HERE in a way it is not in a
         // normal negative: every assertion below is an ABSENCE. `readdir` on a
         // missing directory falls back to `[]`, `readBundleTokens([])` then
         // returns `[]`, and each `includes` is false — so a row that read
@@ -270,7 +270,7 @@ function mobileHermesExport(
           bundles.some((f) => f.endsWith('.hbc')),
           `mobile ${name} export emitted no Hermes bundle under ` +
             '`_expo/static/js/ios` — the token assertions below would hold ' +
-            'vacuously against a bundle list that was never read (§6.4)',
+            'vacuously against a bundle list that was never read',
         ).toBe(true);
         for (const token of GLOBAL_CSS_ONLY_TOKENS) {
           expect(
@@ -286,7 +286,7 @@ function mobileHermesExport(
   });
 }
 
-describe('run — mobile checks per-instance (full-multi-stack, §6.7) [run]', () => {
+describe('run — mobile checks per-instance (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   beforeAll(async () => {
     if (gate.skip) return;
@@ -296,7 +296,7 @@ describe('run — mobile checks per-instance (full-multi-stack, §6.7) [run]', (
     // scaffold: prime them first, as `create` does.
     await primeGeneratedClients(scaffold);
   }, 12 * 60_000);
-  // §6.7 — the same two instances as `run-mobile-checks`, the second through the
+  // The same two instances as `run-mobile-checks`, the second through the
   // reduced per-instance battery.
   mobileHermesExport(() => scaffold, 'rider', 'full');
   mobileHermesExport(() => scaffold, 'driver', 'per-instance');

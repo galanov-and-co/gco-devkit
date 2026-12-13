@@ -506,7 +506,7 @@ components:
 });
 
 // ---------------------------------------------------------------------------
-// clientMode (per-component orval client flavour, Path B)
+// clientMode (per-component orval client flavour)
 // ---------------------------------------------------------------------------
 
 describe('parseConfig — clientMode', () => {

@@ -1,5 +1,5 @@
 <!--
-  The `ssr-format` fixture's island (phase-11-scaffolder.md step 32): a compiled island. It imports the compiled
+  The `ssr-format` fixture's island: a compiled island. It imports the compiled
   number module for its declared type, renders the `label` the page formatted through the server `t` unchanged on
   first paint, and formats `count` itself only after hydration, in the browser. Acceptance fixture only.
 -->

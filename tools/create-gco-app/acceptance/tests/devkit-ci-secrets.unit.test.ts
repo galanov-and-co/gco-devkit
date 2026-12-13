@@ -56,7 +56,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     // `ghcr.io/galanov-and-co/vrt-runner` is a PRIVATE, UNLINKED container
     // package — the same failure as the npm packages, in the other registry. It
     // survives on GITHUB_TOKEN today only because an Actions-access grant still
-    // covers each repo, and Phase 7 removes those grants. A regression to
+    // covers each repo, and those grants are being removed. A regression to
     // `secrets.GITHUB_TOKEN` here would 403 frontend VRT in every repo the day
     // the last grant goes, so this is a standing guard, not a one-off check.
     const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
@@ -88,7 +88,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       offenders,
       `a private ghcr.io pull authenticates with something other than ${PACKAGES_SECRET}. ` +
         'The built-in token reaches the vrt-runner image only through a per-package ' +
-        `Actions-access grant, which Phase 7 removes: ${offenders.join('; ')}`,
+        `Actions-access grant, which is being removed: ${offenders.join('; ')}`,
     ).toEqual([]);
   });
 
@@ -225,7 +225,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     ).toBe(false);
 
     // (b2) a ghcr.io login on the BUILT-IN token must be rejected — that is the
-    // shape that 403s the moment Phase 7 removes the last Actions-access grant.
+    // shape that 403s once the last Actions-access grant is removed.
     const ghcrLogin = (secret: string) =>
       [
         '      - uses: docker/login-action@v3',

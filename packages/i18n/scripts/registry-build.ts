@@ -15,9 +15,9 @@
  *
  * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
  * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from the plural tables of
- * each release in `CLDR_RELEASES` (that one and newer ones, decision 81) and from the claims in
- * `registry/probe/<engine>.json`; the date calendars from the likely subtags and calendar preferences of each release
- * (decision 83).
+ * each release in `CLDR_RELEASES` (that one and newer ones, since an engine may ship a newer CLDR) and from the claims in
+ * `registry/probe/<engine>.json`; the date calendars from the likely subtags and calendar preferences of each
+ * release.
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -60,7 +60,7 @@ export interface CldrCore {
 }
 
 /**
- * The cldr-core releases the plural locales are derived against (decision 81): the pinned one first, the one the
+ * The cldr-core releases the plural locales are derived against: the pinned one first, the one the
  * probe judged against, then each newer CLDR a probed engine may ship, installed under an npm alias.
  */
 export const CLDR_RELEASES = ['cldr-core', 'cldr-core-49'] as const;
@@ -372,7 +372,7 @@ export function pluralSignature(code: string, core: CldrCore): string | undefine
 /**
  * The plural locale of each `plurals: cldr` language some probed engine does not claim for `Intl.PluralRules`:
  * of the registry languages whose plural rules are usable in every probed engine and whose
- * `pluralSignature` is the language's under each release in `cores` (`CLDR_RELEASES`, decision 81), the one of the
+ * `pluralSignature` is the language's under each release in `cores` (`CLDR_RELEASES`), the one of the
  * lowest tier, the first by code among several. A widely shipped language is the one an engine is least likely to
  * drop. `unserved` lists the languages with no such locale.
  */
@@ -402,7 +402,7 @@ export function pluralLocales(
 
 /**
  * The data sets `l` lacks, as a `DATA_SETS` mask: those CLDR has no data for (the probe's `cldr` flags), and each
- * format set the pinned FormatJS install has no `locale-data` file for and no carried file covers (decision 78).
+ * format set the pinned FormatJS install has no `locale-data` file for and no carried file covers.
  */
 function missingMask(l: SourceLanguage): number {
   const cldrMissing = mask(DATA_SETS, l.cldr) ^ ((1 << DATA_SETS.length) - 1);
@@ -580,7 +580,7 @@ export function generateFormatModule(source: RegistrySource, cores: readonly Cld
     ' * Per date locale (`resolveFormatLocale(code, \'date\')`) whose calendar is not Gregorian: that calendar, as a',
     " * `-u-ca-` value, the first in cldr-core's `calendarPreferenceData` for the locale's region (its own, else its",
     ' * likely subtags\'), the same under each release in `CLDR_RELEASES`. The pinned FormatJS prints only the',
-    ' * Gregorian calendar, so the probe judges these locales\' date sets against CLDR alone (decision 83).',
+    ' * Gregorian calendar, so the probe judges these locales\' date sets against CLDR alone.',
     ' */',
     `export const DATE_CALENDARS: Readonly<Record<string, string>> = {\n${Object.entries(dateCalendars(source, cores))
       .map(([locale, calendar]) => `  ${json(locale)}: ${json(calendar)},`)

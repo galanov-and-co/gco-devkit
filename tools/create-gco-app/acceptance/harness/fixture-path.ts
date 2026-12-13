@@ -11,7 +11,7 @@
  * lockstep by hand. A leaf module with only node imports is importable from both
  * sides and ends the duplication.
  *
- * WHY THE PATH CARRIES A WORKSPACE DIGEST (collision C-5). `setup()` is
+ * WHY THE PATH CARRIES A WORKSPACE DIGEST. `setup()` is
  * DESTRUCTIVE ON ENTRY: right after starting the run ledger it `rm`s the fixture, on
  * both branches including the `GCO_SKIP_SHARED_SCAFFOLDS=1` early return. Under the
  * old fixed name — `$TMPDIR/cga-acceptance-shared-scaffolds.json` — every
@@ -27,14 +27,14 @@
  * `rm` can only ever remove this workspace's fixture. Two worktrees are two
  * checkouts, so they are two files.
  *
- * The digest is the same construction Phase 2 gave Compose project names
+ * The digest is the same construction that gives Compose project names
  * (`start-stack`'s `deriveProjectName`): sha256 of the ABSOLUTE path, first 8
  * hex characters, prefixed by the basename so a human reading `$TMPDIR` can tell
  * whose fixture is whose. The basename alone would not do — two worktrees of one
  * repo routinely share a basename prefix, and Compose's directory-name default
- * is precisely the collision Phase 2 fixed.
+ * is precisely the collision that construction avoids.
  *
- * `TMPDIR` isolation stays worth doing (DE-4 keeps it as defence in depth, and
+ * `TMPDIR` isolation stays worth doing (it stays as defence in depth, and
  * it also covers the scaffolds themselves). This is the half that protects a
  * developer who has not set it.
  */

@@ -1,7 +1,6 @@
 /**
  * UNIT — the `deploy-workers` deploy step, EXECUTED: the command it runs for each route
- * guard verdict, and the missing route permission it names (reusable production deploy
- * plan, D2 step 5).
+ * guard verdict, and the missing route permission it names.
  *
  * When the route guard reads the routes unchanged (`command` = versions), the step runs
  * `wrangler versions upload` and `wrangler versions deploy <id>@100%`, never

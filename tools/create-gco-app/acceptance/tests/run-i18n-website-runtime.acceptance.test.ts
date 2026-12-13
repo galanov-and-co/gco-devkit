@@ -9,8 +9,8 @@
  * static → SSR → static round-trip leaves no managed-file drift, that a
  * language the spec omits loses its route, that the static-mode Worker
  * boots and redirects, and that each website's production upload, static and
- * SSR, leaves the pseudo-locale pages and catalogs behind (decisions.md PD-114
- * and PD-115): the CI `pseudo-scan` action's dry run and scan, run here.
+ * SSR, leaves the pseudo-locale pages and catalogs behind: the CI
+ * `pseudo-scan` action's dry run and scan, run here.
  *
  * It is also the Tier 0 SSR build: `gco-i18n sync` writes `src/i18n/catalog.ts`
  * re-exporting `catalogFor` from `@galanov-and-co/i18n/workers`, so each SSR
@@ -249,7 +249,7 @@ async function buildProduction(cwd: string): Promise<void> {
   if (result.exitCode !== 0) throw new Error(commandFailureMessage(`${cwd} build:production`, result, timeout));
 }
 
-describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
+describe("run — two-website i18n build artifacts [run]", () => {
   let scaffold: GeneratedScaffold;
 
   beforeAll(async () => {
@@ -588,9 +588,9 @@ describe("run — two-website i18n build artifacts [Phase 8 / run]", () => {
   //
   // Under a base the static build emits under `dist/<name>/`, but wrangler
   // reads `.assetsignore` only at the root of `dist/`; the template's
-  // `assetsIgnoreAtAssetsRoot` moves it there (PD-114). The SSR build lists
+  // `assetsIgnoreAtAssetsRoot` moves it there. The SSR build lists
   // every `public/` file in its manifest, which `pseudo-scan` passes only
-  // because the same dry run ignored those files (PD-115). Both modes, both
+  // because the same dry run ignored those files. Both modes, both
   // websites, through the CI action's own commands.
   it.skipIf(gate.skip)(
     `each website's static and SSR production dry runs pass pseudo-scan, and a static .assetsignore left under dist/<name>/ fails it (${gate.reason})`,

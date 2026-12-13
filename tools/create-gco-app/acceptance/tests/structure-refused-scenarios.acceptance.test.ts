@@ -65,7 +65,7 @@ describe('structure — refused scenarios [structure]', () => {
       for (const db of allowed) await addDatabase(db.type, db.name, { projectRoot: projectDir });
       const spec = await readFile(path.join(projectDir, '.gco.spec.json'), 'utf-8');
 
-      // §6.4 no-op guard: a scenario with no second Postgres database refuses nothing.
+      // No-op guard: a scenario with no second Postgres database refuses nothing.
       expect(refused.length).toBeGreaterThan(0);
       for (const db of refused) {
         await expect(addDatabase(db.type, db.name, { projectRoot: projectDir })).rejects.toThrow(

@@ -1,5 +1,5 @@
 /**
- * Filesystem isolation & cleanup for the acceptance suite (execution plan §6.8).
+ * Filesystem isolation & cleanup for the acceptance suite.
  *
  * Guarantees:
  *  - one temp dir per scenario (NOT the shared `.scaffolded-dev-app/`);
@@ -241,7 +241,7 @@ export function copyStats(): CopyStats {
  * The path is REALPATH-resolved: on macOS `os.tmpdir()` returns a path under
  * the `/var` (and `/tmp`) symlinks (`/var/folders/...` → `/private/var/...`),
  * and a `TMPDIR` or home may be reached through a link of its own.
- * Phase 1's `useLocalDeps` writes `pnpm-workspace.yaml` `overrides:` entries as
+ * The generate step's `useLocalDeps` writes `pnpm-workspace.yaml` `overrides:` entries as
  * `link:` paths RELATIVE to the project dir; pnpm later resolves those links against the project's REAL
  * path. If the suite root keeps the symlinked form, every `link:` resolves one
  * directory off and the build install silently falls back to the published
@@ -560,7 +560,7 @@ async function runCopy(spec: CopyAttempt): Promise<CopyMethod> {
       if (pinned !== undefined) {
         // Name the PIN and the method that actually RAN separately. They differ
         // for a filtered copy (`ladderFor` forces the `copy` method whatever the pin
-        // says), and step 2.8 has to tell a flake from a regression by reading
+        // says), and a reader has to tell a flake from a regression by reading
         // this line — a message that echoes only the running method points at the
         // wrong knob.
         const ran = method === pinned ? '' : ` (the pin does not apply to this copy)`;
@@ -774,7 +774,7 @@ interface MethodCommandResult {
  *
  * ## Why this spawn site is NOT `detached`, unlike `exec.ts`
  *
- * `exec.ts` spawns `detached: true` and group-kills on timeout (step 2.7). This
+ * `exec.ts` spawns `detached: true` and group-kills on timeout. This
  * one deliberately does neither, and the asymmetry is a decision rather than an
  * oversight:
  *
@@ -1607,7 +1607,7 @@ export async function ensureDir(dir: string): Promise<void> {
  * structural structure-tier scaffold has neither, but skipping them keeps the helper safe
  * for a copied/installed scaffold too.
  *
- * This is the file inventory the §6.5 lefthook glob check matches each hook
+ * This is the file inventory the lefthook glob check matches each hook
  * `glob:` against — a glob matching zero of these paths is a bug.
  */
 export async function listScaffoldFiles(root: string): Promise<string[]> {

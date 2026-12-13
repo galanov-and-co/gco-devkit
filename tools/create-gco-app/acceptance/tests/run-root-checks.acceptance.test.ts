@@ -1,7 +1,7 @@
 /**
- * run — root-level checks (execution plan §6.2, §6.3 root rows, §6.4).
+ * run — root-level checks.
  *
- * Covers the §6.3 rows that run at the SCAFFOLD ROOT for every scenario that
+ * Covers the check rows that run at the SCAFFOLD ROOT for every scenario that
  * carries the relevant component shape:
  *
  *  - `deps:maturity-gate:check` — runs; names the age it read and the single
@@ -17,7 +17,7 @@
  *                             Negative: an override in `pnpm-workspace.yaml`
  *                             that reaches nothing, asserted at EXIT 1 with its
  *                             verdict pinned.
- *  - `scan:semgrep`         — scans; resolved scan-paths non-empty (§6.4) and
+ *  - `scan:semgrep`         — scans; resolved scan-paths non-empty and
  *                             include the four pinned generated dirs, so the
  *                             positive runs below the `openapi:codegen:check`
  *                             positive (the suite's one semgrep run over the
@@ -30,7 +30,7 @@
  *                             lockfile and asserts the gate fires on it. The
  *                             VULNERABILITY half stays positive+no-op only —
  *                             it is bound to the live CVE DB, so any pinned
- *                             negative fixture decays (§6.3).
+ *                             negative fixture decays.
  *                             The LEDGER half runs the `ledger-firing` action's
  *                             own bodies on the scan's log, with the region the
  *                             scaffold's rendered workflow passes: a fresh
@@ -42,16 +42,16 @@
  *                             into the scaffold's history.
  *  - `gco-doctor`           — the placeholder LIFECYCLE: a fresh scaffold ERRORS
  *                             (un-replaced `__PLACEHOLDER__`s); after the
- *                             placeholders are replaced it PASSES. §6.3 says
+ *                             placeholders are replaced it PASSES.
  *                             gco-doctor's "negative" IS this lifecycle.
- *  - `openapi:codegen:check` (root) — generated artifacts non-empty (§6.4).
+ *  - `openapi:codegen:check` (root) — generated artifacts non-empty.
  *                             Negative: edit a generated consumer artifact.
  *  - `openapi:manifest:check` — runs, and its summary covers every HTTP worker and Go service the scaffold holds.
  *
- * THREE PHASES (§6.1): Phase 1 generate+install; positive + no-op
+ * THREE STAGES: generate+install; positive + no-op
  * proof; negative mutation on a FRESH COPY (`withMutatedCopy`).
  *
- * CAPABILITY GATING (§6.8): run needs Node/pnpm + Docker (semgrep/osv run in
+ * CAPABILITY GATING: run needs Node/pnpm + Docker (semgrep/osv run in
  * pinned Docker images) + Go (openapi-codegen self-codegen drives `make`).
  * A missing capability ⇒ a VISIBLE skip with reason.
  *
@@ -377,7 +377,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         result.exitCode,
         `deps:maturity-gate:check failed on the shipped policy:\n${result.output.slice(-2000)}`,
       ).toBe(0);
-      // §6.4 — exit 0 is not the proof. The check reports the age it read and
+      // Exit 0 is not the proof. The check reports the age it read and
       // the entries it graded, and both numbers are asserted rather than the
       // status line: a guard that found no `minimumReleaseAge` key, or an
       // exclude block it parsed to zero entries, must not read as a pass.
@@ -450,7 +450,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         cwd: scaffold.projectDir,
         timeout: OVERRIDES_CHECK_TIMEOUT_MS,
       });
-      // §6.4 NON-VACUITY — and the old form of it is why gco-devkit#501 shipped.
+      // NON-VACUITY — and the old form of it is why gco-devkit#501 shipped.
       // It was `/override/i.test(result.output)`, which the no-op message of
       // `check-stale-overrides@2` — `No overrides found in package.json.` —
       // satisfies by itself. The scaffolder's catalog pinned that major for
@@ -698,7 +698,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         cwd: scaffold.projectDir,
         timeout: 10 * 60_000,
       });
-      // §6.3 keeps the VULNERABILITY half positive+no-op only — its result
+      // The VULNERABILITY half stays positive+no-op only — its result
       // depends on the live OSV DB, so a clean scaffold may or may not be
       // vuln-free and the exit code is not assertable.
       expect(
@@ -707,7 +707,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           result.output.slice(-2000),
       ).toBe(true);
 
-      // §6.4 no-op proof for the LICENCE half: osv-scanner prints a licence
+      // No-op proof for the LICENCE half: osv-scanner prints a licence
       // summary table only when `--licenses` actually resolved something. Its
       // absence means the licence half never ran — a scan that reports no
       // violations because it checked no licences is the vacuous pass.
@@ -901,7 +901,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           result.output.slice(-2000),
       ).toBe(0);
 
-      // §6.4 no-op proof, part 1 — the scan wrote its report. A missing report
+      // No-op proof, part 1 — the scan wrote its report. A missing report
       // means the container never got far enough to produce one.
       expect(
         report,
@@ -913,11 +913,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         `a clean scaffold's report must be an empty finding array`,
       ).toEqual([]);
 
-      // §6.4 no-op proof, part 2 — and it traversed real commits. `[]` alone
+      // No-op proof, part 2 — and it traversed real commits. `[]` alone
       // proves nothing: it is exactly what a scan that reached NO commits writes.
       expect(
         countGitleaksCommitsScanned(result),
-        `gitleaks reported no commits scanned — the scan was a no-op (§6.4):\n` +
+        `gitleaks reported no commits scanned — the scan was a no-op:\n` +
           result.output.slice(-2000),
       ).toBeGreaterThan(0);
     },
@@ -1069,7 +1069,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
     20 * 60_000,
   );
 
-  // ── gco-doctor — the placeholder lifecycle (§6.3) ───────────────────────
+  // ── gco-doctor — the placeholder lifecycle ──────────────────────────────
   it.skipIf(gate.skip)(
     'gco-doctor — ERRORS on a fresh scaffold (un-replaced placeholders) [negative-equivalent]',
     async () => {
@@ -1077,7 +1077,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         cwd: scaffold.projectDir,
         timeout: 4 * 60_000,
       });
-      // §8: gco-doctor "errors" on a fresh scaffold BY DESIGN (un-replaced
+      // gco-doctor "errors" on a fresh scaffold BY DESIGN (un-replaced
       // `__PLACEHOLDER__` meta, D1 IDs, logos) — this IS its negative.
       expect(
         result.exitCode,
@@ -1144,7 +1144,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         result.exitCode,
         `gco-doctor should PASS after placeholders are replaced — the ` +
-          `positive half of the §6.3 lifecycle:\n` +
+          `positive half of the lifecycle:\n` +
           result.output.slice(-2500),
       ).toBe(0);
     },
@@ -1156,7 +1156,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     'openapi:codegen:check — passes with non-empty generated artifacts [positive]',
     async () => {
-      // §6.4 codegen no-op rule — run `openapi:codegen` ONCE so the generated
+      // Codegen no-op rule — run `openapi:codegen` ONCE so the generated
       // consumer artifacts exist; an empty-vs-empty check is a false pass.
       const gen = await runCommand('pnpm', ['run', 'openapi:codegen'], {
         cwd: scaffold.projectDir,
@@ -1168,7 +1168,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         `root openapi:codegen failed — cannot test the check:\n` +
           gen.output.slice(-2500),
       ).toBe(0);
-      // The worker's generated dir must now be non-empty (the §6.4 proof).
+      // The worker's generated dir must now be non-empty (the no-op proof).
       const { countFilesRecursive } = await import('../harness/run.js');
       const generatedCount = await countFilesRecursive(
         path.join(
@@ -1179,7 +1179,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         generatedCount,
         `openapi codegen produced no generated artifacts — a codegen ` +
-          `check over an empty dir is a false pass (§6.4)`,
+          `check over an empty dir is a false pass`,
       ).toBeGreaterThan(0);
 
       const check = await runCommand(
@@ -1224,7 +1224,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         `scan:semgrep should pass (no ERROR findings) on a clean scaffold:\n` +
           result.output.slice(-2000),
       ).toBe(0);
-      // §6.4 no-op proof — semgrep.json's `paths.scanned` must be non-empty.
+      // No-op proof — semgrep.json's `paths.scanned` must be non-empty.
       const reportPath = path.join(scaffold.projectDir, 'semgrep.json');
       let report: unknown;
       try {
@@ -1235,7 +1235,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       const scannedPaths = semgrepScannedPaths(report);
       expect(
         scannedPaths.length,
-        `semgrep scanned 0 files — the scan was a no-op (§6.4)`,
+        `semgrep scanned 0 files — the scan was a no-op`,
       ).toBeGreaterThan(0);
       // A substring, not a prefix: whether semgrep reports `./edge/…` or
       // `edge/…` for a `.` target is its own business.
@@ -1367,7 +1367,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
 
 /**
  * Replace EVERY placeholder `gco-doctor` checks so its placeholder-readiness
- * check passes — the POSITIVE half of the §6.3 gco-doctor lifecycle.
+ * check passes — the POSITIVE half of the gco-doctor lifecycle.
  * gco-doctor flags these placeholder classes:
  *  1. text tokens — `__PLACEHOLDER_*__` (meta descriptions, theme color), the
  *     D1 `database_id = "placeholder-replace-with-<db>-actual-id"` in `wrangler.toml`,

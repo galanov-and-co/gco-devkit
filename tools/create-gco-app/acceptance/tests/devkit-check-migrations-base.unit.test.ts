@@ -1,6 +1,6 @@
 /**
  * The host's `db:check-base` (`scripts/check-migrations-base.mjs` in the durable-object layer) fails a PR that changes
- * what the base branch already holds in a class's migrations directory (Phase 28, 28.9).
+ * what the base branch already holds in a class's migrations directory.
  *
  * HOW. One temporary repository holds the host at `edge/workers/tenant/`, as a scaffold does. `main` has class `Room`
  * with two entries (`0000` and the deployed `0001`). Each case branches from `main` (or `main-hall`, which adds the

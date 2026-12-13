@@ -1,5 +1,5 @@
 /**
- * UNIT — the `deploy-workers` version read-back, EXECUTED (reusable production deploy plan, D6).
+ * UNIT — the `deploy-workers` version read-back, EXECUTED.
  *
  * `.github/actions/deploy-workers/read-back.mjs` reads the version wrangler uploaded from its
  * ND-JSON output file and requires `wrangler deployments status --json` to route exactly that

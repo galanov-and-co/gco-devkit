@@ -127,7 +127,7 @@ function runPayload(file: string, name: string): unknown[] {
  * The payload of the first FormatJS `locale-data/<tag>.js` along `locale`'s chain (`kmr` reads `ku.js`), as the
  * arguments that file passes to `__addLocaleData`; empty when there is none, which the chain check then refuses. No
  * entry exports it; tests read a locale's own data with it. FormatJS is resolved from `from` (`resolverFor`). Where
- * that install has no file on the chain, the first carried file along it is read (`carried-data.ts`, decision 78).
+ * that install has no file on the chain, the first carried file along it is read (`carried-data.ts`).
  */
 export function readPayload(set: FormatDataSet, locale: string, from?: string): unknown[] {
   const found = payloadFile(set, locale, from);
@@ -135,7 +135,7 @@ export function readPayload(set: FormatDataSet, locale: string, from?: string): 
 }
 
 /**
- * The payload `readPayload` reads for `set` at `locale` when it is a carried file's (`carried-data.ts`, decision 78),
+ * The payload `readPayload` reads for `set` at `locale` when it is a carried file's (`carried-data.ts`),
  * else `undefined`: what `gco-i18n`'s preflight registers into a component's own FormatJS classes and formats a
  * sample with, since a carried file was written by an older FormatJS than the classes that load it. Exported from
  * `./build`.

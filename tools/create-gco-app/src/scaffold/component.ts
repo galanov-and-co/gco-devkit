@@ -202,7 +202,7 @@ export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
 
 /**
  * The website's i18n machinery: the template files a retrofit copies into an
- * existing project to adopt it (gco-devkit#218, #221; decisions.md PD-40).
+ * existing project to adopt it (gco-devkit#218, #221).
  * Every file under `src/i18n/` and `scripts/i18n/`, the two entries that
  * negotiate the root (`src/middleware.ts` in SSR mode, `src/locale-router.ts`
  * in static mode), and every template file those import. What `gco-i18n sync`

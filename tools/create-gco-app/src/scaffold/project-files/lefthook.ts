@@ -115,7 +115,7 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
  * `app/`, `modules/`, `theme/`, …, and there are first-class sources at the
  * component root: `app.config.ts`, `env.d.ts`, `expo-env.d.ts`), and there is
  * NO pre-push hook (native builds / Maestro E2E are far too heavy for hooks and
- * can't even run locally in seconds — design §5.10).
+ * can't even run locally in seconds).
  *
  * ONE `*`, NEVER `**` (gco-devkit#485). The scaffolded `lefthook.yml` sets
  * `glob_matcher: gobwas`, and lefthook compiles patterns with

@@ -287,7 +287,7 @@ describe('osv-scanner.toml — ledger shape', () => {
     expect(raw.indexOf(BEGIN_MARKER, beginAt + 1), 'BEGIN marker duplicated').toBe(-1);
     expect(raw.indexOf(END_MARKER, endAt + 1), 'END marker duplicated').toBe(-1);
 
-    // Phases 5 and 6 assert "every hand-authored override fired a line" against
+    // The ledger checks assert "every hand-authored override fired a line" against
     // the region BELOW the marker. A generated entry that leaked below it would
     // make that assertion fail on a correct migration. Commented-out guidance
     // below the marker is not an entry — match only active table headers.

@@ -1,6 +1,5 @@
 /**
- * run — website visual regression, `vrt:check` (execution plan §6.3 website
- * rows, §6.4).
+ * run — website visual regression, `vrt:check`.
  *
  *  | check     | positive + no-op proof           | negative                 |
  *  |-----------|----------------------------------|--------------------------|
@@ -12,7 +11,7 @@
  * so they run, and are timed, on their own. The describe titles are
  * `run-website-checks`' own, so a row's name does not depend on the file.
  *
- * §6.7 — the later instance (`admin`) runs no `vrt:check` row: the rows invoke
+ * Per instance: the later instance (`admin`) runs no `vrt:check` row: the rows invoke
  * identical tooling over identically rendered sources (see
  * `run-website-checks`' header), so that signal comes from the first instance
  * only.
@@ -113,7 +112,7 @@ function websiteVisual(
   if (!runsVrtPositive && !runsVrtNegative) return;
 
   describe(`website "${name}"`, () => {
-    // §6.3 row: positive (runs in pinned PW image via
+    // The row: positive (runs in pinned PW image via
     // `ghcr.io/galanov-and-co/vrt-runner`) + negative (change a
     // styled component). Gated on Capability.Docker.
     const vrtDocker = requireCapabilities('docker');
@@ -258,13 +257,13 @@ function websiteVisual(
 // engine turn, so no other run rebuilds the tag in between.
 afterAll(() => restoreVrtRunnerImages(), 5 * 60_000);
 
-describe('run — website checks per-instance (full-multi-stack, §6.7) [run]', () => {
+describe('run — website checks per-instance (full-multi-stack) [run]', () => {
   let scaffold: GeneratedScaffold;
   beforeAll(async () => {
     if (gate.skip) return;
     scaffold = (await loadSharedScaffolds()).fullMultiStack;
   });
-  // §6.7 — the same two instances as `run-website-checks`, the second through
+  // The same two instances as `run-website-checks`, the second through
   // the reduced per-instance battery, which registers no `vrt:check` row.
   websiteVisual(() => scaffold, 'main', 'full');
   websiteVisual(() => scaffold, 'admin', 'per-instance');

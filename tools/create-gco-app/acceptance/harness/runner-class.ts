@@ -1,5 +1,5 @@
 /**
- * The reusable-owned runner-routing contract (DA-12, plan steps 6.3-6.5).
+ * The reusable-owned runner-routing contract.
  *
  * Reusable jobs no longer accept a caller-selected runner. Each routable job
  * owns the single organization-variable fleet route; deliberately excluded
@@ -31,13 +31,13 @@ export interface JobRouting {
 }
 
 /**
- * The five built-in-token scopes that require a hosted runner (DE-13).
+ * The five built-in-token scopes that require a hosted runner.
  *
  * `issues` joined the set with the adoptable-SDK notifier
  * (`gco-mobile-expo-adoptable.yml`), which consumes no organisation secret at all — its
  * only credential is a built-in token carrying `issues: write`. That token expires with
  * the job, but while it lives it can open, edit and close issues in the calling
- * repository, which is exactly the reach DE-13 keeps off the self-hosted fleet.
+ * repository, which is exactly the reach the hosted-runner rule keeps off the self-hosted fleet.
  *
  * `portfolio/rules/devops/cicd.md` §7 and `devkit/rules/reusable-workflows.md` §10 carry
  * the same list in prose. All three must move together: §10 cross-references the
@@ -97,7 +97,7 @@ function runsOnKind(value: unknown): string {
  * is outside the contract by construction, and classifying it would require inventing
  * a third route the rule does not define. Skipping it silently was the real defect: an
  * unclassified job entered neither the fleet map nor the hosted set, so the map-equality,
- * hosted-set-equality and DE-13 `validateTokenReach` legs all stayed green over a job
+ * hosted-set-equality and token-reach `validateTokenReach` legs all stayed green over a job
  * pinned to the fleet outside the contract.
  */
 export function jobRoutings(workflowFile: string, doc: unknown): JobRoutingScan {
@@ -259,7 +259,7 @@ export function callerRunnerArgumentProblemsFromText(
   return { callsSeen, problems };
 }
 
-/** Every DE-13 write scope granted by a permissions map. */
+/** Every hosted-only write scope granted by a permissions map. */
 export function de13WriteScopes(perms: unknown): string[] {
   const map = asRecord(perms);
   if (!map) return [];

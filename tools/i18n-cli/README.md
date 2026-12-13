@@ -416,7 +416,7 @@ row is reviewed by that provider's cell on the other row when that cell's model 
 first-pass translation (round 2 re-reviews the reviewer's own correction on the same cell); when it names the same
 model, review runs on the translator's cell as with one provider logged in. `--providers codex` has gpt-6.2-sol
 translate and gpt-6.2-astra review on `high`, the reverse on `max`. Claude's two cells both name claude-opus-5-5, at
-`high` and `xhigh`, so `--providers claude` reviews each row on its translator's cell (owner, 2026-11-21). Those
+`high` and `xhigh`, so `--providers claude` reviews each row on its translator's cell. Those
 reviews are marked `"single-provider": true` too. Only those two rows partner each other, so one provider with any
 other `--category` is a usage error.
 

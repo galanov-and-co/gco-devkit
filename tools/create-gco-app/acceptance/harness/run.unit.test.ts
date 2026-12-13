@@ -535,7 +535,7 @@ describe('HERMES_EXPORT_ROW_KEYS — the mobile rows run-mobile-hermes-export re
 /**
  * The SSR row's `scan:osv` step (gco-devkit#1858), held against real osv-scanner 2.7.1 output: `mode:ssr` on a
  * website scaffold when it installed `workers-og` (red), and after it stopped (green). Both are from published-
- * dependency scaffolds, phase-47/ssr-og logs 03 and 25 of the gco-evidence DO plan run.
+ * dependency scaffolds.
  */
 describe('scan:osv findings on packages new to the lockfile', () => {
   const scan = (name: string, exitCode: number): CommandResult => ({

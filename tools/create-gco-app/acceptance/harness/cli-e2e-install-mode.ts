@@ -1,5 +1,5 @@
 /**
- * The mode of cli.e2e's install-and-tsc proof (`src/cli.e2e.test.ts`, decision 82 of the DO plan).
+ * The mode of cli.e2e's install-and-tsc proof (`src/cli.e2e.test.ts`): it installs from the registry on a release PR.
  *
  * - `registry`, on create-gco-app's release PR: the single `create` a consumer runs, with its install, from the
  *   registry, inside an enclosing repository. That PR's catalog pins are the ones the release gate holds equal to the

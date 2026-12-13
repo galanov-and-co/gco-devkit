@@ -11,10 +11,10 @@
  * - every checkout after `validate-inputs` in `gco-website-deploy-staging.yml` carries
  *   the tag that job resolved, and that job refuses a tag that does not exist (run
  *   against a real git remote);
- * - each deploy job declares `environment:` (D9);
- * - `route-change` reaches `deploy-workers` from both production paths (D2);
+ * - each deploy job declares `environment:`;
+ * - `route-change` reaches `deploy-workers` from both production paths;
  * - no composite reference other than `@v1` exists, which catches the proof-run pin
- *   commit (D11) if it is not reverted;
+ *   commit if it is not reverted;
  * - the production site to verify: `verify-url` may carry a path, while the
  *   `config.PROD_SITE_URL` fallback stays an origin (its step is run with bash).
  */
@@ -178,7 +178,7 @@ describe('the staging validate-inputs step refuses a tag that does not exist', (
   });
 });
 
-describe('environments are declared on the deploy jobs (D9)', () => {
+describe('environments are declared on the deploy jobs', () => {
   it.each([
     [PRODUCTION, 'deploy-website-production', '${{ inputs.github-environment }}'],
     [STAGING, 'deploy-website-staging', '${{ inputs.github-environment }}'],
@@ -196,7 +196,7 @@ describe('environments are declared on the deploy jobs (D9)', () => {
   });
 });
 
-describe('route-change reaches deploy-workers (D2)', () => {
+describe('route-change reaches deploy-workers', () => {
   it.each([
     [PRODUCTION, 'deploy-website-production'],
     [WORKERS, 'deploy'],
@@ -207,7 +207,7 @@ describe('route-change reaches deploy-workers (D2)', () => {
   });
 });
 
-describe('the route guard runs before any D1 migration (D2)', () => {
+describe('the route guard runs before any D1 migration', () => {
   // A refused deploy must change nothing, the database included. Strict on purpose: the check
   // has to be an earlier, unconditional step of the same job, so no `needs`/`if` reasoning can
   // let a migration run after a refusal.
@@ -283,7 +283,7 @@ describe('the route guard runs before any D1 migration (D2)', () => {
   });
 });
 
-describe('no proof-run pin reaches main (D11)', () => {
+describe('no proof-run pin reaches main', () => {
   function files(dir: string): string[] {
     const out: string[] = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {

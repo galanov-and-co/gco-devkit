@@ -4,7 +4,7 @@
  * `validatePortNaming` the stack runs.
  *
  * WHY THIS FILE EXISTS. `validatePortNaming` is the standing guard for half of
- * DE-4's collision class — a bare `"8080:80"` binds one fixed host port, so two
+ * the fixed-name collision class — a bare `"8080:80"` binds one fixed host port, so two
  * checkouts or two runners on a host fight over it, and nothing can offset the
  * conflict because `findFreeOffset` only ever moves ports it can name. The
  * implementation was already here and already correct. What it lacked was a
@@ -17,7 +17,7 @@
  *
  * `validatePortNaming` is IMPORTED, never re-expressed. A second copy of
  * `BARE_PORT_PATTERN` living in a test would be the same duplication defect as
- * C-5 — two declarations, kept in lockstep by hope — and it would let the gate
+ * the shared-scaffolds fixture path once had — two declarations, kept in lockstep by hope — and it would let the gate
  * and the runtime disagree about what a violation is, which is worse than not
  * having the gate.
  *
@@ -109,7 +109,7 @@ describe('compose port naming — the repo holds to its own convention', () => {
     // a file mutated to a bare mapping parses to ZERO names, so the no-op proof
     // fires first and the run reports "the gate looked at nothing" instead of
     // naming the violation. Measured — that is exactly what the first version of
-    // this test did under the step 4.5 mutation. The proof must be independent
+    // this test did under that mutation. The proof must be independent
     // of the property under test.
     expect(files.length, 'no compose file was found at all').toBeGreaterThan(0);
     expect(

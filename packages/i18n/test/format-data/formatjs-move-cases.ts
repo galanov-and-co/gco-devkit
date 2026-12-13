@@ -1,5 +1,5 @@
 /**
- * The registry languages the FormatJS majors move touches (decision 78): the 12 whose every format set is their
+ * The registry languages the FormatJS majors on CLDR 49 change: the 12 whose every format set is their
  * `format_locale`'s, and gn, pap, ts and tpi, formatted from the data carried in `vendor/formatjs-data`. Shared by the
  * Node, web-realm and Workers tests.
  */

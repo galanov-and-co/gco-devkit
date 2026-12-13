@@ -1,5 +1,5 @@
 /**
- * CONTRACT — the local fake deploy door against a real one (hub host plan Phase 41, 41.2, QA "Contract").
+ * CONTRACT — the local fake deploy door against a real one.
  *
  * `devkit-deploy-door.unit.test.ts` trusts a fake door's answers; this checks the two a real door can be asked
  * for without deploying anything, on each environment's door, `https://svc-deploy-<env>.galanov.co`:

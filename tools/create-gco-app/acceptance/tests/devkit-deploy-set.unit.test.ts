@@ -1,6 +1,6 @@
 /**
  * UNIT — the deploy action's set, its production tag check and its step (`.github/actions/deploy/src/set.ts`,
- * `resolve.ts`, `deploy.ts`; hub host plan Phase 41, 41.1).
+ * `resolve.ts`, `deploy.ts`).
  *
  * Each runs against a fixture checkout (release-please config and manifest, a Go service, a Postgres database
  * package, a frontend) and a fake GitHub API and GHCR behind an injected `fetch`. The step's deploys go

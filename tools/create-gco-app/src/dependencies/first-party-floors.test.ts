@@ -29,7 +29,7 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
   {
     name: '@galanov-and-co/gco-doctor',
     floor: '3.4.0',
-    because: 'its i18n rule recognises `@galanov-and-co/i18n-cli`, the only name the templates declare (PD-121)',
+    because: 'its i18n rule recognises `@galanov-and-co/i18n-cli`, the only name the templates declare',
     source: 'tools/gco-doctor/package.json',
   },
   {

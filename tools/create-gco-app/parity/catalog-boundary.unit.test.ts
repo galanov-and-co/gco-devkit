@@ -10,11 +10,8 @@
  * plausibly answer the deletion of one hand-maintained list with two copies of
  * its replacement, and a second copy is a drift surface with no gate on it.
  *
- * WHY IT SITS IN `parity/` RATHER THAN AT THE PATH THE PLAN NAMED. Phase 2 step
- * 2.17 names `src/dependencies/catalog-boundary.{ts,test.ts}`, written on the
- * premise that Phase 3 would EMIT devkit's copy into the template. Phase 3
- * landed the other way round — engine and both Jest suites shipped in the
- * template tree first — so the artefact that was still missing is a
+ * WHY IT SITS IN `parity/` RATHER THAN UNDER `src/dependencies/`. The engine
+ * and both Jest suites live in the template tree, so what devkit needs is a
  * devkit-runnable FIXTURE proof, not a second implementation. `parity/` is this
  * package's own home for a devkit test that imports a template module: it is the
  * only tree collected by the `templates` vitest project rather than the
@@ -28,8 +25,7 @@
  * template's mobile package is a `.eta` that is never installed. None of the four
  * manipulations below is expressible against that tree. Fixtures are what make
  * the failure modes constructible at all — they are not a substitute for the real
- * install, which is where the scaffold (step 3.2f) and nightale (step 4.4d) run
- * the same engine.
+ * install, which is where the scaffold and nightale run the same engine.
  */
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

@@ -1,5 +1,5 @@
 /**
- * Structure-tier assertions (execution plan §6.2, §6.4).
+ * Structure-tier assertions.
  *
  * Structural checks run in seconds with NO install: parse files, walk the
  * tree, resolve references. They are the cheapest tier and the foundation for
@@ -74,7 +74,7 @@ export async function dockerComposeConfig(
 /**
  * Assert a parsed compose config contains EXACTLY the expected service keys
  * (set equality). Throws a descriptive error listing missing/unexpected keys.
- * This is the §6.4 "expected service keys present, not just valid YAML" rule.
+ * The rule: expected service keys present, not just valid YAML.
  */
 export function assertComposeServices(
   config: ComposeConfig,
@@ -120,8 +120,8 @@ export interface DanglingCopyOptions {
    * `COPY` source paths to treat as expected even when absent — build-time
    * artifacts a clean (pre-install) scaffold legitimately lacks. `pnpm-lock.yaml`
    * is the canonical example: the website/worker Dockerfiles `COPY` it, but it
-   * only exists after `pnpm install` / Phase-1 lockfile generation (§6.8). A
-   * dangling-ref test for the F4 class (`COPY packages/`) should keep this on
+   * only exists after `pnpm install` / the generate phase's lockfile. A
+   * dangling-ref test for a missing `COPY` source (`COPY packages/`) should keep this on
    * its default so it does not flag the lockfile.
    */
   readonly ignore?: readonly string[];
@@ -179,7 +179,7 @@ export async function findDanglingCopyRefs(
  * Scan EVERY Dockerfile a scaffold's `compose.yaml` `build:` blocks reference,
  * each against ITS OWN build context, and return all dangling `COPY` sources.
  *
- * This is the scenario-wide F4-class check (§6.6 "no dangling file refs"):
+ * This is the scenario-wide "no dangling file refs" check:
  * `findDanglingCopyRefs` alone resolves a single Dockerfile against the
  * project root, but the Go service's compose build uses `context: ./server/api`
  * — a `COPY go.mod ./` there must be checked against `server/api/`, not the
@@ -329,7 +329,7 @@ export async function readPackageScripts(
 /**
  * Parse the target names declared by a `Makefile`. A make target is a line of
  * the form `name: …` at column 0 where `name` is not a variable assignment and
- * not a special target. Used by the §6.6 check to confirm a `make <target>` CI
+ * not a special target. Used by the CI-mapping check to confirm a `make <target>` CI
  * step maps to a real scaffolded target.
  */
 export async function readMakefileTargets(
@@ -358,7 +358,7 @@ export async function readMakefileTargets(
  * the `${{ matrix.path }}` / `paths_released` matrix in `release.yml` and
  * `release/upload-artifacts.yml` expands to.
  *
- * The §6.6 check needs this to resolve a matrix-parameterized `run:` step: a
+ * The CI-mapping check needs this to resolve a matrix-parameterized `run:` step: a
  * `pnpm build` step keyed on `matrix.path` runs once per released package.
  * Returned scaffold-relative; empty for a root-only scaffold.
  */
@@ -383,8 +383,8 @@ export async function releasePackagePaths(
 /**
  * Map each scaffolded workspace's pnpm package NAME (the `name` field, e.g.
  * `@worker/api`, `@d1/main`, `e2e`, `@packages/openapi`) to its directory,
- * scaffold-relative. Drives the `pnpm --filter <pkg>` resolution in the §6.6
- * check. Reads `pnpm-workspace.yaml` for the member globs, then each member's
+ * scaffold-relative. Drives the `pnpm --filter <pkg>` resolution in the
+ * CI-mapping check. Reads `pnpm-workspace.yaml` for the member globs, then each member's
  * `package.json` `name`.
  */
 export async function workspacePackageDirs(

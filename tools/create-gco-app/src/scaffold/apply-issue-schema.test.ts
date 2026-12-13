@@ -1,5 +1,5 @@
 /**
- * `issues schema apply` at repo creation (plan phase 7, step 7.6).
+ * `issues schema apply` at repo creation.
  *
  * Every case asserts the OUTCOME LINE, not just the exit path: the design's requirement is
  * that a failure is reported and names the fallback, and a message that merely exists

@@ -1,8 +1,8 @@
 /**
- * Phase 1 scaffolder tests for the `mobile` (Expo/React Native) component type.
+ * Scaffolder tests for the `mobile` (Expo/React Native) component type.
  *
  * Covers: path resolution, manifest write, template render output for BOTH the
- * `create` and `add` flows, compose opt-out (design §5.17), release-please
+ * `create` and `add` flows, compose opt-out, release-please
  * `node` entry, workspace membership, app-identity substitution, and the
  * silent-gate audit outcome (mobile stays components-array-driven — it does NOT
  * join the `hasComponentType` shape, so a mobile-only project emits no
@@ -609,7 +609,7 @@ describe('createProject — mobile component', () => {
     ).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it('emits NO compose service (first compose-opt-out type — §5.17)', async () => {
+  it('emits NO compose service (first compose-opt-out type)', async () => {
     const targetDir = await scaffoldMobileOnly();
     const compose = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
       services?: Record<string, unknown>;
@@ -645,7 +645,7 @@ describe('createProject — mobile component', () => {
   it('substitutes app identity from org + project + component', async () => {
     const targetDir = await scaffoldMobileOnly();
     const appConfig = await readText(path.join(targetDir, 'mobile', 'app', 'app.config.ts'));
-    // Fixed co.galanov reverse-DNS root; org is not part of the id (design §5.9).
+    // Fixed co.galanov reverse-DNS root; org is not part of the id.
     expect(appConfig).toContain("bundleIdentifier: 'co.galanov.myproduct.app'");
     expect(appConfig).toContain("package: 'co.galanov.myproduct.app'");
     expect(appConfig).toContain("scheme: 'myproductapp'");
@@ -822,7 +822,7 @@ describe('createProject — mobile component', () => {
     const targetDir = await scaffoldMobileOnly();
     const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
     const scripts = pkg['scripts'] as Record<string, string>;
-    // The component sits two levels below the product root, where `i18n/` is, and syncs itself alone (PD-114).
+    // The component sits two levels below the product root, where `i18n/` is, and syncs itself alone.
     expect(scripts['i18n:sync']).toBe('gco-i18n sync --root ../.. --component app');
     // EAS prebuilds before its post-install hook, so the sync runs in the pre-install hook, which installs first: nothing is installed there yet.
     // The registry credential is written before that install (gco-devkit#977).
@@ -1108,7 +1108,7 @@ describe('createProject — mobile component', () => {
     const eslint = await readText(path.join(base, 'eslint.config.mjs'));
     const screen = await readText(path.join(base, 'src', 'app', 'index.tsx'));
 
-    // The rule now comes from the shared config's mobile i18n set (PD-102),
+    // The rule now comes from the shared config's mobile i18n set,
     // which the emitted config must pass its own plugin and platform to.
     expect(eslint).toMatch(/plugin: localPlugin,\s*platform: 'mobile'/);
     expect(eslint).toContain('...i18nRestrictedSyntax');
@@ -1413,7 +1413,7 @@ describe('addComponent — mobile parity with create', () => {
     );
   });
 
-  it('gives sibling mobile apps distinct bundle IDs (§6.7)', async () => {
+  it('gives sibling mobile apps distinct bundle IDs', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1489,7 +1489,7 @@ describe('addComponent — mobile parity with create', () => {
   });
 });
 
-// ─── lefthook mobile hooks (§5.10) ───────────────────────────────────────────
+// ─── lefthook mobile hooks ───────────────────────────────────────────────────
 
 interface LefthookSection {
   commands: Record<string, { root?: string; glob?: string; run?: string; stage_fixed?: boolean }>;
@@ -1535,7 +1535,7 @@ describe('lefthook — mobile pre-commit hooks', () => {
     expect(commands['app-lint-code']?.stage_fixed).toBe(true);
     expect(commands['app-lint-tsc']?.run).toBe('pnpm lint:tsc');
     expect(commands['app-test-unit']?.run).toBe('pnpm test:unit:related {staged_files}');
-    // No mobile pre-push hooks (native builds / Maestro are too heavy — §5.10).
+    // No mobile pre-push hooks (native builds / Maestro are too heavy).
     const prePush = doc['pre-push']?.commands ?? {};
     expect(Object.keys(prePush).filter((k) => k.startsWith('app-'))).toEqual([]);
   });
@@ -1576,7 +1576,7 @@ describe('lefthook — mobile pre-commit hooks', () => {
   });
 });
 
-// ─── CI/CD workflow rendering (§5.11–§5.14) ──────────────────────────────────
+// ─── CI/CD workflow rendering ────────────────────────────────────────────────
 
 interface WorkflowDoc {
   on?: Record<string, unknown>;
@@ -1779,11 +1779,11 @@ describe('mobile workflows — rendering', () => {
   });
 });
 
-// ─── OpenAPI client (Path B — react-query over the calls graph) ──────────────
+// ─── OpenAPI client (react-query over the calls graph) ───────────────────────
 
-describe('mobile OpenAPI client — calls edge + react-query (Path B)', () => {
+describe('mobile OpenAPI client — calls edge + react-query', () => {
   // Mobile + worker: the worker owns `edge.yaml`, and mobile consumes it via a
-  // `calls` edge generated in orval's react-query client mode (design §5.8).
+  // `calls` edge generated in orval's react-query client mode.
   // Shared read-only scaffold — own afterAll (not tempDirs, which afterEach
   // would delete between the block's assertions).
   let dir: string;

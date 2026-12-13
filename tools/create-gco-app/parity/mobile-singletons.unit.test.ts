@@ -23,8 +23,8 @@
  * only direct dependencies would otherwise report a clean tree over 94% of which
  * it never looked. No fixture can clear that floor, and lowering it to make one
  * fit would disarm the check these tests exist to protect. So the READER is
- * proven by its own floor and by the real-tree runs (step 3.2f in a scaffold,
- * step 4.4d in nightale); the ASSERTION is proven here, against subtrees written
+ * proven by its own floor and by the real-tree runs (in a scaffold and in
+ * nightale); the ASSERTION is proven here, against subtrees written
  * out by hand, which is the only way the two-copy cases are constructible at all.
  *
  * SCOPED TO THE MOBILE IMPORTER'S SUBTREE, and the last `it()` is the reason.
@@ -183,8 +183,8 @@ describe('it fires on a duplicated member', () => {
     // `@shopify/react-native-skia@2.6.2 → react-reconciler@0.31.0 →
     // scheduler@0.25.0` alongside `react-native@0.86.2`'s exact `0.27.0`. The
     // hand-listed gate named neither package, so it reported a clean tree over a
-    // real duplication. Step 4.4d must dedupe this or record it as a justified
-    // exclusion with an expiry BEFORE wiring the gate into nightale — a gate that
+    // real duplication. Nightale must dedupe this or record it as a justified
+    // exclusion with an expiry BEFORE it wires the gate in — a gate that
     // is red on arrival with no recorded decision is a gate that gets muted.
     const subtree = subtreeOf({
       ...Object.fromEntries(

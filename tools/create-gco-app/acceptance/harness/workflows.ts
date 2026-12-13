@@ -1,6 +1,6 @@
 /**
- * CI command extraction, resolution & classification (execution plan §6.6 +
- * the §2 governing rule).
+ * CI command extraction, resolution & classification, for the governing rule
+ * that every CI run step maps to a scaffolded command.
  *
  * THE PROBLEM. A scaffolded `.github/workflows/*.yml` is a THIN CALLER — it
  * carries almost no `run:` steps; it `uses:` a reusable workflow in the devkit
@@ -29,8 +29,8 @@
  *                              the above for every generated workflow and
  *                              return the classified step inventory.
  *
- * The §6.6 structure test then asserts every PROJECT-SCRIPT / MAKE step maps to a
- * real scaffolded script/target — and (the §6.4 no-op guard) that the analysis
+ * The CI command mapping structure test then asserts every PROJECT-SCRIPT / MAKE step maps to a
+ * real scaffolded script/target — and (the no-op guard) that the analysis
  * actually FOUND and classified `run:` steps, never vacuously passes on zero.
  */
 
@@ -100,7 +100,7 @@ export interface RunStep {
   readonly workingDirectory?: string;
 }
 
-/** The full §6.6 analysis for one generated workflow (caller + reachable reusables). */
+/** The full CI command analysis for one generated workflow (caller + reachable reusables). */
 export interface WorkflowAnalysis {
   /** The generated caller workflow, scaffold-relative (e.g. `.github/workflows/go-api-ci.yml`). */
   readonly callerWorkflow: string;
@@ -111,14 +111,14 @@ export interface WorkflowAnalysis {
   /**
    * Reusable-workflow `uses:` that pointed into the devkit `gco-*.yml` but
    * could NOT be resolved to a file — a dangling reusable-workflow ref, itself
-   * a bug the §6.6 test should fail on.
+   * a bug the CI command mapping test should fail on.
    */
   readonly unresolvedReusables: readonly string[];
   /** Every `run:` step from the caller + every reachable reusable workflow. */
   readonly runSteps: readonly RunStep[];
 }
 
-/** The §6.6 analysis across ALL of a scaffold's generated workflows. */
+/** The CI command analysis across ALL of a scaffold's generated workflows. */
 export interface ScaffoldCiAnalysis {
   /** Per-caller-workflow analyses. */
   readonly perWorkflow: readonly WorkflowAnalysis[];
@@ -654,7 +654,7 @@ export async function analyzeWorkflow(
 }
 
 /**
- * The §6.6 entry point: analyze EVERY generated `.github/workflows/*.yml` in a
+ * The entry point: analyze EVERY generated `.github/workflows/*.yml` in a
  * scaffold. Returns per-workflow analyses plus a flat, deduped step inventory.
  */
 export async function analyzeScaffoldCi(
@@ -721,7 +721,7 @@ function joinPkg(dir: string): string {
  * True when a working-directory still contains an unresolved `${{ … }}`
  * expression after input substitution — i.e. a MATRIX-parameterized step
  * (`${{ matrix.website-path }}`, `${{ matrix.path }}`). Such a step runs once
- * per matrix entry; the §6.6 check resolves it against the relevant set of
+ * per matrix entry; the mapping check resolves it against the relevant set of
  * scaffolded workspaces rather than a single dir.
  */
 export function isMatrixWorkingDir(workingDirectory: string | undefined): boolean {

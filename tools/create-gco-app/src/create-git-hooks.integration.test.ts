@@ -4,7 +4,7 @@
  * The scaffold's `pnpm install` runs lefthook's postinstall, which installs the hooks in the repository it finds from
  * the target, and the install runs before `git init`, with no repository discoverable (gco-devkit#1037). So unless
  * step 11 installs them after the initial commit, the scaffold refuses no commit at all: not an incomplete catalog
- * (`i18n-check`, PD-32), not a commit to `main`.
+ * (`i18n-check`), not a commit to `main`.
  *
  * The registry install is the one thing stood in for. The injected `pnpm` runs, for `install`, lefthook's own
  * postinstall script from this workspace, in the target directory and the environment `createProject` hands it,

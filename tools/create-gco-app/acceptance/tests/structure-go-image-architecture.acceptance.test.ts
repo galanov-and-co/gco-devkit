@@ -257,7 +257,7 @@ async function walkScaffold(scaffold: GeneratedScaffold): Promise<WalkResult> {
  *
  * Same membership, and the same reason, as `NO_BUILD_SCENARIOS` in
  * `structure-dangling-refs`: `root-only`'s compose carries traefik and nothing buildable,
- * and mobile is a compose opt-out (design §5.17), so neither scaffold contains a
+ * and mobile is a compose opt-out, so neither scaffold contains a
  * Dockerfile for the walk to find.
  */
 const NO_DOCKERFILE_SCENARIOS = new Set(['root-only', 'mobile-only']);

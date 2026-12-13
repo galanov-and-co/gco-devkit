@@ -1,6 +1,6 @@
 /**
  * `WEBSITE_I18N_CLOSURE` is the list a retrofit copies to adopt the website's
- * i18n machinery (gco-devkit#218, #221; decisions.md PD-40). A hand-kept list
+ * i18n machinery (gco-devkit#218, #221). A hand-kept list
  * rots the day a listed file imports one that is not listed: the retrofit then
  * copies a file that does not compile, and nothing here would say so.
  *

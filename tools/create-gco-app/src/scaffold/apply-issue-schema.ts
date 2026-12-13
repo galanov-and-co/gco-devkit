@@ -1,6 +1,5 @@
 /**
- * Close the work-tracking schema's drift for a newly scaffolded repository
- * (plan phase 7, step 7.6).
+ * Close the work-tracking schema's drift for a newly scaffolded repository.
  *
  * ── Always a dry run, never `--apply` ────────────────────────────────────────
  * `issues schema apply` is additive-only and prints the plan it would carry out; only

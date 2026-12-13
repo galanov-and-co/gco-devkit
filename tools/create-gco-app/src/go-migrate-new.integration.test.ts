@@ -157,7 +157,7 @@ describe('the migration generators write the name gco-doctor requires', () => {
     }
     newMigration(p.dbRoot, 'billing', ['add', 'index']);
     newMigration(p.dbRoot, 'main', ['add', 'email']);
-    // §6.4 no-op guard: the rule has migrations to read in both schemas.
+    // No-op guard: the rule has migrations to read in both schemas.
     expect((await p.sqlFiles('main')).length).toBe(2);
     expect((await p.sqlFiles('billing')).length).toBe(3);
     expect(await dbStructureRule.run(p.projectDir, await readDoctorManifest(p.projectDir))).toEqual([]);

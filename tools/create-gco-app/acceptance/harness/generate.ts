@@ -1,15 +1,16 @@
 /**
- * Phase 1 — Generate (execution plan §6.1, §6.7).
+ * The generate phase.
  *
  * Scaffolds a scenario into an ISOLATED per-scenario temp dir and links the
  * CURRENT devkit checkout via `useLocalDeps` so every later phase exercises
  * THIS code, not published packages. Any generation failure is a generation
  * bug — these helpers throw, and the calling test fails.
  *
- * Two generation entry points, both required by §6.7:
+ * Generation entry points (create and add are both required, since add-only
+ * behaviour drifts from create):
  *  - `generateViaCreate`  — programmatic `createProject()` (all scenarios).
  *  - `generateViaAdd`     — start minimal, then `addComponent`/`addDatabase`/
- *                           `addSchema`/`addBinding` incrementally (D7 drift,
+ *                           `addSchema`/`addBinding` incrementally (hook-set drift,
  *                           workflow emission, compose updates are add-only).
  *  - `generateViaCli`     — the REAL CLI as a subprocess, for one scenario, to
  *                           prove end-to-end fidelity of the binary itself.
@@ -54,10 +55,10 @@ const PROJECT_NAME = 'acceptance-app';
 const ORG = 'galanov-and-co';
 const DOMAIN = 'acceptance.local';
 
-/** How Phase 1 was driven — recorded on the result for assertions/diagnostics. */
+/** How the generate phase was driven — recorded on the result for assertions/diagnostics. */
 export type GenerationMode = 'create' | 'add' | 'cli';
 
-/** The product of Phase 1 — everything later phases need. */
+/** The product of the generate phase — everything later phases need. */
 export interface GeneratedScaffold {
   /** The scenario this scaffold was generated from. */
   readonly scenario: Scenario;
@@ -75,13 +76,13 @@ export interface GenerateOptions {
   /**
    * When true, link the current devkit checkout into the `overrides:` block of
    * the scaffold's `pnpm-workspace.yaml` — the only place pnpm 11 reads them —
-   * so build/run installs resolve `@galanov-and-co/*` to THIS code. Default true — the whole point of the suite (§6.1). Disable only for
+   * so build/run installs resolve `@galanov-and-co/*` to THIS code. Default true — the whole point of the suite. Disable only for
    * a deliberate published-deps test.
    */
   linkLocalDeps?: boolean;
   /**
    * When true, generate a `pnpm-lock.yaml` after scaffolding so build/run can
-   * `pnpm install --frozen-lockfile` deterministically (§6.8). Default false —
+   * `pnpm install --frozen-lockfile` deterministically. Default false —
    * the structure tier never installs, so it skips the (slow) lockfile step.
    * build/run generation helpers pass `true`.
    */
@@ -103,23 +104,23 @@ export interface GenerateOptions {
   goModTidy?: boolean;
 }
 
-// ─── Lockfile (§6.8) ─────────────────────────────────────────────────────────
+// ─── Lockfile ───────────────────────────────────────────────────────────────
 
 /**
  * Generate a `pnpm-lock.yaml` for a freshly scaffolded project.
  *
- * DECISION (§6.8 / §7 resolved): Phase 1 GENERATES the lockfile via
+ * The generate phase GENERATES the lockfile via
  * `pnpm install --lockfile-only`. Rationale:
  *  - `--lockfile-only` resolves the full dependency graph and writes
  *    `pnpm-lock.yaml` WITHOUT materializing `node_modules` — fast, and it
  *    keeps the "generate" and "install" phases cleanly separable.
  *  - With a committed lockfile, build/run can `pnpm install --frozen-lockfile`,
  *    which is deterministic and fails loudly on drift.
- *  - Dev scaffolds intentionally ship none (§8) — this is acceptance-only.
+ *  - Dev scaffolds intentionally ship none — this is acceptance-only.
  *
  * `--ignore-scripts` keeps lockfile generation side-effect-free (no postinstall
  * codegen). Throws on failure — a scaffold whose deps cannot resolve is a
- * generation/template bug, exactly what Phase 1 must catch.
+ * generation/template bug, exactly what the generate phase must catch.
  *
  * It resolves under the scaffold's own maturity gate: no `--config.*` flag and
  * no environment of its own, either of which would relax the gate for this one
@@ -166,7 +167,7 @@ async function finalize(
     // `useLocalDeps` writes the `link:` refs straight into the scaffold's
     // `pnpm-workspace.yaml` `overrides:` — the only place pnpm 11 reads them —
     // so a build/run `pnpm install` resolves `@galanov-and-co/*` to THIS checkout
-    // (§6.1). Until gco-devkit#483 it wrote them to `package.json` instead and
+    // rather than published packages. Until gco-devkit#483 it wrote them to `package.json` instead and
     // this step had to mirror them across; `harness/local-deps.ts` is gone with
     // the defect that forced it.
     await linkDevkit(projectDir);
@@ -219,10 +220,10 @@ export async function generateViaCreate(
 // ─── Entry point 2: incremental add ──────────────────────────────────────────
 
 /**
- * Generate a scenario via the INCREMENTAL `add` path (§6.7): scaffold a
+ * Generate a scenario via the INCREMENTAL `add` path: scaffold a
  * root-only project, then `addDatabase` each database and `addComponent` each
  * component one at a time. This is the path that catches add-vs-create drift
- * (lefthook D7, workflow emission, compose updates).
+ * (the lefthook hook set, workflow emission, compose updates).
  *
  * Databases are added before components so implicit single-DB bindings resolve
  * exactly as `createProject()` orders them.
@@ -257,7 +258,7 @@ export async function generateViaAdd(
   }
 
   // Step 3: add components incrementally. `skipWorkflowRender` is left false so
-  // the add-path workflow emission is exercised (a §6.7 add-only concern).
+  // the add-path workflow emission is exercised (an add-only concern).
   for (const comp of scenario.components) {
     if (comp.role === 'durable-object') {
       await addDurableObject(comp.name, { projectRoot: projectDir });
@@ -288,7 +289,7 @@ async function applyBindings(projectDir: string, scenario: Scenario): Promise<vo
 
 /**
  * Add a schema to an already-generated scaffold's database (exposes
- * `addSchema` to schema-coverage tests — §6.7 "add each schema type").
+ * `addSchema` to schema-coverage tests, which add each schema type).
  * Mutates the scaffold in place; pair with `withMutatedCopy` if isolation is
  * needed.
  */
@@ -302,7 +303,7 @@ export async function addSchemaTo(
 
 /**
  * Add a component↔database binding to an already-generated scaffold (exposes
- * `addBinding` for binding-coverage tests — §6.7). Mutates in place.
+ * `addBinding` for binding-coverage tests). Mutates in place.
  */
 export async function addBindingTo(
   scaffold: GeneratedScaffold,
@@ -316,7 +317,7 @@ export async function addBindingTo(
 
 /**
  * Generate a scenario by invoking the REAL `create-gco-app` binary as a
- * subprocess (§6.7 — exactly one scenario uses this, for end-to-end fidelity:
+ * subprocess (exactly one scenario uses this, for end-to-end fidelity:
  * argv parsing, the commander layer, the entrypoint, none of which the
  * programmatic API exercises).
  *

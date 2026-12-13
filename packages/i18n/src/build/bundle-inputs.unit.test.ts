@@ -35,7 +35,7 @@ describe('classifyBundleInput', () => {
     ['astro:data-layer-content-chunk:0', 'content-data-store'],
     [`${FORMATJS}/locale-data/fr.js`, 'formatjs-locale-data'],
     [`${root}/frontend/web/src/i18n/intl/fr.js`, 'formatjs-locale-data'],
-    // The FormatJS files @galanov-and-co/i18n carries (decision 78), from the store and from a workspace link.
+    // The FormatJS files @galanov-and-co/i18n carries for languages the pinned FormatJS dropped, from the store and from a workspace link.
     [`${root}/node_modules/.pnpm/@galanov-and-co+i18n@4.0.0/node_modules/@galanov-and-co/i18n/vendor/formatjs-data/intl-datetimeformat/gn.js`, 'formatjs-locale-data'],
     [`${root}/packages/i18n/vendor/formatjs-data/intl-listformat/tpi.js`, 'formatjs-locale-data'],
     [`${root}/node_modules/.pnpm/vite@8.3.8/node_modules/vite/dist/node/index.js`, 'build-tool'],

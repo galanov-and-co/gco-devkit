@@ -1,6 +1,5 @@
 /**
- * UNIT — the deploy door client (`.github/actions/deploy/src/door.ts`), EXECUTED against a local fake door
- * (hub host plan Phase 41, 41.2).
+ * UNIT — the deploy door client (`.github/actions/deploy/src/door.ts`), EXECUTED against a local fake door.
  *
  * The fake answers each shape a real door gives: connection refused, no headers, Cloudflare's 502, 503, 504
  * and 530, Access's 401 and 403 (its refusal and the deployer's ready answer are `harness/deploy-door-fake.ts`'s,
@@ -10,8 +9,8 @@
  * the 10 s and 30 s retry waits are stepped exactly; the sockets are real.
  *
  * The red cases each block exists for: a 403 counted as unreachable; a retry after an attempt id; a `job`
- * line or its time dropped, or the output held until the result line (Phase 51's readings found nothing in the
- * job's log); a request without the client's own User-Agent (the doors' zone refuses a client's default one).
+ * line or its time dropped, or the output held until the result line (the job's log then shows nothing while
+ * the deploy runs); a request without the client's own User-Agent (the doors' zone refuses a client's default one).
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';

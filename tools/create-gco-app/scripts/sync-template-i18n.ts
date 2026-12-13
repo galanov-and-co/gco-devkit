@@ -13,7 +13,7 @@
  *
  * The pseudo-locales' part of the lock is rebuilt: their entries, and their catalogs' hashes. Of the committed lock
  * only the translated languages are carried over as they stand: the entries, signals and `i18n/<tag>.json` hashes
- * `gco-i18n lock import` merged in (phase-12-drill.md step 10). Nothing else is: every other file hash is `sync`'s,
+ * `gco-i18n lock import` merged in. Nothing else is: every other file hash is `sync`'s,
  * of a file a scaffold's own `sync` writes for its own components, and a go-ahead ledger is one product's spend.
  *
  * No model is called here, so a translated language cannot be repaired here, only checked. `--check` makes a scratch
@@ -80,7 +80,7 @@ function readCommittedLock(i18nDir: string): Lock {
       `${(error as Error).message}. Resolve the conflict in it, or restore it from the last commit that had it ` +
         `(git checkout <commit> -- tools/create-gco-app/${RELATIVE_LOCK}), then run pnpm sync:template-i18n. ` +
         'Deleting it loses every translated language: their entries come back only through gco-i18n lock import ' +
-        'from a translation scaffold (phase-12-drill.md "Template catalogs").',
+        'from a translation scaffold.',
     );
   }
 }
@@ -243,7 +243,7 @@ function lockProblems(i18nDir: string, lock: Lock, refused: readonly Refused[]):
         'A catalog is never edited in the template, not to delete a key and not to mark a value "manual", and a template has ' +
         `no .gco.spec.json to omit a language in. A language is dropped by removing ${TEMPLATE_I18N}/<tag>.json and entries.<tag>, ` +
         `languages.<tag> and files["i18n/<tag>.json"] from ${RELATIVE_LOCK}. Every other repair goes through the translation ` +
-        'scaffold: translate there, copy the catalogs and run gco-i18n lock import (phase-12-drill.md "Template catalogs"), ' +
+        'scaffold: translate there, copy the catalogs and run gco-i18n lock import, ' +
         'then pnpm sync:template-i18n.',
       formatReport(found, 'in a scratch product of the template').trimEnd(),
     );

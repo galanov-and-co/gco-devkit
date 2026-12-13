@@ -108,7 +108,7 @@ describe('deploy rule — a conforming config', () => {
     expect(await run(WEBSITE, WORKER)).toEqual([]);
   });
 
-  it('reports nothing for a Worker with no route in either environment: an HTTP worker, and a host (decision 86)', async () => {
+  it('reports nothing for a Worker with no route in either environment: an HTTP worker, and a host', async () => {
     const noRoutes = wrangler({ staging: 'workers_dev = false\npreview_urls = false', production: 'workers_dev = false\npreview_urls = false\nroutes = []' });
     write(WORKER, 'wrangler.toml', noRoutes);
     expect(await run(WORKER)).toEqual([]);

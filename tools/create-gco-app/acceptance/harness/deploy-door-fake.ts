@@ -1,5 +1,5 @@
 /**
- * The local fake deploy door's two answers a real door is checked against (hub host plan Phase 41, 41.2):
+ * The local fake deploy door's two answers a real door is checked against:
  * the deployer's `GET /ready` when it is ready, and Access's refusal of a request with no service token.
  *
  * `devkit-deploy-door.unit.test.ts` answers with these, and `devkit-deploy-door.contract.test.ts` puts the same

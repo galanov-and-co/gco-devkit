@@ -118,7 +118,7 @@ describe('createOrvalConfig — frontend (fetch / tags-split)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mobile (react-query / tags-split) variant — Path B
+// Mobile (react-query / tags-split) variant
 // ---------------------------------------------------------------------------
 
 describe('createOrvalConfig — mobile (react-query / tags-split)', () => {

@@ -655,8 +655,8 @@ describe('copyScaffold — copy ladder', () => {
       ),
     );
     expect(failure?.message).toBeDefined();
-    // The message names the PIN and the method that RAN — step 2.8 reads this
-    // line to tell a flake from a regression.
+    // The message names the PIN and the method that RAN — a reader of the
+    // log uses this line to tell a flake from a regression.
     expect(failure?.message).toMatch(/GCO_COPY_METHOD=copy pinned; method copy ran and failed/);
     // …and it carries the tree-not-method note, so a FIFO in the source is not
     // filed as "the `copy` method is broken".
@@ -731,7 +731,7 @@ describe('copyScaffold — copy ladder', () => {
     // The strict-pin row above pins the `copy` method, where `pinned === method` and the
     // message is character-identical whether or not it distinguishes them. A
     // FILTERED copy is the one shape that separates the two: `ladderFor` forces
-    // the `copy` method whatever the pin says. Step 2.8 reads exactly this line to decide
+    // the `copy` method whatever the pin says. A reader of the log uses exactly this line to decide
     // whether a failure is a flake or a regression, so it is asserted.
     const scenarioDir = await makeScenarioDir('pin-ran');
     const projectDir = projectDirFor(scenarioDir, 'a');

@@ -1,18 +1,18 @@
 /**
- * Proof-of-life acceptance test (execution plan §6 Part 2).
+ * Proof-of-life acceptance test.
  *
  * This is the ONE end-to-end test that exercises the harness foundation. It is
  * deliberately small — later agents add the full per-check structure/build/run matrix on
  * top of these same helpers. Its job is to prove the foundation works:
  *
- *  - Phase 1 — generate the `full-stack` scenario into an isolated temp dir
+ *  - generate — the `full-stack` scenario into an isolated temp dir
  *    with the current devkit checkout linked (`generateViaCreate`).
  *  - structure — `docker compose config` PARSES and exposes exactly the
- *    expected service keys (§6.4 "service keys present, not just valid YAML").
+ *    expected service keys ("service keys present, not just valid YAML").
  *  - structure — the website Dockerfile has no dangling `COPY` source
- *    (the F4-class bug).
+ *    (a missing `COPY` source).
  *  - Capability gating — the Docker-dependent assertion `skip`s VISIBLY when
- *    Docker is unavailable, never silently passes (§6.8).
+ *    Docker is unavailable, never silently passes.
  *  - Cleanup — the scenario temp dir is removed on success and failure.
  *
  * `full-stack` = website:main + worker:api + go:server + d1:main.
@@ -54,7 +54,7 @@ const EXPECTED_FULL_STACK_SERVICES = [
 describe('acceptance proof-of-life — full-stack [structure]', () => {
   let scaffold: GeneratedScaffold;
 
-  // Phase 1 — generate once for the whole describe block. Structural structure needs
+  // Generate once for the whole describe block. Structural structure needs
   // no install and no lockfile, so generation is fast.
   beforeAll(async () => {
     scaffold = await generateViaCreate(getScenario('full-stack'), {
@@ -69,7 +69,7 @@ describe('acceptance proof-of-life — full-stack [structure]', () => {
     }
   });
 
-  it('Phase 1 — generates an isolated full-stack scaffold', async () => {
+  it('generates an isolated full-stack scaffold', async () => {
     // `scaffold.mode` and the directory name are values the harness ASSIGNED,
     // not observations of the tree — `generateViaCreate` returns the literal
     // `mode: 'create'` and names the dir from the slug it was handed. Asserting
@@ -111,13 +111,13 @@ describe('acceptance proof-of-life — full-stack [structure]', () => {
     ).toEqual([]);
   });
 
-  // Docker-gated: VISIBLE skip when Docker is unavailable (§6.8).
+  // Docker-gated: VISIBLE skip when Docker is unavailable.
   const dockerGate = requireCapabilities('docker');
   it.skipIf(dockerGate.skip)(
     `structure — docker compose config parses with expected service keys (${dockerGate.reason})`,
     async () => {
       const config = await dockerComposeConfig(scaffold.projectDir);
-      // §6.4: assert expected service keys, not merely valid YAML.
+      // Assert expected service keys, not merely valid YAML.
       assertComposeServices(config, EXPECTED_FULL_STACK_SERVICES);
     },
   );

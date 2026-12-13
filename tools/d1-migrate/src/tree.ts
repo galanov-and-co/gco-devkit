@@ -1,6 +1,6 @@
 /**
  * The record and restore of a directory tree, and the pre-run check for a snapshot no
- * migration names. Phase 28's DO post-step imports these through `./rebuild-guard`.
+ * migration names. The Durable Object post-step imports these through `./rebuild-guard`.
  */
 import {
   existsSync,

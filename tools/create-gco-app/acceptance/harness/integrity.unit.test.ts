@@ -539,7 +539,7 @@ describe('finishIntegrityCheck', () => {
 
   it('a FAILING cleanup cannot discard a violation', async () => {
     // The regression: with cleanup in a `finally` before the exit code was set,
-    // an ENOTEMPTY from `fs.rm` (decisions.md §3) skipped straight past the
+    // an ENOTEMPTY from `fs.rm` skipped straight past the
     // failure and the run exited 0 with the report already printed.
     let thrown: Error | undefined;
     const code = await withExitCode(async () => {

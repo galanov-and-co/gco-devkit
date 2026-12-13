@@ -263,7 +263,7 @@ export function validateComponents(components: ComponentConfig[], openapiDir: st
  * @throws Descriptive error if the file is missing, unparseable, or invalid.
  *
  * @example
- * // Canonical usage from the build pipeline and codegen runner (Phase 2–3):
+ * // Canonical usage from the build pipeline and codegen runner:
  * import path from "node:path";
  * import { parseConfig, resolveConfigPath } from "./config-parser.js";
  *

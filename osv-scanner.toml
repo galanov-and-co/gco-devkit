@@ -353,12 +353,9 @@ effectiveUntil = 2027-05-31T00:00:00Z
 
 # @anthropic-ai/claude-agent-sdk (and its 8 per-platform optional-dependency
 # binaries, @anthropic-ai/claude-agent-sdk-<platform>), reached from
-# packages/llm/package.json — a direct, required dependency added in Phase 2
-# of devkit/planning/20260828-wiki-context-retrieval (@galanov-and-co/llm's
+# packages/llm/package.json — a direct, required dependency (@galanov-and-co/llm's
 # Claude backend calls its `query()`) — and from packages/agent-claude/package.json,
-# an exact pin added in Phase 3 of
-# portfolio/planning/2026/09/20260930-universal-llm-layer
-# (the Claude adapter, now @galanov-and-co/agent-claude, calls the same `query()`).
+# an exact pin (the Claude adapter, now @galanov-and-co/agent-claude, calls the same `query()`).
 #
 # `license.ignore = true`, not `license.override`: the package's own
 # package.json declares `"license": "SEE LICENSE IN README.md"`, but that
@@ -380,7 +377,7 @@ effectiveUntil = 2027-05-31T00:00:00Z
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk"
 license.ignore = true
-reason = "Anthropic's own \"all rights reserved, subject to our Legal Agreements\" license (LICENSE.md, not SPDX-listed) — a deliberate vendor-ToS-bound license, not a metadata gap. Required to call the Claude Agent SDK's query() from packages/llm's Claude backend (Phase 2, devkit/planning/20260828-wiki-context-retrieval) and from packages/agent-claude's Claude adapter (Phase 3, portfolio/planning/2026/09/20260930-universal-llm-layer)."
+reason = "Anthropic's own \"all rights reserved, subject to our Legal Agreements\" license (LICENSE.md, not SPDX-listed) — a deliberate vendor-ToS-bound license, not a metadata gap. Required to call the Claude Agent SDK's query() from packages/llm's Claude backend and from packages/agent-claude's Claude adapter."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-darwin-arm64"
@@ -425,8 +422,7 @@ reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-
 # cldr-core, reached only from packages/i18n/package.json — a pinned
 # devDependency that scripts/registry-build.ts reads (the likely-subtags and
 # language-alias tables) to generate src/registry/*.generated.ts, and that the
-# registry tests read to check the committed modules. Added in Phase 5 of
-# portfolio/planning/2026/09/20260927-ai-first-localization (PD-57).
+# registry tests read to check the committed modules.
 #
 # `license.ignore = true`, not `license.override`: Unicode-3.0 is what the
 # package declares and what its bundled LICENSE says ("UNICODE LICENSE V3",

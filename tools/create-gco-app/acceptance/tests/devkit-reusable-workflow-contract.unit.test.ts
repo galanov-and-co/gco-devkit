@@ -136,7 +136,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
         'do not adjust the count',
     ).toHaveLength(16);
 
-    // §6.4 — the derivation must be doing real work in BOTH directions, or the
+    // the derivation must be doing real work in BOTH directions, or the
     // count above is a tautology wearing a function call.
     const emittable = await scaffoldEmittableReusables();
     expect(

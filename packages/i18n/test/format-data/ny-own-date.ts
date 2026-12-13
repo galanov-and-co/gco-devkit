@@ -1,6 +1,6 @@
 /**
  * `ny`'s own CLDR 48 date data, the month-name control's fixture (decisions.md PD-52): its months are the root
- * placeholders M01–M12. The FormatJS majors on CLDR 49 ship no `ny` (decision 78), so the fixture is
+ * placeholders M01–M12. The FormatJS majors on CLDR 49 ship no `ny`, so the fixture is
  * `@formatjs/intl-datetimeformat@7.9.0`'s `locale-data/ny.js`, byte for byte, from the tarball whose sha512 is
  * `vendor/formatjs-data/SOURCE`'s for that release.
  */

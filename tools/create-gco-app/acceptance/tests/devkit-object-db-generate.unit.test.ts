@@ -1,10 +1,10 @@
 /**
  * The host's `db:generate` (`templates/components/worker/durable-object/scripts/db-generate.mjs`) leaves a class's
- * migrations directory as it found it whenever it refuses (Phase 28, step 28.2).
+ * migrations directory as it found it whenever it refuses.
  *
  * WHAT. Scope "restore": a post-step refusal of each kind, a drizzle-kit run that exits non-zero and one that exits 0
  * with an error line on stderr each leave the class's directory byte for byte as it was (its path list and each
- * path's sha256), with the exit the plan states; a run whose stderr holds only a warning keeps its migration, marked;
+ * path's sha256), with the exit each case expects; a run whose stderr holds only a warning keeps its migration, marked;
  * one refusal is followed by the two runs its message names, with the real drizzle-kit. Scope "unnamed snapshot": a
  * class whose last snapshot no journal entry names is refused before drizzle-kit runs, and a conflicted journal is
  * refused by the stderr rule.

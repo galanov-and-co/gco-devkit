@@ -1,7 +1,7 @@
 /**
- * The pseudo-locale wiring check of the `i18n` rule (decisions.md PD-111 gap 1): on the maxTier shape, a product with
+ * The pseudo-locale wiring check of the `i18n` rule: on the maxTier shape, a product with
  * a website and no `e2e/i18n-sweep.e2e.test.ts` or no e2e caller to run it, or a component whose CI or deploy calls
- * no gco-devkit reusable with `enable-pseudo-scan: true`, is reported. The fixture's callers are the create-gco-app templates' (Phase 11).
+ * no gco-devkit reusable with `enable-pseudo-scan: true`, is reported. The fixture's callers are the create-gco-app templates'.
  */
 import fs from 'node:fs';
 import os from 'node:os';

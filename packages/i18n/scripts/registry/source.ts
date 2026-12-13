@@ -236,7 +236,7 @@ function readLanguage(raw: unknown, index: number, problems: Problems): SourceLa
   let formatLocale: string | undefined;
   if (raw['format_locale'] !== undefined) {
     formatLocale = text(where, raw, 'format_locale', problems);
-    // A formatting target, not a market tag (decision 78): any BCP 47 tag, whose only Unicode extension key is `nu`.
+    // A formatting target, not a market tag: any BCP 47 tag, whose only Unicode extension key is `nu`.
     if (!wellFormed(formatLocale)) problems.push(`${where}: "format_locale" must be a BCP 47 tag`);
     else if (unicodeKeys(formatLocale).some((key) => key !== 'nu')) problems.push(`${where}: "format_locale" may carry no -u- key but nu`);
   }

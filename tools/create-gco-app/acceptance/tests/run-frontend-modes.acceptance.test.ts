@@ -359,7 +359,7 @@ async function expectServedPageChecks(cwd: string, locales: readonly string[]): 
   expect((await readNewestPageWeightReport(cwd)).pages.length, 'pages performance:page-weight measured').toBe(html);
   // `seo:check` counts its sitemap check as one more result.
   expect((await readSeoReport(cwd))?.totalFiles, 'pages seo:check validated, and the sitemap').toBe(html + 1);
-  expect(countTotalTests(tests), 'ssr test:build ran no test (§6.4)').toBeGreaterThan(0);
+  expect(countTotalTests(tests), 'ssr test:build ran no test (no-op proof)').toBeGreaterThan(0);
   console.log(
     `[frontend-modes] ssr test:build ran ${countTotalTests(tests)} tests over ${locales.length} served pages`,
   );
@@ -549,7 +549,7 @@ async function expectWebsiteGates(cwd: string): Promise<void> {
 
   const code = await run(['lint:code', '--format', 'json']);
   passed('lint:code', code);
-  expect(countEslintFiles(code), 'ssr lint:code linted no file (§6.4)').toBeGreaterThan(0);
+  expect(countEslintFiles(code), 'ssr lint:code linted no file (no-op proof)').toBeGreaterThan(0);
   expect(code.output, 'ssr lint:code did not lint the SSR config fragment').toContain(
     '/src/config/modes/ssr-workers.ts',
   );
@@ -557,18 +557,18 @@ async function expectWebsiteGates(cwd: string): Promise<void> {
   const tsc = await run(['lint:tsc', '--extendedDiagnostics', '--listFiles']);
   passed('lint:tsc', tsc);
   const tscFiles = Number(/^Files:\s+(\d+)/m.exec(tsc.output)?.[1] ?? 0);
-  expect(tscFiles, 'ssr lint:tsc read no file (§6.4)').toBeGreaterThan(0);
+  expect(tscFiles, 'ssr lint:tsc read no file (no-op proof)').toBeGreaterThan(0);
   for (const file of ['/src/config/modes/ssr-workers.ts', '/@astrojs/cloudflare/dist/index.d.ts']) {
     expect(tsc.output, `ssr lint:tsc did not check ${file}`).toContain(file);
   }
 
   const astro = await run(['lint:astro']);
   passed('lint:astro', astro);
-  expect(astroCheckSummary(astro.output)?.files ?? 0, 'ssr lint:astro checked no file (§6.4)').toBeGreaterThan(0);
+  expect(astroCheckSummary(astro.output)?.files ?? 0, 'ssr lint:astro checked no file (no-op proof)').toBeGreaterThan(0);
 
   const svelte = await run(['lint:svelte', '--output', 'machine']);
   passed('lint:svelte', svelte);
-  expect(countSvelteCheckFiles(svelte), 'ssr lint:svelte checked no file (§6.4)').toBeGreaterThan(0);
+  expect(countSvelteCheckFiles(svelte), 'ssr lint:svelte checked no file (no-op proof)').toBeGreaterThan(0);
 
   const dir = await mkdtemp(path.join(tmpdir(), 'gco-frontend-modes-unit-'));
   try {
@@ -576,7 +576,7 @@ async function expectWebsiteGates(cwd: string): Promise<void> {
     const unit = await run(['test:unit', '--reporter=json', `--outputFile.json=${reportFile}`]);
     passed('test:unit', unit);
     const report = { ...unit, report: await readFile(reportFile, 'utf-8').catch(() => '') };
-    expect(countTotalTests(report), 'ssr test:unit ran no test (§6.4)').toBeGreaterThan(0);
+    expect(countTotalTests(report), 'ssr test:unit ran no test (no-op proof)').toBeGreaterThan(0);
     // This file imports the server `t` the mode's re-export names, here SSR's: the one that reads `cloudflare:workers`.
     expect(
       countTestsForFile(report, 'src/i18n/served-locale.unit.test.ts'),
@@ -663,7 +663,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           await expectNoFindingsOnSwitchedPackages(copy, cwd, before);
           await expectWebsiteGates(cwd);
           // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
-          // routes answer 404 (decisions.md PD-106).
+          // routes answer 404.
           const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');
           const unserved = (await declaredLocales(cwd)).filter(
             (locale) => !locales.includes(locale),

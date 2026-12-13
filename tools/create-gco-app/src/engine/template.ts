@@ -156,7 +156,7 @@ export interface TemplateContext {
    */
   hasOpenapiPackage?: boolean;
   /**
-   * Root-scope rendering (F15): worker/go components left unbound by an
+   * Root-scope rendering: worker/go components left unbound by an
    * ambiguous DB spec — there are ≥2 DBs of the type they would bind, so no
    * binding was auto-picked. Drives the README's "Unbound components"
    * section. Empty / undefined when every worker/go is bound or stateless.

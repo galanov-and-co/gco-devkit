@@ -44,7 +44,7 @@ export const ENTRY_ALIASES: Readonly<Record<string, string>> = {
 
 /**
  * Export keys that serve data files rather than an entry point: each maps to its target in `vendor/`, shipped as is.
- * `./formatjs-data/*` is the locale data the pinned FormatJS dropped and the package carries (decision 78).
+ * `./formatjs-data/*` is the locale data the pinned FormatJS dropped and the package carries.
  */
 export const DATA_EXPORTS: Readonly<Record<string, string>> = {
   './formatjs-data/*': './vendor/formatjs-data/*',

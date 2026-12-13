@@ -1,9 +1,8 @@
 /**
- * run (full-execution) helpers — the §6.4 "did real work" parsers for the
- * execution-tier checks, plus the scenario→check matrix (execution plan §6.2,
- * §6.3, §6.4, §6.7).
+ * run (full-execution) helpers — the "did real work" parsers for the
+ * execution-tier checks, plus the scenario→check matrix.
  *
- * The run tier runs the positive and negative phases for every check the §6.3 table tags run. A check that
+ * The run tier runs the positive and negative phases for every check tagged run. A check that
  * exits 0 having scanned/linted/tested NOTHING is a false pass — every run no-op
  * proof must therefore parse the check's own reporter output and prove a
  * concrete denominator > 0:
@@ -19,7 +18,7 @@
  * The parsers here are intentionally tolerant: the checks emit human-readable
  * output AND (where asked) a JSON reporter; each parser tries the structured
  * form first and falls back to a text scan. A parser that returns `0` is itself
- * the §6.4 no-op signal — the caller asserts `> 0`.
+ * the no-op signal — the caller asserts `> 0`.
  */
 
 import { readdir, readFile, stat } from 'node:fs/promises';
@@ -53,7 +52,7 @@ export function mobileDir(name: string): string {
   return `mobile/${name}`;
 }
 
-// ─── §6.4 no-op proof: lint ──────────────────────────────────────────────────
+// ─── no-op proof: lint ───────────────────────────────────────────────────────
 
 /**
  * Count the files an `eslint`/`stylelint` run inspected. eslint's default
@@ -63,7 +62,7 @@ export function mobileDir(name: string): string {
  * which emits one array element PER LINTED FILE regardless of findings; this
  * parser reads that array length.
  *
- * Returns 0 when no JSON report is found (the §6.4 no-op signal).
+ * Returns 0 when no JSON report is found (the no-op signal).
  */
 export function countEslintFiles(result: CommandResult): number {
   // eslint json: [{ filePath, messages, ... }, ...] — one per linted file.
@@ -224,7 +223,7 @@ function jsonArraySpan(text: string): { start: number; end: number; value: unkno
 
 /**
  * Count the files a `svelte-check` (the scaffolded `lint:svelte`) run
- * type-checked — the §6.4 "did real work" denominator for the Svelte island
+ * type-checked — the "did real work" denominator for the Svelte island
  * type gate.
  *
  * BOTH shapes must be handled, and the reason is not TTY-ness, as this comment
@@ -266,9 +265,9 @@ export function golangciLintRan(result: CommandResult): boolean {
   return /golangci-lint|0 issues|level=|\bissues?\b/i.test(result.output);
 }
 
-// ─── §6.4 no-op proof: test runners ──────────────────────────────────────────
+// ─── no-op proof: test runners ───────────────────────────────────────────────
 
-// NOTE (mobile/Jest, §6.4): the `numTotalTests` denominator for Jest is read by
+// NOTE (mobile/Jest): the `numTotalTests` denominator for Jest is read by
 // the SAME `countTotalTests` (in `exec.ts`) the Vitest checks use — both runners
 // expose a top-level `numTotalTests` in their `--json` / `--reporter=json`
 // output, and `extractJson` finds the report as the first balanced `{…}` on
@@ -282,7 +281,7 @@ export function golangciLintRan(result: CommandResult): boolean {
  * attributes the count to the one file whose reported path ends with
  * `fileSuffix`.
  *
- * This is the §6.4 no-op proof for a check whose vacuity hides INSIDE an
+ * This is the no-op proof for a check whose vacuity hides INSIDE an
  * otherwise-green suite: a suite-wide `numTotalTests > 0` stays true even when
  * one file is silently never collected. The `.svelte` island's co-located unit
  * test is exactly that case — if `@testing-library/svelte` / the vitest svelte
@@ -958,7 +957,7 @@ export function describeLicenseOutcome(result: CommandResult): string {
         rows.map((r) => `${r.packageName}@${r.version} (${r.license})`).join(', ');
 }
 
-// ─── §6.4 no-op proof: bundle-size:check ─────────────────────────────────────
+// ─── no-op proof: bundle-size:check ──────────────────────────────────────────
 
 /**
  * Parse the reported worker bundle size (KB) from a `bundle-size:check` run.
@@ -1040,7 +1039,7 @@ export function commandFailureMessage(
   return `${label} failed${killed}:\n${headAndTail(result.output, 6000)}`;
 }
 
-// ─── §6.4 no-op proof: scan:secrets:history ──────────────────────────────────
+// ─── no-op proof: scan:secrets:history ───────────────────────────────────────
 
 /**
  * Read the number of commits a `gitleaks git` run traversed, from the scan's own
@@ -1078,10 +1077,10 @@ export function countGitleaksCommitsScanned(result: CommandResult): number {
   return 0;
 }
 
-// ─── §6.4 no-op proof: codegen-check ─────────────────────────────────────────
+// ─── no-op proof: codegen-check ──────────────────────────────────────────────
 
 /**
- * Count regular files under a directory (recursively). The §6.4 codegen-check
+ * Count regular files under a directory (recursively). The codegen-check
  * proof: a `generate-check` / `openapi-codegen-check` over an EMPTY generated
  * dir is empty-vs-empty — a false pass. The positive must assert the generated
  * dir (`src/generated`, Go `pkg/api`) is NON-EMPTY before the diff.
@@ -1115,7 +1114,7 @@ export async function isDir(p: string): Promise<boolean> {
   }
 }
 
-// ─── §6.4 no-op proof: performance:page-weight ───────────────────────────────
+// ─── no-op proof: performance:page-weight ────────────────────────────────────
 
 /** One budget category's totals, as the page-weight report writes them. */
 export interface PageWeightCategory {
@@ -1283,7 +1282,7 @@ export function pageWeightPage(
   return report.pages.find((page) => page.pagePath === pagePath);
 }
 
-// ─── §6.4 no-op proof: a11y ──────────────────────────────────────────────────
+// ─── no-op proof: a11y ───────────────────────────────────────────────────────
 
 /**
  * The JSON report the `a11y` check writes under `.a11y/`.
@@ -1351,12 +1350,12 @@ export async function readNewestA11yReport(websitePath: string): Promise<A11yRep
   return JSON.parse(await readFile(newest, 'utf-8')) as A11yReport;
 }
 
-// ─── Per-instance batteries (§6.7) ───────────────────────────────────────────
+// ─── Per-instance batteries ──────────────────────────────────────────────────
 
 /**
  * Which battery a per-instance run `describe` registers.
  *
- *  - `full` — the FIRST instance of a component type runs every §6.3 row for
+ *  - `full` — the FIRST instance of a component type runs every row for
  *    that type: both phases of every check.
  *  - `per-instance` — every LATER instance runs ONLY the rows whose property is
  *    genuinely per-instance (a per-component interpolated config, per-component
@@ -1413,8 +1412,8 @@ export interface RunRow {
    */
   readonly check: string;
   /**
-   * Whether a LATER instance of this component type still runs the row (§6.7
-   * halving). The survivor lists are per-ROW, not per-check: six of the nine
+   * Whether a LATER instance of this component type still runs the row (the
+   * per-instance halving). The survivor lists are per-ROW, not per-check: six of the nine
    * surviving check groups keep only part of the group.
    */
   readonly laterInstances: boolean;
@@ -1434,7 +1433,7 @@ export interface RunRow {
 
 /**
  * Every row each `run-<family>-checks` file registers, in registration order,
- * with the §6.7 battery column. `rowGate` binds this table to the file — an
+ * with the per-instance battery column. `rowGate` binds this table to the file — an
  * unknown key, a duplicate key, or a declared row the file never registers all
  * THROW at collection — and {@link scenarioCheckMatrix} derives the matrix from
  * it. So a check reaches the matrix only if a registered row exercises it, and
@@ -1575,7 +1574,7 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'lint:code:import-order-layout:negative', check: 'lint:code', laterInstances: false },
     { key: 'test:unit:positive', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:negative', check: 'test:unit', laterInstances: false },
-    // PD-253's 1.5 line-height floor and the font coverage check, each red on
+    // The 1.5 line-height floor and the font coverage check, each red on
     // the defect it exists for. `laterInstances: false` on both: the tests,
     // `global.css` and `bundled-faces.ts` are emitted identically from one
     // template, so a second app has no property of its own here.
@@ -1703,18 +1702,18 @@ export function rowGate(
       .map((row) => row.key)
       .filter((key) => seen.has(key) || (seen.add(key), false));
     throw new Error(
-      `[§6.7] RUN_ROWS.${family} declares ${twice.join(', ')} more than once; ` +
+      `[run rows] RUN_ROWS.${family} declares ${twice.join(', ')} more than once; ` +
         `a key names exactly one row.`,
     );
   }
   if (scope.only !== undefined && scope.except !== undefined) {
-    throw new Error(`[§6.7] a ${family} row scope takes \`only\` or \`except\`, not both.`);
+    throw new Error(`[run rows] a ${family} row scope takes \`only\` or \`except\`, not both.`);
   }
   const scoped = scope.only ?? scope.except ?? [];
   const unknown = scoped.filter((key) => !all.has(key));
   if (unknown.length > 0) {
     throw new Error(
-      `[§6.7] the ${family} row scope names ${unknown.join(', ')}, which ` +
+      `[run rows] the ${family} row scope names ${unknown.join(', ')}, which ` +
         `RUN_ROWS.${family} does not declare.`,
     );
   }
@@ -1726,14 +1725,14 @@ export function rowGate(
   const runs = (key: string): boolean => {
     if (all.has(key) && !declared.has(key)) {
       throw new Error(
-        `[§6.7] run row "${family}/${key}" is registered outside this file's ` +
+        `[run rows] run row "${family}/${key}" is registered outside this file's ` +
           `scope; the file the scope assigns it to registers it.`,
       );
     }
     const row = declared.get(key);
     if (row === undefined) {
       throw new Error(
-        `[§6.7] run row "${family}/${key}" is registered but not declared in ` +
+        `[run rows] run row "${family}/${key}" is registered but not declared in ` +
           `RUN_ROWS.${family} (harness/run.ts). Declare it — the check it runs, ` +
           `and whether a later instance keeps it — or the scenario→check ` +
           `matrix cannot see the coverage it adds.`,
@@ -1741,7 +1740,7 @@ export function rowGate(
     }
     if (queried.has(key)) {
       throw new Error(
-        `[§6.7] run row "${family}/${key}" is registered twice; a key names ` +
+        `[run rows] run row "${family}/${key}" is registered twice; a key names ` +
           `exactly one row.`,
       );
     }
@@ -1756,7 +1755,7 @@ export function rowGate(
     const missing = [...declared.keys()].filter((key) => !queried.has(key));
     if (missing.length > 0) {
       throw new Error(
-        `[§6.7] RUN_ROWS.${family} declares ${missing.length} row(s) this file ` +
+        `[run rows] RUN_ROWS.${family} declares ${missing.length} row(s) this file ` +
           `never registers: ${missing.join(', ')}. The scenario→check matrix ` +
           `derives ${family}'s checks from that table, so a stale entry ` +
           `declares coverage that does not happen.`,
@@ -1767,7 +1766,7 @@ export function rowGate(
 }
 
 /**
- * The row KEYS a LATER instance of `family` still registers — the §6.7 survivor
+ * The row KEYS a LATER instance of `family` still registers — the per-instance survivor
  * list at the granularity the decision was actually made at.
  *
  * The scenario→check matrix is keyed on CHECKS, and six of the nine surviving
@@ -1835,7 +1834,7 @@ function batteryChecks(family: PerInstanceFamily, { battery, localized, role }: 
   return checks;
 }
 
-// ─── Scenario → check matrix (§6.7 required deliverable) ──────────────────────
+// ─── Scenario → check matrix ─────────────────────────────────────────────────
 
 /** One instance of a per-instance family in a scenario, with the battery it runs. */
 export interface FamilyInstance {
@@ -1887,7 +1886,7 @@ export function instanceRunsRows(family: PerInstanceFamily, instance: FamilyInst
 export interface RunTierCheck {
   /** Stable id, e.g. `website:main:build`. */
   readonly id: string;
-  /** The check family — groups the §6.3 rows. */
+  /** The check family — groups the rows. */
   readonly family:
     | 'root'
     | 'website'
@@ -1937,12 +1936,12 @@ function isPerInstanceFamily(type: string): type is PerInstanceFamily {
 }
 
 /**
- * The scenario→check matrix (§6.7). Pure function of a scenario's shape — maps
+ * The scenario→check matrix. Pure function of a scenario's shape — maps
  * each scenario to the concrete set of run checks it exercises, keyed on the
  * instance ORDINAL per type and shape (a worker with the i18n part, one
  * without): the first instance of each carries the full battery of its shape,
  * every later one carries the reduced per-instance battery. This is
- * the data structure §6.7 names as a required deliverable, and
+ * the matrix the suite exists to deliver, and
  * `run-scenario-matrix` asserts it directly.
  *
  * The per-component families are DERIVED from {@link RUN_ROWS}, the same table
@@ -2002,8 +2001,8 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
     }
   }
 
-  // lefthook (§6.5) — the hooks the scenario's `lefthook.yml` carries, per
-  // `src/scaffold/project-files/lefthook.ts`. `run-lefthook` runs the §6.5
+  // lefthook — the hooks the scenario's `lefthook.yml` carries, per
+  // `src/scaffold/project-files/lefthook.ts`. `run-lefthook` runs the
   // protocol against `full-stack` (create AND add) and `mobile-only`; the
   // hook SET is a property of every scenario's project, exactly like the
   // per-component script checks above.
@@ -2064,7 +2063,7 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
   return checks;
 }
 
-// ─── §6.4 no-op proof: deps:overrides:check ──────────────────────────────────
+// ─── no-op proof: deps:overrides:check ───────────────────────────────────────
 
 /** The `check-stale-overrides` section header for the overrides half. */
 export const OVERRIDES_SECTION = 'pnpm-workspace.yaml → overrides';

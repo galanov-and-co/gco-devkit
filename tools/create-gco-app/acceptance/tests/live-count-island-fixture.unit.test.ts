@@ -1,5 +1,5 @@
 /**
- * The live-count island is an acceptance fixture (phase-7-cldr-data.md step 4): no template emits it. A fresh
+ * The live-count island is an acceptance fixture: no template emits it. A fresh
  * scaffold with every component type is listed file by file, and neither a fixture file nor its budget entry may
  * appear.
  */

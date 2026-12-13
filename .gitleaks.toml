@@ -6,13 +6,13 @@
 # `--config` flag is needed anywhere — verified against v8.30.1: scanning with and
 # without the explicit flag produced identical findings.
 #
-# Policy (decisions.md §6): findings are suppressed HERE, in a reviewable allowlist
+# Policy: findings are suppressed HERE, in a reviewable allowlist
 # that carries a reason. Never with `.gitleaksignore` fingerprints or a baseline file —
 # an opaque hash records that someone silenced something, not what or why.
 
 [extend]
 # Inherit the upstream ruleset. The portfolio has no custom rules today; when the first
-# genuinely portfolio-wide rule appears, revisit decision 4 (config distribution).
+# genuinely portfolio-wide rule appears, decide how to distribute the config to every repo.
 useDefault = true
 
 # ---------------------------------------------------------------------------------

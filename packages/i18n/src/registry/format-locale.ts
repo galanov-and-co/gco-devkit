@@ -3,7 +3,7 @@
  * set for a language.
  *
  * Where CLDR has the language's data for a set, and the pinned FormatJS has it
- * too (installed or carried; decision 78), the language formats with its own
+ * too (installed or carried), the language formats with its own
  * tag. Otherwise it formats with its `format_locale`, for that set only, so own
  * dates can sit beside proxy list words. A `format_locale` is a formatting
  * target, not a market tag: a registry language, or a tag such as `en-ZA` or

@@ -239,8 +239,8 @@ export function readsPrivatePackages(text: string): boolean {
  * secret NAME (e.g. `GH__CI__PACKAGES_R_TOKEN`), or `undefined` when there is no such
  * login. Of a `secrets.<FULL> || secrets.<OLD>` pair it returns the full name; the
  * pair itself is held by `devkit-secret-full-names.unit.test.ts`. Kept pure so the negative below can prove it rejects a `GITHUB_TOKEN`
- * login — the shape that will 403 the moment Phase 7 removes the last
- * Actions-access grant.
+ * login — the shape that will 403 once the last Actions-access grant is
+ * removed.
  */
 export function ghcrLoginPassword(text: string): string | undefined {
   const m =

@@ -15,8 +15,7 @@
  *
  * Under `!= success` a `skipped` scan was reported as "OSV scan reported findings", and a
  * reviewer was sent to `osv-scanner.toml` to suppress a vulnerability that does not exist
- * instead of to the fleet. Measured on gco-devkit PR #496, run 35580516835, job
- * 106272076391. The gate could not report the cause it named — the vacuity class pointed
+ * instead of to the fleet, as a gco-devkit pull request's run once showed. The gate could not report the cause it named — the vacuity class pointed
  * the other way (`portfolio/rules/devops/security-scanning.md` §1).
  *
  * WHY EXECUTED RATHER THAN STRING-MATCHED. The thing that goes wrong here is what the

@@ -5,7 +5,7 @@
  * `make` target, or an arbitrary command) and returns its exit code + output
  * WITHOUT throwing — the positive and negative phases assert on `exitCode` directly.
  *
- * `assertDidRealWork` implements the §6.4 no-op rule: a check that can exit 0
+ * `assertDidRealWork` implements the no-op rule: a check that can exit 0
  * while doing nothing must prove it actually scanned/linted/tested something.
  *
  * Every spawn is `detached`, i.e. the leader of its OWN process group, and the
@@ -321,7 +321,7 @@ export function runCheck(
   return runCommand(bin, args, { ...opts, cwd: dir });
 }
 
-// ─── §6.4 "did real work" assertions ─────────────────────────────────────────
+// ─── "did real work" assertions ──────────────────────────────────────────────
 
 /**
  * Assert a result both succeeded AND did real work. Throws an Error (which
@@ -346,7 +346,7 @@ export function assertDidRealWork(
   }
   if (!realWorkProof(result)) {
     throw new Error(
-      `${description}: check exited 0 but did NO real work (§6.4 no-op rule).\n` +
+      `${description}: check exited 0 but did NO real work (no-op rule).\n` +
         `  command: ${result.command}\n` +
         `  output:\n${indent(result.output)}`,
     );
@@ -401,7 +401,7 @@ export function jsonReportText(result: CommandResult | VitestJsonResult): string
 
 /**
  * Parse a vitest/Jest-style JSON report and return `numTotalTests`. Returns `0`
- * when no parseable report is found — a `0` is itself the §6.4 no-op signal for
+ * when no parseable report is found — a `0` is itself the no-op signal for
  * test runners.
  *
  * Reads the report file of a `runVitestJson` result, or stdout otherwise (a
@@ -430,7 +430,7 @@ export function countTotalTests(result: CommandResult | VitestJsonResult): numbe
  * (respecting string literals and `\\`-escapes) to its matching `}`.
  *
  * Returns the parsed value or `undefined` when nothing parses. Used by the
- * §6.4 no-op assertions that read reporter output.
+ * no-op assertions that read reporter output.
  */
 export function extractJson(text: string): unknown {
   const trimmed = text.trim();

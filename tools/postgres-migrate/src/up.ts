@@ -4,7 +4,7 @@ import path from 'node:path';
 import { gooseArgs, type GooseRunner } from './goose.js';
 import { schemaMigrations } from './schemas.js';
 
-/** Where a container's secret files are mounted (RFC §6.3). */
+/** Where a container's secret files are mounted. */
 export const SECRETS_DIR = '/run/secrets';
 export const MIGRATION_DB_URL = 'MIGRATION_DB_URL';
 

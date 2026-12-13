@@ -1,10 +1,10 @@
 /**
- * Live Docker-stack overlay for the acceptance harness (execution plan §6.4
- * "test:e2e:smoke" live row + §6.1 "test THIS code" rule).
+ * Live Docker-stack overlay for the acceptance harness: the live `test:e2e:smoke`
+ * row, under the rule that the suite tests THIS checkout's code.
  *
  * The fundamental tension this module resolves:
  *
- *   §6.1 mandates `useLocalDeps` — the scaffold's `@galanov-and-co/*` deps
+ *   That rule mandates `useLocalDeps` — the scaffold's `@galanov-and-co/*` deps
  *   must `link:` THIS devkit checkout so the acceptance suite exercises THIS
  *   code, not published packages. But `link:` paths resolve from the
  *   *consumer*'s filesystem, and a `docker compose build` runs in an

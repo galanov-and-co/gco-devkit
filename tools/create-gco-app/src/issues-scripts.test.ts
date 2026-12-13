@@ -1,5 +1,5 @@
 /**
- * Render-level guard for the scaffolded `issues:*` block (plan phase 7, D13).
+ * Render-level guard for the scaffolded `issues:*` block.
  *
  * The block exists in three places — the package's own `install-scripts` writer,
  * this repo's root template, and the add-mode patcher. `scripts/sync-issues-scripts.ts`

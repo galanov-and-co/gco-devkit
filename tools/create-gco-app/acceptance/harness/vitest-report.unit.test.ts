@@ -1,5 +1,5 @@
 /**
- * The vitest JSON report reaches the §6.4 no-op counters through a file, not
+ * The vitest JSON report reaches the no-op counters through a file, not
  * stdout. Vitest 5's JSON reporter writes to `<root>/.vitest/json/output.json`
  * unless an output file is named, so a stdout parse counts 0 tests and the run
  * writes into the scaffold it was meant to only read.

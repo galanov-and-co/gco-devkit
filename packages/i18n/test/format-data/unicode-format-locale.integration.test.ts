@@ -1,5 +1,5 @@
 /**
- * A format_locale with a `-u-nu-` key (mni-Mtei → en-u-nu-mtei, decision 78) registers its data under the locale
+ * A format_locale with a `-u-nu-` key (mni-Mtei → en-u-nu-mtei) registers its data under the locale
  * without the key: FormatJS matches a locale by its language and reads `nu` from the tag, and a `-u-` locale among its
  * available locales breaks its matcher for every later formatter of the class. Its own file, so no other test has
  * registered a language with these classes.

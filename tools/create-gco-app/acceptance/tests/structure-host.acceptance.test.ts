@@ -1,5 +1,5 @@
 /**
- * structure — a host of Durable Object classes (DO plan Phase 27, RFC D2 and §5.3).
+ * structure — a host of Durable Object classes.
  *
  * A worker whose spec entry records `"role": "durable-object"` is a host: its entry re-exports
  * `src/classes.generated.ts` and keeps an empty default export, each class in its "classes" has its own module, a
@@ -9,7 +9,7 @@
  * renderer and the shared sync step and assets entries; one without holds no piece of the part. A host has no OpenAPI
  * or bundle-size script, its CI caller turns both steps off, and OpenAPI's component graph never lists it. Each class
  * extends the class shell and has its Drizzle config and migrations directory; the host's modules import schemas as
- * `#schema/<module>`, which its lint config lists in `schemaPaths` (DO plan Phase 28).
+ * `#schema/<module>`, which its lint config lists in `schemaPaths`.
  *
  * In the dev stack a host's compose service has no Traefik route and a TCP healthcheck on its port, and the staging
  * deploy runs the hosts before any caller of a host. A caller, bound with `add binding` on a scaffold of its own to each

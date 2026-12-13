@@ -1,5 +1,5 @@
 /**
- * run — lefthook hook test protocol (execution plan §6.2, §6.5).
+ * run — lefthook hook test protocol.
  *
  * THE PROTOCOL, NOT A TEST FILE. Three files register it, one block each, so
  * each runs alone and the suite can spread them: `run-lefthook-create`
@@ -7,9 +7,9 @@
  * `run-lefthook-mobile` (`mobileHookProtocol`, both entry points). The suffix
  * keeps vitest from collecting this module and keeps the skip lint on it.
  *
- * §6.5 requires EVERY lefthook hook to be tested INDIVIDUALLY in a REAL git repo
+ * The protocol tests EVERY lefthook hook INDIVIDUALLY in a REAL git repo
  * (`git init`, a clean baseline commit, a bare local remote for `pre-push`).
- * Per hook this asserts (where applicable) the five §6.5 properties:
+ * Per hook this asserts (where applicable) five properties:
  *
  *  1. FIRES        — stage a glob-matching file → `lefthook run <hook> --command
  *                    <name> --verbose` runs the command (exit 0 on clean input).
@@ -38,19 +38,19 @@
  * what structure does and does not cover in exchange. The two language gates run
  * FIRES + BLOCKS through real commits instead (`registerLanguageGateTests`).
  *
- * §6.5 explicitly demands the FULL hook suite run on a `create`-built scaffold
- * AND an `add`-built one — D7 drift (`updateLefthook` being the single source of
+ * The FULL hook suite is meant to run on a `create`-built scaffold
+ * AND an `add`-built one — add-vs-create drift (`updateLefthook` being the single source of
  * truth) is an add-vs-create-only bug, so a create-only run would miss it. The
  * add-path half is now TRIMMED to one representative hook per block — the
  * exemption, and the residual it leaves, are written out below.
  *
- * ─── THE ADD-PATH TRIM, AND THE RESIDUAL IT LEAVES (a §6.5 exemption) ────────
+ * ─── THE ADD-PATH TRIM, AND THE RESIDUAL IT LEAVES (a protocol exemption) ─
  *
  * The `create`-built blocks run the full table. The `add`-built full-stack block
  * runs ONE hook (`server-quality`) and the `add`-built mobile block runs one
  * (`app-lint-code`), each through its full applicable dimension set. This is a
  * deliberate reduction of a documented protocol, so it is recorded here with the
- * rigour `devkit/how-to/update-acceptance-suite.md` demands of the §6.4
+ * rigour `devkit/how-to/update-acceptance-suite.md` demands of the no-op
  * exemptions, not left as a diff nobody can reconstruct.
  *
  * WHAT PAYS FOR IT. `structure-lefthook-globs` compares the create-built and add-built
@@ -103,7 +103,7 @@
  * What still covers them on the add path, install-free: `structure-lefthook-globs`
  * deep-equals the WHOLE parsed `lefthook.yml` create-vs-add and names all three
  * in `expectedCommands` for both scenarios, so their `run:` bodies are proven
- * identical across entry points; and the D7 declaration check below runs over
+ * identical across entry points; and the drift declaration check below runs over
  * the whole `HOOKS` table in BOTH modes, anchored so a commented-out hook fails.
  * All three are unconditional skeleton hooks rather than `updateLefthook`
  * per-component ones, and all three invoke root scripts the add path does not
@@ -119,7 +119,7 @@
  * is the one mobile hook that both BLOCKS (a non-auto-fixable eslint violation)
  * and STAGE_FIXES.
  *
- * WHAT IS STILL ASSERTED FOR EVERY HOOK ON THE ADD PATH. The D7 name check
+ * WHAT IS STILL ASSERTED FOR EVERY HOOK ON THE ADD PATH. The drift name check
  * runs unchanged against the WHOLE table in both modes, so an add-built scaffold
  * missing any of the 17 hooks still fails here, not only in the structure tier.
  *
@@ -185,7 +185,7 @@ import { pseudoFill } from '../harness/pseudo-fill.js';
 
 const gate = requireTier(Tier.Run);
 
-// §6.8 — the MOBILE hooks (`-format`/`-lint-code`/`-lint-tsc`/`-test-unit` →
+// The MOBILE hooks (`-format`/`-lint-code`/`-lint-tsc`/`-test-unit` →
 // prettier / eslint / tsc / jest-expo) are pure-Node + git; they need NO Docker
 // (unlike the full-stack protocol, whose Go `server-quality` pre-push + live-stack
 // context motivate the run gate). Gate the mobile protocol on its real
@@ -211,20 +211,20 @@ async function ensureGoToolsOnPath(): Promise<void> {
   await installGoTools();
 }
 
-// ─── Hook spec table (§6.5) ──────────────────────────────────────────────────
+// ─── Hook spec table ─────────────────────────────────────────────────────────
 
-/** Which §6.5 lefthook section a hook lives in. */
+/** Which lefthook section a hook lives in. */
 type HookKind = 'pre-commit' | 'pre-push' | 'commit-msg';
 
 /**
- * Declarative description of one lefthook hook's §6.5 acceptance protocol.
+ * Declarative description of one lefthook hook's acceptance protocol.
  *
  * `matching` files MUST satisfy the hook's `glob:` — both the CLEAN and the
  * VIOLATING payloads target the SAME path so the same hook command runs in
  * both directions. `nonMatching` is a path the glob does NOT match — for the
  * NO-OP-SAFE probe.
  *
- * `dimensions` is the explicit list of §6.5 properties to assert. Hooks without
+ * `dimensions` is the explicit list of protocol properties to assert. Hooks without
  * a glob (`gco-doctor`, `commitlint`) cannot be probed for FIRES / NO-OP-SAFE in
  * the per-glob sense — their applicable dimensions are encoded directly.
  */
@@ -341,7 +341,7 @@ interface HookSpec {
    */
   readonly relatedUnit?: RelatedUnitFixture;
   /**
-   * §6.5 anti-vacuity: per-spec substring assertions applied to the BLOCKS
+   * Anti-vacuity: per-spec substring assertions applied to the BLOCKS
    * test's command output. Pre `68d9211`, the add-mode root `package.json`
    * lacked `openapi:codegen:check`, so pnpm exited 1 with `Command
    * "openapi:codegen:check" not found.` and the BLOCKS assertion (a bare
@@ -647,7 +647,7 @@ const DRIFTED_OPENAPI_EDGE_YAML = `# Edge API spec — T3 lefthook BLOCKS drift 
 # application/json content on every 2xx (parseOperations throws
 # 'Operation "<id>": 2xx response must have application/json content').
 # Without it, the hook's codegen STEP errored before the diff ran, the
-# hook exited non-zero on a codegen-side error, and the §6.5 BLOCKS
+# hook exited non-zero on a codegen-side error, and the BLOCKS
 # assertion passed vacuously (the drift path was never exercised). A
 # valid spec lets codegen complete and the diff become the BLOCKER.
 openapi: 3.0.3
@@ -1167,7 +1167,7 @@ function hooksFor(
 }
 
 /**
- * The §6.5 dimensions a hook spec is expected to cover. Drives the test count
+ * The protocol dimensions a hook spec is expected to cover. Drives the test count
  * sanity-check (final assertion in the outer describe).
  *
  * - pre-commit / pre-push with a glob: FIRES + BLOCKS + NO-OP-SAFE
@@ -1312,7 +1312,7 @@ async function resetWorktree(worktree: string): Promise<void> {
 // ─── Per-entry-point hook protocol ───────────────────────────────────────────
 
 /**
- * Run the full §6.5 hook protocol against ONE scaffold (a `create`-built or
+ * Run the full hook protocol against ONE scaffold (a `create`-built or
  * `add`-built full-stack project). Registered as a nested `describe`.
  */
 export function hookProtocol(mode: GenerationMode): void {
@@ -1395,7 +1395,7 @@ export function hookProtocol(mode: GenerationMode): void {
       // The pseudo-filled fixture, inside the baseline commit: a tree short of a
       // translation would have `i18n-check` refuse every commit below for that
       // reason instead of for the payload under test. A fresh scaffold ships its
-      // languages translated (PD-138), so the run verifies that and writes nothing.
+      // languages translated, so the run verifies that and writes nothing.
       const fill = await pseudoFill(worktree, path.dirname(worktree));
       console.log(`[run-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
       gitRepo = await initGitScaffold(worktree);
@@ -1406,16 +1406,16 @@ export function hookProtocol(mode: GenerationMode): void {
       if (scaffold) await cleanupDir(scaffold.scenarioDir);
     });
 
-    // ── D7 — the create/add hook set is identical (drift guard) ─────────────
+    // ── The create/add hook set is identical (drift guard) ──────────────────
     it.skipIf(gate.skip)(
-      'lefthook.yml hook set is non-empty (D7 — updateLefthook ran)',
+      'lefthook.yml hook set is non-empty (updateLefthook ran)',
       async () => {
         const lefthook = await readFile(
           path.join(scaffold.projectDir, 'lefthook.yml'),
           'utf-8',
         );
         // Every full-stack scaffold (create OR add) must carry the
-        // per-component + project-wide hooks `updateLefthook` appends — D7
+        // per-component + project-wide hooks `updateLefthook` appends — add-vs-create
         // drift would leave an add-built scaffold short. Deliberately the WHOLE
         // table in both modes, NOT `hooksFor(...)`: after the add-path trim this
         // is the only place in the run tier where an add-built scaffold is checked for the
@@ -1435,7 +1435,7 @@ export function hookProtocol(mode: GenerationMode): void {
           );
           expect(
             declared,
-            `${mode}-built lefthook.yml has no UNCOMMENTED declaration of hook "${hook}" (D7 drift, or the hook is commented out)`,
+            `${mode}-built lefthook.yml has no UNCOMMENTED declaration of hook "${hook}" (add-vs-create drift, or the hook is commented out)`,
           ).toBe(true);
         }
       },
@@ -1478,7 +1478,7 @@ export function hookProtocol(mode: GenerationMode): void {
           // A spec matching NO branch registered ZERO tests while still counting
           // toward `totalDimensions` below — so the meta-assertion could not see
           // it and the suite reported the same green with the hook unexercised.
-          // That is step 7.9's own named hazard, one level up: the registrar is
+          // That is the hazard the registrar guards against, one level up: the registrar is
           // itself a gate, and a gate that silently does nothing is the defect
           // class this suite exists to catch. Throw at COLLECTION time so the
           // failure is loud and cannot be mistaken for a passing file.
@@ -1527,7 +1527,7 @@ export function hookProtocol(mode: GenerationMode): void {
         0,
       );
       it.skipIf(gate.skip)(
-        `dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(HOOKS.length)} hooks`,
+        `dimensions table covers ${String(totalDimensions)} protocol assertions across ${String(HOOKS.length)} hooks`,
         () => {
           // This is a meta-assertion — the per-hook tests above ARE those
           // assertions. We re-state the count here so a careless table edit
@@ -1541,7 +1541,7 @@ export function hookProtocol(mode: GenerationMode): void {
   });
 }
 
-// ─── Dimension test registrars (§6.5) ────────────────────────────────────────
+// ─── Dimension test registrars ───────────────────────────────────────────────
 
 /**
  * Write a fixture's optional companion files (`fixture.siblings`) to the
@@ -1700,7 +1700,7 @@ function registerGlobbedHookTests(
           `${spec.name} should have BLOCKED on a violating staged file:\n${result.output.slice(-2000)}`,
         ).not.toBe(0);
 
-        // §6.5 anti-vacuity: a bare `exitCode !== 0` accepts the
+        // Anti-vacuity: a bare `exitCode !== 0` accepts the
         // missing-script shape (`ERR_PNPM_NO_SCRIPT` / `Command "X" not
         // found.`) — exactly how pre-`68d9211` the `openapi-codegen-check`
         // BLOCKS test passed without ever executing the drift-detection
@@ -2040,13 +2040,13 @@ function registerGloblessPrePushTests(
 /**
  * Globless PRE-COMMIT hook (`secret-scan` → `pnpm scan:secrets:staged`).
  *
- * §6.5 NO-OP-SAFE EXEMPTION — the THIRD of its kind, after `gco-doctor` and
+ * NO-OP-SAFE EXEMPTION — the THIRD of its kind, after `gco-doctor` and
  * `commitlint`, and recorded here with the rigour
  * `devkit/how-to/update-acceptance-suite.md` demands rather than skipped. Counted
  * separately from the four exemptions that how-to lists (`performance:lighthouse`,
- * `osv-scan`, `gco-doctor`, `expo-doctor`): those excuse a §6.4 NEGATIVE,
+ * `osv-scan`, `gco-doctor`, `expo-doctor`): those excuse a NEGATIVE,
  * which this hook has — a real staged credential, asserted red. What is exempted
- * here is only the §6.5 NO-OP-SAFE dimension, and only because the hook is
+ * here is only the NO-OP-SAFE dimension, and only because the hook is
  * deliberately globless. Verified against the emitted `lefthook.yml`: `secret-scan`,
  * `gco-doctor` and `commitlint` are the only three globless commands a scaffold
  * ships, in every shape from root-only to full-multi-stack.
@@ -2078,7 +2078,7 @@ function registerGloblessPrePushTests(
  *    non-zero too).
  */
 /**
- * §6.5 for the two UNCONDITIONAL branch guards.
+ * The hook protocol for the two UNCONDITIONAL branch guards.
  *
  * Their subject is the checked-out branch, not a payload, so the protocol is a
  * pair run from the SAME fixture with nothing but `git switch` between the legs:
@@ -2341,7 +2341,7 @@ function registerGloblessPreCommitTests(
         `a clean staged file should not have BLOCKED ${spec.name}:\n${result.output.slice(-2000)}`,
       ).toBe(0);
 
-      // §6.4 NO-OP PROOF, and note WHICH assertion carries which half — the two are
+      // NO-OP PROOF, and note WHICH assertion carries which half — the two are
       // easy to conflate, and `no leaks found` alone carries neither.
       //
       // `no leaks found` is ALSO the false-pass signature scan-contract.md opens
@@ -2465,8 +2465,7 @@ function registerGloblessPreCommitTests(
    * harness hands this scaffold out by its real path (`suite-base.ts`), and
    * node's `spawn({ cwd })` does not rewrite `PWD` anyway, so git falls back to
    * `getcwd()` and names the realpath. The cell is therefore
-   * unreachable from this harness and is covered only by the manual matrix in
-   * `devkit/planning/2026/09/20260923-staged-scan-index-file/plan.md`.
+   * unreachable from this harness and has no automated coverage.
    *
    * NO RULE-ID ASSERTION, and that is measured rather than overlooked. The pinned
    * invocation runs `gitleaks git --staged . --redact --no-color --no-banner`,
@@ -3171,7 +3170,7 @@ function registerCommitMsgMergeTest(
         broken.exitCode,
         `BLINDING PROOF FAILED: under \`${COMMITLINT_BROKEN_FORM}\` the bad ` +
           `merge message was expected to SLIP THROUGH (exit 0) — that is the ` +
-          `defect step 3.11 exists to close. It did not, so the \`{1}\` leg ` +
+          `defect this check exists to close. It did not, so the \`{1}\` leg ` +
           `below cannot attribute its own result to the argument form:\n` +
           broken.output.slice(-2000),
       ).toBe(0);
@@ -3203,7 +3202,7 @@ function registerCommitMsgMergeTest(
 }
 
 /**
- * Run the §6.5 hook protocol for the 4 MOBILE pre-commit hooks against ONE
+ * Run the hook protocol for the 4 MOBILE pre-commit hooks against ONE
  * mobile-only scaffold (`create`- or `add`-built). Mirrors `hookProtocol` but
  * scoped to the mobile hook set: a mobile-only project has no worker/go/openapi,
  * so the openapi-codegen prime + Go-tools setup the full-stack protocol needs
@@ -3234,28 +3233,28 @@ export function mobileHookProtocol(mode: GenerationMode): void {
       if (scaffold) await cleanupDir(scaffold.scenarioDir);
     });
 
-    // ── D7 — the create/add mobile hook set is identical (drift guard) ──────
+    // ── The create/add mobile hook set is identical (drift guard) ───────────
     it.skipIf(mobileHookGate.skip)(
-      'lefthook.yml carries the 4 mobile hooks (D7 — buildMobileHooks ran)',
+      'lefthook.yml carries the 4 mobile hooks (buildMobileHooks ran)',
       async () => {
         const lefthook = await readFile(
           path.join(scaffold.projectDir, 'lefthook.yml'),
           'utf-8',
         );
         // The WHOLE mobile table in both modes — same reasoning as the
-        // full-stack D7 check: after the add-path trim this is the only place
+        // full-stack drift check: after the add-path trim this is the only place
         // the add-built mobile scaffold is checked for the 3 hooks it no longer
         // executes.
         for (const hook of MOBILE_HOOKS.map((h) => h.name)) {
           expect(
             lefthook.includes(`${hook}:`),
-            `${mode}-built lefthook.yml is missing mobile hook "${hook}" (D7 drift)`,
+            `${mode}-built lefthook.yml is missing mobile hook "${hook}" (add-vs-create drift)`,
           ).toBe(true);
         }
       },
     );
 
-    // ── Per-hook nested describes (the §6.5 dimensions) ─────────────────────
+    // ── Per-hook nested describes (the protocol dimensions) ─────────────────
     // `create` runs the whole mobile table; `add` runs the one retained hook.
     for (const spec of hooksFor(MOBILE_HOOKS, mode, ADD_PATH_MOBILE_HOOK)) {
       describe(`hook ${spec.name} — ${spec.description}`, () => {
@@ -3293,7 +3292,7 @@ export function mobileHookProtocol(mode: GenerationMode): void {
         0,
       );
       it.skipIf(mobileHookGate.skip)(
-        `mobile dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(MOBILE_HOOKS.length)} hooks`,
+        `mobile dimensions table covers ${String(totalDimensions)} protocol assertions across ${String(MOBILE_HOOKS.length)} hooks`,
         () => {
           expect(MOBILE_HOOKS.length).toBe(4);
           // 16, the measured table (14 before gco-devkit#240's two related

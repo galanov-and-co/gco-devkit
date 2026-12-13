@@ -1,10 +1,10 @@
 /**
- * Three-phase scaffolding helpers (execution plan §6.1).
+ * Three-phase scaffolding helpers.
  *
  * Every acceptance test asserts all three phases:
  *  - generate → `generate.ts` (`generateViaCreate` etc.).
  *  - positive → `positiveCheck()`: run a check, assert exit 0 AND it did real
- *               work (§6.4).
+ *               work, so an exit 0 that did nothing is a false pass.
  *  - negative → `negativeCheck()`: copy the scaffold, apply a known-violation
  *               mutation, run ONLY the owning check, assert non-zero, discard
  *               the copy.
@@ -54,7 +54,7 @@ function checkDir(scaffold: GeneratedScaffold, spec: CheckSpec): string {
 
 /**
  * The positive pass. Runs the check against the clean scaffold and
- * asserts BOTH exit 0 and `realWorkProof` (the §6.4 no-op guard). Throws on
+ * asserts BOTH exit 0 and `realWorkProof` (the no-op guard). Throws on
  * failure; returns the `CommandResult` on success for further assertions.
  *
  * @param realWorkProof check-specific proof the check did work — e.g. for a
@@ -132,7 +132,7 @@ export async function negativeCheck(
 
 /**
  * Run all three phases for one check in a single call — the shape most
- * per-check tests will want. Phase 1 is the supplied `scaffold` (generation is
+ * per-check tests will want. The generate phase is the supplied `scaffold` (generation is
  * shared across a scenario's checks, so it is NOT re-run here). Returns the
  * positive and negative results for any extra assertions.
  */

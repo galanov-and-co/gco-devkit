@@ -1,6 +1,5 @@
 /**
- * structure — the scaffolder emits BORN-COMPLIANT CI workflows
- * (secrets-management plan, Phase 4.5).
+ * structure — the scaffolder emits BORN-COMPLIANT CI workflows.
  *
  * The portfolio convention (`portfolio/rules/secrets.md` §4) binds every generated
  * repository. A project scaffolded today must already satisfy it, or the
@@ -62,7 +61,7 @@
  *          (`go/ci.yml` → `gco-go-ci.yml` is the in-tree precedent).
  *  (e) NO VALUES — no emitted workflow contains a secret value.
  *
- * No-op guard (§6.4): every property is asserted over a set first proven
+ * No-op guard: every property is asserted over a set first proven
  * NON-EMPTY — workflows found, reusable-caller jobs found, packages-installing
  * workflows found, shared secrets referenced by name. A scaffold that emitted
  * zero workflows would fail here rather than pass vacuously.

@@ -570,7 +570,7 @@ jobs:
       # The bound is in seconds of file time (`acceptance/durations.json`): 1,200 s, so an entry holds about 20 minutes
       # of files, and a heavier file runs alone. Every file's time is one sample from the third packed run of
       # 2026-11-18 (on five fleet boxes, the hosted files on their hosted jobs): n=1 per file, all passed, every copy by
-      # the `copy` method with no demotion (durations-sources.tsv in the plan run's evidence). A sample counts only
+      # the `copy` method with no demotion. A sample counts only
       # when the file's own copy line shows no demotion. Over the 22 processes that copied for at least 6 s, a copy
       # averages about 59 s at the median, 13-233 s across those processes, so copy-heavy files weigh most. At this
       # bound they pack into 15 entries.

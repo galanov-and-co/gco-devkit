@@ -1,5 +1,5 @@
 /**
- * UNIT — DA-12's complete runner-routing contract.
+ * UNIT — the complete runner-routing contract.
  *
  * Every reusable owns each job's fleet or literal-hosted route; no reusable
  * interface or current/generated caller may select a runner. The fleet route is
@@ -59,12 +59,12 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-check-overrides.yml#check-overrides",
   // Pinned by the App key it mints the pull request's token from (gco-devkit#1468).
   "gco-check-overrides.yml#open-pr",
-  // Credential-bearing by the DE-13 rule and by nothing else: it consumes no
+  // Credential-bearing by the hosted-only write-scope rule and by nothing else: it consumes no
   // organisation secret (the reusable declares no `secrets:` block at all), and its
   // only credential is a built-in token carrying `issues: write`. `issues` joined
   // DE13_WRITE_SCOPES with this workflow.
   "gco-mobile-expo-adoptable.yml#expo-adoptable",
-  // The caller, landing in nightale with Phase 4 step 4.6. Cross-repo entries are a
+  // The caller, landing in nightale. Cross-repo entries are a
   // durable LEDGER, not a derivation — `LOCAL_HOSTED_DIRECT` filters every entry
   // carrying a `/` out before the on-disk comparison — so this row is a forward
   // declaration made in the same change that publishes the reusable it calls.
@@ -114,7 +114,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-publish-docker.yml#publish",
   "gco-publish-npm.yml#publish",
   "gco-release-deploy-staging.yml#deploy",
-  // The production deploy (hub host plan Phase 41): its built-in token carries `packages: write`
+  // The production deploy: its built-in token carries `packages: write`
   // to move `prod`, and the deploy job holds production's deploy door token.
   "gco-release-deploy-production.yml#resolve",
   "gco-release-deploy-production.yml#deploy",
@@ -152,7 +152,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-iam/.github/workflows/release.yml#upload-release-artifacts",
   "gco-iam/.github/workflows/release.yml#migrate-d1-staging",
   "gco-iam/.github/workflows/release.yml#deploy-staging",
-  // Phase 41: the staging deploy moved out of release.yml into a workflow of its own, which
+  // The staging deploy moved out of release.yml into a workflow of its own, which
   // release.yml#deploy-staging dispatches (a built-in token carrying `actions: write`).
   "gco-iam/.github/workflows/deploy-staging.yml#deploy",
   "gco-iam/.github/workflows/workers-deploy.yml#deploy",
@@ -280,7 +280,7 @@ const RETIRED_VARIABLES = ["LIGHT", "GENERAL", "MEDIUM"].map(
   (tier) => `GCO_RUNNER_${tier}`,
 );
 
-describe("DA-12 reusable-owned routing — exact positive contract", () => {
+describe("reusable-owned runner routing — exact positive contract", () => {
   it("defines exactly two routes: the single fleet expression and literal hosted", () => {
     expect(RUNNER_ROUTE_EXPRESSIONS).toEqual({
       FLEET: FLEET_EXPRESSION,
@@ -296,7 +296,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // 38 -> 39: `devkit-ci.yml#planner` joined, which packs the acceptance matrix and sets its flags.
     // 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, which checks the union of the run's ledgers.
     // 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined.
-    // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (RFC §6 rename step 1).
+    // 43 -> 53: the ten fleet jobs of `gco-website-ci.yml` and `gco-website-psi.yml` joined (the frontend-to-website rename).
     // 53 -> 54: `devkit-ci.yml#release-gate` joined, which posts the release gate status on every other PR.
     // 54 -> 55: `devkit-renovate-records.yml#write` joined, which writes a Renovate branch's acceptance records.
     // 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, which merges the E2E shards' reports.
@@ -314,7 +314,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // 40 -> 41 and 38 -> 39: `devkit-ci.yml#planner` joined, a local fleet job, the acceptance planner.
   // 41 -> 42 and 39 -> 40: `devkit-ci.yml#acceptance-ledger` joined, a local fleet job, the acceptance ledger check.
   // 42 -> 45 and 40 -> 43: `devkit-acceptance-nightly.yml`'s planner, shards and ledger job joined, local fleet jobs.
-  // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (RFC §6 rename step 1).
+  // 45 -> 55 and 43 -> 53: the ten website fleet jobs joined, twins of the frontend ones (the rename).
   // 55 -> 56 and 53 -> 54: `devkit-ci.yml#release-gate` joined, a local fleet job, the release gate status.
   // 56 -> 57 and 54 -> 55: `devkit-renovate-records.yml#write` joined, a local fleet job holding no secret.
   // 57 -> 58 and 55 -> 56: `gco-e2e-ci.yml#e2e_report` joined, a local fleet job holding no secret.
@@ -354,21 +354,21 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // with the rest of their workflows (recorded beside their entries above).
     // 60 -> 59: `gco-wiki/.github/workflows/ci.yml#validate` left the ledger: it is a fleet
     // route (`# runner-class: fleet`), read in gco-wiki on 2026-10-06.
-    // 59 -> 58: `gco-infra/.github/workflows/postgres-image.yml#build` left the ledger: the hub
-    // host plan's Phase 3 deleted the workflow with the hub draft (gco-infra#498).
+    // 59 -> 58: `gco-infra/.github/workflows/postgres-image.yml#build` left the ledger: the
+    // workflow was deleted with the hub draft (gco-infra#498).
     // 58 -> 62: the production deploy reusable's `#resolve` and `#deploy` joined, and the
-    // staging deploy callers gco-iam and nightale moved out of release.yml (hub host plan
-    // Phase 41, recorded beside their entries above).
+    // staging deploy callers gco-iam and nightale moved out of release.yml (recorded beside
+    // their entries above).
     // 62 -> 60: `gco-go-deploy.yml#validate` and `#deploy` left with the reusable, deleted
     // once no repository called it.
-    // 60 -> 61 -> 60: R13's one-off retag of vrt-runner's release parts joined (hub host plan
-    // 41.6) and left with its workflow once it had run.
+    // 60 -> 61 -> 60: a one-off retag of vrt-runner's release parts joined and left with its
+    // workflow once it had run.
     // 60 -> 61: `devkit-ci.yml#acceptance-visual` joined, hosted for the amd64 `vrt-runner` image
     // (recorded beside its entry above).
     // 61 -> 62: `devkit-acceptance-nightly.yml#acceptance-visual` joined, the nightly's visual job.
     // 62 -> 64: `devkit-ci.yml#acceptance-hermes` and the nightly's copy joined, hosted for the x86-64 `hermesc`.
-    // 64 -> 73: the nine hosted jobs of the website reusables joined, twins of the frontend ones (RFC §6
-    // rename step 1).
+    // 64 -> 73: the nine hosted jobs of the website reusables joined, twins of the frontend ones (the
+    // rename).
     // 73 -> 74: `devkit-release-gate.yml#release-gate-decide` joined, hosted so a verdict never queues behind a busy
     // fleet (recorded beside its entry above).
     // 74 -> 76: the `renovate-dispatch` jobs of `devkit-release.yml` and `devkit-publish-manual.yml`
@@ -439,7 +439,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
   // rather than slipping past every assertion below it.
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
-  // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (RFC §6 rename step 1).
+  // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (the rename).
   // 35 -> 30: the five frontend reusables deleted once no repository called them.
   // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra (hub host plan 58.8a).
   it("all 31 reusables expose no runner-selection input", async () => {
@@ -454,7 +454,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     expect(problems, problems.join("\n")).toEqual([]);
   });
 
-  it("no fleet route carries a DE-13 write-scoped built-in token", async () => {
+  it("no fleet route carries a hosted-only write-scoped built-in token", async () => {
     const { routings, docs, scanProblems } = await observedLocalRoutings();
     const problems: string[] = [...scanProblems];
     for (const routing of routings) {
@@ -663,7 +663,7 @@ describe("gco-* reusables behind a required check — no concurrency group", () 
   });
 });
 
-describe("DA-12 callers — current and generated negative controls", () => {
+describe("runner routing callers — current and generated negative controls", () => {
   it("no current devkit caller passes a runner argument", async () => {
     const files = await workflowFiles("devkit-");
     const problems: string[] = [];
@@ -701,7 +701,7 @@ describe("DA-12 callers — current and generated negative controls", () => {
   });
 });
 
-describe("DA-12 routing rules — meaningful negative proofs", () => {
+describe("runner routing rules — meaningful negative proofs", () => {
   const routing = (runsOn: string): JobRouting => ({
     workflowFile: "fixture.yml",
     jobKey: "build",
@@ -941,7 +941,7 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     ]);
   });
 
-  it("preserves the DE-13 scope boundary", () => {
+  it("preserves the hosted-only write-scope boundary", () => {
     expect(
       de13WriteScopes({
         contents: "write",
@@ -949,7 +949,7 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
         "pull-requests": "write",
       }).sort(),
     ).toEqual(["contents", "packages"]);
-    // `issues: write` is a DE-13 scope. The adoptable-SDK notifier consumes no
+    // `issues: write` is a hosted-only write scope. The adoptable-SDK notifier consumes no
     // organisation secret at all, so this built-in scope is the ONLY thing routing it
     // hosted — drop it from the set and a job that can open, edit and close issues in
     // the calling repository becomes eligible for the self-hosted fleet.

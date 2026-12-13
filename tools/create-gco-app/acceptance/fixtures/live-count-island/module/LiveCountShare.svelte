@@ -1,6 +1,6 @@
 <!--
   The live count beside its share of a target, as a percent: a number type the declared list leaves out, so the
-  page that holds it formats the number set through FormatJS alone (PD-81). Acceptance fixture only.
+  page that holds it formats the number set through FormatJS alone. Acceptance fixture only.
 -->
 <script lang="ts">
   import { formatNumber, toLocaleTag } from '@galanov-and-co/i18n';
