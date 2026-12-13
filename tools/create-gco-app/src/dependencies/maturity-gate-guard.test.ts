@@ -159,7 +159,7 @@ describe('the shipped dated-exemption list', () => {
     expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 
-  it("equals gco-devkit's own shared guard list, entry for entry and instant for instant", async () => {
+  it("equals gco-devkit's own guard list, entry for entry and instant for instant", async () => {
     // devkit's CI runs its own guard, which fails once an entry matures, so its removal there
     // turns this row red until the template's copy goes in the same change. Exemptions for devkit's
     // own packages are not in the shared list: no scaffold installs those packages.
