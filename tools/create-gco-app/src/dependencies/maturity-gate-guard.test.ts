@@ -159,14 +159,15 @@ describe('the shipped dated-exemption list', () => {
     expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 
-  it("equals gco-devkit's own guard list, entry for entry and instant for instant", async () => {
+  it("equals gco-devkit's own shared guard list, entry for entry and instant for instant", async () => {
     // devkit's CI runs its own guard, which fails once an entry matures, so its removal there
-    // turns this row red until the template's copy goes in the same change.
+    // turns this row red until the template's copy goes in the same change. Exemptions for devkit's
+    // own packages are not in the shared list: no scaffold installs those packages.
     const shipped = readShippedRows(await readFile(GUARD, 'utf-8'));
-    const { temporaryExceptions } = (await import(pathToFileURL(DEVKIT_GUARD).href)) as {
-      temporaryExceptions: Map<string, number>;
+    const { sharedExceptions } = (await import(pathToFileURL(DEVKIT_GUARD).href)) as {
+      sharedExceptions: Map<string, number>;
     };
-    expect(shipped).toEqual([...temporaryExceptions]);
+    expect(shipped).toEqual([...sharedExceptions]);
   });
 
   it('reads a well-formed row and refuses one in any other shape', () => {

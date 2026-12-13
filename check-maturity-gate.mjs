@@ -11,7 +11,11 @@ import { fileURLToPath } from 'node:url';
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
 // Temporary exact exceptions, as [name@version, Date.parse(maturity instant)]: security fixes, or an
 // owner-dated exemption. Remove an entry here and in pnpm-workspace.yaml once it matures.
-export const temporaryExceptions = new Map([
+// Security fixes every scaffold needs too: create-gco-app's guard ships the same list, and its test
+// holds the two equal.
+export const sharedExceptions = new Map([]);
+// Exemptions for devkit's own packages, which no scaffold installs.
+const devkitExceptions = new Map([
   // Owner 2026-12-13, finish pi upgrade without waiting (gco-devkit#1884), in place of an advisory:
   // pi 1.10.0's own @earendil-works closure for packages/agent-pi, each at its publish time plus seven days.
   ['@earendil-works/pi-telemetry@1.10.0', Date.parse('2026-12-18T22:19:54Z')],
@@ -21,6 +25,7 @@ export const temporaryExceptions = new Map([
   ['@earendil-works/chord@1.10.0', Date.parse('2026-12-18T22:21:50Z')],
   ['@earendil-works/pi-schema@1.10.0', Date.parse('2026-12-18T22:22:41Z')],
 ]);
+export const temporaryExceptions = new Map([...sharedExceptions, ...devkitExceptions]);
 
 class GuardError extends Error {
   constructor(message, status = 1) {
