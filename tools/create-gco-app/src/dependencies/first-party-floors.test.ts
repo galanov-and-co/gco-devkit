@@ -200,6 +200,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
       'writes with the rebuild guard and refuses one whose table rebuild would damage rows; below it nothing checks it',
     source: 'tools/d1-migrate/package.json',
   },
+  {
+    name: '@galanov-and-co/do-scheduler',
+    floor: '1.2.0',
+    because:
+      "a Durable Object host's `src/object-shell.ts` exports `task()`, which calls the scheduler's `task()` and " +
+      'returns its `ScheduledTask`, both from 1.2.0; below it the host fails `tsc`',
+    source: 'packages/do-scheduler/package.json',
+  },
 ];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
