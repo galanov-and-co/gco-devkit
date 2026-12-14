@@ -23,6 +23,6 @@
   "tools/gco-doctor": "7.2.0",
   "tools/i18n-cli": "8.0.1",
   "tools/d1-migrate": "2.1.1",
-  "tools/postgres-migrate": "3.2.6",
+  "tools/postgres-migrate": "3.2.7",
   "packages/vrt-runner": "2.1.1"
 }
