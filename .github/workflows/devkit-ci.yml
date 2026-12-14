@@ -2,15 +2,20 @@ name: CI
 
 # Pull requests alone (galanov-and-co/gco-portfolio#236): a merge already proved its pull request's head, so a `push` to
 # `main` runs nothing here. The heavy jobs (the test shards, the acceptance suite and the expo-doctor canary) run only
-# under the standard heavy gate: `github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'`. On this private repository it is false on a pull request,
-# so a pull request runs setup, the planner, parity, the preset check and the release-gate status; the full run is a
-# dispatch of devkit-acceptance-nightly.yml, or local (devkit/how-to/update-acceptance-suite.md). A public gco-devkit,
-# whose minutes are free, gets them back on every pull request, as does the org variable GCO_HEAVY_CI set to 'true'.
-# create-gco-app's release PR is the one exception: it runs the cli.e2e shard and the canary, which release-gate.mjs reads.
+# under the standard heavy gate:
+#   github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
+# It reads `visibility`, never `private == false`: an event without a repository payload leaves both null, and null
+# equals false but never 'public'. On this private repository the gate is false on a pull request, so a pull request
+# runs setup (with the light contract tests), the planner, parity, the preset check and the release-gate status; the
+# full run is a dispatch of devkit-acceptance-nightly.yml, or local (devkit/how-to/update-acceptance-suite.md). A public
+# gco-devkit, whose minutes are free, gets them back on every pull request, as does the org variable GCO_HEAVY_CI set to
+# 'true'. create-gco-app's release PR is the one exception: it runs the cli.e2e shard and the canary, which
+# release-gate.mjs reads.
 on:
   # Every pull_request type the run reacts to, and never `labeled`, `unlabeled` or `edited`: `ready_for_review` starts
   # the acceptance jobs a draft skipped (devkit-draft-gate-ready-trigger.unit.test.ts), and no listed type fires
-  # beside another for one commit (see `concurrency` below).
+  # beside another for one commit (see `concurrency` below). Off the heavy gate it only reruns setup and parity on the
+  # same head; it stays for the public-repository case, where the gate is true and a draft skipped the acceptance jobs.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -146,10 +151,26 @@ jobs:
       # read only this checkout's workflows, templates and packaging, and ran inside the create-gco-app test shards,
       # which a pull request no longer runs off the heavy gate (galanov-and-co/gco-portfolio#236). The gco-*.yml
       # reusables reach every repository at `v1`, so their static contracts gate every pull request here. Measured
-      # locally 2026-12-14: 75 files, 1,828 tests, 55 s on an M4; no fleet run yet, so 15 allows a box under load.
+      # locally 2026-12-14: 75 files, 1,832 tests, 44-55 s on an M4; no fleet run yet, so 15 allows a box under load.
       - name: Run the devkit workflow contract tests
         timeout-minutes: 15
         run: pnpm -C tools/create-gco-app exec vitest run --project scaffolder acceptance/tests/devkit-
+
+      # The release gate's contract on this file: the job and step names release-gate.mjs reads (the canary's link
+      # step, the cli.e2e evidence step, the release-PR exception to the heavy gate). Its file also lives under
+      # scripts/, outside the step above, and otherwise runs only in the heavy shards, so a rename would surface only as
+      # a red release gate on the next release PR. Only this describe, not the whole file.
+      - name: Run the release gate's devkit-ci.yml contract
+        timeout-minutes: 10
+        run: |
+          pnpm -C tools/create-gco-app exec vitest run --project scaffolder scripts/release-gate.unit.test.ts \
+            -t 'devkit-ci.yml: the jobs and steps'
+
+      # gh-repo-config's tests validate required-checks.json and the ruleset scripts that apply it; a malformed edit
+      # there would otherwise wait for the heavy `others` shard.
+      - name: Test gh-repo-config
+        timeout-minutes: 5
+        run: pnpm -C tools/gh-repo-config test
 
       # create-gco-app's `lint:code` ignores `templates/**`, so this is the fast gate that runs a generated project's
       # own ESLint over the templates (gco-devkit#1323): it renders two scaffolds from this checkout, links its
@@ -169,7 +190,7 @@ jobs:
     # Heavy (galanov-and-co/gco-portfolio#236): every shard under the heavy gate; off it, create-gco-app's release PR alone,
     # and there only the cli.e2e shard, whose registry install release-gate.mjs reads. `Build & Test` allows the skip
     # off the gate everywhere else. The nightly runs every shard, step for step, on dispatch (devkit-acceptance-nightly.yml).
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true' || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
@@ -188,7 +209,7 @@ jobs:
       matrix:
         # Under the heavy gate, the keys of ci-test-shards.json; off it, the cli.e2e shard alone (the release PR's).
         # devkit-test-shards-contract.unit.test.ts holds the list equal to the map's keys.
-        shard: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') && '["create-gco-app-1","create-gco-app-2","create-gco-app-cli-e2e","i18n-1","i18n-2","agent-pi-i18n-cli","d1-migrate","others"]' || '["create-gco-app-cli-e2e"]') }}
+        shard: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && '["create-gco-app-1","create-gco-app-2","create-gco-app-cli-e2e","i18n-1","i18n-2","agent-pi-i18n-cli","d1-migrate","others"]' || '["create-gco-app-cli-e2e"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -447,7 +468,8 @@ jobs:
       # commit fails the step. Never `refs/heads/main` as it reads when the job runs: main may have moved since, so a
       # later rename would be compared against a tree that never held it. The step first deletes any refs/parity/base a
       # reused workspace kept, so when any other event, or a missing or all-zero base, fails the step, the check below
-      # cannot find a base.
+      # cannot find a base. The `push` arm is dormant since `on:` dropped `push` (galanov-and-co/gco-portfolio#236); it
+      # stays, with devkit-parity-base.unit.test.ts's cases, so a restored push trigger needs no new base logic.
       - name: Fetch the base commit for the mapped inventory check
         if: ${{ !cancelled() && matrix.checks }}
         env:
@@ -617,7 +639,7 @@ jobs:
   acceptance:
     name: Acceptance (${{ matrix.name }})
     needs: planner
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
@@ -761,7 +783,7 @@ jobs:
     name: Acceptance (hosted x86)
     # Billed by the minute, so it waits for the fleet's checks and spends nothing on a run they already failed.
     needs: [planner, setup, test]
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: architecture-bound
     #   The visual file runs the `vrt-runner` image pinned to amd64: Playwright names a snapshot by OS, not architecture,
     #   so one baseline set fits one architecture, and an arm64 host means QEMU at 5-20x. The Hermes file asserts an
@@ -922,7 +944,7 @@ jobs:
   acceptance-ledger:
     name: Acceptance ledger
     needs: [planner, acceptance, acceptance-hosted]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
@@ -1007,7 +1029,7 @@ jobs:
     steps:
       - name: Require every job to succeed or to be skipped where allowed
         env:
-          HEAVY: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true' }}
+          HEAVY: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true' }}
           HEAD_REF: ${{ github.head_ref }}
           DRAFT: ${{ github.event.pull_request.draft }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -1199,7 +1221,7 @@ jobs:
   # (devkit/how-to/update-acceptance-suite.md) when a change touches Expo pins or the doctor.
   expo-doctor-canary:
     name: expo-doctor semantics canary
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true' || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
     # runner-class: fleet, like Build & Test. It consumes GH__CI__PACKAGES_R_TOKEN to install
     #   a scaffolded project. It writes nothing: `permissions: contents: read`
     #   and no write-scoped built-in token, so the hosted-only rule for credential-bearing jobs

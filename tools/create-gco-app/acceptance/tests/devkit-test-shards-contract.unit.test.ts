@@ -51,7 +51,7 @@ const CI = '.github/workflows/devkit-ci.yml';
  * request it is false.
  */
 const HEAVY =
-  "github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'";
+  "github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'";
 /** create-gco-app's release PR, whose cli.e2e shard and canary release-gate.mjs reads, so it runs them off the gate. */
 const RELEASE_BRANCH = 'release-please--branches--main--components--create-gco-app';
 const MAP = 'ci-test-shards.json';
@@ -134,7 +134,7 @@ const GATE_RUN = [
   '',
 ].join('\n');
 /** The test job's condition: the heavy gate, or create-gco-app's release PR. The nightly runs every shard on dispatch. */
-const TEST_IF = `\${{ ${HEAVY} || github.head_ref == '${RELEASE_BRANCH}' }}`;
+const TEST_IF = `\${{ (${HEAVY}) || github.head_ref == '${RELEASE_BRANCH}' }}`;
 /**
  * The test job's matrix: every key of the map under the heavy gate, in the map's order, and the cli.e2e shard alone off
  * it, which only the release PR reaches. A key missing from the heavy list would drop its packages' tests silently.

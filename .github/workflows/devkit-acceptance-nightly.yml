@@ -6,7 +6,8 @@ name: Acceptance nightly
 # private repository, so this is the CI path to a full run: `gh workflow run devkit-acceptance-nightly.yml --repo
 # galanov-and-co/gco-devkit --ref <branch>`. It runs unless a green run already recorded the sha (the planner's lookup),
 # and a green run uploads `acceptance-full-<tree>`, which the next lookup reads. A red run of this workflow on `main`
-# fires gco-infra's `GcoWorkflowFailed-gco-devkit` alert. The name keeps "nightly" so that alert and the
+# fires gco-infra's `GcoWorkflowFailed-gco-devkit` alert; its rule reads runs on `main` only, so a red dispatch on
+# another branch pages no one and its run page is the only report. The name keeps "nightly" so that alert and the
 # `acceptance-full-<tree>` records stay as they are.
 #
 # The `test`, `acceptance`, `acceptance-hosted` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step for step, with
@@ -30,8 +31,7 @@ env:
 
 jobs:
   # Decides whether the night needs a full run: none when a green nightly of this sha already uploaded
-  # `acceptance-full-<tree>` (`acceptance-changes.mjs`), so the nightly runs only when `main` moved since its last green
-  # full run. An API error fails the lookup rather than reading as no run. A night that runs selects every file. Then
+  # `acceptance-full-<tree>` (`acceptance-changes.mjs`), so a dispatch on a sha already proved green runs nothing. An API error fails the lookup rather than reading as no run. A night that runs selects every file. Then
   # it packs the fleet matrix as `devkit-ci.yml`'s planner does. `actions: read` is for the lookup (the artifacts API); the job writes nothing.
   planner:
     name: Acceptance planner

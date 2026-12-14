@@ -1433,8 +1433,8 @@ describe('devkit-ci.yml: the jobs and steps the gate reads by name', () => {
   // every create-gco-app release.
   it("runs the canary and the cli-e2e shard on create-gco-app's release PR off the heavy gate", () => {
     const heavy =
-      "github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'";
-    const onRelease = `\${{ ${heavy} || github.head_ref == '${RELEASE_BRANCH}' }}`;
+      "github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'";
+    const onRelease = `\${{ (${heavy}) || github.head_ref == '${RELEASE_BRANCH}' }}`;
     expect(canary.if).toBe(onRelease);
     expect(test.if).toBe(onRelease);
     expect(test.strategy?.matrix?.['shard']).toContain(`|| '["create-gco-app-cli-e2e"]') }}`);
