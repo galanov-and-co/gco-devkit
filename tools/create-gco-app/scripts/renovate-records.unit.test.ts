@@ -1246,6 +1246,7 @@ const TOOLCHAIN = `${CGA}/src/dependencies/toolchain.ts`;
  * A new file a manager reads fails the contract until it gets a row or a place here.
  */
 const EXCLUDED: Record<string, string> = {
+  [`${CGA}/acceptance/harness/go-tools.ts`]: "the acceptance harness's golangci-lint pin, which no template renders",
   [`${CGA}/package.json`]: "the CLI's own manifest: only `--version` reads it, and no template renders it",
   [`${CGA}/scripts/expo-doctor-canary.mjs`]: "the expo-doctor canary's own pin, which only the canary's run reads",
   [`${CGA}/src/engine/dockerfile-ffmpeg-deny.test.ts`]:

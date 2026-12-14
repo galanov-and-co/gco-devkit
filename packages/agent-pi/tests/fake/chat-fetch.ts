@@ -1,6 +1,7 @@
 // A scripted `fetch` for Pi's chat requests (test-only): each request is kept with its headers and parsed body, and
-// answered by the next answer of the script, the last one repeating. An answer is a whole SSE stream, one cut after
-// its chunks, an error status, a connection failure, or no answer at all until the request's signal ends it.
+// answered by the next answer of the script, the last one repeating, or held until the test answers it. An answer is
+// a whole SSE stream, its chunks possibly spaced in time, one cut after its chunks, an error status, a connection
+// failure, or no answer at all until the request's signal ends it.
 import { MODEL } from './pi-mock.js';
 
 export interface ChatCall {
@@ -12,7 +13,8 @@ export interface ChatCall {
 }
 
 export type ChatAnswer =
-  | { readonly kind: 'stream'; readonly chunks: readonly object[] }
+  /** `gapMs` spaces the chunks, so Pi commits the message's partial text between them. */
+  | { readonly kind: 'stream'; readonly chunks: readonly object[]; readonly gapMs?: number }
   /** The chunks, then the body fails as Node's `fetch` fails a cut connection: `TypeError: terminated`. */
   | { readonly kind: 'cut'; readonly chunks: readonly object[] }
   | { readonly kind: 'status'; readonly status: number }
@@ -35,6 +37,37 @@ export const answer = (text: string, usage: object): ChatAnswer => ({
   chunks: [chunk({ role: 'assistant', content: text }, null), chunk({}, 'stop', usage)],
 });
 
+/** One call of the tool `name` with `args`, its final chunk carrying `usage`. */
+export const toolCall = (name: string, args: object, usage: object) => ({
+  kind: 'stream' as const,
+  chunks: [
+    chunk(
+      {
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            id: `call_${name}`,
+            type: 'function',
+            function: { name, arguments: JSON.stringify(args) },
+          },
+        ],
+      },
+      null,
+    ),
+    chunk({}, 'tool_calls', usage),
+  ],
+});
+
+/** A stream that says `text` before the chunks of `answered`. */
+export const saying = (
+  text: string,
+  answered: { readonly chunks: readonly object[] },
+): ChatAnswer => ({
+  kind: 'stream',
+  chunks: [chunk({ role: 'assistant', content: text }, null), ...answered.chunks],
+});
+
 /** `text` streamed, then the connection cut before any usage. */
 export const cutAfter = (text: string): ChatAnswer => ({
   kind: 'cut',
@@ -47,13 +80,22 @@ const frames = (chunks: readonly object[]): string =>
 
 function respond(answer: ChatAnswer, signal: AbortSignal | undefined): Promise<Response> {
   switch (answer.kind) {
-    case 'stream':
+    case 'stream': {
+      const { chunks, gapMs = 0 } = answer;
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (const [index, each] of chunks.entries()) {
+            if (index > 0 && gapMs > 0) await new Promise((resolve) => setTimeout(resolve, gapMs));
+            controller.enqueue(encoder.encode(frames([each])));
+          }
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
       return Promise.resolve(
-        new Response(`${frames(answer.chunks)}data: [DONE]\n\n`, {
-          status: 200,
-          headers: { 'content-type': 'text/event-stream' },
-        }),
+        new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
       );
+    }
     case 'cut': {
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -102,6 +144,51 @@ export function chatFetch(...script: ChatAnswer[]): ChatFetch {
       const next = script[Math.min(calls.length - 1, script.length - 1)];
       if (next === undefined) throw new Error('the script has no answer');
       return respond(next, init?.signal ?? undefined);
+    },
+  };
+}
+
+/** A request held until the test answers it. */
+export interface Held {
+  readonly call: ChatCall;
+  reply(answer: ChatAnswer): void;
+}
+
+export interface HeldFetch extends ChatFetch {
+  /** The next request, in the order they were sent. */
+  next(): Promise<Held>;
+}
+
+/** A `fetch` that holds every request until the test answers it; one whose signal ends first fails as aborted. */
+export function heldFetch(): HeldFetch {
+  const calls: ChatCall[] = [];
+  const queue: Held[] = [];
+  const waiting: ((held: Held) => void)[] = [];
+  return {
+    calls,
+    next: () => {
+      const held = queue.shift();
+      return held === undefined
+        ? new Promise((resolve) => waiting.push(resolve))
+        : Promise.resolve(held);
+    },
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const call: ChatCall = {
+        url: request.url,
+        headers: Object.fromEntries(new Headers(init?.headers ?? request.headers).entries()),
+        body: JSON.parse(await request.text()) as ChatCall['body'],
+      };
+      calls.push(call);
+      const signal = init?.signal ?? undefined;
+      const answer = await new Promise<ChatAnswer>((resolve, reject) => {
+        const held: Held = { call, reply: resolve };
+        signal?.addEventListener('abort', () => reject(signal.reason as Error), { once: true });
+        const waiter = waiting.shift();
+        if (waiter === undefined) queue.push(held);
+        else waiter(held);
+      });
+      return respond(answer, signal);
     },
   };
 }

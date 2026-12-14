@@ -40,8 +40,9 @@
  *   its registry-path evidence step not `success`. A job or step is found by its display name, and one not found is a
  *   reason, never `skipped`.
  *
- * WHY THE RUN. Every pull request but this one installs the checkout in cli.e2e and the expo-doctor
- * canary, as the acceptance tiers do, so this PR's are the only registry installs of the pins the release ships. That
+ * WHY THE RUN. Every other run of cli.e2e and the expo-doctor canary installs the checkout, as the acceptance tiers
+ * do, and on this private repository a pull request runs them only under the heavy gate (galanov-and-co/gco-portfolio#236),
+ * so this PR's are the only registry installs of the pins the release ships. That
  * proof is only as fresh as the PR's last `CI` event: a pin PR merged since changes `tools/create-gco-app/` on `main`
  * and leaves the run stale. Each such reason names its remedy: a stale run or one that cannot be read, close and
  * reopen the release PR; a red canary or cli.e2e, fix it in a PR to main, then close and reopen the release PR; a run
@@ -226,8 +227,8 @@ function readTree(git, head) {
 
 /**
  * The reasons the release PR's latest `CI` run gives against the release, empty when it is fresh and
- * green. Every PR but this one installs the checkout, so this run's cli.e2e shard and expo-doctor canary are the only
- * registry installs of the pins the release ships. Each reason names its remedy: a stale run, or one that cannot be
+ * green. Every other run installs the checkout, and a private repository's other PRs run neither job off the heavy
+ * gate, so this run's cli.e2e shard and expo-doctor canary are the only registry installs of the pins the release ships. Each reason names its remedy: a stale run, or one that cannot be
  * read, clears only on the release PR's next `CI` run; a red one is fixed on main first; a run in progress is waited
  * for. A read that fails is a reason, never a pass; a job or step not found by its name is a reason, never `skipped`.
  */

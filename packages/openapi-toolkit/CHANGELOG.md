@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.2](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v4.0.1...openapi-toolkit-v4.0.2) (2026-12-14)
+
+
+### Dependencies
+
+* update vitest monorepo to v5 ([#1499](https://github.com/galanov-and-co/gco-devkit/issues/1499)) ([04d5838](https://github.com/galanov-and-co/gco-devkit/commit/04d583828c1176571aa4e0401ec28ff5bc2056f0)), closes [#1395](https://github.com/galanov-and-co/gco-devkit/issues/1395)
+
 ## [4.0.1](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v4.0.0...openapi-toolkit-v4.0.1) (2026-12-10)
 
 

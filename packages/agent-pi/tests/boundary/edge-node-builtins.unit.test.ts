@@ -29,19 +29,11 @@ const ALLOWLIST: readonly Row[] = [
     found: ['dynamic', 'literal node:fs/promises', 'literal node:os'],
   },
   {
-    builtins: ['node:os'],
-    importer: 'pi-ai/dist/utils/pi-user-agent.js',
-    reason:
-      'Pi’s user agent names the OS: `pi-ai` `dist/utils/pi-user-agent.js` l.5 calls ' +
-      '`process.getBuiltinModule?.("node:os")` as the module loads. The adapter sends no `user-agent` of Pi’s',
-    found: ['getBuiltinModule', 'literal node:os'],
-  },
-  {
     builtins: ['node:fs'],
     importer: 'pi-ai/dist/utils/provider-env.js',
     reason:
       'a Bun sandbox fallback: `pi-ai` `dist/utils/provider-env.js` l.19 requires `node:fs` inside a function ' +
-      'that returns at l.14-16 unless the runtime is Bun. Wrangler’s bundle turns that `require` into an import at ' +
+      'that returns at l.13-15 unless the runtime is Bun. Wrangler’s bundle turns that `require` into an import at ' +
       'the top of the Worker’s script, so `workerd` loads the built-in as the Worker starts, though the edge path ' +
       'never calls the module (tests/unit/pi-provider-env.unit.test.ts)',
     found: ['literal node:fs'],
@@ -83,8 +75,6 @@ describe('the edge bundle’s Node built-ins', () => {
       { kind: 'dynamic', specifier: '', importer: 'pi-ai/dist/auth/context.js' },
       { kind: 'literal', specifier: 'node:fs/promises', importer: 'pi-ai/dist/auth/context.js' },
       { kind: 'literal', specifier: 'node:os', importer: 'pi-ai/dist/auth/context.js' },
-      { kind: 'getBuiltinModule', specifier: '', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
-      { kind: 'literal', specifier: 'node:os', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
       { kind: 'literal', specifier: 'node:fs', importer: 'pi-ai/dist/utils/provider-env.js' },
     ]);
   });

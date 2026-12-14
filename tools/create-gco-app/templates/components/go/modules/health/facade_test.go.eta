@@ -50,7 +50,7 @@ func TestModuleGetHealth_Healthy(t *testing.T) {
 func TestModuleGetHealth_HTTPRouting_Healthy(t *testing.T) {
 	handler := newTestHandler(health.New(health.Deps{Version: "v1.2.3"}))
 
-	req := httptest.NewRequest(http.MethodGet, "/health", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", http.NoBody)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -63,7 +63,7 @@ func TestModuleSetShuttingDown_ChangesRouteResponse(t *testing.T) {
 	handler := newTestHandler(mod)
 	mod.SetShuttingDown()
 
-	req := httptest.NewRequest(http.MethodGet, "/health", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", http.NoBody)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 

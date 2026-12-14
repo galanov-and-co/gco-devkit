@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
-  "version": "1.0.3",
-  "recordedAt": "2026-10-05T22:24:40.313Z",
+  "version": "1.10.0",
+  "recordedAt": "2026-12-13T14:27:12.016Z",
   "source": "live",
   "case": "stop-before-output",
   "frames": []

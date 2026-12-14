@@ -1,6 +1,7 @@
 // The cross-harness live cases (phase-4-codex.md, QA L11–L13): Claude and Codex in one agent, each on the machine's
 // subscription login, decoys set; and phase-6-pi.md's L10, a Pi top session over fal with a Codex child. Every case
 // is top-level, named `codex L<n> <what>` or `pi L<n> <what>`, registered with `it.skipIf(!live)`.
+import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
@@ -188,7 +189,12 @@ it.skipIf(!live)('codex L12 fallback from a Codex with no login to Claude', asyn
 it.skipIf(!live)('codex L13 the breaker skips a spent Claude for Codex', async () => {
   // A replayed Claude limit whose reset is an hour ahead trips the breaker in this fork (D19).
   const resetsAt = Math.floor(Date.now() / 1000) + 3600;
-  const frames = framesOf('error-limit-reset').map((frame): ClaudeFrame => {
+  const frames = framesOf(
+    join(
+      import.meta.dirname,
+      '../../../agent-claude/tests/contract/recordings/claude/error-limit-reset.json',
+    ),
+  ).map((frame): ClaudeFrame => {
     if (!('out' in frame) || frame.out.type !== 'rate_limit_event') return frame;
     return {
       ...frame,

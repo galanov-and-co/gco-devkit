@@ -35,15 +35,15 @@
  * at all, neither the suite nor parity, while it changes only its component's release files: the component's
  * `CHANGELOG.md`, `.release-please-manifest.json` and the `version` of the component's `package.json`, the component
  * mapped to its directory through the base's `.github/release-please-config.json` (owner 2026-12-05). The code it
- * releases passed its own pull request's CI and is on `main`, where the nightly runs the whole suite, and the push to
- * `main` runs parity again; a red nightly does not hold the release PR. create-gco-app's release gate
+ * releases passed its own pull request's CI and is on `main`, where a dispatched nightly runs the whole suite; a red
+ * nightly does not hold the release PR. create-gco-app's release gate
  * reads only the release PR's `test` shard (cli.e2e) and expo-doctor canary, jobs outside this decision. Any other file
  * on that branch, such as a hand edit to a template, a records commit or a `version.ts`, and a component the config
  * does not name, make it an ordinary pull request under the path rule.
  *
- * The nightly (`schedule` or `workflow_dispatch`, `devkit-acceptance-nightly.yml`) runs a full run unless a green nightly
- * of the checked-out sha already uploaded `acceptance-full-<tree>`: it runs only when `main` moved since its last green
- * full run. `parity` is false there, since the nightly has no parity job.
+ * The nightly (`workflow_dispatch` alone since galanov-and-co/gco-portfolio#236, `devkit-acceptance-nightly.yml`) runs a
+ * full run unless a green nightly of the checked-out sha already uploaded `acceptance-full-<tree>`: a dispatch on a sha
+ * already proved green runs nothing. `parity` is false there, since the nightly has no parity job.
  *
  * Nothing falls back: a missing or wrong second parent, an empty list, another event, or a closure without
  * `tools/create-gco-app` or `tools/i18n-cli` throws, which fails the planner and so `Build & Test`.

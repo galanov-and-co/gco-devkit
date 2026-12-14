@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GO_NETWORK_RETRY_MS, GO_NETWORK_TRIES } from '../../src/scaffold/go-network.js';
 import type { CommandResult, runCommand } from './exec.js';
-import { GO_TOOLS, goInstall } from './go-tools.js';
+import { buildMatchesPin, GO_TOOLS, goInstall } from './go-tools.js';
 
 const SPEC = GO_TOOLS['golangci-lint'];
 
 /** The sum.golang.org failure gco-devkit#1590 was filed on, as `go install` prints it. */
 const TLS_TIMEOUT =
-  `go: ${SPEC}: verifying module: github.com/golangci/golangci-lint@v1.64.8: ` +
-  'Get "https://sum.golang.org/lookup/github.com/golangci/golangci-lint@v1.64.8": net/http: TLS handshake timeout';
+  `go: ${SPEC}: verifying module: github.com/golangci/golangci-lint/v2@v2.16.0: ` +
+  'Get "https://sum.golang.org/lookup/github.com/golangci/golangci-lint/v2@v2.16.0": net/http: TLS handshake timeout';
 
 /** A real build failure: the compiler's own "unexpected EOF" must not read as a network error. */
 const BUILD_ERROR = '# example.com/tool\n./main.go:9:1: syntax error: unexpected EOF, expected }';
@@ -104,5 +104,29 @@ describe('goInstall retries a network failure and nothing else (gco-devkit#1590)
     );
     expect(run).toHaveBeenCalledTimes(GO_NETWORK_TRIES);
     expect(sleep.mock.calls).toEqual(GO_NETWORK_RETRY_MS.map((ms) => [ms]));
+  });
+});
+
+describe('buildMatchesPin', () => {
+  const pin = GO_TOOLS['golangci-lint'];
+  const mod = (by: string, path: string, module: string, version: string) =>
+    `/go/bin/golangci-lint: ${by}\n\tpath\t${path}\n\tmod\t${module}\t${version}\th1:abc=\n`;
+  const v2 = mod('go1.27.5', 'github.com/golangci/golangci-lint/v2/cmd/golangci-lint', 'github.com/golangci/golangci-lint/v2', 'v2.16.0');
+  const v1 = mod('go1.27.5', 'github.com/golangci/golangci-lint/cmd/golangci-lint', 'github.com/golangci/golangci-lint', 'v1.64.8');
+
+  it('matches a build of the pinned module at the pinned version by the Go in use', () => {
+    expect(buildMatchesPin(v2, pin, 'go1.27.5')).toBe(true);
+  });
+
+  it('rejects a build of another major, so a v1 left in GOPATH/bin is replaced', () => {
+    expect(buildMatchesPin(v1, pin, 'go1.27.5')).toBe(false);
+  });
+
+  it('rejects a build by another Go, so a Go bump rebuilds the tool', () => {
+    expect(buildMatchesPin(v2, pin, 'go1.28.0')).toBe(false);
+  });
+
+  it('rejects output with no mod line', () => {
+    expect(buildMatchesPin('', pin, 'go1.27.5')).toBe(false);
   });
 });

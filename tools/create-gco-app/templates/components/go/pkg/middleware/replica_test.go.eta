@@ -29,7 +29,7 @@ func TestReplicaReads_MarksGetAndHeadOnly(t *testing.T) {
 			handler := middleware.ReplicaReads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				marked = database.ReplicaReadsAllowed(r.Context())
 			}))
-			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/", http.NoBody))
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), method, "/", http.NoBody))
 
 			assert.Equal(t, want, marked)
 		})
