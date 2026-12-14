@@ -32,9 +32,40 @@ export function gzipBytes(css) {
   return gzipSync(css, { level: 9 }).length;
 }
 
-/** Whether `css` holds a rule whose selector names the class `name`, as itself and not as a prefix of a longer one. */
+/**
+ * `css` without daisyUI's own rules: every `@layer daisyui…` block is cut out, braces balanced. daisyUI defines `.btn`
+ * and `.btn-primary` too, so a class found in what is left is the package's own rule.
+ */
+function withoutDaisyui(css) {
+  let out = '';
+  let at = 0;
+  for (let start = css.indexOf('@layer daisyui', at); start !== -1; start = css.indexOf('@layer daisyui', at)) {
+    const open = css.indexOf('{', start);
+    const semicolon = css.indexOf(';', start);
+    out += css.slice(at, start);
+    // A layer-order statement (`@layer daisyui.l1;`) has no block.
+    if (open === -1 || (semicolon !== -1 && semicolon < open)) {
+      at = semicolon + 1;
+      continue;
+    }
+    let depth = 0;
+    let end = open;
+    for (; end < css.length; end += 1) {
+      if (css[end] === '{') depth += 1;
+      else if (css[end] === '}' && --depth === 0) break;
+    }
+    at = end + 1;
+  }
+  return out + css.slice(at);
+}
+
+/**
+ * Whether `css` holds a rule of the package's own whose selector starts with the class `name`, as itself and not as a
+ * prefix of a longer one. daisyUI's rules for the same name do not count, nor does a selector that only ends with it,
+ * such as `.btn-primary.btn`.
+ */
 export function hasClass(css, name) {
-  return new RegExp(`\\.${name}(?![\\w-])`).test(css);
+  return new RegExp(`(?:^|[{},;])\\.${name}(?![\\w-])`).test(withoutDaisyui(css));
 }
 
 /** The class names `src/utilities.css` defines with `@utility`. */
