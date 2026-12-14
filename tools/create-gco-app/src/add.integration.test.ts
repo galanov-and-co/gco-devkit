@@ -23,6 +23,7 @@ import {
   addI18nNotice,
   addSchema,
   ensureDockerIgnoreEntries,
+  workerRoutesNotice,
 } from './add.js';
 import { createProject } from './create.js';
 import { readCheckedManifest } from './manifest/read.js';
@@ -742,6 +743,57 @@ describe('addComponent — a website with a domain of its own', () => {
     // A subdomain has no `www.` of its own to redirect, and the site answers at its origin.
     expect(production).not.toContain('expect-www-redirect');
     expect(production).not.toContain('verify-url');
+  });
+
+  // The generated API client calls the relative `/edge/<worker>`, so a website on a host of its own reaches the
+  // project's Workers only where they are routed on that host too.
+  const edgeRoutes = (hosts: readonly (readonly [string, string])[]): string =>
+    `routes = [\n${hosts.map(([host, zone]) => `    { pattern = "${host}/edge/api/*", zone_name = "${zone}" }`).join(',\n')}\n]`;
+
+  it('routes a Worker added later on every website host', async () => {
+    await addComponent('website', 'www', { projectRoot: tmpDir });
+    await addComponent('website', 'signin', { projectRoot: tmpDir, domain: 'account.test.example.com' });
+    await addComponent('website', 'console', { projectRoot: tmpDir, domain: 'console.example.org' });
+
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.workerRoutesToAdd).toEqual([]);
+    const wrangler = await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'));
+    expect(wrangler).toContain(
+      edgeRoutes([
+        ['staging.test.example.com', 'test.example.com'],
+        ['staging.account.test.example.com', 'test.example.com'],
+        ['staging.console.example.org', 'console.example.org'],
+      ]),
+    );
+    expect(wrangler).toContain(
+      edgeRoutes([
+        ['test.example.com', 'test.example.com'],
+        ['account.test.example.com', 'test.example.com'],
+        ['console.example.org', 'console.example.org'],
+      ]),
+    );
+  });
+
+  it('names the routes an existing Worker lacks on a website host added later', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    const before = await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'));
+    expect(before).toContain(edgeRoutes([['test.example.com', 'test.example.com']]));
+
+    const result = await addComponent('website', 'console', { projectRoot: tmpDir, domain: 'console.example.org' });
+
+    expect(result.workerRoutesToAdd).toEqual([
+      {
+        file: path.join('edge', 'workers', 'api', 'wrangler.toml'),
+        staging: '{ pattern = "staging.console.example.org/edge/api/*", zone_name = "console.example.org" }',
+        production: '{ pattern = "console.example.org/edge/api/*", zone_name = "console.example.org" }',
+      },
+    ]);
+    // The user's wrangler.toml is named, never rewritten.
+    expect(await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'))).toBe(before);
+    expect(workerRoutesNotice(result.component, result.workerRoutesToAdd)).toContain('[env.production] routes: { pattern = "console.example.org/edge/api/*"');
+    // A website on the project's domain needs no route the Worker lacks.
+    expect((await addComponent('website', 'www', { projectRoot: tmpDir })).workerRoutesToAdd).toEqual([]);
   });
 
   it.each([

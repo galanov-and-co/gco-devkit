@@ -83,9 +83,18 @@ PageSpeed target and Worker routes name, and its staging host is `staging.<host>
 zone for a host that is `--domain` or a subdomain of it, and the host itself otherwise, which must then be the apex of
 a Cloudflare zone of its own. A domain must be a lowercase host name, not `--domain` itself, and no other website's.
 
+Every HTTP Worker is routed at `/edge/<worker>/*` on `--domain` and on each website's own host, in its staging and
+production environments, so a website calls the project's Workers on its own origin: the generated API client's
+default base URL is the relative `/edge/<worker>`. `add website <name> --domain <host>` leaves an existing Worker's
+`wrangler.toml` as it is, because the file is yours, and prints the two routes to add to it. The scaffold routes no Go
+service (`/server/*`): the hub gateway serves those on the routes the product's app file declares, so a website on a
+host of its own reaches one only where that file declares the host.
+
 Universal SSL covers a zone's apex and its first-level subdomains only, so the staging host of a subdomain website
 (`staging.account.myproduct.dev`) is two levels deep and needs a certificate of its own before its first staging
-deploy.
+deploy. The staging host is always `staging.<host>`: naming another is tracked in
+[gco-devkit#1462](https://github.com/galanov-and-co/gco-devkit/issues/1462) and
+[gco-devkit#1889](https://github.com/galanov-and-co/gco-devkit/issues/1889).
 
 Interactive mode (no flags — prompts for all values):
 ```bash
@@ -344,6 +353,7 @@ The following variables are available in `.eta` template files:
 | `role` | `'http' \| 'durable-object'` | The worker's role (worker rendering only) |
 | `classes` | `string[]` | A host's class names, in `.gco.spec.json` order; empty for an HTTP worker (worker rendering only) |
 | `websiteHost` | `(name) => { host, stagingHost, zone, atRoot, base }` | Where a website serves: its host, the zone its routes name, and its base (`/` at the root of its host, else `/<name>/`) |
+| `siteHosts` | `() => { host, stagingHost, zone }[]` | Every host a website serves on, `--domain` first, then each website's own domain: an HTTP Worker's routes |
 | `hasComponentType.website` | `boolean` | Whether any website component exists |
 | `hasComponentType.worker` | `boolean` | Whether any HTTP worker exists; a Durable Object host does not count |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |

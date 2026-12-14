@@ -10,6 +10,7 @@ import {
   addSchema,
   ensureDockerIgnoreEntries,
   formatUnboundNotice,
+  workerRoutesNotice,
 } from '../add.js';
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
@@ -288,7 +289,6 @@ export function registerAdd(program: Command): void {
                 console.warn(`  ${file}`);
               }
             }
-
           }
 
           // A second website moves the first one's URL, by its base or by the
@@ -301,6 +301,11 @@ export function registerAdd(program: Command): void {
             for (const file of result.staleAfterRebase) {
               console.warn(`  ${file}`);
             }
+          }
+
+          // The website's own host reaches the project's HTTP Workers only once they are routed there too.
+          if (result.workerRoutesToAdd.length > 0) {
+            console.warn(`\n${workerRoutesNotice(result.component, result.workerRoutesToAdd)}`);
           }
 
           // F15: warn when this worker/go was left unbound by an ambiguous

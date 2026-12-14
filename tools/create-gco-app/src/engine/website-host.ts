@@ -34,13 +34,31 @@ export function websiteHost(name: string, components: readonly Component[], proj
   const host = own ?? projectDomain;
   const sharing = components.filter((c) => c.type === 'website' && onProjectDomain(c.domain)).length;
   const atRoot = !onProjectDomain(own) || sharing === 1;
+  return { ...placement(host, projectDomain), atRoot, base: atRoot ? '/' : `/${name}/` };
+}
+
+/** A host's staging host and the zone its routes name (`WebsiteHost`). */
+function placement(host: string, projectDomain: string): Pick<WebsiteHost, 'host' | 'stagingHost' | 'zone'> {
   return {
     host,
     stagingHost: `staging.${host}`,
     zone: host === projectDomain || host.endsWith(`.${projectDomain}`) ? projectDomain : host,
-    atRoot,
-    base: atRoot ? '/' : `/${name}/`,
   };
+}
+
+/**
+ * Every host a website of `components` serves on: the project's `--domain` first, always, then each website's own
+ * domain in graph order. An HTTP Worker is routed at `/edge/<name>/*` on each of them, so a website reaches it on its
+ * own origin: the generated API client calls the relative `/edge/<name>`.
+ */
+export function siteHosts(
+  components: readonly Component[],
+  projectDomain: string,
+): Pick<WebsiteHost, 'host' | 'stagingHost' | 'zone'>[] {
+  const own = components.flatMap((c) =>
+    c.type === 'website' && c.domain !== undefined && c.domain !== projectDomain ? [c.domain] : [],
+  );
+  return [...new Set([projectDomain, ...own])].map((host) => placement(host, projectDomain));
 }
 
 /** A host name: two or more dot-separated labels of lowercase letters, digits and inner hyphens. */

@@ -11,7 +11,7 @@ import { classModuleStem } from '../manifest/classes.js';
 import { LANGUAGE_UI_PARAGRAPHS } from '../scaffold/project-files/readme-languages.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
-import { websiteHost } from './website-host.js';
+import { siteHosts, websiteHost } from './website-host.js';
 import { workerPrefix } from './worker-names.js';
 
 /** A single project component (website, worker, go). */
@@ -263,6 +263,8 @@ export async function renderTemplate(
       isHttpWorker,
       // Where a website of this graph serves: its host, zone and base (`./website-host.ts`).
       websiteHost: (name: string) => websiteHost(name, context.components, context.domain),
+      // Every host a website of this graph serves on, the project's domain first: an HTTP Worker's routes.
+      siteHosts: () => siteHosts(context.components, context.domain),
       // The root README's language-UI paragraph per component type, which `add` writes too.
       languageUi: LANGUAGE_UI_PARAGRAPHS,
     });

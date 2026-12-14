@@ -10,7 +10,7 @@ import {
   SERVER_SPEC_PATH,
 } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
-import { websiteDomainProblem, websiteHost } from './engine/website-host.js';
+import { siteHosts, websiteDomainProblem, websiteHost } from './engine/website-host.js';
 import { findProjectRoot } from './manifest/find.js';
 import { classModuleFile, classModuleStem, classNameProblem, hostClassName } from './manifest/classes.js';
 import { journalFor, readCheckedManifest, readManifest, type ProjectManifest } from './manifest/read.js';
@@ -92,6 +92,7 @@ import { TEMPLATES_DIR } from './scaffold/templates-dir.js';
 import {
   componentTypesPresent,
   isHost,
+  isHttpWorker,
   roleContext,
   workerRole,
   type Component,
@@ -477,6 +478,12 @@ export interface AddComponentResult {
    * `null` when the component is bound or intentionally stateless.
    */
   ambiguouslyUnbound: AmbiguouslyUnboundComponent | null;
+  /**
+   * The routes each existing HTTP Worker lacks on the host of a website this add gave a domain of its own: an HTTP
+   * Worker is routed at `/edge/<name>/*` on every host a website serves on (`siteHosts`), and its `wrangler.toml` is
+   * the user's, so `add` names the routes instead of rewriting it. Empty for any other add.
+   */
+  workerRoutesToAdd: WorkerRoutesToAdd[];
   /** The root README gained this type's language-UI paragraph (`ensureLanguageUiParagraph`); the `add` CLI says so. */
   readmeParagraphAdded: boolean;
   /**
@@ -813,9 +820,54 @@ export async function addComponent(
     ],
     ambiguouslyUnbound,
     releaseLabelWarning,
+    workerRoutesToAdd: await workerRoutesToAdd(projectRoot, component, manifest.spec.components, manifest.spec.domain),
     readmeParagraphAdded,
     ...withPostgresMigrateChange(catalogPlan.changes),
   };
+}
+
+/** An HTTP Worker's `wrangler.toml` and the route entries it lacks in its staging and production `routes`. */
+export interface WorkerRoutesToAdd {
+  /** The Worker's `wrangler.toml`, relative to the project root. */
+  file: string;
+  /** The entry for `[env.staging]`'s `routes`. */
+  staging: string;
+  /** The entry for `[env.production]`'s `routes`. */
+  production: string;
+}
+
+/** What `add website <name> --domain <host>` prints when the project's HTTP Workers are not routed on that host yet. */
+export function workerRoutesNotice(website: Component, missing: readonly WorkerRoutesToAdd[]): string {
+  return [
+    `Website "${website.name}" calls the project's HTTP Workers at /edge/<worker> on its own host, ` +
+      `where they are not routed yet. Add these routes by hand — each wrangler.toml is yours, so it was left untouched:`,
+    ...missing.flatMap((m) => [`  ${m.file}`, `    [env.staging] routes:    ${m.staging}`, `    [env.production] routes: ${m.production}`]),
+  ].join('\n');
+}
+
+/**
+ * The routes the existing HTTP Workers lack once `added`, a website with a domain of its own, serves there. A Worker
+ * whose `wrangler.toml` is gone, or already names the production route, is left out.
+ */
+async function workerRoutesToAdd(
+  projectRoot: string,
+  added: Component,
+  componentsBefore: readonly Component[],
+  projectDomain: string,
+): Promise<WorkerRoutesToAdd[]> {
+  if (added.type !== 'website' || added.domain === undefined) return [];
+  const site = siteHosts([added], projectDomain).find((s) => s.host === added.domain);
+  if (site === undefined) return [];
+  const missing: WorkerRoutesToAdd[] = [];
+  for (const worker of componentsBefore.filter(isHttpWorker)) {
+    const file = path.join(worker.path, 'wrangler.toml');
+    const config = await readTextOrNull(path.join(projectRoot, file));
+    const route = (host: string): string =>
+      `{ pattern = "${host}/edge/${worker.name}/*", zone_name = "${site.zone}" }`;
+    if (config === null || config.includes(`"${site.host}/edge/${worker.name}/*"`)) continue;
+    missing.push({ file, staging: route(site.stagingHost), production: route(site.host) });
+  }
+  return missing;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Component } from './template.js';
-import { websiteDomainProblem, websiteHost } from './website-host.js';
+import { siteHosts, websiteDomainProblem, websiteHost } from './website-host.js';
 
 const website = (name: string, domain?: string): Component => ({
   type: 'website',
@@ -102,5 +102,27 @@ describe('websiteDomainProblem', () => {
     expect(websiteDomainProblem('signin', 'account.example.org', 'example.com', components)).toBe(
       `"account.example.org" is website "account"'s domain already`,
     );
+  });
+});
+
+describe('siteHosts', () => {
+  it('holds the project domain alone when no website has a domain of its own, or there is no website', () => {
+    const projectOnly = [{ host: 'example.com', stagingHost: 'staging.example.com', zone: 'example.com' }];
+    expect(siteHosts([website('main'), website('admin')], 'example.com')).toEqual(projectOnly);
+    expect(siteHosts([], 'example.com')).toEqual(projectOnly);
+  });
+
+  it('adds each own domain after the project domain, in graph order, with its zone', () => {
+    const components = [
+      website('signin', 'account.example.com'),
+      { type: 'worker', name: 'api', path: 'edge/workers/api' } as Component,
+      website('www'),
+      website('docs', 'docs.example.org'),
+    ];
+    expect(siteHosts(components, 'example.com')).toEqual([
+      { host: 'example.com', stagingHost: 'staging.example.com', zone: 'example.com' },
+      { host: 'account.example.com', stagingHost: 'staging.account.example.com', zone: 'example.com' },
+      { host: 'docs.example.org', stagingHost: 'staging.docs.example.org', zone: 'docs.example.org' },
+    ]);
   });
 });
