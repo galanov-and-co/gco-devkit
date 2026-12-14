@@ -588,7 +588,7 @@ describe('the Docker disk check', () => {
     return { opts, sleep, stop, remove };
   };
 
-  it('alone, needs one file of free disk, and fails at once without it', async () => {
+  it('alone, needs one file of free disk; without waiting, fails at once without it', async () => {
     quiet();
     expect(IMAGE_FILE_NEED_GB).toBe(30);
     expect(E2E_IMAGE_FILE_NEED_GB).toBe(52);
@@ -597,12 +597,34 @@ describe('the Docker disk check', () => {
     expect(enough.sleep).not.toHaveBeenCalled();
     expect(enough.stop).not.toHaveBeenCalled();
     const short = check([29.9], [[], [SELF_NAME]]);
-    await expect(reserveDiskForImageFile(SELF_NAME, short.opts)).rejects.toThrow(
+    await expect(reserveDiskForImageFile(SELF_NAME, { ...short.opts, wait: false })).rejects.toThrow(
       'need 30 GB free on the Docker disk, have 29.9 GB',
     );
     expect(short.sleep).not.toHaveBeenCalled();
     // Reading the disk started the builder; giving up stops it again.
     expect(short.stop.mock.calls).toEqual([[SELF_NAME]]);
+  });
+
+  it('alone and short of disk, stops its builder and looks again until the disk frees', async () => {
+    quiet();
+    // Another runner's engine on the same host disk frees it after two polls.
+    const freed = check([29.9, 20, 30], [[], [SELF_NAME]]);
+    await reserveDiskForImageFile(SELF_NAME, freed.opts);
+    expect(freed.sleep.mock.calls).toEqual([[DISK_POLL_MS], [DISK_POLL_MS]]);
+    expect(freed.opts.freeGb).toHaveBeenCalledTimes(3);
+    // Stopped after each short read, so it never blocks another run while it waits.
+    expect(freed.stop.mock.calls).toEqual([[SELF_NAME], [SELF_NAME]]);
+  });
+
+  it('alone and short of disk until the deadline, fails with the shortfall it last read', async () => {
+    quiet();
+    const short = check([29.9, 25], [[], [SELF_NAME]]);
+    await expect(reserveDiskForImageFile(SELF_NAME, short.opts)).rejects.toThrow(
+      'need 30 GB free on the Docker disk, have 25 GB. Free space first',
+    );
+    expect(short.sleep).toHaveBeenCalledTimes(DISK_WAIT_MS / DISK_POLL_MS);
+    // Its builder is stopped after every read, the last one included.
+    expect(short.stop).toHaveBeenCalledTimes(short.opts.freeGb.mock.calls.length);
   });
 
   it('builds one image file at a time: waits for any other run inside one, a younger one too', async () => {

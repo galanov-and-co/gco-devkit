@@ -783,9 +783,11 @@ export const TURN_HOOK =
  * While another run's builder runs, that run is inside an image file, so this one waits, up to
  * {@link DISK_WAIT_MS}, with its own builder stopped so it never blocks the others. One BuildKit
  * at a time keeps the Docker VM's memory to one file's builder (the e2e row's peaked at 2.4 GiB of
- * a 4.8 GiB VM, beside its 13-container stack). Alone, it needs {@link IMAGE_FILE_NEED_GB} free,
- * or throws at once: nothing else could free it. With `wait: false` it looks once and throws while
- * another run holds the engine.
+ * a 4.8 GiB VM, beside its 13-container stack). Alone, it needs {@link IMAGE_FILE_NEED_GB} free.
+ * Short of it, it stops its builder and looks again every {@link DISK_POLL_MS} until the deadline,
+ * then throws with the shortfall: runners that share one host disk each have their own engine, so
+ * another runner's file can hold the disk and then free it. With `wait: false` it looks once and
+ * throws while another run holds the engine or the disk is short.
  *
  * Reading the disk starts this run's builder, and the running builders are listed again after
  * that: of two runs that reach the check together, the later one always sees the earlier. Two
@@ -838,8 +840,17 @@ export async function reserveDiskForImageFile(
   };
   let holding = false;
   let others: string[] = [];
+  let shortGb: number | undefined;
+  let toldShort = false;
+  const shortfall = (free: number) =>
+    new Error(
+      `[build-cache] need ${need} GB free on the Docker disk, have ${free} GB. Free space ` +
+        'first: `docker buildx ls` lists builders left by other runs, and `docker system df` ' +
+        "shows what the images and the default builder's cache hold.",
+    );
   for (let first = true; ; first = false) {
     if (!first && now() >= deadline) {
+      if (shortGb !== undefined) throw shortfall(shortGb);
       throw new Error(
         `[build-cache] waited ${Math.round(waitMs / 60_000)} min for the image file of ` +
           `${others.join(', ')}; one image file builds at a time per Docker engine. If that run ` +
@@ -847,6 +858,7 @@ export async function reserveDiskForImageFile(
       );
     }
     others = await look();
+    shortGb = undefined;
     if (others.length === 0) {
       const free = await freeGb(builder);
       holding = true;
@@ -858,13 +870,20 @@ export async function reserveDiskForImageFile(
           );
           return;
         }
-        // Reading the disk started the builder; a run that gives up must not block the others.
+        // Reading the disk started the builder; a run that waits or gives up must not block the
+        // others.
         await stop(builder);
-        throw new Error(
-          `[build-cache] need ${need} GB free on the Docker disk, have ${free} GB. Free space ` +
-            'first: `docker buildx ls` lists builders left by other runs, and `docker system df` ' +
-            "shows what the images and the default builder's cache hold.",
-        );
+        holding = false;
+        if (!wait || now() >= deadline) throw shortfall(free);
+        if (!toldShort)
+          console.log(
+            `[build-cache] need ${need} GB free on the Docker disk, have ${free} GB; looking ` +
+              `again every ${pollMs / 1000} s until ${Math.round(waitMs / 60_000)} min have passed`,
+          );
+        toldShort = true;
+        shortGb = free;
+        await sleep(pollMs);
+        continue;
       }
     }
     // Waiting, or giving up: this run's builder must not block the others. A failed stop is
