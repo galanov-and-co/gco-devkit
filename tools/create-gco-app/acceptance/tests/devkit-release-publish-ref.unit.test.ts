@@ -574,8 +574,19 @@ describe('Release runs — serialized, re-triggerable, and only ever from main',
     expect(release.concurrency).toEqual({ group: 'devkit-release', 'cancel-in-progress': false });
   });
 
-  it('runs on a push to main and on a manual dispatch', () => {
-    expect(release.on).toEqual({ push: { branches: ['main'] }, workflow_dispatch: {} });
+  it('runs on a push to main, on a daily schedule and on a manual dispatch', () => {
+    expect(release.on).toEqual({
+      push: { branches: ['main'] },
+      schedule: [{ cron: '0 6 * * *' }],
+      workflow_dispatch: {},
+    });
+  });
+
+  // galanov-and-co/gco-portfolio#236: a merge to main rewrote every open release PR, and each rewrite ran that
+  // PR's checks. A push run now only releases; the daily schedule and a dispatch refresh the release PRs.
+  it('a push run only releases; the schedule and a dispatch also refresh the release PRs', () => {
+    const step = (job(release, RELEASE, 'release-please').steps ?? []).find((s) => s.id === 'release');
+    expect(step?.with?.['skip-github-pull-request']).toBe("${{ github.event_name == 'push' }}");
   });
 
   it('release-please runs only at refs/heads/main, and every later job needs it', () => {
