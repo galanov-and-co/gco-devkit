@@ -680,8 +680,8 @@ importers:
         specifier: 8.2.2
         version: 8.2.2
       '@formatjs/intl-getcanonicallocales':
-        specifier: 3.4.2
-        version: 3.4.2
+        specifier: 4.0.0
+        version: 4.0.0
       '@formatjs/intl-listformat':
         specifier: 9.1.2
         version: 9.1.2
@@ -3176,6 +3176,9 @@ packages:
 
   '@formatjs/intl-getcanonicallocales@3.4.2':
     resolution: {integrity: sha512-b0Ywtqh1DS5bc3NXqm2VMbtDN9mYQPVVIEDPkxIi8SlV5eq7NkE0ZET0IHDWgl1lLh74hjGJv8iPy7D/y/SNNA==}
+
+  '@formatjs/intl-getcanonicallocales@4.0.0':
+    resolution: {integrity: sha512-Q+2YXE4CGsIyfVAlvn6VHLlprjZXa8gAVFrZn/UV1sNNQcl4NAhfct5Ltha7szRJgo8rKoKL1fcnfNQFOt7CpA==}
 
   '@formatjs/intl-listformat@9.1.2':
     resolution: {integrity: sha512-9FDt0zvn3IzULi4RrPwU9W5EQ0shaJLIRdet+w85IDwJ6teK729KqCUlEtqfhLfztim0fJ7pt3jD2mDBdZXIrw==}
@@ -10134,6 +10137,8 @@ snapshots:
       '@formatjs/intl-localematcher': 0.10.3
 
   '@formatjs/intl-getcanonicallocales@3.4.2': {}
+
+  '@formatjs/intl-getcanonicallocales@4.0.0': {}
 
   '@formatjs/intl-listformat@9.1.2':
     dependencies:

@@ -27,7 +27,7 @@ catalog:
   # whose carried data for gn, pap, ts and tpi loads into them. The `allowedVersions` caps in
   # `configs/renovate/default.json` hold them and carry the retirement condition.
   '@formatjs/intl-datetimeformat': 8.2.2
-  '@formatjs/intl-getcanonicallocales': 3.4.2
+  '@formatjs/intl-getcanonicallocales': 4.0.0
   '@formatjs/intl-listformat': 9.1.2
   '@formatjs/intl-locale': 5.5.2
   '@formatjs/intl-numberformat': 10.1.2

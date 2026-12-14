@@ -83,7 +83,7 @@
   },
   "peerDependencies": {
     "@formatjs/intl-datetimeformat": "^8.2.0",
-    "@formatjs/intl-getcanonicallocales": "^3.0.0",
+    "@formatjs/intl-getcanonicallocales": "^3.0.0 || ^4.0.0",
     "@formatjs/intl-listformat": "^9.1.0",
     "@formatjs/intl-locale": "^5.0.0",
     "@formatjs/intl-numberformat": "^10.1.0",
@@ -124,7 +124,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
     "@formatjs/intl-datetimeformat": "8.2.2",
-    "@formatjs/intl-getcanonicallocales": "3.4.2",
+    "@formatjs/intl-getcanonicallocales": "4.0.0",
     "@formatjs/intl-listformat": "9.1.2",
     "@formatjs/intl-locale": "5.5.2",
     "@formatjs/intl-numberformat": "10.1.2",
