@@ -7,8 +7,9 @@ and CI.
 ## Image
 
 - Registry: `ghcr.io/galanov-and-co/vrt-runner`
-- Base: `mcr.microsoft.com/playwright:v1.61.1` (browsers + fonts + libs)
-- Adds: `pnpm` via `corepack prepare pnpm@<pinned> --activate`, cached in
+- Base: `mcr.microsoft.com/playwright:v1.65.1` (browsers + fonts + libs)
+- Adds: corepack (pinned; the base's Node no longer bundles it) in place of the
+  base's global yarn, and `pnpm` via `corepack prepare pnpm@<pinned> --activate`, cached in
   `COREPACK_HOME=/opt/corepack` so any uid can run it
 - Adds: `serve` (a tiny static-file server) for the playwright `webServer`
 - Sets: `PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false`,
@@ -16,7 +17,7 @@ and CI.
   in a mounted workspace never auto-reinstalls or prompts
 
 The image exists because `mcr.microsoft.com/playwright:*` ships only `npm`
-and `yarn` corepack shims. Scaffolded projects use pnpm workspaces, and the
+and a global `yarn`. Scaffolded projects use pnpm workspaces, and the
 plain Playwright image cannot run `pnpm exec playwright test` out of the box.
 
 The `serve` binary lets `playwright.vrt.config.ts`'s `webServer.command`

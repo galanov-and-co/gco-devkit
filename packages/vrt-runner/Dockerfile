@@ -6,7 +6,7 @@
 # (templates/components/website/package.json.eta `@playwright/test` catalog
 # entry). Renovate bumps this in lock-step with the template via the `docker`
 # manager on FROM lines.
-FROM mcr.microsoft.com/playwright:v1.61.1
+FROM mcr.microsoft.com/playwright:v1.65.1
 
 # pnpm via corepack — pinned to the EXACT version the scaffold root pins in
 # `tools/create-gco-app/templates/root/package.json.eta` `packageManager` field.
@@ -20,10 +20,19 @@ FROM mcr.microsoft.com/playwright:v1.61.1
 # another version when the project's `packageManager` pins a different pnpm
 # (Renovate bumps each product's pin on its own schedule). Every run is
 # `--rm`, so a write lands in that container's layer only.
+#
+# The base's Node (26 from Playwright 1.65) no longer bundles corepack, so it is
+# installed explicitly, pinned like create-gco-app's `COREPACK_VERSION`. The base's
+# global yarn 1 goes first: corepack ships its own `yarn` shim, and npm refuses to
+# overwrite the base's `/usr/bin/yarn`. Nothing in a VRT run uses yarn.
+# renovate: datasource=npm depName=corepack
+ARG COREPACK_VERSION=0.36.0
 # renovate: datasource=npm depName=pnpm
 ARG PNPM_VERSION=11.1.2
 ENV COREPACK_HOME=/opt/corepack
-RUN corepack enable \
+RUN npm uninstall --global yarn \
+ && npm install --global corepack@${COREPACK_VERSION} \
+ && corepack enable \
  && corepack prepare pnpm@${PNPM_VERSION} --activate \
  && chmod -R a+rwX "$COREPACK_HOME" \
  && pnpm --version
