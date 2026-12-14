@@ -212,7 +212,7 @@ catalogs:
     # blessed closure the gate cannot resolve. >= 7 days was measured
     # insufficient in 10 of 11 releases; the driver is publish skew inside one
     # release wave, reproduced at 57.98 min.
-    expo: '58.1.0'
+    expo: '58.1.1'
     expo-constants: '~58.0.16'
     expo-file-system: '~58.0.15'
     expo-linking: '~58.0.17'
@@ -232,16 +232,16 @@ catalogs:
     # `dependencies`, so `expo install --fix` never sees it and never realigns
     # it: on every SDK major it must be moved BY HAND, in the same edit as `expo`.
     '@expo/html-elements': '58.0.3'
-    react: '19.3.0'
-    react-dom: '19.3.0'
+    react: '19.3.1'
+    react-dom: '19.3.1'
     react-native: '0.88.1'
-    react-native-reanimated: '4.7.1'
+    react-native-reanimated: '4.8.1'
     react-native-safe-area-context: '~5.11.1'
-    react-native-screens: '~4.30.1'
-    react-native-svg: '15.16.0'
+    react-native-screens: '~4.31.0'
+    react-native-svg: '15.16.2'
     react-native-web: '~0.21.4'
-    react-native-worklets: '0.13.0'
-    '@sentry/react-native': '~8.28.1'
+    react-native-worklets: '0.14.1'
+    '@sentry/react-native': '~8.38.0'
     # Pinned EXACTLY by `@sentry/react-native@8.28.0`'s own dependencies (rule
     # R4). The app declared it because `@sentry/react-native` 7.11's release-build
     # upload steps looked for the CLI from the app directory, where pnpm's
@@ -254,7 +254,7 @@ catalogs:
     # The declaration stays until a release build's upload is exercised without
     # it (gco-devkit#1350). Until then, move it with `@sentry/react-native`, to
     # the version that release pins.
-    '@sentry/cli': '3.8.0'
+    '@sentry/cli': '3.8.3'
     # Read from `expo`'s own `dependencies`, not from the manifest (rule R3), so
     # `bundled-natives.test.ts` does not judge it. Assertion [1] of the
     # catalog-boundary test is what holds this spec, and it compares the SPEC and
@@ -270,7 +270,7 @@ catalogs:
     # jest-expo's copy: two renderers, at a version no pin chose. It is on its own
     # 1.x line (1.3.0 peers `react ^19.0.0`), so it does not move with `react`;
     # it moves with `jest-expo`, to the version that release pins.
-    test-renderer: '1.3.0'
+    test-renderer: '1.3.2'
 
   # ── catalog:mobile — mobile-only, and Expo does not decide it ─────────────
   #
