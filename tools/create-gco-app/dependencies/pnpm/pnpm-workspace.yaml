@@ -165,8 +165,9 @@ catalog:
 #                   DERIVABLE OFFLINE from the installed `expo` by five rules
 #                   (see the mobile package's `expo-catalog.mjs`), so nothing
 #                   here is chosen. FROZEN in a scaffolded app's Renovate;
-#                   devkit's Renovate moves it only as the one `expo-sdk`
-#                   group, and an SDK upgrade moves it by hand.
+#                   devkit's Renovate moves only the entries the SDK does not
+#                   list, as the one `expo-sdk` group, and an SDK upgrade moves
+#                   the rest by hand.
 #   catalog:mobile  the mobile app needs a version the rest of the monorepo does
 #                   not, and Expo does not decide it. Renovate-managed.
 #
@@ -192,8 +193,10 @@ catalogs:
   # gate, and Renovate moves it. `catalog:expo` alone keeps Expo's own published
   # shape, exact or tilde, because no entry here moves on its own. In a
   # scaffolded app the shared Renovate preset freezes this catalog; in devkit,
-  # one rule moves it as the single `expo-sdk` group, 8 days after release, and
-  # the acceptance suite gates that PR. `bundled-natives.test.ts` holds it to
+  # one rule moves the entries the SDK does not list as the single `expo-sdk`
+  # group, 8 days after release, and the acceptance suite gates that PR. The
+  # entries the SDK lists, and `@sentry/cli`, stay frozen there too and move by
+  # hand with `expo`. `bundled-natives.test.ts` holds it to
   # the pinned SDK, and a value of our own would let a native drift off that SDK
   # and turn `expo-doctor` red.
   expo:
@@ -322,8 +325,8 @@ catalogs:
     # FROZEN IN APPS, MOVED BY THE SDK UPGRADE. The one `catalog:mobile` entry
     # Renovate does not manage: the shared preset disables it, because one shared
     # cap cannot serve two SDKs (`~0.88` would offer 0.88.x to an app still on SDK
-    # 57, whose jest-expo peers `^0.86.3`). Devkit's own renovate.json moves it
-    # for this file alone, inside the `expo-sdk` group. When `expo`,
+    # 57, whose jest-expo peers `^0.86.3`). Devkit's own Renovate leaves it
+    # frozen too, as it does `react-native` and `jest-expo`. When `expo`,
     # `react-native` or `jest-expo` moves, re-read jest-expo's peer range and move
     # this with them (portfolio/how-to/mobile/sdk-upgrade.md).
     #
