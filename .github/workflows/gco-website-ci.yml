@@ -65,8 +65,8 @@ concurrency:
 # workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
 # workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
 # the gate follows the caller. A private repository runs a heavy job locally, or dispatches its caller to run it here.
-# Heavy here: Integration Tests, Performance Tests (Lighthouse), Accessibility Tests (a browser) and Visual Regression
-# Tests. Every other job is light and runs on every pull request. Each job's class is listed in HEAVY_CI_JOBS
+# Heavy here: Performance Tests (Lighthouse), Accessibility Tests (a browser) and Visual Regression Tests. Every
+# other job is light and runs on every pull request. Each job's class is listed in HEAVY_CI_JOBS
 # (acceptance/harness/heavy-ci-gate.ts) and enforced by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   setup:
@@ -277,8 +277,6 @@ jobs:
   integration_tests:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Integration Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=161, longest 604s (job 114561154882);
     #   n=66, longest 328s. No timeout kills; every cancel was runner-less or a concurrency cancel.

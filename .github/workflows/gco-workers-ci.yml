@@ -67,13 +67,6 @@ concurrency:
   group: gco-workers-ci-${{ inputs.service-path }}-${{ github.ref }}
   cancel-in-progress: true
 
-# HEAVY JOBS ARE OFF BY DEFAULT (gco-portfolio#236). A heavy job opens its `if:` with one gate: it runs on a
-# workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
-# workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
-# the gate follows the caller. A private repository runs a heavy job locally, or dispatches its caller to run it here.
-# Heavy here: Integration Tests. Every other job is light and runs on every pull request. Each job's class is listed in
-# HEAVY_CI_JOBS (acceptance/harness/heavy-ci-gate.ts) and enforced by
-# acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   build:
     name: Build
@@ -205,8 +198,6 @@ jobs:
   integration-tests:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Integration Tests job (nightale `worker-api-ci.yml`, gco-iam
     #   `workers-iam-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=108, longest 695s (job
     #   115919188671); n=45, longest 475s. No timeout kills; every cancel was runner-less or a concurrency cancel.
