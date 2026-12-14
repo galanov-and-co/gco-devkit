@@ -47,6 +47,13 @@
       "groupSlug": "expo-sdk"
     },
     {
+      "description": "Hold the `@sentry/cli` major in the create-gco-app template catalog for Dependency Dashboard approval (galanov-and-co/gco-devkit#1976). The catalog pins `@sentry/cli` exactly to the version `@sentry/react-native` itself depends on, and every `@sentry/react-native` release so far depends on a 3.x CLI, so a 4.x pin would sit beside the CLI the SDK's upload steps resolve, untested. The `expo-sdk` minors keep landing; the issue says to tick the update on this repository's Dependency Dashboard once a `@sentry/react-native` release the catalog takes depends on `@sentry/cli` 4. Drop this rule then.",
+      "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
+      "matchPackageNames": ["@sentry/cli"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "DO NOT RE-ENABLE. The `react-native` and `expo` devDependencies in tools/create-gco-app/package.json are not real dependencies of the CLI: each is a MIRROR of the catalog:expo pin of the same name, present only so a guard can read an authoritative file out of the installed package OFFLINE. `react-native` carries gradle/libs.versions.toml, whose targetSdk android-api-level.test.ts asserts the E2E emulator's api-level against; `expo` carries bundledNativeModules.json, the SDK's own record of which native versions it blesses, which bundled-natives.test.ts asserts every catalog:expo native pin against. catalog:expo is the source of truth for both and moves only on a deliberate SDK bump, so these mirrors must move only with it — by a human, in the same change. Left to the shared preset they match no catalog rule at all (every catalog rule in this repo and in the preset is scoped by depType to a catalog, and a devDependency in a package.json carries none), so they fall through to 'npm non-major dependencies' and Renovate bumps a mirror on its own weekly schedule while the catalog stays put — turning that PR red until a human intervenes, and inverting the source-of-truth relationship. Freezing them here is the fix; the guards still catch any desync.",
       "matchFileNames": ["tools/create-gco-app/package.json"],
       "matchPackageNames": ["react-native", "expo"],
