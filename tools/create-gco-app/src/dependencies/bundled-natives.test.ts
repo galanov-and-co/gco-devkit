@@ -197,11 +197,11 @@ describe('catalog:expo natives — derived from the pinned Expo SDK', () => {
       (name) => name in bundledNativeModules,
     );
     const { packageRules } = await readJson<{
-      packageRules: Array<{
+      packageRules: {
         matchDepTypes?: string[];
         matchPackageNames?: string[];
         enabled?: boolean;
-      }>;
+      }[];
     }>(path.join(REPO_ROOT, 'renovate.json'));
     const frozen = packageRules.filter(
       (rule) => rule.enabled === false && rule.matchDepTypes?.includes('pnpm.catalog.expo'),
