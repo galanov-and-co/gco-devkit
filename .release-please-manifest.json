@@ -14,7 +14,7 @@
   "packages/agent": "1.1.1",
   "packages/agent-pi": "1.0.1",
   "packages/agent-claude": "1.1.1",
-  "packages/agent-codex": "1.1.1",
+  "packages/agent-codex": "1.1.2",
   "tools/start-stack": "2.1.3",
   "tools/check-stale-overrides": "3.1.3",
   "tools/capture-animation": "2.0.2",
