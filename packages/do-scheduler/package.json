@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/do-scheduler",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "The one owner of a Durable Object's alarm: tasks by name and ref in a table the scheduler creates itself, attempts with backoff, and an alarm set only when its time may change",
   "repository": {
