@@ -837,7 +837,7 @@ describe('postgres database templates', () => {
       'COPY --from=base /migrate-src/ ./\n' +
         'RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /migrate .\n',
     );
-    const final = output.indexOf('FROM alpine:3.24\n');
+    const final = output.indexOf('FROM alpine:3.25\n');
     const binary = output.indexOf('COPY --from=migrate-builder /migrate /usr/local/bin/migrate\n');
     const order = [install, source, builder, build, final, binary];
     expect(order.every((i) => i > -1), JSON.stringify(order)).toBe(true);
