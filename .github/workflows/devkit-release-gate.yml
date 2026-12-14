@@ -35,7 +35,9 @@ jobs:
       || (github.event.workflow_run.name == 'CI'
       && github.event.workflow_run.head_branch == 'release-please--branches--main--components--create-gco-app') }}
     # runner-class: otherwise excluded — a verdict must not queue behind a busy fleet; the hosted image carries gh.
-    runs-on: ubuntu-latest
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
+    runs-on: ubuntu-slim
     # No run history. Measured on its sibling, the Release workflow's hosted `Classify released paths` job (a
     # full-history checkout and a script, so an upper bound): every execution 2026-11-13 to 19 (UTC), n=20, the
     # longest 16 s, its checkout 8 s. This job adds one fetch that unshallows the checkout, since the merge result needs

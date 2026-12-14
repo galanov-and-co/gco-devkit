@@ -156,8 +156,8 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
   });
 
   it('is hosted, with the runner-class comment naming the App key', () => {
-    expect(pushJob()['runs-on']).toBe('ubuntu-latest');
-    const block = pushText.slice(pushText.indexOf('\n  push:\n'), pushText.indexOf('runs-on: ubuntu-latest'));
+    expect(pushJob()['runs-on']).toBe('ubuntu-slim');
+    const block = pushText.slice(pushText.indexOf('\n  push:\n'), pushText.indexOf('runs-on: ubuntu-slim'));
     expect(block).toMatch(/# runner-class: credential-bearing \(write-capable organisation secret\)/);
     expect(block).toContain('`GH__CI__ORG_BOT_PRIVATE_KEY`');
   });

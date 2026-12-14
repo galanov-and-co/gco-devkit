@@ -2360,6 +2360,7 @@
       "scaffolder|acceptance/tests/devkit-runner-class-contract.unit.test.ts > reusable-owned runner routing — exact positive contract > keeps every local hosted exclusion literal, including Lighthouse after the split",
       "scaffolder|acceptance/tests/devkit-runner-class-contract.unit.test.ts > reusable-owned runner routing — exact positive contract > no fleet route carries a hosted-only write-scoped built-in token",
       "scaffolder|acceptance/tests/devkit-runner-class-contract.unit.test.ts > reusable-owned runner routing — exact positive contract > pins the complete 51-job fleet map and re-derives all 49 local entries",
+      "scaffolder|acceptance/tests/devkit-runner-class-contract.unit.test.ts > reusable-owned runner routing — exact positive contract > puts exactly the listed jobs on ubuntu-slim, each budgeted under its 15-minute cap",
       "scaffolder|acceptance/tests/devkit-runner-class-contract.unit.test.ts > reusable-owned runner routing — exact positive contract > routes every local fleet job through the single expression, spelled exactly",
       "scaffolder|acceptance/tests/devkit-runner-class-contract.unit.test.ts > runner routing callers — current and generated negative controls > no current devkit caller passes a runner argument",
       "scaffolder|acceptance/tests/devkit-runner-class-contract.unit.test.ts > runner routing callers — current and generated negative controls > no generated caller template passes a runner argument",

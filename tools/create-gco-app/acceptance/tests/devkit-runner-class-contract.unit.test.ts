@@ -1,7 +1,8 @@
 /**
  * UNIT — the complete runner-routing contract.
  *
- * Every reusable owns each job's fleet or literal-hosted route; no reusable
+ * Every reusable owns each job's fleet or literal-hosted route (`ubuntu-latest`, or
+ * `ubuntu-slim` for the short container-free jobs `SLIM_ROUTE_CONTRACT` lists); no reusable
  * interface or current/generated caller may select a runner. The fleet route is
  * the single expression `${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}`. The
  * exact fleet map (target-runner-topology.md's 33 plus Issue Reference, moved by
@@ -24,6 +25,8 @@ import {
   callerRunnerArgumentProblems,
   callerRunnerArgumentProblemsFromText,
   de13WriteScopes,
+  HOSTED_SLIM_LABEL,
+  HOSTED_SLIM_MAX_MINUTES,
   jobRoutings,
   reusableRunnerInputProblems,
   routeForRunsOn,
@@ -165,6 +168,23 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "nightale/.github/workflows/release.yml#deploy-staging",
   "nightale/.github/workflows/deploy-staging.yml#deploy",
   "nightale/.github/workflows/renovate.yml#renovate",
+]);
+
+/**
+ * The hosted jobs on `ubuntu-slim`, GitHub's 1-vCPU container runner at a third of `ubuntu-latest`'s
+ * per-minute rate (gco-portfolio#236). Each is short, runs no container and needs no large disk:
+ * release-please, the release gate's verdict, the records push, the storage cleanup and the tag move.
+ * Every other hosted job stays on `ubuntu-latest`: Renovate, the Docker publish, the deploys and the
+ * VRT baselines need a Docker daemon the slim runner does not have.
+ */
+const SLIM_ROUTE_CONTRACT = new Set([
+  "gco-release.yml#release-please",
+  "devkit-release.yml#release-please",
+  "devkit-release-gate.yml#release-gate-decide",
+  "devkit-renovate-records-push.yml#push",
+  "gco-cleanup-storage.yml#cleanup-artifacts",
+  "gco-cleanup-storage.yml#cleanup-caches",
+  "devkit-tag-actions.yml#tag",
 ]);
 
 const LOCAL_HOSTED_DIRECT = new Set(
@@ -410,6 +430,33 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     expect(pageWeight?.route).toBe("FLEET");
     expect(lighthouse?.jobName).toBe("Performance Tests");
     expect(lighthouse?.route).toBe("HOSTED");
+  });
+
+  it("puts exactly the listed jobs on ubuntu-slim, each budgeted under its 15-minute cap", async () => {
+    const { routings, docs } = await observedLocalRoutings();
+    const slim = routings.filter((routing) => routing.runsOn === HOSTED_SLIM_LABEL);
+    expect(slim.map((routing) => `${routing.workflowFile}#${routing.jobKey}`).sort()).toEqual(
+      [...SLIM_ROUTE_CONTRACT].sort(),
+    );
+    const problems: string[] = [];
+    for (const routing of slim) {
+      const job = asRecord(asRecord(asRecord(docs.get(routing.workflowFile))?.["jobs"])?.[routing.jobKey]);
+      const budget = job?.["timeout-minutes"];
+      if (typeof budget !== "number" || budget > HOSTED_SLIM_MAX_MINUTES)
+        problems.push(`${routing.workflowFile}#${routing.jobKey}: timeout-minutes ${String(budget)}`);
+      // The slim runner has no Docker daemon: a container step or service cannot start there.
+      if (job?.["container"] !== undefined || job?.["services"] !== undefined)
+        problems.push(`${routing.workflowFile}#${routing.jobKey}: declares a container or service`);
+      const steps = Array.isArray(job?.["steps"]) ? (job["steps"] as unknown[]) : [];
+      for (const step of steps) {
+        const record = asRecord(step);
+        const uses = record?.["uses"];
+        const run = record?.["run"];
+        if ((typeof uses === "string" && uses.startsWith("docker://")) || (typeof run === "string" && /\bdocker\b/.test(run)))
+          problems.push(`${routing.workflowFile}#${routing.jobKey}: a step runs Docker`);
+      }
+    }
+    expect(problems, problems.join("\n")).toEqual([]);
   });
 
   it("every literal hosted route carries its runner-class exclusion comment", async () => {
@@ -880,11 +927,14 @@ describe("runner routing rules — meaningful negative proofs", () => {
         "must be the exact",
       );
     }
-    for (const runsOn of [FLEET_EXPRESSION, "ubuntu-latest"]) {
+    for (const runsOn of [FLEET_EXPRESSION, "ubuntu-latest", "ubuntu-slim"]) {
       expect(validateJobRouting(routing(runsOn))).toEqual([]);
     }
     expect(routeForRunsOn(FLEET_EXPRESSION)).toBe("FLEET");
     expect(routeForRunsOn("ubuntu-latest")).toBe("HOSTED");
+    // The slim container runner is hosted: a write-scoped token on it never reaches the fleet.
+    expect(routeForRunsOn("ubuntu-slim")).toBe("HOSTED");
+    expect(validateTokenReach("slim", routeForRunsOn("ubuntu-slim"), { contents: "write" })).toEqual([]);
   });
 
   it("rejects runner arguments in callers without weakening exact secret/interface checks", () => {

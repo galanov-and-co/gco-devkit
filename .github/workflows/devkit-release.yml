@@ -79,11 +79,16 @@ jobs:
     #   release PR that runs CI everywhere. The workflow-level block also grants `contents: write`,
     #   `pull-requests: write` and `packages: write`; that token expires with the
     #   job. Either kind alone pins this job.
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
     # Only `main` releases; see the header. Every later job `needs` this one, so a
     # skipped release-please skips the run.
     if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     environment: prod
+    # Stops a hung run (reusable-workflows.md §13): the last 20 green runs, 2026-12-13 to 14 (UTC) on `ubuntu-latest`,
+    # took at most 93 s. Doubled for the slower 1-vCPU runner and doubled again, rounded up to 10.
+    timeout-minutes: 10
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
       paths_released: ${{ steps.release.outputs.paths_released }}

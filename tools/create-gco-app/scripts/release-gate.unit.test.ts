@@ -1368,10 +1368,10 @@ describe('devkit-release-gate.yml', () => {
   });
 
   it('runs hosted with its runner-class comment, and gives gh its repository', () => {
-    expect(job['runs-on']).toBe('ubuntu-latest');
+    expect(job['runs-on']).toBe('ubuntu-slim');
     const text = readFileSync(path.join(WORKFLOWS, 'devkit-release-gate.yml'), 'utf8');
     expect(text).toMatch(
-      /# runner-class: otherwise excluded — a verdict must not queue behind a busy fleet[^\n]*\n\s*runs-on: ubuntu-latest/,
+      /# runner-class: otherwise excluded — a verdict must not queue behind a busy fleet[^\n]*\n(?:\s*#[^\n]*\n)*\s*runs-on: ubuntu-slim/,
     );
     expect(job.env?.['GH_REPO']).toBe('${{ github.repository }}');
   });
