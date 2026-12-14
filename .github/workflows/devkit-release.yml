@@ -48,10 +48,19 @@ name: Release
 # steps no review has passed, holding `packages: write`. The `release-please` job is
 # guarded to `refs/heads/main`, and every later job needs it.
 
+# A PUSH ONLY RELEASES; THE DAILY RUN REFRESHES THE RELEASE PRS (galanov-and-co/gco-portfolio#236).
+# release-please on every push to `main` rewrote each open release PR, about ten of them, and
+# each rewrite started that PR's checks: some 50 runs per merge. So a push run passes
+# `skip-github-pull-request` and only cuts the releases of merged release PRs, which still
+# publish at once. The daily `schedule` run, or a dispatch, does both: it cuts any pending release
+# and opens or updates the release PRs, so a release PR lags `main` by up to a day. Dispatch at
+# `main` to refresh them sooner.
 on:
   push:
     branches:
       - main
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -98,6 +107,13 @@ jobs:
       # each release was cut at) and `<path>--tag_name`, for classify to read.
       release_outputs: ${{ toJSON(steps.release.outputs) }}
     steps:
+      # The repository's name, read from `GITHUB_REPOSITORY` (`<owner>/<name>`), which every event sets:
+      # a `schedule` run's payload is not the push payload, so the mint does not read
+      # `github.event.repository.name`.
+      - name: Name the repository
+        id: repo
+        run: echo "name=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
       # release-please's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
       # the `GH__CI__RELEASE_PLEASE_RW_TOKEN` PAT, narrowed to this repository and to
       # what release-please writes: the release commit, tags and releases (contents), the release pull
@@ -110,7 +126,7 @@ jobs:
           app-id: ${{ vars.GCO_APP_ID }}
           private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
+          repositories: ${{ steps.repo.outputs.name }}
           permission-contents: write
           permission-issues: write
           permission-pull-requests: write
@@ -127,6 +143,8 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: .github/release-please-config.json
           manifest-file: .release-please-manifest.json
+          # A push only releases; the daily run and a dispatch also refresh the release PRs (header).
+          skip-github-pull-request: ${{ github.event_name == 'push' }}
 
   classify:
     name: Classify released paths
