@@ -55,7 +55,9 @@ jobs:
     #   contents, checks, issues and pull requests of every repository, so a host that reads it can push to all of
     #   them. The token this job mints is narrowed to gco-devkit `contents: write`; the narrowing bounds what the job
     #   asks for, not what the runner is handed. The built-in token is read-only here.
-    runs-on: ubuntu-latest
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
+    runs-on: ubuntu-slim
     environment: prod
     # Stops a hung run: no run history yet, so derived analytically (reusable-workflows.md §13). Set up at most 16 s
     # (acceptance-parity's 43 green checks entries 2026-11-19/20); the full-history checkout of a 17 MB repository and

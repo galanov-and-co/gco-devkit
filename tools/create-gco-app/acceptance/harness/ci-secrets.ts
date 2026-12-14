@@ -515,7 +515,7 @@ export async function devkitOwnCiAuthIsWired(): Promise<boolean> {
  * reusable's `runs-on` bounds nothing: the caller's `secrets:` block is the only
  * thing that does.
  *
- * A reusable whose every job is a literal `ubuntu-latest` may still be inherited
+ * A reusable whose every job is a literal hosted label may still be inherited
  * into (§4 permits it, and requires it where the reusable consumes a secret).
  *
  * Pure `jobRoutings` classification, not a text match: it refuses a non-scalar

@@ -59,7 +59,9 @@ jobs:
     #   repository; the token minted below is narrowed, the key is not. The
     #   workflow-level block also grants `contents: write` — that one expires with
     #   the job. Either alone pins this job.
-    runs-on: ubuntu-latest
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
+    runs-on: ubuntu-slim
     environment: ${{ inputs.github-environment }}
     timeout-minutes: 10
     outputs:

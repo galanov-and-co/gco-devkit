@@ -39,7 +39,9 @@ jobs:
     #   The workflow-level block grants `actions: write` — delete or poison Actions
     #   caches and artifacts that later jobs restore and execute. Built-in token only, so it
     #   expires with the job; its reach is the block, not its lifetime.
-    runs-on: ubuntu-latest
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
@@ -173,8 +175,8 @@ jobs:
   cleanup-caches:
     name: Cleanup Stale Caches
     # runner-class: credential-bearing (write-scoped built-in token)
-    #   As `cleanup-artifacts` above: `actions: write` from the workflow-level block.
-    runs-on: ubuntu-latest
+    #   As `cleanup-artifacts` above: `actions: write` from the workflow-level block, and on `ubuntu-slim`.
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
