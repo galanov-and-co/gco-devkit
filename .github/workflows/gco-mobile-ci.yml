@@ -57,7 +57,7 @@ jobs:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived after timeout kills. Sample: nightale `mobile-nightale-ci.yml` Lint jobs with both pseudo-locale
     #   scans enabled, 2026-10-13 to 2026-10-17, all on the fleet (gco-ci), the only class the job ran on: n=80
     #   successes, longest 11m54s (job 115718847805); n=42 kills at the 12-minute budget ("The job has exceeded the
@@ -332,7 +332,7 @@ jobs:
     name: Unit Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived after timeout kills (gco-devkit#514). Sample: nightale `mobile-nightale-ci.yml` Unit Tests jobs
     #   started 2026-10-13 to 2026-10-24 UTC, every attempt, with a success carried into a re-run attempt counted once,
     #   all on the fleet (gco-ci), the only class the job ran on: n=117 successes, longest 12m00s (job 115452723653);
@@ -396,7 +396,7 @@ jobs:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived after a timeout kill (gco-devkit#514). Sample: nightale `mobile-nightale-ci.yml` Integration
     #   Tests jobs started 2026-10-13 to 2026-10-24 UTC, every attempt, with a success carried into a re-run attempt
     #   counted once, all on the fleet (gco-ci), the only class the job ran on: n=123 successes, longest 10m39s (job

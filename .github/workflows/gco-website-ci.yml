@@ -71,7 +71,7 @@ jobs:
     name: Setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     timeout-minutes: 5
     outputs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
@@ -118,7 +118,7 @@ jobs:
     name: Build Website
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Build Frontend job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=177, longest 749s (job 115540199540);
     #   n=70, longest 346s. No timeout kills; every cancel was runner-less or a concurrency cancel. Install is timed
@@ -221,7 +221,7 @@ jobs:
     needs: setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Unit Tests job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=166, longest 584s (job 115200903757); n=65, longest
     #   352s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -282,7 +282,7 @@ jobs:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Integration Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=161, longest 604s (job 114561154882);
     #   n=66, longest 328s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -334,7 +334,7 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Lint job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=154, longest 598s (job 115925379312); n=65, longest
     #   376s. One kill at the 10-minute budget (job 115194482901, cut in Code lint), at least 10m34s with its untried
@@ -435,7 +435,7 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       (inputs.enable-performance &&
       (github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
@@ -519,7 +519,7 @@ jobs:
     #   a recorded band from a real host change; until then the pin stands.
     runs-on: ubuntu-latest
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       (inputs.enable-performance &&
       (github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
@@ -664,7 +664,7 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       (inputs.enable-a11y &&
       (github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
@@ -746,7 +746,7 @@ jobs:
     #   consumer must not render on different hosts.
     runs-on: ubuntu-latest
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       (inputs.enable-vrt &&
       (github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
@@ -847,7 +847,7 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       (inputs.enable-seo &&
       (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
       (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]'))
@@ -941,7 +941,7 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # The deploy step of a release deploy, without the route guard, read-back and site checks:
     # resolve, npx fetch and a dry-run bundle are each under a minute.
     timeout-minutes: 10

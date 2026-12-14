@@ -92,7 +92,7 @@ jobs:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     timeout-minutes: 10
     defaults:
       run:
@@ -147,7 +147,7 @@ jobs:
     name: Full-Stack E2E Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       ((github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')) &&
       inputs.shards < 2)
@@ -515,7 +515,7 @@ jobs:
     name: Full-Stack E2E Tests, shard
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       ((github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')) &&
       inputs.shards >= 2)
@@ -536,7 +536,7 @@ jobs:
     name: Full-Stack E2E Tests, all shards
     needs: e2e_shards
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       (always() && inputs.shards >= 2 && needs.e2e_shards.result != 'skipped')
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Budget: 10 minutes, lint's setup budget (checkout, setup-node-pnpm, install) plus the blob download and merge.

@@ -77,7 +77,7 @@ jobs:
     name: Build
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Build job (nightale `worker-api-ci.yml`, gco-iam `workers-iam-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=106, longest 528s (job 115352209950); n=50, longest
     #   387s. One kill at the 10-minute budget (job 115072614365, cut in Install dependencies), measured 669s. Other
@@ -146,7 +146,7 @@ jobs:
     name: Unit Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Unit Tests job (nightale `worker-api-ci.yml`, gco-iam
     #   `workers-iam-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=105, longest 677s (job
     #   117573437410); n=42, longest 457s. One kill at the 12-minute budget (job 115889760389), measured 753s. Other
@@ -208,7 +208,7 @@ jobs:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Integration Tests job (nightale `worker-api-ci.yml`, gco-iam
     #   `workers-iam-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=108, longest 695s (job
     #   115919188671); n=45, longest 475s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -259,7 +259,7 @@ jobs:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Lint job (nightale `worker-api-ci.yml`, gco-iam `workers-iam-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=107, longest 573s (job 117366092118); n=46, longest
     #   373s. Two kills at the 10-minute budget (jobs 115072614395 and 115889760207, each cut in Install dependencies),
@@ -332,7 +332,7 @@ jobs:
     name: Bundle Size Check
     needs: build
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
       (inputs.has-bundle-size)
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # §13, re-derived. Sample: every caller's Bundle Size Check job (nightale `worker-api-ci.yml`, gco-iam
