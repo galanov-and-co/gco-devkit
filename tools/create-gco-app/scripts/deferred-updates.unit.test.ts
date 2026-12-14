@@ -70,8 +70,9 @@ describe('issueRefs', () => {
 });
 
 describe('approvalRules and effectivePresetRules', () => {
-  it('leaves out the Renovate-major gate and any rule a repository turns off with the same matchers', () => {
-    const preset = { packageRules: [hold(`(${ORG}/gco-devkit#1)`), RENOVATE_GATE] };
+  it('leaves out the major-review and Renovate-major gates and any rule a repository turns off with the same matchers', () => {
+    const majors = { description: 'every major for review', matchUpdateTypes: ['major'], dependencyDashboardApproval: true };
+    const preset = { packageRules: [hold(`(${ORG}/gco-devkit#1)`), majors, RENOVATE_GATE] };
     const rules = approvalRules(preset);
     expect(rules.map(({ index }) => index)).toEqual([0]);
     const off = { packageRules: [{ ...hold('off here'), dependencyDashboardApproval: false }] };

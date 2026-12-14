@@ -223,7 +223,7 @@ describe("Renovate leaves a project's go.mod goose to this rule", () => {
 
   it('the shared preset gives postgres-migrate its own PR, after the npm group rule it must override', () => {
     const preset = rulesOf('configs/renovate/default.json') as (PackageRule & { groupName?: string })[];
-    const npmGroup = preset.findIndex((r) => r.groupName === 'npm non-major dependencies');
+    const npmGroup = preset.findIndex((r) => r.groupName === 'non-major dependencies');
     const own = preset.findIndex(
       (r) => r.matchPackageNames?.includes('@galanov-and-co/postgres-migrate') === true && r.groupName !== undefined,
     );
