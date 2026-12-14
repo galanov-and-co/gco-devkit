@@ -182,9 +182,34 @@ describe('catalog:expo natives — derived from the pinned Expo SDK', () => {
         'bundledNativeModules.json:\n' +
         mismatches.map((m) => `  - ${m.name}: ${m.reason}`).join('\n') +
         '\nRun `pnpm exec expo install --fix` in a real scaffold and copy the resulting ' +
-        'versions into catalog:expo — keep Expo\'s spec SHAPE (exact stays exact, tilde ' +
+        "versions into catalog:expo — keep Expo's spec SHAPE (exact stays exact, tilde " +
         'stays tilde). Do not edit this test to make it pass.',
     ).toEqual([]);
+  });
+
+  it('keeps Renovate off every entry the SDK decides, and on the rest', async () => {
+    // Renovate reads only the registry, so it proposes a blessed native past what the SDK lists and turns the
+    // expo-sdk PR red above. renovate.json freezes exactly these entries, plus `@sentry/cli`, which moves with
+    // `@sentry/react-native` (rule R4); a package the SDK starts or stops listing goes red here on its bump.
+    const { catalogs } = await getDependencySources();
+    const bundledNativeModules = await readBundledNativeModules();
+    const decided = Object.keys(catalogs['expo'] ?? {}).filter(
+      (name) => name in bundledNativeModules,
+    );
+    const { packageRules } = await readJson<{
+      packageRules: {
+        matchDepTypes?: string[];
+        matchPackageNames?: string[];
+        enabled?: boolean;
+      }[];
+    }>(path.join(REPO_ROOT, 'renovate.json'));
+    const frozen = packageRules.filter(
+      (rule) => rule.enabled === false && rule.matchDepTypes?.includes('pnpm.catalog.expo'),
+    );
+    expect(frozen).toHaveLength(1);
+    expect([...(frozen[0]?.matchPackageNames ?? [])].sort()).toEqual(
+      [...decided, '@sentry/cli'].sort(),
+    );
   });
 });
 

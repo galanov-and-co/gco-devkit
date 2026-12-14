@@ -3973,6 +3973,7 @@
       "scaffolder|src/dependencies/android-api-level.test.ts > Android E2E emulator api-level — derived from the pinned React Native > installs the same react-native the mobile template pins",
       "scaffolder|src/dependencies/android-api-level.test.ts > Android E2E emulator api-level — derived from the pinned React Native > runs the emulator at the targetSdk the pinned React Native declares",
       "scaffolder|src/dependencies/bundled-natives.test.ts > catalog:expo natives — derived from the pinned Expo SDK > installs the same expo the mobile template pins",
+      "scaffolder|src/dependencies/bundled-natives.test.ts > catalog:expo natives — derived from the pinned Expo SDK > keeps Renovate off every entry the SDK decides, and on the rest",
       "scaffolder|src/dependencies/bundled-natives.test.ts > catalog:expo natives — derived from the pinned Expo SDK > states exactly what the pinned SDK blesses for every native it pins",
       "scaffolder|src/dependencies/bundled-natives.test.ts > findNativeSpecMismatches — classifier contract (synthetic) > accepts a catalog that mirrors the blessed spec exactly",
       "scaffolder|src/dependencies/bundled-natives.test.ts > findNativeSpecMismatches — classifier contract (synthetic) > accepts a tilde floor below a blessed tilde in the same series",

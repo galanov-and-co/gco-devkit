@@ -52,7 +52,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /<%= it.componentName %> ./cmd/...
 
 # --- Production stage: minimal runtime image ---
-FROM alpine:3.24 AS production
+FROM alpine:3.25 AS production
 
 RUN apk add --no-cache ca-certificates tzdata
 

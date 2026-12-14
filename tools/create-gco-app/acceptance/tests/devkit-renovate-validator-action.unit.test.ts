@@ -394,16 +394,6 @@ describe('validate-renovate-config: the image and its pin', () => {
         key: 'minimumReleaseAge',
         value: '8 days',
         matchers: {
-          matchDepTypes: ['pnpm.catalog.mobile'],
-          matchFileNames: ['tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'],
-          matchPackageNames: ['@react-native/jest-preset'],
-        },
-      },
-      {
-        file: 'renovate.json',
-        key: 'minimumReleaseAge',
-        value: '8 days',
-        matchers: {
           matchFileNames: [
             'packages/agent/package.json',
             'packages/agent-pi/package.json',
@@ -810,6 +800,15 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
         key: 'dependencyDashboardApproval',
         value: false,
         matchers: renovateMajor,
+      },
+      {
+        file: 'renovate.json',
+        key: 'dependencyDashboardApproval',
+        value: true,
+        matchers: {
+          matchPackageNames: ['@formatjs/intl-getcanonicallocales'],
+          matchUpdateTypes: ['major'],
+        },
       },
       {
         file: TEMPLATE_RENOVATE_JSON,
