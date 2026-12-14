@@ -3,19 +3,12 @@
 // `before` triggers: Pi's transcript holds the turn before the request goes out, so a request that fails at a closed
 // port is retried on a transcript that exists (D29 S5). `AGENT_RECORD=1` (`pnpm test:record`) writes each case's
 // chat requests with their responses, or the connection failure each met.
-import {
-  Harness,
-  watchEvents,
-  type AgentEvent,
-  type SnapshotEvent,
-} from '@earendil-works/pi-durable';
-import { join } from 'node:path';
+import { Harness } from '@earendil-works/pi-durable';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import type { SessionSpec } from '../../../agent/src/contracts.js';
 import { pi } from '../../../agent/src/declarations/pi.js';
 import { fal } from '../../../agent/src/providers/fal/provider.js';
-import { writeProbe } from '../../../agent/tests/contract/record.js';
 import { closedPort, observedTools } from '../../../agent/tests/contract/replay/pi-server.js';
 import {
   contractSuite,
@@ -30,7 +23,7 @@ import { createPiHarness } from '../../src/adapter.server.js';
 import { byDesign } from '../contract/by-design/pi.js';
 
 export const PI_PACKAGE = '@earendil-works/pi-durable';
-export const PI_VERSION = '1.0.3';
+export const PI_VERSION = '1.10.0';
 
 const recorder = piRecorder();
 /** A base URL on a port nothing listens on: a request to it fails with a real `ECONNREFUSED`. */
@@ -42,15 +35,6 @@ function onBaseUrl(spec: SessionSpec, baseUrl: string): SessionSpec {
   return { ...spec, access: { ...spec.access, endpoint: { ...spec.access.endpoint, baseUrl } } };
 }
 
-/** One `watchEvents` attachment of a case: the snapshot it started from and every batch it delivered. */
-interface Watched {
-  readonly conversation: number;
-  readonly snapshot: SnapshotEvent;
-  readonly batches: AgentEvent[][];
-}
-let watched: Watched[] = [];
-const FIXTURES = join(import.meta.dirname, '../fixtures');
-
 const adapter: ContractAdapter = {
   declaration: pi,
   // The cheapest model fal's endpoint serves that proves the cases.
@@ -60,26 +44,9 @@ const adapter: ContractAdapter = {
   providers: [fal],
   harness: () => {
     recorder.reset();
-    watched = [];
     return createPiHarness({
       open: (storage, options, context) => Harness.open(storage, options, context),
       fetch: recorder.fetch,
-      // Each attachment's snapshot and the batches it delivered: the case's event fixture.
-      watch: async (harness, id, context) => {
-        const stream = await watchEvents(harness, id, context);
-        const entry: Watched = { conversation: Number(id), snapshot: stream.snapshot, batches: [] };
-        watched.push(entry);
-        return {
-          snapshot: stream.snapshot,
-          start: (listener) =>
-            stream.start((events, at) => {
-              entry.batches.push(structuredClone(events) as AgentEvent[]);
-              return listener(events, at);
-            }),
-          stop: () => stream.stop(),
-          closed: stream.closed,
-        };
-      },
     });
   },
   observedTools: () => observedTools(recorder.frames()),
@@ -127,20 +94,6 @@ beforeEach(() => {
 });
 afterEach((test) => {
   sentToFal.push({ name: test.task.name, requests: chatsSince(from).filter(toFal).length });
-  // Record mode: a passed case that attached to a conversation leaves its events as a unit fixture.
-  if (process.env['AGENT_RECORD'] !== '1' || test.task.result?.state === 'fail') return;
-  if (watched.length === 0) return;
-  const name = test.task.name.replace(/^pi /, '');
-  const written = writeProbe({
-    adapter: 'pi-events',
-    name,
-    dir: FIXTURES,
-    probe: { source: 'live', vendor: PI_PACKAGE, version: PI_VERSION, case: name, watched },
-    liveKeys: [falKey()],
-  });
-  watched = [];
-  if (!written.written)
-    throw new Error(`pi ${name}: events fixture not written: ${written.reason}`);
 });
 
 contractSuite(adapter, 'live', { byDesign, triggers });

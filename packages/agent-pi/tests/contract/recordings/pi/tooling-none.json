@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
-  "version": "1.0.3",
-  "recordedAt": "2026-10-05T22:23:12.044Z",
+  "version": "1.10.0",
+  "recordedAt": "2026-12-13T14:26:08.612Z",
   "source": "live",
   "case": "tooling-none",
   "frames": [
@@ -12,7 +12,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e29-e5e6-7249-8ec6-4730692e1c6c"
+          "x-session-id": "01a26fcb-f371-7648-b231-bfe37870aa56"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -27,7 +27,7 @@
             "include_usage": true
           },
           "store": false,
-          "max_completion_tokens": 128000,
+          "max_completion_tokens": 360000,
           "tools": [
             {
               "type": "function",
@@ -52,7 +52,7 @@
         "headers": {
           "content-type": "text/event-stream; charset=utf-8"
         },
-        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791238990-J3SlorOvRW5vQlC1DBK8\",\"object\":\"chat.completion.chunk\",\"created\":1791238990,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_02d700f6d7b54db6016ac4234f39f887d1a0fb227dd121b0f0\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791238990-J3SlorOvRW5vQlC1DBK8\",\"object\":\"chat.completion.chunk\",\"created\":1791238990,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791238990-J3SlorOvRW5vQlC1DBK8\",\"object\":\"chat.completion.chunk\",\"created\":1791238990,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791238990-J3SlorOvRW5vQlC1DBK8\",\"object\":\"chat.completion.chunk\",\"created\":1791238990,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":47,\"completion_tokens\":73,\"total_tokens\":120,\"cost\":0.00003155,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1797171967-Y7fIrXl65A0wbEKnc4yb\",\"object\":\"chat.completion.chunk\",\"created\":1797171967,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"azure-openai-responses-v1\",\"id\":\"rs_0b6c9180e0722658016b1eaaffe2ac87d18209869ff7ff8fde\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171967-Y7fIrXl65A0wbEKnc4yb\",\"object\":\"chat.completion.chunk\",\"created\":1797171967,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171967-Y7fIrXl65A0wbEKnc4yb\",\"object\":\"chat.completion.chunk\",\"created\":1797171967,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1797171967-Y7fIrXl65A0wbEKnc4yb\",\"object\":\"chat.completion.chunk\",\"created\":1797171967,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":47,\"completion_tokens\":62,\"total_tokens\":109,\"cost\":0.00002715,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
       }
     }
   ]

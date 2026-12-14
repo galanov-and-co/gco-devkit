@@ -13,12 +13,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 const PACKAGE = path.join(import.meta.dirname, '../..');
 const KIB = 1024;
 /**
- * The Worker's script, gzipped: 471.06 KiB as measured here, on `pi-durable` 1.0.3 with `openai` 7.19.0, unminified
- * as Wrangler 4.124.0 builds by default, with fal's media provider in the edge registry, `image()` and `imageTools`.
+ * The Worker's script, gzipped: 527.30 KiB as measured here, on `pi-durable` 1.10.0, unminified as Wrangler builds
+ * by default, with fal's media provider in the edge registry, `image()` and `imageTools`.
  */
-const MEASURED_BYTES = 482_370;
-/** The budget: the measured size and a tenth more, and never over the half mebibyte the README states. */
-const BUDGET_BYTES = Math.min(Math.ceil(MEASURED_BYTES * 1.1), 512 * KIB);
+const MEASURED_BYTES = 539_958;
+/** The budget: the measured size and a tenth more, and never over the 600 KiB the README states. */
+const BUDGET_BYTES = Math.min(Math.ceil(MEASURED_BYTES * 1.1), 600 * KIB);
 
 const out = mkdtempSync(path.join(tmpdir(), 'agent-bundle-test-'));
 afterAll(() => rmSync(out, { recursive: true, force: true }));

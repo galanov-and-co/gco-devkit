@@ -1,26 +1,36 @@
-// The Pi adapter's sessions on a scripted `Harness` (tests/fake/pi.ts): the acknowledgement and its place in the
-// call order (D29 S1), a turn per Pi run with its coverage (D4), snapshots, and the estimated cost from the
-// conversation's ledger (D17). The staged events start from a live case's captured ones
-// (tests/fixtures/pi-events/input-text.json).
-import type { AgentEvent, SnapshotEvent, UsageState } from '@earendil-works/pi-durable';
+// The Pi adapter's sessions on the real `pi-durable` over a scripted `fetch`: the acknowledgement (D29 S1), a turn per
+// settled submission and the inputs its answer covers, the observer's order, a failed turn's most exact error, and the
+// turn's usage and cost from the conversation's ledger (D17).
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import type { UsageState } from '@earendil-works/pi-durable';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { HarnessEvent, HarnessSession, SessionSpec } from '../../../agent/src/contracts.js';
+import type { HarnessEvent, SessionSpec } from '../../../agent/src/contracts.js';
 import { RETRIES, RETRY_NOTE } from '../../../agent/src/declarations/defaults.js';
 import { pi } from '../../../agent/src/declarations/pi.js';
-import { fal } from '../../../agent/src/providers/fal/provider.js';
 import { sessionTools as sessionPreset } from '../../../agent/src/tools/presets.js';
 import {
   piServer,
   type PiFrame,
   type PiReplay,
 } from '../../../agent/tests/contract/replay/pi-server.js';
-import { ledgerOf } from '../../src/adapter.js';
+import { ledgerOf, type PiDeps } from '../../src/adapter.js';
 import { createPiHarness } from '../../src/adapter.server.js';
 import { sessionTools } from '../../src/tools.js';
+import {
+  answer,
+  chatFetch,
+  chunk,
+  heldFetch,
+  saying,
+  toolCall,
+  type ChatAnswer,
+  type Held,
+  type HeldFetch,
+} from '../fake/chat-fetch.js';
 import {
   KEY,
   mockAgent,
@@ -32,775 +42,620 @@ import {
   refusing,
   specOf,
   usersOf,
+  USAGE,
   type MockBody,
 } from '../fake/pi-mock.js';
-import { fakePi, gate, type FakePi } from '../fake/pi.js';
+import { gate, wrappedPi } from '../fake/pi-wrapped.js';
 
-const flush = () => new Promise((resolve) => setImmediate(resolve));
+/** One call's figures at the catalog's price for the mock model: what a turn of one call counts. */
+const ONE = { input: USAGE.prompt_tokens, cached: 0, output: USAGE.completion_tokens };
 
-/** A live case's watch: its attach snapshot and its batches, as `tests/live/contract.pi.live.test.ts` saved them. */
-const LIVE = (
-  JSON.parse(
-    readFileSync(join(import.meta.dirname, '../fixtures/pi-events/input-text.json'), 'utf8'),
-  ) as { watched: { snapshot: SnapshotEvent; batches: AgentEvent[][] }[] }
-).watched[0]!;
-/** The live case's events by type: the first of each. */
-const live = new Map<string, AgentEvent>();
-for (const event of LIVE.batches.flat()) if (!live.has(event.type)) live.set(event.type, event);
-const captured = <T extends AgentEvent['type']>(type: T) =>
-  structuredClone(live.get(type)) as Extract<AgentEvent, { type: T }>;
-/** The live attach snapshot, staged: a batch carries one only on overflow. */
-const snapshotOf = (over: Partial<SnapshotEvent> = {}): SnapshotEvent => ({
-  ...structuredClone(LIVE.snapshot),
-  ...over,
-});
-
-const runEnd = (...inputs: number[]): AgentEvent =>
-  ({ ...captured('run_end'), inputs }) as unknown as AgentEvent;
-const runStart = (...inputs: number[]): AgentEvent =>
-  ({ ...captured('run_start'), inputs }) as unknown as AgentEvent;
-
-/** The live case's ledger with its one model's figures scaled: `n` times its tokens and cost. */
-function ledger(n: number, bucket: 'models' | 'tools' = 'models'): UsageState {
-  const [key, entry] = Object.entries(captured('usage_changed').usage.models)[0]!;
-  const scaled = {
-    ...entry,
-    input: entry.input * n,
-    output: entry.output * n,
-    totalTokens: entry.totalTokens * n,
-    cost: { ...entry.cost, total: entry.cost.total * n },
-  };
-  return bucket === 'models'
-    ? { models: { [key]: scaled }, tools: {} }
-    : { models: {}, tools: { 'a-tool': scaled } };
-}
-const usageChanged = (usage: UsageState): AgentEvent => ({ type: 'usage_changed', usage });
-/** The live case's per-call figures. */
-const UNIT = Object.values(captured('usage_changed').usage.models)[0]!;
-
-/** A finished model message, as its `message_end` carries it. */
-const answer = (text: string, over: object = {}): AgentEvent[] => [
-  { type: 'message_start', message: { role: 'assistant', content: [] } } as unknown as AgentEvent,
-  {
-    type: 'message_update',
-    usage: UNIT,
-    changes: [{ type: 'text_delta', contentIndex: 0, delta: text }],
-  },
-  {
-    type: 'message_end',
-    entry: {
-      model: [
-        { role: 'assistant', content: [{ type: 'text', text }], stopReason: 'stop', ...over },
-      ],
-      kind: 'pi.assistant',
-    },
-  } as unknown as AgentEvent,
-];
-
-const settled = (id: number, status: 'done' | 'unanswered', over: object = {}): AgentEvent =>
-  ({
-    ...captured('submission'),
-    record: { ...captured('submission').record, id, status, ...over },
-  }) as AgentEvent;
-
-const spec = (over: Partial<SessionSpec> = {}): SessionSpec => ({
-  // A model Pi's catalog prices.
-  model: 'openai/gpt-5-nano',
-  access: { kind: 'apiKey', provider: 'fal', apiKey: 'the-key', endpoint: fal.text },
-  tooling: 'none',
-  builtin: null,
-  tools: { specs: [], call: () => Promise.resolve({ ok: true, text: 'ok' }) },
-  workspace: false,
-  mcp: {},
-  keepTranscript: false,
-  ...over,
-});
-
-interface Started {
-  readonly fake: FakePi;
-  readonly session: HarnessSession;
-  readonly events: HarnessEvent[];
-  /** Resolves once the session's events have ended. */
-  readonly ended: Promise<void>;
-}
-
-function start(over: Partial<SessionSpec> = {}, fake = fakePi(), input = 'the input'): Started {
-  const session = createPiHarness(fake.deps)({ runId: 'r1' }).start(spec(over), input);
-  const events: HarnessEvent[] = [];
-  const ended = (async () => {
-    for await (const event of session.events) events.push(event);
-  })();
-  return { fake, session, events, ended };
-}
+const ours = {
+  specs: [{ name: 'ours', description: 'Ours.', input: { type: 'object', properties: {} } }],
+  call: () => Promise.resolve({ ok: true, text: 'ok' }),
+};
 
 const turnEnds = (events: readonly HarnessEvent[]) =>
   events.filter((e): e is Extract<HarnessEvent, { type: 'turnEnd' }> => e.type === 'turnEnd');
+const texts = (events: readonly HarnessEvent[]) =>
+  events.flatMap((e) => (e.type === 'text' ? [e.delta] : []));
+
+interface Start {
+  readonly spec?: Partial<SessionSpec>;
+  readonly input?: string;
+  readonly logDir?: string;
+}
+
+/** A session on a fresh adapter over `deps`, read as it goes. */
+function started(deps: PiDeps, { spec = {}, input = 'the input', logDir }: Start = {}) {
+  const harness = createPiHarness(deps)({
+    runId: 'r1',
+    ...(logDir === undefined ? {} : { logDir }),
+  });
+  const read = reading(harness.start(specOf(spec), input));
+  const done = async () => {
+    await read.session.close();
+    await harness.end?.();
+  };
+  return { harness, read, done };
+}
+
+/** A session over a held `fetch`. */
+function held(spec: Partial<SessionSpec> = {}) {
+  const server = heldFetch();
+  return { server, ...started({ open: openPi, fetch: server.fetch }, { spec }) };
+}
+
+/** The session's error of `kind`, its message containing `message`. */
+const failed = (kind: string, message: string) => ({
+  type: 'error',
+  error: { kind, message: expect.stringContaining(message) as unknown },
+});
+
+/** Answers the next held request. */
+const reply = async (server: HeldFetch, answered: ChatAnswer) =>
+  (await server.next()).reply(answered);
 
 describe('a Pi session’s acknowledgement (D29 S1)', () => {
-  it('carries the created conversation’s id, after the abort pass and before watchEvents and submit()', async () => {
-    const fake = fakePi();
-    const held = gate();
-    const watch = fake.deps.watch!;
-    const { events } = start(
-      {},
-      {
-        ...fake,
-        deps: {
-          ...fake.deps,
-          watch: async (...args) => {
-            await held.held;
-            return watch(...args);
-          },
-        },
-      },
+  it('comes first and carries the created conversation’s id, then the input goes out', async () => {
+    const wrapped = wrappedPi(chatFetch(answer('hi', USAGE)).fetch);
+    const { read, done } = started(wrapped.deps);
+    await read.turns(1);
+    const id = wrapped.calls.find((call) => call.startsWith('observe:'))!.slice('observe:'.length);
+    expect(read.events[0]).toEqual({ type: 'acknowledged', sessionId: id });
+    expect(turnEnds(read.events)).toMatchObject([{ text: 'hi', continues: false }]);
+    await done();
+  });
+
+  it('with spec.resumeId reopens that stored conversation, its history and the wake in the request, and counts only the new call', async () => {
+    const logDir = mkdtempSync(join(tmpdir(), 'agent-pi-resume-'));
+    try {
+      const first = chatFetch(answer('one', USAGE));
+      const one = started({ open: openPi, fetch: first.fetch }, { logDir });
+      await one.read.turns(1);
+      await one.done();
+      const id = (one.read.events[0] as { sessionId: string }).sessionId;
+      const second = chatFetch(answer('two', USAGE));
+      const two = started(
+        { open: openPi, fetch: second.fetch },
+        { spec: { resumeId: id }, input: 'the wake', logDir },
+      );
+      await two.read.turns(1);
+      expect(two.read.events[0]).toEqual({ type: 'acknowledged', sessionId: id });
+      expect(usersOf(second.calls[0]!.body)).toEqual(['the input', 'the wake']);
+      // The ledger the reopened conversation already held is the baseline, not part of the turn.
+      expect(turnEnds(two.read.events)).toMatchObject([{ text: 'two', usage: ONE }]);
+      await two.done();
+    } finally {
+      rmSync(logDir, { recursive: true, force: true });
+    }
+  });
+
+  it('a stored conversation that is gone fails the start invalid, before any acknowledgement and with nothing sent', async () => {
+    const server = chatFetch(answer('never', USAGE));
+    const { read, done } = started(
+      { open: openPi, fetch: server.fetch },
+      { spec: { resumeId: '9' } },
     );
-    await flush();
-    // Acknowledged, with the events not yet attached and nothing submitted.
-    expect(events).toEqual([{ type: 'acknowledged', sessionId: '1' }]);
-    expect(fake.calls).toEqual([
-      'open',
-      'create',
-      'inspect',
-      'abort:1',
-      'aborted:1',
-      'configure:1',
-    ]);
-    held.release();
-    await flush();
-    expect(fake.calls.slice(6)).toEqual(['watch:1', 'start:1', 'submit:1']);
-    expect(fake.conversation(1).submitted).toMatchObject([{ content: 'the input' }]);
+    await read.ended;
+    expect(read.events).toMatchObject([{ type: 'error', error: { kind: 'invalid' } }]);
+    expect(server.calls).toEqual([]);
+    await done();
   });
 
-  it('with spec.resumeId opens that stored conversation, acknowledges its id and submits the input', async () => {
-    const fake = fakePi();
-    fake.conversation(7);
-    const { events } = start({ resumeId: '7' }, fake, 'the wake');
-    await flush();
-    expect(events).toEqual([{ type: 'acknowledged', sessionId: '7' }]);
-    expect(fake.calls).not.toContain('create');
-    expect(fake.calls.slice(0, 2)).toEqual(['open', 'conversation:7']);
-    expect(fake.conversation(7).submitted).toMatchObject([{ content: 'the wake' }]);
-  });
-
-  it('a stored conversation that is gone fails the start invalid, before any acknowledgement', async () => {
-    const { events, ended, fake } = start({ resumeId: '9' });
-    await ended;
-    expect(events).toMatchObject([{ type: 'error', error: { kind: 'invalid' } }]);
-    expect(fake.calls).not.toContain('submit:9');
-  });
-
-  it('selects the session’s model, effort and its own extension before submitting', async () => {
-    const { fake } = start({ effort: 'high' });
-    await flush();
-    expect(fake.conversation(1).configured).toMatchObject([
-      {
-        model: { provider: 'openrouter', modelId: 'openai/gpt-5-nano' },
-        thinkingLevel: 'high',
-        extensions: [{ name: 'session-1' }],
-      },
-    ]);
+  it('sends the session’s model, effort and its own tools', async () => {
+    const { server, read, done } = held({ effort: 'high', tools: ours });
+    const first = await server.next();
+    expect(first.call.body).toMatchObject({
+      model: 'openai/gpt-5-nano',
+      reasoning: { effort: 'high' },
+      tools: [{ function: { name: 'ours' } }],
+    });
+    first.reply(answer('hi', USAGE));
+    await read.turns(1);
+    await done();
   });
 });
 
-describe('a Pi session’s turns (D4)', () => {
-  it('one Pi run with two model calls gives one turnEnd, with the last message’s text', async () => {
-    const { fake, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch([runStart(100), captured('turn_start')]);
-    await c.batch(answer('calling'));
-    await c.batch([captured('turn_end'), captured('turn_start')]);
-    await c.batch(answer('final after tool: 42'));
-    await c.batch([
-      captured('turn_end'),
-      runEnd(100),
-      settled(100, 'done'),
-      usageChanged(ledger(2)),
-    ]);
-    expect(turnEnds(events)).toEqual([
+describe('a Pi session’s turns', () => {
+  it('a tool round is one turn: both messages’ text streams, the turn ends with the answer, with both calls counted', async () => {
+    const server = chatFetch(
+      saying('calling', toolCall('ours', {}, USAGE)),
+      answer('final after tool: 42', USAGE),
+    );
+    const { read, done } = started(
+      { open: openPi, fetch: server.fetch },
+      { spec: { tools: ours } },
+    );
+    await read.turns(1);
+    expect(texts(read.events)).toEqual(['calling', 'final after tool: 42']);
+    expect(turnEnds(read.events)).toMatchObject([
       {
-        type: 'turnEnd',
         text: 'final after tool: 42',
-        usage: { input: UNIT.input * 2, cached: 0, output: UNIT.output * 2 },
-        cost: { usd: UNIT.cost.total * 2, source: 'estimated' },
+        usage: { input: ONE.input * 2, cached: 0, output: ONE.output * 2 },
+        cost: { source: 'estimated' },
         continues: false,
       },
     ]);
-    expect(events.filter((e) => e.type === 'text').map((e) => e.delta)).toEqual([
-      'calling',
-      'final after tool: 42',
+    await done();
+  });
+
+  it('a tool_calls finish with no tool call is the answer, as Pi takes it: the turn ends', async () => {
+    const server = chatFetch({
+      kind: 'stream',
+      chunks: [chunk({ role: 'assistant', content: 'done' }, null), chunk({}, 'tool_calls', USAGE)],
+    });
+    const { read, done } = started({ open: openPi, fetch: server.fetch });
+    await read.turns(1);
+    expect(turnEnds(read.events)).toMatchObject([{ text: 'done', usage: ONE, continues: false }]);
+    await done();
+  });
+
+  it('streams the answer as Pi commits it, each piece once, and the turn’s text is the whole answer', async () => {
+    const { server, read, done } = held();
+    await reply(server, {
+      kind: 'stream',
+      gapMs: 150,
+      chunks: [
+        chunk({ role: 'assistant', content: 'Hel' }, null),
+        chunk({ content: 'lo' }, null),
+        chunk({ content: ' world' }, null),
+        chunk({}, 'stop', USAGE),
+      ],
+    });
+    await read.turns(1);
+    expect(texts(read.events).length).toBeGreaterThan(1);
+    expect(texts(read.events).join('')).toBe('Hello world');
+    expect(turnEnds(read.events)).toMatchObject([{ text: 'Hello world' }]);
+    await done();
+  });
+
+  it('a steer inside a tool round is answered by that run: one turn end, continues: false', async () => {
+    const { server, read, done } = held({ tools: ours });
+    const first = await server.next();
+    expect(await read.session.message('the steer')).toBe(true);
+    first.reply(toolCall('ours', {}, USAGE));
+    const second = await server.next();
+    expect(usersOf(second.call.body)).toEqual(['the input', 'the steer']);
+    second.reply(answer('both', USAGE));
+    await read.turns(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(turnEnds(read.events)).toMatchObject([{ text: 'both', continues: false }]);
+    await done();
+  });
+
+  it('a steer Pi answers with a later run keeps the session in its turn: continues: true, then that run’s own turn end, in order', async () => {
+    const { server, read, done } = held();
+    const first = await server.next();
+    expect(await read.session.message('the steer')).toBe(true);
+    first.reply(answer('one', USAGE));
+    await reply(server, answer('two', USAGE));
+    await read.turns(2);
+    expect(read.events.slice(1)).toEqual([
+      { type: 'text', delta: 'one' },
+      expect.objectContaining({ type: 'turnEnd', text: 'one', usage: ONE, continues: true }),
+      { type: 'text', delta: 'two' },
+      expect.objectContaining({ type: 'turnEnd', text: 'two', usage: ONE, continues: false }),
     ]);
+    await done();
   });
 
-  it('text a message never streamed as a delta is still emitted, once: a block that starts with text, a replaced message or block, a message that starts with text, and a whole message', async () => {
-    const { fake, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const end = (text: string): AgentEvent =>
-      ({
-        type: 'message_end',
-        entry: {
-          model: [{ role: 'assistant', content: [{ type: 'text', text }], stopReason: 'stop' }],
-          kind: 'pi.assistant',
-        },
-      }) as unknown as AgentEvent;
-    const begin = {
-      type: 'message_start',
-      message: { role: 'assistant', content: [] },
-    } as unknown as AgentEvent;
-    await c.batch([
-      begin,
-      {
-        type: 'message_update',
-        usage: UNIT,
-        changes: [
-          { type: 'text_start', contentIndex: 0, block: { type: 'text', text: 'ab' } },
-          { type: 'text_delta', contentIndex: 0, delta: 'cd' },
-        ],
-      } as unknown as AgentEvent,
-      end('abcdef'),
+  it('after the final turn end a message() is not accepted; turn() wakes the session, and turn() during a turn sends nothing', async () => {
+    const server = chatFetch(answer('one', USAGE), answer('two', USAGE));
+    const { read, done } = started({ open: openPi, fetch: server.fetch });
+    await read.turns(1);
+    expect(await read.session.message('too late')).toBe(false);
+    read.session.turn('the wake');
+    read.session.turn('a second wake');
+    await read.turns(2);
+    expect(server.calls.map((call) => usersOf(call.body).at(-1))).toEqual([
+      'the input',
+      'the wake',
     ]);
-    // A partial's first commit replaces the whole message, and a later one a whole block.
-    const update = (changes: object[]): AgentEvent =>
-      ({ type: 'message_update', usage: UNIT, changes }) as unknown as AgentEvent;
-    await c.batch([
-      begin,
-      update([
-        {
-          type: 'message',
-          message: {
-            role: 'assistant',
-            content: [
-              { type: 'thinking', thinking: 'hm' },
-              { type: 'text', text: '1\n2' },
-            ],
-          },
-        },
-      ]),
-      update([{ type: 'block', contentIndex: 1, block: { type: 'text', text: '1\n2\n3' } }]),
-      update([{ type: 'text_delta', contentIndex: 1, delta: '\n4' }]),
-      end('1\n2\n3\n4'),
+    expect(turnEnds(read.events)).toMatchObject([
+      { text: 'one', continues: false },
+      { text: 'two', usage: ONE, continues: false },
     ]);
-    // A message whose first commit already holds text.
-    await c.batch([
-      {
-        type: 'message_start',
-        message: { role: 'assistant', content: [{ type: 'text', text: 'xy' }] },
-      } as unknown as AgentEvent,
+    await done();
+  });
+
+  it('a message() Pi refuses is not accepted', async () => {
+    const { server, read, done } = held();
+    const first = await server.next();
+    const harness = read.session as unknown as { conversation: { submit: () => Promise<never> } };
+    const submit = harness.conversation.submit;
+    harness.conversation.submit = () => Promise.reject(new Error('refused'));
+    expect(await read.session.message('the steer')).toBe(false);
+    harness.conversation.submit = submit;
+    first.reply(answer('one', USAGE));
+    await read.turns(1);
+    expect(turnEnds(read.events)).toMatchObject([{ continues: false }]);
+    await done();
+  });
+});
+
+describe('a Pi turn end that waits on a steer', () => {
+  /** A session over a held `fetch` behind the wrapper. */
+  function wrappedHeld() {
+    const server = heldFetch();
+    const wrapped = wrappedPi(server.fetch);
+    return { server, wrapped, ...started(wrapped.deps) };
+  }
+
+  /** Answers the held first request with `one`, the session's `message()` submits held, and waits for its text. */
+  async function oneHeld(first: Held, read: ReturnType<typeof started>['read']) {
+    first.reply(answer('one', USAGE));
+    await vi.waitFor(() => expect(texts(read.events)).toEqual(['one']));
+    // Long enough for a turn end that does not wait to go out.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(turnEnds(read.events)).toEqual([]);
+  }
+
+  it('a message() admitted while the turn end reads its records is waited for: continues: true, then its own turn', async () => {
+    const server = chatFetch(answer('one', USAGE), answer('two', USAGE));
+    const wrapped = wrappedPi(server.fetch);
+    const { read, done } = started(wrapped.deps);
+    let steer: Promise<boolean> | undefined;
+    wrapped.status = (status) => {
+      steer ??= read.session.message('the steer');
+      return status();
+    };
+    await read.turns(2);
+    expect(await steer).toBe(true);
+    expect(turnEnds(read.events)).toMatchObject([
+      { text: 'one', continues: true },
+      { text: 'two', continues: false },
     ]);
-    await c.batch([end('xyz')]);
-    // A message that arrived whole, in one commit.
-    await c.batch([begin, end('whole'), runEnd(100)]);
-    const texts = events.filter((e) => e.type === 'text').map((e) => e.delta);
-    expect(texts).toEqual(['abcd', 'ef', '1\n2', '\n3', '\n4', 'xy', 'z', 'whole']);
-    expect(turnEnds(events).map((e) => e.text)).toEqual(['whole']);
+    await done();
   });
 
-  it('a submission queued as the turn ends continues: true at the first run_end, false at the one naming it', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    expect(await session.message('queued')).toBe(true);
-    expect(c.submitted[1]).toMatchObject({ content: 'queued', whenBusy: 'steer' });
-    await c.batch([...answer('one'), runEnd(100)]);
-    await c.batch([...answer('two'), runEnd(101)]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([
-      ['one', true],
-      ['two', false],
+  it('a steer whose run ended before its submit() answered: the turn end waits, then continues: true', async () => {
+    const { server, wrapped, read, done } = wrappedHeld();
+    const first = await server.next();
+    const submitting = gate();
+    wrapped.submitGates.push(submitting);
+    const steer = read.session.message('the steer');
+    await oneHeld(first, read);
+    submitting.release();
+    expect(await steer).toBe(true);
+    await reply(server, answer('two', USAGE));
+    await read.turns(2);
+    expect(turnEnds(read.events)).toMatchObject([
+      { text: 'one', continues: true },
+      { text: 'two', continues: false },
     ]);
+    await done();
   });
 
-  it('a steer appended to the running run gives one turnEnd, continues: false', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    expect(await session.message('steered')).toBe(true);
-    await c.batch([...answer('both'), runEnd(100, 101)]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['both', false]]);
+  it('a second steer sent while the turn end waits on the first is waited for too', async () => {
+    const { server, wrapped, read, done } = wrappedHeld();
+    const first = await server.next();
+    const [one, two] = [gate(), gate()];
+    wrapped.submitGates.push(one, two);
+    const steered = read.session.message('first steer');
+    await oneHeld(first, read);
+    const second = read.session.message('second steer');
+    one.release();
+    expect(await steered).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(turnEnds(read.events)).toEqual([]);
+    two.release();
+    expect(await second).toBe(true);
+    const answers = (async () => {
+      for (const text of ['two', 'three']) await reply(server, answer(text, USAGE));
+    })();
+    await vi.waitFor(() => expect(turnEnds(read.events).at(-1)?.continues).toBe(false));
+    expect(turnEnds(read.events)[0]).toMatchObject({ text: 'one', continues: true });
+    expect(server.calls.flatMap((call) => usersOf(call.body))).toEqual(
+      expect.arrayContaining(['first steer', 'second steer']),
+    );
+    await read.session.close();
+    await answers.catch(() => undefined);
+    await done();
   });
 
-  it('a steer whose run ended before its submit() answered: the turn end waits for the answer, then leaves the session between turns', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const answering = (c.submitGate = gate());
-    const sent = session.message('steered');
-    await flush();
-    // Pi ran the steer in the running turn and ended it, naming the steer, before submit() answered its id.
-    const ending = c.batch([...answer('both'), runEnd(100, 101)]);
-    await flush();
-    expect(turnEnds(events)).toEqual([]);
-    c.submitGate = undefined;
-    answering.release();
-    expect(await sent).toBe(true);
-    await ending;
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['both', false]]);
-    session.turn('the wake');
-    await flush();
-    expect(c.submitted.map((each) => each.content)).toEqual(['the input', 'steered', 'the wake']);
-    await c.batch([...answer('woken'), runEnd(102)]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([
-      ['both', false],
-      ['woken', false],
-    ]);
+  it('a steer whose submit() rejects after the run ended releases the turn end: continues: false', async () => {
+    const { server, wrapped, read, done } = wrappedHeld();
+    const first = await server.next();
+    const submitting = gate();
+    wrapped.submitGates.push(submitting);
+    const steer = read.session.message('the steer');
+    await oneHeld(first, read);
+    submitting.reject(new Error('submit broke'));
+    expect(await steer).toBe(false);
+    await read.turns(1);
+    expect(turnEnds(read.events)).toMatchObject([{ text: 'one', continues: false }]);
+    await done();
   });
 
-  it('a steer answered after a run end that did not name it keeps the turn open: its own run is the next turn, with its usage', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const answering = (c.submitGate = gate());
-    const sent = session.message('late');
-    await flush();
-    // The commit that ended the run went first: its run_end names the input alone, and the steer's commit is behind it.
-    const ending = c.batch([...answer('one'), usageChanged(ledger(1)), runEnd(100)]);
-    await flush();
-    expect(turnEnds(events)).toEqual([]);
-    c.submitGate = undefined;
-    answering.release();
-    expect(await sent).toBe(true);
-    await ending;
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['one', true]]);
-    // The session is in a turn: a wake submits nothing.
-    session.turn('the wake');
-    await flush();
-    expect(c.submitted.map((each) => each.content)).toEqual(['the input', 'late']);
-    // Pi started a run of its own for the steer.
-    await c.batch([...answer('two'), usageChanged(ledger(3)), runEnd(101)]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues, e.usage.input])).toEqual([
-      ['one', true, UNIT.input],
-      ['two', false, UNIT.input * 2],
-    ]);
-  });
-
-  it('a second steer sent while the turn end waits on the first holds it too, until its own answer', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const first = (c.submitGate = gate());
-    const one = session.message('first');
-    await flush();
-    const ending = c.batch([...answer('one'), runEnd(100)]);
-    await flush();
-    const second = (c.submitGate = gate());
-    const two = session.message('second');
-    await flush();
-    first.release();
-    expect(await one).toBe(true);
-    await flush();
-    expect(turnEnds(events)).toEqual([]);
-    second.release();
-    expect(await two).toBe(true);
-    await ending;
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['one', true]]);
-  });
-
-  it('a steer whose submit() rejects after the run ended releases the turn end, continues: false', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const answering = (c.submitGate = gate());
-    const sent = session.message('refused');
-    await flush();
-    const ending = c.batch([...answer('one'), runEnd(100)]);
-    await flush();
-    expect(turnEnds(events)).toEqual([]);
-    answering.reject(new Error('the storage refused'));
-    expect(await sent).toBe(false);
-    await ending;
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['one', false]]);
-  });
-
-  it.each(['kill', 'interrupt', 'close'] as const)(
-    'a steer whose submit() never answers does not hold the turn end past %s()',
-    async (how) => {
-      const { fake, session, events, ended } = start();
-      await flush();
-      const c = fake.conversation(1);
-      c.submitGate = gate();
-      void session.message('never answered');
-      await flush();
-      const ending = c.batch([...answer('one'), runEnd(100)]);
-      await flush();
-      expect(turnEnds(events)).toEqual([]);
-      if (how === 'kill') session.kill();
-      else if (how === 'interrupt') session.interrupt();
-      else await session.close();
-      // The held batch is let go, and the session's events end with no turn end.
-      await ending;
-      await ended;
-      expect(turnEnds(events)).toEqual([]);
-      expect(events.filter((e) => e.type === 'error').map((e) => e.error.kind)).toEqual(
-        how === 'close' ? [] : ['aborted'],
-      );
+  it.each([
+    { how: 'interrupt', error: 'aborted' },
+    { how: 'kill', error: 'aborted' },
+    { how: 'close', error: undefined },
+  ] as const)(
+    '$how() while the turn end waits on a steer ends the session with no turn end',
+    async ({ how, error }) => {
+      const { server, wrapped, read, done } = wrappedHeld();
+      const first = await server.next();
+      const submitting = gate();
+      wrapped.submitGates.push(submitting);
+      void read.session.message('the steer');
+      await oneHeld(first, read);
+      void read.session[how]();
+      await read.ended;
+      expect(turnEnds(read.events)).toEqual([]);
+      if (error !== undefined)
+        expect(read.events.at(-1)).toMatchObject({ type: 'error', error: { kind: error } });
+      submitting.release();
+      await done();
     },
   );
 
-  it('a background compaction still live at run_end gives continues: false', async () => {
-    const { fake, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch([
-      { type: 'compaction_start', taskId: 5, reason: 'threshold', blocking: false } as never,
-      ...answer('done'),
-      runEnd(100),
+  it('a later run that settles before the first turn end is emitted waits behind it, in order', async () => {
+    const { server, wrapped, read, done } = wrappedHeld();
+    const first = await server.next();
+    expect(await read.session.message('the steer')).toBe(true);
+    const reading = gate();
+    wrapped.status = async (status) => {
+      await reading.held;
+      return status();
+    };
+    first.reply(answer('one', USAGE));
+    await reply(server, answer('two', USAGE));
+    await wrapped.submissions[1]!.wait(BACKGROUND_CONTEXT);
+    expect(turnEnds(read.events)).toEqual([]);
+    reading.release();
+    await read.turns(2);
+    expect(read.events.slice(1)).toEqual([
+      { type: 'text', delta: 'one' },
+      expect.objectContaining({ type: 'turnEnd', text: 'one', continues: true }),
+      { type: 'text', delta: 'two' },
+      expect.objectContaining({ type: 'turnEnd', text: 'two', continues: false }),
     ]);
-    expect(turnEnds(events).map((e) => e.continues)).toEqual([false]);
-  });
-
-  it('after the final turnEnd a message() is not accepted and submits nothing; turn() submits, and a mid-turn message() is accepted', async () => {
-    const { fake, session } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch([...answer('one'), runEnd(100)]);
-    expect(await session.message('too late')).toBe(false);
-    expect(c.submitted).toHaveLength(1);
-    session.turn('the wake');
-    await flush();
-    expect(c.submitted.map((s) => s.content)).toEqual(['the input', 'the wake']);
-    expect(c.submitted[1]!.whenBusy).toBeUndefined();
-    expect(await session.message('mid-turn')).toBe(true);
-    expect(c.submitted[2]).toMatchObject({ content: 'mid-turn', whenBusy: 'steer' });
-  });
-
-  it('turn() while a turn runs submits nothing: the wake is for a session between turns', async () => {
-    const { fake, session } = start();
-    await flush();
-    const c = fake.conversation(1);
-    session.turn('too early');
-    await flush();
-    expect(c.submitted.map((s) => s.content)).toEqual(['the input']);
-  });
-
-  it('kill() ends the session aborted at once, while the conversation’s abort() is still held', async () => {
-    const { fake, session, events, ended } = start();
-    await flush();
-    const c = fake.conversation(1);
-    c.abortGate = gate();
-    const before = c.aborts.length;
-    session.kill();
-    await ended;
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
-    await flush();
-    // The abort went out, with the background work, and has not answered.
-    expect(c.aborts.slice(before)).toEqual([{ background: true }]);
-    expect(fake.calls.filter((call) => call === 'aborted:1')).toHaveLength(1);
-    c.abortGate.release();
-    await session.close();
-    expect(fake.calls.filter((call) => call === 'aborted:1')).toHaveLength(2);
-  });
-
-  it('an interrupt() while the events are being attached submits nothing, after the acknowledgement', async () => {
-    const fake = fakePi();
-    const attaching = gate();
-    const watch = fake.deps.watch!;
-    const deps = {
-      ...fake.deps,
-      watch: (async (...args: Parameters<typeof watch>) => {
-        await attaching.held;
-        return watch(...args);
-      }) as typeof watch,
-    };
-    const session = createPiHarness(deps)({ runId: 'r1' }).start(spec(), 'the input');
-    const events: HarnessEvent[] = [];
-    const ended = (async () => {
-      for await (const event of session.events) events.push(event);
-    })();
-    await flush();
-    expect(events).toEqual([{ type: 'acknowledged', sessionId: '1' }]);
-    session.interrupt();
-    attaching.release();
-    await ended;
-    await flush();
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
-    expect(fake.calls.filter((call) => call.startsWith('submit:'))).toEqual([]);
-    await session.close();
-  });
-
-  it('a kill() and close() while the events are being attached start no stream, and stop the one attached', async () => {
-    const fake = fakePi();
-    const attaching = gate();
-    const watch = fake.deps.watch!;
-    const deps = {
-      ...fake.deps,
-      watch: (async (...args: Parameters<typeof watch>) => {
-        await attaching.held;
-        return watch(...args);
-      }) as typeof watch,
-    };
-    const session = createPiHarness(deps)({ runId: 'r1' }).start(spec(), 'the input');
-    const events: HarnessEvent[] = [];
-    const ended = (async () => {
-      for await (const event of session.events) events.push(event);
-    })();
-    await flush();
-    expect(events).toEqual([{ type: 'acknowledged', sessionId: '1' }]);
-    session.kill();
-    await session.close();
-    await ended;
-    attaching.release();
-    await flush();
-    const streams = fake.calls.filter((call) => /^(watch|start|stop):/.test(call));
-    expect(streams).toEqual(['watch:1', 'stop:1']);
-    expect(fake.calls.filter((call) => call.startsWith('submit:'))).toEqual([]);
-  });
-
-  it('a snapshot that arrives before a steer’s submit() answered waits for the answer, and closes both ids in one turn end', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const answering = (c.submitGate = gate());
-    const sent = session.message('steered');
-    await flush();
-    // The watcher fell behind: Pi's snapshot holds neither input, and submit() has not answered the steer's id.
-    const arriving = c.batch([snapshotOf({ usage: ledger(2) })]);
-    await flush();
-    expect(turnEnds(events)).toEqual([]);
-    answering.release();
-    expect(await sent).toBe(true);
-    await arriving;
-    expect(turnEnds(events).map((e) => [e.coverage, e.continues])).toEqual([['count', false]]);
-  });
-
-  it('a submit() that rejects reports the message not accepted', async () => {
-    const { fake, session } = start();
-    await flush();
-    fake.conversation(1).submitError = new Error('sealed');
-    expect(await session.message('x')).toBe(false);
+    await done();
   });
 });
 
-describe('a Pi run’s opening, closing and end on the scripted Harness (D4, D16, D20)', () => {
-  /** A run on the scripted `Harness`, with each storage an opening was handed. */
-  const stored = () => {
-    const fake = fakePi();
-    const storages: { conversation(id: number, context: unknown): Promise<unknown> }[] = [];
-    const open = fake.deps.open;
-    const deps = {
-      ...fake.deps,
-      open: ((storage, ...rest) => {
-        storages.push(storage);
-        return open(storage, ...rest);
-      }) as typeof open,
-    };
-    return { fake, storages, harness: createPiHarness(deps)({ runId: 'r1' }) };
-  };
+describe('a stopped or killed Pi session (D20)', () => {
+  it('a stop before the acknowledgement ends the session aborted with nothing sent', async () => {
+    const { server, read, done } = held();
+    read.session.interrupt();
+    await read.ended;
+    expect(read.events).toMatchObject([{ type: 'error', error: { kind: 'aborted' } }]);
+    expect(server.calls).toEqual([]);
+    await done();
+  });
 
-  it('the abort pass reaches a stored conversation that holds a submission and no task, and skips one that is gone', async () => {
-    const fake = fakePi();
-    fake.conversation(7);
-    // 9 is named by the inspection and no longer stored.
-    fake.inspected = [7, 9];
-    start({}, fake);
-    await flush();
-    expect(fake.calls.filter((call) => /^(conversation|abort|aborted):/.test(call))).toEqual([
-      'conversation:7',
-      'conversation:9',
-      'abort:1',
-      'abort:7',
-      'aborted:1',
-      'aborted:7',
+  it('a stop while the conversation is being observed ends the session after its acknowledgement, with nothing submitted', async () => {
+    const wrapped = wrappedPi(chatFetch(answer('never', USAGE)).fetch);
+    const observing = (wrapped.observeGate = gate());
+    const { read, done } = started(wrapped.deps);
+    await read.next('acknowledged');
+    read.session.interrupt();
+    observing.release();
+    await read.ended;
+    expect(read.events).toMatchObject([
+      { type: 'acknowledged' },
+      { type: 'error', error: { kind: 'aborted' } },
     ]);
-    expect(fake.conversation(7).aborts).toEqual([{ background: true }]);
-    expect(fake.calls.indexOf('aborted:7')).toBeLessThan(fake.calls.indexOf('submit:1'));
+    // The observation that attached after the stop is detached at once.
+    await vi.waitFor(() =>
+      expect(wrapped.calls.filter((call) => call.startsWith('detach'))).toHaveLength(1),
+    );
+    expect(wrapped.calls.filter((call) => call.startsWith('submit'))).toEqual([]);
+    await done();
   });
 
-  it('close() stops the stream only after the session’s own abort() has settled', async () => {
-    const { fake, session } = start();
-    await flush();
-    const c = fake.conversation(1);
-    c.abortGate = gate();
-    session.kill();
-    const closing = session.close();
-    await flush();
-    expect(fake.calls).not.toContain('stop:1');
-    expect(fake.open.now).toBe(1);
-    c.abortGate.release();
-    await closing;
-    expect(fake.calls.indexOf('stop:1')).toBeGreaterThan(fake.calls.lastIndexOf('aborted:1'));
-    expect(fake.open.now).toBe(0);
+  it('a stop mid-turn fails it aborted with what the ledger counted by the abort’s end', async () => {
+    const { server, read, done } = held({ tools: ours });
+    await reply(server, toolCall('ours', {}, USAGE));
+    await server.next();
+    read.session.interrupt();
+    await read.ended;
+    expect(read.events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { kind: 'aborted' },
+      usage: ONE,
+      cost: { source: 'estimated' },
+    });
+    await done();
   });
 
-  it('close() rejects with the failure of its stream’s stop(), after the Harness is closed all the same', async () => {
-    const { fake, session } = start();
-    await flush();
-    const c = fake.conversation(1);
-    c.stopGate = gate();
-    c.stopGate.reject(new Error('the stream would not stop'));
-    await expect(session.close()).rejects.toThrow('the stream would not stop');
-    expect(fake.open).toEqual({ now: 0, opened: 1, closed: 1 });
+  it('a kill ends the session aborted at once, while the conversation’s abort() is still held', async () => {
+    const server = heldFetch();
+    const wrapped = wrappedPi(server.fetch);
+    const { read, done } = started(wrapped.deps);
+    await server.next();
+    const aborting = (wrapped.abortGate = gate());
+    read.session.kill();
+    await read.ended;
+    expect(read.events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
+    aborting.release();
+    await done();
   });
 
-  it('a Harness.close() that rejects fails that session’s close() alone: a later start reopens the Harness, and the run’s end resolves', async () => {
-    const fake = fakePi();
-    const harness = createPiHarness(fake.deps)({ runId: 'r1' });
-    const first = harness.start(spec(), 'one');
-    await flush();
-    fake.closeError = new Error('the Harness would not close');
-    await expect(first.close()).rejects.toThrow('the Harness would not close');
-    const second = harness.start(spec(), 'two');
-    const events: HarnessEvent[] = [];
-    void (async () => {
-      for await (const event of second.events) events.push(event);
+  it('an abort() that rejects mid-turn fails the session with its message', async () => {
+    const server = heldFetch();
+    const wrapped = wrappedPi(server.fetch);
+    const { read, done } = started(wrapped.deps);
+    await server.next();
+    const aborting = (wrapped.abortGate = gate());
+    read.session.interrupt();
+    aborting.reject(new Error('abort broke'));
+    await read.ended;
+    expect(read.events.at(-1)).toMatchObject(failed('unknown', 'abort broke'));
+    await done();
+  });
+
+  /** A run on the agent whose turn has counted one model call and is in its second. */
+  async function midTurn() {
+    const server = heldFetch();
+    const { agent, logged } = mockAgent({ open: openPi, fetch: server.fetch });
+    const run = agent.run({ input: 'the input', model: PI, tooling: 'builtin' });
+    const read = (async () => {
+      for await (const event of run) void event;
     })();
-    await flush();
-    expect(events).toEqual([{ type: 'acknowledged', sessionId: '2' }]);
-    expect(fake.open).toEqual({ now: 1, opened: 2, closed: 1 });
-    await second.close();
-    await expect(harness.end?.()).resolves.toBeUndefined();
-    expect(fake.open).toEqual({ now: 0, opened: 2, closed: 2 });
-  });
+    await reply(server, toolCall('read', { path: 'missing.txt' }, USAGE));
+    await server.next();
+    const finished = () => logged.filter((event) => event.type === 'turn.finished');
+    return { run, read, finished };
+  }
 
-  it('a start made while the Harness is still closing opens the next one only once that close has settled', async () => {
-    const fake = fakePi();
-    const harness = createPiHarness(fake.deps)({ runId: 'r1' });
-    const first = harness.start(spec(), 'one');
-    await flush();
-    fake.closeGate = gate();
-    const closing = first.close();
-    await flush();
-    const second = harness.start(spec(), 'two');
-    await flush();
-    // The first Harness still holds the storage: nothing is opened beside it.
-    expect(fake.calls.filter((call) => call === 'open' || call === 'close')).toEqual([
-      'open',
-      'close',
+  it('run.stop() logs the turn aborted with the tokens and the estimated cost the ledger counted before the stop', async () => {
+    const { run, read, finished } = await midTurn();
+    await run.stop();
+    await read;
+    expect(finished()).toMatchObject([
+      { outcome: 'aborted', usage: ONE, cost: { source: 'estimated' } },
     ]);
-    expect(fake.open).toEqual({ now: 1, opened: 1, closed: 0 });
-    fake.closeGate.release();
-    await closing;
-    await flush();
-    expect(fake.open).toEqual({ now: 1, opened: 2, closed: 1 });
-    await second.close();
-    await harness.end?.();
   });
 
-  it('the run’s end waits for a Harness.close() still under way, and releases the transcripts after it', async () => {
-    const { fake, storages, harness } = stored();
-    const session = harness.start(spec(), 'one');
-    await flush();
-    fake.closeGate = gate();
-    const closing = session.close();
-    await flush();
-    let ended = false;
-    const end = (async () => {
-      await harness.end?.();
-      ended = true;
-    })();
-    await flush();
-    expect(ended).toBe(false);
-    // The storage the closing Harness still writes to is open.
-    await expect(storages[0]!.conversation(1, undefined)).resolves.toBeUndefined();
-    fake.closeGate.release();
-    await closing;
-    await end;
-    expect(ended).toBe(true);
-    await expect(storages[0]!.conversation(1, undefined)).rejects.toThrow(
-      'MemoryStorage is closed',
-    );
-  });
-
-  it('an opening that failed leaves nothing to close: the session’s close() and the run’s end resolve, and a later start opens anew', async () => {
-    const fake = fakePi();
-    const open = fake.deps.open;
-    let fail = true;
-    const deps = {
-      ...fake.deps,
-      open: ((...args) => {
-        if (!fail) return open(...args);
-        fail = false;
-        return Promise.reject(new Error('the storage would not open'));
-      }) as typeof open,
-    };
-    const harness = createPiHarness(deps)({ runId: 'r1' });
-    const first = harness.start(spec(), 'one');
-    const events: HarnessEvent[] = [];
-    for await (const event of first.events) events.push(event);
-    expect(events).toMatchObject([{ type: 'error' }]);
-    await expect(first.close()).resolves.toBeUndefined();
-    expect(fake.calls).toEqual([]);
-    const second = harness.start(spec(), 'two');
-    await flush();
-    expect(fake.open).toEqual({ now: 1, opened: 1, closed: 0 });
-    await second.close();
-    await expect(harness.end?.()).resolves.toBeUndefined();
-    expect(fake.open).toEqual({ now: 0, opened: 1, closed: 1 });
-  });
-
-  it('a Harness.close() that rejects on the run’s last session still lets the run’s end release its transcripts', async () => {
-    const { fake, storages, harness } = stored();
-    const session = harness.start(spec(), 'one');
-    await flush();
-    fake.closeError = new Error('the Harness would not close');
-    await expect(session.close()).rejects.toThrow('the Harness would not close');
-    await expect(harness.end?.()).resolves.toBeUndefined();
-    await expect(storages[0]!.conversation(1, undefined)).rejects.toThrow(
-      'MemoryStorage is closed',
-    );
-  });
-
-  it('the run’s in-memory transcripts stay open past a closed Harness, and are released at the run’s end', async () => {
-    const { fake, storages, harness } = stored();
-    const session = harness.start(spec(), 'one');
-    await flush();
-    await session.close();
-    expect(fake.open.now).toBe(0);
-    await expect(storages[0]!.conversation(1, undefined)).resolves.toBeUndefined();
-    await harness.end?.();
-    await expect(storages[0]!.conversation(1, undefined)).rejects.toThrow(
-      'MemoryStorage is closed',
-    );
+  it('run.kill() logs the turn aborted with zero usage and an unknown cost', async () => {
+    const { run, read, finished } = await midTurn();
+    await run.kill();
+    await read;
+    expect(finished()).toMatchObject([
+      {
+        outcome: 'aborted',
+        usage: { input: 0, cached: 0, output: 0 },
+        cost: { source: 'unknown' },
+      },
+    ]);
   });
 });
 
-describe('a child’s report steered as its creator’s run ends, through the core (D4)', () => {
-  it('message.delivered is followed by a turn that answers it, and the run’s totals count that turn', async () => {
-    const fake = fakePi();
-    const { agent, logged } = mockAgent(fake.deps, { tools: [sessionPreset] });
+describe('a Pi turn that failed', () => {
+  it.each([
+    [401, 'auth'],
+    [429, 'limit'],
+    [400, 'invalid'],
+    [503, 'transient'],
+  ] as const)('a %i fails the session %s, with no turn end', async (status, kind) => {
+    const { read, done } = started({
+      open: openPi,
+      fetch: chatFetch({ kind: 'status', status }).fetch,
+    });
+    await read.ended;
+    expect(turnEnds(read.events)).toEqual([]);
+    expect(read.events.at(-1)).toMatchObject({ type: 'error', error: { kind } });
+    await done();
+  });
+
+  it('a turn cut off after a paid call carries what the ledger counted for it', async () => {
+    const { read, done } = started(
+      {
+        open: openPi,
+        fetch: chatFetch(toolCall('ours', {}, USAGE), { kind: 'status', status: 500 }).fetch,
+      },
+      { spec: { tools: ours } },
+    );
+    await read.ended;
+    expect(read.events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { kind: 'transient' },
+      usage: ONE,
+      cost: { source: 'estimated' },
+    });
+    await done();
+  });
+
+  it.each([
+    {
+      name: 'a reason Pi gives no detail for',
+      settled: { reason: 'turn_limit' },
+      kind: 'unknown',
+      message: 'turn_limit',
+    },
+    { name: 'an abort', settled: { reason: 'aborted' }, kind: 'aborted', message: 'aborted' },
+    {
+      name: 'a detail that is not the model’s',
+      settled: { reason: 'turn_limit', detail: '3 turns' },
+      kind: 'unknown',
+      message: 'turn_limit: 3 turns',
+    },
+    {
+      name: 'a detail',
+      settled: { reason: 'model_error', detail: '429 slow down' },
+      kind: 'limit',
+      message: '429 slow down',
+    },
+  ])(
+    'an input settled unanswered with $name fails the turn by it',
+    async ({ settled, kind, message }) => {
+      const server = heldFetch();
+      const wrapped = wrappedPi(server.fetch);
+      wrapped.wait = () => Promise.resolve({ status: 'unanswered', ...settled } as never);
+      const { read, done } = started(wrapped.deps);
+      await read.ended;
+      expect(read.events.at(-1)).toMatchObject(failed(kind, message));
+      await done();
+    },
+  );
+
+  it('a wait() that rejects fails the turn, naming it', async () => {
+    const server = heldFetch();
+    const wrapped = wrappedPi(server.fetch);
+    wrapped.wait = () => Promise.reject(new Error('the wait broke'));
+    const { read, done } = started(wrapped.deps);
+    await read.ended;
+    expect(read.events.at(-1)).toMatchObject(failed('unknown', 'the wait broke'));
+    await done();
+  });
+
+  it('an observation Pi ends as failed fails the turn, naming the failure', async () => {
+    const server = heldFetch();
+    const wrapped = wrappedPi(server.fetch);
+    wrapped.viewEnd = { kind: 'failed', error: new Error('the view broke') } as never;
+    const { read, done } = started(wrapped.deps);
+    await read.ended;
+    expect(read.events.at(-1)).toMatchObject(failed('unknown', 'the view broke'));
+    await done();
+  });
+});
+
+describe('a child’s report steered as its creator’s turn ends, through the core', () => {
+  it('message.delivered is followed by a turn that answers it, and the run’s totals count every turn', async () => {
+    const top = heldFetch();
+    const child = chatFetch(answer('CHILD', USAGE));
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const users = usersOf(await new Request(input, init).json());
+      return (users[0] === 'the child' ? child : top).fetch(input, init);
+    };
+    const { agent, logged } = mockAgent(
+      { open: openPi, fetch: fetchImpl },
+      { tools: [sessionPreset] },
+    );
     const run = agent.run({ input: 'the input', model: PI, tooling: 'builtin' });
     const events: unknown[] = [];
     const read = (async () => {
       for await (const event of run) events.push(event);
     })();
-    while (fake.conversations.get(1)?.submitted.length !== 1) await flush();
-    const top = fake.conversation(1);
-    // The top session's model creates a child: the tool its extension offers, called as Pi calls it.
-    const offered = (
-      top.configured[0] as { extensions: { tools: ReturnType<typeof sessionTools> }[] }
-    ).extensions[0]!.tools;
-    const create = offered.find((tool) => tool.name === 'session_create')!;
-    await create.execute(
-      { sessions: [{ prompt: 'the child', model: 'mock', tooling: 'none' }] },
-      { callId: 'call-1' } as never,
-      {} as never,
+    await reply(
+      top,
+      toolCall(
+        'session_create',
+        { sessions: [{ prompt: 'the child', model: 'mock', tooling: 'none' }] },
+        USAGE,
+      ),
     );
-    while (fake.conversations.get(2)?.submitted.length !== 1) await flush();
-    // The child's report reaches the top's message() while the commit that ends the top's run is in flight: Pi
-    // answers the steer only after that commit, whose run_end names the input alone.
-    const answering = (top.submitGate = gate());
-    await fake.conversation(2).batch([...answer('CHILD'), usageChanged(ledger(1)), runEnd(101)]);
-    expect(top.submitted.map((each) => each.content)).toEqual([
-      'the input',
-      expect.stringContaining('CHILD'),
-    ]);
-    const ending = top.batch([...answer('one'), usageChanged(ledger(1)), runEnd(100)]);
-    await flush();
-    top.submitGate = undefined;
-    answering.release();
-    await ending;
-    // Pi started a run of its own for the report: the turn that answers it.
-    await top.batch([...answer('two'), usageChanged(ledger(2)), runEnd(102)]);
+    // The top's answer is held until the child's report is delivered to it.
+    const answering = await top.next();
+    while (!logged.some((event) => event.type === 'message.delivered'))
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    answering.reply(answer('one', USAGE));
+    const report = await top.next();
+    expect(usersOf(report.call.body).at(-1)).toContain('CHILD');
+    report.reply(answer('two', USAGE));
     await read;
     const topId = (
       logged.find((event) => event.type === 'session.created') as { sessionId: string }
     ).sessionId;
-    const line = (event: (typeof logged)[number]): string =>
+    const lines = logged.map((event) =>
       event.type === 'turn.finished' || event.type === 'turn.started'
         ? `${event.type}:${event.sessionId === topId ? 'top' : 'child'}`
-        : event.type;
-    const lines = logged.map(line);
-    expect(lines.slice(lines.indexOf('message.sent'))).toEqual([
-      'message.sent',
+        : event.type,
+    );
+    expect(lines.slice(lines.indexOf('message.delivered'))).toEqual([
       'message.delivered',
       'turn.finished:top',
       'turn.started:top',
@@ -808,174 +663,12 @@ describe('a child’s report steered as its creator’s run ends, through the co
       'run.stopped',
     ]);
     const finished = logged.filter((event) => event.type === 'turn.finished');
-    expect(finished.map((event) => event.usage.input)).toEqual([
-      UNIT.input,
-      UNIT.input,
-      UNIT.input,
-    ]);
+    const sum = (key: 'input' | 'output') =>
+      finished.reduce((total, event) => total + event.usage[key], 0);
     expect(events.at(-1)).toMatchObject({
       type: 'done',
       text: 'two',
-      usage: { input: UNIT.input * 3, output: UNIT.output * 3 },
-    });
-  });
-});
-
-describe('a Pi session at a snapshot (D4)', () => {
-  it('with no run, closes every accepted id not in its inbox, by count and with no text', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    expect(await session.message('queued')).toBe(true);
-    await c.batch(answer('lost with the overflow'));
-    await c.batch([snapshotOf({ usage: ledger(3) })]);
-    expect(turnEnds(events)).toEqual([
-      {
-        type: 'turnEnd',
-        text: '',
-        usage: { input: UNIT.input * 3, cached: 0, output: UNIT.output * 3 },
-        cost: { usd: UNIT.cost.total * 3, source: 'estimated' },
-        continues: false,
-        coverage: 'count',
-      },
-    ]);
-  });
-
-  it('whose run holds only a later id closes the earlier id and keeps the turn open', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    expect(await session.message('queued')).toBe(true);
-    await c.batch([snapshotOf({ run: { inputs: [101 as never] } })]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues, e.coverage])).toEqual([
-      ['', true, 'count'],
-    ]);
-    await c.batch([...answer('two'), runEnd(101)]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([
-      ['', true],
-      ['two', false],
-    ]);
-  });
-
-  it('whose inbox still holds the id closes nothing', async () => {
-    const { fake, events } = start();
-    await flush();
-    await fake
-      .conversation(1)
-      .batch([snapshotOf({ inbox: [{ id: 100 as never, mode: 'followUp' }] })]);
-    expect(turnEnds(events)).toEqual([]);
-  });
-
-  it('a snapshot-closed turn costs the snapshot’s ledger minus the previous baseline', async () => {
-    const { fake, session, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch([...answer('one'), runEnd(100), usageChanged(ledger(2))]);
-    session.turn('next');
-    await flush();
-    await c.batch([snapshotOf({ usage: ledger(5) })]);
-    expect(turnEnds(events).map((e) => e.cost)).toEqual([
-      { usd: UNIT.cost.total * 2, source: 'estimated' },
-      { usd: UNIT.cost.total * 5 - UNIT.cost.total * 2, source: 'estimated' },
-    ]);
-  });
-});
-
-describe('a Pi turn’s cost (D17)', () => {
-  it('starts from the attach snapshot’s ledger, never the session total', async () => {
-    const fake = fakePi();
-    fake.conversation(7).snapshot = snapshotOf({ usage: ledger(10) });
-    const { events } = start({ resumeId: '7' }, fake);
-    await flush();
-    await fake.conversation(7).batch([...answer('x'), runEnd(100), usageChanged(ledger(11))]);
-    expect(turnEnds(events)[0]).toMatchObject({
-      usage: { input: UNIT.input, output: UNIT.output },
-      cost: { usd: expect.closeTo(UNIT.cost.total, 12) as unknown, source: 'estimated' },
-    });
-  });
-
-  it('two usage_changed ledgers in a run, the second adding a tool result’s own usage, both count', async () => {
-    const { fake, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch([usageChanged(ledger(1))]);
-    const both: UsageState = { models: ledger(1).models, tools: ledger(2, 'tools').tools };
-    await c.batch([...answer('x'), runEnd(100), usageChanged(both)]);
-    expect(turnEnds(events)[0]!.cost).toEqual({ usd: UNIT.cost.total * 3, source: 'estimated' });
-    expect(turnEnds(events)[0]!.usage).toEqual({
-      input: UNIT.input * 3,
-      cached: 0,
-      output: UNIT.output * 3,
-    });
-  });
-
-  it('is unknown, never 0, when the ledger counted nothing or a request’s record names no figure', async () => {
-    const free = start();
-    await flush();
-    await free.fake.conversation(1).batch([...answer('x'), runEnd(100)]);
-    expect(turnEnds(free.events)[0]!.cost).toEqual({ source: 'unknown' });
-    // Two requests in one turn, the second with no figure (provider.ts settles a model with no price so).
-    const recorded = (cost: object) => ({
-      diagnostics: [{ type: 'agent.attempt', timestamp: 0, details: { cost } }],
-    });
-    const unpriced = start();
-    await flush();
-    await unpriced.fake
-      .conversation(1)
-      .batch([
-        ...answer('x', recorded({ source: 'estimated', usd: UNIT.cost.total })),
-        ...answer('y', recorded({ source: 'unknown' })),
-        runEnd(100),
-        usageChanged(ledger(1)),
-      ]);
-    expect(turnEnds(unpriced.events)[0]!.cost).toEqual({ source: 'unknown' });
-  });
-
-  it('is reported when every request’s record is and their figures are the whole change, else estimated', async () => {
-    const recorded = (cost: object) => ({
-      diagnostics: [{ type: 'agent.attempt', timestamp: 0, details: { cost } }],
-    });
-    const all = start();
-    await flush();
-    await all.fake
-      .conversation(1)
-      .batch([
-        ...answer('x', recorded({ source: 'reported', usd: UNIT.cost.total })),
-        ...answer('y', recorded({ source: 'reported', usd: UNIT.cost.total })),
-        runEnd(100),
-        usageChanged(ledger(2)),
-      ]);
-    expect(turnEnds(all.events)[0]!.cost).toEqual({
-      usd: UNIT.cost.total * 2,
-      source: 'reported',
-    });
-    // The ledger holds more than the records name: a request with no record, a compaction's summary call for one.
-    const more = start();
-    await flush();
-    await more.fake
-      .conversation(1)
-      .batch([
-        ...answer('x', recorded({ source: 'reported', usd: UNIT.cost.total })),
-        runEnd(100),
-        usageChanged(ledger(2)),
-      ]);
-    expect(turnEnds(more.events)[0]!.cost).toEqual({
-      usd: UNIT.cost.total * 2,
-      source: 'estimated',
-    });
-    const mixed = start();
-    await flush();
-    await mixed.fake
-      .conversation(1)
-      .batch([
-        ...answer('x', recorded({ source: 'reported', usd: UNIT.cost.total })),
-        ...answer('y', recorded({ source: 'estimated', usd: UNIT.cost.total })),
-        runEnd(100),
-        usageChanged(ledger(2)),
-      ]);
-    expect(turnEnds(mixed.events)[0]!.cost).toEqual({
-      usd: UNIT.cost.total * 2,
-      source: 'estimated',
+      usage: { input: sum('input'), output: sum('output') },
     });
   });
 });
@@ -989,281 +682,21 @@ describe('a conversation’s ledger as one total (D17)', () => {
       output: number;
       usd: number;
     }) => ({
-      ...UNIT,
       input: n.input,
       cacheWrite: n.cacheWrite,
       cacheRead: n.cacheRead,
       output: n.output,
-      cost: { ...UNIT.cost, total: n.usd },
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: n.usd },
     });
-    expect(
-      ledgerOf({
-        models: { a: entry({ input: 1, cacheWrite: 10, cacheRead: 100, output: 1000, usd: 0.5 }) },
-        tools: {
-          'a-tool': entry({ input: 2, cacheWrite: 20, cacheRead: 200, output: 2000, usd: 0.25 }),
-        },
-      }),
-    ).toEqual({ input: 33, cached: 300, output: 3000, usd: 0.75 });
-  });
-});
-
-describe('a Pi turn that failed', () => {
-  it('ends the session with the classified error, and no turnEnd', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    const detail = '401 {"detail":"Authentication is required to access this application."}';
-    await fake
-      .conversation(1)
-      .batch([
-        ...answer('', { stopReason: 'error', errorMessage: detail }),
-        runEnd(100),
-        settled(100, 'unanswered', { reason: 'model_error', detail }),
-        usageChanged(ledger(0)),
-      ]);
-    await ended;
-    expect(events.slice(1)).toMatchObject([
-      { type: 'error', error: { kind: 'auth', message: detail } },
-    ]);
-    expect(events.at(-1)).not.toHaveProperty('usage');
-    expect(events.at(-1)).not.toHaveProperty('cost');
-  });
-
-  it('an errored model message fails the turn by its own string, with no submission record in the batch', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    await fake
-      .conversation(1)
-      .batch([...answer('', { stopReason: 'error', errorMessage: '503 upstream' }), runEnd(100)]);
-    await ended;
-    expect(events.slice(1)).toMatchObject([{ type: 'error', error: { kind: 'transient' } }]);
-  });
-
-  it('an overflow Pi recovers from by a compaction ends the turn with the answer, and the compaction’s tokens and cost in it', async () => {
-    const { fake, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const overflow = '400: {"message":"This endpoint’s maximum context length is 128000 tokens."}';
-    // Pi appends the errored message, compacts and prepares the request again, all in the one run.
-    await c.batch(answer('', { stopReason: 'error', errorMessage: overflow }));
-    await c.batch([
-      { type: 'compaction_start', taskId: 5, reason: 'overflow', blocking: true } as never,
-      // The summary call's usage is recorded with the model calls, under the summarizing model's key.
-      usageChanged(ledger(2)),
-    ]);
-    await c.batch([
-      ...answer('recovered'),
-      runEnd(100),
-      settled(100, 'done'),
-      usageChanged(ledger(3)),
-    ]);
-    expect(events.slice(1).filter((e) => e.type !== 'text')).toEqual([
-      {
-        type: 'turnEnd',
-        text: 'recovered',
-        usage: { input: UNIT.input * 3, cached: 0, output: UNIT.output * 3 },
-        cost: { usd: UNIT.cost.total * 3, source: 'estimated' },
-        continues: false,
+    const usage = {
+      models: { a: entry({ input: 1, cacheWrite: 10, cacheRead: 100, output: 1000, usd: 0.5 }) },
+      tools: {
+        'a-tool': entry({ input: 2, cacheWrite: 20, cacheRead: 200, output: 2000, usd: 0.25 }),
       },
-    ]);
-  });
-
-  it.each([
-    ['errored', { stopReason: 'error', errorMessage: '503 upstream' }],
-    ['aborted', { stopReason: 'aborted' }],
-  ])('an %s message the same run answers after is not the turn’s failure', async (_what, over) => {
-    const { fake, events } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch(answer('cut', over));
-    await c.batch([...answer('answered'), runEnd(100), settled(100, 'done')]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['answered', false]]);
-    expect(events.filter((e) => e.type === 'error')).toEqual([]);
-  });
-
-  it('a run whose last message is the error fails with that error’s kind, whatever it answered before', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch(answer('calling', { stopReason: 'toolUse' }));
-    await c.batch([
-      ...answer('', { stopReason: 'error', errorMessage: '503 upstream' }),
-      runEnd(100),
-    ]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'transient' } });
-    expect(turnEnds(events)).toEqual([]);
-  });
-
-  it('an overflow whose compaction failed fails the turn by the submission’s detail', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    const c = fake.conversation(1);
-    const overflow = '400: {"message":"maximum context length is 128000 tokens"}';
-    await c.batch(answer('', { stopReason: 'error', errorMessage: overflow }));
-    await c.batch([
-      runEnd(100),
-      settled(100, 'unanswered', { reason: 'model_error', detail: overflow }),
-    ]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({
-      type: 'error',
-      error: { kind: 'invalid', message: overflow },
-    });
-  });
-
-  it('the submission’s detail is the turn’s failure where it and the run’s last message differ', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    await fake
-      .conversation(1)
-      .batch([
-        ...answer('', { stopReason: 'error', errorMessage: '400: too long' }),
-        runEnd(100),
-        settled(100, 'unanswered', { reason: 'model_error', detail: '503: the summary failed' }),
-      ]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({
-      type: 'error',
-      error: { kind: 'transient', message: '503: the summary failed' },
-    });
-  });
-
-  it('of two submissions settled unanswered in one batch, the one with a detail gives the failure, whichever came first', async () => {
-    const { fake, session, events, ended } = start();
-    await flush();
-    expect(await session.message('steered')).toBe(true);
-    await fake
-      .conversation(1)
-      .batch([
-        settled(100, 'unanswered', { reason: 'model_error', detail: '429: slow down' }),
-        settled(101, 'unanswered', { reason: 'model_error' }),
-        runEnd(100, 101),
-      ]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'limit' } });
-  });
-
-  it('a submission settled unanswered with no detail fails by the run’s last message, when that is an error', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    await fake
-      .conversation(1)
-      .batch([
-        ...answer('', { stopReason: 'error', errorMessage: '429 slow down' }),
-        runEnd(100),
-        settled(100, 'unanswered', { reason: 'model_error' }),
-      ]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'limit' } });
-  });
-
-  it('a submission settled unanswered with no detail, after a last message that is no error, fails the turn and ends no turn', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    await fake
-      .conversation(1)
-      .batch([
-        ...answer('half an answer'),
-        runEnd(100),
-        settled(100, 'unanswered', { reason: 'model_error' }),
-      ]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'unknown' } });
-    expect(turnEnds(events)).toEqual([]);
-  });
-
-  it('an aborted model message fails the turn aborted', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    await fake.conversation(1).batch([...answer('cut', { stopReason: 'aborted' }), runEnd(100)]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
-    expect(turnEnds(events)).toEqual([]);
-  });
-
-  it('a submission Pi settled aborted fails the turn aborted, whatever its detail', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    await fake
-      .conversation(1)
-      .batch([runEnd(100), settled(100, 'unanswered', { reason: 'aborted', detail: '500 x' })]);
-    await ended;
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
-  });
-
-  it('an unanswered submission this session never made does not fail its turn', async () => {
-    const { fake, events } = start();
-    await flush();
-    await fake
-      .conversation(1)
-      .batch([
-        settled(7, 'unanswered', { reason: 'model_error', detail: '500 x' }),
-        ...answer('fine'),
-        runEnd(100),
-      ]);
-    expect(events.at(-1)).toMatchObject({ type: 'turnEnd', text: 'fine', continues: false });
-  });
-
-  it('a turn cut off after a paid call carries what the ledger counted for it (D29 S5)', async () => {
-    const { fake, events, ended } = start();
-    await flush();
-    const c = fake.conversation(1);
-    await c.batch([...answer('calling'), usageChanged(ledger(1))]);
-    await c.batch([
-      ...answer('', { stopReason: 'error', errorMessage: 'Connection error.' }),
-      runEnd(100),
-      settled(100, 'unanswered', { reason: 'model_error', detail: 'Connection error.' }),
-    ]);
-    await ended;
-    expect(events.at(-1)).toEqual({
-      type: 'error',
-      error: expect.objectContaining({ kind: 'transient' }) as unknown,
-      usage: { input: UNIT.input, cached: 0, output: UNIT.output },
-      cost: { usd: UNIT.cost.total, source: 'estimated' },
-    });
-  });
-});
-
-describe('what a stopped and a killed Pi turn log (D17)', () => {
-  /** A run on the scripted Pi whose turn has counted one model call and is in its second. */
-  async function midTurn() {
-    const fake = fakePi();
-    const { agent, logged } = mockAgent(fake.deps);
-    const run = agent.run({ input: 'the input', model: PI, tooling: 'none' });
-    const read = (async () => {
-      for await (const event of run) void event;
-    })();
-    while (fake.conversations.get(1)?.submitted.length !== 1) await flush();
-    await fake.conversation(1).batch([...answer('calling'), usageChanged(ledger(1))]);
-    return { run, read, logged };
-  }
-  const finished = (logged: readonly { type: string }[]) =>
-    logged.filter((event) => event.type === 'turn.finished');
-
-  it('run.stop() logs the turn aborted with the tokens and the estimated cost the ledger counted before the stop', async () => {
-    const { run, read, logged } = await midTurn();
-    await run.stop();
-    await read;
-    expect(finished(logged)).toMatchObject([
-      {
-        outcome: 'aborted',
-        usage: { input: UNIT.input, cached: 0, output: UNIT.output },
-        cost: { usd: UNIT.cost.total, source: 'estimated' },
-      },
-    ]);
-  });
-
-  it('run.kill() logs the turn aborted with zero usage and an unknown cost', async () => {
-    const { run, read, logged } = await midTurn();
-    await run.kill();
-    await read;
-    expect(finished(logged)).toMatchObject([
-      {
-        outcome: 'aborted',
-        usage: { input: 0, cached: 0, output: 0 },
-        cost: { source: 'unknown' },
-      },
-    ]);
+    } as unknown as UsageState;
+    expect(ledgerOf(usage)).toEqual({ input: 33, cached: 300, output: 3000, usd: 0.75 });
+    expect(ledgerOf(undefined)).toEqual({ input: 0, cached: 0, output: 0, usd: 0 });
   });
 });
 
@@ -1548,7 +981,7 @@ describe('our tools as Pi tools (D13, D20)', () => {
       return Promise.resolve({ ok: true, text: 'the result' });
     });
     expect(await made.execute({ code: '7' }, api, context())).toEqual({
-      content: [{ type: 'text', text: 'the result' }],
+      output: [{ type: 'text', text: 'the result' }],
       isError: false,
     });
     expect(calls).toEqual([{ callId: 'call-1', name: 'ours', args: { code: '7' } }]);
