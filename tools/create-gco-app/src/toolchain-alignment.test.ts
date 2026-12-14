@@ -834,6 +834,7 @@ describe('scanner image pins — Renovate reachability', () => {
       matchFileNames?: string[];
       allowedVersions?: string;
       groupName?: string;
+      automerge?: boolean;
     }
 
     // The FormatJS ties (`<=x.y.z`, after the caps) hold a product at the release packages/i18n tests;
