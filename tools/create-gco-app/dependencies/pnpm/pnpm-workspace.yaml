@@ -26,13 +26,13 @@ catalog:
   # are unmeasured, and these pins are the releases `@galanov-and-co/i18n` tests,
   # whose carried data for gn, pap, ts and tpi loads into them. The `allowedVersions` caps in
   # `configs/renovate/default.json` hold them and carry the retirement condition.
-  '@formatjs/intl-datetimeformat': 8.2.2
+  '@formatjs/intl-datetimeformat': 8.2.3
   '@formatjs/intl-getcanonicallocales': 3.4.2
-  '@formatjs/intl-listformat': 9.1.2
-  '@formatjs/intl-locale': 5.5.2
-  '@formatjs/intl-numberformat': 10.1.2
-  '@formatjs/intl-pluralrules': 7.1.2
-  '@formatjs/intl-relativetimeformat': 13.0.5
+  '@formatjs/intl-listformat': 9.1.3
+  '@formatjs/intl-locale': 5.5.3
+  '@formatjs/intl-numberformat': 10.2.1
+  '@formatjs/intl-pluralrules': 7.2.1
+  '@formatjs/intl-relativetimeformat': 13.0.6
   '@galanov-and-co/agent': 1.1.0
   '@galanov-and-co/agent-claude': 1.1.0
   '@galanov-and-co/agent-codex': 1.1.1
