@@ -34,7 +34,6 @@ import { parse as parseYaml } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderTemplate } from '../../src/engine/template.js';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
-import { HEAVY_CI_GATE } from '../harness/heavy-ci-gate.js';
 
 const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-website-ci.yml');
 
@@ -357,12 +356,12 @@ describe.each(GUARDED_STEPS)(
       expect(Object.keys(found!.step), `${step} may fail without failing CI`).not.toContain(
         'continue-on-error',
       );
-      // The owning job's one allowed condition is the heavy-CI gate alone (gco-portfolio#236): it decides whether
-      // the suite runs at all, never whether this step does when the suite runs.
+      // The owning job is light (gco-portfolio#236): it runs on every pull request, under no condition, the heavy-CI
+      // gate included.
       expect(
-        found!.jobBody.if ?? HEAVY_CI_GATE,
+        Object.keys(found!.jobBody),
         `${found!.job}, the job running ${step}, carries a condition`,
-      ).toBe(HEAVY_CI_GATE);
+      ).not.toContain('if');
       expect(
         Object.keys(found!.jobBody),
         `${found!.job}, the job running ${step}, may fail without failing CI`,

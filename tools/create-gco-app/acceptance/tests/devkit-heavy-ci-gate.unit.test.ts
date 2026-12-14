@@ -1,14 +1,16 @@
 /**
  * UNIT — the heavy-CI gate (gco-portfolio#236).
  *
- * Heavy suites run only on a workflow_dispatch, in a public caller repository, or where the caller sets
- * `vars.GCO_HEAVY_CI` to 'true'. Every job of each gated reusable opens its `if:` with that exact condition: alone, or
- * as `(<gate>) && (<the job's own condition>)`. A job without it runs on every private PR again, which is the cost
- * the gate exists to remove.
+ * Heavy jobs run only on a workflow_dispatch, in a public caller repository, or where the caller sets
+ * `vars.GCO_HEAVY_CI` to 'true'; light jobs (lint, typecheck, a plain build, unit tests) run on every pull request.
+ * HEAVY_CI_JOBS classifies every job of each reusable that holds heavy work: a heavy job opens its `if:` with that
+ * exact condition, alone or as `(<gate>) && (<the job's own condition>)`; a light job is never limited to dispatch; a
+ * job in neither list fails, so a new job is classified when it is added. An ungated heavy job runs on every private PR
+ * again, the cost the gate exists to remove; a gated light job takes lint and build off private PRs.
  *
- * gco-go-ci stays ungated: freerun's required `Slot CI` aggregate needs its jobs to run. Every generated caller of a
- * gated reusable declares `workflow_dispatch`, or its suite could never run in CI. No workflow that holds a gated job or
- * calls a gated reusable declares a `schedule`: in a private repository every cron run would start only to skip.
+ * The reusables with no heavy job stay ungated. Every generated caller of a reusable with a heavy job declares
+ * `workflow_dispatch`, or its heavy jobs could never run in CI. No workflow that holds a gated job or calls such a
+ * reusable declares a `schedule`: in a private repository every cron run would start only to skip.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process
  * signal handlers and would turn this fast PR gate into an acceptance run.
@@ -23,6 +25,7 @@ import { DEVKIT_ROOT } from "../harness/devkit-root.js";
 import {
   bareCondition,
   HEAVY_CI_GATE as GATE,
+  HEAVY_CI_JOBS,
   splitHeavyCiGate,
 } from "../harness/heavy-ci-gate.js";
 
@@ -36,30 +39,20 @@ const TEMPLATES = path.join(
   "workflows",
 );
 
-const GATED = [
-  "gco-website-ci.yml",
-  "gco-workers-ci.yml",
-  "gco-mobile-ci.yml",
-  "gco-e2e-ci.yml",
-  "gco-mobile-e2e-android.yml",
-];
+/** The reusables that hold a heavy job. */
+const GATED = Object.keys(HEAVY_CI_JOBS);
 
-/** Reusables a required check depends on, or light by nature: never behind the gate. */
-const UNGATED = [
-  "gco-go-ci.yml",
-  "gco-openapi-ci.yml",
-  "gco-d1-ci.yml",
-  "gco-postgres-ci.yml",
-  "gco-doctor.yml",
-];
+/** Reusables with no heavy job, which required checks call: never behind the gate. */
+const UNGATED = ["gco-openapi-ci.yml", "gco-d1-ci.yml", "gco-postgres-ci.yml", "gco-doctor.yml"];
 
-/** The generated thin callers of the gated reusables. */
+/** The generated thin callers of the reusables that hold a heavy job. */
 const CALLER_TEMPLATES = [
   "website/ci.yml.eta",
   "worker/ci.yml.eta",
   "mobile/ci.yml.eta",
   "mobile/e2e-android.yml.eta",
   "common/e2e-ci.yml.eta",
+  "go/ci.yml.eta",
 ];
 
 /** A job's `if`, without a `${{ }}` wrapper; `undefined` when it has none. */
@@ -108,12 +101,31 @@ function scheduledGated(workflows: { file: string; text: string }[]): string[] {
     .map(({ file }) => file);
 }
 
-/** `<file>#<job>` for every job of `doc` whose `if` does not open with the gate. */
-function ungatedJobs(file: string, doc: unknown): string[] {
+/**
+ * `<file>#<job>: <problem>` for every job of `doc` that breaks its class in `classes`: a heavy job whose `if` does not
+ * open with the gate, a light job limited to dispatch, a job in neither list, or a listed job the file lacks.
+ */
+function misclassifiedJobs(
+  file: string,
+  doc: unknown,
+  classes: { readonly heavy: readonly string[]; readonly light: readonly string[] } = HEAVY_CI_JOBS[file]!,
+): string[] {
   const jobs = (doc as { jobs?: Record<string, unknown> } | null)?.jobs ?? {};
-  return Object.entries(jobs)
-    .filter(([, job]) => !opensWithGate(condition(job)))
-    .map(([id]) => `${file}#${id}`);
+  const problems: string[] = [];
+  for (const [id, job] of Object.entries(jobs)) {
+    const expr = condition(job);
+    if (classes.heavy.includes(id)) {
+      if (!opensWithGate(expr)) problems.push(`${file}#${id}: heavy, not gated`);
+    } else if (classes.light.includes(id)) {
+      if (expr !== undefined && DISPATCH_ONLY.test(expr)) problems.push(`${file}#${id}: light, gated`);
+    } else {
+      problems.push(`${file}#${id}: unclassified`);
+    }
+  }
+  for (const id of [...classes.heavy, ...classes.light]) {
+    if (!(id in jobs)) problems.push(`${file}#${id}: listed, missing`);
+  }
+  return problems;
 }
 
 async function read(file: string): Promise<string> {
@@ -121,19 +133,20 @@ async function read(file: string): Promise<string> {
 }
 
 describe("heavy-CI gate", () => {
-  it("T1: every job of every gated reusable opens its if: with the exact gate", async () => {
+  it("T1: every job of a reusable with heavy work is classified; heavy jobs open with the gate, light jobs do not", async () => {
     const problems: string[] = [];
-    let jobs = 0;
+    let heavy = 0;
     for (const file of GATED) {
-      const doc = parseYaml(await read(file)) as { jobs: Record<string, unknown> };
-      jobs += Object.keys(doc.jobs).length;
-      problems.push(...ungatedJobs(file, doc));
+      const classes = HEAVY_CI_JOBS[file]!;
+      expect(classes.heavy.filter((id) => classes.light.includes(id)), file).toEqual([]);
+      heavy += classes.heavy.length;
+      problems.push(...misclassifiedJobs(file, parseYaml(await read(file))));
     }
     expect(problems).toEqual([]);
-    expect(jobs).toBeGreaterThanOrEqual(GATED.length);
+    expect(heavy).toBeGreaterThanOrEqual(GATED.length);
   });
 
-  it("T2: no job of a reusable a required check depends on is limited to dispatch", async () => {
+  it("T2: no job of a reusable without heavy work is limited to dispatch, and only a classified reusable holds the gate", async () => {
     const problems: string[] = [];
     for (const file of UNGATED) {
       const doc = parseYaml(await read(file)) as { jobs: Record<string, unknown> };
@@ -144,6 +157,15 @@ describe("heavy-CI gate", () => {
     }
     expect(problems).toEqual([]);
     expect(DISPATCH_ONLY.test(GATE)).toBe(true);
+
+    // A reusable that gates a job is classified job by job.
+    const unlisted: string[] = [];
+    for (const entry of await readdir(WORKFLOWS)) {
+      if (/^gco-.*\.ya?ml$/.test(entry) && !GATED.includes(entry) && (await read(entry)).includes(GATE)) {
+        unlisted.push(entry);
+      }
+    }
+    expect(unlisted).toEqual([]);
   });
 
   it("T3: every generated caller of a gated reusable can be dispatched", async () => {
@@ -153,24 +175,35 @@ describe("heavy-CI gate", () => {
     }
   });
 
-  it("T4: a real job with its gate removed, reworded or reordered is caught", async () => {
+  it("T4: a real job ungated, a light job gated, or a new unclassified job is caught", async () => {
     const file = "gco-workers-ci.yml";
     const text = await read(file);
-    expect(ungatedJobs(file, parseYaml(text))).toEqual([]);
+    expect(misclassifiedJobs(file, parseYaml(text))).toEqual([]);
 
-    const dropped = text.replace(
-      `    if: >-\n      ${GATE}\n`,
-      "",
-    );
+    // The heavy job with its gate dropped.
+    const dropped = text.replace(`    if: >-\n      ${GATE}\n`, "");
     expect(dropped).not.toBe(text);
-    expect(ungatedJobs(file, parseYaml(dropped))).toEqual([`${file}#build`]);
+    expect(misclassifiedJobs(file, parseYaml(dropped))).toEqual([`${file}#integration-tests: heavy, not gated`]);
 
-    const reworded = text.replace(
-      `(${GATE}) &&`,
-      `(${GATE.replace("== 'public'", "!= 'private'")}) &&`,
-    );
+    // The heavy job with its gate reworded.
+    const reworded = text.replace(`      ${GATE}\n`, `      ${GATE.replace("== 'public'", "!= 'private'")}\n`);
     expect(reworded).not.toBe(text);
-    expect(ungatedJobs(file, parseYaml(reworded))).toEqual([`${file}#bundle-size`]);
+    expect(misclassifiedJobs(file, parseYaml(reworded))).toEqual([`${file}#integration-tests: heavy, not gated`]);
+
+    // A light job put behind the gate.
+    const lightGated = text.replace(
+      "    if: ${{ inputs.has-bundle-size }}\n",
+      `    if: >-\n      (${GATE}) &&\n      (inputs.has-bundle-size)\n`,
+    );
+    expect(lightGated).not.toBe(text);
+    expect(misclassifiedJobs(file, parseYaml(lightGated))).toEqual([`${file}#bundle-size: light, gated`]);
+
+    // A new job no list names, gated or not, and a listed job removed.
+    const doc = parseYaml(text) as { jobs: Record<string, unknown> };
+    const added = { ...doc, jobs: { ...doc.jobs, "new-job": { "runs-on": "ubuntu-latest", if: GATE } } };
+    expect(misclassifiedJobs(file, added)).toEqual([`${file}#new-job: unclassified`]);
+    const withoutLint = Object.fromEntries(Object.entries(doc.jobs).filter(([id]) => id !== "lint"));
+    expect(misclassifiedJobs(file, { ...doc, jobs: withoutLint })).toEqual([`${file}#lint: listed, missing`]);
   });
 
   it("T6: no workflow with a gated job, or calling a gated reusable, declares a schedule", async () => {
@@ -189,8 +222,8 @@ describe("heavy-CI gate", () => {
       "inline.yml",
     ]);
     // An ungated reusable on a cron is fine.
-    const ungated = "on:\n  schedule:\n    - cron: '0 6 * * *'\njobs:\n  ci:\n    uses: ./.github/workflows/gco-go-ci.yml\n";
-    expect(scheduledGated([{ file: "go.yml", text: ungated }])).toEqual([]);
+    const ungated = "on:\n  schedule:\n    - cron: '0 6 * * *'\njobs:\n  ci:\n    uses: ./.github/workflows/gco-openapi-ci.yml\n";
+    expect(scheduledGated([{ file: "openapi.yml", text: ungated }])).toEqual([]);
   });
 
   it("T5: negative controls", () => {

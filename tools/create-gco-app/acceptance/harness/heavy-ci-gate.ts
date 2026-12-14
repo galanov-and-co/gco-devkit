@@ -1,5 +1,5 @@
 /**
- * The heavy-CI gate (gco-portfolio#236): a job of a heavy `gco-*` reusable runs on a workflow_dispatch, in a public
+ * The heavy-CI gate (gco-portfolio#236): a heavy job of a `gco-*` reusable runs on a workflow_dispatch, in a public
  * caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. Pinned by
  * `acceptance/tests/devkit-heavy-ci-gate.unit.test.ts`.
  *
@@ -8,6 +8,43 @@
  */
 export const HEAVY_CI_GATE =
   "github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'";
+
+/**
+ * Every job of each `gco-*` reusable that runs heavy work, by class. A heavy job opens its `if:` with the gate; a light
+ * job never does, and runs on every pull request. A job missing from its reusable's lists fails the contract test, so a
+ * new job is classified when it is added.
+ *
+ * Heavy: E2E, Lighthouse, a browser, a container, an emulator, an image built only as a test, a deploy preview, a run of
+ * about 15 minutes or more, and integration suites. Light: lint, format, typecheck, a plain build (a wrangler dry-run
+ * bundle, an Expo export for the pseudo-locale scan, the built-output tests), i18n checks, unit tests with no browser
+ * or container, and size budgets read off that build.
+ */
+export const HEAVY_CI_JOBS: Readonly<Record<string, { readonly heavy: readonly string[]; readonly light: readonly string[] }>> = {
+  'gco-website-ci.yml': {
+    heavy: ['integration_tests', 'performance_checks', 'accessibility_tests', 'visual_regression_tests'],
+    light: ['setup', 'build_website', 'unit_tests', 'lint_checks', 'page_weight_budgets', 'seo_validation', 'deploy_dry_run'],
+  },
+  'gco-workers-ci.yml': {
+    heavy: ['integration-tests'],
+    light: ['build', 'unit-tests', 'lint', 'bundle-size'],
+  },
+  'gco-mobile-ci.yml': {
+    heavy: ['integration-tests'],
+    light: ['lint', 'unit-tests'],
+  },
+  'gco-e2e-ci.yml': {
+    heavy: ['e2e_tests', 'e2e_shards', 'e2e_report'],
+    light: ['lint'],
+  },
+  'gco-mobile-e2e-android.yml': {
+    heavy: ['android-e2e'],
+    light: [],
+  },
+  'gco-go-ci.yml': {
+    heavy: ['docker-build'],
+    light: ['quality'],
+  },
+};
 
 /** `(<gate>) && (<condition>)`, the form a gated job with a condition of its own carries. */
 export const behindHeavyCiGate = (condition: string): string => `(${HEAVY_CI_GATE}) && (${condition})`;
