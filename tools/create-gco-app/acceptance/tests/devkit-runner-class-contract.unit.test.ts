@@ -140,6 +140,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
   // mints the token that pushes a Renovate branch's acceptance records. Its built-in token is read-only.
   "devkit-renovate-records-push.yml#push",
+  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
+  // mints a read-only token for the weekly check of every repository's deferred updates. Its built-in token is read-only.
+  "devkit-deferred-updates.yml#weekly",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -303,7 +306,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, the E2E suite's shard matrix.
     // 57 -> 47: the ten fleet jobs of the frontend CI and PSI reusables left with them.
     // 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, the workspace test shards a push to `main` no longer runs.
-    expect(fleet).toHaveLength(48);
+    // 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, the deferred-updates check on a Renovate config PR.
+    expect(fleet).toHaveLength(49);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -321,12 +325,13 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 58 -> 59 and 56 -> 57: `gco-e2e-ci.yml#e2e_shards` joined, a local fleet job, the E2E suite's shard matrix.
   // 59 -> 49 and 57 -> 47: the ten fleet jobs of the frontend reusables left with them; the website ones stay.
   // 49 -> 50 and 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, a local fleet job, the nightly's test shards.
-  it("pins the complete 50-job fleet map and re-derives all 48 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(50);
+  // 50 -> 51 and 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, a local fleet job holding no secret.
+  it("pins the complete 51-job fleet map and re-derives all 49 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(51);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(48);
+    expect(expectedLocal.size).toBe(49);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -381,7 +386,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 77 -> 68: the nine hosted jobs of the frontend reusables left with them; the website ones stay.
     // 68 -> 70: `gco-secret-verify.yml`'s `#prefix` and `#door` joined, pinned by the secrets they read (recorded
     // beside their entries above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(70);
+    // 70 -> 71: `devkit-deferred-updates.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(71);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
