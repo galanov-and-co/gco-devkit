@@ -199,3 +199,22 @@ describe('left and right in background-position and transform-origin', () => {
     assert.equal(refuses('transform-origin', '50% 50%'), false);
   });
 });
+
+describe('Tailwind v4 directives', () => {
+  for (const code of [
+    '@utility hint {\n  color: var(--color-clay);\n\n  @media (width < 40rem) {\n    padding-inline: var(--space-2);\n  }\n\n  &:hover {\n    color: var(--color-ink);\n  }\n}\n',
+    '@custom-variant pointer-hover {\n  @media (hover: hover) {\n    &:hover {\n      @slot;\n    }\n  }\n}\n',
+  ]) {
+    test(`${code.split(' ')[0]} with a nested rule and @media`, async () => {
+      assert.deepEqual(await lint(code), []);
+    });
+  }
+
+  test('an unknown at-rule is still refused', async () => {
+    const warnings = await lint('@utilty hint {\n  color: var(--color-clay);\n}\n');
+    assert.ok(
+      warnings.some((w) => w.rule === 'at-rule-no-unknown'),
+      JSON.stringify(warnings),
+    );
+  });
+});

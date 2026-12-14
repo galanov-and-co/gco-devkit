@@ -36,12 +36,31 @@ const config = {
     // CSS `@import` serialises requests; Tailwind's own `@import` lives in `global.css`, which the project's
     // override exempts.
     'at-rule-disallowed-list': ['import'],
+    // Tailwind v4's directives. `@utility` and `@custom-variant` define classes and variants in CSS: a component class
+    // written as `@utility` is emitted only when a page uses it, where one in `@layer components` always is.
     'at-rule-no-unknown': [
       true,
       {
-        ignoreAtRules: ['tailwind', 'apply', 'layer', 'plugin', 'source', 'theme', 'config'],
+        ignoreAtRules: [
+          'tailwind',
+          'apply',
+          'layer',
+          'plugin',
+          'source',
+          'theme',
+          'config',
+          'utility',
+          'custom-variant',
+        ],
       },
     ],
+    // Inside `@utility` and `@custom-variant`, `&` and a nested `@media` are scoped by the directive, which Tailwind
+    // turns into the class or the variant: neither is a selector or declaration out of place there.
+    'nesting-selector-no-missing-scoping-root': [
+      true,
+      { ignoreAtRules: ['utility', 'custom-variant'] },
+    ],
+    'no-invalid-position-declaration': [true, { ignoreAtRules: ['utility'] }],
     'declaration-no-important': true,
     'selector-max-id': 0,
     'selector-max-universal': 0,
