@@ -336,7 +336,7 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
   ["node","node v26.13.1 (ICU 78.3, CLDR 48.0)","2026-12-08T20:04:39.979Z"],
-  ["workerd","workerd 2026-11-29 (compatibility date 2026-11-29)","2026-12-09T06:22:41.228Z"],
+  ["workerd","workerd 2026-12-03 (compatibility date 2026-12-03)","2026-12-14T14:47:56.197Z"],
   ["chromium","chromium 159.0.8154.6","2026-12-09T06:22:50.678Z"],
   ["webkit","webkit 27.2 (playwright webkit v2388)","2026-12-04T18:25:46.482Z"],
   ["gecko","firefox 159.0","2026-12-04T18:26:14.691Z"],

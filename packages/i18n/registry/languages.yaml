@@ -4738,8 +4738,8 @@ probed:
     build: node v26.13.1 (ICU 78.3, CLDR 48.0)
     measured: 2026-12-08T20:04:39.979Z
   - engine: workerd
-    build: workerd 2026-11-29 (compatibility date 2026-11-29)
-    measured: 2026-12-09T06:22:41.228Z
+    build: workerd 2026-12-03 (compatibility date 2026-12-03)
+    measured: 2026-12-14T14:47:56.197Z
   - engine: chromium
     build: chromium 159.0.8154.6
     measured: 2026-12-09T06:22:50.678Z
