@@ -47,10 +47,17 @@ concurrency:
   group: gco-mobile-ci-${{ inputs.service-path }}-${{ github.ref }}
   cancel-in-progress: true
 
+# HEAVY CI IS OFF BY DEFAULT (gco-portfolio#236). Every job below opens its `if:` with one gate: it runs on a
+# workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
+# workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
+# the gate follows the caller. A private repository runs this suite locally, or dispatches its caller to run it here.
+# The exact text is pinned by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   lint:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived after timeout kills. Sample: nightale `mobile-nightale-ci.yml` Lint jobs with both pseudo-locale
     #   scans enabled, 2026-10-13 to 2026-10-17, all on the fleet (gco-ci), the only class the job ran on: n=80
     #   successes, longest 11m54s (job 115718847805); n=42 kills at the 12-minute budget ("The job has exceeded the
@@ -324,6 +331,8 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived after timeout kills (gco-devkit#514). Sample: nightale `mobile-nightale-ci.yml` Unit Tests jobs
     #   started 2026-10-13 to 2026-10-24 UTC, every attempt, with a success carried into a re-run attempt counted once,
     #   all on the fleet (gco-ci), the only class the job ran on: n=117 successes, longest 12m00s (job 115452723653);
@@ -386,6 +395,8 @@ jobs:
   integration-tests:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived after a timeout kill (gco-devkit#514). Sample: nightale `mobile-nightale-ci.yml` Integration
     #   Tests jobs started 2026-10-13 to 2026-10-24 UTC, every attempt, with a success carried into a re-run attempt
     #   counted once, all on the fleet (gco-ci), the only class the job ran on: n=123 successes, longest 10m39s (job

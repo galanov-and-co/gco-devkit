@@ -33,6 +33,7 @@ afterAll(() => {
   if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
   else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
 });
+import { HEAVY_CI_GATE } from '../acceptance/harness/heavy-ci-gate.js';
 import { createProject } from './create.js';
 import { addComponent, resolveComponentPath } from './add.js';
 import { rescaffoldComponentEta } from './scaffold/component.js';
@@ -1721,9 +1722,11 @@ describe('mobile workflows — rendering', () => {
     expect(orgBullet).toContain('Do NOT create a repository variable');
   });
 
-  it('E2E is nightly + manual, non-blocking', async () => {
+  it('E2E is manual and behind the heavy-CI gate, non-blocking', async () => {
     const e2e = await readWorkflow(dir, 'mobile-rider-e2e-android.yml');
-    expect(Object.keys(e2e.on ?? {}).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    // No cron: in a private repository the gated reusable would skip every scheduled run (gco-portfolio#236).
+    expect(Object.keys(e2e.on ?? {})).toEqual(['workflow_dispatch']);
+    expect(e2e.jobs?.['e2e']?.if).toBe(HEAVY_CI_GATE);
     // Thin caller delegates the Android E2E job to the shared reusable.
     expect(e2e.jobs?.['e2e']?.uses).toBe(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1',

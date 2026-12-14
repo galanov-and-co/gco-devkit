@@ -1,6 +1,6 @@
 name: Reusable Mobile E2E (Android)
 
-# Reusable workflow (workflow_call) for nightly Android E2E via Maestro.
+# Reusable workflow (workflow_call) for on-demand Android E2E via Maestro.
 # Consumed cross-repo by a thin caller (scaffolded from create-gco-app) as
 # galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1.
 #
@@ -9,7 +9,8 @@ name: Reusable Mobile E2E (Android)
 # Linux runner via prebuild + Gradle — no macOS, no EAS quota. iOS E2E is a manual
 # pre-release step, run with `pnpm test:e2e` against an installed iOS Simulator
 # build; CI runs Android only (portfolio/rules/mobile/testing.md §4). The caller owns
-# the schedule + workflow_dispatch triggers and the concurrency group.
+# the workflow_dispatch trigger and the concurrency group; it declares no schedule, as
+# acceptance/tests/devkit-heavy-ci-gate.unit.test.ts requires of every caller of a gated reusable.
 #
 # THE VARIANT IS RELEASE, AND THAT IS THE WHOLE POINT OF THIS JOB WORKING (#294).
 # This job ran `assembleDebug` from its introduction until 2026-08-26 and installed
@@ -120,6 +121,11 @@ concurrency:
   group: gco-mobile-e2e-android-${{ inputs.component-path }}-${{ github.ref }}
   cancel-in-progress: true
 
+# HEAVY CI IS OFF BY DEFAULT (gco-portfolio#236). Every job below opens its `if:` with one gate: it runs on a
+# workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
+# workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
+# the gate follows the caller. A private repository runs this suite locally, or dispatches its caller to run it here.
+# The exact text is pinned by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   android-e2e:
     name: Android E2E (Maestro)
@@ -127,6 +133,8 @@ jobs:
     #   Google publishes no Linux/aarch64 Android emulator, so this job has no path off
     #   `ubuntu-latest` at any price. Not a cost decision.
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     timeout-minutes: 60
     env:
       API_LEVEL: ${{ inputs.api-level }}
@@ -413,7 +421,7 @@ jobs:
 
       - name: Install Maestro CLI
         # Maestro's only official installer is a curl|bash bootstrap from its
-        # trusted host; nightly, non-blocking E2E job.
+        # trusted host; on-demand, non-blocking E2E job.
         # nosemgrep: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash

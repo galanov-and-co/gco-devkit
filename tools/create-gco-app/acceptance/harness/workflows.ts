@@ -41,6 +41,7 @@ import { parse as parseYaml } from 'yaml';
 // scaffolder and `exec.ts`'s import-time signal handlers into the default
 // `pnpm test` graph via every consumer of this file.
 import { DEVKIT_ROOT } from './devkit-root.js';
+import { splitHeavyCiGate } from './heavy-ci-gate.js';
 
 /** A `uses:` reference, plus where it was found. */
 export interface UsesRef {
@@ -238,7 +239,11 @@ const INPUT_CONDITION = /^(?:\$\{\{\s*)?(!?)\s*inputs\.([A-Za-z0-9_-]+)\s*(?:\}\
  */
 export function runsOnInputs(condition: string | undefined, inputs: Record<string, string>): boolean {
   if (condition === undefined) return true;
-  const match = INPUT_CONDITION.exec(condition.trim());
+  // The heavy-CI gate decides whether the suite runs in CI at all, never which of its checks run: read past it, so a
+  // gated suite's checks are still mapped as the suite runs them on a dispatch.
+  const gated = splitHeavyCiGate(condition);
+  if (gated !== undefined && gated.inner === undefined) return true;
+  const match = INPUT_CONDITION.exec((gated?.inner ?? condition).trim());
   if (match === null) return true;
   const value = inputs[match[2]!];
   const truthy = value !== undefined && value !== '' && value !== 'false';

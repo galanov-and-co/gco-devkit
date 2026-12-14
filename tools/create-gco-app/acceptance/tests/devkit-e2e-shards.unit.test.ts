@@ -18,6 +18,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+import { behindHeavyCiGate } from '../harness/heavy-ci-gate.js';
 import { classifyRunStep } from '../harness/workflows.js';
 
 const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-e2e-ci.yml');
@@ -92,9 +93,9 @@ describe('gco-e2e-ci — the shards input', () => {
   it('runs the one-shard job below 2 and the shard matrix from 2, each skipping drafts and bot PRs alike', async () => {
     const one = (await job('e2e_tests')).if ?? '';
     const many = (await job('e2e_shards')).if ?? '';
-    expect(one).toMatch(/&& inputs\.shards < 2$/);
-    expect(many).toMatch(/&& inputs\.shards >= 2$/);
-    expect(one.replace(/inputs\.shards < 2$/, '')).toBe(many.replace(/inputs\.shards >= 2$/, ''));
+    expect(one).toMatch(/&& inputs\.shards < 2\)$/);
+    expect(many).toMatch(/&& inputs\.shards >= 2\)$/);
+    expect(one.replace(/inputs\.shards < 2\)$/, '')).toBe(many.replace(/inputs\.shards >= 2\)$/, ''));
     expect(one).toContain('!github.event.pull_request.draft');
     expect(
       (await job('e2e_tests')).strategy,
@@ -176,7 +177,7 @@ describe('gco-e2e-ci — the merge job', () => {
     const report = await job('e2e_report');
     expect(report.needs).toBe('e2e_shards');
     expect(report.if).toBe(
-      "always() && inputs.shards >= 2 && needs.e2e_shards.result != 'skipped'",
+      behindHeavyCiGate("always() && inputs.shards >= 2 && needs.e2e_shards.result != 'skipped'"),
     );
   });
 
