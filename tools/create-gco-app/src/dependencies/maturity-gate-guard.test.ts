@@ -46,20 +46,21 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { renderTemplate } from '../engine/template.js';
 import { fixtureContext } from '../engine/template-fixture.js';
+import { readWorkspace } from '../../scripts/release-age-exceptions.mjs';
 
 const execFileAsync = promisify(execFile);
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const GUARD = path.join(PACKAGE_ROOT, 'templates', 'root', 'scripts', 'check-maturity-gate.mjs');
 const WORKSPACE_TEMPLATE = path.join(PACKAGE_ROOT, 'templates', 'root', 'pnpm-workspace.yaml.eta');
-/** gco-devkit's own guard, whose dated list CI fails on once an entry matures. */
-const DEVKIT_GUARD = path.resolve(PACKAGE_ROOT, '../../check-maturity-gate.mjs');
+/** gco-devkit's own workspace, whose exceptions the weekly release-age check expires. */
+const DEVKIT_WORKSPACE = path.resolve(PACKAGE_ROOT, '../../pnpm-workspace.yaml');
 
 /** The smallest workspace the guard grades: the two keys it reads, nothing else. */
 const ARMED = [
@@ -159,15 +160,13 @@ describe('the shipped dated-exemption list', () => {
     expect(run.stdout).toContain('carries 1 permitted entry: @galanov-and-co/*');
   });
 
-  it("equals gco-devkit's own guard list, entry for entry and instant for instant", async () => {
-    // devkit's CI runs its own guard, which fails once an entry matures, so its removal there
-    // turns this row red until the template's copy goes in the same change. Exemptions for devkit's
-    // own packages are not in the shared list: no scaffold installs those packages.
-    const shipped = readShippedRows(await readFile(GUARD, 'utf-8'));
-    const { sharedExceptions } = (await import(pathToFileURL(DEVKIT_GUARD).href)) as {
-      sharedExceptions: Map<string, number>;
-    };
-    expect(shipped).toEqual([...sharedExceptions]);
+  it("ships only exceptions gco-devkit's own workspace also carries", async () => {
+    // gco-devkit's weekly release-age check reports its own entry once it matures; deleting it there turns this
+    // row red until the template's copy goes in the same change.
+    const shipped = readShippedRows(await readFile(GUARD, 'utf-8')).map(([entry]) => entry);
+    const devkit = readWorkspace(await readFile(DEVKIT_WORKSPACE, 'utf-8'));
+    if ('problem' in devkit) throw new Error(devkit.problem);
+    expect(shipped.filter((entry) => !devkit.entries.includes(entry))).toEqual([]);
   });
 
   it('reads a well-formed row and refuses one in any other shape', () => {

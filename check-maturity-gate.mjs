@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
- * Guard devkit's seven-day pnpm release-age gate and its temporary exact
- * security exceptions. gco-portfolio#170 owns their removal after maturity.
+ * Guard devkit's seven-day pnpm release-age gate: the first-party scope glob is
+ * listed, and every other exception pins exact versions. The weekly release-age
+ * check (tools/create-gco-app/scripts/release-age-exceptions.mjs) fails once an
+ * exact exception has matured, from its registry publish time.
  * This uses only Node built-ins so CI can run it before pnpm install.
  */
 import { readFileSync } from 'node:fs';
@@ -9,23 +11,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const workspacePath = resolve(dirname(fileURLToPath(import.meta.url)), 'pnpm-workspace.yaml');
-// Temporary exact exceptions, as [name@version, Date.parse(maturity instant)]: security fixes, or an
-// owner-dated exemption. Remove an entry here and in pnpm-workspace.yaml once it matures.
-// Security fixes every scaffold needs too: create-gco-app's guard ships the same list, and its test
-// holds the two equal.
-export const sharedExceptions = new Map([]);
-// Exemptions for devkit's own packages, which no scaffold installs.
-const devkitExceptions = new Map([
-  // Owner 2026-12-13, finish pi upgrade without waiting (gco-devkit#1884), in place of an advisory:
-  // pi 1.10.0's own @earendil-works closure for packages/agent-pi, each at its publish time plus seven days.
-  ['@earendil-works/pi-telemetry@1.10.0', Date.parse('2026-12-18T22:19:54Z')],
-  ['@earendil-works/pi-ai@1.10.0', Date.parse('2026-12-18T22:20:00Z')],
-  ['@earendil-works/pi-codemode@1.10.0', Date.parse('2026-12-18T22:20:07Z')],
-  ['@earendil-works/pi-durable@1.10.0', Date.parse('2026-12-18T22:20:22Z')],
-  ['@earendil-works/chord@1.10.0', Date.parse('2026-12-18T22:21:50Z')],
-  ['@earendil-works/pi-schema@1.10.0', Date.parse('2026-12-18T22:22:41Z')],
-]);
-export const temporaryExceptions = new Map([...sharedExceptions, ...devkitExceptions]);
+// `name@x.y.z`, or several exact versions joined by `||`, as pnpm reads them.
+const EXACT =
+  /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?(?:\s*\|\|\s*\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)*$/;
 
 class GuardError extends Error {
   constructor(message, status = 1) {
@@ -56,7 +44,7 @@ function block(source, key) {
   return items;
 }
 
-export function validateWorkspace(source, now = Date.now(), temporary = temporaryExceptions) {
+export function validateWorkspace(source) {
   const age = [
     ...source.replace(/\r\n/g, '\n').matchAll(/^minimumReleaseAge:[ \t]*(.*?)[ \t]*$/gm),
   ];
@@ -68,20 +56,12 @@ export function validateWorkspace(source, now = Date.now(), temporary = temporar
     throw new GuardError('minimumReleaseAgeExclude contains duplicates');
   }
   const required = '@galanov-and-co/*';
-  const allowed = new Set([required]);
-  for (const [name, maturity] of temporary) {
-    // An unparseable instant is NaN, which no comparison admits: stop without a verdict
-    // rather than let a typo decide the entry's fate.
-    if (Number.isNaN(maturity)) throw new GuardError(`unparseable maturity instant for ${name}`, 2);
-    if (now < maturity) allowed.add(name);
-    else if (entries.includes(name))
-      throw new GuardError(`${name} matured and must be removed (gco-portfolio#170)`);
-  }
-  const extra = entries.filter((entry) => !allowed.has(entry));
+  const extra = entries.filter((entry) => entry !== required && !EXACT.test(entry));
   const missing = entries.includes(required) ? [] : [required];
   if (extra.length || missing.length) {
     throw new GuardError(
-      `unexpected maturity exemptions: extra [${extra.join(', ')}], missing [${missing.join(', ')}]`,
+      `unexpected maturity exemptions: extra [${extra.join(', ')}], missing [${missing.join(', ')}]; ` +
+        `only ${required} may be a glob, every other exception pins exact versions`,
     );
   }
   return entries;
