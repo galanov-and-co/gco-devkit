@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/agent-pi",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "The Pi harness of @galanov-and-co/agent, on Node and at the edge: pi({ auth }), passed to createAgent",
   "repository": {
