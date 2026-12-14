@@ -5,15 +5,20 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import LanguagePicker from '../../src/components/LanguagePicker.astro';
-import { LOCALES } from '../../src/i18n/locales.ts';
+import { LOCALES, RTL_LOCALES, USER_FACING_LOCALES } from '../../src/i18n/locales.ts';
 import { serverT } from '../../src/i18n/server-t/static.ts';
 import { PAGE_LOCALES, SSR, builtPage, builtPages } from './built-pages.ts';
 
 /**
  * The home pages the header's language picker is checked on: the default language, a right-to-left one and a
- * pseudo-locale, whose page names no current row.
+ * pseudo-locale, whose page names no current row. The right-to-left one is the first a person can choose, or the
+ * right-to-left pseudo-locale on a website that offers none, such as one that serves English alone.
  */
-const CHECKED = ['en', 'ar', 'en-XA'] as const;
+const CHECKED = [
+  'en',
+  RTL_LOCALES.find((tag) => (USER_FACING_LOCALES as readonly string[]).includes(tag)) ?? 'ar-XB',
+  'en-XA',
+] as const;
 
 const home = (tag: string): string => path.join(tag, 'index.html');
 

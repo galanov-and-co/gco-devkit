@@ -34,6 +34,7 @@
  *    `seo:check`, and the sweeps moved to `gco-i18n check` and the CI's
  *    `enable-pseudo-scan`. The switcher is gone.
  */
+import { LANGUAGES } from "@galanov-and-co/i18n/registry";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -49,7 +50,10 @@ import {
   mutations,
   requireTier,
   runCommand,
+  runVitestJson,
+  SCAFFOLD_COPY_ALLOWANCE_MS,
   Tier,
+  vitestTestStatuses,
   withMutatedCopy,
   type CommandResult,
   type GeneratedScaffold,
@@ -78,7 +82,12 @@ async function install(scaffold: GeneratedScaffold): Promise<void> {
   }
 }
 
-async function tryBuild(scaffoldDir: string, website: string): Promise<CommandResult> {
+/**
+ * `pnpm run build` in a website. `asUser` drops the variables this test
+ * worker adds to the environment, as a build whose Worker serves pages must:
+ * under them an SSR build reads its catalogs outside its base (`isTestRunnerEnv`).
+ */
+async function tryBuild(scaffoldDir: string, website: string, asUser = false): Promise<CommandResult> {
   const cwd = path.join(scaffoldDir, websiteDir(website));
   // Astro's `outDir` is cacheable. Clear it so a removed locale's route is
   // evidence from this build, not an artifact a previous build left behind.
@@ -86,12 +95,13 @@ async function tryBuild(scaffoldDir: string, website: string): Promise<CommandRe
   return runCommand("pnpm", ["run", "build"], {
     cwd,
     timeout: 8 * 60_000,
+    ...(asUser ? { unsetEnv: isTestRunnerEnv } : {}),
   });
 }
 
 /** `pnpm run build`, which must pass; its output. */
-async function build(scaffoldDir: string, website: string): Promise<string> {
-  const result = await tryBuild(scaffoldDir, website);
+async function build(scaffoldDir: string, website: string, asUser = false): Promise<string> {
+  const result = await tryBuild(scaffoldDir, website, asUser);
   if (result.exitCode !== 0) {
     throw new Error(
       `${website} build failed:\n${result.output.slice(-3000)}`,
@@ -584,6 +594,101 @@ describe("run — two-website i18n build artifacts [run]", () => {
     },
     75 * 60_000,
   );
+  // ─── A product that ships English and the pseudo-locales only ──────────
+  //
+  // `maxTier: 0` with every other Tier 0 language in `omit` is a shape the
+  // spec admits, and `gco-i18n sync` writes `USER_FACING_LOCALES = ['en']`
+  // for it. The website's own tests that need a second language register
+  // their English-only case instead (gco-devkit#1987): the unit tests type-check,
+  // lint and pass, and the built pages' picker is checked on the right-to-left
+  // pseudo-locale where the website ships no right-to-left language. Both
+  // modes: SSR checks a pseudo-locale's picker rendered alone, static on its
+  // built page. The multilingual cases are `run-website-checks`', whose shared
+  // scaffolds ship `ar`.
+  it.skipIf(gate.skip)(
+    `an English-only spec passes the website's own type check, lint, unit and built-output tests, static and SSR (${gate.reason})`,
+    async () => {
+      await withMutatedCopy(
+        scaffold.projectDir,
+        async (projectDir) => {
+          const omitted = LANGUAGES.filter(
+            (language) => language.tier === 0 && language.code !== I18N.defaultLocale,
+          ).map((language) => language.code);
+          expect(omitted.length, "no Tier 0 language to omit").toBeGreaterThan(0);
+          const specPath = path.join(projectDir, ".gco.spec.json");
+          const spec = JSON.parse(await readFile(specPath, "utf-8")) as {
+            i18n?: Record<string, unknown>;
+          };
+          spec.i18n = { ...I18N, omit: omitted };
+          await writeFile(specPath, `${JSON.stringify(spec, null, 2)}\n`, "utf-8");
+          await runOrThrow(projectDir, "pnpm", ["exec", "gco-i18n", "sync"], "English-only gco-i18n sync");
+          // The omitted languages' catalogs are orphans now, which `gco-i18n check` names.
+          for (const tag of omitted) await rm(path.join(projectDir, "i18n", `${tag}.json`), { force: true });
+          await runOrThrow(projectDir, "pnpm", ["exec", "gco-i18n", "check"], "English-only gco-i18n check");
+          const cwd = path.join(projectDir, websiteDir("main"));
+          expect(
+            await readFile(path.join(cwd, "src", "i18n", "locales.ts"), "utf-8"),
+            "sync did not leave the website serving English alone",
+          ).toContain("export const USER_FACING_LOCALES = ['en'] as const;");
+
+          await runOrThrow(cwd, "pnpm", ["run", "mode:static"], "English-only mode:static");
+          // A search of `['en']` for another language once had the type `never`, which failed both.
+          for (const script of ["lint:tsc", "lint:code"])
+            await runOrThrow(cwd, "pnpm", ["run", script], `English-only ${script}`);
+          // The default reporter beside the JSON one prints what a run that reports no test failed on.
+          const unit = await runVitestJson(["run", "--coverage", "--config", "vitest.unit.config.ts", "--reporter=default"], {
+            cwd,
+            timeout: 10 * 60_000,
+            unsetEnv: isTestRunnerEnv,
+          });
+          expect(
+            unit.exitCode,
+            `English-only test:unit:\n${unit.output.slice(-3000)}\n${unit.report.slice(-6000)}`,
+          ).toBe(0);
+          // The English-only case ran in place of the one needing a second language, and nothing was skipped.
+          expect(vitestTestStatuses(unit, "src/locale-router.unit.test.ts")).toEqual({
+            "redirects this website root to English whatever the request prefers, when it serves English alone":
+              "passed",
+            "never redirects to a pseudo-locale, stored or requested": "passed",
+            "serves a localized deep link from the assets": "passed",
+          });
+          expect(vitestTestStatuses(unit, "src/i18n/offer.unit.test.ts")).toEqual({
+            "reads the three strings of an offer file, and nothing else": "passed",
+            "offers no line, and reads no strings, on a website that serves English alone": "passed",
+            "reads each language once": "passed",
+            "reads again after a read that failed or threw": "passed",
+          });
+
+          for (const mode of ["static", "ssr"] as const) {
+            await runOrThrow(cwd, "pnpm", ["run", `mode:${mode}`], `English-only mode:${mode}`);
+            await build(projectDir, "main", true);
+            const built = await runVitestJson(["run", "--config", "vitest.build.config.ts", "--reporter=default"], {
+              cwd,
+              timeout: 12 * 60_000,
+              unsetEnv: isTestRunnerEnv,
+            });
+            expect(
+              built.exitCode,
+              `English-only ${mode} test:build:\n${built.output.slice(-3000)}\n${built.report.slice(-6000)}`,
+            ).toBe(0);
+            const picker = vitestTestStatuses(built, "tests/build/language-picker.build.test.ts");
+            expect(picker, `English-only ${mode}: the picker was not checked on the right-to-left pseudo-locale`).toMatchObject({
+              "ships each language it is checked on": "passed",
+              "renders the complete picker markup on the ar-XB home page": "passed",
+              "links every row of the ar-XB home page to that row's language's home": "passed",
+            });
+            expect(
+              Object.values(picker).filter((status) => status !== "passed" && status !== "skipped"),
+              `English-only ${mode} picker tests`,
+            ).toEqual([]);
+          }
+        },
+        { label: "english-only-website-tests" },
+      );
+    },
+    45 * 60_000 + SCAFFOLD_COPY_ALLOWANCE_MS,
+  );
+
   // ─── The production upload leaves the pseudo-locales behind ─────────────
   //
   // Under a base the static build emits under `dist/<name>/`, but wrangler

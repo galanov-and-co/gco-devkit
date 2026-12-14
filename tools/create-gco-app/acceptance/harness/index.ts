@@ -250,6 +250,7 @@ export {
   countSvelteCheckFiles,
   countTestsForFile,
   vitestTestFailure,
+  vitestTestStatuses,
   golangciLintRan,
   countPlaywrightTests,
   playwrightFailures,

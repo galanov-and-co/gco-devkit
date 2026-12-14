@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { countTotalTests, vitestJsonArgs, type VitestJsonResult } from './exec.js';
-import { countTestsForFile, vitestTestFailure } from './run.js';
+import { countTestsForFile, vitestTestFailure, vitestTestStatuses } from './run.js';
 
 const REPORT = JSON.stringify({
   numTotalTests: 3,
@@ -88,5 +88,32 @@ describe('vitestTestFailure', () => {
   it('returns undefined for a test the report does not name, or a missing report', () => {
     expect(vitestTestFailure(withReport(report('failed', ['x'])), 'another test')).toBeUndefined();
     expect(vitestTestFailure(withReport(''), 'the probed test')).toBeUndefined();
+  });
+});
+
+describe('vitestTestStatuses', () => {
+  const report = JSON.stringify({
+    testResults: [
+      {
+        name: '/p/src/a.unit.test.ts',
+        assertionResults: [
+          { title: 'serves English alone', status: 'passed' },
+          { title: 'offers a second language', status: 'skipped' },
+        ],
+      },
+      { name: '/p/src/b.unit.test.ts', assertionResults: [{ title: 'another file', status: 'failed' }] },
+    ],
+  });
+
+  it('maps each test of the named file to its status, and no other file’s', () => {
+    expect(vitestTestStatuses(withReport(report), 'src/a.unit.test.ts')).toEqual({
+      'serves English alone': 'passed',
+      'offers a second language': 'skipped',
+    });
+  });
+
+  it('is empty for a file the report does not name, or a missing report', () => {
+    expect(vitestTestStatuses(withReport(report), 'src/c.unit.test.ts')).toEqual({});
+    expect(vitestTestStatuses(withReport(''), 'src/a.unit.test.ts')).toEqual({});
   });
 });
