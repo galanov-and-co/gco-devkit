@@ -58,6 +58,7 @@ import {
   acceptanceLiveStackTimeoutMs,
   cleanupDir,
   composeBuildEnv,
+  E2E_IMAGE_FILE_NEED_GB,
   IMAGE_FILE_HOOK_TIMEOUT_MS,
   reserveImageFile,
   copyScaffold,
@@ -564,7 +565,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
   // This file's turn on the Docker engine: one image file builds at a time. Its own hook and timeout,
   // so a wait for another run never counts against a build or a test.
   beforeAll(async () => {
-    if (!skip) await reserveImageFile();
+    if (!skip) await reserveImageFile({ needGb: E2E_IMAGE_FILE_NEED_GB });
   }, IMAGE_FILE_HOOK_TIMEOUT_MS);
 
   beforeAll(async () => {
