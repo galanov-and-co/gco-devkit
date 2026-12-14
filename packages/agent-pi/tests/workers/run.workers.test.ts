@@ -21,13 +21,9 @@ import type { OutboundLog } from './outbound.js';
 
 const KEY = 'the-passed-key';
 const MODEL = { harness: 'pi', id: 'openai/gpt-5-nano' } as const;
-const NONCE = 'FALCON-CORAL';
-const PROMPT = [
-  'Follow these steps exactly, one tool call at a time.',
-  `1. Call the write tool once to create the file out.txt (that relative path) holding exactly the text ${NONCE}.`,
-  '2. Call the read tool once on out.txt (that relative path).',
-  '3. Answer with the text the read tool returned as nonce.',
-].join('\n');
+// The prompt and nonce are the recording's own: the live case draws a fresh nonce each recording.
+const PROMPT = String(recording.frames[0]!.request.body.messages[0]!.content);
+const NONCE = /holding exactly the text (\S+?)\./.exec(PROMPT)![1]!;
 const OUTPUT = {
   type: 'object',
   properties: { nonce: { type: 'string' } },

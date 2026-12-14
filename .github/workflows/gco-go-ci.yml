@@ -67,8 +67,15 @@ jobs:
       - name: Install goimports
         run: go install golang.org/x/tools/cmd/goimports@v0.33.0
 
+      # The service's own config picks the major: `version: "2"` gets v2, any other config keeps v1, so a
+      # service not yet migrated stays green on `@v1`. Go 1.27 needs v2: v1 cannot read its export data.
       - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+        run: |
+          if [ -n "$(grep -E "^version:[[:space:]]*[\"']?2[\"']?[[:space:]]*(#.*)?$" .golangci.yml)" ]; then
+            go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          else
+            go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+          fi
 
       - name: Install oapi-codegen
         run: go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0

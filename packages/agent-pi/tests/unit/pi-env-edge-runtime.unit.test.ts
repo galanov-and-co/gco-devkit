@@ -25,7 +25,7 @@ describe('src/env-edge.ts', () => {
   });
 
   it('answers a path holding % or \\ as invalid, naming the path, and writes nothing', async () => {
-    const env = new EdgeExecutionEnv({ cwd: scratch, tmp: scratch });
+    const env = new EdgeExecutionEnv({ cwd: scratch });
     for (const name of ['my%20notes.txt', 'a\\b.txt']) {
       const written = await env.writeFile(name, 'x', BACKGROUND_CONTEXT);
       expect(written.ok).toBe(false);

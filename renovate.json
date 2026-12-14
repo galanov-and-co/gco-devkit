@@ -82,7 +82,7 @@
       ]
     },
     {
-      "description": "The pi packages (`@earendil-works/*`) leave the agent vendor pins group for a group of their own, held for Dependency Dashboard approval (gco-devkit#1884). pi 1.7 removed the `watchEvents` stream that packages/agent-pi's adapter is built on, so the move is a redesign, not a bump; in the shared group it held the routine pins red. Approval opens no branch and no PR, so the update runs no CI; it waits under Pending Approval on this repository's Dependency Dashboard, and gco-devkit#1884 says to tick it there once the redesign lands. Drop the approval then; the group stays.",
+      "description": "The pi packages (`@earendil-works/*`) leave the agent vendor pins group for a group of their own, held for Dependency Dashboard approval (galanov-and-co/gco-devkit#1884). pi 1.7 removed the `watchEvents` stream that packages/agent-pi's adapter is built on, so the move is a redesign, not a bump; in the shared group it held the routine pins red. Approval opens no branch and no PR, so the update runs no CI; it waits under Pending Approval on this repository's Dependency Dashboard, and galanov-and-co/gco-devkit#1884 says to tick it there once the redesign lands. Drop the approval then; the group stays.",
       "matchFileNames": [
         "packages/agent/package.json",
         "packages/agent-pi/package.json",
@@ -234,9 +234,24 @@
       "groupSlug": "postgres-migrate-drizzle",
       "commitMessagePrefix": "deps:",
       "additionalBranchPrefix": "shipped-"
+    },
+    {
+      "description": "The golangci-lint v2 pin, in the reusable Go CI (`gco-go-ci.yml`) and in the acceptance harness (`acceptance/harness/go-tools.ts`), which must install the same version. The `golangci-lint` custom manager below reads both; this rule puts them on one branch.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": [".github/workflows/gco-go-ci.yml", "tools/create-gco-app/acceptance/harness/go-tools.ts"],
+      "matchDepNames": ["github.com/golangci/golangci-lint/v2"],
+      "groupName": "golangci-lint",
+      "groupSlug": "golangci-lint"
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The golangci-lint v2 pin: `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@vX.Y.Z` in the reusable Go CI and the acceptance harness's GO_TOOLS. The v1 pin beside it in `gco-go-ci.yml` serves services not yet on a v2 config and stays where it is.",
+      "managerFilePatterns": ["/^\\.github/workflows/gco-go-ci\\.yml$/", "/^tools/create-gco-app/acceptance/harness/go-tools\\.ts$/"],
+      "matchStrings": ["(?<depName>github\\.com/golangci/golangci-lint/v2)/cmd/golangci-lint@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "go"
+    },
     {
       "customType": "regex",
       "description": "The golang FROM tags in create-gco-app's Dockerfile templates, looked up on go.dev (the `golang-version` datasource) rather than Docker Hub, for the go toolchain group: go.dev dates a release once, where Docker Hub's date moves with every rebuild of the tag. Only the version before `-alpine` is captured and replaced, so the written tag stays `X.Y.Z-alpine`. The dockerfile manager is disabled for these tags.",

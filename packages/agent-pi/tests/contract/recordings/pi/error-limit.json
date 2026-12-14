@@ -1,8 +1,8 @@
 {
   "vendor": "@earendil-works/pi-durable",
-  "version": "1.0.3",
+  "version": "1.10.0",
   "source": "docs",
-  "ref": "https://openrouter.ai/docs/errors-and-debugging (ErrorResponse; 429 Too Many Requests), the endpoint fal's router fronts, as pi-ai 1.0.3 formats a failed request (dist/utils/error-body.js)",
+  "ref": "https://openrouter.ai/docs/errors-and-debugging (ErrorResponse; 429 Too Many Requests), the endpoint fal's router fronts, as pi-ai 1.10.0 formats a failed request (dist/utils/error-body.js)",
   "case": "error-limit",
   "frames": [
     {

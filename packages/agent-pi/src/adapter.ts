@@ -1,25 +1,27 @@
 // The Pi adapter: sessions as `pi-durable` conversations on one `Harness` per run, over the endpoint the core hands
 // it (RFC §3.1, D22). A start creates its conversation, or opens the stored one `spec.resumeId` names, waits for the
-// opening's abort pass, acknowledges with the conversation's id (D29 S1), attaches the conversation's events, and
-// only then submits. Our turn is one Pi run: a `turnEnd` at each `run_end` (D4). Pi's own retries are off, so every
-// request is the package's (D6, D29 S5). The `Harness` closes once every session on it has closed, and a later
-// start, a retry's, opens it again on the same storage (D20). What differs between the builds is the `PiHost` the
-// adapter is made on: this module loads no Node built-in, so the edge build can carry it.
-import type { Context } from '@earendil-works/chord';
-import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import type { ImageContent, Message, TextContent } from '@earendil-works/pi-ai';
+// opening's abort pass, acknowledges with the conversation's id (D29 S1), observes the conversation, and only then
+// submits. A turn ends when its submission settles: Pi's `wait()` gives the verdict and the answer's entry, and the
+// conversation's ordered observer gives the text, the message boundaries and the usage ledger in commit order. Pi's
+// own retries are off, so every request is the package's (D6, D29 S5). The `Harness` opens at the run's first start
+// and closes at the run's end. What differs between the builds is the `PiHost` the adapter is made on: this module
+// loads no Node built-in, so the edge build can carry it.
+import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context';
+import type { AssistantMessage, ImageContent, TextContent } from '@earendil-works/pi-ai';
 import {
   createRegistry,
   MemoryStorage,
-  watchEvents,
-  type AgentEvent,
-  type AgentEventStream,
   type Conversation,
+  type ConversationView,
+  type EntryRecord,
   type Harness as PiHarness,
   type HarnessOptions,
+  type LiveState,
+  type Observation,
   type Registry,
-  type SnapshotEvent,
+  type SettledSubmissionRecord,
   type Storage,
+  type Submission,
   type UsageState,
 } from '@earendil-works/pi-durable';
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env';
@@ -41,7 +43,7 @@ import {
 
 import { costOf, failureOf, imageContent, readRecord, type AttemptCost } from './attempt.js';
 import { classifyError } from './errors.js';
-import { createPiModels, type PiModelRef, type PiModels } from './provider.js';
+import { createPiModels, type PiModels } from './provider.js';
 import { sessionExtension, sessionTools } from './tools.js';
 
 /** Opens the run's `Harness`: `Harness.open` in the registry, a wrapper around it in a test. */
@@ -71,25 +73,12 @@ export interface PiDeps {
   readonly fetch?: typeof fetch;
   /** Test seam: the first-byte bound of a model request in ms; `defaults.firstByteMs` when absent. */
   readonly firstByteMs?: number;
-  /** Test seam: attaches a conversation's events; `pi-durable`'s `watchEvents` when absent. */
-  readonly watch?: typeof watchEvents;
 }
 
 const context = BACKGROUND_CONTEXT;
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-/** A run's in-memory storage: it outlives a closed `Harness`, so a retry's start reopens the same transcripts. */
-class RunMemory extends MemoryStorage {
-  override close(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  release(): Promise<void> {
-    return super.close(context);
-  }
-}
 
 function userInput(input: HarnessInput): string | (TextContent | ImageContent)[] {
   if (typeof input === 'string') return input;
@@ -108,12 +97,12 @@ interface Ledger {
 }
 
 /** A conversation's `pi.usage` ledger as one total: its `models` and `tools` buckets summed (D17). */
-export function ledgerOf(usage: UsageState): Ledger {
+export function ledgerOf(usage: UsageState | undefined): Ledger {
   let input = 0;
   let cached = 0;
   let output = 0;
   let usd = 0;
-  for (const bucket of [usage.models, usage.tools]) {
+  for (const bucket of usage === undefined ? [] : [usage.models, usage.tools]) {
     for (const entry of Object.values(bucket)) {
       input += entry.input + entry.cacheWrite;
       cached += entry.cacheRead;
@@ -124,7 +113,17 @@ export function ledgerOf(usage: UsageState): Ledger {
   return { input, cached, output, usd };
 }
 
-/** One opening of the run's `Harness`, with what its sessions share. */
+/** A message's text: its text blocks joined. */
+const textOf = (message: { readonly content: readonly unknown[] } | undefined): string =>
+  (message?.content ?? [])
+    .filter((part): part is TextContent => (part as { type?: unknown }).type === 'text')
+    .map((part) => part.text)
+    .join('');
+
+const assistantOf = (entry: EntryRecord): AssistantMessage | undefined =>
+  entry.model?.find((message): message is AssistantMessage => message.role === 'assistant');
+
+/** The run's `Harness`, opened at its first start, with what its sessions share. */
 interface Opened {
   readonly harness: PiHarness;
   readonly registry: Registry;
@@ -133,12 +132,20 @@ interface Opened {
   pass: Promise<void> | undefined;
 }
 
-/** The run's `Harness`: opened at a start, closed once every session on it has closed, opened again by a later start. */
+/** A run's in-memory storage, released after its `Harness` closes, at the run's end (D16). */
+class RunMemory extends MemoryStorage {
+  override close(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  release(): Promise<void> {
+    return super.close(context);
+  }
+}
+
+/** The run's one `Harness`: opened at the first start, closed at the run's end. */
 class PiRun {
   private opened: Promise<Opened> | undefined;
-  private closing: Promise<void> = Promise.resolve();
-  private started = 0;
-  private closed = 0;
   private memory: RunMemory | undefined;
   private extensions = 0;
 
@@ -153,17 +160,12 @@ class PiRun {
     this.cwd = host.cwd(run);
   }
 
-  get watch(): typeof watchEvents {
-    return this.deps.watch ?? watchEvents;
-  }
-
-  /** Counts a session in, so the `Harness` stays open until its `close()`. */
-  enter(): void {
-    this.started += 1;
-  }
-
+  /** The run's `Harness`; an opening that failed is tried again by the next start. */
   open(): Promise<Opened> {
-    this.opened ??= this.closing.then(() => this.openNow());
+    this.opened ??= this.openNow().catch((error: unknown) => {
+      this.opened = undefined;
+      throw error;
+    });
     return this.opened;
   }
 
@@ -210,7 +212,8 @@ class PiRun {
   /**
    * The opening's abort pass (D4): `abort({ background: true })` on every conversation the `Harness` names and on
    * the one being started, in one pass after the lookups, all awaited. A placed input's entry is already in the
-   * transcript, so nothing placed is sent again, and a compaction killed mid-call is not paid twice.
+   * transcript, so nothing placed is sent again, and a compaction killed mid-call is not paid twice. A pass that
+   * failed is made again by the next start.
    */
   pass(opened: Opened, starting: Conversation): Promise<void> {
     opened.pass ??= (async () => {
@@ -225,71 +228,74 @@ class PiRun {
       );
       const all = [starting, ...stored.filter((each) => each !== undefined)];
       await Promise.all(all.map((each) => each.abort(context, { background: true })));
-    })();
+    })().catch((error: unknown) => {
+      opened.pass = undefined;
+      throw error;
+    });
     return opened.pass;
   }
 
   /**
-   * A session's `close()` counts here; the last one closes the `Harness` (D20). A `Harness.close()` that rejects
-   * rejects that session's `close()` and nothing after it: a later start opens a new `Harness` on the same storage,
-   * and the run's end still releases its transcripts.
+   * The run's end, once every session has closed: the `Harness` closes, then the in-memory transcripts go (D16). A
+   * close that rejects rejects the end, after the transcripts are released all the same.
    */
-  leave(): Promise<void> {
-    this.closed += 1;
-    if (this.closed < this.started || this.opened === undefined) return this.closing;
-    const opened = this.opened;
-    this.opened = undefined;
-    const closed = opened.then(
-      ({ harness }) => harness.close(context),
-      // The opening failed: there is no `Harness` to close.
-      () => undefined,
-    );
-    this.closing = closed.catch(() => undefined);
-    return closed;
-  }
-
-  /** The run's end: the in-memory transcripts go with it (D16). */
   async end(): Promise<void> {
-    await this.closing;
-    await this.memory?.release();
+    try {
+      const opened = await this.opened?.catch(() => undefined);
+      await opened?.harness.close(context);
+    } finally {
+      await this.memory?.release();
+    }
   }
 }
+
+/** One input the conversation accepted from the session, with its settled record once Pi has one. */
+interface Accepted {
+  readonly submission: Submission;
+  readonly settled: Promise<SettledSubmissionRecord | undefined>;
+}
+
+/** What the observer logged, in commit order, for the session to emit in that order. */
+type Logged =
+  | { readonly kind: 'partial'; readonly text: string }
+  | { readonly kind: 'entry'; readonly entry: EntryRecord; readonly usage: UsageState | undefined }
+  | { readonly kind: 'unanswered'; readonly reason: string; readonly detail?: unknown }
+  /** The session could not follow Pi: its view or its wait for a verdict failed. */
+  | { readonly kind: 'lost'; readonly error: AgentError };
 
 class PiSession implements HarnessSession {
   readonly events = new Channel<HarnessEvent>();
   private conversation: Conversation | undefined;
-  private stream: AgentEventStream | undefined;
-  private model: PiModelRef | undefined;
-  /** The submission ids the conversation accepted from this session, and those a run end or snapshot covered (D4). */
-  private readonly accepted: string[] = [];
-  private readonly covered = new Set<string>();
-  /** The ledger at the last turn end: the next turn's cost is the change from it (D17). */
-  private baseline: Ledger = { input: 0, cached: 0, output: 0, usd: 0 };
-  private ledger: Ledger = this.baseline;
-  /** The current model message's text: a turn's text is its last message's. */
-  private text = '';
-  /** The in-flight message's text blocks, by their index in its content. */
-  private readonly blocks = new Map<number, string>();
+  private observation: Observation<ConversationView> | undefined;
   /**
-   * How the run's last model message ended, when in an error or an abort. Pi appends such a message and goes on
-   * with the same run after an overflow it compacts for, a retry, or a partial left by an interrupted request: a
-   * later message of the run replaces it, so only what the run ended with fails the turn.
+   * The inputs the conversation accepted from this session, and those a turn end covered: a turn ends when Pi
+   * settles them with its answer.
    */
-  private stopped: AgentError | undefined;
-  /** The failure the package recorded on the run's last model message, which outranks Pi's string for it. */
-  private recorded: AgentError | undefined;
-  /** What each model request of the open turn cost, by the package's record on its message (decision 22). */
-  private costs: AttemptCost[] = [];
-  /** How many model requests of the open turn the package recorded as never having left. */
-  private unsent = 0;
-  /** Why Pi settled this session's input unanswered: `'undetailed'` when its record says no more than that. */
-  private unanswered: AgentError | 'undetailed' | undefined;
+  private readonly accepted: Accepted[] = [];
+  private readonly covered = new Set<Accepted>();
+  /** The observer's log, and a wake for the emitter waiting on it. */
+  private readonly log: Logged[] = [];
+  private wake: () => void = () => undefined;
+  /** The newest entry the observer has seen, and the newest partial's text it logged. */
+  private seen = 0;
+  private partial = '';
+  /** The newest `pi.usage` the observer saw. */
+  private usage: UsageState | undefined;
+  /** The ledger at the last turn end: the next turn's cost is the change from it (D17). */
+  private baseline: Ledger = ledgerOf(undefined);
+  /**
+   * The model messages the observer logged since the last turn's answer: the open turn's requests (decision 22). The
+   * newest is the one an unanswered input's failure reads.
+   */
+  private messages: { readonly id: number; readonly message: AssistantMessage }[] = [];
+  /** The current model message's text, as streamed so far. */
+  private text = '';
   private submitted = false;
   private afterEnd = false;
   private over = false;
   /** The `message()` submits Pi has not answered yet: no turn end goes out while one is open (D4). */
   private readonly steering = new Set<Promise<boolean>>();
-  /** Resolves when the session's events end: a turn end held for an answer waits no longer than that. */
+  /** Resolves when the session's events end: anything waiting on Pi waits no longer than that. */
   private readonly gone: Promise<void>;
   private leave: () => void = () => undefined;
   private submitting: Promise<void> | undefined;
@@ -302,7 +308,6 @@ class PiSession implements HarnessSession {
     input: HarnessInput,
   ) {
     this.gone = new Promise((resolve) => (this.leave = resolve));
-    run.enter();
     void this.start(input);
   }
 
@@ -310,14 +315,13 @@ class PiSession implements HarnessSession {
     const conversation = this.conversation;
     if (conversation === undefined || !this.submitted || this.afterEnd || !this.live())
       return false;
-    // Admitted, Pi steers it into the running run, queues it behind that run, or, the run's end having been
-    // committed first, places it on the idle conversation and starts a run for it in the same commit (D4). In each
-    // case a `run_end` names its id, and the turn end that waited for this answer counts it.
+    // Admitted, Pi steers it into the running run, queues it behind that run, or, the run having ended, starts a
+    // run for it. The turn end waits for this answer, so it knows whether its answer covers this input.
     const steer = conversation
       .submit({ type: 'input', content: userInput(input), whenBusy: 'steer' }, context)
       .then(
         (submission) => {
-          this.accepted.push(String(submission.id));
+          this.accept(submission);
           return true;
         },
         () => false,
@@ -328,15 +332,6 @@ class PiSession implements HarnessSession {
     } finally {
       this.steering.delete(steer);
     }
-  }
-
-  /**
-   * Every `message()` submit has been answered, or the session is over: a stop, a kill or a close ends the wait for
-   * a submit that never answers.
-   */
-  private async settled(): Promise<void> {
-    while (this.steering.size > 0 && !this.over)
-      await Promise.race([Promise.all(this.steering), this.gone]);
   }
 
   turn(input: HarnessInput): void {
@@ -357,22 +352,10 @@ class PiSession implements HarnessSession {
 
   close(): Promise<void> {
     this.closing ??= (async () => {
-      const failure = await this.release().then(
-        () => undefined,
-        (error: unknown) => error,
-      );
+      await this.aborting;
       this.end();
-      await this.run.leave();
-      if (failure !== undefined)
-        throw failure instanceof Error ? failure : new Error(messageOf(failure));
     })();
     return this.closing;
-  }
-
-  /** Stops the stream this session attached, once, after any abort it made has settled. */
-  private async release(): Promise<void> {
-    await this.aborting;
-    await this.stream?.stop();
   }
 
   private live(): boolean {
@@ -383,11 +366,14 @@ class PiSession implements HarnessSession {
     if (!this.over) this.events.push(event);
   }
 
+  /** Ends the session's events and detaches its observer. */
   private end(): void {
     if (this.over) return;
     this.over = true;
+    this.observation?.detach();
     this.events.end();
     this.leave();
+    this.wake();
   }
 
   /**
@@ -396,11 +382,17 @@ class PiSession implements HarnessSession {
    * never left, and the ledger counted nothing. A turn with no cost for any other reason says nothing.
    */
   private fail(error: AgentError): void {
-    const usage = this.usage();
+    if (this.over) return;
+    const ledger = ledgerOf(this.usage);
+    const usage = this.usageSince(ledger);
     const counted = usage.input + usage.cached + usage.output > 0;
-    const cost = this.cost();
+    const records = this.messages.map(({ message }) => readRecord(message));
+    const cost = this.cost(records, ledger);
     const nothingLeft =
-      this.unsent > 0 && this.costs.length === 0 && !counted && cost.usd === undefined;
+      records.some((record) => record !== undefined && record.cost === undefined) &&
+      !records.some((record) => costOf(record) !== undefined) &&
+      !counted &&
+      cost.usd === undefined;
     this.emit({
       type: 'error',
       error: nothingLeft ? unsent(error) : error,
@@ -410,36 +402,42 @@ class PiSession implements HarnessSession {
     this.end();
   }
 
-  private usage(): Usage {
+  private usageSince(ledger: Ledger): Usage {
     return {
-      input: this.ledger.input - this.baseline.input,
-      cached: this.ledger.cached - this.baseline.cached,
-      output: this.ledger.output - this.baseline.output,
+      input: ledger.input - this.baseline.input,
+      cached: ledger.cached - this.baseline.cached,
+      output: ledger.output - this.baseline.output,
     };
   }
 
   /**
-   * What the turn cost so far (decision 22): the change in the ledger, which holds each request's figure as the
-   * provider wrapper settled it (provider.ts), labelled by the requests' records. `reported` when every request
-   * was and their figures make up the whole change, so the figure is the provider's own to the digit; `unknown`,
-   * never 0, when a request has no figure or nothing was counted; else `estimated`.
+   * What the turn cost (decision 22): the change in the ledger, which holds each request's figure as the provider
+   * wrapper settled it (provider.ts), labelled by the requests' records. `reported` when every request was and their
+   * figures make up the whole change, so the figure is the provider's own to the digit; `unknown`, never 0, when a
+   * request has no figure or nothing was counted; else `estimated`.
    */
-  private cost(): Cost {
-    const usd = this.ledger.usd - this.baseline.usd;
-    if (this.costs.some((cost) => cost.source === 'unknown') || !(usd > 0))
-      return { source: 'unknown' };
-    const reported = this.costs.reduce(
+  private cost(
+    records: readonly (ReturnType<typeof readRecord> | undefined)[],
+    ledger: Ledger,
+  ): Cost {
+    const usd = ledger.usd - this.baseline.usd;
+    const costs = records
+      .map((record) => costOf(record))
+      .filter((cost): cost is AttemptCost => cost !== undefined);
+    if (costs.some((cost) => cost.source === 'unknown') || !(usd > 0)) return { source: 'unknown' };
+    const reported = costs.reduce(
       (sum, cost) => (cost.source === 'reported' ? sum + cost.usd : sum),
       0,
     );
-    return this.costs.every((cost) => cost.source === 'reported') && Math.abs(reported - usd) < 1e-9
+    return costs.every((cost) => cost.source === 'reported') && Math.abs(reported - usd) < 1e-9
       ? { usd: reported, source: 'reported' }
       : { usd, source: 'estimated' };
   }
 
   /**
    * A stop or kill: before `submit()` was called nothing is submitted and the attempt ends here, before the
-   * acknowledgement when none was made (D20, D29 S1); after it, the conversation is aborted with its background work.
+   * acknowledgement when none was made (D20, D29 S1); after it, the conversation is aborted with its background work,
+   * and the turn fails with the ledger the observer saw by the abort's end, not before it.
    */
   private abort(how: 'stopped' | 'killed'): void {
     if (this.over || this.aborting !== undefined) return;
@@ -453,8 +451,6 @@ class PiSession implements HarnessSession {
       try {
         await this.submitting;
         await conversation.abort(context, { background: true });
-        // The run's last batch carries its ledger; it is delivered after the commit `abort()` waited for.
-        await new Promise((resolve) => setImmediate(resolve));
         this.fail(new AgentError('aborted', `the Pi turn was ${how}`));
       } catch (error) {
         this.fail(new AgentError('unknown', `Pi's abort failed: ${messageOf(error)}`));
@@ -479,7 +475,7 @@ class PiSession implements HarnessSession {
       if (this.over) return;
       await this.run.pass(opened, conversation);
       if (this.over) return;
-      this.model = opened.models.register(spec.access, spec.model, spec.output);
+      const model = opened.models.register(spec.access, spec.model, spec.output);
       const extension = sessionExtension(
         this.run.extensionName(),
         sessionTools(spec, this.run.host.build),
@@ -487,7 +483,7 @@ class PiSession implements HarnessSession {
       opened.registry.install(extension);
       await conversation.configure(
         {
-          model: { provider: this.model.provider, modelId: this.model.modelId },
+          model: { provider: model.provider, modelId: model.modelId },
           thinkingLevel: spec.effort ?? null,
           extensions: [extension],
           cwd: this.run.cwd,
@@ -497,16 +493,8 @@ class PiSession implements HarnessSession {
       if (this.over) return;
       this.conversation = conversation;
       this.emit({ type: 'acknowledged', sessionId: String(conversation.id) });
-      const stream = await this.run.watch(opened.harness, conversation.id, context);
-      if (this.over) {
-        // The session ended while the events were being attached: its close() found no stream to stop.
-        await stream.stop();
-        return;
-      }
-      this.stream = stream;
-      this.baseline = this.ledger = ledgerOf(stream.snapshot.usage);
-      // Pi delivers a watch's batches one at a time, each after the listener's promise: a held batch holds the rest.
-      stream.start((events) => this.onBatch(events));
+      await this.observe(opened.harness, conversation);
+      if (this.over) return;
       await this.submit(conversation, input);
     } catch (error) {
       this.fail(
@@ -517,75 +505,96 @@ class PiSession implements HarnessSession {
     }
   }
 
-  private submit(conversation: Conversation, input: HarnessInput): Promise<void> {
-    this.submitted = true;
-    this.submitting = conversation
-      .submit({ type: 'input', content: userInput(input) }, context)
-      .then(
-        (submission) => void this.accepted.push(String(submission.id)),
-        (error: unknown) =>
-          this.fail(new AgentError('unknown', `Pi refused the input: ${messageOf(error)}`)),
-      );
-    return this.submitting;
-  }
-
   /**
-   * One commit's events. A turn closes on the whole batch: its ledger and its submission follow its `run_end`. A
-   * batch that can end a turn waits for the `message()` submits in flight, so `continues` counts each one's id.
+   * Attaches the conversation's observer, which only records: Pi calls it inside its commits, so it must not wait. A
+   * revision that comes before the attachment resolves is kept and read once the attached value says what was there
+   * before.
    */
-  private async onBatch(events: readonly AgentEvent[]): Promise<void> {
-    if (events.some((event) => event.type === 'run_end' || event.type === 'snapshot'))
-      await this.settled();
-    if (this.over) return;
-    let ended: readonly unknown[] | undefined;
-    try {
-      for (const event of events) {
-        if (event.type === 'snapshot') this.onSnapshot(event);
-        else if (event.type === 'usage_changed') this.ledger = ledgerOf(event.usage);
-        else if (event.type === 'message_start' && event.message.role === 'assistant') {
-          this.text = '';
-          // A message's first commit can already hold text.
-          this.onUpdate([{ type: 'message', message: event.message }]);
-        } else if (event.type === 'message_update') this.onUpdate(event.changes);
-        else if (event.type === 'message_end') this.onMessage(event.entry.model?.[0]);
-        else if (event.type === 'submission') this.onSubmission(event.record);
-        else if (event.type === 'run_end') ended = event.inputs;
-      }
-    } catch (error) {
-      this.fail(new AgentError('unknown', `Pi's events could not be read: ${messageOf(error)}`));
+  private async observe(harness: PiHarness, conversation: Conversation): Promise<void> {
+    let early: ConversationView[] | undefined = [];
+    const observation = await harness.observeConversation(
+      conversation.id,
+      {
+        advance: (call) => {
+          if (call.kind !== 'value') return;
+          if (early === undefined) this.record(call.value);
+          else early.push(call.value);
+        },
+        end: (end) => {
+          if (end.kind === 'listener_error' || end.kind === 'failed')
+            this.push({
+              kind: 'lost',
+              error: new AgentError('unknown', `Pi's view failed: ${messageOf(end.error)}`),
+            });
+        },
+      },
+      context,
+    );
+    this.observation = observation;
+    if (this.over) {
+      observation.detach();
       return;
     }
-    if (ended !== undefined) this.onRunEnd(ended.map(String));
+    const { value } = observation;
+    this.seen = Math.max(Number(value.before ?? 0), ...value.entries.map((entry) => entry.id));
+    this.usage = value.docs['pi.usage'] as UsageState | undefined;
+    this.baseline = ledgerOf(this.usage);
+    for (const view of early) this.record(view);
+    early = undefined;
+    void this.emitLog();
+  }
+
+  /** Logs one revision: its new entries with the ledger that came with them, then the live partial's text. */
+  private record(view: ConversationView): void {
+    const usage = view.docs['pi.usage'] as UsageState | undefined;
+    this.usage = usage ?? this.usage;
+    for (const entry of view.entries) {
+      if (entry.id <= this.seen) continue;
+      this.seen = entry.id;
+      this.partial = '';
+      const message = assistantOf(entry);
+      if (message !== undefined) this.messages.push({ id: entry.id, message });
+      this.push({ kind: 'entry', entry, usage: this.usage });
+    }
+    const live = view.docs['pi.live'] as LiveState | undefined;
+    const text = textOf(live?.generation?.message);
+    if (text !== '' && text !== this.partial) {
+      this.partial = text;
+      this.push({ kind: 'partial', text });
+    }
+  }
+
+  private push(logged: Logged): void {
+    this.log.push(logged);
+    this.wake();
+  }
+
+  private next(): Promise<Logged | undefined> {
+    if (this.over) return Promise.resolve(undefined);
+    const logged = this.log.shift();
+    if (logged !== undefined) return Promise.resolve(logged);
+    return new Promise<void>((resolve) => (this.wake = resolve)).then(() => this.next());
   }
 
   /**
-   * The in-flight message's changes. Its text reaches us as deltas, as a block that starts with text, or as a whole
-   * block or message replaced (a partial's first commit): each block's text is kept, and what is new is streamed.
+   * Emits the log in its order: a turn's end holds what was logged after its answer behind it, so the next run's
+   * output never comes before the turn end it follows.
    */
-  private onUpdate(changes: Extract<AgentEvent, { type: 'message_update' }>['changes']): void {
-    for (const change of changes) {
-      if (change.type === 'message') {
-        this.blocks.clear();
-        for (const [index, block] of change.message.content.entries())
-          if (block.type === 'text') this.blocks.set(index, block.text);
-      } else if (change.type === 'text_delta') {
-        this.blocks.set(
-          change.contentIndex,
-          (this.blocks.get(change.contentIndex) ?? '') + change.delta,
-        );
-      } else if (
-        (change.type === 'text_start' || change.type === 'block') &&
-        change.block.type === 'text'
-      ) {
-        this.blocks.set(change.contentIndex, change.block.text);
+  private async emitLog(): Promise<void> {
+    try {
+      for (let logged = await this.next(); logged !== undefined; logged = await this.next()) {
+        if (logged.kind === 'partial') this.say(logged.text);
+        else if (logged.kind === 'entry') await this.onEntry(logged.entry, logged.usage);
+        // A stop or kill fails the turn itself, once Pi's abort has settled, with what the ledger saw by then.
+        else if (this.aborting !== undefined) continue;
+        else if (logged.kind === 'lost') this.fail(logged.error);
+        else this.fail(this.unanswered(logged));
       }
+    } catch (error) {
+      this.fail(
+        new AgentError('unknown', `Pi's conversation could not be read: ${messageOf(error)}`),
+      );
     }
-    this.say(
-      [...this.blocks.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([, text]) => text)
-        .join(''),
-    );
   }
 
   /** Streams what `text`, the message so far, adds to what was streamed: nothing is emitted twice. */
@@ -595,87 +604,137 @@ class PiSession implements HarnessSession {
     if (delta !== '') this.emit({ type: 'text', delta });
   }
 
-  /** A finished model message: its text is the turn's, should it be the run's last. */
-  private onMessage(message: Message | undefined): void {
-    if (message?.role !== 'assistant') return;
-    const text = message.content
-      .filter((part): part is TextContent => part.type === 'text')
-      .map((part) => part.text)
-      .join('');
-    // Text that reached the message whole, with no change of its own, is streamed here.
-    this.say(text);
-    // A failure the package recorded on the message (attempt.ts) keeps its kind; Pi's own is a string to classify.
-    const record = readRecord(message);
-    this.recorded = failureOf(record);
-    const cost = costOf(record);
-    if (cost !== undefined) this.costs.push(cost);
-    // The wrapper's record with no cost is a request that never left (provider.ts).
-    else if (record !== undefined && record.cost === undefined) this.unsent += 1;
-    if (message.stopReason === 'error')
-      this.stopped = this.recorded ?? classifyError(message.errorMessage ?? '');
-    else if (message.stopReason === 'aborted')
-      this.stopped = new AgentError('aborted', 'the Pi turn was aborted');
-    else this.stopped = undefined;
-  }
-
-  private onSubmission(record: Extract<AgentEvent, { type: 'submission' }>['record']): void {
-    if (record.status !== 'unanswered' || !this.accepted.includes(String(record.id))) return;
-    if (record.reason === 'aborted')
-      this.unanswered = new AgentError('aborted', 'the Pi turn was aborted');
-    else if (typeof record.detail === 'string') this.unanswered = classifyError(record.detail);
-    else this.unanswered ??= 'undetailed';
-  }
-
-  private continues(): boolean {
-    return this.accepted.some((id) => !this.covered.has(id));
-  }
-
-  private onRunEnd(inputs: readonly string[]): void {
-    // The submission's record is the run's own verdict; the last message's stands where the batch held none.
-    const failure =
-      this.recorded ??
-      (this.unanswered === 'undetailed'
-        ? (this.stopped ?? classifyError(''))
-        : (this.unanswered ?? this.stopped));
-    if (failure !== undefined) {
-      this.fail(failure);
+  /**
+   * A finished model message: the rest of its text is streamed, and the next message starts afresh. One that calls
+   * tools is never an answer; any other waits for the turn's verdict, and ends the turn when it is the answer.
+   */
+  private async onEntry(entry: EntryRecord, usage: UsageState | undefined): Promise<void> {
+    const message = assistantOf(entry);
+    if (message === undefined) return;
+    this.say(textOf(message));
+    this.text = '';
+    // Pi's own test: a `toolUse` message with no tool call is the answer.
+    if (
+      message.stopReason === 'toolUse' &&
+      message.content.some((each) => each.type === 'toolCall')
+    )
       return;
-    }
-    for (const id of inputs) this.covered.add(id);
-    this.turnEnd(this.text);
+    const verdict = await this.verdict();
+    if (verdict?.status === 'done' && verdict.answer === entry.id)
+      await this.turnEnd(entry.id, textOf(message), usage);
+  }
+
+  /** The settled record of the oldest accepted input no turn end has covered: the turn's input. */
+  private async verdict(): Promise<SettledSubmissionRecord | undefined> {
+    await this.submitting;
+    const oldest = this.accepted.find((each) => !this.covered.has(each));
+    if (oldest === undefined) return undefined;
+    return Promise.race([oldest.settled, this.gone.then(() => undefined)]);
   }
 
   /**
-   * A watch overflow replaced lost batches with the newest state (D4): every accepted id in neither its run nor its
-   * inbox was answered meanwhile, so the turn closes on the count, with no text, at the snapshot's ledger.
+   * Why an input went unanswered, most exact first: the package's recorded failure on the newest model message,
+   * then an abort, then Pi's detail or the message's error through `classifyError`. An unknown error that is not the
+   * model's keeps Pi's reason.
    */
-  private onSnapshot(snapshot: SnapshotEvent): void {
-    this.ledger = ledgerOf(snapshot.usage);
-    const open = new Set([
-      ...(snapshot.run?.inputs ?? []).map(String),
-      ...snapshot.inbox.map((item) => String(item.id)),
-    ]);
-    const closed = this.accepted.filter((id) => !this.covered.has(id) && !open.has(id));
-    if (closed.length === 0) return;
-    for (const id of closed) this.covered.add(id);
-    this.turnEnd('', 'count');
+  private unanswered(logged: Extract<Logged, { kind: 'unanswered' }>): AgentError {
+    const last = this.messages.at(-1)?.message;
+    const recorded = failureOf(readRecord(last));
+    if (recorded !== undefined) return recorded;
+    if (logged.reason === 'aborted') return new AgentError('aborted', 'the Pi turn was aborted');
+    const detail =
+      typeof logged.detail === 'string'
+        ? logged.detail
+        : last?.stopReason === 'error'
+          ? last.errorMessage
+          : undefined;
+    const unknown = `Pi left the input unanswered: ${logged.reason}`;
+    if (detail === undefined || detail === '') return new AgentError('unknown', unknown);
+    const error = classifyError(detail);
+    return error.kind === 'unknown' && logged.reason !== 'model_error'
+      ? new AgentError('unknown', `${unknown}: ${detail}`)
+      : error;
   }
 
-  private turnEnd(text: string, coverage?: 'count'): void {
-    const continues = this.continues();
+  private accept(submission: Submission): void {
+    const settled = submission.wait(context).then(
+      (record) => {
+        if (record.status === 'unanswered')
+          this.push({ kind: 'unanswered', reason: record.reason, detail: record.detail });
+        return record;
+      },
+      // A wait the session's end or the `Harness`'s close cut off: nothing is settled twice.
+      (error: unknown) => {
+        this.push({
+          kind: 'lost',
+          error: new AgentError('unknown', `Pi's verdict could not be read: ${messageOf(error)}`),
+        });
+        return undefined;
+      },
+    );
+    this.accepted.push({ submission, settled });
+  }
+
+  private submit(conversation: Conversation, input: HarnessInput): Promise<void> {
+    this.submitted = true;
+    this.submitting = conversation
+      .submit({ type: 'input', content: userInput(input) }, context)
+      .then(
+        (submission) => this.accept(submission),
+        (error: unknown) =>
+          this.fail(new AgentError('unknown', `Pi refused the input: ${messageOf(error)}`)),
+      );
+    return this.submitting;
+  }
+
+  /**
+   * Every `message()` submit has been answered, or the session is over: a stop, a kill or a close ends the wait for
+   * a submit that never answers.
+   */
+  private async settled(): Promise<void> {
+    while (this.steering.size > 0 && !this.over)
+      await Promise.race([Promise.all(this.steering), this.gone]);
+  }
+
+  /**
+   * The turn whose answer is `answer` ends: every accepted input Pi settled with that answer is covered, and the
+   * turn continues while one is not. A `message()` admitted while the records are read is waited for and read too,
+   * so an input the turn end does not count is never accepted. Its cost is the ledger logged with the answer, less
+   * the last turn's.
+   */
+  private async turnEnd(
+    answer: number,
+    text: string,
+    usage: UsageState | undefined,
+  ): Promise<void> {
+    const read = new Set<Accepted>();
+    for (;;) {
+      await this.settled();
+      const open = this.accepted.filter((each) => !this.covered.has(each) && !read.has(each));
+      if (this.over) return;
+      if (open.length === 0) break;
+      const records = await Promise.all(open.map((each) => each.submission.status(context)));
+      for (const [index, record] of records.entries()) {
+        read.add(open[index]!);
+        if (record.status === 'done' && record.answer === answer) this.covered.add(open[index]!);
+      }
+    }
+    const continues = this.accepted.some((each) => !this.covered.has(each));
+    const ledger = ledgerOf(usage);
+    const turn = this.messages.filter(({ id }) => id <= answer);
+    this.messages = this.messages.filter(({ id }) => id > answer);
     this.afterEnd = !continues;
     this.emit({
       type: 'turnEnd',
       text,
-      usage: this.usage(),
-      cost: this.cost(),
+      usage: this.usageSince(ledger),
+      cost: this.cost(
+        turn.map(({ message }) => readRecord(message)),
+        ledger,
+      ),
       continues,
-      ...(coverage === undefined ? {} : { coverage }),
     });
-    this.baseline = this.ledger;
-    this.costs = [];
-    this.unsent = 0;
-    this.text = '';
+    this.baseline = ledger;
   }
 }
 

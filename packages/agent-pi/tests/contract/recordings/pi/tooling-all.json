@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
-  "version": "1.0.3",
-  "recordedAt": "2026-10-05T22:23:15.626Z",
+  "version": "1.10.0",
+  "recordedAt": "2026-12-13T14:26:11.275Z",
   "source": "live",
   "case": "tooling-all",
   "frames": [
@@ -12,7 +12,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e29-f7cb-7249-8ec6-47350dcab8ad"
+          "x-session-id": "01a26fcb-ffae-7648-b231-bfe604c5f793"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -27,16 +27,15 @@
             "include_usage": true
           },
           "store": false,
-          "max_completion_tokens": 128000,
+          "max_completion_tokens": 360000,
           "tools": [
             {
               "type": "function",
               "function": {
                 "name": "read",
-                "description": "Read the contents of a text file. Output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -50,7 +49,8 @@
                       "type": "number",
                       "description": "Maximum number of lines to read"
                     }
-                  }
+                  },
+                  "required": ["path"]
                 },
                 "strict": false
               }
@@ -62,7 +62,6 @@
                 "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "content"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -72,7 +71,8 @@
                       "type": "string",
                       "description": "Content to write to the file"
                     }
-                  }
+                  },
+                  "required": ["path", "content"]
                 },
                 "strict": false
               }
@@ -84,7 +84,6 @@
                 "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "edits"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -94,7 +93,6 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["oldText", "newText"],
                         "properties": {
                           "oldText": {
                             "type": "string",
@@ -104,11 +102,13 @@
                             "type": "string",
                             "description": "Replacement text for this targeted edit."
                           }
-                        }
+                        },
+                        "required": ["oldText", "newText"]
                       },
                       "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
                     }
-                  }
+                  },
+                  "required": ["path", "edits"]
                 },
                 "strict": false
               }
@@ -120,7 +120,6 @@
                 "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
                 "parameters": {
                   "type": "object",
-                  "required": ["command"],
                   "properties": {
                     "command": {
                       "type": "string",
@@ -130,7 +129,8 @@
                       "type": "number",
                       "description": "Timeout in seconds (optional, no default timeout)"
                     }
-                  }
+                  },
+                  "required": ["command"]
                 },
                 "strict": false
               }
@@ -158,7 +158,7 @@
         "headers": {
           "content-type": "text/event-stream; charset=utf-8"
         },
-        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791238994-2OSh4FLKUiNFG6D1FBIn\",\"object\":\"chat.completion.chunk\",\"created\":1791238994,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_09f300fcf16ba96a016ac42352e7a487d1a7b5a95ebfbff9ea\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791238994-2OSh4FLKUiNFG6D1FBIn\",\"object\":\"chat.completion.chunk\",\"created\":1791238994,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791238994-2OSh4FLKUiNFG6D1FBIn\",\"object\":\"chat.completion.chunk\",\"created\":1791238994,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791238994-2OSh4FLKUiNFG6D1FBIn\",\"object\":\"chat.completion.chunk\",\"created\":1791238994,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":484,\"completion_tokens\":45,\"total_tokens\":529,\"cost\":0.0000422,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+        "body": "data: {\"id\":\"gen-1797171970-ukWI4wubmCKEokjkWXPq\",\"object\":\"chat.completion.chunk\",\"created\":1797171970,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"azure-openai-responses-v1\",\"id\":\"rs_0eb5f80b04aa7182016b1eab02c3c887d1b6f1d74b735cfca8\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171970-ukWI4wubmCKEokjkWXPq\",\"object\":\"chat.completion.chunk\",\"created\":1797171970,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171970-ukWI4wubmCKEokjkWXPq\",\"object\":\"chat.completion.chunk\",\"created\":1797171970,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1797171970-ukWI4wubmCKEokjkWXPq\",\"object\":\"chat.completion.chunk\",\"created\":1797171970,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":508,\"completion_tokens\":31,\"total_tokens\":539,\"cost\":0.0000378,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
       }
     }
   ]

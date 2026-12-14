@@ -77,9 +77,24 @@ test('maturity guard stops without a verdict on an unparseable instant', () => {
   }
 });
 
-test('the shipped exception list is empty, so a retired exact entry is refused', () => {
-  assert.equal(temporaryExceptions.size, 0);
-  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*'])), ['@galanov-and-co/*']);
+test('the shipped exception list holds only the dated pi 1.10.0 closure, each refused from its instant', () => {
+  const PI = [
+    ['@earendil-works/pi-telemetry@1.10.0', '2026-12-18T22:19:54Z'],
+    ['@earendil-works/pi-ai@1.10.0', '2026-12-18T22:20:00Z'],
+    ['@earendil-works/pi-codemode@1.10.0', '2026-12-18T22:20:07Z'],
+    ['@earendil-works/pi-durable@1.10.0', '2026-12-18T22:20:22Z'],
+    ['@earendil-works/chord@1.10.0', '2026-12-18T22:21:50Z'],
+    ['@earendil-works/pi-schema@1.10.0', '2026-12-18T22:22:41Z'],
+  ].map(([name, instant]) => [name, Date.parse(instant)]);
+  assert.deepEqual([...temporaryExceptions], PI);
+  for (const [index, [name, clears]] of PI.entries()) {
+    const shipped = ['@galanov-and-co/*', ...PI.slice(index).map(([entry]) => entry)];
+    assert.deepEqual(validateWorkspace(workspace(shipped), clears - 1), shipped);
+    const escaped = name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    assert.throws(() => validateWorkspace(workspace(shipped), clears), new RegExp(`${escaped} matured`));
+  }
+  const last = PI.at(-1)[1];
+  assert.deepEqual(validateWorkspace(workspace(['@galanov-and-co/*']), last), ['@galanov-and-co/*']);
   assert.throws(
     () => validateWorkspace(workspace(['@galanov-and-co/*', 'minimatch@11.0.10'])),
     /extra \[minimatch@11\.0\.10\]/,

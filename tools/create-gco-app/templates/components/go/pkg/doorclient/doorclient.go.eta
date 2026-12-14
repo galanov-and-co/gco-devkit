@@ -139,7 +139,7 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 
-		resp, err := c.http.Do(try)
+		resp, err := c.http.Do(try) //nolint:gosec // G704: a client, like http.Client: its caller's request names the door it calls
 		if attempt+1 >= attempts || !shouldRetry(resp, err) {
 			return resp, err //nolint:wrapcheck // the caller gets net/http's own error
 		}

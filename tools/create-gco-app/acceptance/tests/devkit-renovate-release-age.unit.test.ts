@@ -448,6 +448,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'openapi-toolkit pins',
     'postgres-migrate drizzle',
     'go toolchain',
+    'golangci-lint',
   ];
   const group = (): number =>
     only(DEVKIT_RULES, (r) => r.groupName === NAME, `the "${NAME}" group`);
