@@ -277,6 +277,7 @@
       "matchFileNames": [".github/workflows/gco-go-ci.yml", "tools/create-gco-app/acceptance/harness/go-tools.ts"],
       "matchDepNames": ["github.com/golangci/golangci-lint/v2"],
       "groupName": "golangci-lint",
+      "automerge": false,
       "groupSlug": "golangci-lint"
     }
   ],
