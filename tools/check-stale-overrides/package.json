@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/check-stale-overrides",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "type": "module",
   "description": "Retirement checker for pnpm overrides, pnpm peer allowances and Renovate allowedVersions caps",
   "repository": {
