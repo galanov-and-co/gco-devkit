@@ -187,6 +187,19 @@ const SLIM_ROUTE_CONTRACT = new Set([
   "devkit-tag-actions.yml#tag",
 ]);
 
+/**
+ * The only actions a slim job may call, each a JavaScript action reviewed for no Docker use. A
+ * container action, a composite action or a `docker://` image needs a Docker daemon the slim runner
+ * lacks, so a new action joins this list only after its `action.yml` is read.
+ */
+const SLIM_JAVASCRIPT_ACTIONS = new Set([
+  "actions/checkout",
+  "actions/create-github-app-token",
+  "actions/download-artifact",
+  "actions/github-script",
+  "googleapis/release-please-action",
+]);
+
 const LOCAL_HOSTED_DIRECT = new Set(
   [...HOSTED_ROUTE_CONTRACT].filter(
     (entry) =>
@@ -301,11 +314,12 @@ const RETIRED_VARIABLES = ["LIGHT", "GENERAL", "MEDIUM"].map(
 );
 
 describe("reusable-owned runner routing — exact positive contract", () => {
-  it("defines exactly two routes: the single fleet expression and literal hosted", () => {
+  it("defines exactly two routes: the single fleet expression and literal hosted (ubuntu-latest, or ubuntu-slim)", () => {
     expect(RUNNER_ROUTE_EXPRESSIONS).toEqual({
       FLEET: FLEET_EXPRESSION,
       HOSTED: "ubuntu-latest",
     });
+    expect(HOSTED_SLIM_LABEL).toBe("ubuntu-slim");
   });
 
   it("routes every local fleet job through the single expression, spelled exactly", async () => {
@@ -452,7 +466,9 @@ describe("reusable-owned runner routing — exact positive contract", () => {
         const record = asRecord(step);
         const uses = record?.["uses"];
         const run = record?.["run"];
-        if ((typeof uses === "string" && uses.startsWith("docker://")) || (typeof run === "string" && /\bdocker\b/.test(run)))
+        if (typeof uses === "string" && !SLIM_JAVASCRIPT_ACTIONS.has(uses.split("@")[0] ?? ""))
+          problems.push(`${routing.workflowFile}#${routing.jobKey}: ${uses} is not a listed JavaScript action`);
+        if (typeof run === "string" && /\bdocker\b/.test(run))
           problems.push(`${routing.workflowFile}#${routing.jobKey}: a step runs Docker`);
       }
     }

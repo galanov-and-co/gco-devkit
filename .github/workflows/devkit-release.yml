@@ -87,8 +87,10 @@ jobs:
     runs-on: ubuntu-slim
     environment: prod
     # Stops a hung run (reusable-workflows.md §13): the last 20 green runs, 2026-12-13 to 14 (UTC) on `ubuntu-latest`,
-    # took at most 93 s. Doubled for the slower 1-vCPU runner and doubled again, rounded up to 10.
-    timeout-minutes: 10
+    # took at most 93 s. Set to the slim runner's own 15-minute cap rather than the §13 figure: a run cut off
+    # between tag and release is this workflow's worst outcome (see the header), so a slow run still making
+    # progress gets all the time the runner allows; a hung run costs at most USD 0.03.
+    timeout-minutes: 15
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
       paths_released: ${{ steps.release.outputs.paths_released }}
