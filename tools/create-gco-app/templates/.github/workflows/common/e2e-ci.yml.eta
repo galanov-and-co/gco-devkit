@@ -32,7 +32,8 @@ on:
       - 'pnpm-workspace.yaml'
       - '.npmrc'
       - '.github/workflows/<%= it.workflowFileName %>'
-  # In a private repository gco-e2e-ci.yml runs only on dispatch or with vars.GCO_HEAVY_CI 'true' (gco-portfolio#236).
+  # In a private repository gco-e2e-ci.yml runs its E2E jobs only on dispatch or with vars.GCO_HEAVY_CI 'true'; its lint
+  # runs on every pull request (gco-portfolio#236).
   workflow_dispatch: {}
 
 permissions:
