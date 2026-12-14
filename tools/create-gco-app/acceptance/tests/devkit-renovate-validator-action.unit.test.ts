@@ -783,21 +783,6 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
       {
         file: 'renovate.json',
         key: 'dependencyDashboardApproval',
-        value: true,
-        matchers: {
-          matchFileNames: [
-            'packages/agent/package.json',
-            'packages/agent-pi/package.json',
-            'packages/agent-claude/package.json',
-            'packages/agent-codex/package.json',
-          ],
-          matchDepTypes: ['dependencies'],
-          matchPackageNames: ['@earendil-works/**'],
-        },
-      },
-      {
-        file: 'renovate.json',
-        key: 'dependencyDashboardApproval',
         value: false,
         matchers: renovateMajor,
       },

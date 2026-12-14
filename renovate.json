@@ -102,7 +102,7 @@
       ]
     },
     {
-      "description": "The pi packages (`@earendil-works/*`) leave the agent vendor pins group for a group of their own, held for Dependency Dashboard approval (galanov-and-co/gco-devkit#1884). pi 1.7 removed the `watchEvents` stream that packages/agent-pi's adapter is built on, so the move is a redesign, not a bump; in the shared group it held the routine pins red. Approval opens no branch and no PR, so the update runs no CI; it waits under Pending Approval on this repository's Dependency Dashboard, and galanov-and-co/gco-devkit#1884 says to tick it there once the redesign lands. Drop the approval then; the group stays.",
+      "description": "The pi packages (`@earendil-works/*`) move in a group of their own, apart from the agent vendor pins. The pi packages pin each other exactly, so they move together. A pi release can change the interface packages/agent-pi's adapter is built on (pi 1.7 removed `watchEvents`; galanov-and-co/gco-devkit#1884). When one does, its own PR fixes the adapter, and the routine pins stay green.",
       "matchFileNames": [
         "packages/agent/package.json",
         "packages/agent-pi/package.json",
@@ -111,8 +111,7 @@
       ],
       "matchDepTypes": ["dependencies"],
       "matchPackageNames": ["@earendil-works/**"],
-      "groupName": "agent pi pins",
-      "dependencyDashboardApproval": true
+      "groupName": "agent pi pins"
     },
     {
       "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, postgres-migrate's Go migration program's go.mod goose (the gomod manager), which every migration image builds, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies', and `enabled: true` re-enables the gomod goose the shared preset disables in consuming projects, for these three files only. `toolchain-alignment.test.ts` fails a PR that moves one without the others. It commits as `deps(create-gco-app):` on a `renovate/create-gco-app-` branch, like every move inside create-gco-app (the rule below), so the group's one PR releases create-gco-app and, through the path release-please assigns it, postgres-migrate.",
