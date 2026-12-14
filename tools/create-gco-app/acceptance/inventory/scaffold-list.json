@@ -1297,7 +1297,7 @@
     "packages/openapi/package.json 100644 48302410fd94f1a5e90db9347499bca753ae081f4c38ffbe9ec24e5c1ede6640",
     "packages/openapi/redocly.yaml 100644 d9750fe28dfd958a6e96a2146b48ba458a29116b72a449cd40373f54cc8adac5",
     "packages/openapi/server.yaml 100644 7a0ab25b6a15ee67571817e54015815ce2ebedfa4d2a3669d525ea8cd69cf91c",
-    "pnpm-workspace.yaml 100644 46e2a30ebcc5163a1ac39120b446430e1624bd186261baea0c772ab302bf1d35",
+    "pnpm-workspace.yaml 100644 e2f591db52623b6c48ffc3c7b66fcad3aeae784fac66b25ded591aecf5822a5b",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
     "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e",
     "server/postgres/main/Dockerfile 100644 0f521ae8b484cbee972c6b7479bca771a57eab2d0287d2eba7b7e85500166182",
@@ -3516,7 +3516,7 @@
     "osv-scanner.toml 100644 b9855343e4c09171be75c2d36eb2605bb53fa88458230c796704d06b78665ef3",
     "package.json 100644 09e01291b507a36b8166a8d7ef021aa8f68ad0a491ccb6e2328d02c9ff720ec3",
     "packages/README.md 100644 cf16879f05f06f3e0ae5a6e021b51f25fbadb6460dd5ded76efe132969038e55",
-    "pnpm-workspace.yaml 100644 fd8c8edada1a0ab6c383c950cf388981ad61134860ab673df4392e9964c24a0b",
+    "pnpm-workspace.yaml 100644 5f717b8438fa176e46dfc8d96a1ddfd01b31f1b55641421bb68a13276d5e218c",
     "renovate.json 100644 33c81e8f021fd64db4acd9830671f2e37f96cbe8b28090f1838dfe04ebec0349",
     "scripts/check-maturity-gate.mjs 100755 a38677f4abb1a422ee18a60f96188101f61d0a9a5cf4abe8e949635d2d023c0e"
   ],
