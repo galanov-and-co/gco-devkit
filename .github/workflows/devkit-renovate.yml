@@ -7,7 +7,9 @@ name: Renovate
 # GitHub starts this cron hours late. No push trigger and no dispatch after a publish: a published
 # pin waits for the next daily run.
 #
-# MERGING A RENOVATE PR. Every PR opens ready and runs the light PR checks. Conflicted? Tick the
+# MERGING A RENOVATE PR. Every PR opens ready and runs the light PR checks. The preset's
+# `non-major dependencies` group merges itself once its required checks pass; every other group
+# waits for a person, and at most 3 bot PRs stay open (security fixes on top). Conflicted? Tick the
 # rebase checkbox in its body; the next run rebases it. Wait for the branch's `Renovate records`
 # run, since `devkit-renovate-records-push.yml` may push a records commit to it; run the heavy
 # suites the change needs locally, or with

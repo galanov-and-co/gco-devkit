@@ -62,6 +62,8 @@ describe('shared Renovate preset: Playwright group', () => {
       matchPackageNames: COUPLED,
       groupName: 'playwright',
       groupSlug: 'playwright',
+      // A person merges it once the runner images carry the browsers: only the non-major group automerges.
+      automerge: false,
       // Longer than the 7 days the runner images' own pins wait, so their PRs open first.
       minimumReleaseAge: '10 days',
     });

@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Galanov & Co default Renovate preset. ONE WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). Branches open and refresh on Mondays only (`schedule`); `updateNotScheduled: false` keeps every other run off an open branch, so a PR runs CI once a week plus the runs a merge or rebase asks for. Security fixes (`vulnerabilityAlerts`, which ignores `schedule`) and the rules below that set `schedule: [\"at any time\"]` open at once. Every minor, patch, pin and digest shares one group; every major waits for approval on the Dependency Dashboard. Renovate's default rate limits apply.",
+  "description": "Galanov & Co default Renovate preset. ONE WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). Branches open and refresh on Mondays only (`schedule`); `updateNotScheduled: false` keeps every other run off an open branch, so a PR runs CI once a week plus the runs a merge or rebase asks for. Security fixes (`vulnerabilityAlerts`, which ignores `schedule`) and the rules below that set `schedule: [\"at any time\"]` open at once. Every minor, patch, pin and digest shares one group, which automerges once its required checks pass (GitHub's native auto-merge, `platformAutomerge`, so the merge needs no further Renovate run); every major waits for approval on the Dependency Dashboard. NO PILE-UP: `rebaseWhen: conflicted` never rebases a bot branch because main moved, `prConcurrentLimit: 3` caps the open bot PRs per repository (security fixes come on top, uncapped), and Renovate's default hourly limit stays. A red group stays as it is until the next Monday and costs no CI while it waits; the deps session fixes it. Expected volume: one light-checked PR a week per repository, merged the same day.",
   "extends": ["config:recommended", ":dependencyDashboard", "group:monorepos"],
   "schedule": ["on monday"],
   "updateNotScheduled": false,
@@ -8,6 +8,8 @@
   "minimumReleaseAge": "7 days",
   "rebaseWhen": "conflicted",
   "automerge": false,
+  "platformAutomerge": true,
+  "prConcurrentLimit": 3,
   "labels": ["dependencies", "bot"],
   "commitMessagePrefix": "chore(deps):",
   "toolSettings": {
@@ -33,10 +35,11 @@
       "minimumReleaseAge": "8 days"
     },
     {
-      "description": "One non-major PR a week per repository: every manager's minor, patch, pin and digest moves together. A later rule that sets its own group takes a package out of it.",
+      "description": "One non-major PR a week per repository: every manager's minor, patch, pin and digest moves together, and it automerges once the required checks pass. A later rule that sets its own group takes a package out of it, and sets `automerge: false`, since this rule's `automerge` would otherwise carry over to it: only this group merges itself.",
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "groupName": "non-major dependencies",
-      "groupSlug": "non-major"
+      "groupSlug": "non-major",
+      "automerge": true
     },
     {
       "description": "Every major waits for approval on the Dependency Dashboard: it opens no branch and no PR, so it runs no CI until someone ticks it there and means to land it. This holds for review, not for a blocker, so it names no blocking issue; a major held for a blocker gets its own rule that does (the `deferred-update` convention). A repository may turn it off for a package beside the rule that says why.",
@@ -48,7 +51,8 @@
       "matchManagers": ["npm"],
       "matchPackageNames": ["@galanov-and-co/postgres-migrate"],
       "groupName": "postgres-migrate",
-      "groupSlug": "postgres-migrate"
+      "groupSlug": "postgres-migrate",
+      "automerge": false
     },
     {
       "description": "Give `@galanov-and-co/check-stale-overrides` its own PR, out of 'non-major dependencies', on no schedule. `gco-check-overrides.yml` refuses `--apply` from a checker below its floor, so a repository locked below it gets a red run and no removal until this bump merges (gco-devkit#1468). The rule lifts only Renovate's schedule: a consumer's Renovate workflow still runs on its Monday cron or a manual dispatch, so a bump needed sooner takes a `workflow_dispatch`. This rule must sit after the non-major group rule: later packageRules win.",
@@ -56,6 +60,7 @@
       "matchPackageNames": ["@galanov-and-co/check-stale-overrides"],
       "groupName": "check-stale-overrides",
       "groupSlug": "check-stale-overrides",
+      "automerge": false,
       "schedule": ["at any time"]
     },
     {
@@ -63,6 +68,7 @@
       "matchPackageNames": ["@formatjs/intl-*", "@galanov-and-co/i18n", "@galanov-and-co/i18n-cli"],
       "matchUpdateTypes": ["major"],
       "groupName": "formatjs with i18n",
+      "automerge": false,
       "groupSlug": "formatjs-i18n"
     },
     {
@@ -71,6 +77,7 @@
       "matchPackageNames": ["@playwright/test", "playwright-core"],
       "groupName": "playwright",
       "groupSlug": "playwright",
+      "automerge": false,
       "minimumReleaseAge": "10 days"
     },
     {

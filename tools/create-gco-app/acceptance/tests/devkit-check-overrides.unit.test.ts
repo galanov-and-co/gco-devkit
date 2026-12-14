@@ -283,6 +283,7 @@ describe('shared Renovate preset — the override checker reaches its floor with
       matchPackageNames: ['@galanov-and-co/check-stale-overrides'],
       groupName: 'check-stale-overrides',
       groupSlug: 'check-stale-overrides',
+      automerge: false,
       schedule: ['at any time'],
     });
   });

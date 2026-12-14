@@ -96,6 +96,10 @@ interface RenovateConfig {
   draftPR?: boolean;
   updateNotScheduled?: boolean;
   rebaseWhen?: string;
+  automerge?: boolean;
+  platformAutomerge?: boolean;
+  prConcurrentLimit?: number;
+  prHourlyLimit?: number;
   vulnerabilityAlerts?: Record<string, unknown>;
   packageRules: Rule[];
   customManagers?: CustomManager[];
@@ -343,7 +347,12 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
     {
       name: 'cloudflare workers',
       slug: 'cloudflare-workers',
-      names: ['@astrojs/cloudflare', '@cloudflare/vite-plugin', 'wrangler', '@cloudflare/workers-types'],
+      names: [
+        '@astrojs/cloudflare',
+        '@cloudflare/vite-plugin',
+        'wrangler',
+        '@cloudflare/workers-types',
+      ],
       files: [CATALOG],
     },
     {
@@ -466,19 +475,33 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
       matchUpdateTypes: sorted(shape.matchUpdateTypes),
     }).toStrictEqual({
       matchFileNames: sorted(PATHS),
-      matchPackageNames: sorted(['!golang', '!ghcr.io/galanov-and-co/**', '!@playwright/test', '!playwright-core']),
+      matchPackageNames: sorted([
+        '!golang',
+        '!ghcr.io/galanov-and-co/**',
+        '!@playwright/test',
+        '!playwright-core',
+      ]),
       matchUpdateTypes: sorted(UPDATE_TYPES),
       groupName: NAME,
+      automerge: false,
       groupSlug: 'non-major',
     });
   });
 
   it("replaces the preset's one non-major group, which comes before it, and names the preset's Playwright keys out", () => {
-    const i = only(PRESET_RULES, (r) => r.groupName === 'non-major dependencies', "the preset's non-major group");
+    const i = only(
+      PRESET_RULES,
+      (r) => r.groupName === 'non-major dependencies',
+      "the preset's non-major group",
+    );
     expect(PRESET_RULES[i]!.matchManagers, 'every manager').toBeUndefined();
     expect(i).toBeLessThan(PRESET_RULES.length);
     // Every other preset group names a manager and packages; only Playwright's can match a catalog minor.
-    const playwright = only(PRESET_RULES, (r) => r.groupName === 'playwright', "the preset's playwright group");
+    const playwright = only(
+      PRESET_RULES,
+      (r) => r.groupName === 'playwright',
+      "the preset's playwright group",
+    );
     for (const name of PRESET_RULES[playwright]!.matchPackageNames ?? []) {
       expect(DEVKIT_RULES[group()]!.matchPackageNames).toContain(`!${name}`);
     }
@@ -514,6 +537,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
         rangeStrategy: 'bump',
         groupName: 'go toolchain',
         groupSlug: 'go-toolchain',
+        automerge: false,
         ...pfx,
       },
       {
@@ -522,6 +546,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
         matchDepTypes: ['toolchain'],
         groupName: 'go toolchain',
         groupSlug: 'go-toolchain',
+        automerge: false,
         ...pfx,
       },
     ]);
@@ -714,6 +739,7 @@ describe('Renovate commit prefixes: a shipped exact pin commits as deps:', () =>
       matchFileNames: ['tools/postgres-migrate/package.json'],
       matchPackageNames: ['drizzle-kit', 'drizzle-orm'],
       groupName: 'postgres-migrate drizzle',
+      automerge: false,
       groupSlug: 'postgres-migrate-drizzle',
       commitMessagePrefix: SHIPPED_PREFIX,
       additionalBranchPrefix: SHIPPED_BRANCH,
@@ -763,7 +789,13 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
   });
 
   it("devkit takes the preset's schedule, and sets no window or draft key of its own", () => {
-    for (const key of ['schedule', 'draftPR', 'updateNotScheduled', 'vulnerabilityAlerts', 'rebaseWhen'] as const) {
+    for (const key of [
+      'schedule',
+      'draftPR',
+      'updateNotScheduled',
+      'vulnerabilityAlerts',
+      'rebaseWhen',
+    ] as const) {
       expect(devkit[key], key).toBeUndefined();
     }
     expect(DEVKIT_RULES.filter((r) => r.draftPR !== undefined).map((r) => r.groupName)).toEqual([]);
@@ -774,7 +806,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     expect(preset.updateNotScheduled).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
     const presetKeys = JSON.stringify(preset);
-    for (const key of ['draftPR', 'vulnerabilityAlerts']) expect(presetKeys).not.toContain(`"${key}"`);
+    for (const key of ['draftPR', 'vulnerabilityAlerts'])
+      expect(presetKeys).not.toContain(`"${key}"`);
     // A scaffold's workflow runs on the day the preset's window opens.
     const { on } = parseYaml(
       readText(`${CGA}/templates/.github/workflows/common/renovate.yml`),
@@ -814,6 +847,54 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
       'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
       'schedule: ["at any time"]',
     ]);
+  });
+});
+
+// The owner's guarantee (gco-portfolio#236): a weekly batch never brings back a pile of open bot PRs
+// running CI. One group merges itself; the rest wait for a person, and none may pile up.
+describe('Renovate volume: one automerged non-major group, no rebase churn, a hard PR cap', () => {
+  const template = readJson<RenovateConfig>(`${CGA}/templates/root/renovate.json`);
+  const rules = [...PRESET_RULES, ...DEVKIT_RULES, ...(template.packageRules ?? [])];
+
+  it('the preset automerges through GitHub, rebases only on a conflict and caps open PRs at 3', () => {
+    expect(preset.automerge).toBe(false);
+    expect(preset.platformAutomerge).toBe(true);
+    expect(preset.rebaseWhen).toBe('conflicted');
+    expect(preset.prConcurrentLimit).toBe(3);
+    // Renovate's default hourly limit stays: no file raises it or lifts it.
+    for (const config of [preset, devkit, template]) {
+      expect(config.prHourlyLimit).toBeUndefined();
+      expect(JSON.stringify(config)).not.toContain(':disableRateLimiting');
+    }
+    for (const key of [
+      'automerge',
+      'platformAutomerge',
+      'rebaseWhen',
+      'prConcurrentLimit',
+    ] as const) {
+      expect(devkit[key], key).toBeUndefined();
+      expect(template[key], key).toBeUndefined();
+    }
+  });
+
+  it("only the preset's non-major group automerges; every other group sets automerge: false", () => {
+    // A rule's `automerge` carries over to a later rule that regroups the same update, so each
+    // group after the non-major one turns it off itself.
+    const groups = rules.filter((r) => r.groupName);
+    expect(groups.filter((r) => r.automerge === true).map((r) => r.groupName)).toEqual([
+      'non-major dependencies',
+    ]);
+    expect(groups.filter((r) => typeof r.automerge !== 'boolean').map((r) => r.groupName)).toEqual(
+      [],
+    );
+    const nonMajor = only(
+      PRESET_RULES,
+      (r) => r.groupName === 'non-major dependencies',
+      'non-major group',
+    );
+    expect(PRESET_RULES[nonMajor]?.matchUpdateTypes).toEqual(['minor', 'patch', 'pin', 'digest']);
+    // No ungrouped rule turns automerge on: a major stays behind approval and a person merges it.
+    expect(rules.filter((r) => !r.groupName && r.automerge === true)).toEqual([]);
   });
 });
 
