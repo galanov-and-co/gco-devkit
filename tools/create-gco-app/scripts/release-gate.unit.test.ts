@@ -1428,6 +1428,18 @@ describe('devkit-ci.yml: the jobs and steps the gate reads by name', () => {
     expect(evidence?.env?.[REGISTRY_MARKER_VARIABLE]).toMatch(/^\$\{\{ runner\.temp \}\}\//);
   });
 
+  // Both jobs are heavy, gated off on a private repository's pull request (galanov-and-co/gco-portfolio#236), and the
+  // release PR is their one exception: without it the gate would read a skipped canary and no cli.e2e shard, and hold
+  // every create-gco-app release.
+  it("runs the canary and the cli-e2e shard on create-gco-app's release PR off the heavy gate", () => {
+    const heavy =
+      "github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'";
+    const onRelease = `\${{ (${heavy}) || github.head_ref == '${RELEASE_BRANCH}' }}`;
+    expect(canary.if).toBe(onRelease);
+    expect(test.if).toBe(onRelease);
+    expect(test.strategy?.matrix?.['shard']).toContain(`|| '["create-gco-app-cli-e2e"]') }}`);
+  });
+
   it('passes the evidence step only on the marker the registry path writes, reading its environment alone', () => {
     const evidence = stepNamed(test, EVIDENCE_STEP);
     const dir = mkdtempSync(path.join(scratch, 'evidence-'));

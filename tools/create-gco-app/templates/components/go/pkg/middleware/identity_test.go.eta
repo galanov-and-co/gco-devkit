@@ -48,7 +48,7 @@ func serveLogin(t *testing.T, header string) (*httptest.ResponseRecorder, *middl
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	req := httptest.NewRequest(http.MethodGet, "/me", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/me", http.NoBody)
 	if header != "" {
 		req.Header.Set(middleware.IdentityHeader, header)
 	}
@@ -128,7 +128,7 @@ func TestRequireIdentity_MalformedHeaderIs401(t *testing.T) {
 }
 
 func TestIdentityFromContext_NilOutsideALoginRoute(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 
 	assert.Nil(t, middleware.IdentityFromContext(req.Context()))
 }

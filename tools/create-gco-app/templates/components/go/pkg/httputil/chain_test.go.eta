@@ -37,7 +37,7 @@ func TestChain_AppliesMiddlewareInOrder(t *testing.T) {
 	chained := httputil.Chain(handler, mw1, mw2)
 
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 	chained.ServeHTTP(w, r)
 
 	assert.Equal(t, []string{"mw1-before", "mw2-before", "handler", "mw2-after", "mw1-after"}, order)
@@ -53,7 +53,7 @@ func TestChain_NoMiddleware(t *testing.T) {
 	chained := httputil.Chain(handler)
 
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 	chained.ServeHTTP(w, r)
 
 	assert.True(t, called)
@@ -71,7 +71,7 @@ func TestGroup_MountsUnderPrefix(t *testing.T) {
 	})
 
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/server/users", http.NoBody)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/server/users", http.NoBody)
 	mux.ServeHTTP(w, r)
 
 	assert.Equal(t, http.StatusOK, w.Code)
