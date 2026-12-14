@@ -21,8 +21,8 @@
  * upstream fix, say) is context and is not read. Nothing reads issue text.
  *
  * A preset rule is in effect in a repository unless the repository's `renovate.json` turns it off: a later rule with
- * `dependencyDashboardApproval: false` and the same matchers. `GATES` are approval rules that hold an update for a
- * merge order, not for a blocker, and are not checked.
+ * `dependencyDashboardApproval: false` and the same matchers. `GATES` are approval rules that hold an update for
+ * review or a merge order, not for a blocker, and are not checked.
  *
  * `--all` checks every repository the token can list (`/installation/repositories`, an App installation token) whose
  * `renovate.json` extends the preset. `--local <repo>` checks that one repository with its `renovate.json` read from
@@ -45,10 +45,14 @@ export const PRESET_FILE = 'configs/renovate/default.json';
 const API = 'https://api.github.com';
 
 /**
- * Approval rules that hold an update for a merge order rather than a blocker: Renovate's own major waits until
- * gco-devkit has merged the same major. Matched on their matchers alone.
+ * Approval rules that hold an update for something other than a blocker, so they name no blocking issue: the preset
+ * holds every major for review (gco-portfolio#236), and Renovate's own major waits until gco-devkit has merged the
+ * same major. Matched on their matchers alone.
  */
-export const GATES = [{ matchManagers: ['custom.regex'], matchDepNames: ['renovate'], matchUpdateTypes: ['major'] }];
+export const GATES = [
+  { matchUpdateTypes: ['major'] },
+  { matchManagers: ['custom.regex'], matchDepNames: ['renovate'], matchUpdateTypes: ['major'] },
+];
 
 /** The workflow-command escaping of a value, so a value can never end the line it is printed on. */
 export function escapeValue(value) {

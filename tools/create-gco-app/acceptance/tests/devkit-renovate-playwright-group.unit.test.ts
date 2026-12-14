@@ -1,6 +1,6 @@
 /**
  * UNIT — the shared Renovate preset keeps the browser-coupled Playwright keys out of
- * "npm non-major dependencies" (gco-devkit#1058).
+ * "non-major dependencies" (gco-devkit#1058).
  *
  * `@playwright/test` and `playwright-core` can only move after the runner images
  * bake their browser revisions; `setup-browser-cache`'s `assert-baked-browsers`
@@ -33,7 +33,7 @@ type PackageRule = Record<string, unknown> & {
 };
 
 const COUPLED = ['@playwright/test', 'playwright-core'];
-const NPM_GROUP = 'npm non-major dependencies';
+const NPM_GROUP = 'non-major dependencies';
 
 const preset = JSON.parse(readFileSync(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8')) as {
   packageRules: PackageRule[];
@@ -62,6 +62,8 @@ describe('shared Renovate preset: Playwright group', () => {
       matchPackageNames: COUPLED,
       groupName: 'playwright',
       groupSlug: 'playwright',
+      // A person merges it once the runner images carry the browsers: only the non-major group automerges.
+      automerge: false,
       // Longer than the 7 days the runner images' own pins wait, so their PRs open first.
       minimumReleaseAge: '10 days',
     });

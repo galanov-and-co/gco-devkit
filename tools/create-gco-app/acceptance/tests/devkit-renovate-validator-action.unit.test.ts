@@ -406,7 +406,7 @@ describe('validate-renovate-config: the image and its pin', () => {
     ]);
     // A preset pulled in by `extends` can set the same keys, so the extends lists are pinned too.
     expect(files.map((f) => readJson<{ extends?: string[] }>(f).extends)).toEqual([
-      ['config:recommended', ':dependencyDashboard', ':disableRateLimiting', 'group:monorepos'],
+      ['config:recommended', ':dependencyDashboard', 'group:monorepos'],
       ['local>galanov-and-co/gco-devkit//configs/renovate/default'],
       ['local>galanov-and-co/gco-devkit//configs/renovate/default'],
     ]);
@@ -765,14 +765,16 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     // The hold is the only fail-closed default for a repository without the renovate-config workflow, so approval is
     // allowlisted like the gate: a later rule anywhere that sets it (a broad "majors open without approval" rule, one
     // matched by manager alone, a hold narrowed by file) fails here. The other `true` entries each defer one blocked
-    // update, named by package, until its blocking issue closes. `masterIssueApproval` is its old name, which
-    // Renovate migrates to `dependencyDashboardApproval`.
+    // update, named by package, until its blocking issue closes; the preset's first holds every major for review
+    // (gco-portfolio#236), and devkit's first-party pins turn it off for the pins a release waits on.
+    // `masterIssueApproval` is its old name, which Renovate migrates to `dependencyDashboardApproval`.
     const renovateMajor = {
       matchManagers: ['custom.regex'],
       matchDepNames: ['renovate'],
       matchUpdateTypes: ['major'],
     };
     expect(findKeys(['dependencyDashboardApproval', 'masterIssueApproval'])).toEqual([
+      { file: PRESET, key: 'dependencyDashboardApproval', value: true, matchers: { matchUpdateTypes: ['major'] } },
       {
         file: PRESET,
         key: 'dependencyDashboardApproval',
@@ -785,6 +787,15 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
         key: 'dependencyDashboardApproval',
         value: false,
         matchers: renovateMajor,
+      },
+      {
+        file: 'renovate.json',
+        key: 'dependencyDashboardApproval',
+        value: false,
+        matchers: {
+          matchFileNames: ['tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'],
+          matchPackageNames: ['@galanov-and-co/**'],
+        },
       },
       {
         file: 'renovate.json',

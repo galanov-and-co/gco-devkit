@@ -4,26 +4,26 @@
   "gitIgnoredAuthors": ["329586839+galanov-and-co-bot[bot]@users.noreply.github.com"],
   "description": [
     "gco-devkit's own Renovate config (devkit-renovate.yml runs it); configs/renovate/default.json is the preset product repositories consume, and none of this reaches them.",
-    "ONE WEEKLY BATCH, OPENED AS DRAFTS (owner 2026-12-05, after a ~500 USD runner bill: 538 Renovate PR runs in 17 days, 356 of them on renovate/npm-non-major). A PR run costs about 846 fleet minutes, almost all of it in the Acceptance jobs, and devkit-ci.yml runs those only on a PR out of draft. `draftPR: true` opens every Renovate PR as a draft, so a push to it runs the planner, parity and the unit shards but not the suite. Renovate reads `draftPR` only when it creates a PR, so marking one ready sticks. `updateNotScheduled: false` keeps Renovate off an existing branch outside its schedule: third-party branches are rebased (the preset's `rebaseWhen: conflicted`) and refreshed on Monday only, not after every merge to main. A rebase you ask for (the PR body's rebase checkbox) bypasses the schedule and lands on the next run.",
-    "MERGE PROCEDURE: a conflicted PR, tick its rebase checkbox and wait for the next run (the daily 08:00 UTC cron); wait for the branch's `Renovate records` run (and the records commit `devkit-renovate-records-push.yml` may add) to finish; then `gh pr ready <n>` starts the Acceptance jobs (`ready_for_review`); merge once `Build & Test` is green. Renovate does not rebase or refresh the PR again before the next Monday, so its acceptance run stays the merge run.",
-    "EXCEPTIONS, NEVER DRAFTS: a security update (`vulnerabilityAlerts`, which Renovate force-applies over every rule and schedules at any time) opens ready, so its acceptance run starts with the PR. Renovate learns of a vulnerability only from the repository's Dependabot alerts, which the organization's security configuration turns on in every repository since 2026-12-06. The `first-party pins` rule below opens ready and automerges, since a release waits on it."
+    "THE PRESET'S WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). devkit takes the preset's schedule (Mondays), its PR cap, its rebase-on-conflict and its automerge of the `non-major dependencies` group; every devkit group below sets `automerge: false`, so a person merges it, `updateNotScheduled: false` and major approval. PR CI runs only the light checks, so drafts no longer save anything and every PR opens ready; the heavy suites run locally, or on a branch by `gh workflow run devkit-acceptance-nightly.yml --ref <branch>`. A rebase you ask for (the PR body's rebase checkbox) bypasses the schedule and lands on the next run (the daily 08:00 UTC cron).",
+    "OUTSIDE MONDAY: a security update (`vulnerabilityAlerts`, which Renovate force-applies over every rule and schedules at any time) opens at once. Renovate learns of a vulnerability only from the repository's Dependabot alerts, which the organization's security configuration turns on in every repository since 2026-12-06. The `first-party pins` rule below opens on any run, since a create-gco-app release waits on it; a person merges it."
   ],
-  "schedule": ["on monday"],
-  "draftPR": true,
-  "updateNotScheduled": false,
-  "vulnerabilityAlerts": { "draftPR": false },
   "packageRules": [
     {
-      "description": "One weekly branch for create-gco-app's non-npm minors. Each create-gco-app Renovate branch pays for an acceptance run of its own, the whole suite whenever it touches `dependencies/`, `src/` or the common workflow templates, so the gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on create-gco-app's files share one branch and one run, not one each; a component-only move such as `alpine` rides the group's run. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's gomod, github-actions and dockerfile non-major groups on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, cloudflare workers, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. It names no npm manager, so no preset npm group (npm non-major, playwright) overlaps it. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch as before. Majors stay one PR each. The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix.",
+      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, cloudflare workers, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the runner images. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/**",
         "tools/create-gco-app/templates/**",
         "tools/create-gco-app/src/dependencies/toolchain.ts"
       ],
-      "matchManagers": ["gomod", "github-actions", "dockerfile", "custom.regex"],
-      "matchPackageNames": ["!golang", "!ghcr.io/galanov-and-co/**"],
+      "matchPackageNames": [
+        "!golang",
+        "!ghcr.io/galanov-and-co/**",
+        "!@playwright/test",
+        "!playwright-core"
+      ],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "create-gco-app non-major",
+      "automerge": false,
       "groupSlug": "non-major"
     },
     {
@@ -34,6 +34,7 @@
       "enabled": true,
       "minimumReleaseAge": "8 days",
       "groupName": "expo-sdk",
+      "automerge": false,
       "groupSlug": "expo-sdk"
     },
     {
@@ -67,7 +68,7 @@
       "enabled": false
     },
     {
-      "description": "DO NOT RE-ENABLE. The `react-native` and `expo` devDependencies in tools/create-gco-app/package.json are not real dependencies of the CLI: each is a MIRROR of the catalog:expo pin of the same name, present only so a guard can read an authoritative file out of the installed package OFFLINE. `react-native` carries gradle/libs.versions.toml, whose targetSdk android-api-level.test.ts asserts the E2E emulator's api-level against; `expo` carries bundledNativeModules.json, the SDK's own record of which native versions it blesses, which bundled-natives.test.ts asserts every catalog:expo native pin against. catalog:expo is the source of truth for both and moves only on a deliberate SDK bump, so these mirrors must move only with it — by a human, in the same change. Left to the shared preset they match no catalog rule at all (every catalog rule in this repo and in the preset is scoped by depType to a catalog, and a devDependency in a package.json carries none), so they fall through to 'npm non-major dependencies' and Renovate bumps a mirror on its own weekly schedule while the catalog stays put — turning that PR red until a human intervenes, and inverting the source-of-truth relationship. Freezing them here is the fix; the guards still catch any desync.",
+      "description": "DO NOT RE-ENABLE. The `react-native` and `expo` devDependencies in tools/create-gco-app/package.json are not real dependencies of the CLI: each is a MIRROR of the catalog:expo pin of the same name, present only so a guard can read an authoritative file out of the installed package OFFLINE. `react-native` carries gradle/libs.versions.toml, whose targetSdk android-api-level.test.ts asserts the E2E emulator's api-level against; `expo` carries bundledNativeModules.json, the SDK's own record of which native versions it blesses, which bundled-natives.test.ts asserts every catalog:expo native pin against. catalog:expo is the source of truth for both and moves only on a deliberate SDK bump, so these mirrors must move only with it — by a human, in the same change. Left to the shared preset they match no catalog rule at all (every catalog rule in this repo and in the preset is scoped by depType to a catalog, and a devDependency in a package.json carries none), so they fall through to 'non-major dependencies' and Renovate bumps a mirror on its own weekly schedule while the catalog stays put — turning that PR red until a human intervenes, and inverting the source-of-truth relationship. Freezing them here is the fix; the guards still catch any desync.",
       "matchFileNames": ["tools/create-gco-app/package.json"],
       "matchPackageNames": ["react-native", "expo"],
       "enabled": false
@@ -111,10 +112,11 @@
       ],
       "matchDepTypes": ["dependencies"],
       "matchPackageNames": ["@earendil-works/**"],
-      "groupName": "agent pi pins"
+      "groupName": "agent pi pins",
+      "automerge": false
     },
     {
-      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, postgres-migrate's Go migration program's go.mod goose (the gomod manager), which every migration image builds, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies', and `enabled: true` re-enables the gomod goose the shared preset disables in consuming projects, for these three files only. `toolchain-alignment.test.ts` fails a PR that moves one without the others. It commits as `deps(create-gco-app):` on a `renovate/create-gco-app-` branch, like every move inside create-gco-app (the rule below), so the group's one PR releases create-gco-app and, through the path release-please assigns it, postgres-migrate.",
+      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, postgres-migrate's Go migration program's go.mod goose (the gomod manager), which every migration image builds, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'non-major dependencies', and `enabled: true` re-enables the gomod goose the shared preset disables in consuming projects, for these three files only. `toolchain-alignment.test.ts` fails a PR that moves one without the others. It commits as `deps(create-gco-app):` on a `renovate/create-gco-app-` branch, like every move inside create-gco-app (the rule below), so the group's one PR releases create-gco-app and, through the path release-please assigns it, postgres-migrate.",
       "matchPackageNames": ["github.com/pressly/goose/v3"],
       "matchFileNames": [
         "tools/create-gco-app/dependencies/go/go.mod",
@@ -122,6 +124,7 @@
         "tools/postgres-migrate/go/go.mod"
       ],
       "groupName": "goose",
+      "automerge": false,
       "groupSlug": "goose",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-",
@@ -144,6 +147,7 @@
       "matchDepNames": ["golang", "go"],
       "rangeStrategy": "bump",
       "groupName": "go toolchain",
+      "automerge": false,
       "groupSlug": "go-toolchain",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
@@ -154,6 +158,7 @@
       "matchFileNames": ["tools/postgres-migrate/go/go.mod"],
       "matchDepTypes": ["toolchain"],
       "groupName": "go toolchain",
+      "automerge": false,
       "groupSlug": "go-toolchain",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
@@ -163,6 +168,7 @@
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["ghcr.io/renovatebot/renovate", "renovate"],
       "groupName": "renovate",
+      "automerge": false,
       "groupSlug": "renovate",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
@@ -188,15 +194,15 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "First-party pins move on any run once they publish, a major in the same PR, and merge themselves once green. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets the run a publish dispatches open the PR outside the Monday window; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes. `groupSlug` because the preset's npm non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `draftPR: false` over the repository's drafts: the PR must run its acceptance and merge itself, since create-gco-app's release gate waits on the pin. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
+      "description": "First-party pins move on any run once they publish (the daily cron), a major in the same PR, with no approval wait: create-gco-app's release gate waits on the pin. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets a run on any day open the PR; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes; `dependencyDashboardApproval: false` turns off the preset's major approval here. `groupSlug` because the preset's non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `automerge: false` (gco-portfolio#236): a person merges it, so a publish no longer starts an unattended chain of CI runs. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@galanov-and-co/**"],
       "groupName": "first-party pins",
       "groupSlug": "first-party-pins",
       "schedule": ["at any time"],
       "separateMajorMinor": false,
-      "automerge": true,
-      "draftPR": false
+      "dependencyDashboardApproval": false,
+      "automerge": false
     },
     {
       "description": "One prettier PR across create-gco-app's catalog and its own `package.json`: the template format gate (`check-template-formatting.ts`) formats the templates with the prettier and plugins create-gco-app installs, which `check-template-formatting.unit.test.ts` holds equal to the catalog's, so one side moving alone would be red. All update types. The `deps(create-gco-app):` prefix and branch prefix over both files, so the PR releases create-gco-app.",
@@ -206,6 +212,7 @@
       ],
       "matchPackageNames": ["prettier", "prettier-plugin-astro", "prettier-plugin-svelte"],
       "groupName": "prettier",
+      "automerge": false,
       "groupSlug": "prettier",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
@@ -215,6 +222,7 @@
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@astrojs/cloudflare", "@cloudflare/vite-plugin", "wrangler", "@cloudflare/workers-types"],
       "groupName": "cloudflare workers",
+      "automerge": false,
       "groupSlug": "cloudflare-workers",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
@@ -229,6 +237,7 @@
       ],
       "matchPackageNames": ["@formatjs/intl-*"],
       "groupName": "formatjs",
+      "automerge": false,
       "groupSlug": "formatjs",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
@@ -247,15 +256,17 @@
       ],
       "matchPackageNames": ["orval", "@redocly/cli", "tsx"],
       "groupName": "openapi-toolkit pins",
+      "automerge": false,
       "groupSlug": "openapi-toolkit-pins",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "drizzle-kit and drizzle-orm are one family, and postgres-migrate ships both: one PR, released as a patch. drizzle-kit generates the migrations drizzle-orm's schema describes, and a kit release may need the matching orm release. The preset's shipped-pin rule alone would split them, drizzle-kit (exact) onto a `renovate/shipped-` branch and drizzle-orm (a range) onto the npm non-major one. Other drizzle entries (create-gco-app's catalog, d1-migrate) are outside this file.",
+      "description": "drizzle-kit and drizzle-orm are one family, and postgres-migrate ships both: one PR, released as a patch. drizzle-kit generates the migrations drizzle-orm's schema describes, and a kit release may need the matching orm release. The preset's shipped-pin rule alone would split them, drizzle-kit (exact) onto a `renovate/shipped-` branch and drizzle-orm (a range) onto the non-major one. Other drizzle entries (create-gco-app's catalog, d1-migrate) are outside this file.",
       "matchFileNames": ["tools/postgres-migrate/package.json"],
       "matchPackageNames": ["drizzle-kit", "drizzle-orm"],
       "groupName": "postgres-migrate drizzle",
+      "automerge": false,
       "groupSlug": "postgres-migrate-drizzle",
       "commitMessagePrefix": "deps:",
       "additionalBranchPrefix": "shipped-"
@@ -266,6 +277,7 @@
       "matchFileNames": [".github/workflows/gco-go-ci.yml", "tools/create-gco-app/acceptance/harness/go-tools.ts"],
       "matchDepNames": ["github.com/golangci/golangci-lint/v2"],
       "groupName": "golangci-lint",
+      "automerge": false,
       "groupSlug": "golangci-lint"
     }
   ],

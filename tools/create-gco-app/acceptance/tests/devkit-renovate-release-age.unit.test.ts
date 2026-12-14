@@ -8,14 +8,13 @@
  * for its four files, carries the same 8 days. First-party packages keep 0 days: no later rule may
  * give `@galanov-and-co/**` a wait.
  *
- * WHEN IT RUNS. A first-party publish dispatches an unforced Renovate run from both publish
- * workflows (`renovate-dispatch`), a daily cron backs a missed dispatch up, and runs never overlap.
- * The `first-party pins` rule opens its PR on any run, a major in the same PR, and merges it once
- * green. Third-party branches open on Mondays (UTC): the preset and devkit both set
- * `schedule: ["on monday"]`, not a morning window, because GitHub starts the cron hours late. Only
- * `force` lifts every schedule. devkit's own PRs open as drafts, which run no Acceptance job, and
- * `updateNotScheduled: false` keeps a third-party branch untouched outside Monday unless its rebase is
- * asked for; a security fix and the first-party pins PR open ready. The preset carries none of it.
+ * WHEN IT RUNS. devkit's Renovate runs daily, one run at a time; no publish dispatches it
+ * (gco-portfolio#236). The `first-party pins` rule opens its PR on any run, a major in the same PR,
+ * with no approval wait, and a person merges it. Third-party branches open on Mondays (UTC): the
+ * preset sets `schedule: ["on monday"]` and devkit takes it, a day's window
+ * rather than a morning one, because GitHub starts the cron hours late. Only `force` lifts every
+ * schedule. The preset's `updateNotScheduled: false` keeps a third-party branch untouched outside
+ * that day unless its rebase is asked for. Every PR opens ready: PR CI runs the light checks only.
  *
  * WHAT A COMMIT RELEASES. release-please releases a component for `feat`, `fix` and `deps` commits
  * only. Every move Renovate makes inside create-gco-app commits as `deps(create-gco-app):` on a
@@ -24,13 +23,12 @@
  * `optionalDependencies` commits as `deps:` on a `renovate/shipped-` branch, through the preset's
  * last rule, and drizzle-kit moves with drizzle-orm. `deps` is in both commitlint `type-enum`s.
  *
- * ONE GROUP FOR CREATE-GCO-APP'S NON-NPM MINORS. Each create-gco-app Renovate branch pays for an
- * acceptance run of its own, the whole suite whenever it touches `dependencies/`, `src/` or the
- * common workflow templates. So devkit's first package rule, `create-gco-app non-major`, puts the
- * gomod, GitHub Actions, Dockerfile and custom-manager minor, patch, digest and pin moves on its
- * files on one branch and one run. Being first, it replaces the preset's per-manager non-major
- * groups on those files, and every named devkit group after it keeps its own branch. It matches no
- * npm manager, leaves `golang` and first-party images out, and lets majors open one PR each.
+ * ONE GROUP FOR CREATE-GCO-APP'S MINORS. Each create-gco-app Renovate branch pays for a CI run of
+ * its own. So devkit's first package rule, `create-gco-app non-major`, puts every manager's minor,
+ * patch, digest and pin moves on its files on one branch and one run. Being first, it replaces the
+ * preset's one `non-major dependencies` group on those files, and every named devkit group after it
+ * keeps its own branch. The preset's `playwright` group comes before it, so it names the two
+ * Playwright keys out; it leaves `golang` and first-party images out too.
  *
  * ONE GO TOOLCHAIN GROUP. `toolchain-alignment.test.ts` holds every `golang:` tag to the scaffold
  * go.mod's `go` line and postgres-migrate's `toolchain` line to it too, so the `go toolchain` group
@@ -78,6 +76,7 @@ interface Rule {
   schedule?: string[];
   separateMajorMinor?: boolean;
   automerge?: boolean;
+  dependencyDashboardApproval?: boolean;
   draftPR?: boolean;
   enabled?: boolean;
 }
@@ -97,6 +96,10 @@ interface RenovateConfig {
   draftPR?: boolean;
   updateNotScheduled?: boolean;
   rebaseWhen?: string;
+  automerge?: boolean;
+  platformAutomerge?: boolean;
+  prConcurrentLimit?: number;
+  prHourlyLimit?: number;
   vulnerabilityAlerts?: Record<string, unknown>;
   packageRules: Rule[];
   customManagers?: CustomManager[];
@@ -344,7 +347,12 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
     {
       name: 'cloudflare workers',
       slug: 'cloudflare-workers',
-      names: ['@astrojs/cloudflare', '@cloudflare/vite-plugin', 'wrangler', '@cloudflare/workers-types'],
+      names: [
+        '@astrojs/cloudflare',
+        '@cloudflare/vite-plugin',
+        'wrangler',
+        '@cloudflare/workers-types',
+      ],
       files: [CATALOG],
     },
     {
@@ -432,7 +440,6 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     `${CGA}/templates/**`,
     `${CGA}/src/dependencies/toolchain.ts`,
   ];
-  const MANAGERS = ['gomod', 'github-actions', 'dockerfile', 'custom.regex'];
   const UPDATE_TYPES = ['minor', 'patch', 'digest', 'pin'];
   /** Every named devkit group: each comes after the create-gco-app group and keeps its own branch. */
   const NAMED = [
@@ -458,39 +465,46 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     expect(group()).toBe(0);
   });
 
-  it('matches four non-npm managers on create-gco-app files, non-major only, golang and first-party images out', () => {
+  it('matches every manager on create-gco-app files, non-major only, golang, first-party images and Playwright out', () => {
     const { description, ...shape } = DEVKIT_RULES[group()]!;
     expect(typeof description).toBe('string');
-    expect(shape.matchManagers, 'no npm manager').not.toContain('npm');
     expect({
       ...shape,
       matchFileNames: sorted(shape.matchFileNames),
-      matchManagers: sorted(shape.matchManagers),
       matchPackageNames: sorted(shape.matchPackageNames),
       matchUpdateTypes: sorted(shape.matchUpdateTypes),
     }).toStrictEqual({
       matchFileNames: sorted(PATHS),
-      matchManagers: sorted(MANAGERS),
-      matchPackageNames: sorted(['!golang', '!ghcr.io/galanov-and-co/**']),
+      matchPackageNames: sorted([
+        '!golang',
+        '!ghcr.io/galanov-and-co/**',
+        '!@playwright/test',
+        '!playwright-core',
+      ]),
       matchUpdateTypes: sorted(UPDATE_TYPES),
       groupName: NAME,
+      automerge: false,
       groupSlug: 'non-major',
     });
   });
 
-  it("replaces the preset's gomod, github-actions and dockerfile non-major groups, which come before it", () => {
-    for (const manager of ['gomod', 'github-actions', 'dockerfile']) {
-      only(
-        PRESET_RULES,
-        (r) =>
-          r.matchManagers?.length === 1 &&
-          r.matchManagers[0] === manager &&
-          r.groupName !== undefined &&
-          r.matchUpdateTypes !== undefined,
-        `the preset's ${manager} non-major group`,
-      );
+  it("replaces the preset's one non-major group, which comes before it, and names the preset's Playwright keys out", () => {
+    const i = only(
+      PRESET_RULES,
+      (r) => r.groupName === 'non-major dependencies',
+      "the preset's non-major group",
+    );
+    expect(PRESET_RULES[i]!.matchManagers, 'every manager').toBeUndefined();
+    expect(i).toBeLessThan(PRESET_RULES.length);
+    // Every other preset group names a manager and packages; only Playwright's can match a catalog minor.
+    const playwright = only(
+      PRESET_RULES,
+      (r) => r.groupName === 'playwright',
+      "the preset's playwright group",
+    );
+    for (const name of PRESET_RULES[playwright]!.matchPackageNames ?? []) {
+      expect(DEVKIT_RULES[group()]!.matchPackageNames).toContain(`!${name}`);
     }
-    // No preset npm group can reach it: it names no npm manager, checked above.
   });
 
   it('every named devkit group comes after it, with its own groupName', () => {
@@ -523,6 +537,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
         rangeStrategy: 'bump',
         groupName: 'go toolchain',
         groupSlug: 'go-toolchain',
+        automerge: false,
         ...pfx,
       },
       {
@@ -531,6 +546,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
         matchDepTypes: ['toolchain'],
         groupName: 'go toolchain',
         groupSlug: 'go-toolchain',
+        automerge: false,
         ...pfx,
       },
     ]);
@@ -723,6 +739,7 @@ describe('Renovate commit prefixes: a shipped exact pin commits as deps:', () =>
       matchFileNames: ['tools/postgres-migrate/package.json'],
       matchPackageNames: ['drizzle-kit', 'drizzle-orm'],
       groupName: 'postgres-migrate drizzle',
+      automerge: false,
       groupSlug: 'postgres-migrate-drizzle',
       commitMessagePrefix: SHIPPED_PREFIX,
       additionalBranchPrefix: SHIPPED_BRANCH,
@@ -739,7 +756,7 @@ describe('Renovate commit prefixes: a shipped exact pin commits as deps:', () =>
 });
 
 describe('Renovate schedule: first-party pins on any run, third-party on Mondays', () => {
-  it('the first-party pins rule groups every first-party catalog move, a major included, and merges it once green', () => {
+  it('the first-party pins rule groups every first-party catalog move, a major included, with no approval wait and no automerge', () => {
     const i = only(
       DEVKIT_RULES,
       (r) => r.groupName === 'first-party pins',
@@ -754,8 +771,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
       groupSlug: 'first-party-pins',
       schedule: ['at any time'],
       separateMajorMinor: false,
-      automerge: true,
-      draftPR: false,
+      dependencyDashboardApproval: false,
+      automerge: false,
     });
     const later = DEVKIT_RULES.slice(i + 1).filter(
       (r) =>
@@ -764,34 +781,34 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
         (r.schedule !== undefined ||
           r.separateMajorMinor !== undefined ||
           r.automerge !== undefined ||
+          r.dependencyDashboardApproval !== undefined ||
           r.draftPR !== undefined ||
           r.groupName !== undefined),
     );
     expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
   });
 
-  it("devkit's own third-party schedule is on monday", () => {
-    expect(devkit.schedule).toEqual(['on monday']);
+  it("devkit takes the preset's schedule, and sets no window or draft key of its own", () => {
+    for (const key of [
+      'schedule',
+      'draftPR',
+      'updateNotScheduled',
+      'vulnerabilityAlerts',
+      'rebaseWhen',
+    ] as const) {
+      expect(devkit[key], key).toBeUndefined();
+    }
+    expect(DEVKIT_RULES.filter((r) => r.draftPR !== undefined).map((r) => r.groupName)).toEqual([]);
   });
 
-  it("devkit's own PRs open as drafts and stay untouched outside Monday; security fixes open ready; the preset sets none", () => {
-    expect({
-      draftPR: devkit.draftPR,
-      updateNotScheduled: devkit.updateNotScheduled,
-      vulnerabilityAlerts: devkit.vulnerabilityAlerts,
-    }).toStrictEqual({ draftPR: true, updateNotScheduled: false, vulnerabilityAlerts: { draftPR: false } });
-    // `rebaseWhen` stays the preset's `conflicted`: `updateNotScheduled: false` is what keeps the rebases to Monday.
-    expect(devkit.rebaseWhen).toBeUndefined();
-    expect(preset.rebaseWhen).toBe('conflicted');
-    // Only the first-party pins rule leaves the drafts.
-    expect(DEVKIT_RULES.filter((r) => r.draftPR !== undefined).map((r) => r.groupName)).toEqual(['first-party pins']);
-    const presetKeys = JSON.stringify(preset);
-    for (const key of ['draftPR', 'updateNotScheduled', 'vulnerabilityAlerts']) expect(presetKeys).not.toContain(`"${key}"`);
-  });
-
-  // GitHub starts the Monday cron hours late, so a morning window can close before the run starts.
-  it("the preset's third-party schedule is on monday", () => {
+  it("the preset's third-party window is Monday; branches stay untouched outside it", () => {
     expect(preset.schedule).toEqual(['on monday']);
+    expect(preset.updateNotScheduled).toBe(false);
+    expect(preset.rebaseWhen).toBe('conflicted');
+    const presetKeys = JSON.stringify(preset);
+    for (const key of ['draftPR', 'vulnerabilityAlerts'])
+      expect(presetKeys).not.toContain(`"${key}"`);
+    // A scaffold's workflow runs on the day the preset's window opens.
     const { on } = parseYaml(
       readText(`${CGA}/templates/.github/workflows/common/renovate.yml`),
     ) as {
@@ -815,7 +832,7 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
       return found.sort();
     };
     expect(windowKeys('configs/renovate/default.json')).toEqual([
-      'extends: ["config:recommended",":dependencyDashboard",":disableRateLimiting","group:monorepos"]',
+      'extends: ["config:recommended",":dependencyDashboard","group:monorepos"]',
       'schedule: ["at any time"]',
       'schedule: ["on monday"]',
       'timezone: "UTC"',
@@ -829,34 +846,65 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     expect(windowKeys('renovate.json')).toEqual([
       'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
       'schedule: ["at any time"]',
-      'schedule: ["on monday"]',
     ]);
   });
 });
 
-describe('Renovate runs: dispatched after every publish, daily, never overlapping', () => {
-  for (const [file, publish] of [
-    ['devkit-release.yml', 'publish-npm'],
-    ['devkit-publish-manual.yml', 'publish'],
-  ] as const) {
-    it(`${file} dispatches an unforced run after the publish, even when a leg of it failed`, () => {
+// The owner's guarantee (gco-portfolio#236): a weekly batch never brings back a pile of open bot PRs
+// running CI. One group merges itself; the rest wait for a person, and none may pile up.
+describe('Renovate volume: one automerged non-major group, no rebase churn, a hard PR cap', () => {
+  const template = readJson<RenovateConfig>(`${CGA}/templates/root/renovate.json`);
+  const rules = [...PRESET_RULES, ...DEVKIT_RULES, ...(template.packageRules ?? [])];
+
+  it('the preset automerges through GitHub, rebases only on a conflict and caps open PRs at 3', () => {
+    expect(preset.automerge).toBe(false);
+    expect(preset.platformAutomerge).toBe(true);
+    expect(preset.rebaseWhen).toBe('conflicted');
+    expect(preset.prConcurrentLimit).toBe(3);
+    // Renovate's default hourly limit stays: no file raises it or lifts it.
+    for (const config of [preset, devkit, template]) {
+      expect(config.prHourlyLimit).toBeUndefined();
+      expect(JSON.stringify(config)).not.toContain(':disableRateLimiting');
+    }
+    for (const key of [
+      'automerge',
+      'platformAutomerge',
+      'rebaseWhen',
+      'prConcurrentLimit',
+    ] as const) {
+      expect(devkit[key], key).toBeUndefined();
+      expect(template[key], key).toBeUndefined();
+    }
+  });
+
+  it("only the preset's non-major group automerges; every other group sets automerge: false", () => {
+    // A rule's `automerge` carries over to a later rule that regroups the same update, so each
+    // group after the non-major one turns it off itself.
+    const groups = rules.filter((r) => r.groupName);
+    expect(groups.filter((r) => r.automerge === true).map((r) => r.groupName)).toEqual([
+      'non-major dependencies',
+    ]);
+    expect(groups.filter((r) => typeof r.automerge !== 'boolean').map((r) => r.groupName)).toEqual(
+      [],
+    );
+    const nonMajor = only(
+      PRESET_RULES,
+      (r) => r.groupName === 'non-major dependencies',
+      'non-major group',
+    );
+    expect(PRESET_RULES[nonMajor]?.matchUpdateTypes).toEqual(['minor', 'patch', 'pin', 'digest']);
+    // No ungrouped rule turns automerge on: a major stays behind approval and a person merges it.
+    expect(rules.filter((r) => !r.groupName && r.automerge === true)).toEqual([]);
+  });
+});
+
+describe('Renovate runs: daily, never overlapping, never dispatched by a publish', () => {
+  // gco-portfolio#236: a dispatch after every publish ran the first-party pins branch 277 times in a week.
+  for (const file of ['devkit-release.yml', 'devkit-publish-manual.yml']) {
+    it(`${file} starts no Renovate run`, () => {
       const { doc, text } = workflow(file);
-      const jobs = doc['jobs'] as Record<string, Job>;
-      const job = jobs['renovate-dispatch'];
-      expect(job, 'the renovate-dispatch job').toBeDefined();
-      expect(job!.needs).toBe(publish);
-      expect(job!.if).toBe(`\${{ !cancelled() && needs.${publish}.result != 'skipped' }}`);
-      expect(job!.permissions).toStrictEqual({ actions: 'write' });
-      expect(job!['runs-on']).toBe('ubuntu-latest');
-      const block = text.slice(text.indexOf('\n  renovate-dispatch:'));
-      expect(block.slice(0, block.indexOf('runs-on:'))).toMatch(
-        /#\s*runner-class:\s*credential-bearing/,
-      );
-      const steps = job!.steps ?? [];
-      expect(steps).toHaveLength(1);
-      expect(steps[0]!.env?.['GH_REPO']).toBe('${{ github.repository }}');
-      expect(steps[0]!.env?.['GH_TOKEN']).toBe('${{ github.token }}');
-      expect(steps[0]!.run?.trim()).toBe('gh workflow run devkit-renovate.yml --ref main');
+      expect(Object.keys(doc['jobs'] as Record<string, Job>)).not.toContain('renovate-dispatch');
+      expect(text).not.toContain('devkit-renovate.yml');
     });
   }
 

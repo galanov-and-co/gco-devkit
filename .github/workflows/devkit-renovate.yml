@@ -1,30 +1,27 @@
 name: Renovate
 
-# WHEN RENOVATE RUNS. A first-party publish dispatches an unforced run (`renovate-dispatch` in
-# devkit-release.yml and devkit-publish-manual.yml), so a published pin moves without waiting.
-# The daily cron is the backstop for a missed dispatch, and each run also rebases a conflicted
-# PR that runs at any time (first-party pins, security fixes). Third-party branches open, rebase and
-# refresh weekly: `schedule: ["on monday"]` in the preset and renovate.json, not a morning window,
-# because GitHub starts this cron hours late, and renovate.json's `updateNotScheduled: false`
-# keeps every other run off them. No push trigger: a pin PR another merge conflicts is rebased
-# by the next run.
+# WHEN RENOVATE RUNS. Daily. Each run opens or rebases what may move that day: the first-party
+# pins PR and security fixes on any run, a rebase someone ticked in a PR body, and third-party
+# branches only on Mondays (the preset's `schedule` and
+# `updateNotScheduled: false`, gco-portfolio#236). A day's window, not a morning one, because
+# GitHub starts this cron hours late. No push trigger and no dispatch after a publish: a published
+# pin waits for the next daily run.
 #
-# MERGING A RENOVATE PR. Every PR but a first-party pin or a security fix opens as a draft
-# (renovate.json's `draftPR`), which runs no Acceptance job (devkit-ci.yml). To merge one:
-# 1. Conflicted? Tick the rebase checkbox in its body; the next run rebases it even outside Monday
-#    (this cron, or `gh workflow run devkit-renovate.yml` when the merge cannot wait for it).
-# 2. Wait for the branch's `Renovate records` run to finish: `devkit-renovate-records-push.yml` may push a
-#    records commit to it, and a push after step 3 would run the suite again.
-# 3. `gh pr ready <n> --repo galanov-and-co/gco-devkit`: `ready_for_review` starts the Acceptance jobs.
-# 4. Merge once `Build & Test` is green. Mark ready only the PRs you mean to merge that week: a
-#    ready PR's next Monday rebase runs the suite again.
+# MERGING A RENOVATE PR. Every PR opens ready and runs the light PR checks. The preset's
+# `non-major dependencies` group merges itself once its required checks pass; every other group
+# waits for a person, and at most 3 bot PRs stay open (security fixes on top). Conflicted? Tick the
+# rebase checkbox in its body; the next run rebases it. Wait for the branch's `Renovate records`
+# run, since `devkit-renovate-records-push.yml` may push a records commit to it; run the heavy
+# suites the change needs locally, or with
+# `gh workflow run devkit-acceptance-nightly.yml --ref <branch>`; merge once its checks are green.
+# Majors wait for approval on the Dependency Dashboard; tick one only when you mean to land it.
 on:
   schedule:
     - cron: "0 8 * * *" # daily 08:00 UTC
   workflow_dispatch:
     inputs:
       force:
-        description: "Ignore every schedule (RENOVATE_FORCE), so third-party branches open outside Monday too"
+        description: "Ignore every schedule (RENOVATE_FORCE), so third-party branches open outside their Monday window too"
         type: boolean
         default: false
 
@@ -32,8 +29,8 @@ permissions:
   contents: write
   pull-requests: write
 
-# One run at a time, never cancelled in progress: two publishes from separate release runs
-# must not start two runs pushing to the same branches. A newer pending run replaces an older
+# One run at a time, never cancelled in progress: the cron and a dispatch must not start two
+# runs pushing to the same branches. A newer pending run replaces an older
 # pending one and loses nothing, since each run reads the whole repository.
 concurrency:
   group: renovate

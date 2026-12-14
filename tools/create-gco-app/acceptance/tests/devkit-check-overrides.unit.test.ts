@@ -267,7 +267,7 @@ describe('shared Renovate preset — the override checker reaches its floor with
       await readFile(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf8'),
     ) as { packageRules: readonly Record<string, unknown>[] };
     const npmGroup = preset.packageRules.findIndex(
-      (rule) => rule['groupName'] === 'npm non-major dependencies',
+      (rule) => rule['groupName'] === 'non-major dependencies',
     );
     const own = preset.packageRules.findIndex(
       (rule) =>
@@ -283,6 +283,7 @@ describe('shared Renovate preset — the override checker reaches its floor with
       matchPackageNames: ['@galanov-and-co/check-stale-overrides'],
       groupName: 'check-stale-overrides',
       groupSlug: 'check-stale-overrides',
+      automerge: false,
       schedule: ['at any time'],
     });
   });
