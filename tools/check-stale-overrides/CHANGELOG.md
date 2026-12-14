@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.3](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.2...check-stale-overrides-v3.1.3) (2026-12-14)
+
+
+### Dependencies
+
+* update vitest monorepo to v5 ([#1499](https://github.com/galanov-and-co/gco-devkit/issues/1499)) ([04d5838](https://github.com/galanov-and-co/gco-devkit/commit/04d583828c1176571aa4e0401ec28ff5bc2056f0)), refs [#1395](https://github.com/galanov-and-co/gco-devkit/issues/1395)
+
 ## [3.1.2](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.1...check-stale-overrides-v3.1.2) (2026-12-02)
 
 
