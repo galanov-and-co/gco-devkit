@@ -86,7 +86,7 @@ catalog:
   # cannot pick up whatever npm serves that day: the runner image bakes browsers for
   # ONE Playwright version with no CDN to fall back to. Moving it is a contract
   # change: see gco-infra `docker/gco-runner/Dockerfile` `ARG PLAYWRIGHT_VERSION`.
-  "@playwright/test": "1.65.1"
+  "@playwright/test": "1.65.2"
   "@types/jsdom": "^30.0.0"
   "@types/node": "^26.1.1"
   jsdom: "^31.0.0"
