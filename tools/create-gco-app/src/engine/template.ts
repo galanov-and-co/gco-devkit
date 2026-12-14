@@ -11,6 +11,7 @@ import { classModuleStem } from '../manifest/classes.js';
 import { LANGUAGE_UI_PARAGRAPHS } from '../scaffold/project-files/readme-languages.js';
 import { goRoutePrefix } from './go-route-prefix.js';
 import { postgresDev } from './postgres-dev.js';
+import { websiteHost } from './website-host.js';
 import { workerPrefix } from './worker-names.js';
 
 /** A single project component (website, worker, go). */
@@ -31,6 +32,11 @@ export interface Component {
   role?: WorkerRole;
   /** A host's Durable Object class names, in `.gco.spec.json` order. Only a host records them. */
   classes?: string[];
+  /**
+   * A website's own production host, at whose root it serves (`./website-host.ts`). Missing means the project's
+   * `domain`. Only a website records one.
+   */
+  domain?: string;
 }
 
 /** What a worker is: an HTTP worker serves requests, a host holds Durable Object classes. */
@@ -94,7 +100,7 @@ export interface TemplateContext {
    * The project's component graph as of THIS render.
    *
    * REQUIRED: templates branch on it — the Astro
-   * `base` and `outDir` follow `components.filter(type === 'website').length`
+   * `base` and `outDir` follow the websites that share the project's domain (`it.websiteHost`)
    * — and Eta stringifies a missing leaf as `undefined` rather than throwing, so
    * an omitted graph silently selects the multi-website branch. A project with
    * no components yet passes `[]`, which is a different statement from "not
@@ -255,6 +261,8 @@ export async function renderTemplate(
       classModuleStem,
       // Whether a component is a worker that serves HTTP, the test of every OpenAPI site (`isHttpWorker`).
       isHttpWorker,
+      // Where a website of this graph serves: its host, zone and base (`./website-host.ts`).
+      websiteHost: (name: string) => websiteHost(name, context.components, context.domain),
       // The root README's language-UI paragraph per component type, which `add` writes too.
       languageUi: LANGUAGE_UI_PARAGRAPHS,
     });

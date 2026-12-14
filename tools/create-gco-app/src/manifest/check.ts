@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { WORKER_ROLES, isHost, workerRole, type Component, type WorkerRole } from '../engine/template.js';
+import { websiteDomainProblem } from '../engine/website-host.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { regionState } from '../generated/region.js';
 import { workflowMarkProblem } from '../generated/workflow.js';
@@ -343,6 +344,38 @@ const hostClassesReadable: ManifestExpectation = (components) =>
       ];
     });
 
+/**
+ * Only a website records a `domain`: its own production host, at whose root it serves (`websiteHost`). Each is a host
+ * name, and no two websites record the same one.
+ */
+const websiteDomainsReadable: ManifestExpectation = (components) =>
+  components
+    .filter((c) => c.domain !== undefined)
+    .flatMap((c) => {
+      if (c.type !== 'website') {
+        return [
+          {
+            mismatch: `Component "${c.type}/${c.name}" in ${SPEC_FILENAME} has "domain", which only a website holds.`,
+            fix: `Remove "domain" from "${c.name}" in ${SPEC_FILENAME}.`,
+          },
+        ];
+      }
+      const value: unknown = c.domain;
+      const problem =
+        typeof value === 'string'
+          ? websiteDomainProblem(c.name, value, '', components)
+          : `${JSON.stringify(value)} is not a host name`;
+      if (problem === undefined) return [];
+      return [
+        {
+          mismatch: `Website "${c.name}" in ${SPEC_FILENAME} has "domain": ${problem}.`,
+          fix:
+            `Write "domain" as the website's own host, such as app.example.com, or remove it for a website on the ` +
+            'project\'s "domain".',
+        },
+      ];
+    });
+
 const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   noFrontendComponents,
   onePostgresDatabase,
@@ -361,6 +394,7 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   workerRoleKnown,
   noClassesOnHttpWorkers,
   hostClassesReadable,
+  websiteDomainsReadable,
 ];
 
 function manifestMismatches(components: Component[], databases: DatabaseResource[]): Mismatch[] {

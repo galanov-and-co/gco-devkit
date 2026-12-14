@@ -41,6 +41,14 @@ async function writeDockerIgnoreEntries(projectRoot: string): Promise<void> {
   for (const entry of await ensureDockerIgnoreEntries(projectRoot)) console.log(`  .dockerignore: added ${entry}`);
 }
 
+/** The `add` options, each for the verbs its own check names. */
+interface AddOptions {
+  type?: string;
+  i18n?: boolean;
+  class?: string;
+  domain?: string;
+}
+
 export function registerAdd(program: Command): void {
   program
     .command('add <verb> <args...>')
@@ -50,8 +58,13 @@ export function registerAdd(program: Command): void {
     .option('--type <d1|postgres>', 'add schema: the database type, when a D1 and a Postgres database share the name')
     .option('--i18n', 'add worker: give the worker the i18n part, for one that shows people text')
     .option('--class <Class>', 'add durable-object: the class to add to the host')
-    .action(async (verb: string, args: string[], options: { type?: string; i18n?: boolean; class?: string }) => {
+    .option('--domain <host>', 'add website: serve the website at the root of this host of its own')
+    .action(async (verb: string, args: string[], options: AddOptions) => {
       const [arg1, arg2] = args as [string, string | undefined];
+      if (options.domain !== undefined && verb !== 'website') {
+        console.error('--domain applies to add website alone: add website <name> --domain <host>');
+        process.exit(1);
+      }
       if (options.class !== undefined && verb !== 'durable-object') {
         console.error('--class applies to add durable-object alone: add durable-object <host> [--class <Class>]');
         process.exit(1);
@@ -195,10 +208,10 @@ export function registerAdd(program: Command): void {
       } else if (COMPONENT_TYPES.includes(verb as ComponentType)) {
         // verb is the component type, arg1 = name
         try {
-          const result =
-            options.i18n === true
-              ? await addComponent(verb as ComponentType, arg1, { i18n: true })
-              : await addComponent(verb as ComponentType, arg1);
+          const result = await addComponent(verb as ComponentType, arg1, {
+            ...(options.i18n === true ? { i18n: true } : {}),
+            ...(options.domain === undefined ? {} : { domain: options.domain }),
+          });
 
           console.log(`\nAdded ${verb}/${arg1} to ${result.projectRoot}`);
           console.log(`  Component path: ${result.component.path}`);
@@ -230,14 +243,14 @@ export function registerAdd(program: Command): void {
             console.warn(`\n${ADD_CODEGEN_PENDING_NOTICE}`);
           }
 
-          // The project just went from one website to two, so the existing
+          // The project's domain went from one website to two, so the existing
           // website moved off the domain root onto its own path prefix. Name
           // the rewritten files — they are generated, but `astro.config.ts` in
           // a live project may carry hand edits.
           if (result.rebasedFiles.length > 0) {
             console.warn(
-              `\nThis project now has more than one website, so each one serves ` +
-                `from its own path prefix instead of the domain root.\n` +
+              `\nThe project's domain now has more than one website, so each one there ` +
+                `serves from its own path prefix instead of the domain root.\n` +
                 `Re-rendered in the existing website(s):`,
             );
             for (const file of result.rebasedFiles) {
@@ -276,14 +289,17 @@ export function registerAdd(program: Command): void {
               }
             }
 
-            if (result.staleAfterRebase.length > 0) {
-              console.warn(
-                `\nUpdate by hand — these are yours to own, so they were left ` +
-                  `untouched, but the URL they target has moved:`,
-              );
-              for (const file of result.staleAfterRebase) {
-                console.warn(`  ${file}`);
-              }
+          }
+
+          // A second website moves the first one's URL, by its base or by the
+          // stack's host for it, so this can be due without a re-render.
+          if (result.staleAfterRebase.length > 0) {
+            console.warn(
+              `\nUpdate by hand — these are yours to own, so they were left ` +
+                `untouched, but the URL they target has moved:`,
+            );
+            for (const file of result.staleAfterRebase) {
+              console.warn(`  ${file}`);
             }
           }
 

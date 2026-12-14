@@ -9,6 +9,7 @@ import {
   installOutsideAnyRepositoryNotice,
   registerCreate,
   resolveLocalizedWorkers,
+  resolveWebsiteDomains,
   resolveMaxTier,
   validateComponentNames,
 } from './create.js';
@@ -161,5 +162,33 @@ describe('create --i18n, as the command parses it', () => {
     ['a bare --i18n outranks a name given before it', ['--i18n', 'edge', '--i18n'], ['api', 'edge']],
   ])('%s', async (_case, flags, expected) => {
     expect(await localizedWorkersFor(...flags)).toEqual(expected);
+  });
+});
+
+describe('--website-domain', () => {
+  it('maps each named website to its host', () => {
+    expect(resolveWebsiteDomains([], ['www'])).toEqual({});
+    expect(resolveWebsiteDomains(['account=account.example.org', 'console=console.example.com'], ['www', 'account', 'console'])).toEqual({
+      account: 'account.example.org',
+      console: 'console.example.com',
+    });
+  });
+
+  it.each([['account'], ['=account.example.org'], ['account=']])('refuses %j, which is no <website>=<host>', (value) => {
+    expect(() => resolveWebsiteDomains([value], ['account'])).toThrow(
+      new Error(`--website-domain takes <website>=<host>, such as app=app.example.com; got "${value}".`),
+    );
+  });
+
+  it('refuses a website the command does not create', () => {
+    expect(() => resolveWebsiteDomains(['docs=docs.example.org'], ['www'])).toThrow(
+      new Error('--website-domain names "docs", which is not a website this command creates.'),
+    );
+  });
+
+  it('refuses a website named twice', () => {
+    expect(() => resolveWebsiteDomains(['www=a.example.org', 'www=b.example.org'], ['www'])).toThrow(
+      new Error('--website-domain names "www" twice.'),
+    );
   });
 });

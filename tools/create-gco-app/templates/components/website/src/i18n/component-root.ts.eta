@@ -1,8 +1,7 @@
-<% const websiteCount = it.components.filter((component) => component.type === 'website').length; -%>
-<% const componentRoot = websiteCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const componentRoot = it.websiteHost(it.componentName).base; -%>
 /**
- * This website's own root — `/` when it is the only website, `/<name>/` when
- * it is one of several.
+ * This website's own root — `/` when it is the only website on its host,
+ * `/<name>/` when it shares the project's domain with others.
  *
  * The scaffolder renders the same component root used by Astro and Wrangler.
  * Keeping it explicit avoids guessing from request segments: a website may

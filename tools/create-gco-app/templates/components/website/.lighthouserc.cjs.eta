@@ -19,8 +19,7 @@
  * the build's own config (`dist/` joined with the base, `server/wrangler.json`),
  * on `LIGHTHOUSE_PORT`, and the URLs gain that port.
  */ -%>
-<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
-<% const basePath = websiteCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const basePath = it.websiteHost(it.componentName).base; -%>
 <% const localePath = `${basePath}en/`; -%>
 const { readFileSync } = require('node:fs');
 const path = require('node:path');

@@ -652,6 +652,118 @@ describe('addComponent — a second website rebases the first', () => {
 });
 
 // ──────────────────────────────────────────────────────────────
+// 1c. a website with a domain of its own keeps its root
+// ──────────────────────────────────────────────────────────────
+
+/**
+ * A website whose manifest entry records a `domain` serves at the root of that host, whatever the project's domain
+ * holds: only the websites on the project's domain share it under `/<name>/`.
+ */
+describe('addComponent — a website with a domain of its own', () => {
+  async function basePair(projectRoot: string, name: string): Promise<{ base: string; outDir: string }> {
+    const source = await readText(path.join(projectRoot, 'website', name, 'astro.config.ts'));
+    const base = /^\s*base: '([^']*)',$/m.exec(source);
+    const outDir = /^\s*outDir: '([^']*)',$/m.exec(source);
+    if (!base || !outDir) throw new Error(`website/${name}/astro.config.ts is missing base or outDir`);
+    return { base: base[1]!, outDir: outDir[1]! };
+  }
+
+  it('serves at its own root, records the domain after its path, and moves no other website', async () => {
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: path.join(tmpDir, 'app'),
+      components: { website: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const projectRoot = path.join(tmpDir, 'app');
+
+    const result = await addComponent('website', 'account', { projectRoot, domain: 'account.example.org' });
+
+    expect(await basePair(projectRoot, 'main')).toEqual({ base: '/', outDir: 'dist/' });
+    expect(await basePair(projectRoot, 'account')).toEqual({ base: '/', outDir: 'dist/' });
+    expect(result.rebasedFiles).toEqual([]);
+    expect(result.removedFiles).toEqual([]);
+    // The stack now serves each website on `<name>.localhost`, so the smoke test's `/` no longer reaches `main`.
+    expect(result.staleAfterRebase).toEqual(['e2e/smoke.e2e.test.ts']);
+
+    const spec = (await readJson(path.join(projectRoot, '.gco.spec.json'))) as {
+      components: Record<string, unknown>[];
+    };
+    const account = spec.components.find((c) => c['name'] === 'account');
+    expect(Object.keys(account ?? {}).slice(0, 4)).toEqual(['type', 'name', 'path', 'domain']);
+    expect(account?.['domain']).toBe('account.example.org');
+
+    const accountDir = path.join(projectRoot, 'website', 'account');
+    const pkg = (await readJson(path.join(accountDir, 'package.json'))) as { config: Record<string, string> };
+    expect(pkg.config['PROD_SITE_URL']).toBe('https://account.example.org');
+    expect(pkg.config['STAGING_SITE_URL']).toBe('https://staging.account.example.org');
+    expect(await readText(path.join(accountDir, 'public', '_headers'))).toContain(
+      'https://staging.account.example.org/*',
+    );
+    const wrangler = await readText(path.join(accountDir, 'src', 'config', 'templates', 'wrangler.static.template.toml'));
+    expect(wrangler).toContain('routes = [ { pattern = "account.example.org/*", zone_name = "account.example.org" } ]');
+    expect(wrangler).toContain(
+      'routes = [ { pattern = "staging.account.example.org/*", zone_name = "account.example.org" } ]',
+    );
+  }, 120_000);
+
+  it('rebases the website alone on the project domain when a second one arrives there', async () => {
+    await addComponent('website', 'account', { projectRoot: tmpDir, domain: 'account.example.org' });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    expect(await basePair(tmpDir, 'main')).toEqual({ base: '/', outDir: 'dist/' });
+
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
+
+    expect(await basePair(tmpDir, 'main')).toEqual({ base: '/main', outDir: 'dist/main/' });
+    expect(await basePair(tmpDir, 'admin')).toEqual({ base: '/admin', outDir: 'dist/admin/' });
+    expect(await basePair(tmpDir, 'account')).toEqual({ base: '/', outDir: 'dist/' });
+    expect(result.rebasedFiles).toContain('website/main/astro.config.ts');
+    expect(result.rebasedFiles.filter((file) => file.startsWith('website/account/'))).toEqual([]);
+  });
+
+  it('names a subdomain of the project domain under the project zone', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'console', { projectRoot: tmpDir, domain: 'console.test.example.com' });
+
+    const wrangler = await readText(
+      path.join(tmpDir, 'website', 'console', 'src', 'config', 'templates', 'wrangler.static.template.toml'),
+    );
+    expect(wrangler).toContain(
+      'routes = [ { pattern = "console.test.example.com/*", zone_name = "test.example.com" } ]',
+    );
+    const production = await readText(
+      path.join(tmpDir, '.github', 'workflows', 'website-console-deploy-production.yml'),
+    );
+    // A subdomain has no `www.` of its own to redirect, and the site answers at its origin.
+    expect(production).not.toContain('expect-www-redirect');
+    expect(production).not.toContain('verify-url');
+  });
+
+  it.each([
+    ['worker', 'api', 'api.example.org', 'Only a website has a domain of its own'],
+    ['website', 'docs', 'test.example.com', "is the project's --domain"],
+    ['website', 'docs', 'Docs.Example.org', 'is not a host name'],
+    ['website', 'docs', 'localhost', 'is not a host name'],
+  ] as const)('refuses %s %s with domain %s', async (type, name, domain, message) => {
+    await expect(addComponent(type, name, { projectRoot: tmpDir, domain })).rejects.toThrow(message);
+    expect(await fileExists(path.join(tmpDir, type === 'worker' ? 'edge/workers' : 'website', name))).toBe(false);
+  });
+
+  it('refuses a domain another website holds', async () => {
+    await addComponent('website', 'account', { projectRoot: tmpDir, domain: 'account.example.org' });
+
+    await expect(
+      addComponent('website', 'signin', { projectRoot: tmpDir, domain: 'account.example.org' }),
+    ).rejects.toThrow('is website "account"\'s domain already');
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
 // 1c. release.yml's text after the end mark survives add
 // ──────────────────────────────────────────────────────────────
 

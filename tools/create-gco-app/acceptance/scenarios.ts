@@ -65,6 +65,11 @@ export interface ScenarioComponent {
    * caller of a host binds the host's class here. The create and add entry points apply them; the CLI one refuses them.
    */
   bindings?: readonly BindingTarget[];
+  /**
+   * A website's own host, at whose root it serves (`create --website-domain <website>=<host>`,
+   * `add website <name> --domain <host>`). Missing, the website serves on the project's domain.
+   */
+  domain?: string;
 }
 
 /** A single database to scaffold. */

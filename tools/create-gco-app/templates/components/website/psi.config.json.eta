@@ -1,9 +1,9 @@
 <% /* Production URL follows the Astro `base` plus the default locale. */ -%>
-<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
-<% const basePath = websiteCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const site = it.websiteHost(it.componentName); -%>
+<% const basePath = site.base; -%>
 <% const localePath = `${basePath}en/`; -%>
 {
-  "urls": [{ "url": "https://<%= it.domain %><%= localePath %>", "label": "Example Page" }],
+  "urls": [{ "url": "https://<%= site.host %><%= localePath %>", "label": "Example Page" }],
   "strategies": ["mobile", "desktop"],
   "categories": ["performance", "accessibility", "best-practices", "seo"],
   "concurrency": 2,

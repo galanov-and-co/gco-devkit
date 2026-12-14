@@ -233,6 +233,47 @@ describe('add i18n and --i18n', () => {
   });
 });
 
+describe('add website --domain', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(addComponent).mockClear();
+  });
+
+  it('adds the website with its own domain', async () => {
+    vi.mocked(addComponent).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'website', name: 'account', path: 'website/account', domain: 'account.example.org' },
+      scaffoldedFiles: [],
+      workflowFiles: [],
+      rebasedFiles: [],
+      rewiredFiles: [],
+      openapiConfigChanged: false,
+      removedBuildOutput: [],
+      removedFiles: [],
+      staleAfterRebase: ['e2e/smoke.e2e.test.ts'],
+      catalogChanges: [],
+    } as unknown as AddComponentResult);
+    const r = await runAdd('website', 'account', '--domain', 'account.example.org');
+    expect(r.exitCode).toBe(0);
+    expect(addComponent).toHaveBeenCalledExactlyOnceWith('website', 'account', { domain: 'account.example.org' });
+    // Named with no re-render: the second website moved the first one's host in the stack.
+    expect(console.warn).toHaveBeenCalledWith('  e2e/smoke.e2e.test.ts');
+  });
+
+  it('refuses --domain on any verb but website, before calling it', async () => {
+    const r = await runAdd('worker', 'api', '--domain', 'api.example.org');
+    expect(r).toEqual({
+      exitCode: 1,
+      stderr: '--domain applies to add website alone: add website <name> --domain <host>\n',
+    });
+    expect(addComponent).not.toHaveBeenCalled();
+  });
+});
+
 describe('add — the catalog lines it wrote', () => {
   const lines = (): string[] => vi.mocked(console.log).mock.calls.map((call) => call.join(' '));
   beforeEach(() => {

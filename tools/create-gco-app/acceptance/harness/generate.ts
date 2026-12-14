@@ -205,6 +205,7 @@ export async function generateViaCreate(
     durableObjects: hostNames(scenario),
     databases: groupDatabases(scenario),
     localizedWorkers: localizedWorkers(scenario),
+    websiteDomains: websiteDomains(scenario),
     ...(opts.i18n ? { i18n: opts.i18n } : {}),
     ...(opts.goModTidy === false ? { goModTidy: false } : {}),
     install: false,
@@ -269,6 +270,7 @@ export async function generateViaAdd(
       projectRoot: projectDir,
       skipInstall: true,
       ...(comp.localized === true ? { i18n: true } : {}),
+      ...(comp.domain === undefined ? {} : { domain: comp.domain }),
     });
   }
   await applyBindings(projectDir, scenario);
@@ -427,6 +429,13 @@ function localizedWorkers(scenario: Scenario): string[] {
   return scenario.components.filter((c) => c.type === 'worker' && c.localized === true).map((c) => c.name);
 }
 
+/** The scenario's websites with a host of their own: `createProject()`'s `websiteDomains`, the CLI's `--website-domain`. */
+function websiteDomains(scenario: Scenario): Record<string, string> {
+  return Object.fromEntries(
+    scenario.components.flatMap((c) => (c.type === 'website' && c.domain !== undefined ? [[c.name, c.domain]] : [])),
+  );
+}
+
 /** Group a scenario's databases into the `createProject()` `databases` shape. */
 function groupDatabases(scenario: Scenario): {
   d1?: string[];
@@ -453,6 +462,9 @@ function componentFlags(scenario: Scenario): string[] {
   }
   for (const name of localizedWorkers(scenario)) {
     flags.push('--i18n', name);
+  }
+  for (const [name, domain] of Object.entries(websiteDomains(scenario))) {
+    flags.push('--website-domain', `${name}=${domain}`);
   }
   return flags;
 }

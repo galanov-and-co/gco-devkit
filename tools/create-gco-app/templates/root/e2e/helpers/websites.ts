@@ -15,7 +15,10 @@ export interface Website {
   readonly name: string;
   /** The website's directory, relative to the repository root. */
   readonly dir: string;
-  /** The path the website is served under: `/` when it is the only one, `/<name>/` otherwise. */
+  /**
+   * The path the website is served under: `/` when it has a `domain` of its own or is the only one on the project's
+   * domain, `/<name>/` when it shares that domain with others.
+   */
   readonly base: string;
   /**
    * The host the stack's Traefik serves it on when there are several, `<name>.localhost`, every path on it: `astro
@@ -27,18 +30,25 @@ export interface Website {
 }
 
 interface Spec {
-  readonly components?: readonly { type: string; name: string; path: string }[];
+  readonly domain?: string;
+  readonly components?: readonly { type: string; name: string; path: string; domain?: string }[];
 }
 
-const declared = (readJson<Spec>('.gco.spec.json').components ?? []).filter(
-  (component) => component.type === 'website',
-);
+const spec = readJson<Spec>('.gco.spec.json');
+const declared = (spec.components ?? []).filter((component) => component.type === 'website');
+
+/** Whether a website serves on a host of its own: its `domain`, not the project's. */
+const ownHost = (component: (typeof declared)[number]): boolean =>
+  component.domain !== undefined && component.domain !== spec.domain;
+
+/** The websites that share the project's domain. */
+const sharing = declared.filter((component) => !ownHost(component)).length;
 
 /** Every website `.gco.spec.json` declares. */
 export const WEBSITES: readonly Website[] = declared.map((component) => ({
   name: component.name,
   dir: component.path,
-  base: declared.length === 1 ? '/' : `/${component.name}/`,
+  base: ownHost(component) || sharing === 1 ? '/' : `/${component.name}/`,
   host: declared.length === 1 ? undefined : `${component.name}.localhost`,
   siteName: readJson<{ config: { PROJECT_NAME: string } }>(
     path.join(component.path, 'package.json'),

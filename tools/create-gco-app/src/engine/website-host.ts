@@ -1,0 +1,68 @@
+import type { Component } from './template.js';
+
+/**
+ * Where a website serves: its host, the Cloudflare zone its routes name, and its path on that host.
+ *
+ * A website serves on the project's `--domain` unless its `.gco.spec.json` entry records a `domain` of its own. The
+ * websites on the project's domain share it: the only one owns its root, and two or more each own `/<name>/`. A
+ * website with its own domain is alone on that host, so it owns its root whatever the project holds. A `domain` equal
+ * to the project's is read as none: `create` and `add` refuse to write one.
+ */
+export interface WebsiteHost {
+  /** The production host, `https://<host>` being the site's origin. */
+  host: string;
+  /** The staging host, `staging.<host>`. */
+  stagingHost: string;
+  /**
+   * The zone the website's routes name: the project's `--domain` for its own host or a subdomain of it, else the
+   * website's domain, which is then the apex of a zone of its own.
+   */
+  zone: string;
+  /** Whether the website owns the root of its host. */
+  atRoot: boolean;
+  /** The serving path, with its trailing slash: `/` at the root, `/<name>/` on a shared host. */
+  base: string;
+}
+
+/**
+ * The website `name` of `components`, served on `projectDomain` unless it records its own `domain`. A name the graph
+ * does not hold is read as a website on `projectDomain`, beside the graph's websites there.
+ */
+export function websiteHost(name: string, components: readonly Component[], projectDomain: string): WebsiteHost {
+  const onProjectDomain = (domain: string | undefined): boolean => domain === undefined || domain === projectDomain;
+  const own = components.find((c) => c.type === 'website' && c.name === name)?.domain;
+  const host = own ?? projectDomain;
+  const sharing = components.filter((c) => c.type === 'website' && onProjectDomain(c.domain)).length;
+  const atRoot = !onProjectDomain(own) || sharing === 1;
+  return {
+    host,
+    stagingHost: `staging.${host}`,
+    zone: host === projectDomain || host.endsWith(`.${projectDomain}`) ? projectDomain : host,
+    atRoot,
+    base: atRoot ? '/' : `/${name}/`,
+  };
+}
+
+/** A host name: two or more dot-separated labels of lowercase letters, digits and inner hyphens. */
+const HOST_NAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Why `domain` cannot be the own domain of website `name`, or undefined when it can: a host name, not the project's
+ * `--domain` (a website on it leaves `domain` out), and no other website's.
+ */
+export function websiteDomainProblem(
+  name: string,
+  domain: string,
+  projectDomain: string,
+  components: readonly Component[],
+): string | undefined {
+  if (!HOST_NAME.test(domain)) {
+    return `"${domain}" is not a host name such as app.example.com (lowercase letters, digits, hyphens and dots)`;
+  }
+  if (domain === projectDomain) {
+    return `"${domain}" is the project's --domain, which a website without a domain of its own serves on`;
+  }
+  const other = components.find((c) => c.type === 'website' && c.name !== name && c.domain === domain);
+  if (other !== undefined) return `"${domain}" is website "${other.name}"'s domain already`;
+  return undefined;
+}

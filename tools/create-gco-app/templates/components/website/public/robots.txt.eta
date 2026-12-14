@@ -14,8 +14,8 @@
  * otherwise unlinked path in a world-readable file.
  */
 -%>
-<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
-<% const basePath = websiteCount === 1 ? '/' : `/${it.componentName}/`; -%>
+<% const site = it.websiteHost(it.componentName); -%>
+<% const basePath = site.base; -%>
 User-agent: *
 Allow: /
-Sitemap: https://<%= it.domain %><%= basePath %>sitemap-index.xml
+Sitemap: https://<%= site.host %><%= basePath %>sitemap-index.xml

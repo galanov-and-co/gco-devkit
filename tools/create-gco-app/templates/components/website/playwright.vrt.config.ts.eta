@@ -1,5 +1,4 @@
-<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
-<% const isSoleWebsite = websiteCount === 1; -%>
+<% const atRoot = it.websiteHost(it.componentName).atRoot; -%>
 import {
   createBaseConfig,
   createReporters,
@@ -61,14 +60,14 @@ const PREVIEW_URL = process.env['PREVIEW_URL'] || `http://localhost:${PREVIEW_PO
 // SSR mode (`output: 'server'`) writes no page into `dist/`: the built Worker renders them, so the web server
 // below is that Worker under `wrangler dev`, with the config the build generates. It needs workerd for the
 // container's platform: on an arm64 Mac the amd64 runner has none, so serve the build on the host
-// (`pnpm exec wrangler dev -c <%= isSoleWebsite ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json`) and
+// (`pnpm exec wrangler dev -c <%= atRoot ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json`) and
 // point PREVIEW_URL at it.
 // Read beside this file, not from the current directory: a tool may load the config from elsewhere.
 const SSR =
   parseFrontendMode(readFileSync(new URL(FRONTEND_MODE_FILE, import.meta.url), 'utf8')) === 'ssr';
 const STATIC_SERVER = `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching dist`;
 const WORKER_SERVER =
-  `node_modules/.bin/wrangler dev -c <%= isSoleWebsite ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json ` +
+  `node_modules/.bin/wrangler dev -c <%= atRoot ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json ` +
   `--ip localhost --port ${PREVIEW_PORT}`;
 
 // noinspection JSUnusedGlobalSymbols
@@ -128,9 +127,9 @@ export default defineConfig({
   // populate.
   webServer: PREVIEW_URL.includes('localhost')
     ? {
-<% if (isSoleWebsite) { -%>
-        // Serve `dist/` at the server root. This website is the project's
-        // only one, so `astro.config.ts` sets `base: '/'` and
+<% if (atRoot) { -%>
+        // Serve `dist/` at the server root. This website is the only one on
+        // its host, so `astro.config.ts` sets `base: '/'` and
         // `outDir: 'dist/'` — routes are absolute from `/` and `dist/` holds
         // `index.html` directly.
 <% } else { -%>

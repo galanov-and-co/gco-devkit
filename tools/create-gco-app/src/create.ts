@@ -37,6 +37,7 @@ import {
   firstPathSegments,
   SERVER_SPEC_PATH,
 } from './engine/go-route-prefix.js';
+import { websiteDomainProblem } from './engine/website-host.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -55,7 +56,7 @@ import {
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import { assertOnePostgresDatabase, withBoundDatabases } from './manifest/bindings.js';
-import { withHostClasses, withI18n } from './manifest/write.js';
+import { withHostClasses, withI18n, withWebsiteDomain } from './manifest/write.js';
 import { classNameProblem, hostClassName } from './manifest/classes.js';
 import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
@@ -101,6 +102,11 @@ export interface CreateOptions {
    * the class of its own name (`tenant` → `Tenant`). Their names are unique with every other component's.
    */
   durableObjects?: string[];
+  /**
+   * The websites, of `components.website`, that serve at the root of a host of their own (`--website-domain`): each
+   * one's manifest entry records that `domain`. Every other website serves on `domain`.
+   */
+  websiteDomains?: Readonly<Record<string, string>>;
   components: {
     website?: string[];
     worker?: string[];
@@ -662,6 +668,21 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     }
   }
 
+  // The websites with a domain of their own: each must be one this project creates, on a host of its own.
+  const websiteDomains = new Map(Object.entries(options.websiteDomains ?? {}));
+  const withDomains: Component[] = (components.website ?? []).map((name) => {
+    const bare: Component = { type: 'website', name, path: resolveComponentPath('website', name) };
+    const own = websiteDomains.get(name);
+    return own === undefined ? bare : withWebsiteDomain(bare, own);
+  });
+  for (const [name, own] of websiteDomains) {
+    if (!(components.website ?? []).includes(name)) {
+      throw new Error(`websiteDomains names "${name}", which is not among the websites this project creates.`);
+    }
+    const problem = websiteDomainProblem(name, own, domain, withDomains);
+    if (problem !== undefined) throw new Error(`Cannot give website "${name}" the domain ${problem}.`);
+  }
+
   // Fail before creating the target directory: Cloudflare rejects a Worker name over 63
   // characters, and every website and Worker deploys as `<project>-<component>-production`.
   assertWorkerNamesFit(
@@ -691,7 +712,9 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     const bindings = hosts.includes(name) ? [] : inferImplicitBinding(type, requestedDatabases);
     const bare: Component = { type, name, path: resolveComponentPath(type, name) };
     const plain = hosts.includes(name) ? withHostClasses(bare, [hostClassName(name)]) : bare;
-    const unbound = type === 'worker' && localized.has(name) ? withI18n(plain) : plain;
+    const own = type === 'website' ? websiteDomains.get(name) : undefined;
+    const placed = own === undefined ? plain : withWebsiteDomain(plain, own);
+    const unbound = type === 'worker' && localized.has(name) ? withI18n(placed) : placed;
     return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
 
@@ -748,6 +771,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
 
   // 8. Add components via addComponent()
   for (const [type, name] of componentEntries) {
+    const ownDomain = type === 'website' ? websiteDomains.get(name) : undefined;
     await addComponent(type, name, {
       projectRoot: targetDir,
       skipInstall: true,
@@ -757,6 +781,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       skipGoModTidy: !(options.goModTidy ?? true),
       ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
       ...(hosts.includes(name) ? { classes: [hostClassName(name)] } : {}),
+      ...(ownDomain === undefined ? {} : { domain: ownDomain }),
     });
   }
 

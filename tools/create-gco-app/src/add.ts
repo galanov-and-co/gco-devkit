@@ -10,6 +10,7 @@ import {
   SERVER_SPEC_PATH,
 } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
+import { websiteDomainProblem, websiteHost } from './engine/website-host.js';
 import { findProjectRoot } from './manifest/find.js';
 import { classModuleFile, classModuleStem, classNameProblem, hostClassName } from './manifest/classes.js';
 import { journalFor, readCheckedManifest, readManifest, type ProjectManifest } from './manifest/read.js';
@@ -25,6 +26,7 @@ import {
   updateComponentBindings,
   withHostClasses,
   withI18n,
+  withWebsiteDomain,
 } from './manifest/write.js';
 import {
   WEBSITE_BASE_DEPENDENT_ETA,
@@ -419,6 +421,12 @@ export interface AddComponentOptions {
    * alone.
    */
   classes?: string[];
+  /**
+   * Serve the website at the root of this host of its own (`add website <name> --domain <host>`): its manifest entry
+   * records `"domain"`, and it keeps `/` whatever other websites the project holds (`websiteHost`). For a website
+   * alone.
+   */
+  domain?: string;
 }
 
 export interface AddComponentResult {
@@ -551,6 +559,12 @@ export async function addComponent(
     );
   }
 
+  if (options.domain !== undefined) {
+    if (type !== 'website') throw new Error(`Only a website has a domain of its own; "${type}/${name}" is not one.`);
+    const problem = websiteDomainProblem(name, options.domain, manifest.spec.domain, manifest.spec.components);
+    if (problem !== undefined) throw new Error(`Cannot give website "${name}" the domain ${problem}.`);
+  }
+
   // Before anything is written: the Worker names this component deploys to must fit Cloudflare.
   assertWorkerNamesFit(manifest.name, [{ type, name }]);
   assertNotReservedRouteName(type, name);
@@ -616,7 +630,8 @@ export async function addComponent(
 
   const bare: Component = { type, name, path: componentPath };
   const plain = options.classes === undefined ? bare : withHostClasses(bare, options.classes);
-  const unbound = options.i18n === true ? withI18n(plain) : plain;
+  const placed = options.domain === undefined ? plain : withWebsiteDomain(plain, options.domain);
+  const unbound = options.i18n === true ? withI18n(placed) : placed;
   const component = bindings ? withBoundDatabases(unbound, bindings) : unbound;
 
   // Build template context
@@ -792,13 +807,7 @@ export async function addComponent(
     removedBuildOutput,
     removedFiles,
     staleAfterRebase: [
-      ...staleAfterRebase(
-        projectRoot,
-        rebasedFiles,
-        component.type === 'website'
-          ? manifest.spec.components.find((candidate) => candidate.type === 'website')
-          : undefined,
-      ),
+      ...staleAfterRebase(projectRoot, component, manifest.spec.components, rebasedFiles),
       // An edited router rule of the first website still matches the root its base has left.
       ...(keptRouterRules.length > 0 ? ['compose.yaml'] : []),
     ],
@@ -847,7 +856,11 @@ export const WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
 ];
 
 /**
- * The subset of `WEBSITE_BASE_STALE_AFTER_REBASE` this project actually has.
+ * The subset of `WEBSITE_BASE_STALE_AFTER_REBASE` this project actually has, and of
+ * `WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE` in each website `rebasedFiles` moved off the root.
+ *
+ * The root list follows the project's second website, whatever its host: from then on the stack serves each website
+ * on `<name>.localhost` (`compose.yaml`), so the smoke test's `/` stops reaching the first one.
  *
  * The user owns these files and may legitimately have deleted or renamed them,
  * so a missing one is dropped rather than reported — and never thrown on:
@@ -857,18 +870,23 @@ export const WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
  */
 function staleAfterRebase(
   projectRoot: string,
-  rebasedFiles: string[],
-  rebasedWebsite?: Component,
+  added: Component,
+  componentsBefore: readonly Component[],
+  rebasedFiles: readonly string[],
 ): string[] {
-  if (rebasedFiles.length === 0) return [];
-  const rootStale = WEBSITE_BASE_STALE_AFTER_REBASE.filter((relPath) =>
-    existsSync(path.join(projectRoot, relPath)),
+  const secondWebsite =
+    added.type === 'website' && componentsBefore.filter((c) => c.type === 'website').length === 1;
+  const rootStale = secondWebsite
+    ? WEBSITE_BASE_STALE_AFTER_REBASE.filter((relPath) => existsSync(path.join(projectRoot, relPath)))
+    : [];
+  const rebasedWebsites = componentsBefore.filter(
+    (c) => c.type === 'website' && rebasedFiles.some((file) => file.startsWith(`${c.path}/`)),
   );
-  if (!rebasedWebsite) return rootStale;
-
-  const websiteStale = WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE.map((relPath) =>
-    path.join(rebasedWebsite.path, relPath),
-  ).filter((relPath) => existsSync(path.join(projectRoot, relPath)));
+  const websiteStale = rebasedWebsites.flatMap((website) =>
+    WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE.map((relPath) => path.join(website.path, relPath)).filter((relPath) =>
+      existsSync(path.join(projectRoot, relPath)),
+    ),
+  );
   return [...rootStale, ...websiteStale];
 }
 
@@ -903,8 +921,8 @@ async function rewireMobileApiClients(
 }
 
 /**
- * Re-render the base-dependent files of every PRE-EXISTING website when the
- * project crosses from one website to two.
+ * Re-render the base-dependent files of the PRE-EXISTING website a second
+ * website on the project's domain moves off its root.
  *
  * A component is rendered against the graph as it stood when it was added —
  * `create` scaffolds through `addComponent` too, so this is not an `add`-only
@@ -915,9 +933,11 @@ async function rewireMobileApiClients(
  *
  * Scoped tightly on purpose:
  *
- *  - only on the **1 → 2** transition. At 2 → 3 the existing websites already
- *    carry their own prefix and re-rendering them would just overwrite user
- *    edits to produce identical bytes.
+ *  - only on the **1 → 2** transition of the websites on the project's
+ *    domain. At 2 → 3 the existing websites already carry their own prefix and
+ *    re-rendering them would just overwrite user edits to produce identical
+ *    bytes. A website with a `domain` of its own stays at its root, and adding
+ *    one moves nothing (`websiteHost`).
  *  - only `WEBSITE_BASE_DEPENDENT_ETA`, not the component's whole `.eta` set.
  *    A full `rescaffoldComponentEta` here would also revert `package.json`,
  *    `index.astro` and `BaseLayout.astro` to template state.
@@ -947,13 +967,20 @@ async function rebaseSiblingWebsites(
   });
   if (added.type !== 'website') return nothingToDo();
 
-  const priorWebsites = componentsBefore.filter((c) => c.type === 'website');
-  if (priorWebsites.length !== 1) return nothingToDo();
+  // The websites this add moves off the root: at most the one that was alone on the project's domain.
+  const componentsAfter = [...componentsBefore, added];
+  const movedWebsites = componentsBefore.filter(
+    (c) =>
+      c.type === 'website' &&
+      websiteHost(c.name, componentsBefore, context.domain).atRoot &&
+      !websiteHost(c.name, componentsAfter, context.domain).atRoot,
+  );
+  if (movedWebsites.length === 0) return nothingToDo();
 
   const rebasedFiles: string[] = [];
   const removedBuildOutput: string[] = [];
   const removedFiles: string[] = [];
-  for (const sibling of priorWebsites) {
+  for (const sibling of movedWebsites) {
     const siblingContext = {
       ...context,
       componentName: sibling.name,
