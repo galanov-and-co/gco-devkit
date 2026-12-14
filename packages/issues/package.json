@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/issues",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "type": "module",
   "description": "The GCO work-tracking verbs — capture, groom, promote and start issues on the GCO Portfolio project — as a library with a CLI on top",
   "repository": {
