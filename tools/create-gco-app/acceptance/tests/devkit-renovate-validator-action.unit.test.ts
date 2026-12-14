@@ -795,6 +795,16 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
         key: 'dependencyDashboardApproval',
         value: true,
         matchers: {
+          matchFileNames: ['tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'],
+          matchPackageNames: ['@sentry/cli'],
+          matchUpdateTypes: ['major'],
+        },
+      },
+      {
+        file: 'renovate.json',
+        key: 'dependencyDashboardApproval',
+        value: true,
+        matchers: {
           matchFileNames: [
             'packages/agent/package.json',
             'packages/agent-pi/package.json',
@@ -810,6 +820,12 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
         key: 'dependencyDashboardApproval',
         value: false,
         matchers: renovateMajor,
+      },
+      {
+        file: 'renovate.json',
+        key: 'dependencyDashboardApproval',
+        value: true,
+        matchers: { matchPackageNames: ['@formatjs/intl-getcanonicallocales'], matchUpdateTypes: ['major'] },
       },
       {
         file: TEMPLATE_RENOVATE_JSON,
