@@ -834,6 +834,7 @@ describe('scanner image pins — Renovate reachability', () => {
       matchFileNames?: string[];
       allowedVersions?: string;
       groupName?: string;
+      automerge?: boolean;
     }
 
     // The FormatJS ties (`<=x.y.z`, after the caps) hold a product at the release packages/i18n tests;
@@ -889,7 +890,9 @@ describe('scanner image pins — Renovate reachability', () => {
         Object.keys(group ?? {})
           .filter((key) => key !== 'description')
           .sort(),
-      ).toEqual(['groupName', 'groupSlug', 'matchPackageNames', 'matchUpdateTypes']);
+      ).toEqual(['automerge', 'groupName', 'groupSlug', 'matchPackageNames', 'matchUpdateTypes']);
+      // Every group but the non-major one keeps a major out of the preset's automerge (gco-portfolio#236).
+      expect(group?.automerge).toBe(false);
     });
 
     // gco-devkit's own copies (the catalog, packages/i18n, i18n-cli, the preset) are left out by file, and its lock
