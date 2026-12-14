@@ -11,9 +11,14 @@ name: Common - Release
 # Trigger on every push to main. Release-please only creates/updates PRs and GitHub releases —
 # it does not deploy.<%= shipsArtifacts ? ' Staging deploy jobs gate on releases_created.' : '' %> Using push (instead of
 # workflow_run) means new services don't require changes to this file's trigger list.
+# A push run only cuts the releases of merged release PRs; the daily run, or a dispatch, also opens
+# and updates the release PRs, so a merge no longer rewrites every open release PR and starts its
+# checks (galanov-and-co/gco-portfolio#236).
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -30,6 +35,7 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release.yml@v1
     with:
       github-environment: prod
+      skip-github-pull-request: ${{ github.event_name == 'push' }}
     secrets: inherit
 <% if (shipsArtifacts) { -%>
 
