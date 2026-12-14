@@ -232,21 +232,21 @@ catalogs:
     # `dependencies`, so `expo install --fix` never sees it and never realigns
     # it: on every SDK major it must be moved BY HAND, in the same edit as `expo`.
     '@expo/html-elements': '58.0.3'
-    react: '19.3.1'
-    react-dom: '19.3.1'
+    react: '19.3.0'
+    react-dom: '19.3.0'
     react-native: '0.88.1'
-    react-native-reanimated: '4.8.1'
+    react-native-reanimated: '4.7.1'
     react-native-safe-area-context: '~5.11.1'
-    react-native-screens: '~4.31.0'
-    react-native-svg: '15.16.2'
+    react-native-screens: '~4.30.1'
+    react-native-svg: '15.16.0'
     react-native-web: '~0.21.4'
-    react-native-worklets: '0.14.1'
-    '@sentry/react-native': '~8.38.0'
-    # Pinned EXACTLY by `@sentry/react-native@8.38.0`'s own dependencies (rule
+    react-native-worklets: '0.13.0'
+    '@sentry/react-native': '~8.28.1'
+    # Pinned EXACTLY by `@sentry/react-native@8.28.0`'s own dependencies (rule
     # R4). The app declared it because `@sentry/react-native` 7.11's release-build
     # upload steps looked for the CLI from the app directory, where pnpm's
     # isolated layout keeps a dependency of `@sentry/react-native` out of reach,
-    # so both uploads failed (gco-devkit#982). On 8.38.0, the pinned release,
+    # so both uploads failed (gco-devkit#982). On 8.28.0, the pinned release,
     # the Gradle task (`sentry.gradle.kts` `resolveSentryCliPackagePath`) and
     # both Xcode scripts resolve the CLI from `@sentry/react-native`'s own
     # location, and `<app>/node_modules/@sentry/cli` is only the Gradle task's
@@ -254,7 +254,7 @@ catalogs:
     # The declaration stays until a release build's upload is exercised without
     # it (gco-devkit#1350). Until then, move it with `@sentry/react-native`, to
     # the version that release pins.
-    '@sentry/cli': '3.8.2'
+    '@sentry/cli': '3.8.0'
     # Read from `expo`'s own `dependencies`, not from the manifest (rule R3), so
     # `bundled-natives.test.ts` does not judge it. Assertion [1] of the
     # catalog-boundary test is what holds this spec, and it compares the SPEC and
