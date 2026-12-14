@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/agent-codex",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "type": "module",
   "description": "The Codex harness of @galanov-and-co/agent, on Node: codex({ auth }), passed to createAgent",
   "repository": {
