@@ -1,0 +1,18 @@
+/* The stylesheet of a page that uses every class of the package: the VRT page, and what the size budget weighs.
+   Wired as an app wires the package (`tests/fixture`), scanning only the page. */
+@import 'tailwindcss' source(none);
+
+@source './page.html';
+
+@import '@galanov-and-co/design/theme.css';
+
+@plugin 'daisyui' {
+  themes: false;
+  logs: false;
+  include: button;
+  exclude: properties;
+}
+
+@import '@galanov-and-co/design/daisyui-theme.css';
+@import '@galanov-and-co/design/base.css';
+@import '@galanov-and-co/design/utilities.css';

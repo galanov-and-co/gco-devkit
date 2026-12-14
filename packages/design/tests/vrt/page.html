@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-brand-font="swap">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design package</title>
+    <link rel="stylesheet" href="../../src/fonts.css" />
+    <link rel="stylesheet" href=".build/design.css" />
+    <style>
+      /* The page's own layout, as an app's would be: the package lays out nothing. */
+      main {
+        display: grid;
+        align-content: start;
+        gap: var(--space-3);
+        padding: var(--space-2);
+      }
+      section {
+        display: grid;
+        align-content: start;
+        gap: var(--space-2);
+      }
+      [data-row] {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: start;
+        gap: var(--space-2);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header-bar" data-testid="header">
+      <div class="header-brand"><strong>Example</strong></div>
+      <nav class="header-nav" aria-label="Main">
+        <a class="header-link" href="#docs" aria-current="page">Docs</a>
+        <a class="header-link" href="#pricing">Pricing</a>
+        <a class="btn btn-primary" href="#start">Get started</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section data-testid="buttons">
+        <h2>Buttons</h2>
+        <p data-row>
+          <button class="btn" type="button" data-testid="plain">Copy link</button>
+          <button class="btn btn-primary" type="button" data-testid="primary">Continue</button>
+        </p>
+        <p data-row>
+          <button class="btn" type="button" aria-disabled="true">Copy link</button>
+          <a class="btn btn-primary" role="link" aria-disabled="true">Continue</a>
+          <button class="btn" type="button" disabled>Save</button>
+        </p>
+      </section>
+      <section data-testid="messages">
+        <h2>Messages</h2>
+        <p class="notice" role="status">
+          Your plan renews on <strong>1 March</strong>. <a href="#plan">See plan</a>
+        </p>
+        <p class="hint" role="status">Copied.</p>
+        <p>Body text with a <a href="#link">link</a> and <code>inline-code</code>.</p>
+      </section>
+    </main>
+  </body>
+</html>
