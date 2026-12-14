@@ -61,10 +61,17 @@ concurrency:
   group: website-${{ inputs.website-path }}-${{ github.ref }}
   cancel-in-progress: true
 
+# HEAVY CI IS OFF BY DEFAULT (gco-portfolio#236). Every job below opens its `if:` with one gate: it runs on a
+# workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
+# workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
+# the gate follows the caller. A private repository runs this suite locally, or dispatches its caller to run it here.
+# The exact text is pinned by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   setup:
     name: Setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     timeout-minutes: 5
     outputs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
@@ -110,6 +117,8 @@ jobs:
   build_website:
     name: Build Website
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Build Frontend job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=177, longest 749s (job 115540199540);
     #   n=70, longest 346s. No timeout kills; every cancel was runner-less or a concurrency cancel. Install is timed
@@ -211,6 +220,8 @@ jobs:
     name: Unit Tests
     needs: setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Unit Tests job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=166, longest 584s (job 115200903757); n=65, longest
     #   352s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -270,6 +281,8 @@ jobs:
   integration_tests:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Integration Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=161, longest 604s (job 114561154882);
     #   n=66, longest 328s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -320,6 +333,8 @@ jobs:
     name: Lint
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Lint job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=154, longest 598s (job 115925379312); n=65, longest
     #   376s. One kill at the 10-minute budget (job 115194482901, cut in Code lint), at least 10m34s with its untried
@@ -420,9 +435,10 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      inputs.enable-performance &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (inputs.enable-performance &&
       (github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
     # §13, re-derived. Sample: every caller's Page Weight Budgets job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=125, longest 465s (job 115617045880);
     #   n=60, longest 361s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -503,9 +519,10 @@ jobs:
     #   a recorded band from a real host change; until then the pin stands.
     runs-on: ubuntu-latest
     if: >-
-      inputs.enable-performance &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (inputs.enable-performance &&
       (github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
     timeout-minutes: 15
     defaults:
       run:
@@ -647,9 +664,10 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      inputs.enable-a11y &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (inputs.enable-a11y &&
       (github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
     # §13, re-derived. Sample: every caller's Accessibility Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=124, longest 489s (job 115616997636);
     #   n=35, longest 329s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -728,9 +746,10 @@ jobs:
     #   consumer must not render on different hosts.
     runs-on: ubuntu-latest
     if: >-
-      inputs.enable-vrt &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (inputs.enable-vrt &&
       (github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
     # §13, re-derived. Sample: every caller's Visual Regression Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, `ubuntu-latest` only. Successes: n=127, longest 890s (job
     #   114945100287); n=60, longest 494s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -828,9 +847,10 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      inputs.enable-seo &&
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (inputs.enable-seo &&
       (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
-      (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]')
+      (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]'))
     # §13, re-derived. Sample: every caller's SEO Validation job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=111, longest 298s (job 114906280264);
     #   n=62, longest 291s. 47 kills at the 5-minute budget, 46 in nightale (latest job 117647047329, cut in Install
@@ -920,6 +940,8 @@ jobs:
     name: Deploy Dry Run (${{ matrix.environment }})
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     # The deploy step of a release deploy, without the route guard, read-back and site checks:
     # resolve, npx fetch and a dry-run bundle are each under a minute.
     timeout-minutes: 10

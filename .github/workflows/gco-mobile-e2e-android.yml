@@ -120,6 +120,11 @@ concurrency:
   group: gco-mobile-e2e-android-${{ inputs.component-path }}-${{ github.ref }}
   cancel-in-progress: true
 
+# HEAVY CI IS OFF BY DEFAULT (gco-portfolio#236). Every job below opens its `if:` with one gate: it runs on a
+# workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
+# workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
+# the gate follows the caller. A private repository runs this suite locally, or dispatches its caller to run it here.
+# The exact text is pinned by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   android-e2e:
     name: Android E2E (Maestro)
@@ -127,6 +132,8 @@ jobs:
     #   Google publishes no Linux/aarch64 Android emulator, so this job has no path off
     #   `ubuntu-latest` at any price. Not a cost decision.
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     timeout-minutes: 60
     env:
       API_LEVEL: ${{ inputs.api-level }}

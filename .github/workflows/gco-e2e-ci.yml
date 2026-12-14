@@ -82,10 +82,17 @@ concurrency:
   group: e2e-${{ inputs.website-path }}-${{ github.ref }}
   cancel-in-progress: true
 
+# HEAVY CI IS OFF BY DEFAULT (gco-portfolio#236). Every job below opens its `if:` with one gate: it runs on a
+# workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
+# workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
+# the gate follows the caller. A private repository runs this suite locally, or dispatches its caller to run it here.
+# The exact text is pinned by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   lint:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true'
     timeout-minutes: 10
     defaults:
       run:
@@ -140,9 +147,10 @@ jobs:
     name: Full-Stack E2E Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name != 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      ((github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')) &&
-      inputs.shards < 2
+      inputs.shards < 2)
     # Budget: 2 x 30m36s = 61m12s, rounded up to 65 (reusable-workflows §13).
     # Sample: n=39, every attempt of every gco-iam E2E job that started on a runner from 2026-10-08 to
     # 2026-10-12 (UTC), on fleet hosts gco-runner-10, -11, -12, -17 and -20. Take it with
@@ -507,9 +515,10 @@ jobs:
     name: Full-Stack E2E Tests, shard
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name != 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      ((github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')) &&
-      inputs.shards >= 2
+      inputs.shards >= 2)
     strategy:
       # Every shard runs to the end, so the merged report holds every failure.
       fail-fast: false
@@ -526,7 +535,9 @@ jobs:
   e2e_report:
     name: Full-Stack E2E Tests, all shards
     needs: e2e_shards
-    if: always() && inputs.shards >= 2 && needs.e2e_shards.result != 'skipped'
+    if: >-
+      (github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.GCO_HEAVY_CI == 'true') &&
+      (always() && inputs.shards >= 2 && needs.e2e_shards.result != 'skipped')
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Budget: 10 minutes, lint's setup budget (checkout, setup-node-pnpm, install) plus the blob download and merge.
     # Sample: n=1, freerun#117 at two shards, 2026-11-26, job 140077079608: 2m16s, moving 134 MB of blobs (download 18s,
