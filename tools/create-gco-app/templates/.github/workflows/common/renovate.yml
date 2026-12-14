@@ -80,7 +80,7 @@ jobs:
           # would run a config nobody validated. The shared preset's `renovate-version`
           # manager opens the PR that moves it, after the 7-day release-age gate, and
           # `renovate-config.yml` holds a new major red until gco-devkit runs it.
-          renovate-version: "45.17.1"
+          renovate-version: "45.20.1"
           token: ${{ steps.app-token.outputs.token }}
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
