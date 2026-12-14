@@ -4735,11 +4735,11 @@ excluded:
 # are in registry/probe/<engine>.json. The hermes columns are FormatJS as shipped (decisions.md PD-05).
 probed:
   - engine: node
-    build: node v26.13.1 (ICU 78.3, CLDR 48.0)
-    measured: 2026-12-08T20:04:39.979Z
+    build: node v26.14.0 (ICU 78.3, CLDR 48.0)
+    measured: 2026-12-14T15:23:42.835Z
   - engine: workerd
-    build: workerd 2026-11-29 (compatibility date 2026-11-29)
-    measured: 2026-12-09T06:22:41.228Z
+    build: workerd 2026-12-03 (compatibility date 2026-12-03)
+    measured: 2026-12-14T14:47:56.197Z
   - engine: chromium
     build: chromium 159.0.8154.6
     measured: 2026-12-09T06:22:50.678Z

@@ -62,7 +62,7 @@ catalog:
   '@lhci/cli': 0.16.1
   '@playwright/cli': 0.1.25
   # Moves with playwright-core, gco-infra's gco-runner `ARG PLAYWRIGHT_VERSION` and the vrt-runner `FROM`, image first.
-  '@playwright/test': 1.65.1
+  '@playwright/test': 1.65.2
   '@redocly/cli': 2.87.0
   '@resvg/resvg-js': 2.6.2
   '@sveltejs/vite-plugin-svelte': 7.3.3
@@ -114,7 +114,7 @@ catalog:
   openapi-typescript: 7.13.0
   orval: 8.52.0
   # Moves with `@playwright/test`, above.
-  playwright-core: 1.65.1
+  playwright-core: 1.65.2
   prettier: 3.10.2
   prettier-plugin-astro: 1.1.2
   prettier-plugin-svelte: 4.2.0

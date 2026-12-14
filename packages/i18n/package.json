@@ -122,7 +122,7 @@
     }
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.1",
+    "@cloudflare/vitest-plugin": "1.10.3",
     "@formatjs/intl-datetimeformat": "8.2.2",
     "@formatjs/intl-getcanonicallocales": "3.4.2",
     "@formatjs/intl-listformat": "9.1.2",
@@ -151,7 +151,7 @@
     "tsx": "^4.22.5",
     "typescript": "^6.0.0",
     "vitest": "^5.0.0",
-    "wrangler": "4.169.1",
+    "wrangler": "4.171.0",
     "yaml": "^2.9.1"
   }
 }

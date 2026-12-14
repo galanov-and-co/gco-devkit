@@ -6,7 +6,7 @@
 # (templates/components/website/package.json.eta `@playwright/test` catalog
 # entry). Renovate bumps this in lock-step with the template via the `docker`
 # manager on FROM lines.
-FROM mcr.microsoft.com/playwright:v1.65.1
+FROM mcr.microsoft.com/playwright:v1.65.2
 
 # pnpm via corepack — pinned to the EXACT version the scaffold root pins in
 # `tools/create-gco-app/templates/root/package.json.eta` `packageManager` field.

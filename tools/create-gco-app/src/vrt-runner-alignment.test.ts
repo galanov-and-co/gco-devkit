@@ -123,7 +123,7 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
     const inputs = await readInputs();
     await expect(
       Promise.resolve().then(() =>
-        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace('v1.65.1', 'v1.59.1') }),
+        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace('v1.65.2', 'v1.59.1') }),
       ),
     ).rejects.toThrow('Playwright mismatch');
   });
@@ -134,7 +134,7 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
       Promise.resolve().then(() =>
         expectAligned({
           ...inputs,
-          catalog: inputs.catalog.replace('playwright-core: 1.65.1', 'playwright-core: 1.59.1'),
+          catalog: inputs.catalog.replace('playwright-core: 1.65.2', 'playwright-core: 1.59.1'),
         }),
       ),
     ).rejects.toThrow('Playwright mismatch');
