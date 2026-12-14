@@ -2,7 +2,7 @@ name: Renovate
 
 # WHEN RENOVATE RUNS. Daily. Each run opens or rebases what may move that day: the first-party
 # pins PR and security fixes on any run, a rebase someone ticked in a PR body, and third-party
-# branches only on the first Monday of the month (the preset's `schedule` and
+# branches only on Mondays (the preset's `schedule` and
 # `updateNotScheduled: false`, gco-portfolio#236). A day's window, not a morning one, because
 # GitHub starts this cron hours late. No push trigger and no dispatch after a publish: a published
 # pin waits for the next daily run.
@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: "Ignore every schedule (RENOVATE_FORCE), so third-party branches open outside their monthly window too"
+        description: "Ignore every schedule (RENOVATE_FORCE), so third-party branches open outside their Monday window too"
         type: boolean
         default: false
 

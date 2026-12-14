@@ -10,8 +10,8 @@
  *
  * WHEN IT RUNS. devkit's Renovate runs daily, one run at a time; no publish dispatches it
  * (gco-portfolio#236). The `first-party pins` rule opens its PR on any run, a major in the same PR,
- * with no approval wait, and a person merges it. Third-party branches open on the first Monday of
- * the month (UTC): the preset sets `schedule: ["* * 1-7 * 1"]` and devkit takes it, a day's window
+ * with no approval wait, and a person merges it. Third-party branches open on Mondays (UTC): the
+ * preset sets `schedule: ["on monday"]` and devkit takes it, a day's window
  * rather than a morning one, because GitHub starts the cron hours late. Only `force` lifts every
  * schedule. The preset's `updateNotScheduled: false` keeps a third-party branch untouched outside
  * that day unless its rebase is asked for. Every PR opens ready: PR CI runs the light checks only.
@@ -729,7 +729,7 @@ describe('Renovate commit prefixes: a shipped exact pin commits as deps:', () =>
   });
 });
 
-describe('Renovate schedule: first-party pins on any run, third-party on the first Monday of the month', () => {
+describe('Renovate schedule: first-party pins on any run, third-party on Mondays', () => {
   it('the first-party pins rule groups every first-party catalog move, a major included, with no approval wait and no automerge', () => {
     const i = only(
       DEVKIT_RULES,
@@ -769,15 +769,13 @@ describe('Renovate schedule: first-party pins on any run, third-party on the fir
     expect(DEVKIT_RULES.filter((r) => r.draftPR !== undefined).map((r) => r.groupName)).toEqual([]);
   });
 
-  it("the preset's third-party window is the first Monday of the month; branches stay untouched outside it", () => {
-    // Renovate's cron needs both the day of month and the day of week to match.
-    expect(preset.schedule).toEqual(['* * 1-7 * 1']);
+  it("the preset's third-party window is Monday; branches stay untouched outside it", () => {
+    expect(preset.schedule).toEqual(['on monday']);
     expect(preset.updateNotScheduled).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
     const presetKeys = JSON.stringify(preset);
     for (const key of ['draftPR', 'vulnerabilityAlerts']) expect(presetKeys).not.toContain(`"${key}"`);
-    // A scaffold's workflow runs every Monday (GitHub's cron ORs a day of month with a day of
-    // week, so it cannot say "first Monday"); the preset's window admits the first one.
+    // A scaffold's workflow runs on the day the preset's window opens.
     const { on } = parseYaml(
       readText(`${CGA}/templates/.github/workflows/common/renovate.yml`),
     ) as {
@@ -802,8 +800,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on the fir
     };
     expect(windowKeys('configs/renovate/default.json')).toEqual([
       'extends: ["config:recommended",":dependencyDashboard","group:monorepos"]',
-      'schedule: ["* * 1-7 * 1"]',
       'schedule: ["at any time"]',
+      'schedule: ["on monday"]',
       'timezone: "UTC"',
     ]);
     expect(
