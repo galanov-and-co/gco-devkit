@@ -8,14 +8,17 @@
  * shard step runs the pinned command that selects its packages from the map, and the `ci`
  * job, the one named `Build & Test`, needs `setup`, `test`, `acceptance-parity`, the acceptance planner, `acceptance`,
  * `acceptance-hosted` and `acceptance-ledger`, runs whatever they returned and fails unless each
- * succeeded or was skipped where the Design allows it: the test shards on `push` alone, which runs none of them, the two
- * acceptance jobs and the ledger job on `push`, on a draft, or with the planner's flags false, and `acceptance-parity`
- * with the planner's `parity` false alone. A draft whose planner selected acceptance fails, naming `gh pr ready`, so its
- * green draft check never stands in for the acceptance run. The ledger job checks the
+ * succeeded or was skipped where the Design allows it. The test shards, the two acceptance jobs and the ledger job are
+ * HEAVY (galanov-and-co/gco-portfolio#236): each runs only under the standard heavy gate (`HEAVY`), and the gate allows
+ * their skip where that gate is `false`, the test shards except on create-gco-app's release PR, which runs the cli.e2e
+ * shard alone off the gate. Under the gate the two acceptance jobs and the ledger job may also skip on a draft or with
+ * the planner's flags false, and `acceptance-parity` with the planner's `parity` false alone. A draft under the gate
+ * whose planner selected acceptance fails, naming `gh pr ready`, so its green draft check never stands in for the
+ * acceptance run. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
- * on a schedule and on dispatch only, with a planner of its own and `devkit-ci.yml`'s test job and three suite jobs
- * step for step, each without the pull-request part of its condition, the test and hosted ones needing its planner
- * alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
+ * on dispatch only, with a planner of its own and `devkit-ci.yml`'s test job and three suite jobs
+ * step for step, each without the pull-request and heavy-gate part of its condition, the test job with every shard,
+ * the test and hosted ones needing its planner alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
  * the guards, every entry with files runs its packed `structure-*` files, and each step is pinned to its flag. The gate
  * script is pinned as text and also run under bash for each combination. No `defaults` reach the pinned steps. A
  * shard key missing from the matrix would drop its packages' tests without a red anywhere.
@@ -42,14 +45,25 @@ import { parseYamlDocument, workflowFiles } from '../harness/continue-on-error.j
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const CI = '.github/workflows/devkit-ci.yml';
+/**
+ * The standard heavy gate (galanov-and-co/gco-portfolio#236), the exact condition every heavy job carries: a dispatch, a
+ * public repository (whose minutes are free), or the org kill switch GCO_HEAVY_CI. On this private repository's pull
+ * request it is false.
+ */
+const HEAVY =
+  "github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'";
+/** create-gco-app's release PR, whose cli.e2e shard and canary release-gate.mjs reads, so it runs them off the gate. */
+const RELEASE_BRANCH = 'release-please--branches--main--components--create-gco-app';
 const MAP = 'ci-test-shards.json';
 const GATE_STEP = 'Require every job to succeed or to be skipped where allowed';
 /**
- * The gate step's `env`, pinned whole: each result read from `needs`, the planner's two flags, and the event and
- * draft state that decide whether a skipped acceptance job is allowed, and the pull request's number for `gh pr ready`.
+ * The gate step's `env`, pinned whole: each result read from `needs`, the planner's flags, the heavy gate, the head
+ * branch and the draft state that decide whether a skipped heavy job is allowed, and the pull request's number for
+ * `gh pr ready`.
  */
 const GATE_ENV: Readonly<Record<string, string>> = {
-  EVENT_NAME: '${{ github.event_name }}',
+  HEAVY: `\${{ ${HEAVY} }}`,
+  HEAD_REF: '${{ github.head_ref }}',
   DRAFT: '${{ github.event.pull_request.draft }}',
   PR_NUMBER: '${{ github.event.pull_request.number }}',
   SETUP_RESULT: '${{ needs.setup.result }}',
@@ -80,13 +94,13 @@ const GATE_NEEDS = [
  * allows is held by behaviour as well as by text.
  */
 const GATE_RUN = [
-  'echo "event: ${EVENT_NAME}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"',
+  'echo "heavy: ${HEAVY}; head: ${HEAD_REF}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"',
   'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
   'case "$TEST_RESULT" in',
   '  success) ;;',
-  '  skipped) [ "$EVENT_NAME" = push ] || problems+=("the test shards are skipped on ${EVENT_NAME}") ;;',
+  `  skipped) { [ "$HEAVY" = false ] && [ "$HEAD_REF" != ${RELEASE_BRANCH} ]; } || problems+=("the test shards are skipped with heavy=\${HEAVY} on \${HEAD_REF}") ;;`,
   '  *) problems+=("the test shards are ${TEST_RESULT}") ;;',
   'esac',
   '[ "$PLANNER_RESULT" = success ] || problems+=("the planner is ${PLANNER_RESULT}")',
@@ -96,8 +110,8 @@ const GATE_RUN = [
   '  *) problems+=("acceptance parity is ${PARITY_RESULT}") ;;',
   'esac',
   'exempt=false',
-  'if [ "$EVENT_NAME" = push ] || [ "$DRAFT" = true ]; then exempt=true; fi',
-  'if [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance; when it is ready to merge: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi',
+  'if [ "$HEAVY" = false ] || [ "$DRAFT" = true ]; then exempt=true; fi',
+  'if [ "$HEAVY" != false ] && [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance; when it is ready to merge: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi',
   'case "$ACCEPTANCE_RESULT" in',
   '  success) ;;',
   '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;',
@@ -119,8 +133,15 @@ const GATE_RUN = [
   'fi',
   '',
 ].join('\n');
-/** The test job's condition: pull requests alone. A push to `main` runs no shard; the nightly runs them on `main`. */
-const TEST_IF = "${{ github.event_name == 'pull_request' }}";
+/** The test job's condition: the heavy gate, or create-gco-app's release PR. The nightly runs every shard on dispatch. */
+const TEST_IF = `\${{ (${HEAVY}) || github.head_ref == '${RELEASE_BRANCH}' }}`;
+/**
+ * The test job's matrix: every key of the map under the heavy gate, in the map's order, and the cli.e2e shard alone off
+ * it, which only the release PR reaches. A key missing from the heavy list would drop its packages' tests silently.
+ */
+function testMatrix(shardKeys: readonly string[]): string {
+  return `\${{ fromJSON((${HEAVY}) && '${JSON.stringify(shardKeys)}' || '["create-gco-app-cli-e2e"]') }}`;
+}
 const RUN_TESTS_STEP = 'Run tests (if test scripts exist)';
 /**
  * The shard's test command, pinned whole: `|| true` would pass a shard whose tests failed, and a
@@ -381,23 +402,15 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
   if (test === undefined) return ['no `test` job'];
   if (aggregate === undefined) return ['no `ci` job'];
 
-  const matrix = test.strategy?.matrix?.shard;
-  const listed = Array.isArray(matrix) ? matrix.map(String) : [];
-  for (const key of shardKeys) {
-    if (!listed.includes(key))
-      problems.push(`shard "${key}" is in ${MAP} but not in the test matrix`);
-  }
-  for (const value of listed) {
-    if (!shardKeys.includes(value)) problems.push(`matrix shard "${value}" is not a key of ${MAP}`);
-  }
-  if (new Set(listed).size !== listed.length) problems.push('the test matrix lists a shard twice');
+  if (test.strategy?.matrix?.shard !== testMatrix(shardKeys))
+    problems.push(`the test matrix is not every key of ${MAP} under the heavy gate and cli.e2e alone off it`);
   const matrixKeys = Object.keys(test.strategy?.matrix ?? {});
   if (matrixKeys.join(',') !== 'shard') {
     problems.push(`the test matrix has keys ${matrixKeys.join(', ')}, not only shard`);
   }
   if (test.strategy?.['fail-fast'] !== false)
     problems.push('the test matrix does not set fail-fast: false');
-  if (test.if !== TEST_IF) problems.push('the test job does not run on pull requests alone');
+  if (test.if !== TEST_IF) problems.push('the test job does not run on the heavy gate or the release PR alone');
   if (test.needs !== undefined) problems.push('the test job needs another job');
 
   const run = test.steps?.find((s) => s.name === RUN_TESTS_STEP);
@@ -462,7 +475,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
 const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-hosted'];
 /** `!cancelled()`: a red entry still has its ledgers checked, so a ledger missing from a red run is named. */
 const LEDGER_IF =
-  "${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}";
+  `\${{ !cancelled() && (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}`;
 /** The lane ledgers alone (`ledger-<lane>-<shard>.json`): the parity entries' `ledger-parity-*` stay out. */
 const LEDGER_GLOB =
   'ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)';
@@ -614,12 +627,10 @@ const CHANGES_ENV = {
   PR_HEAD_REF: '${{ github.event.pull_request.head.ref }}',
   GH_TOKEN: '${{ github.token }}',
 };
-/** Each acceptance job's condition: a pull request out of draft whose planner set the job's flag. */
+/** Each acceptance job's condition: under the heavy gate, a pull request out of draft whose planner set the job's flag. */
 const ACCEPTANCE_IFS: Readonly<Record<string, string>> = {
-  acceptance:
-    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}",
-  'acceptance-hosted':
-    "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}",
+  acceptance: `\${{ (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}`,
+  'acceptance-hosted': `\${{ (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}`,
 };
 const ACCEPTANCE_MATRIX = '${{ fromJSON(needs.planner.outputs.matrix) }}';
 /** The GitHub-hosted, billed suite jobs: they wait for the fleet's `setup` and `test`, so a red fleet costs them nothing. */
@@ -862,126 +873,10 @@ function parityStepProblems(job: Job | undefined): string[] {
   return problems;
 }
 
-/**
- * The job that cancels a create-gco-app Renovate PR's first attempt once `setup` and every test shard have ended, one
- * of them red, so the fleet acceptance entries running beside them stop. Its condition is pinned whole: without
- * `failure()` it cancels green runs, without the branch clause it stops every PR, and without the attempt clause it
- * cancels the one re-run of failed jobs too, so a flake would starve acceptance.
- */
-const STOP_JOB = 'acceptance-stop';
-const STOP_NEEDS = ['setup', 'test'];
-const STOP_IF =
-  "${{ failure() && github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/create-gco-app') && github.run_attempt == 1 }}";
-const STOP_PERMISSIONS = { actions: 'write' };
-const STOP_STEPS = [
-  {
-    name: 'Cancel this run',
-    env: { GH_TOKEN: '${{ github.token }}' },
-    run: 'gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"',
-  },
-];
-/** The runner-class comment a credential-bearing hosted job carries (reusable-workflows.md §10). */
-const STOP_RUNNER_CLASS =
-  '# runner-class: credential-bearing (write-scoped built-in token: `actions: write`)';
-
-/** The raw text of one top-level job's block, comments included, or undefined when the job is absent. */
-function jobBlock(text: string, id: string): string | undefined {
-  const lines = text.split('\n');
-  const start = lines.indexOf(`  ${id}:`);
-  if (start === -1) return undefined;
-  let end = start + 1;
-  while (end < lines.length && !/^ {2}[\w-]+:\s*(#.*)?$/.test(lines[end]!)) end += 1;
-  return lines.slice(start, end).join('\n');
-}
-
-/** Every way the stop job, and the fleet acceptance job it stops, depart from their pins. */
-function stopJobProblems(doc: unknown, text: string): string[] {
-  const jobs = jobsOf(doc);
-  const job = jobs[STOP_JOB];
-  if (job === undefined) return [`no \`${STOP_JOB}\` job`];
-  const problems: string[] = [];
-  if (canonical(job.needs) !== canonical(STOP_NEEDS))
-    problems.push(`${STOP_JOB} does not need exactly setup and test`);
-  if (job.if !== STOP_IF) problems.push(`${STOP_JOB} does not run on its pinned condition`);
-  if (canonical(job.permissions) !== canonical(STOP_PERMISSIONS))
-    problems.push(`${STOP_JOB} does not hold exactly actions: write`);
-  if (job['runs-on'] !== 'ubuntu-latest') problems.push(`${STOP_JOB} is not on the hosted runner`);
-  if (!(jobBlock(text, STOP_JOB) ?? '').includes(STOP_RUNNER_CLASS))
-    problems.push(`${STOP_JOB} does not carry its credential-bearing runner-class comment`);
-  if (typeof job['timeout-minutes'] !== 'number')
-    problems.push(`job ${STOP_JOB} sets no timeout-minutes`);
-  if (job.defaults !== undefined) problems.push(`job ${STOP_JOB} sets defaults`);
-  if (canonical(job.steps) !== canonical(STOP_STEPS))
-    problems.push(`${STOP_JOB} does not run only its pinned cancel step`);
-  // A green run's acceptance starts when it does today only while the fleet job waits for the planner alone.
-  const acceptanceNeeds = jobs['acceptance']?.needs;
-  const waits = Array.isArray(acceptanceNeeds) ? acceptanceNeeds : [acceptanceNeeds];
-  for (const need of STOP_NEEDS)
-    if (waits.includes(need))
-      problems.push(`acceptance needs ${need}, so a green run waits for it`);
-  return problems;
-}
-
-describe('acceptance-stop — a red setup or test shard stops a create-gco-app Renovate first attempt', () => {
-  it('the real workflow carries the stop job as pinned', async () => {
-    const text = await read(CI);
-    expect(stopJobProblems(parseYamlDocument(text), text)).toEqual([]);
-  });
-
-  it('negative controls: each break is named', async () => {
-    const text = await read(CI);
-    const doc = () => parseYamlDocument(text) as { jobs: Record<string, Job> };
-    const withIf = (condition: string) => {
-      const d = doc();
-      d.jobs[STOP_JOB]!.if = condition;
-      return stopJobProblems(d, text);
-    };
-    const pinned = `${STOP_JOB} does not run on its pinned condition`;
-    expect(withIf(STOP_IF.replace('failure() && ', ''))).toEqual([pinned]);
-    expect(
-      withIf(STOP_IF.replace(" && startsWith(github.head_ref, 'renovate/create-gco-app')", '')),
-    ).toEqual([pinned]);
-    expect(withIf(STOP_IF.replace(' && github.run_attempt == 1', ''))).toEqual([pinned]);
-    expect(withIf(STOP_IF.replace("github.event_name == 'pull_request' && ", ''))).toEqual([
-      pinned,
-    ]);
-
-    for (const need of STOP_NEEDS) {
-      const waits = doc();
-      waits.jobs['acceptance']!.needs = ['planner', need];
-      expect(stopJobProblems(waits, text)).toEqual([
-        `acceptance needs ${need}, so a green run waits for it`,
-      ]);
-      const narrowed = doc();
-      narrowed.jobs[STOP_JOB]!.needs = STOP_NEEDS.filter((n) => n !== need);
-      expect(stopJobProblems(narrowed, text)).toEqual([
-        `${STOP_JOB} does not need exactly setup and test`,
-      ]);
-    }
-
-    const widened = doc();
-    widened.jobs[STOP_JOB]!.permissions = { actions: 'write', contents: 'read' };
-    expect(stopJobProblems(widened, text)).toEqual([
-      `${STOP_JOB} does not hold exactly actions: write`,
-    ]);
-
-    const fleet = doc();
-    fleet.jobs[STOP_JOB]!['runs-on'] = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
-    expect(stopJobProblems(fleet, text)).toEqual([`${STOP_JOB} is not on the hosted runner`]);
-
-    expect(
-      stopJobProblems(doc(), text.replace(STOP_RUNNER_CLASS, '# runner-class: hosted')),
-    ).toEqual([`${STOP_JOB} does not carry its credential-bearing runner-class comment`]);
-
-    const extraStep = doc();
-    extraStep.jobs[STOP_JOB]!.steps!.push({ name: 'Echo', run: 'true' });
-    expect(stopJobProblems(extraStep, text)).toEqual([
-      `${STOP_JOB} does not run only its pinned cancel step`,
-    ]);
-
-    const gone = doc();
-    delete gone.jobs[STOP_JOB];
-    expect(stopJobProblems(gone, text)).toEqual([`no \`${STOP_JOB}\` job`]);
+/** The job that cancelled a red create-gco-app Renovate first attempt is gone with PR acceptance off the gate. */
+describe('acceptance-stop — gone with pull-request acceptance (galanov-and-co/gco-portfolio#236)', () => {
+  it('the real workflow carries no stop job', async () => {
+    expect(Object.keys(jobsOf(parseYamlDocument(await read(CI))))).not.toContain('acceptance-stop');
   });
 });
 
@@ -1028,15 +923,20 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     const keys = Object.keys((JSON.parse(await read(MAP)) as { shards: object }).shards);
     const doc = () => parseYamlDocument(text) as { jobs: Record<string, Job> };
 
+    const matrixPin = `the test matrix is not every key of ${MAP} under the heavy gate and cli.e2e alone off it`;
     const dropped = doc();
-    (dropped.jobs['test']!.strategy!.matrix!.shard as string[]).pop();
-    expect(shardWiringProblems(dropped, keys)).toEqual([
-      `shard "${keys.at(-1)}" is in ${MAP} but not in the test matrix`,
-    ]);
+    dropped.jobs['test']!.strategy!.matrix!.shard = String(dropped.jobs['test']!.strategy!.matrix!.shard).replace(
+      ',"others"',
+      '',
+    );
+    expect(shardWiringProblems(dropped, keys)).toEqual([matrixPin]);
 
-    expect(shardWiringProblems(doc(), [...keys, 'new-shard'])).toEqual([
-      `shard "new-shard" is in ${MAP} but not in the test matrix`,
-    ]);
+    expect(shardWiringProblems(doc(), [...keys, 'new-shard'])).toEqual([matrixPin]);
+
+    // Every shard off the gate too, or the heavy gate dropped: the private pull request would run them all again.
+    const everyShard = doc();
+    everyShard.jobs['test']!.strategy!.matrix!.shard = keys;
+    expect(shardWiringProblems(everyShard, keys)).toEqual([matrixPin]);
 
     const noAlways = doc();
     delete noAlways.jobs['ci']!.if;
@@ -1048,18 +948,22 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     noTestNeed.jobs['ci']!.needs = GATE_NEEDS.filter((n) => n !== 'test');
     expect(shardWiringProblems(noTestNeed, keys)).toEqual(['Build & Test does not need test']);
 
-    // The shards on every event again, or on none: either way the pin names it.
+    // The shards on every pull request again, or not on the release PR: either way the pin names it.
+    const testIfPin = 'the test job does not run on the heavy gate or the release PR alone';
     const everyEvent = doc();
     delete everyEvent.jobs['test']!.if;
-    expect(shardWiringProblems(everyEvent, keys)).toEqual(['the test job does not run on pull requests alone']);
-    const never = doc();
-    never.jobs['test']!.if = "${{ github.event_name == 'push' }}";
-    expect(shardWiringProblems(never, keys)).toEqual(['the test job does not run on pull requests alone']);
+    expect(shardWiringProblems(everyEvent, keys)).toEqual([testIfPin]);
+    const oldIf = doc();
+    oldIf.jobs['test']!.if = "${{ github.event_name == 'pull_request' }}";
+    expect(shardWiringProblems(oldIf, keys)).toEqual([testIfPin]);
+    const noRelease = doc();
+    noRelease.jobs['test']!.if = `\${{ ${HEAVY} }}`;
+    expect(shardWiringProblems(noRelease, keys)).toEqual([testIfPin]);
     const waits = doc();
     waits.jobs['test']!.needs = 'setup';
     expect(shardWiringProblems(waits, keys)).toEqual(['the test job needs another job']);
 
-    // The review's M15: a push to `main` would cancel its own run.
+    // The review's M15: a run would cancel another pull request's.
     const cancelAll = doc() as ReturnType<typeof doc> & { concurrency: Record<string, unknown> };
     cancelAll.concurrency['cancel-in-progress'] = true;
     expect(shardWiringProblems(cancelAll, keys)).toEqual(['the workflow concurrency is not the pinned per-PR group']);
@@ -1244,10 +1148,10 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     expect(shardWiringProblems(failureForm, keys)).toEqual([
       'the Build & Test gate step does not run the pinned comparison',
     ]);
-    // A skipped shard allowed on a pull request too, by dropping the event test.
+    // A skipped shard allowed under the heavy gate too, by dropping the gate test.
     const anySkip = doc();
     gateOf(anySkip).run = String(gateOf(anySkip).run).replace(
-      'skipped) [ "$EVENT_NAME" = push ] || problems+=("the test shards are skipped on ${EVENT_NAME}") ;;',
+      `skipped) { [ "$HEAVY" = false ] && [ "$HEAD_REF" != ${RELEASE_BRANCH} ]; } || problems+=("the test shards are skipped with heavy=\${HEAVY} on \${HEAD_REF}") ;;`,
       'skipped) ;;',
     );
     expect(shardWiringProblems(anySkip, keys)).toEqual([
@@ -1349,9 +1253,10 @@ function runGate(env: Readonly<Record<string, string>>): { status: number | null
   return { status: result.status, out: `${result.stdout}${result.stderr}` };
 }
 
-/** A ready pull request whose every job succeeded and whose planner set both flags. */
+/** A ready pull request under the heavy gate whose every job succeeded and whose planner set every flag. */
 const ALL_GREEN: Readonly<Record<string, string>> = {
-  EVENT_NAME: 'pull_request',
+  HEAVY: 'true',
+  HEAD_REF: 'feat/x',
   DRAFT: 'false',
   PR_NUMBER: '42',
   SETUP_RESULT: 'success',
@@ -1380,24 +1285,16 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
   const passes: [string, Record<string, string>][] = [
     ['every job succeeded on a ready pull request', {}],
     [
-      'push: the test shards and both acceptance jobs skipped, flags false',
-      {
-        EVENT_NAME: 'push',
-        DRAFT: '',
-        TEST_RESULT: 'skipped',
-        RUN: 'false',
-        VISUAL: 'false',
-        HERMES: 'false',
-        ...skipped,
-      },
+      'off the heavy gate: the test shards and every acceptance job skipped with every flag true',
+      { HEAVY: 'false', TEST_RESULT: 'skipped', ...skipped },
     ],
     [
-      'push: both acceptance jobs skipped, flags false',
-      { EVENT_NAME: 'push', DRAFT: '', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
+      'off the heavy gate on a draft: every heavy job skipped, no gh pr ready asked',
+      { HEAVY: 'false', DRAFT: 'true', TEST_RESULT: 'skipped', ...skipped },
     ],
     [
-      'push: acceptance jobs skipped with every flag true, since push has no draft state',
-      { EVENT_NAME: 'push', DRAFT: '', ...skipped },
+      "off the heavy gate on create-gco-app's release PR: the cli.e2e shard green, acceptance skipped",
+      { HEAVY: 'false', HEAD_REF: RELEASE_BRANCH, ...skipped },
     ],
     [
       'a draft that selects no acceptance: run, visual and hermes false',
@@ -1526,27 +1423,39 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     ],
     ['a failed test shard', { TEST_RESULT: 'failure' }, 'the test shards are failure'],
     [
-      'skipped test shards on a ready pull request',
+      'skipped test shards under the heavy gate',
       { TEST_RESULT: 'skipped' },
-      'the test shards are skipped on pull_request',
+      'the test shards are skipped with heavy=true on feat/x',
     ],
     [
-      'skipped test shards on a draft',
+      'skipped test shards on a draft under the heavy gate',
       { DRAFT: 'true', TEST_RESULT: 'skipped', ...skipped },
-      'the test shards are skipped on pull_request',
+      'the test shards are skipped with heavy=true on feat/x',
     ],
     [
-      'a failed test shard on push',
-      {
-        EVENT_NAME: 'push',
-        DRAFT: '',
-        TEST_RESULT: 'failure',
-        RUN: 'false',
-        VISUAL: 'false',
-        HERMES: 'false',
-        ...skipped,
-      },
+      "skipped test shards on create-gco-app's release PR off the heavy gate: cli.e2e must run",
+      { HEAVY: 'false', HEAD_REF: RELEASE_BRANCH, TEST_RESULT: 'skipped', ...skipped },
+      `the test shards are skipped with heavy=false on ${RELEASE_BRANCH}`,
+    ],
+    [
+      'skipped heavy jobs with a heavy value that is not false',
+      { HEAVY: '', TEST_RESULT: 'skipped', ...skipped },
+      'the test shards are skipped with heavy= on feat/x',
+    ],
+    [
+      'skipped acceptance with a heavy value that is not false',
+      { HEAVY: '', ...skipped },
+      'acceptance is skipped with run=true',
+    ],
+    [
+      'a failed test shard off the heavy gate',
+      { HEAVY: 'false', HEAD_REF: RELEASE_BRANCH, TEST_RESULT: 'failure', ...skipped },
       'the test shards are failure',
+    ],
+    [
+      'a failed acceptance entry off the heavy gate',
+      { HEAVY: 'false', ACCEPTANCE_RESULT: 'failure' },
+      'acceptance is failure',
     ],
     [
       'a skipped acceptance parity with parity true',
@@ -1569,17 +1478,14 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'acceptance parity is failure',
     ],
     [
-      'a cancelled setup on push',
-      {
-        EVENT_NAME: 'push',
-        DRAFT: '',
-        SETUP_RESULT: 'cancelled',
-        RUN: 'false',
-        VISUAL: 'false',
-        HERMES: 'false',
-        ...skipped,
-      },
+      'a cancelled setup off the heavy gate',
+      { HEAVY: 'false', SETUP_RESULT: 'cancelled', TEST_RESULT: 'skipped', ...skipped },
       'setup is cancelled',
+    ],
+    [
+      'a skipped acceptance parity with parity true off the heavy gate',
+      { HEAVY: 'false', PARITY_RESULT: 'skipped', TEST_RESULT: 'skipped', ...skipped },
+      'acceptance parity is skipped with parity=true',
     ],
   ];
   it.each(fails)('fails: %s', (_label, overrides, problem) => {
@@ -1893,10 +1799,8 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   const doc = nightly as { on?: object; permissions?: unknown; jobs?: Record<string, Job> };
   const problems: string[] = [];
   const triggers = Object.keys(doc.on ?? {}).sort();
-  if (triggers.join(',') !== 'schedule,workflow_dispatch')
-    problems.push(
-      `the nightly triggers on ${triggers.join(', ')}, not schedule and workflow_dispatch alone`,
-    );
+  if (triggers.join(',') !== 'workflow_dispatch')
+    problems.push(`the nightly triggers on ${triggers.join(', ')}, not workflow_dispatch alone`);
   if (canonical(doc.permissions) !== canonical({ contents: 'read' }))
     problems.push('the nightly does not grant contents: read alone');
   const jobs = jobsOf(nightly);
@@ -1930,9 +1834,22 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
     const plannerOnly = NIGHTLY_PLANNER_ONLY.includes(id);
     if (plannerOnly && job.needs !== 'planner')
       problems.push(`the nightly's ${id} does not need the planner alone`);
+    // The test job's shard list is a literal here and devkit-ci.yml's heavy branch there: the nightly runs every shard.
+    const shardsOf = (j: Job | undefined) => j?.strategy?.matrix?.shard;
+    if (id === 'test') {
+      const listed = shardsOf(job);
+      if (!Array.isArray(listed) || shardsOf(ciJobs[id]) !== testMatrix(listed.map(String)))
+        problems.push("the nightly's test shards are not devkit-ci.yml's heavy shard list");
+    }
     const withoutIf = (j: Job | undefined) =>
       Object.fromEntries(
-        Object.entries(j ?? {}).filter(([key]) => key !== 'if' && !(plannerOnly && key === 'needs')),
+        Object.entries(j ?? {})
+          .filter(([key]) => key !== 'if' && !(plannerOnly && key === 'needs'))
+          .map(([key, value]) =>
+            id === 'test' && key === 'strategy'
+              ? [key, { ...(value as object), matrix: { ...(j?.strategy?.matrix ?? {}), shard: null } }]
+              : [key, value],
+          ),
       );
     if (canonical(withoutIf(job)) !== canonical(withoutIf(ciJobs[id])))
       problems.push(`the nightly's ${id} departs from devkit-ci.yml's beyond its condition`);
@@ -1984,7 +1901,7 @@ describe('the hosted job runs the files its flags select', () => {
 });
 
 describe('the acceptance nightly', () => {
-  it("runs on a schedule and on dispatch, with its planner and devkit-ci.yml's suite jobs", async () => {
+  it("runs on dispatch alone, with its planner and devkit-ci.yml's suite jobs", async () => {
     expect(
       nightlyProblems(parseYamlDocument(await read(NIGHTLY)), parseYamlDocument(await read(CI))),
     ).toEqual([]);
@@ -1999,7 +1916,19 @@ describe('the acceptance nightly', () => {
     const onPullRequests = doc();
     onPullRequests.on['pull_request'] = null;
     expect(nightlyProblems(onPullRequests, ci)).toEqual([
-      'the nightly triggers on pull_request, schedule, workflow_dispatch, not schedule and workflow_dispatch alone',
+      'the nightly triggers on pull_request, workflow_dispatch, not workflow_dispatch alone',
+    ]);
+    // The schedule back: a full heavy run every night on this private repository (galanov-and-co/gco-portfolio#236).
+    const scheduled = doc();
+    scheduled.on['schedule'] = [{ cron: '0 19 * * *' }];
+    expect(nightlyProblems(scheduled, ci)).toEqual([
+      'the nightly triggers on schedule, workflow_dispatch, not workflow_dispatch alone',
+    ]);
+    // A shard dropped from the nightly's list leaves its packages untested on every full run.
+    const fewerShards = doc();
+    (fewerShards.jobs['test']!.strategy!.matrix!.shard as string[]).pop();
+    expect(nightlyProblems(fewerShards, ci)).toEqual([
+      "the nightly's test shards are not devkit-ci.yml's heavy shard list",
     ]);
 
     const noActionsRead = doc();

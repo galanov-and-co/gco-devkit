@@ -1,22 +1,23 @@
 name: Acceptance nightly
 
-# The full run on `main`: the workspace test shards, the acceptance suite's fleet shards, the visual and Hermes files on
-# one hosted runner and the ledger check over their union. `devkit-ci.yml` runs the test shards and the suite on pull
-# requests (the suite out of draft) and neither on `push`; this covers `main`. It runs only when `main` moved since its
-# last green nightly (the planner's lookup), and a green run uploads `acceptance-full-<tree>`, which its next night's
-# lookup reads. A red run of this workflow on `main` fires gco-infra's `GcoWorkflowFailed-gco-devkit` alert.
+# The full run, on dispatch alone (galanov-and-co/gco-portfolio#236: heavy CI runs locally or on demand): the workspace
+# test shards, the acceptance suite's fleet shards, the visual and Hermes files on one hosted runner and the ledger check
+# over their union. `devkit-ci.yml` runs these jobs on a pull request only under the heavy gate, which is false on this
+# private repository, so this is the CI path to a full run: `gh workflow run devkit-acceptance-nightly.yml --repo
+# galanov-and-co/gco-devkit --ref <branch>`. It runs unless a green run already recorded the sha (the planner's lookup),
+# and a green run uploads `acceptance-full-<tree>`, which the next lookup reads. A red run of this workflow on `main`
+# fires gco-infra's `GcoWorkflowFailed-gco-devkit` alert; its rule reads runs on `main` only, so a red dispatch on
+# another branch pages no one and its run page is the only report. The name keeps "nightly" so that alert and the
+# `acceptance-full-<tree>` records stay as they are.
 #
 # The `test`, `acceptance`, `acceptance-hosted` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step for step, with
-# the pull-request part of each `if` dropped, and `test` and `acceptance-hosted` needing the planner alone;
-# `devkit-test-shards-contract.unit.test.ts` holds them equal.
+# the pull-request and heavy-gate part of each `if` dropped, `test` holding every shard of ci-test-shards.json, and
+# `test` and `acceptance-hosted` needing the planner alone; `devkit-test-shards-contract.unit.test.ts` holds them equal.
 
 on:
-  # 02:00 Bangkok, outside the working day's pull request load on the fleet.
-  schedule:
-    - cron: "0 19 * * *"
   workflow_dispatch:
 
-# One nightly at a time; a dispatch during a scheduled run waits for it, so the second sees the first's record.
+# One run at a time; a second dispatch waits for the first, so it sees the first's record.
 concurrency:
   group: acceptance-nightly
   cancel-in-progress: false
@@ -30,8 +31,7 @@ env:
 
 jobs:
   # Decides whether the night needs a full run: none when a green nightly of this sha already uploaded
-  # `acceptance-full-<tree>` (`acceptance-changes.mjs`), so the nightly runs only when `main` moved since its last green
-  # full run. An API error fails the lookup rather than reading as no run. A night that runs selects every file. Then
+  # `acceptance-full-<tree>` (`acceptance-changes.mjs`), so a dispatch on a sha already proved green runs nothing. An API error fails the lookup rather than reading as no run. A night that runs selects every file. Then
   # it packs the fleet matrix as `devkit-ci.yml`'s planner does. `actions: read` is for the lookup (the artifacts API); the job writes nothing.
   planner:
     name: Acceptance planner
@@ -82,9 +82,9 @@ jobs:
 
   test:
     name: Test shard (${{ matrix.shard }})
-    # `devkit-ci.yml`'s `test` job, step for step, on `main`: a push there runs no shard. It runs on the night the
-    # planner finds no green nightly of `main`'s sha (`run`), so only when `main` moved, and a red shard reds the run,
-    # which the workflow alerts page on and which keeps the next night's lookup from skipping.
+    # `devkit-ci.yml`'s `test` job, step for step, with every shard. It runs when the planner finds no green run of the
+    # sha (`run`), and a red shard reds the run, which the workflow alerts page on and which keeps the next lookup from
+    # skipping.
     needs: planner
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
