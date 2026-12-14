@@ -13,7 +13,7 @@ import (
 )
 
 // unreachable is a URL nothing listens on: every acquire fails at once.
-const unreachable = "postgres://app:x@127.0.0.1:1/app?sslmode=disable&connect_timeout=1"
+const unreachable = "postgres://app@127.0.0.1:1/app?sslmode=disable&connect_timeout=1"
 
 func validConfig() database.Config {
 	return database.Config{

@@ -18,7 +18,7 @@ func scrape(t *testing.T, m *metrics.Metrics) string {
 	t.Helper()
 
 	rec := httptest.NewRecorder()
-	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
+	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	return rec.Body.String()
@@ -41,7 +41,7 @@ func TestInstrument_LabelsByRoutePattern(t *testing.T) {
 	handler := m.Instrument(metrics.RecordRoute("", root))
 
 	for _, path := range []string{"/server/svc/items/1", "/server/svc/items/2", "/plain", "/nowhere", "/server/svc/nowhere"} {
-		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))
 	}
 
 	body := scrape(t, m)
@@ -59,7 +59,7 @@ func TestRecordRoute_WithoutInstrumentServes(t *testing.T) {
 	mux.HandleFunc("GET /x", ok)
 
 	rec := httptest.NewRecorder()
-	metrics.RecordRoute("", mux).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", http.NoBody))
+	metrics.RecordRoute("", mux).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", http.NoBody))
 
 	assert.Equal(t, "ok", rec.Body.String())
 }

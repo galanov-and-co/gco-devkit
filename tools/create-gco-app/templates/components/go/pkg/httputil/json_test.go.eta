@@ -44,7 +44,7 @@ func TestWriteJSON_EncodeErrorDoesNotPanic(t *testing.T) {
 
 func TestDecodeJSON_Valid(t *testing.T) {
 	body := strings.NewReader(`{"name":"test"}`)
-	r := httptest.NewRequest(http.MethodPost, "/", body)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", body)
 
 	var dst struct {
 		Name string `json:"name"`
@@ -57,7 +57,7 @@ func TestDecodeJSON_Valid(t *testing.T) {
 
 func TestDecodeJSON_InvalidJSON(t *testing.T) {
 	body := strings.NewReader(`not json`)
-	r := httptest.NewRequest(http.MethodPost, "/", body)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", body)
 
 	var dst struct{}
 
@@ -67,7 +67,7 @@ func TestDecodeJSON_InvalidJSON(t *testing.T) {
 
 func TestDecodeJSON_UnknownFields(t *testing.T) {
 	body := strings.NewReader(`{"unknown":"field"}`)
-	r := httptest.NewRequest(http.MethodPost, "/", body)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", body)
 
 	var dst struct {
 		Name string `json:"name"`
@@ -78,7 +78,7 @@ func TestDecodeJSON_UnknownFields(t *testing.T) {
 }
 
 func TestDecodeJSON_NilBody(t *testing.T) {
-	r := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", http.NoBody)
 	r.Body = nil
 
 	var dst struct{}

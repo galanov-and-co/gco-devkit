@@ -1,9 +1,11 @@
+version: "2"
+
 run:
   timeout: 5m
   go: "<%= it.dependencies.go.version %>"
 
 linters:
-  disable-all: true
+  default: none
   enable:
     # -- Correctness (14) --
     - govet
@@ -21,9 +23,7 @@ linters:
     - unconvert
     - unparam
 
-    # -- Style & consistency (9) --
-    - gofmt
-    - goimports
+    # -- Style & consistency (7; gofmt and goimports are formatters below) --
     - revive
     - misspell
     - whitespace
@@ -55,42 +55,71 @@ linters:
     # -- Code quality: broad (1) --
     - gocritic
 
-linters-settings:
-  cyclop:
-    max-complexity: 15
-  gocognit:
-    min-complexity: 20
-  nestif:
-    min-complexity: 5
-  goconst:
-    min-len: 3
-    min-occurrences: 3
-  exhaustive:
-    default-signifies-exhaustive: true
-  sloglint:
-    attr-only: true
-  revive:
-    rules:
-      - name: exported
-        disabled: true # sqlc generates unexported-looking code
-  wrapcheck:
-    ignoreSigs:
-      - "apperr.NotFound("
-      - "apperr.Conflict("
-      - "apperr.Validation("
-      - "apperr.Forbidden("
-      - "apperr.Unauthorized("
-      - "apperr.Unavailable("
-      - "fmt.Errorf("
-  gocritic:
-    enabled-tags:
-      - diagnostic
-      - style
-      - performance
-    disabled-checks:
-      - hugeParam # too noisy for request/response types
+  settings:
+    cyclop:
+      max-complexity: 15
+    gocognit:
+      min-complexity: 20
+    nestif:
+      min-complexity: 5
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+    exhaustive:
+      default-signifies-exhaustive: true
+    sloglint:
+      attr-only: true
+    revive:
+      rules:
+        - name: exported
+          disabled: true # sqlc generates unexported-looking code
+    wrapcheck:
+      ignore-sigs:
+        - "apperr.NotFound("
+        - "apperr.Conflict("
+        - "apperr.Validation("
+        - "apperr.Forbidden("
+        - "apperr.Unauthorized("
+        - "apperr.Unavailable("
+        - "fmt.Errorf("
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        - hugeParam # too noisy for request/response types
 
-issues:
-  exclude-dirs:
-    - modules/*/data/internal/primary # sqlc-generated code
-    - modules/*/data/internal/readreplica # sqlc-generated code
+  # The presets and the last three paths are golangci-lint v1's default exclusions, which v2 no longer applies
+  # on its own (`golangci-lint migrate` writes them).
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      # Test tables repeat their literals on purpose: each case reads on its own.
+      - path: _test\.go$
+        linters:
+          - goconst
+    paths:
+      - modules/*/data/internal/primary # sqlc-generated code
+      - modules/*/data/internal/readreplica # sqlc-generated code
+      - third_party$
+      - builtin$
+      - examples$
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    generated: lax
+    paths:
+      - modules/*/data/internal/primary # sqlc-generated code
+      - modules/*/data/internal/readreplica # sqlc-generated code
+      - third_party$
+      - builtin$
+      - examples$

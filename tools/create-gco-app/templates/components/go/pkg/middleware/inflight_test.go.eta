@@ -31,7 +31,7 @@ func TestMaxInFlight_RefusesOneBeyondTheCap(t *testing.T) {
 	for range limit {
 		wg.Go(func() {
 			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+			handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody))
 			assert.Equal(t, http.StatusOK, rec.Code)
 		})
 	}
@@ -41,7 +41,7 @@ func TestMaxInFlight_RefusesOneBeyondTheCap(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody))
 
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Equal(t, "1", rec.Header().Get("Retry-After"))
@@ -51,6 +51,6 @@ func TestMaxInFlight_RefusesOneBeyondTheCap(t *testing.T) {
 	wg.Wait()
 
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody))
 	require.Equal(t, http.StatusOK, rec.Code)
 }
