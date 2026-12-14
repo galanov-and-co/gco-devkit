@@ -137,7 +137,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-datetimeformat"],
-      "allowedVersions": "<=8.2.2"
+      "allowedVersions": "<=8.2.3"
     },
     {
       "description": "Hold a product's `@formatjs/intl-listformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -149,7 +149,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-listformat"],
-      "allowedVersions": "<=9.1.2"
+      "allowedVersions": "<=9.1.3"
     },
     {
       "description": "Hold a product's `@formatjs/intl-numberformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -161,7 +161,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-numberformat"],
-      "allowedVersions": "<=10.1.2"
+      "allowedVersions": "<=10.2.1"
     },
     {
       "description": "Hold a product's `@formatjs/intl-pluralrules` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -173,7 +173,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-pluralrules"],
-      "allowedVersions": "<=7.1.2"
+      "allowedVersions": "<=7.2.1"
     },
     {
       "description": "Hold a product's `@formatjs/intl-relativetimeformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -185,7 +185,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-relativetimeformat"],
-      "allowedVersions": "<=13.0.5"
+      "allowedVersions": "<=13.0.6"
     },
     {
       "description": "Hold `typescript` below 7, except on a specifier whose first number is 7 or above with only `^`, `~`, `=`, `v`, `>` or spaces before it. `typescript-eslint` (peers `<6.1.0`), `@astrojs/check`, `@astrojs/svelte`, `svelte-check`, `openapi-typescript` and `@galanov-and-co/config-typescript` (peers `^5.0.0 || ^6.0.0`) do not admit 7, and every repository on this preset that declares `typescript` also declares `typescript-eslint`. `matchCurrentValue` leaves out a specifier of that shape, so a package on one (freerun's `checks/oci`, `checks/github` and `checks/receiver`) keeps its in-line updates; a plain `<7` cap stops them. Any other specifier stays held, even on a 7.x lockfile, such as `>=6.0.0` or `<8`. The matcher reads only that first number, so `>6` stays held and `^10 || ^6` is left out. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when each package above admits 7, config-typescript's through a release that widens its peer (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while any 7.x exists. Renovate proposes 7 at its first run inside the repository's Renovate schedule (Mondays, UTC), on the Dependency Dashboard for approval, after this rule goes.",
