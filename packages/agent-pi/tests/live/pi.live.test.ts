@@ -54,7 +54,7 @@ import {
   type PiCall,
 } from './pi-agent.js';
 
-const PIXEL = resolve(import.meta.dirname, '../fixtures/pixel.png');
+const PIXEL = resolve(import.meta.dirname, '../../../agent/tests/fixtures/pixel.png');
 /** A base URL on a port nothing listens on. */
 const refused = `http://127.0.0.1:${String(await closedPort())}/v1`;
 
@@ -196,7 +196,7 @@ for (const model of [OPENAI_MODEL, ANTHROPIC_MODEL]) {
     ]);
     expect(ofType(logged, 'session.created')[0]).toMatchObject({ harness: 'pi' });
     const [finished] = ofType(logged, 'turn.finished');
-    expect(finished?.cost.source).toBe('estimated');
+    expect(finished?.cost.source).toBe('reported');
     expect(finished?.cost.usd).toBeGreaterThan(0);
     const [body] = bodiesOf(recorder);
     expect(body?.model).toBe(model);
@@ -589,7 +589,7 @@ it.skipIf(!live)('pi L13 file round trip at all with output', async () => {
       adapter: 'pi',
       caseName: 'file-roundtrip',
       vendor: '@earendil-works/pi-durable',
-      version: '1.0.3',
+      version: '1.10.0',
       recorded: { frames: recorder.frames() },
       liveKeys: [falKey()],
     });
@@ -658,6 +658,7 @@ it.skipIf(!live)('pi L15 a turn cut off after a paid request logs its usage', as
     `pi L15 the cut-off turn: usage ${JSON.stringify(cut[0]?.usage)} cost ${JSON.stringify(cut[0]?.cost)}`,
   );
   expect(cut[0]!.usage.input + cut[0]!.usage.output).toBeGreaterThan(0);
-  expect(cut[0]!.cost).toMatchObject({ source: 'estimated' });
+  // The paid request's figure is fal's own, and the refused one sent nothing.
+  expect(cut[0]!.cost).toMatchObject({ source: 'reported' });
   expect(cut[0]!.cost.usd).toBeGreaterThan(0);
 });

@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
-  "version": "1.0.3",
-  "recordedAt": "2026-10-05T22:23:44.264Z",
+  "version": "1.10.0",
+  "recordedAt": "2026-12-13T14:26:35.250Z",
   "source": "live",
   "case": "retry-transient",
   "frames": [
@@ -12,7 +12,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e2a-4785-7249-8ec6-47408441b0ce"
+          "x-session-id": "01a26fcc-3dfd-7648-b231-bff2be4ef0fc"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -27,16 +27,15 @@
             "include_usage": true
           },
           "store": false,
-          "max_completion_tokens": 128000,
+          "max_completion_tokens": 360000,
           "tools": [
             {
               "type": "function",
               "function": {
                 "name": "read",
-                "description": "Read the contents of a text file. Output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -50,7 +49,8 @@
                       "type": "number",
                       "description": "Maximum number of lines to read"
                     }
-                  }
+                  },
+                  "required": ["path"]
                 },
                 "strict": false
               }
@@ -62,7 +62,6 @@
                 "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "content"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -72,7 +71,8 @@
                       "type": "string",
                       "description": "Content to write to the file"
                     }
-                  }
+                  },
+                  "required": ["path", "content"]
                 },
                 "strict": false
               }
@@ -84,7 +84,6 @@
                 "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "edits"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -94,7 +93,6 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["oldText", "newText"],
                         "properties": {
                           "oldText": {
                             "type": "string",
@@ -104,11 +102,13 @@
                             "type": "string",
                             "description": "Replacement text for this targeted edit."
                           }
-                        }
+                        },
+                        "required": ["oldText", "newText"]
                       },
                       "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
                     }
-                  }
+                  },
+                  "required": ["path", "edits"]
                 },
                 "strict": false
               }
@@ -120,7 +120,6 @@
                 "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
                 "parameters": {
                   "type": "object",
-                  "required": ["command"],
                   "properties": {
                     "command": {
                       "type": "string",
@@ -130,7 +129,8 @@
                       "type": "number",
                       "description": "Timeout in seconds (optional, no default timeout)"
                     }
-                  }
+                  },
+                  "required": ["command"]
                 },
                 "strict": false
               }
@@ -153,7 +153,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e2a-4785-7249-8ec6-47408441b0ce"
+          "x-session-id": "01a26fcc-3dfd-7648-b231-bff2be4ef0fc"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -172,16 +172,15 @@
             "include_usage": true
           },
           "store": false,
-          "max_completion_tokens": 128000,
+          "max_completion_tokens": 360000,
           "tools": [
             {
               "type": "function",
               "function": {
                 "name": "read",
-                "description": "Read the contents of a text file. Output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -195,7 +194,8 @@
                       "type": "number",
                       "description": "Maximum number of lines to read"
                     }
-                  }
+                  },
+                  "required": ["path"]
                 },
                 "strict": false
               }
@@ -207,7 +207,6 @@
                 "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "content"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -217,7 +216,8 @@
                       "type": "string",
                       "description": "Content to write to the file"
                     }
-                  }
+                  },
+                  "required": ["path", "content"]
                 },
                 "strict": false
               }
@@ -229,7 +229,6 @@
                 "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "edits"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -239,7 +238,6 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["oldText", "newText"],
                         "properties": {
                           "oldText": {
                             "type": "string",
@@ -249,11 +247,13 @@
                             "type": "string",
                             "description": "Replacement text for this targeted edit."
                           }
-                        }
+                        },
+                        "required": ["oldText", "newText"]
                       },
                       "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
                     }
-                  }
+                  },
+                  "required": ["path", "edits"]
                 },
                 "strict": false
               }
@@ -265,7 +265,6 @@
                 "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
                 "parameters": {
                   "type": "object",
-                  "required": ["command"],
                   "properties": {
                     "command": {
                       "type": "string",
@@ -275,7 +274,8 @@
                       "type": "number",
                       "description": "Timeout in seconds (optional, no default timeout)"
                     }
-                  }
+                  },
+                  "required": ["command"]
                 },
                 "strict": false
               }
@@ -291,7 +291,7 @@
         "headers": {
           "content-type": "text/event-stream; charset=utf-8"
         },
-        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_08058be30d905bd1016ac423676d9c87d19f2642eb3895d628\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_n0ZKX0dRraFpinlf3yt4TH6s\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"command\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"sleep\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" \"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"6\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"}\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791239014-Izpn5MytXqg2AZCsk0iz\",\"object\":\"chat.completion.chunk\",\"created\":1791239014,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":498,\"completion_tokens\":75,\"total_tokens\":573,\"cost\":0.0000549,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+        "body": ": OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"azure-openai-responses-v1\",\"id\":\"rs_056f4de5dd7b90a0016b1eab12791487d1b2a40d6c078767a3\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_CTgm4E8ZuzNKBCcgBkn8ZV2t\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"command\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"sleep\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" \"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"6\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"}\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1797171986-2ySdTDMfumyVbom3XLsW\",\"object\":\"chat.completion.chunk\",\"created\":1797171986,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":522,\"completion_tokens\":290,\"total_tokens\":812,\"cost\":0.0001421,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
       }
     },
     {
@@ -301,7 +301,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e2a-4785-7249-8ec6-47408441b0ce"
+          "x-session-id": "01a26fcc-3dfd-7648-b231-bff2be4ef0fc"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -319,7 +319,7 @@
               "content": null,
               "tool_calls": [
                 {
-                  "id": "call_n0ZKX0dRraFpinlf3yt4TH6s",
+                  "id": "call_CTgm4E8ZuzNKBCcgBkn8ZV2t",
                   "type": "function",
                   "function": {
                     "name": "bash",
@@ -331,8 +331,8 @@
                 {
                   "type": "reasoning.encrypted",
                   "data": "<encrypted>",
-                  "format": "openai-responses-v1",
-                  "id": "rs_08058be30d905bd1016ac423676d9c87d19f2642eb3895d628",
+                  "format": "azure-openai-responses-v1",
+                  "id": "rs_056f4de5dd7b90a0016b1eab12791487d1b2a40d6c078767a3",
                   "index": 0
                 }
               ]
@@ -340,7 +340,7 @@
             {
               "role": "tool",
               "content": "(no tool output)",
-              "tool_call_id": "call_n0ZKX0dRraFpinlf3yt4TH6s"
+              "tool_call_id": "call_CTgm4E8ZuzNKBCcgBkn8ZV2t"
             }
           ],
           "stream": true,
@@ -348,16 +348,15 @@
             "include_usage": true
           },
           "store": false,
-          "max_completion_tokens": 128000,
+          "max_completion_tokens": 360000,
           "tools": [
             {
               "type": "function",
               "function": {
                 "name": "read",
-                "description": "Read the contents of a text file. Output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -371,7 +370,8 @@
                       "type": "number",
                       "description": "Maximum number of lines to read"
                     }
-                  }
+                  },
+                  "required": ["path"]
                 },
                 "strict": false
               }
@@ -383,7 +383,6 @@
                 "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "content"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -393,7 +392,8 @@
                       "type": "string",
                       "description": "Content to write to the file"
                     }
-                  }
+                  },
+                  "required": ["path", "content"]
                 },
                 "strict": false
               }
@@ -405,7 +405,6 @@
                 "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
                 "parameters": {
                   "type": "object",
-                  "required": ["path", "edits"],
                   "properties": {
                     "path": {
                       "type": "string",
@@ -415,7 +414,6 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["oldText", "newText"],
                         "properties": {
                           "oldText": {
                             "type": "string",
@@ -425,11 +423,13 @@
                             "type": "string",
                             "description": "Replacement text for this targeted edit."
                           }
-                        }
+                        },
+                        "required": ["oldText", "newText"]
                       },
                       "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
                     }
-                  }
+                  },
+                  "required": ["path", "edits"]
                 },
                 "strict": false
               }
@@ -441,7 +441,6 @@
                 "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
                 "parameters": {
                   "type": "object",
-                  "required": ["command"],
                   "properties": {
                     "command": {
                       "type": "string",
@@ -451,7 +450,8 @@
                       "type": "number",
                       "description": "Timeout in seconds (optional, no default timeout)"
                     }
-                  }
+                  },
+                  "required": ["command"]
                 },
                 "strict": false
               }
@@ -467,7 +467,7 @@
         "headers": {
           "content-type": "text/event-stream; charset=utf-8"
         },
-        "body": "data: {\"id\":\"gen-1791239023-P1mzB8pR4FfWoZ39ld4A\",\"object\":\"chat.completion.chunk\",\"created\":1791239023,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239023-P1mzB8pR4FfWoZ39ld4A\",\"object\":\"chat.completion.chunk\",\"created\":1791239023,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791239023-P1mzB8pR4FfWoZ39ld4A\",\"object\":\"chat.completion.chunk\",\"created\":1791239023,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":585,\"completion_tokens\":5,\"total_tokens\":590,\"cost\":0.00003125,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+        "body": "data: {\"id\":\"gen-1797171994-TgZRvHqFWUcLamSrPJTm\",\"object\":\"chat.completion.chunk\",\"created\":1797171994,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1797171994-TgZRvHqFWUcLamSrPJTm\",\"object\":\"chat.completion.chunk\",\"created\":1797171994,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1797171994-TgZRvHqFWUcLamSrPJTm\",\"object\":\"chat.completion.chunk\",\"created\":1797171994,\"model\":\"openai/gpt-5-nano\",\"provider\":\"Azure\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":824,\"completion_tokens\":5,\"total_tokens\":829,\"cost\":0.0000432,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
       }
     }
   ]

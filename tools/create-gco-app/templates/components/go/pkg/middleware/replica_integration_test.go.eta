@@ -58,7 +58,7 @@ func TestReplicaReads_PicksThePoolByMethod(t *testing.T) {
 	for method, want := range tests {
 		t.Run(method, func(t *testing.T) {
 			got = ""
-			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/", http.NoBody))
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), method, "/", http.NoBody))
 			assert.Equal(t, want, got)
 		})
 	}
@@ -72,7 +72,7 @@ func TestReplicaReads_PicksThePoolByMethod(t *testing.T) {
 		primaryHandler := middleware.ReplicaReads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			assert.NoError(t, db.Primary.QueryRow(r.Context(), whichPool).Scan(&got))
 		}))
-		primaryHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+		primaryHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody))
 		assert.Equal(t, "primary", got)
 	})
 }

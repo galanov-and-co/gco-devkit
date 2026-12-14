@@ -289,7 +289,7 @@ export function createPiModels(
         Object.entries(options?.headers ?? {}).find(
           ([name]) => name.toLowerCase() === 'authorization',
         )?.[1] ?? undefined,
-      // `pi-ai`'s own condition (`dist/api/openai-completions.js` l.142-150 and l.184-185): the id goes out with
+      // `pi-ai`'s own condition (`dist/api/openai-completions.js` l.123-125 and l.482-491): the id goes out with
       // a prompt cache only, and the retention resolves to `none` from the option alone, never from the environment.
       // A compaction's summary call is sent that way, with the id in its options all the same.
       sessionId: options?.cacheRetention === 'none' ? undefined : options?.sessionId,

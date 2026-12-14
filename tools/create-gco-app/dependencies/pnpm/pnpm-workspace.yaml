@@ -61,9 +61,8 @@ catalog:
   '@legendapp/motion': 2.5.3
   '@lhci/cli': 0.16.1
   '@playwright/cli': 0.1.25
-  # HELD at 1.61.1, with playwright-core: the gco-runner image bakes `ARG PLAYWRIGHT_VERSION=1.61.1`, and a newer
-  # release needs the image re-baked first.
-  '@playwright/test': 1.61.1
+  # Moves with playwright-core, gco-infra's gco-runner `ARG PLAYWRIGHT_VERSION` and the vrt-runner `FROM`, image first.
+  '@playwright/test': 1.65.1
   '@redocly/cli': 2.84.0
   '@resvg/resvg-js': 2.6.2
   '@sveltejs/vite-plugin-svelte': 7.3.2
@@ -114,8 +113,8 @@ catalog:
   msw: 2.15.0
   openapi-typescript: 7.13.0
   orval: 8.50.0
-  # HELD at 1.61.1 with `@playwright/test`, above: the same baked `ARG PLAYWRIGHT_VERSION`.
-  playwright-core: 1.61.1
+  # Moves with `@playwright/test`, above.
+  playwright-core: 1.65.1
   prettier: 3.10.1
   prettier-plugin-astro: 1.1.2
   prettier-plugin-svelte: 4.2.0

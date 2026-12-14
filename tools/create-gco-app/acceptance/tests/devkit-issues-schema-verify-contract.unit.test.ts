@@ -129,12 +129,12 @@ describe('gco-issues-schema-verify — the reusable', () => {
     // AND the event. On `main` a `schedule` run, a `push` run and a dispatched `apply: false`
     // run all carry the same ref and the same apply, so without this they
     // share one group — and with `cancel-in-progress` live on the non-apply side, one
-    // cancels another. A cancelled daily run is a gate that silently stopped reporting.
+    // cancels another. A cancelled scheduled run is a gate that silently stopped reporting.
     // The caller keys on it too; the callee needs its own because a second caller could not
     // be made to.
     expect(
       group as string,
-      'the callee concurrency group must key on github.event_name, or a push cancels the daily run on main',
+      'the callee concurrency group must key on github.event_name, or a push cancels the scheduled run on main',
     ).toContain('github.event_name');
   });
 
@@ -270,7 +270,7 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     // A thin caller that inlines logic fails the contract — the first three keys would carry
     // it. `continue-on-error` and `if` carry something worse: neither inlines anything, and
     // both leave a gate that cannot report red — the job either passes whatever the reusable
-    // concluded, or never runs. A daily verify nobody can see fail is the failure mode this
+    // concluded, or never runs. A scheduled verify nobody can see fail is the failure mode this
     // whole phase exists to prevent.
     for (const forbidden of ['steps', 'runs-on', 'container', 'continue-on-error', 'if']) {
       expect(job, `the caller declares '${forbidden}' — it is no longer thin`).not.toHaveProperty(
@@ -377,9 +377,10 @@ describe('devkit-issues-schema-verify — the thin caller', () => {
     expect(asRecord(on['push'])?.['paths']).toEqual(FILTER);
     // `push` is restricted to `main`: a run on any other branch could not bind `prod`.
     expect(asRecord(on['push'])?.['branches']).toEqual(['main']);
-    // The daily run is the gate the issue tooling depends on; without it drift surfaces whenever
-    // a human next reads a board.
-    expect(on['schedule']).toBeTruthy();
+    // The weekly run is the gate the issue tooling depends on; without it drift made in the store
+    // by hand surfaces whenever a human next reads a board. Weekly, not daily, to cut CI cost
+    // (galanov-and-co/gco-portfolio#236): the push run checks every change as it merges.
+    expect(on['schedule']).toEqual([{ cron: '0 2 * * 1' }]);
   });
 
   it('carries its own concurrency block, and never cancels a run that may be applying', async () => {
