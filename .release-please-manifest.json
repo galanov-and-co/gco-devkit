@@ -11,7 +11,7 @@
   "packages/openapi-toolkit": "4.0.2",
   "packages/issues": "3.2.2",
   "packages/llm": "0.3.3",
-  "packages/agent": "1.1.0",
+  "packages/agent": "1.1.1",
   "packages/agent-pi": "1.0.1",
   "packages/agent-claude": "1.1.1",
   "packages/agent-codex": "1.1.1",
