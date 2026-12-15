@@ -269,15 +269,16 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
     expect(deploy.jobs['deploy']).toMatchObject({
       needs: 'd1',
       with: {
-        'migrations-path': '${{ needs.d1.outputs.migrations-path }}',
-        'database-name': '${{ needs.d1.outputs.database-name }}',
+        'd1-migrations': '${{ needs.d1.outputs.d1-migrations }}',
       },
     });
+    // The shared workflow refuses the list given with its one-D1 pair.
+    expect(deploy.jobs['deploy']?.with).not.toHaveProperty('migrations-path');
+    expect(deploy.jobs['deploy']?.with).not.toHaveProperty('database-name');
     // No `if:` means `success()`: a failed `d1` job skips the deploy.
     expect(deploy.jobs['deploy']).not.toHaveProperty('if');
     expect(deploy.jobs['d1']?.outputs).toEqual({
-      'migrations-path': '${{ steps.d1.outputs.migrations-path }}',
-      'database-name': '${{ steps.d1.outputs.database-name }}',
+      'd1-migrations': '${{ steps.d1.outputs.d1-migrations }}',
     });
     expect(deploy.jobs['d1']?.steps?.map((s) => s.id ?? s.uses)).toEqual(['actions/checkout@v7', 'd1']);
   });
@@ -285,7 +286,14 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
   describe.each(ENVIRONMENTS)('on %s', (environment) => {
     const dispatch = (name: string, version: string, given: Partial<Dispatch> = {}) =>
       resolveD1(origin, deploy, { 'service-path': `edge/workers/${name}`, environment, version, ...given });
-    const none = { status: 0, outputs: { 'migrations-path': '', 'database-name': '' } };
+    const migrates = (...list: [dir: string, name: string | undefined][]) => ({
+      status: 0,
+      outputs: {
+        'd1-migrations': list.length === 0 ? '' : JSON.stringify(list.map(([dir, name]) => ({ 'migrations-path': dir, 'database-name': name }))),
+      },
+    });
+    const none = migrates();
+    const given = migrates(['edge/d1/audit', 'renamed-db']);
     const pair = { 'migrations-path': 'edge/d1/audit', 'database-name': 'renamed-db' };
 
     it('migrates nothing for a worker that binds no D1', async () => {
@@ -294,8 +302,9 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
 
     it('migrates the one D1 a worker or a host binds, through its binding', async () => {
       const [bound] = await schemaBindings(DATABASES[1]!, environment);
-      const outputs = { 'migrations-path': 'edge/d1/audit', 'database-name': bound?.binding };
-      for (const name of ['api', 'ledger']) expect(await dispatch(name, '2.0.0')).toMatchObject({ status: 0, outputs });
+      for (const name of ['api', 'ledger']) {
+        expect(await dispatch(name, '2.0.0')).toMatchObject(migrates(['edge/d1/audit', bound?.binding]));
+      }
     });
 
     it('reads what the worker binds at the release tag, not at the dispatched commit', async () => {
@@ -303,25 +312,30 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
     });
 
     it.each([
-      ['a D1 of two schemas', 'shop', ['edge/d1/main DB_PUBLIC', 'edge/d1/main DB_BILLING']],
-      ['two D1s', 'both', ['edge/d1/main DB_PUBLIC', 'edge/d1/main DB_BILLING', 'edge/d1/audit DB_PUBLIC']],
-    ])('refuses a worker that binds %s, whatever pair is given', async (_, name, listed) => {
-      for (const given of [{}, pair, { ...pair, 'migrations-path': 'edge/d1/main' }]) {
-        const ran = await dispatch(name, '2.0.0', given);
+      ['a D1 of two schemas', 'shop', ['main']],
+      ['two D1s', 'both', ['main', 'audit']],
+    ])('migrates every schema of a worker that binds %s, and refuses a pair, which names one', async (_, name, dbs) => {
+      const all: [string, string][] = [];
+      for (const db of DATABASES.filter((d) => dbs.includes(d.name))) {
+        for (const { binding } of await schemaBindings(db, environment)) all.push([db.path, binding]);
+      }
+      expect(await dispatch(name, '2.0.0')).toMatchObject(migrates(...all));
+      for (const one of [pair, { ...pair, 'migrations-path': 'edge/d1/main' }]) {
+        const ran = await dispatch(name, '2.0.0', one);
         expect(ran).toMatchObject({ status: 1, outputs: {} });
-        expect(ran.stdout).toMatch(/^::error::.*not supported yet/m);
-        for (const line of listed) expect(ran.stdout).toContain(line);
+        expect(ran.stdout).toMatch(/^::error::.*leave both blank/m);
+        for (const [dir, binding] of all) expect(ran.stdout).toContain(`${dir} ${binding}`);
       }
     });
 
     it('takes a given pair for the D1 the worker binds, whatever its name', async () => {
-      expect(await dispatch('api', '2.0.0', pair)).toMatchObject({ status: 0, outputs: pair });
+      expect(await dispatch('api', '2.0.0', pair)).toMatchObject(given);
     });
 
     it('refuses a given pair for a D1 the worker does not bind', async () => {
       const other = { ...pair, 'migrations-path': 'edge/d1/main' };
-      for (const [name, given] of [['api', other], ['web', pair]] as const) {
-        const ran = await dispatch(name, '2.0.0', given);
+      for (const [name, wrong] of [['api', other], ['web', pair]] as const) {
+        const ran = await dispatch(name, '2.0.0', wrong);
         expect(ran).toMatchObject({ status: 1, outputs: {} });
         expect(ran.stdout).toContain('::error::');
       }
@@ -346,7 +360,7 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
       const blank = await dispatch('api', version);
       expect(blank).toMatchObject({ status: 1, outputs: {} });
       expect(blank.stdout).toContain('::error::');
-      expect(await dispatch('api', version, pair)).toMatchObject({ status: 0, outputs: pair });
+      expect(await dispatch('api', version, pair)).toMatchObject(given);
     });
 
     it.each([
@@ -359,16 +373,16 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
     });
 
     it("reads a worker's old `databases` as the D1s it binds", async () => {
-      const outputs = { 'migrations-path': 'edge/d1/audit', 'database-name': 'DB_PUBLIC' };
-      expect(await dispatch('api', '1.0.0')).toMatchObject({ status: 0, outputs });
+      expect(await dispatch('api', '1.0.0')).toMatchObject(migrates(['edge/d1/audit', 'DB_PUBLIC']));
       const other = { 'migrations-path': 'edge/d1/main', 'database-name': 'DB_PUBLIC' };
       expect(await dispatch('api', '1.0.0', other)).toMatchObject({ status: 1, outputs: {} });
-      for (const version of ['1.0.2', '1.0.3']) {
-        for (const given of [{}, other]) {
-          const ran = await dispatch('api', version, given);
-          expect(ran).toMatchObject({ status: 1, outputs: {} });
-          expect(ran.stdout).toMatch(/^::error::.*not supported yet/m);
-        }
+      const main: [string, string][] = [['edge/d1/main', 'DB_PUBLIC'], ['edge/d1/main', 'DB_BILLING']];
+      for (const [version, all] of [
+        ['1.0.2', [...main, ['edge/d1/audit', 'DB_PUBLIC']]],
+        ['1.0.3', main],
+      ] as [string, [string, string][]][]) {
+        expect(await dispatch('api', version)).toMatchObject(migrates(...all));
+        expect(await dispatch('api', version, other)).toMatchObject({ status: 1, outputs: {} });
       }
     });
 
