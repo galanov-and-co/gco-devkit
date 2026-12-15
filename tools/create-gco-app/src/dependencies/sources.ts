@@ -429,6 +429,13 @@ export interface TemplateDependencies {
    * dependency — see `./toolchain.ts` for why it lives here.
    */
   corepackVersion: string;
+  /**
+   * The root `packageManager` every scaffold pins, `pnpm@<version>+sha512.<hash>`.
+   * Read from `dependencies/package-manager/package.json`, a real manifest so
+   * Renovate's npm manager moves it, hash included, in the same pull request as
+   * this repository's root pin (an `.eta` template is parsed by no manager).
+   */
+  packageManager: string;
   go: {
     version: string;
     requires: GoRequire[];
@@ -497,6 +504,29 @@ async function loadGoSource(): Promise<TemplateDependencies['go']> {
   return { version: goVersion, requires };
 }
 
+/**
+ * An exact pnpm with the sha512 corepack verifies. A range, a bare version or
+ * another hash would let a scaffold's CI and images install a pnpm nobody
+ * checked, so anything else is refused rather than rendered.
+ */
+const PACKAGE_MANAGER_PIN = /^pnpm@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\+sha512\.[0-9a-f]{128}$/;
+
+/** The `packageManager` of the manifest `content` read from `sourcePath`, refused unless it is an exact pnpm pin. */
+export function parsePackageManager(content: string, sourcePath: string): string {
+  const value = (JSON.parse(content) as { packageManager?: unknown }).packageManager;
+  if (typeof value !== 'string' || !PACKAGE_MANAGER_PIN.test(value)) {
+    throw new Error(
+      `${sourcePath}: packageManager must be pnpm@<x.y.z>+sha512.<128 hex>, got ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
+}
+
+async function loadPackageManager(): Promise<string> {
+  const manifestPath = path.join(DEPENDENCIES_DIR, 'package-manager', 'package.json');
+  return parsePackageManager(await readFile(manifestPath, 'utf-8'), manifestPath);
+}
+
 function requireCatalogVersion(catalog: Record<string, string>, packageName: string): string {
   const version = catalog[packageName];
   if (!version) {
@@ -506,10 +536,11 @@ function requireCatalogVersion(catalog: Record<string, string>, packageName: str
 }
 
 async function loadDependencySources(): Promise<TemplateDependencies> {
-  const [{ catalog, catalogs }, go, compatibility] = await Promise.all([
+  const [{ catalog, catalogs }, go, compatibility, packageManager] = await Promise.all([
     loadCatalogs(),
     loadGoSource(),
     loadCompatibilityDate(),
+    loadPackageManager(),
   ]);
 
   return {
@@ -518,6 +549,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
     peerAllowances: [...PEER_ALLOWANCES],
     overrides: [...DEPENDENCY_OVERRIDES],
     corepackVersion: COREPACK_VERSION,
+    packageManager,
     go,
     compatibility,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),

@@ -486,7 +486,10 @@ async function spawnPnpm(command: {
     const child = spawn('pnpm', command.args, {
       cwd: command.cwd,
       env: command.env,
-      stdio: command.capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      // No stdin for a captured install: on a terminal's, pnpm 12 asks whether to exempt a version inside the
+      // release-age gate, cannot read the answer over a piped stdout, and fails with another error than the one the
+      // retry reads.
+      stdio: command.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
       shell: false,
     });
     let output = '';
