@@ -1,0 +1,58 @@
+/* Shared component classes written the way a Tailwind v4 design package writes them: `@utility` blocks with `&` rules
+   and `@media` nested in them, the `@media` holding declarations of its own. The shared config must report nothing. */
+
+@theme {
+  --size-tab-4: 4;
+}
+
+@utility btn {
+  --color-btn-fg: var(--color-ink);
+
+  min-block-size: var(--size-control);
+  padding-inline: var(--space-3);
+  color: var(--color-btn-fg);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      background: var(--color-ink);
+      color: var(--color-stone);
+    }
+  }
+
+  &[aria-disabled='true'] {
+    color: var(--color-btn-fg);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+}
+
+@utility btn-primary {
+  &.btn {
+    --color-btn-fg: var(--color-paper);
+  }
+}
+
+@utility notice {
+  padding-inline-start: var(--space-2);
+  color: var(--color-ink);
+
+  & strong {
+    font-weight: var(--font-weight-head);
+  }
+}
+
+@utility page-column {
+  max-inline-size: var(--size-page);
+  padding-inline: var(--space-4);
+
+  @media (width < 40rem) {
+    padding-inline: var(--space-2);
+  }
+}
+
+@utility tab-* {
+  tab-size: --value(--size-tab-*, integer);
+}

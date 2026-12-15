@@ -5,6 +5,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import stylelint from 'stylelint';
@@ -209,6 +210,34 @@ describe('Tailwind v4 directives', () => {
       assert.deepEqual(await lint(code), []);
     });
   }
+
+  const fixture = readFileSync(
+    new URL('./test-fixtures/tailwind-utility.css', import.meta.url),
+    'utf8',
+  );
+  const DIRECTIVE_RULES = [
+    'at-rule-no-unknown',
+    'nesting-selector-no-missing-scoping-root',
+    'no-invalid-position-declaration',
+  ];
+
+  test('a design package of @utility blocks lints clean', async () => {
+    assert.deepEqual(await lint(fixture), []);
+  });
+
+  test('the same blocks are refused without the directive exemptions', async () => {
+    // Guards the fixture: it must hold every shape the exemptions exist for, or the clean run above proves nothing.
+    const bare = { ...config, rules: { ...config.rules } };
+    for (const rule of DIRECTIVE_RULES) bare.rules[rule] = true;
+    const { results } = await stylelint.lint({
+      code: fixture,
+      codeFilename: 'src/styles/sample.css',
+      config: bare,
+      configBasedir: import.meta.dirname,
+    });
+    const reported = new Set(results[0].warnings.map((w) => w.rule));
+    for (const rule of DIRECTIVE_RULES) assert.ok(reported.has(rule), `${rule} not reported`);
+  });
 
   test('an unknown at-rule is still refused', async () => {
     const warnings = await lint('@utilty hint {\n  color: var(--color-clay);\n}\n');
