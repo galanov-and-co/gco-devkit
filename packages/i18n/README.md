@@ -633,8 +633,12 @@ hidden.
 - **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from
   search reaches the first link, and ArrowUp on the first link returns to search. Home and End act on links only. A
   printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`,
-  then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
-  opened it.
+  then `hidePopover()`, since a search field would otherwise only clear).
+- **Closing returns focus.** However the picker closes (Escape, a click outside, a close button), focus goes back to
+  the trigger that opened it, unless the person moved it to another control; only Escape may scroll the page to the
+  trigger. A close button needs no script: `<button popovertarget="<root id>" popovertargetaction="hide">` inside the
+  root. A picker opened by script alone has no trigger to return to. A product that makes the page `inert` while the
+  picker is open lifts it on `beforetoggle`, since an inert trigger takes no focus.
 - **Closing resets the search.** However the picker closes (Escape, a click outside or a trigger), the module
   empties the search and restores every row in its first order, the chosen and browser languages first, so it
   reopens unfiltered.

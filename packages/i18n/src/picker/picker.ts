@@ -33,7 +33,10 @@ export function bindPicker(picker: HTMLElement, table: string): void {
     for (const trigger of triggers) trigger.setAttribute('aria-expanded', `${open}`);
   };
   expanded(false);
-  for (const trigger of triggers) trigger.addEventListener('click', () => (opener = trigger));
+  for (const trigger of triggers) {
+    // A close button inside the picker names it too, and opens nothing.
+    if (!picker.contains(trigger)) trigger.addEventListener('click', () => (opener = trigger));
+  }
 
   // The rows in markup order, and the browser languages: each of the first four matched alone, the distinct hits in
   // that order.
@@ -71,7 +74,14 @@ export function bindPicker(picker: HTMLElement, table: string): void {
   picker.addEventListener('toggle', (event) => {
     const open = event.newState === 'open';
     expanded(open);
-    if (!open) reset();
+    if (open) return;
+    reset();
+    // Focus the close left nowhere: on the body, or still in the hidden picker where the browser has not moved it yet.
+    // A control the person went to keeps it.
+    const { activeElement } = document;
+    if (activeElement === null || activeElement === document.body || picker.contains(activeElement)) {
+      opener?.focus({ preventScroll: true });
+    }
   });
 
   list.addEventListener('click', (event) => {

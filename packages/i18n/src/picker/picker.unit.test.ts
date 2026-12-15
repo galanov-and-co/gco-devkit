@@ -258,6 +258,45 @@ describe('initLanguagePicker', () => {
     }
   });
 
+  // Once the picker hides, the browser moves focus to the body, before or after `toggle`.
+  it.each([
+    ['still in the picker', () => undefined],
+    ['on the body', () => search().blur()],
+  ])('returns focus to the trigger that opened it on a close that leaves focus %s, without scrolling', (_, leave) => {
+    load('en', { open: false });
+    const trigger = q('footer [popovertarget="languages"]');
+    const focus = vi.spyOn(trigger, 'focus');
+    trigger.click();
+    search().focus();
+    leave();
+    dismiss();
+    expect(document.activeElement).toBe(trigger);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+  it('returns focus to the trigger that opened it, not to a close button inside the picker', () => {
+    load('en', { open: false }, () =>
+      q('[data-lang-picker]').insertAdjacentHTML(
+        'beforeend',
+        '<button type="button" popovertarget="languages" popovertargetaction="hide">Close</button>',
+      ),
+    );
+    q('[popovertarget="languages"]').click();
+    const close = q('[data-lang-picker] [popovertarget="languages"]');
+    close.focus();
+    close.click();
+    expect(document.activeElement).toBe(q('[popovertarget="languages"]'));
+  });
+
+  it('leaves focus on a control outside the picker that took it as the picker closed', () => {
+    load();
+    q('[data-lang-offer]').hidden = false;
+    const other = q('[data-lang-offer-close]');
+    other.focus();
+    dismiss();
+    expect(document.activeElement).toBe(other);
+  });
+
   it.each([
     ['Escape', () => press(search(), 'Escape')],
     ['a click outside', () => dismiss()],
