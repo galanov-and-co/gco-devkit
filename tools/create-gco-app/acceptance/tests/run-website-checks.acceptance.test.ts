@@ -332,12 +332,14 @@ async function installBrowsers(
 let lighthouseEnv: Record<string, string> = {};
 
 /**
- * Chromium will not start as root with its sandbox on (`Running as root without
- * --no-sandbox is not supported`), and the fleet runs its jobs as root (packed run
- * 44182296011). `autorun` hands every `--collect.*` flag to its `collect` step.
+ * Chromium's sandbox starts neither as root (`Running as root without --no-sandbox
+ * is not supported`) nor where the host lets no unprivileged user open a user
+ * namespace (`No usable sandbox!`), and the fleet's Linux runners are one or the
+ * other. The pages here are the scaffold's own. `autorun` hands every `--collect.*`
+ * flag to its `collect` step.
  */
 const lighthouseArgs: string[] = [
-  ...(process.getuid?.() === 0 ? ['--collect.settings.chromeFlags=--no-sandbox'] : []),
+  ...(process.platform === 'linux' ? ['--collect.settings.chromeFlags=--no-sandbox'] : []),
   // `autorun` hands every `--assert.*` flag to its `assert` step, which merges
   // it into the config's assertions: these two go off and the rest stay. The
   // header says why, and what the row asserts on TBT instead.
