@@ -550,6 +550,40 @@ describe('apply-override-change — the artifact is untrusted data', () => {
     });
   });
 
+  describe('a removed override that had replaced a peer range', () => {
+    const lock = (peer: string, override = ''): string =>
+      `lockfileVersion: '9.0'\n\n${override}packages:\n\n  vite@8.3.6:\n    resolution: {integrity: sha512-a}\n    peerDependencies:\n      sass: ^1.70.0\n      terser: ${peer}\n`;
+
+    const arrange = async (after: string): Promise<void> => {
+      const entry = "overrides:\n  'terser@5': ^5.51.3\n";
+      await put(workspace, 'pnpm-workspace.yaml', `packages:\n  - .\n${entry}`);
+      await put(artifact, 'pnpm-workspace.yaml', 'packages:\n  - .\n');
+      await put(
+        workspace,
+        'pnpm-lock.yaml',
+        lock('^5.51.3', 'overrides:\n  terser@5: ^5.51.3\n\n'),
+      );
+      await put(artifact, 'pnpm-lock.yaml', after);
+    };
+
+    it.each(['^5.16.0', "'>=5 || ^6'"])('accepts the range %s coming back', async (range) => {
+      const { applyOverrideChange } = await loadGuard();
+      await arrange(lock(range));
+      await expect(applyOverrideChange(artifact, workspace)).resolves.toHaveLength(2);
+    });
+
+    it.each([
+      ['another peer', lock('^5.16.0').replace('sass: ^1.70.0', 'sass: ^2.0.0')],
+      ['a peer that is not a version range', lock('npm:evil@1.0.0')],
+      ['a peer that opens a block scalar', lock('>-')],
+      ['a resolution beside the range', lock('^5.16.0').replace('sha512-a', 'sha512-evil')],
+    ])('refuses a change to %s', async (_name, after) => {
+      const { applyOverrideChange } = await loadGuard();
+      await arrange(after);
+      await expect(applyOverrideChange(artifact, workspace)).rejects.toThrow('pnpm-lock.yaml');
+    });
+  });
+
   describe('a removed first entry with a blank line after it', () => {
     // The yaml serializer leaves a line of the entry's indent where the entry and the blank line were.
     const BEFORE = `packages:
