@@ -10,11 +10,6 @@
 ## [1.1.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-claude-v1.1.0...agent-claude-v1.1.1) (2026-12-14)
 
 
-### Bug Fixes
-
-* **agent:** refuse a path holding % or \ on the edge build ([#1913](https://github.com/galanov-and-co/gco-devkit/issues/1913)) ([5c2c1bf](https://github.com/galanov-and-co/gco-devkit/commit/5c2c1bfe39a2127130807391ea127581e925f35d)), closes [#1883](https://github.com/galanov-and-co/gco-devkit/issues/1883)
-
-
 ### Dependencies
 
 * update agent vendor pins ([#1907](https://github.com/galanov-and-co/gco-devkit/issues/1907)) ([7f73e19](https://github.com/galanov-and-co/gco-devkit/commit/7f73e196e3b62e69398408b9d34d405fb6ab18ae))

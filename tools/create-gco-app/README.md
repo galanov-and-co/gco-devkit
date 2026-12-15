@@ -6,7 +6,7 @@ Creates, extends, and upgrades full-stack monorepo projects with a website (Astr
 
 ## Requirements
 
-- Node.js 22+
+- Node.js 26.5+
 - pnpm 11
 
 ## Usage

@@ -2583,7 +2583,7 @@ function registerGloblessPreCommitTests(getWorktree: () => string, spec: HookSpe
   );
 }
 
-/** Cycles per stale-view leg (6b.2). */
+/** Cycles per stale-view leg. */
 const STALE_VIEW_CYCLES = 5;
 
 /**

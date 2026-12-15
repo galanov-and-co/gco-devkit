@@ -129,7 +129,7 @@ jobs:
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character commit id"; exit 1; }
 
-      # Not pinned to the release tag (reusable production deploy plan, D1): the release commit is `inputs.sha`
+      # Not pinned to the release tag: the release commit is `inputs.sha`
       # when the caller passes it (a deploy dispatched on `main` after the release), else the run's own commit.
       - name: Checkout
         uses: actions/checkout@v7

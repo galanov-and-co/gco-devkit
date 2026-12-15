@@ -512,7 +512,7 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
   // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (the rename).
   // 35 -> 30: the five frontend reusables deleted once no repository called them.
-  // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra (hub host plan 58.8a).
+  // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra.
   it("all 31 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
     expect(files).toHaveLength(31);

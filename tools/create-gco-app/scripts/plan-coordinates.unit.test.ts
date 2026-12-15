@@ -32,10 +32,15 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   /\bplan\.md\b/,
   /scaffolder-audit/,
   /\bS4 probe\b/,
-  /\b[Ss]tep [0-9]+\.[0-9]+/,
+  // A plan step, its phase lettered or not (`step 5.11`, `step 39a.2`, `(6b.2, 6b.3)`). The plural is
+  // caught only lettered: a job's `steps 0.5` is a real line.
+  /\b[Ss]tep [0-9]+[a-z]?\.[0-9]+/,
+  /\b[Ss]teps [0-9]+[a-z]\.[0-9]+/,
+  /\([0-9]+[a-z]\.[0-9]+(?:, ?[0-9]+[a-z]?\.[0-9]+)*\)/,
+  /\bDoD [0-9]+\.[0-9]+/,
   // A probe id, never the AWS service (`(S3)`).
   /\((?!S3\))S[0-9]+(?:, ?S[0-9]+)*\)/,
-  /\b[Pp]hases? [0-9]+\b/,
+  /\b[Pp]hases? [0-9]+[a-z]?\b/,
   // A decision id, never the Cloudflare database (`(D1)`).
   /\((?!D1\))D[0-9]+(?:[–-]D?[0-9]+)?(?:, ?D[0-9]+)*\)/,
   // A bare decision id (`as D5 requires`, `D2–D5`, `plan, D6`, `D6: …`), never the
@@ -62,6 +67,9 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   // An RFC's own decision or section (`RFC D4`, `RFC §8.1`), never a published RFC (`RFC 9110`).
   /\bRFC (?:D[0-9]|§)/,
   /\bDO plan\b/,
+  // A plan named with its phase, section or decision (`hub host plan 58`, `plan 6.6/6.7`, `plan, D1`).
+  /\bplan [0-9]+[a-z]?\b/,
+  /\bplan, D[0-9]+\b/,
   /\bplan run's evidence\b/,
   // A plan step with a lettered part (`13.6(b)`).
   /\b[0-9]+\.[0-9]+\([a-z]\)/,
@@ -96,9 +104,7 @@ const TEMPLATE_COORDINATES: readonly RegExp[] = [
   // A step number in capitals or naming what it built (`STEP 5.5 — RECORD`, `the 5.10 guard`).
   /\bSTEP [0-9]+\.[0-9]+/,
   /\bthe [0-9]+\.[0-9]+[a-f]? (?:guard|gate|check|step|rule)\b/,
-  // A plan's numbered section, named or by document (`hub host plan 6.6/6.7`,
-  // `the plan's §5`, `design doc's §5`, `rfc.md §5`).
-  /\bplan [0-9]+\.[0-9]+/,
+  // A plan's numbered section by document (`the plan's §5`, `design doc's §5`, `rfc.md §5`).
   /\b(?:plan|design doc)(?:'s)? §/,
   /\brfc\.md\b/,
   // A bare finding, gap or tier id that does the arguing (`F11 says`, `T3 covers it`).
@@ -306,6 +312,15 @@ describe('devkit carries no plan coordinate', () => {
       'scaffolder-audit G11',
       'The S4 probe: per language',
       '(plan step 5.11)',
+      'registered by step 39a.2 with its callers',
+      'a refused hunk leaves both files alone (6b.2).',
+      'REGISTERED by Phase 39a with its callers',
+      'the full names (hub host plan 13.1) as data',
+      "a rotation's verify (hub host plan 58): for each",
+      'the routes on `main` (reusable production deploy plan, D1)',
+      'read after merge, by the DoD 6.7 re-runs',
+      'registered by steps 39a.2 and 39a.3',
+      'leaves both files alone (6b.2, 6b.3).',
       'Probe (S4): the browser',
       'from Phase 2 of the plan',
       '  # Daily. This is the gate Phases 4 and 5 lean on: a migration that half-lands surfaces the',
@@ -380,6 +395,8 @@ describe('devkit carries no plan coordinate', () => {
       'binds a Cloudflare (D1) database',
       'reads the weight as RFC 9110 does',
       'the PRNG seed and the PR body',
+      'the paid plan costs 5.00 USD',
+      "the job's other steps 0.5 seconds in",
       'expect(await alarmOf(stub)).toBe(T0);',
       'return T0 + 60 * MINUTE;',
       'the hash "s8t2uPkAHD-T1-Jj"',
