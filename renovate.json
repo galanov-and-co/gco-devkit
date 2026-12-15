@@ -194,7 +194,7 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "First-party pins move on any run once they publish (the daily cron), a major in the same PR, with no approval wait: create-gco-app's release gate waits on the pin. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets a run on any day open the PR; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes; `dependencyDashboardApproval: false` turns off the preset's major approval here. `groupSlug` because the preset's non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `automerge: false` (gco-portfolio#236): a person merges it, so a publish no longer starts an unattended chain of CI runs. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
+      "description": "First-party pins move on any run once they publish (the daily cron), a major in the same PR, with no approval wait: create-gco-app's release gate waits on the pin. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets a run on any day open the PR; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes; `dependencyDashboardApproval: false` turns off the preset's major approval here. `groupSlug` because the preset's non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `automerge: false` (gco-portfolio#236): a person merges it, so a publish no longer starts an unattended chain of CI runs. `prConcurrentLimit: 0` and `prHourlyLimit: 0` lift the preset's cap and the hourly limit for this one branch (`branchConcurrentLimit` inherits the first): other open bot PRs would otherwise keep the pin PR from opening, and the release gate red. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@galanov-and-co/**"],
       "groupName": "first-party pins",
@@ -202,7 +202,9 @@
       "schedule": ["at any time"],
       "separateMajorMinor": false,
       "dependencyDashboardApproval": false,
-      "automerge": false
+      "automerge": false,
+      "prConcurrentLimit": 0,
+      "prHourlyLimit": 0
     },
     {
       "description": "One prettier PR across create-gco-app's catalog and its own `package.json`: the template format gate (`check-template-formatting.ts`) formats the templates with the prettier and plugins create-gco-app installs, which `check-template-formatting.unit.test.ts` holds equal to the catalog's, so one side moving alone would be red. All update types. The `deps(create-gco-app):` prefix and branch prefix over both files, so the PR releases create-gco-app.",
@@ -241,12 +243,6 @@
       "groupSlug": "formatjs",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
-    },
-    {
-      "description": "Hold the `@formatjs/intl-getcanonicallocales` major for Dependency Dashboard approval (galanov-and-co/gco-devkit#1977). create-gco-app's needed `@galanov-and-co/i18n` floor peers it at `^3.0.0`, so a 4.x catalog pin fails `strictPeerDependencies` for a project at that floor until an i18n release that peers 4.x becomes the floor. The rest of the FormatJS group keeps landing; the issue says to tick the update on this repository's Dependency Dashboard then. Drop this rule then.",
-      "matchPackageNames": ["@formatjs/intl-getcanonicallocales"],
-      "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": true
     },
     {
       "description": "One PR for the pins create-gco-app's catalog shares with openapi-toolkit (`orval`, `@redocly/cli`, `tsx`): the catalog's orval is tied to the toolkit's, and `devkit-openapi-toolkit-floors.unit.test.ts` reads the two together. All update types; on an orval major Renovate widens the toolkit's peer to a union, which its floor guard accepts. A major that needs a toolkit source change is held by an `allowedVersions` rule here, naming the blocker, and moves through a toolkit PR of its own. The `deps(create-gco-app):` prefix and branch prefix over both files: the commit releases create-gco-app, and openapi-toolkit when it changes the toolkit's manifest.",
