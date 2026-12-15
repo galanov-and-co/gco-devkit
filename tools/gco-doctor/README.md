@@ -11,7 +11,7 @@ gco-doctor --list            # list available rules
 ```
 
 Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
-`expo-notifier`, `supply-chain-gate`, `deploy`, `goose-version`, `binding-parity`. Exits non-zero if any rule
+`expo-notifier`, `deploy`, `goose-version`, `binding-parity`. Exits non-zero if any rule
 reports an error.
 
 `binding-parity` holds a Worker's D1 bindings in `.gco.spec.json`, in its generated
@@ -21,16 +21,6 @@ binding names. A binding one of them lacks, or holds that the manifest does not,
 naming the file and the env, even when the region holds no block for that env. So is a
 missing generated file, a region that never closes, and a region that is not TOML. A Worker
 whose `wrangler.toml` has no region, one scaffolded before create-gco-app 10, is not read.
-
-`supply-chain-gate` holds `pnpm-workspace.yaml`'s `minimumReleaseAgeExclude`, in a project
-with a mobile component or a catalog pinning `expo`, to the first-party scope and the dated
-security exemptions the project's own `scripts/check-maturity-gate.mjs` lists in `TEMPORARY`,
-as `['<name>@<exact version>', Date.parse('<ISO instant>')]` rows. A listed entry is admitted
-until its instant, then it is an error until it leaves both files. The script is read only
-when the exclude carries an exact `name@version` beyond the first-party scope; a
-first-party-only exclude passes whatever the script holds. When it is read, a missing script,
-a `TEMPORARY` block this rule cannot read, or an instant `Date.parse` cannot read is a check
-that did not run.
 
 `goose-version` holds a Go service's goose library to the goose the project's Postgres
 database package runs. That one is the version in the installed
