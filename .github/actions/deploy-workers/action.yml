@@ -133,9 +133,8 @@ runs:
     # importer path, so no caller changes.
     #
     # WHICH REF THAT LOCKFILE COMES FROM: the release tag. Every caller checks the tag
-    # out (reusable production deploy plan, D1; `gco-release-deploy-staging.yml` runs on
-    # the release commit itself), so the lockfile, `wrangler.toml` and the archive all
-    # come from the release being deployed.
+    # out (`gco-release-deploy-staging.yml` runs on the release commit itself), so the
+    # lockfile, `wrangler.toml` and the archive all come from the release being deployed.
     #
     # This also closes the divergence the literal could not: in a single
     # `gco-workers-deploy.yml` run, `apply-d1-migrations` runs the wrangler the

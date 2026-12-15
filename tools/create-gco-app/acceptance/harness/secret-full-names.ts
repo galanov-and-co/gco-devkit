@@ -1,6 +1,6 @@
 /**
- * The CI secrets' move to their full names (`portfolio/rules/secrets.md` §7, hub host plan 13.1), as data and pure
- * checks over a reusable's text.
+ * The CI secrets' move to their full names (`portfolio/rules/secrets.md` §7), as data and pure checks over a
+ * reusable's text.
  *
  * Two gco-devkit releases carried the move. In the first, every `gco-*` reusable that declared a renamed secret also
  * declared its full name, both `required: false`, and read `secrets.<FULL> || secrets.<OLD>`, so each consumer

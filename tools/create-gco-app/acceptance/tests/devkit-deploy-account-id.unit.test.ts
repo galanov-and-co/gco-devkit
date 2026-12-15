@@ -8,8 +8,7 @@
  * `apply-d1-migrations` gives it to wrangler-action as `accountId`, the one place wrangler-action reads it from.
  * The route guard addresses zones, never the account, so neither guard step nor `check-routes` takes it. Unset,
  * the value is empty, and wrangler treats an empty value as unset. The secret is read by the name the input
- * `cloudflare-account-id-secret` gives, which defaults to that full name; no old-name fallback remains (hub host
- * plan 13.1, second release).
+ * `cloudflare-account-id-secret` gives, which defaults to that full name; no old-name fallback remains.
  */
 
 import { readFileSync } from 'node:fs';

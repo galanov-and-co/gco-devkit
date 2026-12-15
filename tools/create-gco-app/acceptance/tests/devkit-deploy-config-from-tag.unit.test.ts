@@ -4,8 +4,7 @@
  * The archive comes from a GitHub Release, and `wrangler.toml`, `package.json` and
  * `pnpm-lock.yaml` come from the checkout. Before this file the two frontend deploy
  * reusables checked out whatever ref the dispatch ran on, so a production deploy of
- * `frontend-nightale-v1.6.0` used the routes on `main` (reusable production deploy
- * plan, D1). These rows pin:
+ * `frontend-nightale-v1.6.0` used the routes on `main`. These rows pin:
  *
  * - every checkout in `gco-website-deploy-production.yml` carries `inputs.release_tag`;
  * - every checkout after `validate-inputs` in `gco-website-deploy-staging.yml` carries
