@@ -14,7 +14,7 @@ import path from 'node:path';
 import { Evaluator, Lexer, Parser, data } from '@actions/expressions';
 import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { renderTemplate } from '../../engine/template.js';
 import type { Component, TemplateContext } from '../../engine/template.js';
@@ -137,8 +137,16 @@ function withInputs(value: string, dispatch: Dispatch): string {
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, stdio: 'pipe' });
 
-/** Commit `spec` as `.gco.spec.json` (none when undefined), with the release config naming every worker, and tag it. */
-async function commit(origin: string, spec: object | undefined, tags: string[]): Promise<void> {
+/**
+ * Commit `spec` as `.gco.spec.json` (none when undefined), with the release config naming every worker and a
+ * `wrangler.toml` for each, which binds a D1 unless `binds` is false, and tag it.
+ */
+async function commit(origin: string, spec: object | undefined, tags: string[], binds = true): Promise<void> {
+  const wrangler = `name = "w"\n${binds ? '' : '# '}[[env.staging.d1_databases]]\n`;
+  for (const w of WORKERS) {
+    await mkdir(path.join(origin, w.path), { recursive: true });
+    await writeFile(path.join(origin, w.path, 'wrangler.toml'), wrangler);
+  }
   await mkdir(path.join(origin, '.github'), { recursive: true });
   const packages = Object.fromEntries(WORKERS.map((w) => [w.path, { component: `worker-${w.name}` }]));
   await writeFile(path.join(origin, '.github', 'release-please-config.json'), JSON.stringify({ packages }));
@@ -156,13 +164,13 @@ const tagsAt = (version: string) => WORKERS.map((w) => `worker-${w.name}-v${vers
  * Run the `d1` job's step for a dispatch, in a shallow clone of the dispatched commit as `actions/checkout` makes it:
  * its exit code, what it printed, and the outputs it wrote.
  */
-async function resolveD1(workflow: DeployWorkflow, dispatch: Dispatch) {
+async function resolveD1(origin: string, workflow: DeployWorkflow, dispatch: Dispatch) {
   const step = workflow.jobs['d1']?.steps?.find((s) => s.id === 'd1');
   if (step?.run === undefined) throw new Error('worker-deploy.yml has no d1 step');
   const output = path.join(root, 'output');
   await writeFile(output, '');
   const clone = await mkdtemp(path.join(root, 'clone-'));
-  git(root, 'clone', '--quiet', '--depth', '1', '--no-tags', `file://${path.join(root, 'origin')}`, clone);
+  git(root, 'clone', '--quiet', '--depth', '1', '--no-tags', `file://${origin}`, clone);
   const env = Object.entries(step.env ?? {}).map(([key, value]) => [key, withInputs(value, dispatch)]);
   const ran = spawnSync('bash', ['-c', step.run], {
     cwd: clone,
@@ -210,19 +218,32 @@ describe('worker workflows and bound D1 databases', () => {
 
 describe('the D1 a worker-deploy.yml dispatch migrates', () => {
   let deploy: DeployWorkflow;
+  let origin: string;
 
   beforeEach(async () => {
     await renderWorkflows(root, contextFor(WORKERS));
     deploy = await read<DeployWorkflow>('worker-deploy.yml');
+  });
 
-    const origin = path.join(root, 'origin');
-    await mkdir(origin);
+  afterAll(async () => {
+    await rm(origin, { recursive: true, force: true });
+  });
+
+  beforeAll(async () => {
+    origin = await mkdtemp(path.join(tmpdir(), 'worker-workflow-d1-origin-'));
     git(origin, 'init', '--quiet');
-    // 0.9.0 predates the spec; 1.0.0 is from a spec that recorded a worker's D1s under `databases`; at 1.1.0 no worker
+    // 0.9 predates the spec, and at 0.8 the spec lacks the workers: x.0 binds a D1 in `wrangler.toml`, x.1 none. 0.7.0
+    // is a project with no D1. 1.0 is from a spec that recorded a worker's D1s under `databases`. At 1.1.0 no worker
     // binds one yet; 2.0.0 is today's bindings; the dispatched commit binds `main` to every worker, unreleased.
-    await commit(origin, undefined, tagsAt('0.9.0'));
-    const legacy = WORKERS.map((w) => ({ type: w.type, name: w.name, path: w.path, databases: ['audit'] }));
-    await commit(origin, { components: legacy, databases: DATABASES }, tagsAt('1.0.0'));
+    for (const [patch, binds] of [[0, true], [1, false]] as const) {
+      await commit(origin, undefined, tagsAt(`0.9.${patch}`), binds);
+      await commit(origin, { components: [], databases: DATABASES }, tagsAt(`0.8.${patch}`), binds);
+    }
+    await commit(origin, { components: [], databases: [] }, tagsAt('0.7.0'));
+    for (const [patch, databases] of [['audit'], [], ['main', 'audit'], ['main']].entries()) {
+      const legacy = WORKERS.map((w) => ({ type: w.type, name: w.name, path: w.path, databases }));
+      await commit(origin, { components: legacy, databases: DATABASES }, tagsAt(`1.0.${patch}`));
+    }
     const unbound = WORKERS.map((w) => worker(w.name, []));
     await commit(origin, { components: unbound, databases: DATABASES }, tagsAt('1.1.0'));
     await commit(origin, { components: WORKERS, databases: DATABASES }, tagsAt('2.0.0'));
@@ -256,7 +277,7 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
 
   describe.each(ENVIRONMENTS)('on %s', (environment) => {
     const dispatch = (name: string, version: string, given: Partial<Dispatch> = {}) =>
-      resolveD1(deploy, { 'service-path': `edge/workers/${name}`, environment, version, ...given });
+      resolveD1(origin, deploy, { 'service-path': `edge/workers/${name}`, environment, version, ...given });
     const none = { status: 0, outputs: { 'migrations-path': '', 'database-name': '' } };
     const pair = { 'migrations-path': 'edge/d1/audit', 'database-name': 'renamed-db' };
 
@@ -309,11 +330,37 @@ describe('the D1 a worker-deploy.yml dispatch migrates', () => {
       }
     });
 
-    it.each(['0.9.0', '1.0.0'])('asks for the pair at %s, whose spec does not say what the worker binds', async (version) => {
+    it.each([
+      ['0.9.0', 'has no spec'],
+      ['0.8.0', 'does not list the worker'],
+    ])('asks for the pair at %s, which %s, when wrangler.toml binds a D1', async (version) => {
       const blank = await dispatch('api', version);
       expect(blank).toMatchObject({ status: 1, outputs: {} });
       expect(blank.stdout).toContain('::error::');
       expect(await dispatch('api', version, pair)).toMatchObject({ status: 0, outputs: pair });
+    });
+
+    it.each([
+      ['0.9.1', 'has no spec, and wrangler.toml binds no D1'],
+      ['0.8.1', 'does not list the worker, and wrangler.toml binds no D1'],
+      ['0.7.0', 'lists no D1 in the project'],
+      ['1.0.1', "has an empty `databases`"],
+    ])('migrates nothing at %s, which %s', async (version) => {
+      expect(await dispatch('api', version)).toMatchObject(none);
+    });
+
+    it("reads a worker's old `databases` as the D1s it binds", async () => {
+      const outputs = { 'migrations-path': 'edge/d1/audit', 'database-name': 'DB_PUBLIC' };
+      expect(await dispatch('api', '1.0.0')).toMatchObject({ status: 0, outputs });
+      const other = { 'migrations-path': 'edge/d1/main', 'database-name': 'DB_PUBLIC' };
+      expect(await dispatch('api', '1.0.0', other)).toMatchObject({ status: 1, outputs: {} });
+      for (const version of ['1.0.2', '1.0.3']) {
+        for (const given of [{}, other]) {
+          const ran = await dispatch('api', version, given);
+          expect(ran).toMatchObject({ status: 1, outputs: {} });
+          expect(ran.stdout).toMatch(/^::error::.*not supported yet/m);
+        }
+      }
     });
 
     it('refuses a version that has no release tag', async () => {

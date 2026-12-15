@@ -77,16 +77,21 @@ jobs:
           tag="$component-v$VERSION"
           git fetch --quiet --depth 1 origin "refs/tags/$tag" || fail "Cannot fetch release tag $tag"
           spec="$(git show FETCH_HEAD:.gco.spec.json 2>/dev/null || echo '{}')"
-          # One line per D1 schema the worker binds, its package's path and its binding there; `?` when the spec
-          # does not say: there is none, it lacks the worker, or it predates `bindings`.
+          # One line per D1 schema the worker binds, its package's path and its binding there; none in a project with no
+          # D1. An older spec names the worker's D1s under `databases`. `?` when the spec does not say: there is none,
+          # or it lacks the worker or the D1. Then a wrangler.toml that binds no D1 still answers.
           bound="$(jq -r --arg path "$SERVICE_PATH" '
             . as $spec
-            | first(.components[]? | select(.path == $path)) // {databases: []}
-            | if has("databases") then "?"
-              else .bindings[]? | select(.kind == "d1").to as $to
+            | if has("databases") and all(.databases[]; .type != "d1") then empty
+              else first(.components[]? | select(.path == $path)) // {databases: ["?"]}
+                | (([.databases // []] | flatten | .[]), (.bindings[]? | select(.kind == "d1").to)) as $to
                 | first($spec.databases[]? | select(.type == "d1" and .name == $to)) // {schemas: []}
                 | if (.schemas // []) == [] then "?" else "\(.path) DB_\(.schemas[] | ascii_upcase)" end
               end' <<<"$spec")"
+          if [[ "$bound" == *'?'* ]] && wrangler="$(git show "FETCH_HEAD:$SERVICE_PATH/wrangler.toml" 2>/dev/null)" &&
+            ! grep -q '^[^#]*d1_databases' <<<"$wrangler"; then
+            bound=""
+          fi
           if [[ "$bound" == *'?'* ]]; then
             [ -n "$MIGRATIONS_PATH" ] || fail ".gco.spec.json at $tag does not say which D1 $SERVICE_PATH binds: pass migrations-path and database-name."
           elif [[ "$bound" == *$'\n'* ]]; then
