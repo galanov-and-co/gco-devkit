@@ -2,13 +2,10 @@
  * `dev use-local-deps` / `dev use-published-deps` — point a generated project's
  * `@galanov-and-co/*` dependencies at a local `gco-devkit` checkout, and back.
  *
- * THE OVERRIDES GO IN `pnpm-workspace.yaml` (gco-devkit#483). pnpm 11 reads
- * `overrides` from that file alone and silently ignores a `pnpm` block in the
- * root `package.json` — no warning, no diagnostic. Every project this tool
- * serves pins pnpm 11 through `packageManager`
- * (`templates/root/package.json.eta`), so until #483 the tool reported success
- * while linking nothing: `pnpm install` went on resolving `@galanov-and-co/*`
- * from the registry. The same defect class was closed for the override checker
+ * THE OVERRIDES GO IN `pnpm-workspace.yaml` (gco-devkit#483). pnpm reads
+ * `overrides` from that file alone, never from a `pnpm` block in the root
+ * `package.json`, so until #483 the tool reported success while linking nothing:
+ * `pnpm install` went on resolving `@galanov-and-co/*` from the registry. The same defect class was closed for the override checker
  * in gco-devkit#191 / #484 — see `tools/check-stale-overrides/src/workspace-file.ts`.
  *
  * The write half has exactly ONE destination. The removal half reaches BOTH,
@@ -192,7 +189,7 @@ export async function usePublishedDeps({
   const resolvedConsumerRoot = path.resolve(consumerRoot);
   const removed = new Set<string>();
 
-  // 1. pnpm-workspace.yaml — the location pnpm 11 actually reads.
+  // 1. pnpm-workspace.yaml — the location pnpm actually reads.
   const workspacePath = path.join(resolvedConsumerRoot, WORKSPACE_FILENAME);
   if (await pathExists(workspacePath)) {
     const doc = await readWorkspaceDocument(workspacePath);

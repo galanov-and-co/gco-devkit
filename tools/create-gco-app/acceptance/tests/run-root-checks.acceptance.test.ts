@@ -401,7 +401,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // It was `/override/i.test(result.output)`, which the no-op message of
       // `check-stale-overrides@2` — `No overrides found in package.json.` —
       // satisfies by itself. The scaffolder's catalog pinned that major for
-      // months; pnpm 11 ignores `pnpm.overrides` in package.json, so every
+      // months; pnpm ignores `pnpm.overrides` in package.json, so every
       // scaffolded project ran a green check that had inspected nothing, and
       // this row could not tell. Assert the checker NAMED THE SOURCE IT READ
       // instead: the 2.x no-op message does not contain this header, and no

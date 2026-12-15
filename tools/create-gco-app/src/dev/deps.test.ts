@@ -2,10 +2,9 @@
  * Unit tests for the `dev use-local-deps` / `dev use-published-deps` helpers.
  *
  * gco-devkit#483: the overrides go into `pnpm-workspace.yaml`, NOT the root
- * `package.json`. pnpm 11 reads `overrides` only from the workspace file and
- * silently ignores a `pnpm` block in `package.json`, and every project this
- * tool serves pins pnpm 11 via `packageManager`. The write half therefore has
- * exactly one destination; the removal half reaches both, so a project that ran
+ * `package.json`. pnpm reads `overrides` only from the workspace file, never
+ * from a `pnpm` block in `package.json`. The write half therefore has exactly
+ * one destination; the removal half reaches both, so a project that ran
  * the old tool is left clean rather than carrying an inert block forever.
  *
  * The workspace file is edited through `yaml`'s `parseDocument`, so the
@@ -406,7 +405,7 @@ describe('usePublishedDeps — cleans both locations (gco-devkit#483)', () => {
 
   /**
    * The migration case: a project that ran the pre-#483 tool carries an inert
-   * `pnpm.overrides` block in package.json that pnpm 11 never reads. Leaving it
+   * `pnpm.overrides` block in package.json that pnpm never reads. Leaving it
    * behind would mean `use-published-deps` reports success over a file that
    * still names the local checkout.
    */

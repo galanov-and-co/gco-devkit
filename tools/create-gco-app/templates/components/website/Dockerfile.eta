@@ -13,7 +13,7 @@ RUN apt-get update && \
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
-# Start on this stage's install, never a new one. Before `pnpm run` or `pnpm exec`, pnpm 11 reinstalls when a
+# Start on this stage's install, never a new one. Before `pnpm run` or `pnpm exec`, pnpm reinstalls when a
 # `package.json` is newer than `node_modules`. A later COPY carries the context's mtime, which a re-clone, a
 # second worktree or a branch switch moves forward with the content unchanged. That reinstall would run as
 # `node`, which cannot write /app, and the container would exit. A dependency change takes an image rebuild.

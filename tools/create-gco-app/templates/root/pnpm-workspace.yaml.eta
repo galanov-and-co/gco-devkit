@@ -84,7 +84,7 @@ strictPeerDependencies: true
 # as SKIPPED with nothing to judge, and they never fail its run. The others are emergency vulnerability floors
 # (portfolio/rules/frontend/security.md §3): each forces a transitive that a
 # parent pins EXACTLY, so no range admits the fix, up to a patched release. This
-# file is the only place pnpm 11 reads overrides from.
+# file is the only place pnpm reads overrides from.
 #
 # `pnpm deps:overrides:check` REACHES THESE, and reports one that suppresses
 # nothing. `check-stale-overrides` reads THIS file — the `overrides` block and

@@ -1078,7 +1078,7 @@ function mobileChecks(
             // app directory, before its own install (`utils/hooks.ts`,
             // `common/setup.ts`), on a tree with no `node_modules`.
             //
-            // pnpm 11 installs by itself before `pnpm run` when `node_modules`
+            // pnpm installs by itself before `pnpm run` when `node_modules`
             // is missing (`verify-deps-before-run`), before the hook writes the
             // builder's registry credential (gco-devkit#977). The scaffold's
             // `eas.json` turns it off in every profile, and EAS gives a build

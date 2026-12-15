@@ -5,7 +5,7 @@
  * A re-clone, a second worktree and a branch switch all move a `package.json` mtime forward without changing it.
  * BuildKit keys a COPY on content, so the install layer stays cached with its older validation stamp, while the
  * component's later `COPY <component>/` re-runs when anything else in the directory changed, carrying the new
- * mtime. pnpm 11 then finds the manifest newer than `node_modules` before the CMD's `pnpm run`/`exec` and
+ * mtime. pnpm then finds the manifest newer than `node_modules` before the CMD's `pnpm run`/`exec` and
  * reinstalls as `node`, which cannot write /app: the Worker exited at start (seen in a full acceptance run, after a prebuild).
  * Every Node image turns that check off (`pnpm_config_verify_deps_before_run=false`).
  *

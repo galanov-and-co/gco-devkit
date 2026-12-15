@@ -1,7 +1,7 @@
 /**
  * Gives the EAS cloud builder's workspace install a GitHub Packages credential.
  *
- * The `eas-build-pre-install` hook runs this before `pnpm install`. pnpm 11 reads
+ * The `eas-build-pre-install` hook runs this before `pnpm install`. pnpm reads
  * registry auth from the workspace-root `.npmrc`, its own `auth.ini` and the user's
  * `~/.npmrc` — never from an `.npmrc` beside a workspace package — and this repo
  * keeps no auth line at the root, because a root line shadows the developer's home
@@ -20,7 +20,7 @@
  * later on an anonymous 401.
  *
  * `eas.json` sets `pnpm_config_verify_deps_before_run=false` for every profile:
- * EAS runs the hook with `pnpm run`, and pnpm 11 otherwise installs before running
+ * EAS runs the hook with `pnpm run`, and pnpm otherwise installs before running
  * any script — before this one has written anything.
  */
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';

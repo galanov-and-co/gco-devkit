@@ -93,14 +93,14 @@ export const STALE_OVERRIDE_VERSION = '99.99.99';
 
 /**
  * `deps:overrides:check` ← an override that reaches nothing, in the one file
- * pnpm 11 actually reads.
+ * pnpm actually reads.
  *
  * `pnpm-workspace.yaml` `overrides:` ONLY. This used to write the root
  * `package.json`'s `pnpm.overrides` as well, on the reasoning that covering both
  * locations could only help. Under `check-stale-overrides@3` it does the
  * opposite: that block is itself an error the checker reports —
  *
- *   package.json carries `pnpm.overrides` — pnpm 11 reads dependency-resolution
+ *   package.json carries `pnpm.overrides` — pnpm reads dependency-resolution
  *   settings from pnpm-workspace.yaml ONLY and ignores this block, so it
  *   suppresses nothing while reading as active mitigation.
  *
