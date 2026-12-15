@@ -44,7 +44,7 @@ permissions:
   contents: read
 
 jobs:
-  # What this deploy migrates: the one D1 schema the worker binds, or nothing. It is read from `.gco.spec.json` at the
+  # What this deploy migrates: every D1 schema the worker binds, or nothing. It is read from `.gco.spec.json` at the
   # release tag the shared workflow deploys, so a rollback and a binding not released yet resolve to what ships.
   d1:
     name: Resolve the D1 to migrate
@@ -52,8 +52,7 @@ jobs:
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 5
     outputs:
-      migrations-path: ${{ steps.d1.outputs.migrations-path }}
-      database-name: ${{ steps.d1.outputs.database-name }}
+      d1-migrations: ${{ steps.d1.outputs.d1-migrations }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -96,20 +95,16 @@ jobs:
           fi
           if [[ "$bound" == *'?'* ]]; then
             [ -n "$MIGRATIONS_PATH" ] || fail ".gco.spec.json at $tag does not say which D1 $SERVICE_PATH binds: pass migrations-path and database-name."
-          elif [[ "$bound" == *$'\n'* ]]; then
-            echo "$bound"
-            fail "$SERVICE_PATH binds the D1 schemas above at $tag. A manual deploy of a worker that binds several is not supported yet: nothing was migrated or deployed."
-          elif [ -z "$MIGRATIONS_PATH" ]; then
-            MIGRATIONS_PATH="${bound% *}"
-            DATABASE_NAME="${bound##* }"
-          elif [ "$MIGRATIONS_PATH" != "${bound% *}" ]; then
-            fail "$SERVICE_PATH does not bind the D1 at $MIGRATIONS_PATH at $tag; it binds: ${bound:-none}."
+          elif [ -n "$MIGRATIONS_PATH" ] && [ "$MIGRATIONS_PATH" != "${bound% *}" ]; then
+            echo "${bound:-no D1}"
+            fail "$SERVICE_PATH binds at $tag what is listed above, not just the D1 at $MIGRATIONS_PATH: leave both blank to migrate all it binds."
           fi
-          {
-            echo "migrations-path=$MIGRATIONS_PATH"
-            echo "database-name=$DATABASE_NAME"
-          } >> "$GITHUB_OUTPUT"
-          echo "D1 to migrate at $tag: ${MIGRATIONS_PATH:-none} $DATABASE_NAME"
+          [ -z "$MIGRATIONS_PATH" ] || bound="$MIGRATIONS_PATH $DATABASE_NAME"
+          list=""
+          [ -z "$bound" ] || list="$(jq -Rnc '
+            [inputs | capture("^(?<dir>.*) (?<name>.*)$") | {"migrations-path": .dir, "database-name": .name}]' <<<"$bound")"
+          echo "d1-migrations=$list" >> "$GITHUB_OUTPUT"
+          echo "D1 to migrate at $tag: ${list:-none}"
 
   deploy:
     needs: d1
@@ -118,8 +113,7 @@ jobs:
       service-path: ${{ inputs.service-path }}
       environment: ${{ inputs.environment }}
       version: ${{ inputs.version }}
-      migrations-path: ${{ needs.d1.outputs.migrations-path }}
-      database-name: ${{ needs.d1.outputs.database-name }}
+      d1-migrations: ${{ needs.d1.outputs.d1-migrations }}
       route-change: ${{ inputs.route-change }}
       # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
       enable-pseudo-scan: true
