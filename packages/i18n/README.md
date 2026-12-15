@@ -80,6 +80,13 @@ package carries for gn, pap, ts and tpi (see "Languages FormatJS no longer ships
 intl-getcanonicallocales and intl-locale, which only `./react-native` uses, keep `^3.0.0 || ^4.0.0` and `^5.0.0`. Each
 range refuses the major after the highest one it admits, which no release here was measured on.
 
+**Hermes verdicts probed on:** iOS intl-datetimeformat 8.2.3, intl-numberformat 10.2.1, intl-relativetimeformat
+13.0.6, intl-listformat 9.1.3, intl-pluralrules 7.2.1, intl-locale 5.5.3 and intl-getcanonicallocales 4.0.0; Android
+intl-datetimeformat 8.2.2, intl-numberformat 10.1.2, intl-relativetimeformat 13.0.5, intl-listformat 9.1.2,
+intl-pluralrules 7.1.2, intl-locale 5.5.2 and intl-getcanonicallocales 3.4.2.
+The Hermes verdicts stand for the releases named here, which can be older than the ones tested (see "Re-probing the
+engines").
+
 **Below intl-datetimeformat 7.8.0.** Measured at 7.5.2:
 
 - Date data takes 14.1 bytes of heap per byte of JSON once registered, against 1.03 at 7.8.0 (Node v26.5.0):
@@ -1035,9 +1042,9 @@ as another locale (`format_locale`) is `hostDefault` there, since the data regis
 are the plural rules of a `plurals: other` language, which has none to register. Hermes is held to its build, as
 WebKit is: `test/registry/hermes-records.integration.test.ts` fails while a Hermes record names another Hermes
 release than the one create-gco-app's `react-native` ships, so a bump that moves Hermes is red until it is re-probed.
-It fails too while either record's `formatjs` names other FormatJS releases than the package's devDependencies, so a
-FormatJS move is red until both platforms are re-probed. Android's record lags behind the current releases alone, until
-it is re-probed (galanov-and-co/gco-devkit#2009).
+A FormatJS update alone needs no re-probe; one is worth doing when `registry-probe.ts run formatjs` gives different
+verdicts for the old and the new releases. The same test holds "Hermes verdicts probed on" above to the records'
+`formatjs`.
 
 The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolve.ts`, `provider.tsx`, `mode.ts`
 and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
