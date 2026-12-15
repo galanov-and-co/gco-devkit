@@ -64,9 +64,9 @@ runs:
     # Authenticate to GitHub Packages so pnpm can read private @galanov-and-co/* deps.
     # Must run before any install step.
     #
-    # The credential is the organization Actions secret PACKAGES_READ_TOKEN (a classic
-    # PAT with read:packages). A composite action cannot read the `secrets` context, but
-    # it DOES inherit the calling job's environment — so each gco-* reusable maps the
+    # The credential is the organization Actions secret GH__CI__PACKAGES_R_TOKEN (a
+    # classic PAT with read:packages). A composite action cannot read the `secrets` context,
+    # but it DOES inherit the calling job's environment — so each gco-* reusable maps the
     # secret once at workflow level as GH_PACKAGES_TOKEN, and this step reads it from the
     # shell environment.
     #
@@ -86,10 +86,10 @@ runs:
       run: |
         TOKEN="${GH_PACKAGES_TOKEN:-}"
         if [ -z "$TOKEN" ]; then
-          echo "::warning title=GitHub Packages auth::GH_PACKAGES_TOKEN is empty (neither GH__CI__PACKAGES_R_TOKEN nor PACKAGES_READ_TOKEN delivered). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+          echo "::warning title=GitHub Packages auth::GH_PACKAGES_TOKEN is empty (GH__CI__PACKAGES_R_TOKEN not delivered). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
           TOKEN="$FALLBACK_TOKEN"
         else
-          echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN or PACKAGES_READ_TOKEN."
+          echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN."
         fi
         # WHERE the credential goes is not obvious, and getting it wrong fails silently.
         # actions/setup-node's `registry-url` (set above) REDIRECTS npm's userconfig to a

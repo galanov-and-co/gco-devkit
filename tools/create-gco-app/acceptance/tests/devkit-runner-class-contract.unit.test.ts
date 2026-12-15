@@ -73,7 +73,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // declaration made in the same change that publishes the reusable it calls.
   "nightale/.github/workflows/expo-adoptable.yml#expo-adoptable",
   // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET rather than by the
-  // built-in token: `GCO_APP_PRIVATE_KEY`. The installation that key authenticates carries
+  // built-in token: `GH__CI__ORG_BOT_PRIVATE_KEY`. The installation that key authenticates carries
   // write on contents, issues, pull requests, checks, issue fields, issue types and
   // organization projects across EVERY repository in the organisation, so anything able to
   // read the key can mint all of it. The job's own `permission-*` narrowing bounds what it

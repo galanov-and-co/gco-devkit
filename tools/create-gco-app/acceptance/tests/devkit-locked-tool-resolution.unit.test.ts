@@ -820,7 +820,7 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // Three routes exist and all three are closed: a `uses:` of a setup/install
     // composite, a package manager's install verb in a `run:`, and
     // wrangler-action, whose own installer is the original defect. An install
-    // here would need PACKAGES_READ_TOKEN declared, mapped and passed on the
+    // here would need GH__CI__PACKAGES_R_TOKEN declared, mapped and passed on the
     // three callers that carry none (see `acceptance/harness/ci-secrets.ts` and
     // `structure-ci-born-compliance.acceptance.test.ts`).
     //
@@ -846,7 +846,7 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     expect(
       installing,
       `${DEPLOY_WORKERS_REL}: these steps run a package-manager install: ${installing.join(', ')} — ` +
-        'installing here forces PACKAGES_READ_TOKEN onto the three callers that declare none',
+        'installing here forces GH__CI__PACKAGES_R_TOKEN onto the three callers that declare none',
     ).toEqual([]);
   });
 });
