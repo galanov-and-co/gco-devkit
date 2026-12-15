@@ -244,7 +244,7 @@ jobs:
         run: |
           if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
 
-      # The generated Go services' tests run with `-race`, which needs cgo, so a C compiler.
+      # tools/postgres-migrate's `test:go` runs `go test -race`, which needs cgo, so a C compiler.
       - name: Install a C compiler (if gcc is absent)
         run: |
           if ! command -v gcc; then sudo apt-get update; sudo apt-get install -y --no-install-recommends gcc libc6-dev; fi

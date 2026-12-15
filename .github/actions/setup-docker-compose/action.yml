@@ -11,8 +11,8 @@ runs:
       env:
         # Renovate moves the version and the checksum together (renovate.json, the `docker/compose` manager). The
         # checksum is the linux-aarch64 asset's: every runner without the plugin is arm64.
-        COMPOSE_VERSION: v5.3.1
-        COMPOSE_SHA256: aa611e811d0ea25897839c404bfb5bf93ce706dc51c500a4457890f5d0606a86
+        COMPOSE_VERSION: v5.8.1
+        COMPOSE_SHA256: e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
       run: |
         set -euo pipefail
         if docker compose version; then exit 0; fi
