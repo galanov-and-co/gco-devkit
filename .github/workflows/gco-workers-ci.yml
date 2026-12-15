@@ -241,6 +241,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The Workers test pool keeps every test's databases under TMPDIR and syncs each write to disk. On a busy
+      # runner each sync waits for the disk, long enough to reach a test's time limit: one suite took 120 to 162 s on
+      # disk and 64 to 74 s in memory, in turns on two busy machines (4 runs of each). Where the job may not mount (a
+      # runner container without the right to), the tests stay on disk.
+      - name: Keep the test databases in memory
+        working-directory: ${{ github.workspace }}
+        run: |
+          dir=/mnt/test-tmp
+          if sudo -n mkdir -p "$dir" && sudo -n mount -t tmpfs -o size=4g,mode=1777 tmpfs "$dir"; then
+            echo "TMPDIR=$dir" >> "$GITHUB_ENV"
+          else
+            echo "::notice::This runner does not allow the mount: the test databases stay on disk."
+          fi
+
       - name: Run integration tests
         run: pnpm run test:integration
 
