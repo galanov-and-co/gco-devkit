@@ -288,7 +288,7 @@ describe.each(GUARDED_STEPS)(
       expect(await readGuard(step)).toContain(`pnpm run ${script}`);
     });
 
-    it('NO-OPS with a named reason on a project scaffolded before this plan', async () => {
+    it('NO-OPS with a named reason on a project scaffolded before the script existed', async () => {
       // No such script — the shape of a repository scaffolded before the script
       // existed, when the `v1` tag moves. `pnpm run <missing>` exits 1, so a
       // guard that let this through would redden every one of them.

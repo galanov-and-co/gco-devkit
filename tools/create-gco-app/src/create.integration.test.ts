@@ -3047,7 +3047,7 @@ describe('createProject — project-wide lefthook hooks', () => {
 });
 
 /**
- * The pair `gco-doctor`'s `expo-notifier` rule (H1) reads together, asserted by
+ * The pair `gco-doctor`'s `expo-notifier` rule reads together, asserted by
  * RUNNING THAT RULE rather than by restating its logic here.
  *
  * WHY THIS EXISTS. Two assertions covered the halves and neither covered the
@@ -3062,7 +3062,7 @@ describe('createProject — project-wide lefthook hooks', () => {
  * of restatement that can agree with itself while disagreeing with the rule that
  * actually gates the pull request.
  */
-describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
+describe('expo-notifier — the catalog and its notifier caller', () => {
   async function scaffoldAndGrade(components: Record<string, string[]>) {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -3093,12 +3093,12 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
     ['mobile-only', { mobile: ['app'] }, true],
     ['website + mobile', { website: ['main'], mobile: ['app'] }, true],
   ] as [string, Record<string, string[]>, boolean][])(
-    '%s — catalogs.expo ⟺ a mobile component, and H1 is clean',
+    '%s — catalogs.expo ⟺ a mobile component, and expo-notifier is clean',
     async (_label, components, expectExpo) => {
       const { expoCatalog, caller, findings } = await scaffoldAndGrade(components);
 
       // The biconditional itself. Asserted in BOTH directions on purpose: an
-      // Expo catalog with no caller is the error H1 raises, and a caller with no
+      // Expo catalog with no caller is the error expo-notifier raises, and a caller with no
       // catalog is a mobile workflow shipped into a project that cannot use it.
       expect(expoCatalog, 'catalogs.expo presence').toBe(expectExpo);
       expect(caller, 'notifier caller presence').toBe(expectExpo);
@@ -3113,7 +3113,7 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
   );
 
   it(
-    'add mobile brings the catalogs with it, so H1 stays clean',
+    'add mobile brings the catalogs with it, so expo-notifier stays clean',
     async () => {
       // `create` renders `pnpm-workspace.yaml` once and `add` never re-renders it,
       // so gating the catalog on components put the burden on the add path. Without

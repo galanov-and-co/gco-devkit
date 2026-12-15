@@ -207,7 +207,7 @@ const web: Component = { name: 'web', type: 'website', path: 'website/web' };
 const WITH_HOSTS = [web, tenant, ledger, api, audit, gateway];
 const MAIN = 'refs/heads/main';
 
-describe('deploy-staging.yml with hosts: every host before any caller of a host (V5)', () => {
+describe('deploy-staging.yml with hosts: every host before any caller of a host', () => {
   it.each([
     ['only callers', ['edge/workers/api', 'edge/workers/audit'], {}, 'split=runs hosts=skipped callers=["edge/workers/api","edge/workers/audit"] rest=skipped'],
     ['only hosts', ['edge/workers/tenant', 'edge/workers/ledger'], {}, 'split=runs hosts=["edge/workers/tenant","edge/workers/ledger"] callers=skipped rest=skipped'],

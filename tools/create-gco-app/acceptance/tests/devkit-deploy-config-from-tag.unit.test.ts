@@ -60,7 +60,7 @@ function deployWorkersStep(job: Job): Step {
   return step;
 }
 
-describe('config from the tag (D1)', () => {
+describe('config from the tag', () => {
   it('every checkout in the production reusable checks out inputs.release_tag', () => {
     const wf = workflow(PRODUCTION);
     const found: string[] = [];

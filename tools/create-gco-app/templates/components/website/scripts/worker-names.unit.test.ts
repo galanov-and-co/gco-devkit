@@ -142,7 +142,7 @@ describe('message formatters', () => {
     );
   });
 
-  it('formats the refusal whole (Scenario A)', () => {
+  it('formats the refusal whole', () => {
     expect(
       formatRetargetRefusal({
         changes: diffWorkerNames(PINNED, DERIVED),
@@ -202,7 +202,7 @@ describe('message formatters', () => {
     );
   });
 
-  it('formats E6: the reader cannot be loaded', () => {
+  it('formats the message when the reader cannot be loaded', () => {
     expect(formatReaderUnavailable('/p/website/main', '"wrangler" does not resolve')).toBe(
       [
         'Mode switch refused: cannot load wrangler\'s config reader from /p/website/main ("wrangler" does not resolve). Run pnpm install.',
@@ -211,7 +211,7 @@ describe('message formatters', () => {
     );
   });
 
-  it('formats E7 for a wrong answer', () => {
+  it('formats a reader fault for a wrong answer', () => {
     expect(
       formatReaderFault({
         expected: { topLevel: 'gco-canary', env: { staging: 'gco-canary-staging' } },
@@ -227,7 +227,7 @@ describe('message formatters', () => {
     );
   });
 
-  it('formats E7 for a throw, indenting every line of the error', () => {
+  it('formats a reader fault for a throw, indenting every line of the error', () => {
     expect(
       formatReaderFault({
         expected: { topLevel: 'gco-canary', env: {} },
@@ -245,7 +245,7 @@ describe('message formatters', () => {
     );
   });
 
-  it('formats E8: the current file is rejected', () => {
+  it('formats the message when the current file is rejected', () => {
     expect(
       formatCurrentRejected(
         'Processing wrangler.toml configuration:\n  - Expected "name" to be of type string',
@@ -261,13 +261,13 @@ describe('message formatters', () => {
     );
   });
 
-  it('formats E9: overwriting a rejected current file', () => {
+  it('formats the message for overwriting a rejected current file', () => {
     expect(formatCurrentRejectedOverwrite()).toBe(
       '[0/7] wrangler rejects the existing wrangler.toml; overwriting it (--retarget-workers).',
     );
   });
 
-  it('formats E10: the rendered template is rejected', () => {
+  it('formats the message when the rendered template is rejected', () => {
     expect(formatNextRejected('ssr', 'Invalid TOML document: bad key')).toBe(
       [
         'Mode switch refused: src/config/templates/wrangler.template.toml renders a wrangler.toml that wrangler rejects:',
@@ -293,7 +293,7 @@ describe('decidePreflight', () => {
     packageName: '@website/main',
   });
 
-  it.each([false, true])('E7: a reader fault refuses, flag=%s', (retargetWorkers) => {
+  it.each([false, true])('a reader fault refuses, flag=%s', (retargetWorkers) => {
     const result: ComparisonResult = {
       kind: 'reader-fault',
       expected: CANARY,
@@ -309,7 +309,7 @@ describe('decidePreflight', () => {
     });
   });
 
-  it('E7: a reader that threw on the canary refuses', () => {
+  it('a reader that threw on the canary refuses', () => {
     const result: ComparisonResult = {
       kind: 'reader-fault',
       expected: CANARY,
@@ -321,25 +321,25 @@ describe('decidePreflight', () => {
     });
   });
 
-  it.each([false, true])('E10: a rejected next file refuses, flag=%s', (retargetWorkers) => {
+  it.each([false, true])('a rejected next file refuses, flag=%s', (retargetWorkers) => {
     expect(
       decidePreflight({ kind: 'next-rejected', message: 'bad' }, context(retargetWorkers)),
     ).toEqual({ refusal: formatNextRejected('ssr', 'bad') });
   });
 
-  it('E8: a rejected current file refuses without the flag', () => {
+  it('a rejected current file refuses without the flag', () => {
     expect(decidePreflight({ kind: 'current-rejected', message: 'bad' }, context(false))).toEqual({
       refusal: formatCurrentRejected('bad'),
     });
   });
 
-  it('E9: a rejected current file is overwritten with the flag', () => {
+  it('a rejected current file is overwritten with the flag', () => {
     expect(decidePreflight({ kind: 'current-rejected', message: 'bad' }, context(true))).toEqual({
       notice: formatCurrentRejectedOverwrite(),
     });
   });
 
-  it.each([false, true])('E11: unchanged names continue, flag=%s', (retargetWorkers) => {
+  it.each([false, true])('unchanged names continue, flag=%s', (retargetWorkers) => {
     expect(
       decidePreflight(
         { kind: 'compared', current: PINNED, next: PINNED },
@@ -348,7 +348,7 @@ describe('decidePreflight', () => {
     ).toEqual({ notice: formatWorkerNamesUnchanged(PINNED) });
   });
 
-  it('E12: changed names refuse without the flag', () => {
+  it('changed names refuse without the flag', () => {
     expect(
       decidePreflight({ kind: 'compared', current: PINNED, next: DERIVED }, context(false)),
     ).toEqual({
@@ -360,7 +360,7 @@ describe('decidePreflight', () => {
     });
   });
 
-  it('E13: changed names continue with the notice when the flag is passed', () => {
+  it('changed names continue with the notice when the flag is passed', () => {
     expect(
       decidePreflight({ kind: 'compared', current: PINNED, next: DERIVED }, context(true)),
     ).toEqual({ notice: formatRetargetNotice(diffWorkerNames(PINNED, DERIVED)) });

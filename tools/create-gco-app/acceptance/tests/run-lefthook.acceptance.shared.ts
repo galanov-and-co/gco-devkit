@@ -2280,7 +2280,7 @@ function registerGloblessPreCommitTests(getWorktree: () => string, spec: HookSpe
   );
 
   it.skipIf(gate.skip)(
-    'BLOCKS a real `git commit` staging the scan-contract §6 credential fixture',
+    'BLOCKS a real `git commit` staging the credential fixture',
     async () => {
       const worktree = getWorktree();
       const secret = mutations.generateSecretFixture();
