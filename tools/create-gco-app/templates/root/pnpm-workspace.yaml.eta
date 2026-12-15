@@ -20,7 +20,6 @@ allowBuilds:
   # install script only compiles from source when no prebuilt binary matches;
   # the prebuilt ships as an optional dependency, so the build stays off.
   '@parcel/watcher': false
-  msw: true
   protobufjs: true
   sharp: true
   # Native builds for react-native-reanimated 4 + its worklets runtime, baked in

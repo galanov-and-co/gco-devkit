@@ -82,7 +82,6 @@
     "browserslist": "catalog:",
     "browserslist-config-baseline": "catalog:",
     "daisyui": "catalog:",
-    "dotenv": "catalog:",
     "dotenv-cli": "catalog:",
     "es-module-lexer": "catalog:",
     "eslint": "catalog:",

@@ -826,8 +826,6 @@ describe('scanner image pins — Renovate reachability', () => {
       typescript: '<7',
       stylelint: '<18',
       'stylelint-config-standard': '<41',
-      msw: '<3',
-      dotenv: '<18',
     };
 
     interface CapRule {
