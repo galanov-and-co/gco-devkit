@@ -11,6 +11,7 @@ import path from 'node:path';
 
 import { replaceFile, writerOf } from '../atomic.js';
 import { formatJsFrom, resolveFrom } from '../formatjs.js';
+import { canonical } from '../lock/format.js';
 import type { Lock } from '../lock/format.js';
 import { catalogPath, textHash } from '../lock/hash.js';
 import { HoldTimeout, isAlive } from '../lock/hold.js';
@@ -311,15 +312,17 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
  * - an entry whose value the catalog still holds, since the preflight refuses a value with no entry as a hand edit:
  *   `translate` drops the two together;
  * - every entry of a language with no catalog on disk, which a restored catalog is held to;
- * - an entry the lock lacked when this run read the product: another process has recorded it since, with its value;
+ * - an entry that is not the one this run read: another process has written it since, with its value;
  * - the record of a tag this registry does not know, whose signals only a newer registry can recompute.
  */
 function pruneEntries(lock: Lock, product: Product, ready: Pick<Ready, 'en' | 'lock'>): void {
   for (const [tag, entries] of Object.entries(lock.entries)) {
     const catalog = product.catalogs.get(tag);
     if (typeof catalog !== 'object') continue;
-    for (const key of Object.keys(ready.lock.entries[tag] ?? {})) {
-      if (!Object.hasOwn(ready.en, key) && !Object.hasOwn(catalog, key)) delete entries[key];
+    const read = ready.lock.entries[tag] ?? {};
+    for (const [key, entry] of Object.entries(entries)) {
+      if (Object.hasOwn(ready.en, key) || Object.hasOwn(catalog, key) || !Object.hasOwn(read, key)) continue;
+      if (canonical(entry) === canonical(read[key])) delete entries[key];
     }
   }
   for (const [tag, previous] of Object.entries(lock.languages)) {

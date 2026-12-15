@@ -737,7 +737,7 @@ says to delete it. The lock:
   `sync` and `translate` drop the entry of a key that neither English nor the language's catalog holds. While the
   catalog still holds the value, `sync` keeps the entry and `check` reports the key as an orphan: `translate` removes
   both, or delete the key from the catalog and run `sync`. `sync` keeps every entry of a language whose catalog file
-  is absent.
+  is absent when it starts.
 - `files`: the hash of each committed `sync` output, which the preflight compares (a differing file passes when it
   equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a catalog key by key
   against `entries`, never by this hash. A shipped language's catalog with no hash here is checked the same once it
