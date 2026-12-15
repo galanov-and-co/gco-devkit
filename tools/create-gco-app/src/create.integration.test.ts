@@ -778,6 +778,41 @@ describe('createProject — full create (all component types)', () => {
     expect(config['extra-label']).toBe('bot');
   });
 
+  it('release-please-config.json releases a chore(deps) bump, and no commit to tests alone', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { website: ['main'], go: ['svc'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const config = (await readJson(path.join(targetDir, '.github', 'release-please-config.json'))) as {
+      packages: Record<string, { 'exclude-paths'?: string[] }>;
+      'changelog-sections': { type: string; hidden?: boolean }[];
+    };
+    // release-please's rule: a visible type, and a file of the component outside its excluded folders.
+    const releases = (type: string, file: string): boolean =>
+      config['changelog-sections'].some((section) => section.type === type && section.hidden !== true) &&
+      Object.entries(config.packages).some(
+        ([component, entry]) =>
+          file.startsWith(`${component}/`) &&
+          !(entry['exclude-paths'] ?? []).some((folder) => file.startsWith(`${folder}/`)),
+      );
+
+    // The shared Renovate preset types every Go module and base image bump `chore(deps):`, security fixes included, so
+    // a hidden `chore` would keep them from production.
+    expect(releases('chore', 'server/svc/go.mod')).toBe(true);
+    expect(releases('chore', 'website/main/Dockerfile')).toBe(true);
+    expect(releases('fix', 'website/main/tests/unit/seo.unit.test.ts')).toBe(false);
+  });
+
   it('release-please-manifest.json contains component version', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);

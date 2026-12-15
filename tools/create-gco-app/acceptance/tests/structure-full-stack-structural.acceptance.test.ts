@@ -111,6 +111,23 @@ describe('acceptance proof-of-life — full-stack [structure]', () => {
     ).toEqual([]);
   });
 
+  it('structure — release-please excludes the test folders each component ships, and nothing else', async () => {
+    const config = (await readJsonFile(scaffold.projectDir, '.github/release-please-config.json')) as {
+      packages: Record<string, { 'exclude-paths'?: string[] }>;
+    };
+    const excluded = Object.entries(config.packages).flatMap(([component, entry]) =>
+      (entry['exclude-paths'] ?? []).map((folder) => [component, folder]),
+    );
+    expect(excluded.sort()).toEqual([
+      ['edge/workers/api', 'edge/workers/api/tests'],
+      ['website/main', 'website/main/tests'],
+    ]);
+    // A folder the scaffold lacks would exclude nothing.
+    for (const [, folder] of excluded) {
+      expect(await scaffoldHas(scaffold.projectDir, folder!), folder).toBe(true);
+    }
+  });
+
   // Docker-gated: VISIBLE skip when Docker is unavailable.
   const dockerGate = requireCapabilities('docker');
   it.skipIf(dockerGate.skip)(

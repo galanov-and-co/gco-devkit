@@ -30,6 +30,17 @@ function componentId(component: ReleasedEntry): string {
   return `${component.type}-${component.name}`;
 }
 
+/**
+ * Each type's folders that hold only tests: no build or deploy reads them, so a commit that changes nothing else
+ * releases nothing. release-please matches folder prefixes alone, so a Go service's `_test.go` files, beside the code
+ * they test, cannot be listed, and a commit to them alone still releases.
+ */
+const TEST_FOLDERS: Partial<Record<ReleasedEntry['type'], readonly string[]>> = {
+  website: ['tests'],
+  worker: ['tests'],
+  mobile: ['tests', '.maestro'],
+};
+
 /** The label release-please applies, and the `Issue Reference` check accepts. */
 const BOT_LABEL = 'bot';
 
@@ -94,9 +105,11 @@ export async function updateReleasePlease(
 
   // Don't add duplicates
   if (!config.packages[component.path]) {
+    const testFolders = TEST_FOLDERS[component.type];
     config.packages[component.path] = {
       'release-type': releaseTypeFor(component.type),
       component: componentId(component),
+      ...(testFolders && { 'exclude-paths': testFolders.map((folder) => `${component.path}/${folder}`) }),
     };
     changed = true;
   }

@@ -628,7 +628,11 @@ describe('createProject — mobile component', () => {
       string,
       { 'release-type': string; component: string }
     >;
-    expect(packages['mobile/app']).toEqual({ 'release-type': 'node', component: 'mobile-app' });
+    expect(packages['mobile/app']).toEqual({
+      'release-type': 'node',
+      component: 'mobile-app',
+      'exclude-paths': ['mobile/app/tests', 'mobile/app/.maestro'],
+    });
 
     const manifest = await readJson(path.join(targetDir, '.release-please-manifest.json'));
     expect(manifest['mobile/app']).toBe('0.0.0');
