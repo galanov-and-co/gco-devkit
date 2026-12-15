@@ -713,6 +713,10 @@ jobs:
       - name: Setup Docker Compose
         uses: ./.github/actions/setup-docker-compose
 
+      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version.
+      - name: Setup the scaffolds' browsers
+        uses: ./.github/actions/setup-scaffold-browsers
+
       # Samples free space every 10 s on the filesystems the suite writes to, the temp dir and the workspace, and keeps
       # each one's lowest free figure; the summary step below reports it against the box's admission floor.
       - name: Start the disk sampler
@@ -847,9 +851,7 @@ jobs:
       # hosted image does not carry. Only the visual file needs it.
       - name: Install the scaffolds' Playwright Chromium
         if: ${{ needs.planner.outputs.visual == 'true' }}
-        run: |
-          version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
-          npx --yes "playwright@${version}" install --with-deps chromium
+        uses: ./.github/actions/setup-scaffold-browsers
 
       # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
       # image — an UNLINKED (repository: null) container package, so the built-in

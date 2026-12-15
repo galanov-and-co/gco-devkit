@@ -1,0 +1,18 @@
+name: Setup scaffold browsers
+description: >-
+  Install Chromium and its system libraries at the Playwright version the create-gco-app scaffolds pin. Does nothing on
+  a runner image that bakes its browsers, which sets PLAYWRIGHT_BROWSERS_PATH. Run it after the workspace's install.
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Chromium (if the image bakes none)
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ]; then
+          echo "The runner image bakes its browsers in ${PLAYWRIGHT_BROWSERS_PATH}."
+          exit 0
+        fi
+        version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
+        npx --yes "playwright@${version}" install --with-deps chromium
