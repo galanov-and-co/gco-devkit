@@ -1,16 +1,30 @@
 name: Apply D1 Migrations
-description: Apply pending D1 migrations to a Cloudflare D1 database before deployment
+description: >-
+  Apply pending D1 migrations before deployment: to one D1 database (`migrations-path` and `database-name`), or to each
+  entry of `d1-migrations` in order. The first entry that fails stops the run: with three entries, when the second
+  fails, the first is applied, the second keeps the migration files it applied before the failing one, and the third is
+  untouched; a deploy job that needs this one does not run, so nothing is deployed. A re-run is safe: wrangler skips
+  every migration file already applied and goes on from the failed one.
 
 inputs:
   database-name:
-    description: 'D1 database name as configured in wrangler.toml (e.g., main-db)'
-    required: true
+    description: 'D1 database name or binding as configured in wrangler.toml (e.g., main-db). Required without d1-migrations.'
+    required: false
+    default: ''
   environment:
     description: 'Target environment: staging, production, stg or prod (the wrangler --env the migrations apply to)'
     required: true
   migrations-path:
-    description: 'Path to the d1 migration package with wrangler.toml (e.g., cloudflare/d1/main)'
-    required: true
+    description: 'Path to the d1 migration package with wrangler.toml (e.g., cloudflare/d1/main). Required without d1-migrations.'
+    required: false
+    default: ''
+  d1-migrations:
+    description: >-
+      Several migrations in place of `migrations-path` and `database-name`: a JSON list of
+      `{"migrations-path": "...", "database-name": "..."}`, applied in order. Checked whole before the first one runs.
+      Name a schema by its binding: every schema of a D1 shares one `database_name`, which matches only the first.
+    required: false
+    default: ''
   cloudflare-api-token:
     description: 'Cloudflare API token with D1 write permissions'
     required: true
@@ -28,6 +42,44 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    # One wrangler command per entry. wrangler-action runs them in order and stops at the first failure; it splits a
+    # command on spaces and the list on newlines, so an entry may hold only the characters checked here.
+    - name: Check the D1 migration list
+      id: list
+      if: inputs.d1-migrations != ''
+      shell: bash
+      env:
+        D1_MIGRATIONS: ${{ inputs.d1-migrations }}
+        DATABASE_NAME: ${{ inputs.database-name }}
+        MIGRATIONS_PATH: ${{ inputs.migrations-path }}
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        set -euo pipefail
+        fail() { echo "::error::$1 Nothing was migrated."; exit 1; }
+        [ -z "$MIGRATIONS_PATH$DATABASE_NAME" ] || fail "Pass d1-migrations, or migrations-path and database-name, not both."
+        problem="$(jq -rs '
+          def entry: type == "object" and (keys == ["database-name", "migrations-path"])
+            and (.["migrations-path"] | type == "string" and test("\\A[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\\z"))
+            and (.["database-name"] | type == "string" and test("\\A[A-Za-z0-9_][A-Za-z0-9_-]*\\z"));
+          if length != 1 or (.[0] | type != "array") then "d1-migrations is not a JSON list."
+          elif .[0] == [] then "d1-migrations is an empty list: leave it out when there is nothing to migrate."
+          else .[0] | (map(entry) | index(false)) as $bad
+            | if $bad != null then "d1-migrations entry \($bad + 1) must hold exactly a migrations-path (a relative path) and a database-name, in letters, digits, dots, dashes and underscores."
+              elif (unique | length) != length then "d1-migrations names the same migrations-path and database-name twice."
+              else empty end
+          end' <<<"$D1_MIGRATIONS" 2>/dev/null)" || fail "d1-migrations is not valid JSON."
+        [ -z "$problem" ] || fail "$problem"
+        while read -r dir; do
+          [ -d "$dir" ] || fail "d1-migrations names $dir, which is not a directory at this commit."
+        done < <(jq -r '.[]["migrations-path"]' <<<"$D1_MIGRATIONS")
+        {
+          echo "first-path=$(jq -r '.[0]["migrations-path"]' <<<"$D1_MIGRATIONS")"
+          echo "commands<<D1_COMMANDS"
+          jq -r --arg root "$GITHUB_WORKSPACE" --arg env "$ENVIRONMENT" '.[]
+            | "d1 migrations apply \(.["database-name"]) --remote --env \($env) --cwd \"\($root)/\(.["migrations-path"])\""' <<<"$D1_MIGRATIONS"
+          echo "D1_COMMANDS"
+        } >> "$GITHUB_OUTPUT"
+
     # THE INSTALL IS LOAD-BEARING — DO NOT REMOVE IT TO SAVE TIME.
     #
     # This action used to call wrangler-action straight after the caller's checkout, with no
@@ -63,15 +115,15 @@ runs:
       shell: bash
       run: pnpm install --frozen-lockfile
 
-    - name: Apply D1 migrations (${{ inputs.database-name }} -> ${{ inputs.environment }})
+    - name: Apply D1 migrations (${{ inputs.database-name || 'd1-migrations' }} -> ${{ inputs.environment }})
       uses: cloudflare/wrangler-action@v4
       with:
         apiToken: ${{ inputs.cloudflare-api-token }}
         # wrangler-action sets CLOUDFLARE_ACCOUNT_ID from this input and nothing else, so an
         # ambient value never reaches wrangler; empty means wrangler finds the account itself.
         accountId: ${{ inputs.cloudflare-account-id }}
-        workingDirectory: ${{ inputs.migrations-path }}
-        command: d1 migrations apply ${{ inputs.database-name }} --remote --env ${{ inputs.environment }}
+        workingDirectory: ${{ steps.list.outputs.first-path || inputs.migrations-path }}
+        command: ${{ steps.list.outputs.commands || format('d1 migrations apply {0} --remote --env {1}', inputs.database-name, inputs.environment) }}
 
     - name: Publish migration summary
       shell: bash
@@ -79,7 +131,12 @@ runs:
         DATABASE_NAME: ${{ inputs.database-name }}
         ENVIRONMENT: ${{ inputs.environment }}
         MIGRATIONS_PATH: ${{ inputs.migrations-path }}
+        D1_MIGRATIONS: ${{ inputs.d1-migrations }}
       run: |
+        if [ -n "$D1_MIGRATIONS" ]; then
+          DATABASE_NAME="$(jq -r 'map(.["database-name"]) | join(", ")' <<<"$D1_MIGRATIONS")"
+          MIGRATIONS_PATH="$(jq -r 'map(.["migrations-path"]) | join(", ")' <<<"$D1_MIGRATIONS")"
+        fi
         echo "## D1 Migration Applied" >> $GITHUB_STEP_SUMMARY
         echo "**Database:** $DATABASE_NAME" >> $GITHUB_STEP_SUMMARY
         echo "**Environment:** $ENVIRONMENT" >> $GITHUB_STEP_SUMMARY
