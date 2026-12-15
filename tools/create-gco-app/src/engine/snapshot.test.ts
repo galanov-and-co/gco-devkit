@@ -764,6 +764,15 @@ describe('d1 database templates', () => {
     expect(tsconfig.exclude).toEqual(['node_modules']);
   });
 
+  // At the largest `maxTier` the folder holds about 30 MB, and TypeScript's project service turns itself off for a
+  // project listing over 20 MB of JavaScript: ESLint then loses the types of every file but the one it lints.
+  it("leaves the locale data `sync` writes out of the website's TypeScript project", async () => {
+    const tsconfig = JSON.parse(await readFile(path.join(TEMPLATES_DIR, 'components/website/tsconfig.json'), 'utf8')) as {
+      exclude?: string[];
+    };
+    expect(tsconfig.exclude).toContain('src/i18n/intl');
+  });
+
   it('renders databases/d1/wrangler.toml.eta with db name', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/wrangler.toml.eta');
     const output = await renderTemplate(tplPath, dbFixtureContext);
