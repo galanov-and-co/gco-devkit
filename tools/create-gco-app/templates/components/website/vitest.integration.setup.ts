@@ -15,7 +15,7 @@ export const server = setupServer(...handlers);
 beforeAll(() => {
   // Start MSW server
   server.listen({
-    onUnhandledFrame: 'warn',
+    onUnhandledFrame: 'error',
   });
 });
 
