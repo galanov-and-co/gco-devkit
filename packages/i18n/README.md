@@ -1034,11 +1034,15 @@ as another locale (`format_locale`) is `hostDefault` there, since the data regis
 are the plural rules of a `plurals: other` language, which has none to register. Hermes is held to its build, as
 WebKit is: `test/registry/hermes-records.integration.test.ts` fails while a Hermes record names another Hermes
 release than the one create-gco-app's `react-native` ships, so a bump that moves Hermes is red until it is re-probed.
+It fails too while either record's `formatjs` names other FormatJS releases than the package's devDependencies, so a
+FormatJS move is red until both platforms are re-probed. Android's record lags behind the current releases alone, until
+it is re-probed (galanov-and-co/gco-devkit#2009).
 
 The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolve.ts`, `provider.tsx`, `mode.ts`
 and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
 Each Hermes record's `build` names what it was measured on, the Hermes build and the app id, and `measuredAt` is
-when the later of its two device runs ended. The committed records are a QA app scaffolded for the probe, run as
+when the later of its two device runs ended; `formatjs` holds the releases installed in the app, which `run` reads from
+`--formatjs`. The committed records are a QA app scaffolded for the probe, run as
 a development build against Metro (`"Debugger Enabled": true`), not a release build of a product: the
 `"Build": "Release"` in `build` is how the Hermes VM itself was compiled.
 
@@ -1087,7 +1091,7 @@ node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --w
 node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
 node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
 # … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
-node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
+node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --formatjs <app's node_modules> --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
 node scripts/probe/hermes-app.ts calendars ios --app <app id>   # … android, on the API 24 emulator
