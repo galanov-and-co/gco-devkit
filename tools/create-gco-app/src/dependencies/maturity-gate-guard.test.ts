@@ -52,7 +52,6 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { renderTemplate } from '../engine/template.js';
 import { fixtureContext } from '../engine/template-fixture.js';
-import { readWorkspace } from '../../scripts/release-age-exceptions.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -161,12 +160,13 @@ describe('the shipped dated-exemption list', () => {
   });
 
   it("ships only exceptions gco-devkit's own workspace also carries", async () => {
-    // gco-devkit's weekly release-age check reports its own entry once it matures; deleting it there turns this
+    // gco-devkit's weekly release-age run deletes its own entry once it matures, which turns this
     // row red until the template's copy goes in the same change.
     const shipped = readShippedRows(await readFile(GUARD, 'utf-8')).map(([entry]) => entry);
-    const devkit = readWorkspace(await readFile(DEVKIT_WORKSPACE, 'utf-8'));
-    if ('problem' in devkit) throw new Error(devkit.problem);
-    expect(shipped.filter((entry) => !devkit.entries.includes(entry))).toEqual([]);
+    const devkit = parseYaml(await readFile(DEVKIT_WORKSPACE, 'utf-8')) as {
+      readonly minimumReleaseAgeExclude: readonly string[];
+    };
+    expect(shipped.filter((entry) => !devkit.minimumReleaseAgeExclude.includes(entry))).toEqual([]);
   });
 
   it('reads a well-formed row and refuses one in any other shape', () => {

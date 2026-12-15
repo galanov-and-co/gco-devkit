@@ -168,7 +168,8 @@ export const BOT_LABEL = 'bot';
  * every `bot`-labelled pull request in the organisation's repositories: each head ref starts
  * with one of them. `render/` was added ahead of the platform bot's first pull request, so it
  * was not measured. `stale-overrides/remove` is the branch `gco-check-overrides.yml` opens its
- * pull request from (gco-devkit#1468), also added ahead of its first pull request.
+ * pull request from (gco-devkit#1468), also added ahead of its first pull request, as was
+ * `release-age-exceptions/remove`, the branch of `devkit-release-age-exceptions.yml`.
  */
 export const BOT_BRANCH_PREFIXES = Object.freeze([
   'renovate/',
@@ -176,6 +177,7 @@ export const BOT_BRANCH_PREFIXES = Object.freeze([
   'release-please--',
   'render/',
   'stale-overrides/',
+  'release-age-exceptions/',
 ]);
 
 /**

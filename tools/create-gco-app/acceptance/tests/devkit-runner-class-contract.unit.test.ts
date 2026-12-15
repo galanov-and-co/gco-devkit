@@ -142,6 +142,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
   // mints a read-only token for the weekly check of every repository's release-age exceptions.
   "devkit-release-age-exceptions.yml#weekly",
+  // Pinned by the same secret, from which it mints a contents and pull-requests write token for the repositories whose
+  // matured exceptions it removes.
+  "devkit-release-age-exceptions.yml#cleanup",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -172,7 +175,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
 /**
  * The hosted jobs on `ubuntu-slim`, GitHub's 1-vCPU container runner at a third of `ubuntu-latest`'s
  * per-minute rate (gco-portfolio#236). Each is short, runs no container and needs no large disk:
- * release-please, the release gate's verdict, the records push, the storage cleanup and the tag move.
+ * release-please, the release gate's verdict, the records push, the release-age cleanup, the storage
+ * cleanup and the tag move.
  * Every other hosted job stays on `ubuntu-latest`: Renovate, the Docker publish, the deploys and the
  * VRT baselines need a Docker daemon the slim runner does not have.
  */
@@ -181,6 +185,7 @@ const SLIM_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#release-please",
   "devkit-release-gate.yml#release-gate-decide",
   "devkit-renovate-records-push.yml#push",
+  "devkit-release-age-exceptions.yml#cleanup",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "devkit-tag-actions.yml#tag",
@@ -197,6 +202,7 @@ const SLIM_JAVASCRIPT_ACTIONS = new Set([
   "actions/download-artifact",
   "actions/github-script",
   "googleapis/release-please-action",
+  "peter-evans/create-pull-request",
 ]);
 
 const LOCAL_HOSTED_DIRECT = new Set(
@@ -423,7 +429,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // (galanov-and-co/gco-portfolio#236), so there is no fleet entry left to stop.
     // 70 -> 71: `devkit-release-age-exceptions.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
     // 71 -> 69: the `renovate-dispatch` jobs left: a publish no longer starts a Renovate run (gco-portfolio#236).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(69);
+    // 69 -> 70: `devkit-release-age-exceptions.yml#cleanup` joined, pinned by the App key (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(70);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
