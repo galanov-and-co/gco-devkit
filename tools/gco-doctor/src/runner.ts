@@ -9,6 +9,7 @@ import { i18nRule } from './rules/i18n.js';
 import { projectProfileRule } from './rules/project-profile.js';
 import { scaffoldRule } from './rules/scaffold.js';
 import { seoRule } from './rules/seo.js';
+import { versionMetadataRule } from './rules/version-metadata.js';
 import type { Rule, RuleResult } from './types.js';
 
 /**
@@ -55,6 +56,7 @@ export const rules: Rule[] = [
   deployRule,
   gooseVersionRule,
   bindingParityRule,
+  versionMetadataRule,
 ];
 
 /** Run all rules (or a single named rule) in parallel and collect their results. */
