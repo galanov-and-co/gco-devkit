@@ -21,7 +21,7 @@ export default defineConfig({
       enabled: true,
       provider: 'istanbul',
       include: ['src/**/*.ts'],
-      // Types generated from the pinned Codex binary (D14): no code to cover.
+      // Types generated from the pinned Codex binary: no code to cover.
       exclude: ['src/protocol/**'],
       thresholds: {
         lines: 90,

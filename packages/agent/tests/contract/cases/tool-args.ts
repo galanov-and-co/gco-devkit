@@ -1,4 +1,4 @@
-// Our tools' argument parity (W10, D13): a number for a string property reaches the handler as a string.
+// Our tools' argument parity: a number for a string property reaches the handler as a string.
 import { expect } from 'vitest';
 
 import { defineTool } from '../../../src/tools/presets.js';

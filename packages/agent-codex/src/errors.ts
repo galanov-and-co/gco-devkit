@@ -1,4 +1,4 @@
-// Codex's error kinds (D6, D15's Codex table, D19). A turn ends in error at `turn/completed` with `status: 'failed'`,
+// Codex's error kinds. A turn ends in error at `turn/completed` with `status: 'failed'`,
 // its kind from `turn.error.codexErrorInfo`; on `usageLimitExceeded` the reset time comes from
 // `account/rateLimits/read`. The generated protocol's errors carry no retry delay (`TurnError`, `ErrorNotification`,
 // `CodexErrorInfo` on the pinned 0.169.0), so no Codex error sets `retryAfterMs`.
@@ -43,7 +43,7 @@ function statusKind(status: number | null): ErrorKind {
   return 'unknown';
 }
 
-/** D15's Codex table: the kind of a turn's `codexErrorInfo`; `other`, null and anything unlisted are `unknown`. */
+/** The kind of a turn's `codexErrorInfo`; `other`, null and anything unlisted are `unknown`. */
 export function errorInfoKind(info: CodexErrorInfo | null | undefined): ErrorKind {
   if (typeof info === 'string') return Object.hasOwn(NAMED, info) ? NAMED[info]! : 'unknown';
   if (typeof info !== 'object' || info === null) return 'unknown';
@@ -57,13 +57,13 @@ export function errorInfoKind(info: CodexErrorInfo | null | undefined): ErrorKin
   return 'unknown';
 }
 
-/** Whether a failed turn's error is a spent subscription, whose reset time `account/rateLimits/read` gives (D19). */
+/** Whether a failed turn's error is a spent subscription, whose reset time `account/rateLimits/read` gives. */
 export const isUsageLimit = (error: TurnError | null | undefined): boolean =>
   error?.codexErrorInfo === 'usageLimitExceeded';
 
 /**
  * The latest `resetsAt` among the windows at or above 100% used: `rateLimits` and every `rateLimitsByLimitId` entry,
- * each with its `primary` and `secondary` window, as ISO 8601; none at 100% gives no reset time (D19).
+ * each with its `primary` and `secondary` window, as ISO 8601; none at 100% gives no reset time.
  */
 export function latestReset(
   limits: Partial<GetAccountRateLimitsResponse> | undefined,
@@ -83,7 +83,7 @@ export function latestReset(
 
 /**
  * The vendor's message when a turn under `other` carries the upstream 400 `invalid_json_schema` body, as 0.157.1 and
- * the pinned 0.169.0 send an output schema the provider refuses (D29 Phase 4 execution; live L22, 2026-11-21).
+ * the pinned 0.169.0 send an output schema the provider refuses (seen live, 2026-11-21).
  */
 function schemaRefusal(error: TurnError | null | undefined): string | undefined {
   if (error?.codexErrorInfo !== 'other') return undefined;

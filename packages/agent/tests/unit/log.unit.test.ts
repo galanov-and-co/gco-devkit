@@ -88,7 +88,7 @@ async function prefixState(file: string, count: number) {
   return (await replay(prefix)).state;
 }
 
-describe('append (D7)', () => {
+describe('append', () => {
   it('writes the line before the package acts: a crash in the act leaves the event on disk', async () => {
     const dir = freshDir();
     const log = new RunLog({ runId: 'r1', file: eventLogDir(dir).open('r1'), callbacks: [] });
@@ -139,7 +139,7 @@ describe('append (D7)', () => {
     expect(state.lastSeq).toBe(0);
   });
 
-  it('applies the later phases’ events, and refuses each one naming what no earlier event created', () => {
+  it('applies the session, message and task events, and refuses each one naming what no earlier event created', () => {
     const state = emptyState();
     let seq = 0;
     const event = (fields: Record<string, unknown>): LogEvent =>
@@ -219,7 +219,7 @@ describe('append (D7)', () => {
         model: 'm',
         tooling: 'full',
       },
-      // A fresh child's attempt and skip name their creator's call (D7, D29 S12).
+      // A fresh child's attempt and skip name their creator's call.
       {
         type: 'model.attempted',
         callId: 'nope',
@@ -284,7 +284,7 @@ describe('append (D7)', () => {
   });
 });
 
-describe('replay and recovery (D7)', () => {
+describe('replay and recovery', () => {
   it('equals the live state, reading the file through a line stream, never readFileSync', async () => {
     const { file, log } = writeLog(DRAFTS);
     vi.mocked(fs.readFileSync).mockClear();
@@ -417,7 +417,7 @@ describe('replay and recovery (D7)', () => {
   });
 });
 
-describe('what the log never holds (D7, D15)', () => {
+describe('what the log never holds', () => {
   it('no event carries a key named in a tool call’s arguments', async () => {
     const tool = defineTool({
       name: 'probe',

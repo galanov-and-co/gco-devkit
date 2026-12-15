@@ -1,2 +1,2 @@
-# Live runs save real vendor frames for docs-frame cases here; the record step moves them over the docs frame (D3).
+# Live runs save real vendor frames for docs-frame cases here; the record step moves them over the docs frame.
 tests/contract/captured/

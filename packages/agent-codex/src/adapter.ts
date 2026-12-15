@@ -1,9 +1,9 @@
-// The Codex adapter: sessions on `codex app-server`, one process per session (RFC §3.1, D20). A session runs
-// `initialize`, the subscription guard (`account/read`, D15), the model check (`model/list`, D15), `config/read` for
-// the inherited MCP servers (D11), then `thread/start`, or `thread/resume` on `spec.resumeId`; that answer's
-// `thread.id` is the acknowledgement (D29 S1), and `turn/start` follows. A stop or kill before `turn/start` has gone
-// out sends nothing further and ends the attempt before the acknowledgement (D20). Turn failures arrive at
-// `turn/completed` (D15); an app-server exit is `transient`, whoever stopped it (D6).
+// The Codex adapter: sessions on `codex app-server`, one process per session. A session runs
+// `initialize`, the subscription guard (`account/read`), the model check (`model/list`), `config/read` for
+// the inherited MCP servers, then `thread/start`, or `thread/resume` on `spec.resumeId`; that answer's
+// `thread.id` is the acknowledgement, and `turn/start` follows. A stop or kill before `turn/start` has gone
+// out sends nothing further and ends the attempt before the acknowledgement. Turn failures arrive at
+// `turn/completed`; an app-server exit is `transient`, whoever stopped it.
 import {
   AgentError,
   Channel,
@@ -38,11 +38,11 @@ import { RpcFailure, type CodexTransport, type Exit, type TransportFactory } fro
 import { VERSION } from './version.js';
 
 export interface CodexDeps {
-  /** Makes one app-server connection per session (D20). */
+  /** Makes one app-server connection per session. */
   readonly transport: TransportFactory;
 }
 
-/** How long an interrupt waits for the turn to end, and `close()` for the process to exit, before `SIGKILL` (D20). */
+/** How long an interrupt waits for the turn to end, and `close()` for the process to exit, before `SIGKILL`. */
 export const STOP_TIMEOUT_MS = 5000;
 
 /** The error -32003 answer: a credential or attestation this client does not hold. */
@@ -50,7 +50,7 @@ const NOT_OURS = -32003;
 const PACKAGE = '@galanov-and-co/agent';
 const REJECTION = `${PACKAGE} answers approvals itself and grants none`;
 
-/** The item types that answer a steer: the turn's output (D4, D5). */
+/** The item types that answer a steer: the turn's output. */
 const OUTPUT_ITEMS: ReadonlySet<string> = new Set([
   'agentMessage',
   'commandExecution',
@@ -71,7 +71,7 @@ function userInput(input: HarnessInput): UserInput[] {
     if (part.type === 'image')
       return {
         type: 'image',
-        // A picture given as a link passes as it is (P6).
+        // A picture given as a link passes as it is.
         url:
           part.data instanceof URL
             ? part.data.href
@@ -92,7 +92,7 @@ const messageOf = (error: unknown): string =>
 const RPC_INTERNAL_ERROR = -32603;
 
 /**
- * A request's failure (D6): an error answer is the vendor refusing it, except an internal error, which is passing, as
+ * A request's failure: an error answer is the vendor refusing it, except an internal error, which is passing, as
  * is anything the process lost.
  */
 const requestError = (error: unknown, what: string): AgentError =>
@@ -130,10 +130,10 @@ class CodexSession implements HarnessSession {
   private readonly spec: SessionSpec;
   private readonly cwd = process.cwd();
   private transport: CodexTransport | undefined;
-  /** The servers whose MCP tool calls are accepted (D11). */
+  /** The servers whose MCP tool calls are accepted. */
   private enabled = new Set<string>();
   private threadId: string | undefined;
-  /** The rollout `thread/start` or `thread/resume` named, and its thread, for the run's end (D16, D29). */
+  /** The rollout `thread/start` or `thread/resume` named, and its thread, for the run's end. */
   private rollout: { readonly file: string; readonly threadId: string } | undefined;
   /** The `CODEX_HOME` the process got, for the run's end. */
   readonly codexHome: string;
@@ -143,7 +143,7 @@ class CodexSession implements HarnessSession {
   private idWaiters: ((id: string | undefined) => void)[] = [];
   /** Tokens by the turn id each report named. */
   private readonly spent = new Map<string, { input: number; cached: number; output: number }>();
-  /** Accepted steers no turn has answered yet (D4). */
+  /** Accepted steers no turn has answered yet. */
   private steers: Steer[] = [];
   /** `turn/start` was sent: a stop now interrupts the turn. */
   private turnSent = false;
@@ -191,7 +191,7 @@ class CodexSession implements HarnessSession {
   interrupt(): void {
     if (this.over || this.killed) return;
     if (!this.turnSent) {
-      // Before `turn/start`: nothing further is sent, and the attempt ends before the acknowledgement (D20).
+      // Before `turn/start`: nothing further is sent, and the attempt ends before the acknowledgement.
       this.stopped = true;
       this.fail(new AgentError('aborted', 'stopped before the first turn'));
       return;
@@ -209,7 +209,7 @@ class CodexSession implements HarnessSession {
     try {
       await this.transport?.request('turn/interrupt', { threadId: this.threadId, turnId });
     } catch {
-      // It hangs or fails on a finished turn: the 5 s kill ends the session (D20).
+      // It hangs or fails on a finished turn: the 5 s kill ends the session.
     }
   }
 
@@ -248,7 +248,7 @@ class CodexSession implements HarnessSession {
   }
 
   /**
-   * Reports the session's one error, with the tokens the turn it cut off had counted and no `turnEnd` carried (D17):
+   * Reports the session's one error, with the tokens the turn it cut off had counted and no `turnEnd` carried:
    * Codex reports them after each completed model call and never a cost.
    */
   private fail(error: AgentError): void {
@@ -317,11 +317,11 @@ class CodexSession implements HarnessSession {
           : resumeParams(this.spec, { inherited, cwd: this.cwd }, resumeId),
       )) as { thread: { id: string; path: string | null } };
       const { id, path } = answer.thread;
-      // Only a thread this run created, or the one it asked to resume, is the run's end's to remove (D16, D29).
+      // Only a thread this run created, or the one it asked to resume, is the run's end's to remove.
       const own = resumeId === undefined || id === resumeId;
       this.rollout = path === null || !own ? undefined : { file: path, threadId: id };
       if (!this.live()) return;
-      // The id Codex returned, whatever was asked: the core checks a resume's id (D29 S11).
+      // The id Codex returned, whatever was asked: the core checks a resume's id.
       this.threadId = id;
       this.emit({ type: 'acknowledged', sessionId: id });
       this.startTurn(input, randomUUID());
@@ -331,7 +331,7 @@ class CodexSession implements HarnessSession {
     }
   }
 
-  /** The model check (D15): every `model/list` page, hidden models included, matched on `Model.model`. */
+  /** The model check: every `model/list` page, hidden models included, matched on `Model.model`. */
   private async checkModel(transport: CodexTransport): Promise<AgentError | undefined> {
     let cursor: string | null = null;
     let found: Model | undefined;
@@ -423,7 +423,7 @@ class CodexSession implements HarnessSession {
         clientUserMessageId: id,
       });
     } catch {
-      // `-32600` with no active turn, `activeTurnNotSteerable` or a turn-id mismatch: the core queues it (D4).
+      // `-32600` with no active turn, `activeTurnNotSteerable` or a turn-id mismatch: the core queues it.
       return false;
     }
     this.steers.push({ id, input });
@@ -467,7 +467,7 @@ class CodexSession implements HarnessSession {
         void this.onCompleted(current, p!.turn!);
         return;
       default:
-        // `error` with `willRetry: true` is the vendor's own retry (D6); without, `turn/completed` carries the error.
+        // `error` with `willRetry: true` is the vendor's own retry; without, `turn/completed` carries the error.
         return;
     }
   }
@@ -482,7 +482,7 @@ class CodexSession implements HarnessSession {
     if (completed && item.type === 'agentMessage') current.text = item.text;
   }
 
-  /** Whether the turn answered the steer: an output item follows its `userMessage` item (D4). */
+  /** Whether the turn answered the steer: an output item follows its `userMessage` item. */
   private answered(current: TurnState, steer: Steer): boolean {
     const at = current.items.findIndex(
       (item) => item.type === 'userMessage' && item.clientId === steer.id,
@@ -493,7 +493,7 @@ class CodexSession implements HarnessSession {
   private async onCompleted(current: TurnState, turn: Turn): Promise<void> {
     current.done = true;
     this.setTurnId(current, turn.id);
-    // An interrupt's kill timer runs on through the clean, so a hung clean cannot hold a stop (D20).
+    // An interrupt's kill timer runs on through the clean, so a hung clean cannot hold a stop.
     await this.cleanBackground();
     this.clearTimer();
     if (this.over) return;
@@ -536,13 +536,13 @@ class CodexSession implements HarnessSession {
       this.fail(exitError(exited));
       return;
     }
-    // An accepted steer no turn answered is the next turn: the vendor-turn path (D4).
+    // An accepted steer no turn answered is the next turn: the vendor-turn path.
     if (resend !== undefined) this.startTurn(resend.input, resend.id);
   }
 
   /**
    * Stops the thread's background terminals before the core sees the turn end: a yielded `exec_command` outlives
-   * `turn/completed` and no config refused it on 0.157.1, where it was measured (D29 Phase 4 execution); the clean
+   * `turn/completed` and no config refused it on 0.157.1, where it was measured; the clean
    * stays on the pinned 0.169.0.
    */
   private async cleanBackground(): Promise<void> {
@@ -636,7 +636,7 @@ class CodexSession implements HarnessSession {
     this.fail(exitError(exit));
   }
 
-  /** What the run's end removes for this session: its rollout, unless the agent keeps transcripts (D16, D29). */
+  /** What the run's end removes for this session: its rollout, unless the agent keeps transcripts. */
   removal():
     { readonly file: string; readonly home: string; readonly threadId: string } | undefined {
     if (this.spec.keepTranscript || this.rollout === undefined) return undefined;
@@ -644,7 +644,7 @@ class CodexSession implements HarnessSession {
   }
 }
 
-/** An app-server exit the session did not ask for: transient (D12). */
+/** An app-server exit the session did not ask for: transient. */
 function exitError(exit: Exit): AgentError {
   const how =
     exit.error !== undefined
@@ -680,7 +680,7 @@ export function createCodexHarness(deps: CodexDeps): HarnessFactory {
         sessions.push(session);
         return session;
       },
-      // The run's end: each recorded rollout, with no eventLogDir (D16, D29). Each removal is tried; the first failure
+      // The run's end: each recorded rollout, with no eventLogDir. Each removal is tried; the first failure
       // rejects, as Claude's does.
       end: (): Promise<void> => {
         let failure: Error | undefined;

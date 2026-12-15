@@ -1,4 +1,4 @@
-// `acknowledged` precedes a vendor built-in tool call, before any text (D5, D29 S1): a failure after the call is a
+// `acknowledged` precedes a vendor built-in tool call, before any text: a failure after the call is a
 // turn failure, never a fallback that would repeat the tool's effect.
 import { expect } from 'vitest';
 

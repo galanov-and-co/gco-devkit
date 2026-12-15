@@ -1,4 +1,4 @@
-// Codex's cases refused by design (D3): the states a live call cannot provoke on purpose. Live, each is refused by
+// Codex's cases refused by design: the states a live call cannot provoke on purpose. Live, each is refused by
 // name; replay runs its frame, a docs frame built from the pinned protocol's generated types and the recordings.
 import type { ByDesign } from '../../../../agent/tests/contract/cases/case.js';
 

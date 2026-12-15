@@ -1,12 +1,13 @@
-// The core's docs frames' inventory (D3), and the check every package's inventory runs (./docs-frames.ts): a recording for a vendor state that cannot be provoked on purpose carries
-// `source: 'docs'` and its `ref`; `docs-frames.json` lists every one, so adding or replacing one is a visible diff.
+// The core's docs frames' inventory, and the check every package's inventory runs (./docs-frames.ts): a recording for a
+// vendor state that cannot be provoked on purpose carries `source: 'docs'` and its `ref`; `docs-frames.json` lists
+// every one, so adding or replacing one is a visible diff.
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { docsFrameProblems, readInventory, readRecordings } from './docs-frames.js';
 import { RECORDINGS_DIR } from './record.js';
 
-describe('docs frames (D3)', () => {
+describe('docs frames', () => {
   const docs = (ref?: string) => ({
     source: 'docs',
     ...(ref === undefined ? {} : { ref }),

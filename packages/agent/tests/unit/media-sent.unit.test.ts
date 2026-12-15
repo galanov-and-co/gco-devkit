@@ -1,4 +1,4 @@
-// What marks a media request as never sent (P4): a connection failure whose cause, at any depth of `cause` or of an
+// What marks a media request as never sent: a connection failure whose cause, at any depth of `cause` or of an
 // `AggregateError`'s `errors`, is one the request could not have left on; and the id payload's base64url.
 import { describe, expect, it } from 'vitest';
 

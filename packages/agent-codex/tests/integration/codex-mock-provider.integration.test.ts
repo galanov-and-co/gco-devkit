@@ -1,7 +1,7 @@
-// The tools Codex sends the model at each effective level (phase-4-codex.md step 13, D10, D11): the pinned binary,
+// The tools Codex sends the model at each effective level: the pinned binary,
 // driven over `transport.ts` with `config.ts`'s thread and turn params, on a temp `CODEX_HOME` whose `config.toml`
 // points at a local Responses server that records each request body. No login is needed, and nothing reaches the
-// network: the app-server starts with its plugin sync refused (D29), and the model is the local server.
+// network: the app-server starts with its plugin sync refused, and the model is the local server.
 import {
   existsSync,
   mkdirSync,
@@ -38,7 +38,7 @@ const LOGGER_FIXTURE = resolve(import.meta.dirname, '../fixtures/mcp-resource-lo
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'agent-codex-mock-')));
 const home = join(scratch, 'home');
 /**
- * The app-servers' `HOME`, whose `.zshrc` leaves a mark when sourced: Codex's shell snapshot, refused now (D29),
+ * The app-servers' `HOME`, whose `.zshrc` leaves a mark when sourced: Codex's shell snapshot, refused now,
  * sourced it from a `zsh -lc` per thread, and the shell it left could outlive the app-server.
  */
 const userHome = join(scratch, 'user');
@@ -77,7 +77,7 @@ beforeAll(async () => {
 });
 
 /**
- * What each app-server spawned, listed as it closes. The plugin sync's `git ls-remote` and clone, refused now (D29),
+ * What each app-server spawned, listed as it closes. The plugin sync's `git ls-remote` and clone, refused now,
  * outlived the app-server and went on writing under `CODEX_HOME`: removing `home` before they ended raced them.
  */
 const spawned = new Map<number, ProcessEntry>();
@@ -141,7 +141,7 @@ interface ThreadOptions {
   readonly cwd?: string;
   /** The app-server's `CODEX_HOME`; `home` by default. */
   readonly home?: string;
-  /** The servers `config/read` would report for the cwd, which the thread config disables below full (D11). */
+  /** The servers `config/read` would report for the cwd, which the thread config disables below full. */
   readonly inherited?: readonly string[];
 }
 
@@ -241,7 +241,7 @@ const echo = { command: process.execPath, args: [ECHO_FIXTURE] };
 const builtins = [...codex.tools.all.server].sort();
 const mcpResources = ['list_mcp_resource_templates', 'list_mcp_resources', 'read_mcp_resource'];
 
-describe('the tools Codex sends the model per effective level (D10)', () => {
+describe('the tools Codex sends the model per effective level', () => {
   /** The tools nested in `exec` at each level: our tool, the level's built-ins, and the residue of Codex 0.169.0. */
   const level = async (session: SessionSpec, nested: readonly string[]): Promise<void> => {
     const body = await bodyFor(session);
@@ -328,7 +328,7 @@ const calling = (calls: readonly (readonly [string, string])[]): string =>
     'text(JSON.stringify(out));',
   ].join('\n');
 
-describe('the residue Codex 0.169.0 offers is inert (D10)', () => {
+describe('the residue Codex 0.169.0 offers is inert', () => {
   it.each([
     ['none', spec({})],
     ['full with no builtin entry', spec({ tooling: 'full' })],
@@ -380,7 +380,7 @@ describe('the residue Codex 0.169.0 offers is inert (D10)', () => {
           ]),
         ),
       );
-      // The adapter disables what `config/read` reports by name below full (D11); the logger is that server here.
+      // The adapter disables what `config/read` reports by name below full; the logger is that server here.
       const run = await thread(session, { home: userHome, inherited: ['logger'] });
       await run.close();
       const output = callOutput(run.bodies, 'call_resources');
@@ -395,7 +395,7 @@ describe('the residue Codex 0.169.0 offers is inert (D10)', () => {
   );
 });
 
-describe('the workspace’s AGENTS.md (D11)', () => {
+describe('the workspace’s AGENTS.md', () => {
   const word = 'CODEXMOCKAGENTSWORD';
   const withDoc = () => {
     const dir = realpathSync(mkdtempSync(join(scratch, 'ws-')));

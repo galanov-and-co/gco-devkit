@@ -1,4 +1,4 @@
-// media-result (D3, D17): a finished job names its files, each on an https URL with its type, with a cost from the
+// media-result: a finished job names its files, each on an https URL with its type, with a cost from the
 // units the reply bills and the endpoint's unit price; `fetchFile` downloads each.
 import { expect } from 'vitest';
 

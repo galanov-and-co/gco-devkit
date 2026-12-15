@@ -1,4 +1,4 @@
-// G2: `@galanov-and-co/agent/testing` as a host installs it. `pnpm pack` makes the tarball the registry would serve, a
+// `@galanov-and-co/agent/testing` as a host installs it. `pnpm pack` makes the tarball the registry would serve, a
 // throwaway host installs it, and a script there drives a job and a run through the export on scripted answers: the
 // real job core and run loop over the fake harness and the fake media provider. Unit tests import `src/` and cannot
 // see a broken `exports` map or a file missing from `files`; this can.

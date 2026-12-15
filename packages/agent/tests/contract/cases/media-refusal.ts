@@ -1,4 +1,4 @@
-// media-refusal (D3, D6): a job the vendor's content policy refuses ends failed, `refusal`. No input provokes one on
+// media-refusal: a job the vendor's content policy refuses ends failed, `refusal`. No input provokes one on
 // purpose, so live it is on the adapter's `byDesign` list and replays from a docs frame.
 import { expect } from 'vitest';
 

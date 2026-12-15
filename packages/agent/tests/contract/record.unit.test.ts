@@ -29,7 +29,7 @@ async function* frames(values: unknown[], error?: unknown): AsyncIterable<unknow
   if (error !== undefined) throw error;
 }
 
-describe('recordCall: a vendor call’s frames and how it ended (D3)', () => {
+describe('recordCall: a vendor call’s frames and how it ended', () => {
   it('two frames then a throw: both frames, then { end: throw, message }', async () => {
     expect(await recordCall(() => frames([{ a: 1 }, { b: 2 }], new Error('vendor broke')))).toEqual(
       {
@@ -126,7 +126,7 @@ describe('writeRecording', () => {
     });
   });
 
-  it('a retried case keeps each query’s frames and ending under its q index, in order (D3, D29 S5)', () => {
+  it('a retried case keeps each query’s frames and ending under its q index, in order', () => {
     const dir = fresh();
     const retried = [
       { q: 0, start: { model: 'haiku' } },

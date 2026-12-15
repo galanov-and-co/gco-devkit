@@ -1,4 +1,4 @@
-// The process-wide skip list (RFC §10, D19): a spent subscription is skipped until it renews, for every agent in
+// The process-wide skip list: a spent subscription is skipped until it renews, for every agent in
 // the process. Keyed by harness and access kind; an API key never trips it.
 import type { AuthMethod } from './contracts.js';
 import { LIMIT_COOLDOWN_MS } from './declarations/defaults.js';
@@ -9,7 +9,7 @@ const key = (harness: string, access: AuthMethod): string => `${harness}:${acces
 
 /**
  * Records a subscription limit: until its reset time, or for `LIMIT_COOLDOWN_MS` from now when the vendor gave none
- * or one that does not parse (D19, D29 S9). An API key never trips it.
+ * or one that does not parse. An API key never trips it.
  */
 export function trip(harness: string, access: AuthMethod, resetsAt: string | undefined): void {
   if (access !== 'subscription') return;
@@ -29,7 +29,7 @@ export function skippedUntil(harness: string, access: AuthMethod): string | unde
   return new Date(until).toISOString();
 }
 
-/** Test-only: empties the skip list. The package entry does not re-export it (D19). */
+/** Test-only: empties the skip list. The package entry does not re-export it. */
 export function resetBreaker(): void {
   skipped.clear();
 }

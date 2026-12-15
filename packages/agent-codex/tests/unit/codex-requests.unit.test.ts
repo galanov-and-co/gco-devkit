@@ -1,4 +1,4 @@
-// The Codex adapter's answer to every server request in the generated protocol (phase-4-codex.md step 8, D11): one
+// The Codex adapter's answer to every server request in the generated protocol: one
 // case per `ServerRequest` method, and which MCP servers' tool-call elicitations are accepted.
 import { describe, expect, it } from 'vitest';
 
@@ -27,7 +27,7 @@ const elicitation = (serverName: string, kind: unknown = 'mcp_tool_call') => ({
   requestedSchema: { type: 'object', properties: {} },
 });
 
-describe('the server-request answers (step 8)', () => {
+describe('the server-request answers', () => {
   it('item/tool/call runs our tool through the core and answers { contentItems, success }', async () => {
     const calls: ToolCall[] = [];
     const server = await serverFor(
@@ -123,7 +123,7 @@ describe('the server-request answers (step 8)', () => {
   });
 });
 
-describe('MCP tool-call elicitations (D11)', () => {
+describe('MCP tool-call elicitations', () => {
   const echo = { command: 'node', args: ['echo.mjs'] };
   const declined = { action: 'decline', content: null, _meta: null };
   const accepted = { action: 'accept', content: null, _meta: null };

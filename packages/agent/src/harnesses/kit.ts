@@ -1,4 +1,4 @@
-// `@galanov-and-co/agent/harness`: what a harness package builds on (D17 R2). The contracts an adapter implements,
+// `@galanov-and-co/agent/harness`: what a harness package builds on. The contracts an adapter implements,
 // the declarations the core keeps as data, the error it throws, the defaults it reads, and the helpers the adapters
 // share. Not for a host: a host imports the package's root and a harness package's factory.
 export type * from '../contracts.js';

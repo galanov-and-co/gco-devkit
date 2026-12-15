@@ -1,10 +1,7 @@
 /**
  * JSON-RPC 2.0 over stdio, framed one JSON object per line — the `codex
- * app-server` wire protocol (decisions.md D12; runtime RFC §20's Codex row:
- * "The app-server (`codex app-server`, JSON-RPC over stdio), spawned by the
- * package, the only entry that takes `dynamicTools`"). One process per
- * `prompt()` call in this phase (phase-2-llm-backends.md step 2.2 note: "the
- * runtime may pool later").
+ * app-server` wire protocol. The app-server is the only entry that takes
+ * `dynamicTools`. One process per `prompt()` call; nothing is pooled.
  *
  * The app-server is peer-to-peer, not strictly client/server: the process we
  * spawn sends us **requests** too (`item/tool/call` for a `dynamicTools`
@@ -37,7 +34,7 @@ interface ParsedLine {
 }
 
 export interface CodexTransportOptions {
-  /** The binary to spawn. Defaults to `codex` on `PATH` (decisions.md D12). */
+  /** The binary to spawn. Defaults to `codex` on `PATH`. */
   command?: string;
   /** Defaults to `['app-server']`. Overridable so a probe can add `--experimental` flags if ever needed. */
   args?: string[];

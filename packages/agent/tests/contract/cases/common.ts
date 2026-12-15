@@ -55,7 +55,7 @@ export const callsOn = (ctx: CaseContext, session: number): string[] =>
       c.accepted === undefined ? c.call : `${c.call}:${c.accepted ? 'accepted' : 'refused'}`,
     );
 
-/** An agent with the session tools, its children on the case's one-cell category (D26). */
+/** An agent with the session tools, its children on the case's one-cell category. */
 export const orchestrated = (ctx: CaseContext, config: Partial<AgentConfig> = {}) =>
   ctx.agent({ tools: [sessionTools], ...config });
 
@@ -67,13 +67,13 @@ export const createChild = (ctx: CaseContext, prompt: string): string =>
 export const sessionIdsOf = (ctx: CaseContext): string[] =>
   loggedOf(ctx, 'session.created').map((event) => event.sessionId);
 
-/** The harness takes a `message()` during a turn (D4); without it the core wakes the session instead. */
+/** The harness takes a `message()` during a turn; without it the core wakes the session instead. */
 export const midTurnInput: Need = {
   capability: 'takes no mid-turn input',
   met: (declaration) => declaration.midTurnInput,
 };
 
-/** The harness can report a mid-turn message not accepted (D3); Claude's reports every steer accepted. */
+/** The harness can report a mid-turn message not accepted; Claude's reports every steer accepted. */
 export const steerRefusal: Need = {
   capability: 'cannot report a refused steer',
   met: (declaration) => declaration.steerRefusal,

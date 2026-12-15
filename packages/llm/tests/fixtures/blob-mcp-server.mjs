@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 /**
  * A minimal stdio MCP server exposing one tool, `blob(n)`, that returns
- * content sized to approximately `n` ESTIMATED TOKENS — using the plan's own
- * estimator, characters ÷ 4 (devkit/planning/20260828-wiki-context-retrieval/
- * decisions.md D5) — as numbered lines (`1`, `2`, `3`, ...) with one interior
+ * content sized to approximately `n` ESTIMATED TOKENS — using the
+ * estimator characters ÷ 4 — as numbered lines (`1`, `2`, `3`, ...) with one interior
  * line overwritten by a marker derived from `n` by hash. Probe (b)'s
  * tool-result-ceiling fixture and probe (c)'s "same tool through a real MCP
  * server" half of the dynamicTools-vs-MCP comparison
- * (phase-2-llm-backends.md's Probes table, rows (b) and (c)).
+ * (`tests/probes.integration.test.ts`).
  *
  * The generator itself lives in `./blob.mjs`, imported by this file and by
  * `tests/probes.integration.test.ts`, so both routes return identical bytes

@@ -1,4 +1,4 @@
-// The scripted fake harness (D2), published as `@galanov-and-co/agent/testing`: it is in no build's registry.
+// The scripted fake harness, published as `@galanov-and-co/agent/testing`: it is in no build's registry.
 import type {
   Cost,
   Harness,
@@ -280,7 +280,7 @@ class FakeSession implements HarnessSession {
     }
   }
 
-  /** Plays `acknowledged` once, after the gate; false when the turn ended meanwhile (D29 S1). */
+  /** Plays `acknowledged` once, after the gate; false when the turn ended meanwhile. */
   private async acknowledge(): Promise<boolean> {
     if (this.acknowledged) return !this.closed;
     const gate = this.script.gate;

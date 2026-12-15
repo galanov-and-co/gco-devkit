@@ -43,7 +43,7 @@ const twoCells = (a: FakeAttempt[], b: FakeAttempt[] = [oneShot('b')]) =>
     ],
   });
 
-describe('the breaker (RFC §10, D19)', () => {
+describe('the breaker', () => {
   it('skips a subscription that hit a limit with resetsAt, for every agent in the process, until then', async () => {
     const first = twoCells([failsBeforeAck('limit', { resetsAt: RESET })]);
     expect(attempted(await collect(first.agent.run({ input: 'x', model: 'review' })))).toEqual([
@@ -77,7 +77,7 @@ describe('the breaker (RFC §10, D19)', () => {
     expect(attempted(events)).toEqual(['fake-a:ok']);
   });
 
-  it('skips a subscription limit with no resetsAt for exactly LIMIT_COOLDOWN_MS from the failure (D29 S9)', async () => {
+  it('skips a subscription limit with no resetsAt for exactly LIMIT_COOLDOWN_MS from the failure', async () => {
     const first = twoCells([failsBeforeAck('limit')]);
     await collect(first.agent.run({ input: 'x', model: 'review' }));
     const until = new Date(NOW.getTime() + LIMIT_COOLDOWN_MS).toISOString();
@@ -91,7 +91,7 @@ describe('the breaker (RFC §10, D19)', () => {
     );
   });
 
-  it('trips on a limit after the acknowledgement as on one before it (D29 S9)', async () => {
+  it('trips on a limit after the acknowledgement as on one before it', async () => {
     const after = twoCells([
       { turns: [[{ type: 'acknowledged' }, { type: 'error', kind: 'limit', resetsAt: RESET }]] },
     ]);
@@ -233,7 +233,7 @@ describe('the breaker (RFC §10, D19)', () => {
   });
 });
 
-describe('resets on the final error of a run with more than one session (RFC §10)', () => {
+describe('resets on the final error of a run with more than one session', () => {
   const RESET_CHILD = '2026-10-03T13:00:00.000Z';
 
   /**

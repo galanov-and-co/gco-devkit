@@ -1,6 +1,6 @@
 // A `fetch` double for fal, for the unit tier: each kind of request the fal adapter can send has a list of replies,
 // played in order with the last one repeating, and every request is kept with what it carried. The bodies it answers
-// with are the live probes' captures (tests/fixtures/fal/probe.json and phase3.json, `source: 'probe'`) and, where
+// with are the live probes' captures (tests/fixtures/fal/probe.json and job-replies.json, `source: 'probe'`) and, where
 // none was captured, the bodies fal's docs print (tests/fixtures/fal/docs.json, `source: 'docs'`). The storage
 // replies (initiate, upload, sign) carry placeholder URLs: the probes redacted the real ones, which are signed.
 import { readFileSync } from 'node:fs';
@@ -89,15 +89,15 @@ export const probe = load<{ frames: Record<ProbeName, Frame> }>('probe.json').fr
 /** The replies built from fal's docs (`source: 'docs'`). */
 export const docs = load<{ frames: Record<DocsName, Frame> }>('docs.json').frames;
 
-type Phase3Name =
+type JobReplyName =
   | 'inProgressResult400'
   | 'cancelRequested202'
   | 'statusNotFound404'
   | 'resultNotFound404'
   | 'statusInProgress202';
-/** The replies Phase 3's probes captured (`source: 'probe'`), with the id (d) invented. */
-export const phase3 = load<{ inventedId: string; frames: Record<Phase3Name, Frame> }>(
-  'phase3.json',
+/** Status, result and cancel replies captured live (`source: 'probe'`); `inventedId` names no job of fal's. */
+export const jobReplies = load<{ inventedId: string; frames: Record<JobReplyName, Frame> }>(
+  'job-replies.json',
 );
 
 export const PIXEL = new Uint8Array(readFileSync(join(FIXTURES, 'pixel.png')));

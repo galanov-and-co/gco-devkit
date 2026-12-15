@@ -1,10 +1,10 @@
-// Codex's replay tier (D3, step 14): a transport double playing a recording's JSON-RPC frames into
+// Codex's replay tier: a transport double playing a recording's JSON-RPC frames into
 // `createCodexHarness({ transport })`, and the tools a recorded session reports. Each spawn takes the next process
 // section. A `sent` frame waits for the adapter's next message, whose request id then stands for the recorded one; a
 // `received` frame waits until every earlier frame of every process is done (`seq`), so parallel app-servers play in
 // the order they did live. A server request runs the adapter's handler, and its answer is compared with the recorded
 // one. After the last frame a process recorded killed exits with its signal (`{ end: 'exit', signal }`); any other
-// exits when its stdin ends (D20) or it is killed.
+// exits when its stdin ends or it is killed.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -31,9 +31,9 @@ interface StartParams {
 }
 
 /**
- * The tools a session's frames show (D10): ours, as the `thread/start` the vendor accepted declared them; the
+ * The tools a session's frames show: ours, as the `thread/start` the vendor accepted declared them; the
  * built-in level's tools when the thread's shell is on, `read` in the read-only sandbox and `all` in
- * `workspace-write` (the list the model is sent is checked item by item by the mock-provider integration, step 13,
+ * `workspace-write` (the list the model is sent is checked item by item by the mock-provider integration,
  * since no app-server frame carries it); and each connected MCP server's tools as the vendor's inventory reports
  * them, `<server>/<tool>`. At `workspace: true` an inherited server's tools are its own and are dropped, as Claude's.
  */
@@ -290,7 +290,7 @@ class ReplayProcess implements CodexTransport {
     this.frameListeners.push(listener);
   }
 
-  /** The app-server exits when its stdin ends (D20). */
+  /** The app-server exits when its stdin ends. */
   endInput(): void {
     this.finish({ code: 0, signal: null });
   }
@@ -339,7 +339,7 @@ class ReplayProcess implements CodexTransport {
     }
     const end = this.section.end;
     // Once the adapter has handled the last frame, a process killed live dies with its signal, and one that failed to
-    // start fails. One that exited with no signal did so on its stdin's end (D20), so it waits for `endInput()`, as
+    // start fails. One that exited with no signal did so on its stdin's end, so it waits for `endInput()`, as
     // does one still running when the case ended.
     if (end === undefined || (end.end === 'exit' && end.signal === null)) return;
     await new Promise((resolve) => setImmediate(resolve));
@@ -454,7 +454,7 @@ class ReplayProcess implements CodexTransport {
   }
 }
 
-/** A transport factory over a recording's process sections (step 14): each spawn plays the next section. */
+/** A transport factory over a recording's process sections: each spawn plays the next section. */
 export function replayTransport(sections: readonly CodexSection[]): ReplayTransport {
   const sequencer = new Sequencer(sections);
   const ids = new IdMap();

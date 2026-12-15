@@ -1,5 +1,5 @@
-// Every declaration and both package-wide tables, as pure data (D28). The registries read them from here, and
-// tests/unit/__snapshots__/declarations.unit.test.ts.snap is its readable overview. Each adapter phase adds its
+// Every declaration and both package-wide tables, as pure data. The registries read them from here, and
+// tests/unit/__snapshots__/declarations.unit.test.ts.snap is its readable overview. A new adapter adds its
 // declaration and accepts the snapshot's diff.
 import type { HarnessDeclaration, ProviderDeclaration } from '../contracts.js';
 import { fal } from '../providers/fal/provider.js';

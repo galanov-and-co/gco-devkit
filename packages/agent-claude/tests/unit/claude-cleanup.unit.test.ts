@@ -1,4 +1,4 @@
-// The transcript cleanup (D16, D29): at the run's end, with no `eventLogDir`, the adapter removes
+// The transcript cleanup: at the run's end, with no `eventLogDir`, the adapter removes
 // `<config dir>/projects/<cwd with non-alphanumerics as '-'>/<sessionId>.jsonl` and `<sessionId>/`, the config dir
 // being the session's effective `CLAUDE_CONFIG_DIR` or `~/.claude`.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
