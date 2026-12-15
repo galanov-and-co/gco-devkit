@@ -1,0 +1,17 @@
+name: 'Release-age exceptions'
+description: >-
+  Fail when a tracked pnpm-workspace.yaml writes a release-age exception in any form but `- name@x.y.z`, or sets
+  `minimumReleaseAge` to anything but 10080. Reads the caller's checkout; no token, no network, no install.
+
+runs:
+  using: composite
+  steps:
+    # Pinned, as in `pr-issue-reference`, per cicd.md §5.
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: 26.14.0
+
+    - name: Check the release-age exceptions
+      shell: bash
+      run: node "${GITHUB_ACTION_PATH}/release-age-exceptions.mjs"

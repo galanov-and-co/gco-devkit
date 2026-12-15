@@ -1,3 +1,5 @@
+minimumReleaseAge: 10080
+
 catalog:
   '@astrojs/check': 0.9.12
   '@astrojs/cloudflare': 14.4.10
