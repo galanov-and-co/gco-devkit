@@ -182,6 +182,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The Workers test pool keeps every test's databases under TMPDIR and syncs each write to disk. On a busy
+      # runner each sync waits for the disk, long enough to reach a test's time limit: on busy machines
+      # one Worker's unit suite took 187 s on disk and 69 to 87 s in memory, its integration suite 120 to 162 s and
+      # 64 to 74 s. Where the job cannot mount, the tests stay on disk.
+      - name: Keep the test databases in memory
+        run: |
+          dir=/mnt/test-tmp
+          if sudo -n mkdir -p "$dir" && sudo -n mount -t tmpfs -o size=4g,mode=1777 tmpfs "$dir"; then
+            echo "TMPDIR=$dir" >> "$GITHUB_ENV"
+          else
+            echo "No passwordless sudo, or the mount was refused: the test databases stay on disk."
+          fi
+
       - name: Run unit tests with coverage
         run: pnpm run test:unit
 
@@ -241,18 +254,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The Workers test pool keeps every test's databases under TMPDIR and syncs each write to disk. On a busy
-      # runner each sync waits for the disk, long enough to reach a test's time limit: one suite took 120 to 162 s on
-      # disk and 64 to 74 s in memory, in turns on two busy machines (4 runs of each). Where the job may not mount (a
-      # runner container without the right to), the tests stay on disk.
+      # As in the Unit Tests job.
       - name: Keep the test databases in memory
-        working-directory: ${{ github.workspace }}
         run: |
           dir=/mnt/test-tmp
           if sudo -n mkdir -p "$dir" && sudo -n mount -t tmpfs -o size=4g,mode=1777 tmpfs "$dir"; then
             echo "TMPDIR=$dir" >> "$GITHUB_ENV"
           else
-            echo "::notice::This runner does not allow the mount: the test databases stay on disk."
+            echo "No passwordless sudo, or the mount was refused: the test databases stay on disk."
           fi
 
       - name: Run integration tests
