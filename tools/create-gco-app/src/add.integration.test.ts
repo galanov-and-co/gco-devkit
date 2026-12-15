@@ -4636,7 +4636,7 @@ describe('add runs the i18n-cli the project has installed (gco-devkit#1988)', ()
         await installOtherI18nCli();
         await rm(path.join(tmpDir, 'node_modules', I18N_CLI, 'dist'), { recursive: true });
       },
-      /cannot be loaded.*pnpm install/s,
+      /cannot be loaded.*Delete the project's `node_modules`, run `pnpm install`/s,
     ],
   ])('refuses an installed i18n-cli %s, with nothing written', async (_label, install, refusal) => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
@@ -4647,6 +4647,24 @@ describe('add runs the i18n-cli the project has installed (gco-devkit#1988)', ()
     await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(refusal);
     expect(await treeOf(tmpDir)).toEqual(before);
   }, 240_000);
+
+  it('refuses an installed i18n-cli below a floor raised inside its major, naming the catalog entry to set', async () => {
+    const raised = `${BUNDLED_I18N_CLI_MAJOR}.999.1`;
+    await installOtherI18nCli();
+    const before = await treeOf(tmpDir);
+
+    const floors: Record<string, string> = NEEDED_FLOORS;
+    const floor = NEEDED_FLOORS[I18N_CLI]!;
+    floors[I18N_CLI] = raised;
+    try {
+      await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(
+        `Set its entry in the catalog of ${path.join(tmpDir, 'pnpm-workspace.yaml')} to ${raised} or later`,
+      );
+    } finally {
+      floors[I18N_CLI] = floor;
+    }
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
 });
 
 describe('add website refuses before its first write, keeping the first website\'s ignored build output', () => {

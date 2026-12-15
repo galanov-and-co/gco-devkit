@@ -3503,6 +3503,7 @@
       "scaffolder|src/add.integration.test.ts > add runs the i18n-cli the project has installed (gco-devkit#1988) > add mobile syncs a project on another release of the same major",
       "scaffolder|src/add.integration.test.ts > add runs the i18n-cli the project has installed (gco-devkit#1988) > add website syncs a project on another release of the same major",
       "scaffolder|src/add.integration.test.ts > add runs the i18n-cli the project has installed (gco-devkit#1988) > add worker syncs a project on another release of the same major",
+      "scaffolder|src/add.integration.test.ts > add runs the i18n-cli the project has installed (gco-devkit#1988) > refuses an installed i18n-cli below a floor raised inside its major, naming the catalog entry to set",
       "scaffolder|src/add.integration.test.ts > add runs the i18n-cli the project has installed (gco-devkit#1988) > refuses an installed i18n-cli of a newer major, with nothing written",
       "scaffolder|src/add.integration.test.ts > add runs the i18n-cli the project has installed (gco-devkit#1988) > refuses an installed i18n-cli of an older major, with nothing written",
       "scaffolder|src/add.integration.test.ts > add runs the i18n-cli the project has installed (gco-devkit#1988) > refuses an installed i18n-cli that does not load, with nothing written",

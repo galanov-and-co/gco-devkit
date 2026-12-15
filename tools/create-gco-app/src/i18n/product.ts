@@ -86,10 +86,14 @@ export async function projectI18nTool(root: string): Promise<I18nTool> {
   const floor = NEEDED_FLOORS[I18N_CLI]!;
   const needed = semver.major(floor) === major ? floor : `${major}.0.0`;
   if (semver.lt(installed, needed)) {
+    const catalog = path.join(root, 'pnpm-workspace.yaml');
+    const advice =
+      semver.major(installed) === major
+        ? `Set its entry in the catalog of ${catalog} to ${needed} or later`
+        : `If the catalog in ${catalog} holds an older one, take the sections of the upgrade guide the project does ` +
+          `not carry yet (${UPGRADE_HOWTO_URL})`;
     throw new Error(
-      `${found}, and this add needs ${needed} or later. If the catalog in ${path.join(root, 'pnpm-workspace.yaml')} ` +
-        `holds an older one, take the sections of the upgrade guide the project does not carry yet ` +
-        `(${UPGRADE_HOWTO_URL}). Then run \`pnpm install\` and the command again.`,
+      `${found}, and this add needs ${needed} or later. ${advice}. Then run \`pnpm install\` and the command again.`,
     );
   }
   try {
@@ -98,7 +102,7 @@ export async function projectI18nTool(root: string): Promise<I18nTool> {
   } catch (error) {
     throw new Error(
       `${found}, but it cannot be loaded: ${error instanceof Error ? error.message : String(error)}\n` +
-        'Run `pnpm install`, then run the command again.',
+        "Delete the project's `node_modules`, run `pnpm install`, then run the command again.",
       { cause: error },
     );
   }
