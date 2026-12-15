@@ -575,8 +575,7 @@ describe('an adapter that skips acknowledged', () => {
     expect(final(events)).toMatchObject({
       type: 'error',
       kind: 'unknown',
-      message:
-        'fake-a sent text before acknowledged, which the harness contract requires first (D29 S1)',
+      message: 'fake-a sent text before acknowledged, which the harness contract requires first',
     });
     expect(logged.some((event) => event.type === 'session.created')).toBe(false);
     expect(ofType(events, 'text')).toHaveLength(0);

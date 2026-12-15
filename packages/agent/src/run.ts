@@ -856,7 +856,7 @@ class RunEngine implements Stoppable, Orchestration {
       current,
       new AgentError(
         'unknown',
-        `${current.attempt.harness} sent ${what} before acknowledged, which the harness contract requires first (D29 S1)`,
+        `${current.attempt.harness} sent ${what} before acknowledged, which the harness contract requires first`,
       ),
     );
   }

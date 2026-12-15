@@ -21,7 +21,7 @@ import type { PromptArgs, TurnEvent } from './types.js';
 export async function* prompt(args: PromptArgs): AsyncGenerator<TurnEvent> {
   if (args.resumeId && args.tooling?.builtin === false) {
     throw new Error(
-      'prompt(): resumeId is rejected together with tooling.builtin: false — bare mode has no session file to resume from (runtime RFC §20)',
+      'prompt(): resumeId is rejected together with tooling.builtin: false — bare mode has no session file to resume from',
     );
   }
 
