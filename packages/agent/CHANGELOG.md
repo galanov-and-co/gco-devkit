@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/galanov-and-co/gco-devkit/compare/agent-v1.1.1...agent-v1.1.2) (2026-12-15)
+
+
+### Dependencies
+
+* Update agent vendor pins ([#1953](https://github.com/galanov-and-co/gco-devkit/issues/1953)) ([3f7287c](https://github.com/galanov-and-co/gco-devkit/commit/3f7287cc05c05b1831ebd2ae948e5e1105c28f0b))
+
 ## [1.1.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-v1.1.0...agent-v1.1.1) (2026-12-14)
 
 
