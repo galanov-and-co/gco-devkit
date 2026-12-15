@@ -53,6 +53,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Before the first `node` call: a runner image need not ship Node. Hosted-only Actions caches
+      # (reusable-workflows.md §11).
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.14.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
       # The branch's own copy of the script: it reports whether to go on, and when the branch moved the catalog's
       # wrangler, and the catalog's vitest-plugin pins that same wrangler, it rewrites the worker compat date's record
       # from the registry, so the records below take that date.
@@ -64,18 +75,6 @@ jobs:
 
       # Every step below runs only when a mapped source changed: a push that changes no template output (agent vendor
       # pins, devkit's own workflows, a devkit package bump) ends here, before the install.
-      - name: Setup pnpm
-        if: ${{ steps.changed.outputs.mapped == 'true' }}
-        uses: pnpm/action-setup@v6
-
-      # Hosted-only Actions caches (reusable-workflows.md §11).
-      - name: Setup Node.js
-        if: ${{ steps.changed.outputs.mapped == 'true' }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26.14.0
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-
       - name: Install dependencies
         if: ${{ steps.changed.outputs.mapped == 'true' }}
         run: node ci-install.mjs --frozen-lockfile
