@@ -348,7 +348,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, the workspace test shards a push to `main` no longer runs.
     // 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, the deferred-updates check on a Renovate config PR.
     // 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, the release-age check on a PR that changes it.
-    expect(fleet).toHaveLength(50);
+    // 50 -> 49: that job left; the check runs inside `gco-secret-scan.yml` on every repository's pull requests.
+    expect(fleet).toHaveLength(49);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -368,12 +369,13 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 49 -> 50 and 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, a local fleet job, the nightly's test shards.
   // 50 -> 51 and 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, a local fleet job holding no secret.
   // 51 -> 52 and 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, a local fleet job holding no secret.
-  it("pins the complete 52-job fleet map and re-derives all 50 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(52);
+  // 52 -> 51 and 50 -> 49: it left; `gco-secret-scan.yml` runs the check.
+  it("pins the complete 51-job fleet map and re-derives all 49 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(51);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(50);
+    expect(expectedLocal.size).toBe(49);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();

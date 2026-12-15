@@ -82,14 +82,6 @@ jobs:
           node-version: 26.14.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
-      # These dependency-free guards run before install: the exact release-age
-      # exceptions must expire on schedule (gco-portfolio#170).
-      - name: Test security dependency guards
-        run: node --test check-security-lockfile.test.mjs
-
-      - name: Check exact release-age exceptions
-        run: node check-maturity-gate.mjs
-
       - name: Test the install stall watchdog
         run: node --test ci-install.test.mjs
 
