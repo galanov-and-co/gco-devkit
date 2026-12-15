@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.3.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.3.0...create-gco-app-v10.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **create-gco-app:** add syncs with the project's own i18n-cli ([#2025](https://github.com/galanov-and-co/gco-devkit/issues/2025)) ([154a4e1](https://github.com/galanov-and-co/gco-devkit/commit/154a4e1ccb408bb19edaf8d1e084e09e62809a5e))
+
 ## [10.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.3...create-gco-app-v10.3.0) (2026-12-15)
 
 
