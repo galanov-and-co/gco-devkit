@@ -10,11 +10,12 @@
  *
  * WHEN IT RUNS. devkit's Renovate runs daily, one run at a time; no publish dispatches it
  * (gco-portfolio#236). The `first-party pins` rule opens its PR on any run, a major in the same PR,
- * with no approval wait, and a person merges it. Third-party branches open on Mondays (UTC): the
- * preset sets `schedule: ["on monday"]` and devkit takes it, a day's window
- * rather than a morning one, because GitHub starts the cron hours late. Only `force` lifts every
+ * with no approval wait, and a person merges it. Third-party branches open once a week. The
+ * preset's window is Monday and Tuesday (UTC), because GitHub starts a consumer's Monday cron up to
+ * 20 hours late. devkit's cron is daily, so its own window runs from Monday 08:00 to Tuesday 08:00
+ * and holds one run. Only `force` lifts every
  * schedule. The preset's `updateNotScheduled: false` keeps a third-party branch untouched outside
- * that day unless its rebase is asked for. Every PR opens ready: PR CI runs the light checks only.
+ * that window unless its rebase is asked for. Every PR opens ready: PR CI runs the light checks only.
  *
  * WHAT A COMMIT RELEASES. release-please releases a component for `feat`, `fix` and `deps` commits
  * only. Every move Renovate makes inside create-gco-app commits as `deps(create-gco-app):` on a
@@ -757,7 +758,7 @@ describe('Renovate commit prefixes: a shipped exact pin commits as deps:', () =>
   });
 });
 
-describe('Renovate schedule: first-party pins on any run, third-party on Mondays', () => {
+describe('Renovate schedule: first-party pins on any run, third-party once a week', () => {
   it('the first-party pins rule groups every first-party catalog move, a major included, with no approval wait and no automerge', () => {
     const i = only(
       DEVKIT_RULES,
@@ -794,9 +795,9 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
   });
 
-  it("devkit takes the preset's schedule, and sets no window or draft key of its own", () => {
+  it("devkit's window holds one daily run, and it sets no draft or rebase key of its own", () => {
+    expect(devkit.schedule).toEqual(['* 8-23 * * 1', '* 0-7 * * 2']);
     for (const key of [
-      'schedule',
       'draftPR',
       'updateNotScheduled',
       'vulnerabilityAlerts',
@@ -807,14 +808,14 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     expect(DEVKIT_RULES.filter((r) => r.draftPR !== undefined).map((r) => r.groupName)).toEqual([]);
   });
 
-  it("the preset's third-party window is Monday; branches stay untouched outside it", () => {
-    expect(preset.schedule).toEqual(['on monday']);
+  it("the preset's third-party window is Monday and Tuesday; branches stay untouched outside it", () => {
+    expect(preset.schedule).toEqual(['* * * * 1,2']);
     expect(preset.updateNotScheduled).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
     const presetKeys = JSON.stringify(preset);
     for (const key of ['draftPR', 'vulnerabilityAlerts'])
       expect(presetKeys).not.toContain(`"${key}"`);
-    // A scaffold's workflow runs on the day the preset's window opens.
+    // A scaffold's workflow runs on the day the preset's window opens; GitHub may start it a day later.
     const { on } = parseYaml(
       readText(`${CGA}/templates/.github/workflows/common/renovate.yml`),
     ) as {
@@ -839,8 +840,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     };
     expect(windowKeys('configs/renovate/default.json')).toEqual([
       'extends: ["config:recommended",":dependencyDashboard","group:monorepos"]',
+      'schedule: ["* * * * 1,2"]',
       'schedule: ["at any time"]',
-      'schedule: ["on monday"]',
       'timezone: "UTC"',
     ]);
     expect(
@@ -851,6 +852,7 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     ]);
     expect(windowKeys('renovate.json')).toEqual([
       'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
+      'schedule: ["* 8-23 * * 1","* 0-7 * * 2"]',
       'schedule: ["at any time"]',
     ]);
   });
