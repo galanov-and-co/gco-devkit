@@ -460,7 +460,7 @@ async function expectServerSuggestion(cwd: string, probed: readonly ProbeAnswer[
     'the suggestion probes answered',
   ).toEqual([200, 200, 200]);
   const html = first?.body ?? '';
-  const found = /<div\b[^>]*\bdata-lang-suggestion\b[^>]*>/.exec(html);
+  const found = /<aside\b[^>]*\bdata-lang-suggestion\b[^>]*>/.exec(html);
   const root = found?.[0];
   expect(root, 'the first visit carries no server-rendered suggestion line').toBeDefined();
   expect(root, 'the line is shown, in German').toMatch(/\blang="de"/);
