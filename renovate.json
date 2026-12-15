@@ -38,7 +38,7 @@
       "groupSlug": "expo-sdk"
     },
     {
-      "description": "Within the rule above, freeze every `catalog:expo` entry the pinned Expo SDK decides: each package `expo`'s own `bundledNativeModules.json` lists, and `@sentry/cli`, which moves with `@sentry/react-native` (the catalog's rule R4). Renovate reads only the registry, so it proposed these past what the SDK blesses, and `bundled-natives.test.ts` turned every such PR red. They move by hand, in the change that bumps `expo` and its mirror in tools/create-gco-app/package.json, to what that SDK lists; `@react-native/jest-preset` stays frozen by the shared preset and moves with `react-native`. The `expo-sdk` group keeps the entries the SDK does not list. `bundled-natives.test.ts` holds this list equal to the catalog entries the SDK lists, plus `@sentry/cli`.",
+      "description": "Within the rule above, freeze every `catalog:expo` entry the pinned Expo SDK decides: each package `expo`'s own `bundledNativeModules.json` lists, plus the two entries another frozen package pins exactly (the catalog's rule R4): `@sentry/cli`, which moves with `@sentry/react-native`, and `test-renderer`, which moves with `jest-expo`. Renovate reads only the registry, so it proposed these past what the SDK blesses, and `bundled-natives.test.ts` turned every such PR red. They move by hand, in the change that bumps `expo` and its mirror in tools/create-gco-app/package.json, to what that SDK lists; `@react-native/jest-preset` stays frozen by the shared preset and moves with `react-native`. The `expo-sdk` group keeps the entries the SDK does not list. `bundled-natives.test.ts` holds this list equal to the catalog entries the SDK lists, plus those two.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchDepTypes": ["pnpm.catalog.expo"],
       "matchPackageNames": [
@@ -63,7 +63,8 @@
         "@sentry/react-native",
         "eslint-config-expo",
         "jest-expo",
-        "@sentry/cli"
+        "@sentry/cli",
+        "test-renderer"
       ],
       "enabled": false
     },
