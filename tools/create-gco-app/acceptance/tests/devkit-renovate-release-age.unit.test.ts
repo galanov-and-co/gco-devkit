@@ -348,6 +348,12 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       files: [CATALOG, `${CGA}/package.json`],
     },
     {
+      name: 'typescript-eslint',
+      slug: 'typescript-eslint',
+      names: ['typescript-eslint', '@typescript-eslint/parser'],
+      files: [CATALOG, 'pnpm-workspace.yaml'],
+    },
+    {
       name: 'cloudflare workers',
       slug: 'cloudflare-workers',
       names: [
@@ -453,6 +459,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'renovate',
     'first-party pins',
     'prettier',
+    'typescript-eslint',
     'cloudflare workers',
     'formatjs',
     'openapi-toolkit pins',
