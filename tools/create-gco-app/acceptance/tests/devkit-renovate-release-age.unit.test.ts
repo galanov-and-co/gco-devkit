@@ -864,9 +864,9 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
   const template = readJson<RenovateConfig>(`${CGA}/templates/root/renovate.json`);
   const rules = [...PRESET_RULES, ...DEVKIT_RULES, ...(template.packageRules ?? [])];
 
-  it('the preset automerges through GitHub, rebases only on a conflict and caps open PRs at 3', () => {
+  it('the preset leaves the merge to devkit-merge-updates.yml, rebases only on a conflict and caps open PRs at 3', () => {
     expect(preset.automerge).toBe(false);
-    expect(preset.platformAutomerge).toBe(true);
+    expect(preset.platformAutomerge).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
     expect(preset.prConcurrentLimit).toBe(3);
     // Renovate's default hourly limit stays: no file sets it outside the first-party pins rule.

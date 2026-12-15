@@ -1,0 +1,75 @@
+# Merges each Renovate pull request marked for automerge once EVERY one of its checks has passed, in every repository.
+#
+# GitHub's own auto-merge (`platformAutomerge`) waits only for the required checks, and most repositories require few of
+# theirs: a path-filtered check can't be required. Renovate can't do it in a later run either. Outside its schedule it
+# stops before the merge (`updateNotScheduled: false`), and inside it a version that matured since adds a commit, which
+# starts CI again instead of merging.
+#
+# Renovate decides what may merge (`automerge` in the presets) and writes it in the pull request's body. A pull request
+# with a red, cancelled or unfinished check is left as it is, and so is one with a conflict.
+
+name: Merge green updates
+
+on:
+  schedule:
+    - cron: '45 5 * * *' # daily 05:45 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-updates
+
+jobs:
+  merge:
+    name: Merge green Renovate pull requests
+    # runner-class: credential-bearing (write-capable organisation secret)
+    #   `GH__CI__ORG_BOT_PRIVATE_KEY` mints a token with contents and pull requests write on every repository. The job
+    #   runs `gh` alone: no checkout and no third-party code but the token action. The built-in token is read-only here.
+    #   On `ubuntu-slim`: no container, and well under its 15-minute cap.
+    runs-on: ubuntu-slim
+    environment: prod
+    # Stops a hung run: no run history yet, so derived analytically (reusable-workflows.md §13). The token mint, at most
+    # 10 s; one list per repository and three calls per marked pull request, at most 120 s. Doubled and rounded up.
+    timeout-minutes: 5
+    steps:
+      - name: Mint the token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.GCO_APP_ID }}
+          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-checks: read
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: read
+
+      - name: Merge what is green
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BOT: app/${{ steps.app-token.outputs.app-slug }}
+        run: |
+          status=0
+          repositories="$(gh api --paginate installation/repositories --jq '.repositories[] | select(.archived | not) | .full_name')"
+          for repository in $repositories; do
+            marked="$(gh pr list --repo "$repository" --author "$BOT" --limit 100 --json url,headRefName,headRefOid,body,mergeable \
+              --jq '.[] | select((.headRefName | startswith("renovate/")) and (.body | contains("**Automerge**: Enabled.")) and .mergeable != "CONFLICTING") | "\(.url) \(.headRefOid)"')" || { status=1; continue; }
+            while read -r url head; do
+              [ -n "$url" ] || continue
+              if ! outcomes="$(gh api --paginate "repos/$repository/commits/$head/check-runs?per_page=100" --jq '.check_runs[] | .conclusion // "pending"' &&
+                gh api "repos/$repository/commits/$head/status?per_page=100" --jq '.statuses[].state')"; then
+                status=1
+              # No successful check at all is not green either.
+              elif ! grep -qx success <<<"$outcomes" || grep -qvxE 'success|skipped|neutral' <<<"$outcomes"; then
+                echo "::notice title=Not merged::$url has a check that has not passed"
+              elif gh pr merge "$url" --squash --delete-branch --match-head-commit "$head"; then
+                echo "Merged $url"
+              else
+                echo "::error title=Merge failed::$url is green and GitHub refused the merge"
+                status=1
+              fi
+            done <<<"$marked"
+          done
+          exit "$status"

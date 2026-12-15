@@ -540,6 +540,18 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     expect(r.out).toContain('renovate-config-validator rejected global-only.json');
   });
 
+  it('refuses a rule that regroups a package without setting automerge, before docker runs', () => {
+    const write = (rule: object): void =>
+      writeFileSync(path.join(workspace, 'regroup.json'), JSON.stringify({ packageRules: [rule] }));
+    write({ groupName: 'svelte', matchPackageNames: ['svelte'] });
+    const r = run({ files: 'regroup.json' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`regroup.json: the rule with groupName 'svelte' does not set automerge`);
+    expect(r.calls).toEqual([]);
+    write({ groupName: 'svelte', matchPackageNames: ['svelte'], automerge: false });
+    expect(run({ files: 'regroup.json' }).status).toBe(0);
+  });
+
   it('fails the step when the validator rejects a config', () => {
     const r = run({ reject: ['renovate.json'] });
     expect(r.status).toBe(1);
