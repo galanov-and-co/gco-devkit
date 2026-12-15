@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-slim
     environment: prod
     # Stops a hung run: no run history yet, so derived analytically (reusable-workflows.md §13). The token mint, at most
-    # 10 s; one list per repository and three calls per marked pull request, at most 120 s. Doubled and rounded up.
+    # 10 s; one list per repository and four calls per marked pull request, at most 120 s. Doubled and rounded up.
     timeout-minutes: 5
     steps:
       - name: Mint the token
@@ -58,7 +58,10 @@ jobs:
               --jq '.[] | select((.headRefName | startswith("renovate/")) and (.body | contains("**Automerge**: Enabled.")) and .mergeable != "CONFLICTING") | "\(.url) \(.headRefOid)"')" || { status=1; continue; }
             while read -r url head; do
               [ -n "$url" ] || continue
+              # The suites too: a workflow that failed to start or still waits has no check run. Only those of GitHub
+              # Actions: other apps leave theirs queued for good.
               if ! outcomes="$(gh api --paginate "repos/$repository/commits/$head/check-runs?per_page=100" --jq '.check_runs[] | .conclusion // "pending"' &&
+                gh api --paginate "repos/$repository/commits/$head/check-suites?per_page=100" --jq '.check_suites[] | select(.app.slug == "github-actions") | .conclusion // "pending"' &&
                 gh api "repos/$repository/commits/$head/status?per_page=100" --jq '.statuses[].state')"; then
                 status=1
               # No successful check at all is not green either.
