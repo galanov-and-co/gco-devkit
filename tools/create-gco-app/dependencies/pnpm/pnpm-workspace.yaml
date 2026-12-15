@@ -49,11 +49,11 @@ catalog:
   '@galanov-and-co/d1-migrate': 2.1.3
   '@galanov-and-co/do-scheduler': 1.2.1
   '@galanov-and-co/eslint-rules': 4.2.2
-  '@galanov-and-co/i18n': 4.2.0
-  '@galanov-and-co/i18n-cli': 8.0.2
+  '@galanov-and-co/i18n': 4.2.1
+  '@galanov-and-co/i18n-cli': 8.0.3
   '@galanov-and-co/issues': 3.2.3
-  '@galanov-and-co/gco-doctor': 7.2.1
-  '@galanov-and-co/openapi-toolkit': 4.0.3
+  '@galanov-and-co/gco-doctor': 7.3.0
+  '@galanov-and-co/openapi-toolkit': 4.0.4
   '@galanov-and-co/postgres-migrate': 3.2.8
   '@galanov-and-co/start-stack': 2.1.3
   '@galanov-and-co/workers-logging': 2.0.2
