@@ -63,8 +63,12 @@ const RELEASE_ASSET_DOWNLOAD_SITES = [
   '.github/actions/verify-artifact-integrity/action.yml',
 ] as const;
 
-/** The pre-fix bug: the browser download URL, which 404s on a private repo. */
-const BROWSER_DOWNLOAD_URL_RE = /https:\/\/github\.com\/[^\s"']*\/releases\/download\//;
+/**
+ * The pre-fix bug: the browser download URL, which 404s on a private repo. docker/compose is public, so its assets are
+ * served there (setup-docker-compose, which also checks a pinned checksum).
+ */
+const BROWSER_DOWNLOAD_URL_RE =
+  /https:\/\/github\.com\/(?!docker\/compose\/)[^\s"']*\/releases\/download\//;
 
 /**
  * Both CI roots, because devkit has two and a scan of one is a scan of half.

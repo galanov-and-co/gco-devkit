@@ -226,6 +226,9 @@ jobs:
         working-directory: ${{ inputs.website-path }}
         run: pnpm build
 
+      - name: Setup Docker Compose
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-docker-compose@v1
+
       - name: Start full stack
         id: stack-up
         env:

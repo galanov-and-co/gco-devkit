@@ -244,6 +244,11 @@ jobs:
         run: |
           if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
 
+      # The generated Go services' tests run with `-race`, which needs cgo, so a C compiler.
+      - name: Install a C compiler (if gcc is absent)
+        run: |
+          if ! command -v gcc; then sudo apt-get update; sudo apt-get install -y --no-install-recommends gcc libc6-dev; fi
+
       # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
       # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
       # of its box (no cpu.max quota, so Node's availableParallelism() is 4), while four
@@ -367,6 +372,15 @@ jobs:
       - name: Install procps (if ps is absent)
         run: |
           if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
+
+      # The generated Go services' tests run with `-race`, which needs cgo, so a C compiler.
+      - name: Install a C compiler (if gcc is absent)
+        run: |
+          if ! command -v gcc; then sudo apt-get update; sudo apt-get install -y --no-install-recommends gcc libc6-dev; fi
+
+      # The run tier starts generated stacks with `docker compose`.
+      - name: Setup Docker Compose
+        uses: ./.github/actions/setup-docker-compose
 
       # Samples free space every 10 s on the filesystems the suite writes to, the temp dir and the workspace, and keeps
       # each one's lowest free figure; the summary step below reports it against the box's admission floor.
