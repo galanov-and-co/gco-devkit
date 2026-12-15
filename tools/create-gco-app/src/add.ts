@@ -1234,7 +1234,7 @@ async function assertMigrationImageIsCurrent(
  * 1. Find project root + read manifest
  * 2. Validate DB exists; validate schema not already present
  * 3. Scaffold schema directory
- * 4. For D1: add wrangler.toml binding. For Postgres: refuse `public`,
+ * 4. For D1: add wrangler.toml binding, and render the workflows, whose release migrates each schema. For Postgres: refuse `public`,
  *    names Postgres reserves and a migration image without `--schemas`, add the schema to `tables.ts`, and re-emit the
  *    dev stack's schema services so the next `up` creates and migrates it
  * 5. Append schema name to DB in manifest
@@ -1294,7 +1294,7 @@ export async function addSchema(
     dbName,
     dbPath: db.path,
     schemaName,
-    databases: manifest.spec.databases,
+    databases: manifest.spec.databases.map((d) => (d === db ? { ...db, schemas: [...db.schemas, schemaName] } : d)),
     components: manifest.spec.components,
     hasComponentType: componentTypesPresent(manifest.spec.components),
   };
@@ -1308,6 +1308,7 @@ export async function addSchema(
   if (db.type === 'd1') {
     const wranglerPath = path.join(projectRoot, db.path, 'wrangler.toml');
     await addD1SchemaBinding(wranglerPath, schemaName, dbName);
+    await renderWorkflows(projectRoot, context);
   } else {
     const tablesPath = path.join(projectRoot, db.path, POSTGRES_TABLES_FILE);
     const current = existsSync(tablesPath) ? await readFile(tablesPath, 'utf-8') : undefined;

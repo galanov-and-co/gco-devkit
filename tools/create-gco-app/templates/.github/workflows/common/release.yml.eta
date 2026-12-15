@@ -82,15 +82,17 @@ jobs:
 <% } -%>
 <% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
 <% const workerComponents = (it.components || []).filter(c => c.type === 'worker'); -%>
-<% const migrationPaths = [...d1Databases.map(db => db.path), ...workerComponents.map(c => c.path)]; -%>
-<% const migrationGate = migrationPaths.map(p => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')").join(' ||\n      '); -%>
+<% const isReleased = (p) => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')"; -%>
+<% /* What a release must name to migrate a D1: the D1's own path, or a worker that binds it. */ -%>
+<% const migratingPaths = (d1) => [d1.path, ...workerComponents.filter(c => (c.bindings || []).some(b => b.kind === 'd1' && b.to === d1.name)).map(c => c.path)]; -%>
+<% const migrationGate = [...new Set(d1Databases.flatMap(migratingPaths))].map(isReleased).join(' ||\n      '); -%>
 <% if (d1Databases.length > 0) { -%>
 
   migrate-d1-staging:
     name: Apply D1 Migrations (staging)
     needs: [release]
-    # Gated on this project's REAL D1 + worker paths — never on a path prefix the scaffolder
-    # happens to use. A repo that keeps its edge code somewhere other than `edge/` still gates
+    # Gated on this project's REAL paths — each D1's and the workers' that bind one — never on a
+    # path prefix the scaffolder happens to use. A repo that keeps its edge code somewhere other than `edge/` still gates
     # correctly. Each path is matched as a whole element of the released array, so a released
     # path that merely starts with it (`…/api-v2` beside `…/api`) does not migrate.
     if: >-
@@ -114,14 +116,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      # One step per schema, named by its binding: wrangler applies one `migrations_dir` a command, and a D1's
+      # schemas share one `database_name`.
 <% for (const d1 of d1Databases) { -%>
-      - name: Apply migrations (<%= d1.name %>)
+<% for (const schema of d1.schemas) { -%>
+      - name: Apply migrations (<%= d1.name %>, <%= schema %>)
+        if: >-
+          <%= migratingPaths(d1).map(isReleased).join(' ||\n          ') %>
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
         with:
-          database-name: <%= d1.name %>-db
+          database-name: DB_<%= schema.toUpperCase() %>
           environment: staging
           migrations-path: <%= d1.path %>
           cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+<% } -%>
 <% } -%>
 <% } -%>
 <% if (shipsArtifacts) { -%>

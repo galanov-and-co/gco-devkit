@@ -2730,6 +2730,20 @@ describe('addSchema users to analytics d1 database', () => {
     expect(databases[0]?.schemas).toEqual(['public', 'users']);
   });
 
+  it('renders the staging migration of the new schema into release.yml, and refuses an unmarked one first', async () => {
+    const release = path.join(tmpDir, '.github', 'workflows', 'release.yml');
+    await addSchema('analytics', 'users', { projectRoot: tmpDir });
+    const rendered = await readText(release);
+    expect(rendered.match(/database-name: \S+/g)).toEqual(['database-name: DB_PUBLIC', 'database-name: DB_USERS']);
+
+    await writeFile(release, rendered.split('\n').slice(1).join('\n'), 'utf-8');
+    const before = await treeOf(tmpDir);
+    await expect(addSchema('analytics', 'events', { projectRoot: tmpDir })).rejects.toThrow(
+      /release\.yml is a file create-gco-app writes, and it is not marked as generated/,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
   it('throws when schema already exists', async () => {
     await addSchema('analytics', 'users', { projectRoot: tmpDir });
 
