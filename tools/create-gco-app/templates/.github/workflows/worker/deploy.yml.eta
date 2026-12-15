@@ -1,3 +1,4 @@
+<% const workers = (it.components || []).filter((c) => c.type === 'worker'); -%>
 name: Workers - Deploy
 
 # Manual workflow to deploy a specific released version of any Workers service.
@@ -7,9 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       service-path:
-        description: 'Service directory (e.g., edge/workers/api)'
+        description: 'Worker directory'
         required: true
-        type: string
+        type: choice
+        options:
+<% for (const worker of workers) { -%>
+          - <%= worker.path %>
+<% } -%>
       environment:
         description: 'Target environment'
         required: true
@@ -22,20 +27,13 @@ on:
         required: true
         type: string
       migrations-path:
-        description: 'D1 migrations directory for the deployed worker (e.g., edge/d1/main). Leave blank for a worker with no bound D1.'
+        description: 'Leave blank: the deploy migrates the D1 the worker binds, if any. Override, with database-name: the path of that D1 package (e.g., edge/d1/main).'
         required: false
         type: string
-<% const d1 = it.deployDatabase; -%>
-<% if (d1) { -%>
-        default: '<%= d1.path %>'
-<% } -%>
       database-name:
-        description: 'D1 database name to migrate (e.g., main-db). Leave blank for a worker with no bound D1.'
+        description: 'Override, with migrations-path: the binding or database_name in that package (e.g., DB_PUBLIC).'
         required: false
         type: string
-<% if (d1) { -%>
-        default: '<%= d1.name %>-db'
-<% } -%>
       route-change:
         description: 'Allow a production deploy to change the Worker routes. Needs a token with Zone › Workers Routes › Edit on the zone. Staging applies route changes without it.'
         required: false
@@ -46,14 +44,75 @@ permissions:
   contents: read
 
 jobs:
+  # What this deploy migrates: the one D1 schema the worker binds, or nothing. It is read from `.gco.spec.json` at the
+  # release tag the shared workflow deploys, so a rollback and a binding not released yet resolve to what ships.
+  d1:
+    name: Resolve the D1 to migrate
+    # runner-class: fleet -- git and jq over the release tag; no secrets, a read-only token.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 5
+    outputs:
+      migrations-path: ${{ steps.d1.outputs.migrations-path }}
+      database-name: ${{ steps.d1.outputs.database-name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Resolve the D1 to migrate
+        id: d1
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service-path }}
+          VERSION: ${{ inputs.version }}
+          MIGRATIONS_PATH: ${{ inputs.migrations-path }}
+          DATABASE_NAME: ${{ inputs.database-name }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          if [[ (-n "$MIGRATIONS_PATH" && -z "$DATABASE_NAME") || (-z "$MIGRATIONS_PATH" && -n "$DATABASE_NAME") ]]; then
+            fail "Pass migrations-path and database-name together, or leave both blank."
+          fi
+          # The tag gco-workers-deploy.yml derives.
+          component="$(jq -r --arg path "$SERVICE_PATH" '.packages[$path].component // ""' .github/release-please-config.json)"
+          [ -n "$component" ] || fail "No component found in release-please-config.json for path: $SERVICE_PATH"
+          tag="$component-v$VERSION"
+          git fetch --quiet --depth 1 origin "refs/tags/$tag" || fail "Cannot fetch release tag $tag"
+          spec="$(git show FETCH_HEAD:.gco.spec.json 2>/dev/null || echo '{}')"
+          # One line per D1 schema the worker binds, its package's path and its binding there; `?` when the spec
+          # does not say: there is none, it lacks the worker, or it predates `bindings`.
+          bound="$(jq -r --arg path "$SERVICE_PATH" '
+            . as $spec
+            | first(.components[]? | select(.path == $path)) // {databases: []}
+            | if has("databases") then "?"
+              else .bindings[]? | select(.kind == "d1").to as $to
+                | first($spec.databases[]? | select(.type == "d1" and .name == $to)) // {schemas: []}
+                | if (.schemas // []) == [] then "?" else "\(.path) DB_\(.schemas[] | ascii_upcase)" end
+              end' <<<"$spec")"
+          if [[ "$bound" == *'?'* ]]; then
+            [ -n "$MIGRATIONS_PATH" ] || fail ".gco.spec.json at $tag does not say which D1 $SERVICE_PATH binds: pass migrations-path and database-name."
+          elif [[ "$bound" == *$'\n'* ]]; then
+            echo "$bound"
+            fail "$SERVICE_PATH binds the D1 schemas above at $tag. A manual deploy of a worker that binds several is not supported yet: nothing was migrated or deployed."
+          elif [ -z "$MIGRATIONS_PATH" ]; then
+            MIGRATIONS_PATH="${bound% *}"
+            DATABASE_NAME="${bound##* }"
+          elif [ "$MIGRATIONS_PATH" != "${bound% *}" ]; then
+            fail "$SERVICE_PATH does not bind the D1 at $MIGRATIONS_PATH at $tag; it binds: ${bound:-none}."
+          fi
+          {
+            echo "migrations-path=$MIGRATIONS_PATH"
+            echo "database-name=$DATABASE_NAME"
+          } >> "$GITHUB_OUTPUT"
+          echo "D1 to migrate at $tag: ${MIGRATIONS_PATH:-none} $DATABASE_NAME"
+
   deploy:
+    needs: d1
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-workers-deploy.yml@v1
     with:
       service-path: ${{ inputs.service-path }}
       environment: ${{ inputs.environment }}
       version: ${{ inputs.version }}
-      migrations-path: ${{ inputs.migrations-path }}
-      database-name: ${{ inputs.database-name }}
+      migrations-path: ${{ needs.d1.outputs.migrations-path }}
+      database-name: ${{ needs.d1.outputs.database-name }}
       route-change: ${{ inputs.route-change }}
       # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
       enable-pseudo-scan: true
