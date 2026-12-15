@@ -135,8 +135,8 @@ async function installOtherI18nCli(): Promise<void> {
 /** Every file under `dir` with its content, every link with its target, and every directory, by relative path. */
 async function treeOf(dir: string): Promise<Record<string, string>> {
   const tree: Record<string, string> = {};
-  // One directory at a time: from Node 26.14, a recursive `readdir` also lists what a link leads to, and the link
-  // `installOtherI18nCli` makes leads into pnpm's store, whose links form cycles.
+  // One directory at a time: a recursive `readdir` also lists what a link leads to, and the link `installOtherI18nCli`
+  // makes leads into pnpm's store, whose links form cycles.
   const walk = async (at: string): Promise<void> => {
     for (const entry of await readdir(at, { withFileTypes: true })) {
       const full = path.join(at, entry.name);
