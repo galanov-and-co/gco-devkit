@@ -142,40 +142,6 @@ export async function mutateStaleOverride(projectDir: string): Promise<void> {
 }
 
 /**
- * `deps:maturity-gate:check` ← re-add an `@expo/*` exemption.
- *
- * The gate the whole Expo-maturity change rests on: the scaffolded workspace
- * exempts the first-party scope from the supply-chain cooldown and NOTHING else,
- * because exempting the Expo family is what let the tree float to releases
- * published hours earlier. `@expo/*` is the exact entry that used to be there,
- * so it is the entry a regression re-adds — and adding a fictional name instead
- * would prove only that the guard rejects nonsense.
- *
- * The mutation targets `pnpm-workspace.yaml`, which is the only file pnpm 11
- * reads for this setting.
- */
-export async function mutateMaturityGateExemption(projectDir: string): Promise<void> {
-  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
-  await patchFile(wsPath, (content) => {
-    // QUOTE- AND INDENT-AGNOSTIC ON PURPOSE. The template emits single quotes, but
-    // `useLocalDeps` re-serialises this file through the `yaml` package when it mirrors
-    // the local overrides, and that writes DOUBLE quotes. A literal match against either
-    // style is a mutation that silently stops injecting anything depending on how the
-    // fixture was built — so the pattern accepts both and the failure below is loud.
-    const entry = /^([ \t]*)-[ \t]*(['"]?)@galanov-and-co\/\*\2[ \t]*$/m.exec(content);
-    if (!entry) {
-      throw new Error(
-        `mutateMaturityGateExemption: ${wsPath} carries no \`@galanov-and-co/*\` exclude entry ` +
-          'to append to — the scaffolded exemption list changed shape and this mutation no ' +
-          'longer injects the defect it claims to.',
-      );
-    }
-    const quote = entry[2] ?? '';
-    return content.replace(entry[0], `${entry[0]}\n${entry[1]}- ${quote}@expo/*${quote}`);
-  });
-}
-
-/**
  * `deps:expo-catalog:check` ← move a `catalog:expo` member into `catalog:mobile`.
  *
  * Boundary assertion [1]: `expo-router` is blessed by the pinned SDK's

@@ -212,7 +212,6 @@ export const ROOT_LEAF_OUTPUTS: readonly string[] = [
   'commitlint.config.js',
   'osv-scanner.toml',
   'renovate.json',
-  'scripts/check-maturity-gate.mjs',
 ];
 
 /** The committed scaffold list, repository-relative: each scenario's emitted files, one line per path. */
