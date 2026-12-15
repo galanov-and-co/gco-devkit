@@ -11,8 +11,8 @@ gco-doctor --list            # list available rules
 ```
 
 Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
-`expo-notifier`, `deploy`, `goose-version`, `binding-parity`. Exits non-zero if any rule
-reports an error.
+`expo-notifier`, `deploy`, `goose-version`, `binding-parity`, `version-metadata`. Exits non-zero if
+any rule reports an error.
 
 `binding-parity` holds a Worker's D1 bindings in `.gco.spec.json`, in its generated
 `src/worker.generated.ts` and in each env the template writes (the top level, `[env.staging]`
@@ -21,6 +21,15 @@ binding names. A binding one of them lacks, or holds that the manifest does not,
 naming the file and the env, even when the region holds no block for that env. So is a
 missing generated file, a region that never closes, and a region that is not TOML. A Worker
 whose `wrangler.toml` has no region, one scaffolded before create-gco-app 10, is not read.
+
+`version-metadata` holds a Durable Object host, a Worker with `"role": "durable-object"` in
+`.gco.spec.json`, to binding `CF_VERSION_METADATA` in its `wrangler.toml` as
+`[version_metadata]`, `[env.staging.version_metadata]` and `[env.production.version_metadata]`:
+the host's scheduler reads its version there, and no env inherits a binding from the top level.
+A level without the table, or whose table binds another name, is an error naming the level. A
+Worker of another role is not asked, even one that declares a class of its own, and neither is
+a host with `deployments`. A missing `wrangler.toml`, or one that is not TOML, is `deploy`'s
+to report.
 
 `goose-version` holds a Go service's goose library to the goose the project's Postgres
 database package runs. That one is the version in the installed
