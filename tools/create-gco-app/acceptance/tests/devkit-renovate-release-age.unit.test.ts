@@ -78,6 +78,8 @@ interface Rule {
   automerge?: boolean;
   dependencyDashboardApproval?: boolean;
   draftPR?: boolean;
+  prConcurrentLimit?: number;
+  prHourlyLimit?: number;
   enabled?: boolean;
 }
 
@@ -773,6 +775,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
       separateMajorMinor: false,
       dependencyDashboardApproval: false,
       automerge: false,
+      prConcurrentLimit: 0,
+      prHourlyLimit: 0,
     });
     const later = DEVKIT_RULES.slice(i + 1).filter(
       (r) =>
@@ -783,6 +787,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
           r.automerge !== undefined ||
           r.dependencyDashboardApproval !== undefined ||
           r.draftPR !== undefined ||
+          r.prConcurrentLimit !== undefined ||
+          r.prHourlyLimit !== undefined ||
           r.groupName !== undefined),
     );
     expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
@@ -861,7 +867,7 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
     expect(preset.platformAutomerge).toBe(true);
     expect(preset.rebaseWhen).toBe('conflicted');
     expect(preset.prConcurrentLimit).toBe(3);
-    // Renovate's default hourly limit stays: no file raises it or lifts it.
+    // Renovate's default hourly limit stays: no file sets it outside the first-party pins rule.
     for (const config of [preset, devkit, template]) {
       expect(config.prHourlyLimit).toBeUndefined();
       expect(JSON.stringify(config)).not.toContain(':disableRateLimiting');

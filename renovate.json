@@ -194,7 +194,7 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "First-party pins move on any run once they publish (the daily cron), a major in the same PR, with no approval wait: create-gco-app's release gate waits on the pin. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets a run on any day open the PR; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes; `dependencyDashboardApproval: false` turns off the preset's major approval here. `groupSlug` because the preset's non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `automerge: false` (gco-portfolio#236): a person merges it, so a publish no longer starts an unattended chain of CI runs. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
+      "description": "First-party pins move on any run once they publish (the daily cron), a major in the same PR, with no approval wait: create-gco-app's release gate waits on the pin. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets a run on any day open the PR; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes; `dependencyDashboardApproval: false` turns off the preset's major approval here. `groupSlug` because the preset's non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `automerge: false` (gco-portfolio#236): a person merges it, so a publish no longer starts an unattended chain of CI runs. `prConcurrentLimit: 0` and `prHourlyLimit: 0` lift the preset's cap and the hourly limit for this one branch (`branchConcurrentLimit` inherits the first): other open bot PRs would otherwise keep the pin PR from opening, and the release gate red. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@galanov-and-co/**"],
       "groupName": "first-party pins",
@@ -202,7 +202,9 @@
       "schedule": ["at any time"],
       "separateMajorMinor": false,
       "dependencyDashboardApproval": false,
-      "automerge": false
+      "automerge": false,
+      "prConcurrentLimit": 0,
+      "prHourlyLimit": 0
     },
     {
       "description": "One prettier PR across create-gco-app's catalog and its own `package.json`: the template format gate (`check-template-formatting.ts`) formats the templates with the prettier and plugins create-gco-app installs, which `check-template-formatting.unit.test.ts` holds equal to the catalog's, so one side moving alone would be red. All update types. The `deps(create-gco-app):` prefix and branch prefix over both files, so the PR releases create-gco-app.",
