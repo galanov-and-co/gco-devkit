@@ -4,10 +4,13 @@
  * `DATE_CALENDARS` names, printed in the app: each must print its calendar's year. And every Hermes record was
  * measured on the Hermes that create-gco-app's `react-native` (held to `catalog:expo`) builds an app with, as WebKit's
  * record is held to Playwright's build: an Expo or React Native bump that moves Hermes is red until both re-probes run.
+ * The two verdict records are held to the FormatJS releases too, since they judge FormatJS's classes on Hermes; the
+ * calendar record holds Hermes's own dates, which FormatJS does not print.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 import { DATE_CALENDARS } from '../../src/registry/format.generated.js';
@@ -27,6 +30,20 @@ const HERMES_REPROBE =
   'minSdk: node scripts/probe/hermes-app.ts run <ios|android> … under two device languages, then judge, ' +
   'registry-probe.ts write and pnpm registry:build; and node scripts/probe/hermes-app.ts calendars <ios|android> … ' +
   '(README "Re-probing the engines")';
+
+/**
+ * The releases `hermes-android.json` may lag behind while gco-devkit#2009 is open: these alone, so the next FormatJS
+ * move is red for both platforms. Delete it with the Android re-probe, which is red until then.
+ */
+const ANDROID_LAGS_BEHIND: Readonly<Record<string, string>> = {
+  '@formatjs/intl-datetimeformat': '8.2.3',
+  '@formatjs/intl-getcanonicallocales': '4.0.0',
+  '@formatjs/intl-listformat': '9.1.3',
+  '@formatjs/intl-locale': '5.5.3',
+  '@formatjs/intl-numberformat': '10.2.1',
+  '@formatjs/intl-pluralrules': '7.2.1',
+  '@formatjs/intl-relativetimeformat': '13.0.6',
+};
 
 /** One sample of the package's own dates on a device. */
 interface CalendarSample {
@@ -131,5 +148,20 @@ describe('the Hermes records’ release', () => {
       .filter(([, build]) => release(build) !== hermes)
       .map(([record, build]) => `${record}: ${String(release(build))}`);
     expect(stale, `create-gco-app's react-native builds Hermes ${hermes}; re-probe ${HERMES_REPROBE}`).toEqual([]);
+  });
+});
+
+describe('the Hermes records’ FormatJS', () => {
+  it('is the releases this package is tested on, in each record but the one known to lag', () => {
+    const { devDependencies } = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
+      devDependencies: Record<string, string>;
+    };
+    const tested = Object.fromEntries(Object.entries(devDependencies).filter(([name]) => name.startsWith('@formatjs/intl-')));
+    const stale = ['hermes-ios.json', 'hermes-android.json'].filter((record) => {
+      const { formatjs } = JSON.parse(readFileSync(path.join(PROBE_DIR, record), 'utf8')) as { formatjs?: Record<string, string> };
+      return !isDeepStrictEqual(formatjs, tested);
+    });
+    const known = isDeepStrictEqual(tested, ANDROID_LAGS_BEHIND) ? ['hermes-android.json'] : [];
+    expect(stale, `the package is tested on ${JSON.stringify(tested)}; re-probe ${HERMES_REPROBE}`).toEqual(known);
   });
 });

@@ -110,6 +110,18 @@ const FORMATJS_PACKAGES = [
   'intl-listformat',
 ] as const;
 
+/** Every FormatJS package a runtime is polyfilled with, by its full name. */
+const POLYFILLS = ['intl-getcanonicallocales', 'intl-locale', ...FORMATJS_PACKAGES].map((name) => `@formatjs/${name}`);
+
+/** The release of each polyfill installed in `dir`, a node_modules holding @formatjs/*. */
+export const formatjsVersions = (dir: string): Record<string, string> =>
+  Object.fromEntries(
+    POLYFILLS.map((name) => {
+      const { version } = JSON.parse(readFileSync(path.join(dir, name, 'package.json'), 'utf8')) as { version: string };
+      return [name, version];
+    }),
+  );
+
 /** The code, then the code with its last subtag removed: the lookup FormatJS's `supportedLocalesOf` does. */
 export function truncationChain(code: string): string[] {
   const parts = code.split('-');
@@ -129,9 +141,8 @@ export async function runFormatjs(
   aliasOf: (code: string) => string,
 ): Promise<EngineRun & { readonly files: Record<string, string[]>; readonly loadErrors: Record<string, string> }> {
   const esbuild = (await import(pathToFileURL(path.join(dir, 'esbuild', 'lib', 'main.js')).href)) as typeof Esbuild;
-  const pkgs = ['intl-getcanonicallocales', 'intl-locale', ...FORMATJS_PACKAGES];
   const entry =
-    pkgs.map((p) => `import "@formatjs/${p}/polyfill-force.js";`).join('\n') +
+    POLYFILLS.map((name) => `import "${name}/polyfill-force.js";`).join('\n') +
     '\nimport "@formatjs/intl-datetimeformat/add-golden-tz.js";\n';
   const built = await esbuild.build({
     stdin: { contents: entry, resolveDir: dir, loader: 'js' },
@@ -158,11 +169,8 @@ export async function runFormatjs(
       }
     }
   }
-  const versions = pkgs
-    .map((p) => {
-      const pkg = JSON.parse(readFileSync(path.join(dir, '@formatjs', p, 'package.json'), 'utf8')) as { version: string };
-      return `${p}@${pkg.version}`;
-    })
+  const versions = Object.entries(formatjsVersions(dir))
+    .map(([name, version]) => `${name.replace('@formatjs/', '')}@${version}`)
     .join(' ');
   const context = createContext({});
   runInContext(polyfill, context);

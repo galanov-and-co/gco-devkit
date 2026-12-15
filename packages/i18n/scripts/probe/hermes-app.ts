@@ -1,7 +1,7 @@
 /**
  * The Hermes half of the probe: an app on a simulator or emulator, driven through Metro's inspector.
  *
- *   node scripts/probe/hermes-app.ts run <ios|android> --app <app id> --cldr <dir> --out <raw.json> [--metro <url>] [--device <name>]
+ *   node scripts/probe/hermes-app.ts run <ios|android> --app <app id> --cldr <dir> --formatjs <app's node_modules> --out <raw.json> [--metro <url>] [--device <name>]
  *   node scripts/probe/hermes-app.ts judge --cldr <dir> --out <result.json> <raw.json> <second raw.json>
  *   node scripts/probe/hermes-app.ts calendars <ios|android> --app <app id> [--out <hermes-calendars.json>] [--metro <url>] [--device <name>]
  *
@@ -13,7 +13,8 @@
  * runtime, and runs `probeIntl` from `probe-intl.ts` there for that language alone. The raw output of every
  * language is one file, with the locales each FormatJS class held when the language was probed. A run keeps what
  * it has probed in `<raw.json>.part` and one started again with the same `--out` goes on from there: a
- * development build does not always outlive a few hundred reloads.
+ * development build does not always outlive a few hundred reloads. The run names the FormatJS releases installed in
+ * `--formatjs`, the node_modules the app's bundle takes FormatJS from, since the app cannot say which it holds.
  *
  * `judge` judges two such runs of one platform, taken under two device languages, with the `judge` every
  * other engine uses, and writes the result `registry-probe.ts write` reads. `Intl.Collator` is Hermes's own,
@@ -42,7 +43,7 @@ import { toAsciiDigits } from '../../src/shared/digits.ts';
 import { REGISTRY_YAML, calendarDates, dateLocale, openCldr, registryCodes, toResult } from '../registry-probe.ts';
 import type { ProbeResult } from '../registry-probe.ts';
 import type { Cldr } from './cldr.ts';
-import { runNode } from './engines.ts';
+import { formatjsVersions, runNode } from './engines.ts';
 import { buildInputs } from './judge.ts';
 import { probeIntl } from './probe-intl.ts';
 import type { RawLanguage, RawProbe } from './probe-intl.ts';
@@ -57,6 +58,8 @@ export interface HermesRun {
   readonly raw: RawProbe;
   /** Per code, per FormatJS class: the locales whose data was registered when the code was probed. */
   readonly registered: Record<string, Record<string, string[]>>;
+  /** The FormatJS releases the app was bundled with, by package. */
+  readonly formatjs: Readonly<Record<string, string>>;
 }
 
 interface Target {
@@ -73,7 +76,7 @@ const option = (args: readonly string[], name: string, fallback?: string): strin
 };
 
 /** `run`'s arguments: the platform, then its options; `--metro` defaults to Metro's own port on this host. */
-export function runArguments(args: readonly string[]): { os: 'ios' | 'android'; metro: string; appId: string; out: string; cldr: string; device: string | undefined } {
+export function runArguments(args: readonly string[]): { os: 'ios' | 'android'; metro: string; appId: string; out: string; cldr: string; formatjs: string; device: string | undefined } {
   const os = args[0];
   if (os !== 'ios' && os !== 'android') throw new Error('run <ios|android>');
   return {
@@ -82,6 +85,7 @@ export function runArguments(args: readonly string[]): { os: 'ios' | 'android'; 
     appId: option(args, 'app'),
     out: option(args, 'out'),
     cldr: option(args, 'cldr'),
+    formatjs: option(args, 'formatjs'),
     device: args.includes('--device') ? option(args, 'device') : undefined,
   };
 }
@@ -119,7 +123,7 @@ export function keptAnswers(text: string): Map<string, Answer> {
  * app that changed between languages, or a `.part` file of another run.
  */
 export function assembleRun(
-  { os, appId, measuredAt }: { readonly os: string; readonly appId: string; readonly measuredAt: string },
+  { os, appId, measuredAt, formatjs }: Pick<HermesRun, 'measuredAt' | 'formatjs'> & { readonly os: string; readonly appId: string },
   codes: readonly string[],
   probed: ReadonlyMap<string, Answer>,
 ): HermesRun {
@@ -145,6 +149,7 @@ export function assembleRun(
     wallMs,
     raw: { registryCodes: codes.length, defaultLocale: [...defaults][0]!, languages },
     registered,
+    formatjs,
   };
 }
 
@@ -397,7 +402,9 @@ function drive(os: string, metro: string, appId: string, device: string | undefi
 }
 
 async function run(args: string[]): Promise<void> {
-  const { os, metro, appId, out, cldr, device } = runArguments(args);
+  const { os, metro, appId, out, cldr, formatjs: installed, device } = runArguments(args);
+  // Before the probe, so a wrong path costs no run.
+  const formatjs = formatjsVersions(installed);
   const yaml = readFileSync(REGISTRY_YAML, 'utf8');
   const { codes, scripts } = registryCodes(yaml);
   const directions = directionsOf(yaml);
@@ -420,7 +427,7 @@ async function run(args: string[]): Promise<void> {
   }
   await evaluate(store(undefined, undefined));
   await restart();
-  const result = assembleRun({ os, appId, measuredAt: new Date().toISOString() }, codes, probed);
+  const result = assembleRun({ os, appId, measuredAt: new Date().toISOString(), formatjs }, codes, probed);
   writeFileSync(out, `${JSON.stringify(result)}\n`);
   rmSync(part);
   process.stdout.write(`\n${result.engine}: ${result.build}; default locale ${result.raw.defaultLocale}; written ${out}\n`);
@@ -455,6 +462,8 @@ async function calendars(args: string[]): Promise<void> {
 /** Two runs of one platform, under two device languages, as the result `registry-probe.ts write` reads. */
 export function judgeRuns(first: HermesRun, second: HermesRun, cldr: Cldr): ProbeResult {
   if (first.engine !== second.engine || first.build !== second.build) throw new Error(`${first.engine} ${first.build} is not ${second.engine} ${second.build}`);
+  const [firstOn, secondOn] = [first, second].map((each) => JSON.stringify(each.formatjs));
+  if (firstOn !== secondOn) throw new Error(`FormatJS ${firstOn} is not ${secondOn}`);
   if (first.raw.defaultLocale === second.raw.defaultLocale) throw new Error(`both runs were under ${first.raw.defaultLocale}`);
   const ended = [first.measuredAt, second.measuredAt].map((at) => new Date(at));
   if (ended.some((at) => Number.isNaN(at.getTime()))) throw new Error('a run does not say when it ended (measuredAt)');
@@ -462,7 +471,8 @@ export function judgeRuns(first: HermesRun, second: HermesRun, cldr: Cldr): Prob
   const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
   const reference = runNode(codes, buildInputs(codes, scripts, cldr).inputs).raw;
   const wallMs = first.wallMs + second.wallMs;
-  return toResult(first.engine, first, { codes, cldr, reference, wallMs, extra: { registered: first.registered }, second: second.raw, measuredAt });
+  const judged = toResult(first.engine, first, { codes, cldr, reference, wallMs, extra: { registered: first.registered }, second: second.raw, measuredAt });
+  return { ...judged, formatjs: first.formatjs };
 }
 
 function judge(args: string[]): Promise<void> {
