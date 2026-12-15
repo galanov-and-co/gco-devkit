@@ -1175,9 +1175,8 @@ export interface PageWeightReport {
  * Read the newest `.performance/page-weight-*.json` under a website directory.
  *
  * The JSON report, never the printed table: the table's columns are presentation
- * (they changed twice in this plan alone) and parsing them couples a proof to
- * formatting. The report is the tool's own machine-readable output and carries
- * the per-island attribution the table only summarizes.
+ * and parsing them couples a proof to formatting. The report is the tool's own
+ * machine-readable output and carries the per-island attribution the table only summarizes.
  *
  * Newest by MTIME rather than by filename — the filename timestamp has one-second
  * resolution, so two runs inside the same second would tie.

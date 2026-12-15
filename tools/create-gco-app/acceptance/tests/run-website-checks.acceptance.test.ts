@@ -56,7 +56,7 @@
  *  |                           | website's own among them    |                   |
  *
  * PAGE WEIGHT (island hydration JS). `performance:page-weight` reported
- * `javascript: 0 B` on every hydrated page for its whole life before this plan:
+ * `javascript: 0 B` on every hydrated page while it read markup only:
  * island entries load through a runtime `import()` off `<astro-island>`
  * attributes, which markup-only discovery never parsed. Its positive therefore
  * parses the tool's own JSON report — never the printed table, whose columns are
@@ -1936,8 +1936,7 @@ function websiteChecks(
         // `<script src>` for the chunk — or a Rollup that inlines it, which is
         // exactly what a STATIC import already does — would leave this negative
         // exiting non-zero and naming `javascript` while exercising no walk at
-        // all. That silent decay is the failure class this plan exists to fix,
-        // and this is the only proof in the suite covering the walk.
+        // all. This is the only proof in the suite covering the walk.
         const jsFiles = page!.assets.external['javascript']?.files ?? [];
         const largest = [...jsFiles].sort(
           (a, b) => b.transferSize - a.transferSize,

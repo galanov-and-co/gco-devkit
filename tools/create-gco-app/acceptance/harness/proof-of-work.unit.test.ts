@@ -71,7 +71,7 @@ describe('coverage-drop attribution', () => {
   it('names each failed Go test with its log lines, and none in a passing run', () => {
     expect(goTestFailures(fixture('go-broken-test.txt'))).toEqual([
       '--- FAIL: TestT3NegativeFailure (0.00s)\n' +
-        '    t3_negative_test.go:6: T3 negative — deliberately failing Go test',
+        '    t3_negative_test.go:6: T3 Phase-3 negative — deliberately failing Go test',
     ]);
     expect(
       goTestFailures(

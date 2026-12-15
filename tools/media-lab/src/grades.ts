@@ -69,7 +69,7 @@ export const GRADE_RECORD_VERSION = 1;
 
 /**
  * The label a warning carries when the imported text came from stdin —
- * the route 3, the clipboard, which `cli.ts` reads for `-`. Every
+ * route 3, the clipboard, which `cli.ts` reads for `-`. Every
  * warning names its source, because one import reads two files and "line 3"
  * alone does not say which one to open.
  */
@@ -290,7 +290,7 @@ export function foldGrades(records: readonly GradeRecord[]): GradeRecord[] {
  * skipped.
  *
  * It **appends**; it does not rewrite. See this module's header, idea 2 — the
- * one silent-data-loss path this unit has is a read-merge-rewrite over a
+ * one silent-data-loss path this module has is a read-merge-rewrite over a
  * leniently-parsed file, and the append closes it. The consequence is that the
  * file may hold several records for one key; that is the same shape the
  * manifest has and the page already merges last-wins on load, so
@@ -325,7 +325,7 @@ export function importGrades(options: ImportGradesOptions): GradesImportResult {
 }
 
 /**
- * {@link importGrades} over a file — the route 2, the Blob the sheet
+ * {@link importGrades} over a file — route 2, the Blob the sheet
  * exports to `~/Downloads`. Route 3, the clipboard, arrives as `-` and is read
  * by the CLI, which then calls {@link importGrades} directly: reading stdin is
  * the CLI's job, and keeping it there is what makes both routes one merge.

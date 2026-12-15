@@ -254,7 +254,7 @@ export interface MixedFormatDisclosure {
 /**
  * `sheet` was given a `runId` that names no directory under `out/`.
  *
- * **the exit table names this case: exit 2, "a usage error — … or an
+ * **The exit table names this case: exit 2, "a usage error — … or an
  * argument naming nothing (a `runId` with no run directory)".** Exit 0 would
  * emit an empty `manifest.json` into a freshly created directory for a run that
  * never happened, and the operator would open a blank page and conclude the

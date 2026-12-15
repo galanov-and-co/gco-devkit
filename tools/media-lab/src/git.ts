@@ -135,7 +135,7 @@ export interface GitHelperOptions {
 }
 
 // ---------------------------------------------------------------------------
-// 5.1 — sanitising `<why>` against every commitlint rule `nightale` enforces
+// sanitising `<why>` against every commitlint rule `nightale` enforces
 // ---------------------------------------------------------------------------
 
 /**
@@ -295,7 +295,7 @@ interface GitContext {
 /**
  * Resolves the repository the study lives in, or refuses.
  *
- * **the three refusal conditions are `E_NO_REPO`, exit 3** — the thirteenth
+ * **The three refusal conditions are `E_NO_REPO`, exit 3** — the thirteenth
  * named code. All are preconditions: neither helper has read a manifest,
  * staged a path or run a commit by the time they fire, so this is *refused to
  * start* and not the residual exit 1.
@@ -525,7 +525,7 @@ function isReachable(context: GitContext, sha: string, headSha: string): boolean
 }
 
 // ---------------------------------------------------------------------------
-// 5.1 / 5.2 — the commit both helpers write
+// the commit both helpers write
 // ---------------------------------------------------------------------------
 
 type Verdict = 'keep' | 'drop';
@@ -657,7 +657,7 @@ function existsInCommit(context: GitContext, commit: string, target: string): bo
 }
 
 // ---------------------------------------------------------------------------
-// 5.3 — log
+// log
 // ---------------------------------------------------------------------------
 
 /** Unit separator — a byte no commit subject or trailer value carries. */
@@ -781,7 +781,7 @@ function formatRow(row: CommitRow, recordsByRun: Map<string, ManifestRecord[]>):
 }
 
 // ---------------------------------------------------------------------------
-// 5.5 — the `git lfs` assert
+// the `git lfs` assert
 // ---------------------------------------------------------------------------
 
 /**

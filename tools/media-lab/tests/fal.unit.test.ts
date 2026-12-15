@@ -480,9 +480,8 @@ describe('the ladder constants', () => {
   /**
    * Every other ladder assertion in this file derives its expectation from these
    * same constants, so editing one leaves the suite green while changing what a
-   * run costs. These assertions are the only place the numbers are written out,
-   * transcribed from **the Defaults table**: transport attempts 4
-   * total, refusal attempts 3 total, rate-limit attempts 4 total — each a
+   * run costs. These assertions are the only place the numbers are written out:
+   * transport attempts 4 total, refusal attempts 3 total, rate-limit attempts 4 total — each a
    * **total attempt count, not a retry count** — and backoff of 500 ms base,
    * doubling, capped at 30 s.
    */
@@ -503,7 +502,7 @@ describe('the ladder constants', () => {
    * The sum of the ceilings is **not** a tool-owned constant. It
    * is `4 + 3 + 4 = 11`, "a derived consequence rather than a
    * separate declared belt", so it is derived here from the ceilings rather
-   * than declared anywhere — the 11 is asserted as a consequence of the table.
+   * than declared anywhere — the 11 is asserted as a consequence of the ceilings.
    *
    * The 11 is an **over-estimate**, a safe upper bound and not the
    * per-cell maximum. Under "a cell terminates as soon as any class reaches its
@@ -1171,7 +1170,7 @@ describe('a 2xx submit carrying no request id', () => {
 
 describe('deriveQueueUrls', () => {
   it('drops the endpoint trailing segments and emits no empty path segment', () => {
-    // measurements.md's live capture: submitted to `.../openai/gpt-image-2/edit`
+    // A live capture: submitted to `.../openai/gpt-image-2/edit`
     // but polled at `.../openai/gpt-image-2/requests/{id}/status`.
     const urls = deriveQueueUrls('openai/gpt-image-2/edit', 'abc-123');
 

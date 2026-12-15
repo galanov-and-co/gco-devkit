@@ -2,16 +2,16 @@
 /**
  * The dummy-text overlay, click-to-zoom and the filters.
  *
- * **What this file is defending.** Three of the bake-off's five zero-cost
- * habits are structural in this surface, and two of them land here:
+ * **What this file is defending.** Two habits of judging images are
+ * structural in this surface:
  *
- * - **Habit 4 — composite a dummy paragraph over every page.** A page is never
+ * - **Composite a dummy paragraph over every page.** A page is never
  *   seen bare in the product, and the reserved lower third has *no other test*.
  *   So the tests below assert the paragraph is really 40 words, that it really
  *   lands in the lower-third slot, and that it is sized against the product's
  *   own body step rather than the viewer's — a paragraph set at the *viewer's*
- *   type scale would be a different, easier test than the one the habit names.
- * - **Habit 3 — zoom on faces.** Native resolution is free here: objects are
+ *   type scale would be a different, easier test.
+ * - **Zoom on faces.** Native resolution is free here: objects are
  *   never re-encoded, so no thumbnail artifact exists and the full object is
  *   already the `<img src>`. The test asserts the zoomed image carries *no*
  *   dimension attributes, because a `width`/`height` pair is exactly how the
@@ -26,7 +26,7 @@
  *
  * **Blind mode omits, it does not hide.** The arm and subject filters are built
  * from the tokens the manifest actually carries; the last describe scans the
- * whole rendered page — controls, captions and the object paths this unit puts
+ * whole rendered page — controls, captions and the object paths this part puts
  * on screen — for identity. The path is checked rather than assumed: an earlier
  * draft wrote outputs to a path carrying the subject name while its
  * test asserted only that manifest *fields* were omitted, and it passed green
@@ -199,7 +199,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('the dummy-text overlay', () => {
-  it('is exactly forty words, because the habit names the length', () => {
+  it('is exactly forty words', () => {
     expect(OVERLAY_PARAGRAPH.trim().split(/\s+/u)).toHaveLength(40);
   });
 
@@ -244,7 +244,7 @@ describe('the dummy-text overlay', () => {
   it('sets the paragraph at the PRODUCT’s body step, scaled by how far the object is scaled down', () => {
     // The frame box is a shrunken page. Setting 17px there would render the
     // paragraph several times larger, relative to the art, than the reader ever
-    // sees it — a different and much easier test than the habit names.
+    // sees it — a different and much easier test.
     expect(overlayScale(CELL_BOX_PX, 1024)).toBeCloseTo(CELL_BOX_PX / 1024, 10);
     expect(overlayScale(512, 1024)).toBe(0.5);
     expect(overlayScale(1024, 1024)).toBe(1);
@@ -918,7 +918,7 @@ describe('the filters in blind mode', () => {
 // The craft floor — the surface as it now stands
 // ---------------------------------------------------------------------------
 
-describe('sheet.html — the additive styling this unit needs, and no fourth asset', () => {
+describe('sheet.html — the additive styling the overlay, zoom and filters need, and no fourth asset', () => {
   it('styles the overlay, the zoom layer, the paths and the filter controls inline', () => {
     const html = sheetHtml();
 

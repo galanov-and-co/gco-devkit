@@ -4,7 +4,7 @@
 
   ONE SOURCE, TWO EMITTED FILES. `sheet.html` and `sheet.blind.html` are this
   file, byte-identical except for the single line marked below. The emitter
-  (`sheet.ts`, a parallel unit) copies this file verbatim for the sighted page
+  (`sheet.ts`) copies this file verbatim for the sighted page
   and substitutes exactly that one line's text content for the blind one, so
   `viewer.js` — the only script either page loads — serves both. Keeping the
   difference to one line is what makes "one viewer serves both" checkable
@@ -43,7 +43,7 @@
     No webfont is available offline, so the families are local stacks; that is a
     constraint of the emitted-asset list, not a default reached for.
 
-  DESIGN NOTES — unit 2c (the overlay, zoom and the filters):
+  DESIGN NOTES — the overlay, zoom and the filters:
 
   - The overlay paragraph is set at the *product's* body step (17/1.55), scaled
     by how far each object is scaled down in its frame, so the text keeps the
@@ -305,7 +305,7 @@
         object-fit: contain;
       }
 
-      /* The lower third, reserved for the dummy paragraph (unit 2c). */
+      /* The lower third, reserved for the dummy paragraph. */
       .frame__overlay {
         position: absolute;
         inset: 66.667% 0 0;
@@ -344,7 +344,7 @@
         color: var(--ink-quiet);
       }
 
-      /* ---- Grading (unit 2b). Additive: the tokens above are
+      /* ---- Grading. Additive: the tokens above are
              unchanged, and nothing here restyles what the shell already had. */
 
       .grading {
@@ -488,15 +488,15 @@
         background: color-mix(in oklch, var(--accent) 12%, transparent);
       }
 
-      /* ---- The overlay, zoom and filters (unit 2c). Additive:
+      /* ---- The overlay, zoom and filters. Additive:
              every token above is unchanged, and nothing here restyles what the
-             shell or the grading unit already had. */
+             shell or grading already had. */
 
       /* The paragraph is set at the PRODUCT's body step (nightale's design
          system: 17/1.55, measure 56ch), multiplied by how far this object is
          scaled down in its frame — see overlayScale() in viewer.js. Setting
          17px flat in a 240px box would render the text several times larger
-         relative to the art than the reader ever sees it, and habit 4 would be
+         relative to the art than the reader ever sees it, and the overlay would be
          testing a caption instead of a page. */
       :root {
         --overlay-body: 17px;
@@ -714,8 +714,8 @@
       <p id="sheet-run">media-lab</p>
     </header>
 
-    <!-- Extension region: unit 2b's unsaved-grade indicator and unit 2c's
-         filter controls mount here. Empty in this unit, and hidden while it
+    <!-- Extension region: the unsaved-grade indicator and the
+         filter controls mount here. Empty in this file, and hidden while it
          stays empty. -->
     <div class="toolbar" id="sheet-toolbar"></div>
 

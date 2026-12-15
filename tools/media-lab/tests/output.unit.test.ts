@@ -606,7 +606,7 @@ describe('stripMetadata over JPEG', () => {
 
     expect(() => stripMetadata({ bytes: noScan, ext: 'jpg' })).toThrow(/start-of-scan/);
     // This container is `SOI + segments + EOI`, and the refusal classifies it
-    // as the container being unwalkable rather than unhandled — an
+    // as unwalkable rather than unhandled — an
     // `unhandled-container` reason here would tell the operator to add a
     // descriptor format that already exists.
     let thrown: unknown;

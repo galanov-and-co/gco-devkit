@@ -20,8 +20,8 @@ export interface PatternType {
 
 /**
  * The pattern types the generator compiles: the live-count fixture's declared list. A type outside it formats
- * through FormatJS. Adding one means measuring again, on the widened list, that the generator still saves 20 KB
- * gzip on that page and prints what FormatJS prints.
+ * through FormatJS. Adding one means proving again, on the widened list, that the compiled code prints what
+ * FormatJS prints.
  */
 export const COMPILED_PATTERN_TYPES: readonly PatternType[] = [
   { name: 'integer count with grouping', set: 'number', options: { maximumFractionDigits: 0 } },

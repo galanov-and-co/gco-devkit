@@ -6,9 +6,8 @@
  * only one of the five endpoints publishes a machine-checkable `maxItems`, so
  * schema-derived validation is available for that one alone.
  *
- * Every value here reproduces the candidate table, re-verified
- * against the vendors' published schemas on 2026-08-16 and logged in
- * `measurements.md`'s "Endpoint descriptors — verification log".
+ * Every value here was re-verified against the vendors' published schemas on
+ * 2026-08-16.
  */
 
 import { MediaLabError } from './errors.js';

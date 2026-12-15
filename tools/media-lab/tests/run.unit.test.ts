@@ -354,7 +354,7 @@ function printed(lines: readonly string[], fragment: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 3.1 — runId
+// runId
 // ---------------------------------------------------------------------------
 
 describe('generateRunId', () => {
@@ -398,7 +398,7 @@ describe('generateRunId', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.5 — the budget
+// the budget
 // ---------------------------------------------------------------------------
 
 describe('createCallBudget', () => {
@@ -425,7 +425,7 @@ describe('createCallBudget', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.2 — the cross-product
+// the cross-product
 // ---------------------------------------------------------------------------
 
 describe('buildCrossProduct', () => {
@@ -468,7 +468,7 @@ describe('buildCrossProduct', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.3 — validation over the whole cross-product, before any call
+// validation over the whole cross-product, before any call
 // ---------------------------------------------------------------------------
 
 describe('validation before any call', () => {
@@ -531,7 +531,7 @@ describe('validation before any call', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.4 — `-n` and `+N`
+// `-n` and `+N`
 // ---------------------------------------------------------------------------
 
 describe('-n and +N', () => {
@@ -648,8 +648,8 @@ describe('-n and +N', () => {
     expect(objectsIn(studyDir)).toHaveLength(6);
 
     // `-n N` and `+N` together are a **usage error, exit 2**, refused by
-    // `cli.ts`: "one is a target and the other a delta … letting one silently
-    // win is precisely the class of ambiguity this document exists to remove".
+    // `cli.ts`: one is a target and the other a delta, and letting one
+    // silently win would be ambiguous.
     // The runner therefore has no behaviour to assert for the pair, and the
     // frontier no longer depends on which of the two it reads.
   });
@@ -729,7 +729,7 @@ describe('a second identical run', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.6 — `--dry-run`
+// `--dry-run`
 // ---------------------------------------------------------------------------
 
 describe('--dry-run', () => {
@@ -769,7 +769,7 @@ describe('--dry-run', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.5 — `--max-calls`, concurrency, uploads and the cache-first rule
+// `--max-calls`, concurrency, uploads and the cache-first rule
 // ---------------------------------------------------------------------------
 
 describe('--max-calls', () => {

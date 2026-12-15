@@ -7,7 +7,7 @@
  * that reads files and spawns processes, and a global jsdom would slow all of
  * them down to buy one file a `document`.
  *
- * What is asserted here is the seam the grading and review units drive: the
+ * What is asserted here is the seam grading and review drive: the
  * manifest source line, the replicate grouping, the render budget, and blind
  * mode's *omission* posture — a field absent from the blind manifest is never
  * synthesised, defaulted or labelled.
@@ -324,7 +324,7 @@ describe('renderSheet — the DOM contract', () => {
     expect(figure?.dataset['hasObject']).toBe('false');
   });
 
-  it('leaves an overlay slot and a caption inside every frame for the follow-on units', () => {
+  it('leaves an overlay slot and a caption inside every frame for grading and review', () => {
     const view = renderSheet({ root: root(), manifest: sightedManifest() });
     const figure = view.figures.get(view.order[0]!);
 
@@ -346,7 +346,7 @@ describe('renderSheet — the DOM contract', () => {
   });
 
   /**
-   * The read side of the same predicate. Unit 2b's `←`/`→` and `z` need to know
+   * The read side of the same predicate. Grading's `←`/`→` and `z` need to know
    * whether a frame is on screen *before* it is drawn — the render budget draws
    * a bounded batch, so an answer read off `figure.hidden` would call every
    * undrawn frame invisible and stop the walk at the cap's edge.
@@ -500,7 +500,7 @@ describe('blind mode omits, it does not hide', () => {
     expect(shape(ok)).toBe(shape(cached));
   });
 
-  it('marks the document so a follow-on unit can gate an affordance on blind mode', () => {
+  it('marks the document so grading and review can gate an affordance on blind mode', () => {
     renderSheet({ root: root(), manifest: blindManifest(), imageBudget: 999 });
     expect(root().dataset['blind']).toBe('true');
 

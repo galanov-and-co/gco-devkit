@@ -261,7 +261,7 @@ beforeEach(() => {
   installShell(document);
 });
 
-// `clearExtensions()` is deliberately NOT called here: this unit registers its
+// `clearExtensions()` is deliberately NOT called here: grading registers its
 // extension once at module scope, and the last describe below asserts that
 // `boot()` therefore installs grading on the real page. Nothing in this file
 // registers an extension of its own, so there is nothing to leak.
@@ -276,8 +276,8 @@ afterEach(() => {
 // The parser, the fold and the serializer — the half the CLI must agree with
 // ---------------------------------------------------------------------------
 
-describe('parseGradeLines — the lenient read (the posture)', () => {
-  it('reads the record shape', () => {
+describe('parseGradeLines — skips a bad line with a warning', () => {
+  it('reads a grade record', () => {
     const parsed = parseGradeLines(`${line(key(1), 'keep')}\n${line(key(2), 'reject')}\n`);
 
     expect(parsed.records.map((r: Record<string, unknown>) => r['requestKey'])).toEqual([key(1), key(2)]);
@@ -1362,7 +1362,7 @@ describe('the extension registration', () => {
   });
 });
 
-describe('sheet.html — the additive styling this unit needs', () => {
+describe('sheet.html — the additive styling grading needs', () => {
   it('styles the verdict, cursor, indicator and help affordances without a fourth asset', () => {
     const html = sheetHtml();
 

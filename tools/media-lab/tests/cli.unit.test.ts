@@ -33,7 +33,7 @@ import type { Attempt, CallBudget, Provider, ProviderRequest } from '../src/type
  * every study is a temporary directory whose PNGs are assembled byte by byte
  * (CI checks out LFS pointers, not content).
  *
- * The exit-status assertions are the money path of this unit. A run that really
+ * The exit-status assertions are the money path of this command. A run that really
  * failed reporting success means the operator re-runs and pays twice, so the
  * table below asserts the status is decided on the **folded** outcome and that
  * a failure beats a ceiling truncation.

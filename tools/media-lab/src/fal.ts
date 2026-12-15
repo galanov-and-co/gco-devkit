@@ -55,16 +55,15 @@ export const OUTPUT_FORMAT_PARAM = 'output_format';
 export const PINNED_OUTPUT_COUNT = 1;
 
 /**
- * Total attempt counts per outcome class (the Defaults table). These
- * are totals, not retry counts — the difference is 50% of the spend on a
- * refusing cell.
+ * Total attempt counts per outcome class. These are totals, not
+ * retry counts — the difference is 50% of the spend on a refusing cell.
  *
  * **A ceiling counts every attempt of that class within one cell, not
  * consecutive ones**. A cell terminates as soon as *any* class
  * reaches its ceiling, so a sequence alternating 500 and 429 is bounded by the
  * first ceiling it exhausts rather than by neither. The maximum attempts for
- * one cell is a *derived consequence* of this table and is deliberately not
- * declared as a separate belt: it is stated as 4 + 3 + 4 = 11, which
+ * one cell is a *derived consequence* of these counts and is deliberately not
+ * declared as a separate belt: it comes to 4 + 3 + 4 = 11, which
  * is a safe over-estimate — the reachable maximum is 9, since a cell that has
  * taken 3 errors, 2 refusals and 3 rate limits terminates on its ninth attempt
  * whatever class that attempt lands in.

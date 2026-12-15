@@ -271,7 +271,7 @@ export interface CliOptions {
   /** Defaults to the console and a synchronous read of fd 0. */
   io?: Partial<CliIo>;
   /**
-   * Defaults to `process.env`. Read for the `$MEDIA_LAB_STUDY` **and** for
+   * Defaults to `process.env`. Read for `$MEDIA_LAB_STUDY` **and** for
    * the two credential inputs, `$FAL_KEY` and `$MEDIA_LAB_ENV` — it is
    * forwarded to `loadFalKey` as its `env`, so an in-process caller can supply
    * or suppress a credential through this seam rather than mutating
@@ -1035,7 +1035,7 @@ function parseArmIds(raw: string): string[] {
  * `unrecordedFailures`, so the second disjunct is already implied by the
  * first; the requirement itself belongs upstream, at the money path. It is
  * kept because the consequence of a future `run.ts` regression here is the
- * worst one this unit can produce: those cells were **billed** and could not
+ * worst one this command can produce: those cells were **billed** and could not
  * be written to the manifest at all, so they appear in no fold, and reporting
  * success for them would tell the operator a run was clean when it was not —
  * the next run re-issues and re-pays with the failure still invisible.
@@ -1354,8 +1354,7 @@ async function commandSheet(
 
   // Argv-only, and therefore beside the flag-combination check above rather
   // than after the study. These two are the same class of
-  // mistake, and splitting them across study resolution is precisely the
-  // inconsistency the paragraph was added to end.
+  // mistake, so both are decided before study resolution.
   const [runId = ''] = requirePositionals(parsed, { count: 1, label: '<runId>' });
 
   const resolved = study(options, parsed);

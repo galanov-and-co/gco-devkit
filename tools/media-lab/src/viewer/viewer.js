@@ -5,9 +5,8 @@
  * emits into `dist/`, so a compiled copy of this file would collide with the
  * `postbuild` asset copy that puts the real one there.
  *
- * The checking half therefore lives in `tsconfig.test.json`, which **this change
- * added it to**: `allowJs`, `checkJs: false` and `lib: ["es2022","dom",
- * "dom.iterable"]` are all there for this file, not pre-existing settings this
+ * The checking half therefore lives in `tsconfig.test.json`: `allowJs`,
+ * `checkJs: false` and `lib: ["es2022","dom","dom.iterable"]` are all there for this file, not pre-existing settings this
  * pragma leans on. `allowJs` is what puts this file in front of the checker at
  * all and `checkJs: false` is what keeps the pragma opt-in; the DOM libs are
  * what let it resolve. **Removing `allowJs` from that config does not merely
@@ -22,11 +21,11 @@
 /**
  * The contact sheet's viewer.
  *
- * **One emitted file, three units.** The emitted asset list is fixed
+ * **One emitted file, three parts.** The emitted asset list is fixed
  * at `sheet.html`, `manifest.json` and `viewer.js`, so this file is never split
- * into several modules: unit 2b (keyboard grading and grades persistence)
- * and unit 2c (the dummy-text overlay, click-to-zoom and the
- * filters) land *inside* it. Everything they need is a named export or a
+ * into several modules: the sheet itself, grading (the keyboard and
+ * grades persistence) and review (the dummy-text overlay, click-to-zoom and the
+ * filters) all live *inside* it. Everything the last two need is a named export or a
  * documented DOM attribute, listed under "Seams" below.
  *
  * **One viewer, two pages.** `sheet.html` and `sheet.blind.html` differ by a single
@@ -60,9 +59,9 @@
  * in *whole cells*, never in images, or a cell's replicates would be split
  * across two screens and the comparison the grouping exists for would be gone.
  *
- * ## Seams for the follow-on units
+ * ## Seams for grading and review
  *
- * - {@link registerExtension} — unit 2b registers grading, unit 2c registers
+ * - {@link registerExtension} — grading registers itself, and review registers
  *   the overlay, zoom and filters. Each receives the rendered {@link SheetView}
  *   after {@link boot} renders, in registration order, and a throw is reported
  *   in the status region rather than blanking the page.
@@ -70,24 +69,24 @@
  *   by `requestKey`, and the visual order `←`/`→` navigates.
  * - {@link SheetView.ensureRendered} — reveals batches until a given key is
  *   materialised, so navigation can reach a cell the budget has not drawn yet.
- * - {@link SheetView.setVisibility} — the predicate seam unit 2c's filters
+ * - {@link SheetView.setVisibility} — the predicate seam the review filters
  *   drive; it also re-applies to cells revealed later.
  * - {@link SheetView.isVisible} / {@link SheetView.nextVisible} — the read side
- *   of that same predicate, which is what lets unit 2b's `←`/`→` and `z` act on
- *   the **visible** set without reaching across into unit 2c's filters.
+ *   of that same predicate, which is what lets grading's `←`/`→` and `z` act on
+ *   the **visible** set without reaching across into the review filters.
  * - `DOM.attr.overlaySlot` — an empty, pointer-transparent element pinned to
  *   the **lower third** of every frame, which is where the dummy
  *   paragraph composites.
- * - `DOM.id.toolbar` — the empty control region for unit 2b's unsaved-grade
- *   indicator and unit 2c's filter controls.
+ * - `DOM.id.toolbar` — the empty control region for the unsaved-grade
+ *   indicator and the filter controls.
  * - {@link setStatus} — the one place the page speaks to the grader.
  *
- * ## Grading (unit 2b)
+ * ## Grading
  *
  * Everything below {@link GRADE_RECORD_VERSION} is the grading half, landed
  * *inside* this file for the emitted-asset reason above. It is additive: it
  * registers one extension, mounts into `DOM.id.toolbar`, decorates figures with
- * `data-verdict`, and adds nothing to the render path. Unit 2c's seams are
+ * `data-verdict`, and adds nothing to the render path. The seams for review are
  * listed on {@link installGrading}.
  */
 
@@ -98,7 +97,7 @@
 export const MANIFEST_SRC_ID = 'manifest-src';
 
 /**
- * The page's DOM contract, frozen so a follow-on unit extends it rather than
+ * The page's DOM contract, frozen so grading and review extend it rather than
  * redefining it. `id` values are element ids (`getElementById`); `attr` values
  * are attribute names, used as `[data-cell]`-style selectors.
  */
@@ -107,7 +106,7 @@ export const DOM = Object.freeze({
     manifestSrc: MANIFEST_SRC_ID,
     /** The mount point `renderSheet` owns and clears. */
     root: 'sheet',
-    /** Empty control region for units 2b and 2c. */
+    /** Empty control region for grading and review. */
     toolbar: 'sheet-toolbar',
     /** The polite live region every *transient* message goes to. */
     status: 'sheet-status',
@@ -123,7 +122,7 @@ export const DOM = Object.freeze({
     /** The render-budget reveal control. */
     reveal: 'sheet-reveal',
 
-    // --- unit 2b (grading) additions. Extending this object rather than
+    // --- grading additions. Extending this object rather than
     // declaring a second one keeps the page's DOM contract in one place.
     /** The grading control group mounted into the toolbar. */
     grading: 'sheet-grading',
@@ -140,16 +139,16 @@ export const DOM = Object.freeze({
     /** Export route 3: JSONL to the clipboard. */
     copy: 'sheet-copy',
 
-    // --- unit 2c (overlay, zoom, filters) additions. Extending this object
+    // --- review (overlay, zoom, filters) additions. Extending this object
     // rather than declaring a second one keeps the page's DOM contract in one
-    // place, exactly as unit 2b did above.
+    // place, exactly as grading did above.
     /** The filter and toggle control group, mounted alongside the grading one. */
     review: 'sheet-review',
     /** The arm filter. Absent when the manifest carries no arm labels at all. */
     filterArm: 'sheet-filter-arm',
     /** The subject filter. Absent when the manifest carries no subject labels. */
     filterSubject: 'sheet-filter-subject',
-    /** The verdict filter, fed by unit 2b's store. */
+    /** The verdict filter, fed by the grade store. */
     filterVerdict: 'sheet-filter-verdict',
     /** Toggles the dummy paragraph. */
     overlayToggle: 'sheet-overlay',
@@ -178,7 +177,7 @@ export const DOM = Object.freeze({
     /** One sticky line inside {@link DOM.id.notices}. */
     notice: 'data-notice',
 
-    // --- unit 2b (grading) additions.
+    // --- grading additions.
     /** The recorded verdict, on the figure: `keep` | `maybe` | `reject`. */
     verdict: 'data-verdict',
     /** The verdict's visible badge inside the caption. */
@@ -190,7 +189,7 @@ export const DOM = Object.freeze({
     /** The grading control group. */
     grading: 'data-grading',
 
-    // --- unit 2c (overlay, zoom, filters) additions.
+    // --- review (overlay, zoom, filters) additions.
     /** The filter/toggle control group. */
     review: 'data-review',
     /** The composited dummy paragraph, inside `overlaySlot`. */
@@ -228,7 +227,7 @@ const SUCCESS_OUTCOMES = Object.freeze(['ok', 'cached']);
 const registered = [];
 
 /**
- * Registers an extension to run after {@link boot} renders. Units 2b and 2c
+ * Registers an extension to run after {@link boot} renders. Grading and review
  * each call this once at module scope; order is registration order.
  *
  * @param {(view: SheetView) => void} extension
@@ -435,8 +434,8 @@ export function buildLayout(manifest) {
  * @property {number} renderedCells
  * @property {boolean} isComplete
  * @property {*} [fetchImpl]  the reader {@link boot} used; extensions reuse it
- * @property {*} [grades]     unit 2b's controller, set by {@link installGrading}
- * @property {*} [review]     unit 2c's controller, set by {@link installReview}
+ * @property {*} [grades]     the grading controller, set by {@link installGrading}
+ * @property {*} [review]     the review controller, set by {@link installReview}
  * @property {() => number} revealMore           materialises the next batch; returns how many cells
  * @property {() => number} revealAll
  * @property {(requestKey: string) => HTMLElement | null} ensureRendered
@@ -747,8 +746,8 @@ export function renderSheet(options) {
    * This is the seam the keymap's `←`/`→` need and {@link setVisibility} alone
    * could not give them: the predicate lives here, `view.order` is subject-major
    * with arms inner, and a cursor that walked `order` blindly left the filtered
-   * column on its second press. Extending unit 2a's view rather than letting
-   * unit 2b reach into unit 2c's `matches()` keeps the predicate in one place.
+   * column on its second press. Extending the sheet's view rather than letting
+   * grading reach into review's `matches()` keeps the predicate in one place.
    *
    * @param {number} from       the index to start from; it is never returned
    * @param {number} direction  `+1` forwards, `-1` backwards
@@ -849,7 +848,7 @@ export async function boot(options = {}) {
 
   const view = renderSheet({ root, manifest, imageBudget: options.imageBudget });
   // Hand the reader down. An extension that needs to read a sibling file —
-  // unit 2b reads `../grades.jsonl` — must use the same seam the page was
+  // grading reads `../grades.jsonl` — must use the same seam the page was
   // booted with, or a test driving `boot` with a fake would still hit the
   // network.
   view.fetchImpl = fetchImpl;
@@ -1063,7 +1062,7 @@ function describe(error) {
 }
 
 /* ===========================================================================
- * UNIT 2b — KEYBOARD GRADING AND GRADE PERSISTENCE
+ * KEYBOARD GRADING AND GRADE PERSISTENCE
  *
  * A full sweep costs ~20 minutes of generation against 1.5–2 hours of
  * grading. A lost object is re-paid for in minutes; a lost verdict is
@@ -1129,8 +1128,8 @@ const STORE_VERSION = 1;
 let zoomHandler = null;
 
 /**
- * Registers what `z` does. **Unit 2c owns zoom's behaviour** (click-to-zoom at
- * native resolution for face crops); this unit only wires the key to this hook
+ * Registers what `z` does. **Review owns zoom's behaviour** (click-to-zoom at
+ * native resolution for face crops); grading only wires the key to this hook
  * and says so in the status region when nothing is registered. Pass `null` to
  * unregister.
  *
@@ -1142,14 +1141,14 @@ export function setZoomHandler(handler) {
 
 /**
  * @typedef {object} ParsedGradeText
- * @property {Record<string, unknown>[]} records  every line carrying the shape, in file order
+ * @property {Record<string, unknown>[]} records  every valid grade record, in file order
  * @property {string[]} carried                   every skipped line, VERBATIM
  * @property {string[]} warnings                  one named message per skipped line
  */
 
 /**
- * Parses JSONL into the records, skipping what it cannot use with a
- * named warning — the leniency posture.
+ * Parses JSONL into grade records, skipping what it cannot use with a
+ * named warning.
  *
  * **G5.** The CLI's read is lenient *safely* only because `importGrades`
  * **appends**. This page's writer **truncates** (`createWritable()`), so a
@@ -1548,18 +1547,18 @@ const installedByDocument = new WeakMap();
 /**
  * Installs keyboard grading and the three export routes over a rendered sheet.
  *
- * ## Seams left for unit 2c (overlay, click-to-zoom, filters)
+ * ## Seams left for review (overlay, click-to-zoom, filters)
  *
  * - {@link setZoomHandler} — `z` calls it with `(view, requestKey)`. Zoom's
- *   *behaviour* is unit 2c's and is deliberately not implemented here.
+ *   *behaviour* is review's and is deliberately not implemented here.
  * - `view.grades.focusKey(requestKey)` — move the keyboard cursor. A filter
  *   that hides the cursor's frame should call it.
  * - `view.grades.cursorKey()` — what `z` and a zoom overlay act on.
  * - `view.grades.store.verdictOf(requestKey)` — the verdict filter's predicate
- *   feeds `view.setVisibility`, which is unit 2a's seam.
+ *   feeds `view.setVisibility`, which is the sheet's seam.
  * - `view.grades.sync()` — re-applies verdict decoration to figures the render
  *   budget revealed since the last call. Call it after revealing.
- * - `DOM.id.grading` — this unit's control group inside the toolbar; unit 2c's
+ * - `DOM.id.grading` — grading's control group inside the toolbar; the review
  *   filters mount alongside it, not inside it.
  *
  * @param {SheetView} view
@@ -1846,7 +1845,7 @@ export function installGrading(view, options = {}) {
       default:
         if (requestKey === null) return;
         // The same guard `z` carries, one key over and with more at stake.
-        // {@link step} keeps the cursor on the visible set and unit 2c's
+        // {@link step} keeps the cursor on the visible set and review's
         // `ensureCursorVisible` moves it off a frame a filter just hid — but
         // neither can help when the filter leaves **nothing** visible: there is
         // no frame to move to, so the cursor stays parked on a hidden one and
@@ -2175,7 +2174,7 @@ export function installGrading(view, options = {}) {
 
 /**
  * Builds the toolbar group and the keymap panel. Mounted into
- * `DOM.id.toolbar` — unit 2a's control region — and styled entirely by
+ * `DOM.id.toolbar` — the sheet's control region — and styled entirely by
  * `sheet.html`, since the emitted asset list is fixed at three files.
  *
  * @param {Document} doc
@@ -2416,23 +2415,22 @@ function gradeShapeProblem(value) {
 }
 
 /* ===========================================================================
- * UNIT 2c — THE DUMMY-TEXT OVERLAY, CLICK-TO-ZOOM, AND THE FILTERS
+ * THE DUMMY-TEXT OVERLAY, CLICK-TO-ZOOM, AND THE FILTERS
  *
- * Landed *inside* this file for the same reason unit 2b was:
+ * Landed *inside* this file for the same reason grading is:
  * the emitted asset list is fixed at three files, so there is no fourth asset and no
  * second module. Everything below is additive — it registers one extension,
- * mounts alongside unit 2b's control group in `DOM.id.toolbar`, fills the
- * `data-overlay-slot` unit 2a left empty, and drives visibility through unit
- * 2a's `setVisibility` seam rather than touching `figure.hidden` itself.
+ * mounts alongside grading's control group in `DOM.id.toolbar`, fills the
+ * `data-overlay-slot` the sheet leaves empty, and drives visibility through the
+ * sheet's `setVisibility` seam rather than touching `figure.hidden` itself.
  *
  * **Nothing here touches the grades path.** The verdict filter *reads*
- * `store.verdictOf`; it never records, merges, serialises or writes. Unit 2b's
- * five data-loss guards are untouched by this unit.
+ * `store.verdictOf`; it never records, merges, serialises or writes. Grading's
+ * five data-loss guards are untouched here.
  * ======================================================================== */
 
 /**
- * The dummy paragraph — **exactly forty words**, which is the length
- * the bake-off's habit 4 names.
+ * The dummy paragraph — **exactly forty words**.
  *
  * **This is not decoration.** A page is never seen bare in the product: every
  * one carries a paragraph over its lower third, and the reserved text zone has
@@ -2477,12 +2475,11 @@ export const OVERLAY_ASSUMED_PAGE_PX = 1024;
  * **Why the paragraph is not simply set at 17px in the grid.** A frame box is a
  * shrunken page. Setting the product's literal body size inside a 240px box
  * would render the paragraph five times larger *relative to the art* than the
- * reader will ever see it, and the habit would be testing a caption rather than
+ * reader will ever see it, and the overlay would be testing a caption rather than
  * a page. Scaling by `box ÷ object` keeps the paragraph at the reader's own
  * proportion in the grid — and the zoom layer, which shows the object at native
  * resolution, sets the scale to 1, so that is where the paragraph is literally
- * at the size the reader sees. The two steps are one design: 4.10 is where
- * 4.9's Definition-of-Done line is checkable.
+ * at the size the reader sees.
  *
  * @param {number} boxWidth       the rendered width of the frame's box
  * @param {number} naturalWidth   the object's own pixel width, or 0 until known
@@ -2579,7 +2576,7 @@ export function installReview(view, options = {}) {
   // -- the predicate ------------------------------------------
 
   /**
-   * **Built on the manifest item and unit 2b's store, never on the DOM.** The
+   * **Built on the manifest item and the grade store, never on the DOM.** The
    * render budget materialises a bounded batch of cells, so a predicate that
    * read `data-verdict` off a figure would be honest only about the cells that
    * happen to be drawn and would quietly reveal every cell that is not.
@@ -2605,7 +2602,7 @@ export function installReview(view, options = {}) {
   }
 
   /**
-   * Re-applies the predicate through unit 2a's seam — which also re-applies it
+   * Re-applies the predicate through the sheet's seam — which also re-applies it
    * to every cell the budget reveals later, so a filter set now still holds
    * three screens down.
    *
@@ -2915,14 +2912,14 @@ export function installReview(view, options = {}) {
     ui.zoom.dataset['overlay'] = on ? 'on' : 'off';
   }
 
-  // `z` is wired to this by unit 2b; the *behaviour* is this step's.
+  // `z` is wired to this by grading; the *behaviour* is defined here.
   setZoomHandler((_view, requestKey) => {
     toggleZoom(requestKey);
   });
 
   /**
    * Batches the render budget reveals arrive without a click, so the overlay
-   * has to follow the DOM rather than the input — the same reason unit 2b
+   * has to follow the DOM rather than the input — the same reason grading
    * observes. `data-verdict` is watched too, so grading a frame under an active
    * verdict filter re-applies it; `hidden` deliberately is not, or the
    * re-application would observe itself.
@@ -3024,9 +3021,9 @@ function axisTokens(declared, observed) {
 /**
  * Builds the filter group and the zoom layer.
  *
- * Mounted into `DOM.id.toolbar` **alongside** unit 2b's group, and styled
+ * Mounted into `DOM.id.toolbar` **alongside** grading's group, and styled
  * entirely by `sheet.html` — the emitted asset list is fixed at three
- * files, so this unit adds no fourth one either.
+ * files, so this adds no fourth one either.
  *
  * @param {Document} doc
  * @param {{arms: string[], subjects: string[], verdicts: string[]}} axes
@@ -3122,7 +3119,7 @@ function mountReviewUi(doc, axes) {
 
   // **Prepended**, not appended: the filters are touched continuously through a
   // 1.5–2 hour pass and the export controls a handful of times, so the reading
-  // order of the one toolbar should be frequency order. Unit 2b's group is not
+  // order of the one toolbar should be frequency order. Grading's group is not
   // restyled or moved relative to itself.
   toolbar.prepend(group);
   doc.body.append(zoom);
@@ -3132,13 +3129,13 @@ function mountReviewUi(doc, axes) {
 
 // Grading is an extension like any other: registered once, at module scope, and
 // run by `boot` against the rendered view. `clearExtensions()` in a test
-// removes it along with everything else, which is what keeps unit 2a's suite
+// removes it along with everything else, which is what keeps the sheet's own suite
 // unaffected by this file.
 registerExtension((view) => {
   installGrading(view);
 });
 
-// Unit 2c, registered *after* grading so `view.grades` — which the verdict
+// Review, registered *after* grading so `view.grades` — which the verdict
 // filter and the cursor hand-off both read — already exists when it installs.
 registerExtension((view) => {
   installReview(view);
@@ -3147,7 +3144,7 @@ registerExtension((view) => {
 // Auto-boot only on a page that actually *is* a contact sheet — both the
 // manifest line and the mount point present. A test importing this module into
 // a bare document gets the exports and no side effect, which is what lets the
-// follow-on units drive it directly.
+// tests drive it directly.
 if (typeof document !== 'undefined' && document.getElementById(MANIFEST_SRC_ID) !== null) {
   if (document.getElementById(DOM.id.root) !== null) {
     void boot().catch((error) => {

@@ -101,7 +101,7 @@ export const driftLabels = (itself: ReadonlySet<string>): Set<string> => new Set
 export interface Decision {
   readonly itselfShare: number;
   readonly top: string;
-  /** The plan's set: the most frequent labels until they cover 90%. */
+  /** The most frequent labels until they cover 90%. */
   readonly covering: readonly string[];
   /** Drift languages' labels taken out of `covering`. */
   readonly removed: readonly string[];

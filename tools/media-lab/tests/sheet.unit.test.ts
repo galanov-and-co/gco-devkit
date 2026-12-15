@@ -32,7 +32,7 @@ import type { BlindKey, BlindSheetManifest, SheetManifest } from '../src/sheet.j
  * **Nothing here reads a credential, touches a network or asserts the viewer's
  * content.** The corpus is a temporary study whose PNGs are assembled byte by
  * byte, and the assertions about `sheet.html`/`viewer.js` are about *copying*
- * whatever `src/viewer/` holds — a parallel work unit owns what that is.
+ * whatever `src/viewer/` holds; the viewer suites own what that is.
  *
  * The two tests that carry the most weight are the blinding pair. One scans the
  * **whole rendered page source** — manifest, markup and image paths — for arm,
@@ -1102,7 +1102,7 @@ describe('the viewer assets', () => {
 
     emitSheet({ studyDir: study, runId: RUN_ID, warn: silently });
 
-    // The *content* is a parallel unit's; what is asserted here is that the
+    // The *content* is the viewer suites' subject; what is asserted here is that the
     // emitter copies it unchanged rather than generating anything of its own.
     const source = path.resolve(import.meta.dirname, '..', 'src', 'viewer', SHEET_FILES.viewer);
     expect(readFileSync(path.join(study, 'out', RUN_ID, SHEET_FILES.viewer), 'utf8')).toBe(
@@ -1182,7 +1182,7 @@ describe('an unknown runId', () => {
    * objects, and a clone without `git lfs pull` gets pointer files where the
    * viewer should be.
    */
-  it('refuses a runId that is not the shape, before probing the filesystem', () => {
+  it('refuses a malformed runId before probing the filesystem', () => {
     const study = makeStudy();
     mkdirSync(path.join(study, 'out', 'objects'), { recursive: true });
 

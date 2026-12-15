@@ -1,5 +1,5 @@
 /**
- * The order the scaffolded `deploy-staging.yml` deploys a dispatch's paths in (RFC V5).
+ * The order the scaffolded `deploy-staging.yml` deploys a dispatch's paths in.
  *
  * A caller's binding names a host's script and class, so within one dispatch every host deploys before any caller
  * of a host. Each case renders the template and evaluates its jobs' `if:` and matrix expressions with

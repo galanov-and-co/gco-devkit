@@ -754,8 +754,8 @@ interface ReplicateInput {
    *
    * Those are one field rather than two because **`-n N` and `+N` together
    * are a usage error, exit 2**, owned by `cli.ts`. Whenever `+N` is in play
-   * this therefore *is* `config.replicates`, which is what the
-   * `config.replicates + N` says literally.
+   * this therefore *is* `config.replicates`, and the frontier's
+   * bound is `config.replicates + N`.
    */
   replicateCount: number;
   addReplicates: number;
@@ -786,10 +786,10 @@ interface ReplicateInput {
  * the command for it.
  *
  * **`-n` and `+N` together never reach here.** The pair is a **usage error,
- * exit 2**, refused by `cli.ts` before the runner is called — "one is a
- * target and the other a delta … letting one silently win is precisely the
- * class of ambiguity" to remove. So the frontier's bound is `replicateCount +
- * addReplicates`, which is the `config.replicates + N` literally.
+ * exit 2**, refused by `cli.ts` before the runner is called — one is a
+ * target and the other a delta, and letting one silently win would be
+ * ambiguous. So the frontier's bound is `replicateCount +
+ * addReplicates`, which is `config.replicates + N`.
  */
 function resolveReplicates(input: ReplicateInput): number[] {
   const { replicateCount, addReplicates } = input;
@@ -1890,10 +1890,10 @@ function errorMessage(cause: unknown): string {
  *   carries `attempts: 0` because no request was made; counting it would let the
  *   marker feed itself. Only rows with `attempts > 0` — a real attempt against
  *   the vendor — count.
- * - **A key the budget refused is never counted**, because the provider has
- *   `submit` return `{attempts: []}` and this module to write **no record**
- *   for it. "The next run must not skip a key that was never really tried" is
- *   held by there being nothing on disk to count.
+ * - **A key the budget refused is never counted**, because `submit`
+ *   returns `{attempts: []}` and this module writes **no record** for it. "The
+ *   next run must not skip a key that was never really tried" is held by there
+ *   being nothing on disk to count.
  * - **A success or cache hit never erases refusal history.** The cache predicate
  *   still runs before this skip, so an object that remains present is served
  *   without spend. If that object is later deleted, the cumulative marker

@@ -171,10 +171,8 @@ describe('readCatalogPin — block-scoped, comment-skipping, fail-closed', () =>
       const parsed = asRecord(parseYaml(text));
       const catalogs = asRecord(parsed?.['catalogs']) ?? {};
 
-      // The catalog NAME is derived, never spelled: this file's Expo catalog is renamed
-      // from `mobile` to `expo` by a later phase of the same plan, and a hard-coded name
-      // here would make this cross-check a casualty of that rename rather than a guard
-      // that survives it.
+      // The catalog NAME is derived, never spelled: a hard-coded name here
+      // would break this cross-check when the catalog is renamed.
       const named = Object.entries(catalogs).find(
         ([, entries]) => asRecord(entries)?.['expo'] !== undefined,
       );

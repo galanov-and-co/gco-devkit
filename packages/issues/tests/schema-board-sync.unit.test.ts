@@ -296,8 +296,7 @@ describe('schema verify: status drift', () => {
 
   it('still prints the line when the timeline has not recorded the Status write yet', async () => {
     // Timeline project events arrive after a lag of at least ~2 h (measured 2026-09-23 16:54Z; no upper
-    // bound measured; plan amendment 2026-09-23, implementation review 2, S-C): the item already reads
-    // the new Status, and its timeline has no event for it.
+    // bound measured): the item already reads the new Status, and its timeline has no event for it.
     const store = cleanStore();
     store.items.push(issue({ number: 152, state: 'CLOSED', closedAt: CLOSED_AT, status: 'In Progress', statusUpdatedAt: '2026-09-23T15:45:00Z' }));
     store.events['gco-portfolio#152'] = [{ createdAt: '2026-09-23T16:00:00Z', status: 'In Progress', actor: 'someone-else', project: 7 }];

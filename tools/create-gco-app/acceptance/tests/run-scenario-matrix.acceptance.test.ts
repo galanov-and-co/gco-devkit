@@ -199,8 +199,7 @@ const EXPECTED_LATER_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
  * carries the check, while `run-worker-checks` registers one row fewer for
  * `edge`. That was measured, by mutation, not reasoned about.
  *
- * 12 rows — the figure the phase decided on ("12 of instance 2's 71 tests are
- * kept").
+ * 12 rows: 12 of instance 2's 71 tests are kept.
  */
 const EXPECTED_LATER_INSTANCE_ROWS: Record<PerInstanceFamily, readonly string[]> = {
   website: ['build:positive', 'lint:astro:positive', 'performance:page-weight:react-island'],
