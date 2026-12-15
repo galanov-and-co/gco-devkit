@@ -1,5 +1,5 @@
-// The OAuth scan: the bundle of this package's server entry holds Pi's adapter and none of Pi's OAuth code. Pi's OAuth flows
-// are reached only through `pi-ai/dist/auth/oauth/load.js` or the `bun-oauth.js` entry, so a bundler's input list
+// The OAuth scan: the bundle of this package's server entry holds Pi's adapter and none of Pi's OAuth code. Pi's OAuth
+// flows are reached only through `pi-ai/dist/auth/oauth/load.js` or the `bun-oauth.js` entry, so a bundler's input list
 // shows whether the adapter pulls them in. The guard beside it: the adapter imports no `pi-ai/providers/*` factory,
 // each of which imports the OAuth loader statically.
 import { build } from 'esbuild';

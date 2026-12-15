@@ -35,9 +35,9 @@ export interface ClaudeUsage {
  * non-zero `cacheWriteInputTokens` would have to sit *inside* it — and
  * `normalise()` would then double-count it. Left as it is rather than
  * corrected on that inference, because the correction would be unobservable
- * today: no run has recorded the raw breakdown of a cache-write turn. A
- * future probe run that sees `cacheWriteInputTokens > 0` settles it in one reading: if the identity
- * above still holds on that turn, drop the term.
+ * today: no run has reported a non-zero `cacheWriteInputTokens`. A future
+ * probe run that sees `cacheWriteInputTokens > 0` settles it in one reading:
+ * if the identity above still holds on that turn, drop the term.
  */
 export interface CodexUsage {
   provider: 'codex';

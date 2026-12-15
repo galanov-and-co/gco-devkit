@@ -183,7 +183,7 @@ describe('planCases', () => {
     expect(plannedOf(planned, 'tooling-read')).toMatchObject({ action: 'run' });
   });
 
-  it('refuses the step-2.10 cases on a declaration without mid-turn input or steer refusal; the continue cases run on any', () => {
+  it('refuses the message, steer and wake cases on a declaration without mid-turn input or steer refusal; the continue cases run on any', () => {
     const planned = planCases(
       fakeAdapter(fakeDeclaration({ id: 'fz', midTurnInput: false, steerRefusal: false })),
       'replay',

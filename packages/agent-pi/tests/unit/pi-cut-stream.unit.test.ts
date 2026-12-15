@@ -94,7 +94,7 @@ describe('a cut response stream', () => {
 });
 
 describe('a model request with no first byte', () => {
-  it('the default bound is five minutes, above the 148,449 ms M1 (a) took to its response status', () => {
+  it('the default bound is five minutes, above the 148,449 ms the longest measured vision call took to its response status', () => {
     expect(defaults.firstByteMs).toBe(300_000);
     expect(defaults.firstByteMs).toBeGreaterThan(148_449);
   });

@@ -171,8 +171,8 @@ change under this package without a semver-major.
 
 ## The category table
 
-The constant `models(category)` reads. A category with
-no row is refused: the table is total, never open-ended.
+This table is the constant `models(category)` reads. A category with no row is refused: the
+table is total, never open-ended.
 
 | Category            | claude            | codex                    |
 | -------------------- | ------------------ | ------------------------- |

@@ -1,7 +1,8 @@
-// A recording transport factory for Codex's live cases and record mode: it wraps the real stdio transport and
-// keeps, per app-server spawn in order, every frame sent and received and how the process ended. It appends each
-// spawn's pid to the file `AGENT_LIVE_PIDS` names (processes.ts), registers each
-// rollout a `thread/start` or `thread/resume` answer names for the file's teardown, and calls the output listener at each spawn's first output: its first agent text or output item.
+// A recording transport factory for Codex's live cases and record mode: it wraps the real stdio transport and keeps,
+// per app-server spawn in order, every frame sent and received and how the process ended. It appends each spawn's pid
+// to the file `AGENT_LIVE_PIDS` names (processes.ts), registers each rollout a `thread/start` or `thread/resume` answer
+// names for the file's teardown, and calls the output listener at each spawn's first output: its first agent text or
+// output item.
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';

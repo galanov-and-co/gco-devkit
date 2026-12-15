@@ -9,8 +9,8 @@ import type { PromptArgs, TurnEvent } from './types.js';
  * `error`.
  *
  * `resumeId` with `tooling.builtin === false` is a fatal caller error,
- * rejected before any process spawns: bare mode has no session file to resume. Every other
- * combination dispatches straight through.
+ * rejected before any process spawns: bare mode has no session file to
+ * resume. Every other combination dispatches straight through.
  *
  * Because this is a generator function, none of its body — including that
  * rejection — runs until the caller pulls the first item (`.next()` or the

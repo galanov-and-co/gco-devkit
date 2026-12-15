@@ -1,8 +1,8 @@
-// The subscription guard: before the first prompt, the CLI's `accountInfo()` must name an Anthropic login with
-// a subscription. A probe (tests/live/claude-account.probe.ts) read the fields: under the stored login `apiProvider: 'firstParty'` with a
-// `subscriptionType`; under `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN`, still
-// `firstParty` but no `subscriptionType`, and an `apiKeySource` or `tokenSource` (SDK 0.3.283). The guard requires a
-// subscription type and neither source.
+// The subscription guard: before the first prompt, the CLI's `accountInfo()` must name an Anthropic login with a
+// subscription. A probe (tests/live/claude-account.probe.ts) read the fields: under the stored login `apiProvider:
+// 'firstParty'` with a `subscriptionType`; under `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or
+// `CLAUDE_CODE_OAUTH_TOKEN`, still `firstParty` but no `subscriptionType`, and an `apiKeySource` or `tokenSource` (SDK
+// 0.3.283). The guard requires a subscription type and neither source.
 import type { AccountInfo } from '@anthropic-ai/claude-agent-sdk';
 
 /** Why the session must not run on this account, or `undefined` for a subscription login. */

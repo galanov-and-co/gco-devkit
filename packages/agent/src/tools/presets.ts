@@ -113,8 +113,8 @@ function runTool(
 }
 
 /**
- * The run's sessions: `session_create` starts a batch of child sessions, each on a category of the routing
- * table and at most its creator's tooling, and returns once each has started or failed; a child's finished turn reaches its creator
+ * The run's sessions: `session_create` starts a batch of child sessions, each on a category of the routing table and at
+ * most its creator's tooling, and returns once each has started or failed; a child's finished turn reaches its creator
  * as a message. `session_message` sends messages to the run's sessions; `session_list` and `session_read` show them.
  * Every id is the run's own: one from another run is unknown.
  */

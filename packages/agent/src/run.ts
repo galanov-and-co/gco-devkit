@@ -331,7 +331,7 @@ class RunEngine implements Stoppable, Orchestration {
     return session;
   }
 
-  /** A continue: every recorded session rebuilt on its cell, then the sessions with something to do woken (`wakePlan`). */
+  /** A continue: every recorded session rebuilt on its cell, then those of `wakePlan` woken. */
   private resume(input: HarnessInput): void {
     const state = this.log.state;
     for (const [sessionId, recorded] of state.sessions) {

@@ -11,7 +11,12 @@ import type { ClassifiedError } from './types.js';
 export interface ClaudeVendorError {
   provider: 'claude';
   code: string;
-  /** Milliseconds until the vendor says the account cools, when known. The Agent SDK's message stream carries no structured retry-after today (`SDKAssistantMessageError` is a bare string enum), so this is populated only when a caller's own `vendorOptions` handling supplies it. */
+  /**
+   * Milliseconds until the vendor says the account cools, when known. The
+   * Agent SDK's message stream carries no structured retry-after today
+   * (`SDKAssistantMessageError` is a bare string enum), so this is populated
+   * only when a caller's own `vendorOptions` handling supplies it.
+   */
   retryAfterMs?: number;
   cause: unknown;
 }

@@ -64,14 +64,15 @@
  *   since the SDK replaces rather than merges (`Options.env` doc comment).
  * - `options.resume` ← `args.resumeId`.
  *
- * Issue encountered: the installed SDK's
- * `tool()` / `createSdkMcpServer({ tools })` helpers require each tool's
- * `inputSchema` to be a Zod raw shape (`AnyZodRawShape`), not the JSON
- * Schema this package's `Tool.inputSchema` already is (hand-written
- * to exactly match the MCP SDK's own `Tool.inputSchema` shape). Passing a plain JSON Schema object where the SDK expects a Zod
- * shape would either fail at runtime (`zodToJsonSchema` is called on it,
- * confirmed by `grep zodToJsonSchema sdk.mjs`) or silently produce the wrong
- * wire shape. Bypassing `tool()`/`createSdkMcpServer` and building the
+ * Issue encountered: the installed SDK's `tool()` /
+ * `createSdkMcpServer({ tools })` helpers require each tool's `inputSchema`
+ * to be a Zod raw shape (`AnyZodRawShape`), not the JSON Schema this
+ * package's `Tool.inputSchema` already is (hand-written to exactly match the
+ * MCP SDK's own `Tool.inputSchema` shape). Passing a plain JSON Schema
+ * object where the SDK expects a Zod shape would either fail at runtime
+ * (`zodToJsonSchema` is called on it, confirmed by
+ * `grep zodToJsonSchema sdk.mjs`) or silently produce the wrong wire shape.
+ * Bypassing `tool()`/`createSdkMcpServer` and building the
  * in-process server directly on `@modelcontextprotocol/sdk`'s low-level
  * `Server` (reached via `McpServer.server`, documented as "the underlying
  * Server instance, useful for advanced operations like ... setting custom

@@ -608,9 +608,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     // disk — every size "arrived intact" because the model read the spill,
     // not the raw tool result, which is exactly what invalidated the
     // previous ceiling evidence. The low half of this bracket (2_000–
-    // 12_000) brackets an 8_000-token low ceiling
-    // from both sides, now that `builtin: false` actually closes the escape
-    // hatch; the high half is kept so a future run still covers the range
+    // 12_000) brackets 8_000 tokens, the wiki server's first ceiling on an
+    // `ask` answer, from both sides, now that `builtin: false` actually
+    // closes the escape hatch; the high half is kept so a future run still covers the range
     // the original probe intended.
     const sizes = [2_000, 4_000, 8_000, 12_000, 15_000, 30_000, 60_000, 110_000];
 
@@ -656,9 +656,9 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       // The leg above raises the cap the way the *probe* can — by handing a
       // bespoke MCP server through `vendorOptions`. This one raises it the way
       // a caller does, through `tooling.maxResultTokens`, and is therefore the
-      // one that says whether a caller's in-process `read` can actually deliver
-      // a document at the high ceiling. It asserts rather than records: the
-      // package's own raise either works or the high ceiling is not reachable
+      // one that says whether the wiki server's in-process `read` can actually
+      // deliver a document at its high ceiling, 100,000 tokens. It asserts
+      // rather than records: the package's own raise either works or the high ceiling is not reachable
       // through the package at all.
       it(`claude raised through the package's own tooling.maxResultTokens — n=${n}`, async () => {
         const { intact, replyLength, excerpt } = await callBlob(

@@ -1,4 +1,4 @@
-// The wait on a Worker (4.5): a Durable Object at compatibility date 2026-02-24 answers its request at once, then
+// The wait on a Worker: a Durable Object at compatibility date 2026-02-24 answers its request at once, then
 // waits more than three minutes on an image job of the edge build, with a Pi run beside it, while a heartbeat alarm
 // keeps an event due every HEARTBEAT_MS. fal is the scripted one of fal-script.ts, which logs every request on the
 // Node clock. The test never calls the object during the wait, since a request would itself keep the object in

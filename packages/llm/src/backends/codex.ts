@@ -1,6 +1,7 @@
 /**
  * The Codex backend: `codex app-server`, JSON-RPC over stdio
- * (`backends/transport.ts`). The protocol as used here, confirmed against the protocol generated from the installed binary
+ * (`backends/transport.ts`). The protocol as used here, confirmed against
+ * the one generated from the installed binary
  * (`codex app-server generate-ts --experimental`, codex-cli 0.153.4):
  * `initialize` takes `capabilities.experimentalApi`; `thread/start` /
  * `thread/resume` take `dynamicTools`, `sandbox`, `ephemeral` and a free
@@ -190,8 +191,8 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
     config,
     dynamicTools: toDynamicTools(tooling.tools),
     // Nothing may wait on an interactive approval, and `approvalPolicy:
-    // 'never'` is the obvious way to get that on Codex. It cannot be used here, measured against
-    // codex-cli 0.153.4: under `'never'` a tool call to a server handed
+    // 'never'` is the obvious way to get that on Codex. It cannot be used
+    // here, measured against codex-cli 0.153.4: under `'never'` a tool call to a server handed
     // through `tooling.mcp` is refused by the app-server itself, with the
     // text "MCP tool call requires approval, but approval policy is never"
     // returned to the model as the tool's result — and the client is never

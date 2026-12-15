@@ -180,8 +180,8 @@ export interface SessionSpec {
   readonly resumeId?: string;
   readonly costSoFar?: number;
   /**
-   * Env entries for this session's child process only, the test-side input the contract suite's `before` triggers return. A process
-   * adapter applies, over the common allowlist, only the entries its declaration's `env` names.
+   * Env entries for this session's child process only, the test-side input the contract suite's `before` triggers
+   * return. A process adapter applies, over the common allowlist, only the entries its declaration's `env` names.
    */
   readonly childEnv?: Readonly<Record<string, string>>;
 }

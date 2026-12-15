@@ -5,7 +5,7 @@
   "inventedId": "f3953478-886a-42f4-aab6-0a40a9c45fa9",
   "frames": {
     "inProgressResult400": {
-      "from": "review1-cancel.json finals[4].resultBody: the result read after a cancel sent while the job was IN_QUEUE",
+      "from": "the result read after a cancel sent while the job was IN_QUEUE",
       "status": 400,
       "headers": {
         "content-type": "application/json"
@@ -19,7 +19,7 @@
       }
     },
     "cancelRequested202": {
-      "from": "e.json, PUT cancel_url at once",
+      "from": "PUT cancel_url at once",
       "status": 202,
       "headers": {
         "content-type": "application/json"
@@ -29,7 +29,7 @@
       }
     },
     "statusNotFound404": {
-      "from": "d.json, status read of an invented id",
+      "from": "status read of an invented id",
       "status": 404,
       "headers": {
         "content-type": "application/json"
@@ -39,7 +39,7 @@
       }
     },
     "resultNotFound404": {
-      "from": "d.json, result read of an invented id",
+      "from": "result read of an invented id",
       "status": 404,
       "headers": {
         "content-type": "application/json"
@@ -49,7 +49,7 @@
       }
     },
     "statusInProgress202": {
-      "from": "e.json, a status read",
+      "from": "a status read",
       "status": 202,
       "headers": {
         "content-type": "application/json"

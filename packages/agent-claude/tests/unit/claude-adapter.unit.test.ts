@@ -1,7 +1,7 @@
-// The Claude adapter on the replay double: the acknowledgement from init, turn ends and `continues`
-// from the uuids the results name, the 64-uuid bound, the after-end state and the wake, cost deltas over the running
-// total, a resumed start, and a gone transcript, with the counterfactual on an agent. The result and text frames come from the `input-text` recording,
-// edited to stage each case; the gone transcript from the committed probe capture
+// The Claude adapter on the replay double: the acknowledgement from init, turn ends and `continues` from the uuids the
+// results name, the 64-uuid bound, the after-end state and the wake, cost deltas over the running total, a resumed
+// start, and a gone transcript, with the counterfactual on an agent. The result and text frames come from the
+// `input-text` recording, edited to stage each case; the gone transcript from the committed probe capture
 // (`tests/fixtures/probe/`).
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
