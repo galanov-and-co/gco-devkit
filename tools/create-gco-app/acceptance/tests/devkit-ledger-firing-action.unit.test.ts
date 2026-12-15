@@ -347,6 +347,7 @@ describe('ledger-firing — devkit-tag-actions moves v1 when the script changes'
       '.github/workflows/gco-*.yml',
       '.github/actions/**',
       'tools/create-gco-app/scripts/check-override-firing.ts',
+      'tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml',
     ]);
   });
 });

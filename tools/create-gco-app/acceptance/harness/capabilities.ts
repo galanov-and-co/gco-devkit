@@ -346,8 +346,8 @@ export function planInstallLocations(plan: string): string[] {
 
 /**
  * `browsers`: every component of the scaffolds' Playwright Chromium (the browser, its headless shell, ffmpeg) is
- * installed where that Playwright looks for it — `PLAYWRIGHT_BROWSERS_PATH` when set, as on the fleet's runner
- * image, its per-user cache otherwise — each with the `INSTALLATION_COMPLETE` marker Playwright writes last.
+ * installed where that Playwright looks for it — `PLAYWRIGHT_BROWSERS_PATH` when set, as on an image that bakes its
+ * browsers, its per-user cache otherwise — each with the `INSTALLATION_COMPLETE` marker Playwright writes last.
  * The frontend a11y rows run axe in that host Chromium. No browser is downloaded: `--dry-run` only prints the plan,
  * so a host without it reads absent. `npx` may still fetch the `playwright` package itself when it is not cached.
  */
