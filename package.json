@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "quality:local": "pnpm check:guards && pnpm check:security-deps && pnpm check:test-shards && pnpm check:lint-scripts && pnpm check:ci-install && pnpm -r --workspace-concurrency=2 run --if-present quality:local && pnpm scan:osv",
-    "check:test-shards": "node --test ci-test-shards.test.mjs && node ci-test-shards.mjs check",
+    "test:affected": "node test-affected.mjs",
+    "check:test-shards": "node --test ci-test-shards.test.mjs test-affected.test.mjs && node ci-test-shards.mjs check",
     "check:lint-scripts": "node --test check-lint-scripts.test.mjs && node check-lint-scripts.mjs",
     "check:ci-install": "node --test ci-install.test.mjs",
     "check:security-deps": "node --test check-security-lockfile.test.mjs && node check-maturity-gate.mjs",
