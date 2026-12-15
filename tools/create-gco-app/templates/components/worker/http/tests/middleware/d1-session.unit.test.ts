@@ -53,10 +53,10 @@ describe('d1Sessions', () => {
 describe('primarySession', () => {
   it('opens a first-primary session on the named binding', () => {
     const env = { DB_MAIN: stubDatabase('DB_MAIN'), DB_AUDIT: stubDatabase('DB_AUDIT') };
-    const c = { env } as unknown as Parameters<typeof primarySession>[0];
+    // The names the type admits are this worker's own, and it may bind no D1.
+    const open = primarySession as unknown as (c: unknown, name: string) => D1Database;
 
-    // `never`: the names the type admits are this worker's own, and it may bind no D1.
-    expect(primarySession(c, 'DB_AUDIT' as never)).toStrictEqual({
+    expect(open({ env }, 'DB_AUDIT')).toStrictEqual({
       session: 'DB_AUDIT',
       constraint: 'first-primary',
     });
