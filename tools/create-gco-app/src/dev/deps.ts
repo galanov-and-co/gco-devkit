@@ -145,7 +145,7 @@ export async function useLocalDeps({
   }
   const doc = await readWorkspaceDocument(workspacePath);
   const overrides = ensureOverridesMap(doc);
-  const existingInternal = overrideKeys(overrides).filter(isInternalPackageName);
+  const existingInternal = overrideKeys(overrides).filter(isLinkOverrideKey);
 
   if (existingInternal.length > 0 && !force) {
     throw new Error(
@@ -198,7 +198,7 @@ export async function usePublishedDeps({
     const doc = await readWorkspaceDocument(workspacePath);
     const overrides = getOverridesMap(doc);
     if (overrides) {
-      const internal = overrideKeys(overrides).filter(isInternalPackageName);
+      const internal = overrideKeys(overrides).filter(isLinkOverrideKey);
       for (const key of internal) {
         overrides.delete(key);
         removed.add(key);
@@ -271,6 +271,14 @@ function ensureOverridesMap(doc: Document): YAMLMap {
   const created = new YAMLMap();
   doc.set('overrides', created);
   return created;
+}
+
+/**
+ * Whether an override key is of the form `useLocalDeps` writes: a first-party package's bare name. A scoped key
+ * (`@galanov-and-co/i18n-cli>@galanov-and-co/i18n`, which the template emits) is the project's own, and stays.
+ */
+function isLinkOverrideKey(key: string): boolean {
+  return isInternalPackageName(key) && !key.includes('>');
 }
 
 /** The mapping's keys, in declaration order. */

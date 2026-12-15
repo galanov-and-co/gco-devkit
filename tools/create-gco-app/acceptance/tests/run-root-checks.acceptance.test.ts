@@ -197,6 +197,14 @@ function decidableOverridesAt(
   });
 }
 
+/**
+ * An entry the template keeps at the catalog's release: no floor, so the checker skips it. `create.integration.test.ts`
+ * pins which ones a project carries.
+ */
+function isCatalogEntry(line: string): boolean {
+  return line.endsWith(' (catalog:)');
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -425,14 +433,15 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // That is a template-content question tracked separately, so the exit code
       // alone is tolerated — but ONLY for that half.
       //
-      // The overrides half holds three kinds of entry. `useLocalDeps` writes
+      // The overrides half holds four kinds of entry. `useLocalDeps` writes
       // one `link:` override per first-party package into every generated fixture,
       // which the checker reports as SKIPPED (a `link:` specifier has no floor to
       // compare against); those lines are the harness's. The template emits
       // the floors `overridesFor` gives this shape. Each decidable one (a bare
       // or `name@range` key) must grade NEEDED; today the template emits none.
       // Since gco-devkit#1172 it emits parent-scoped floors,
-      // each graded `SKIPPED — undecidable`. Anything else in the section is the
+      // each graded `SKIPPED — undecidable`, and `catalog:` entries, which have no
+      // floor to compare (`isCatalogEntry`). Anything else in the section is the
       // scaffolder emitting a suppression that suppresses nothing.
       const section = overridesSectionVerdicts(result.output);
       // Non-vacuity of the filter: the section really did hold the harness's
@@ -463,6 +472,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             !decidableAt.includes(index - 1) &&
             !scopedAt.includes(index) &&
             !line.startsWith('@galanov-and-co/') &&
+            !isCatalogEntry(line) &&
             !line.startsWith('SKIPPED —') &&
             !line.startsWith('every entry has') &&
             !(decidable.length === 0 && line === undecidedNote),
@@ -488,9 +498,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             await readFile(path.join(copy, 'pnpm-workspace.yaml'), 'utf8'),
           ) as { overrides?: Record<string, string> };
           return {
-            overrideKeys: Object.keys(workspace.overrides ?? {}).filter(
-              (key) => !key.startsWith('@galanov-and-co/'),
-            ),
+            overrideKeys: Object.entries(workspace.overrides ?? {})
+              .filter(([key, value]) => !key.startsWith('@galanov-and-co/') && value !== 'catalog:')
+              .map(([key]) => key),
             result: await runCommand('pnpm', ['run', 'deps:overrides:check'], {
               cwd: copy,
               timeout: OVERRIDES_CHECK_TIMEOUT_MS,
@@ -542,6 +552,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             !decidableAt.includes(index - 1) &&
             !scopedAt.includes(index) &&
             !line.startsWith('@galanov-and-co/') &&
+            !isCatalogEntry(line) &&
             !line.startsWith('SKIPPED —') &&
             !line.startsWith('every entry has'),
         ),

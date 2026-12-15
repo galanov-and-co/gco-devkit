@@ -13,6 +13,7 @@
  * byte-for-byte, not eyeballed.
  */
 
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -25,6 +26,7 @@ import {
   usePublishedDeps,
 } from './deps.js';
 import { DEPENDENCY_OVERRIDES } from '../dependencies/sources.js';
+import { TEMPLATES_DIR } from '../scaffold/templates-dir.js';
 
 const tempDirs: string[] = [];
 
@@ -107,12 +109,16 @@ describe('dev dependency helpers', () => {
 /**
  * The `overrides` block exactly as `templates/root/pnpm-workspace.yaml.eta`
  * renders it (gco-devkit#593): a quoted `name@range` key under its `# reason`
- * and `# RETIRE:` comment lines. `create.integration.test.ts` pins the rendered
- * lines to this shape; the esbuild fixtures below cover only a bare key with no
- * comments, which is not what a scaffold carries.
+ * and `# RETIRE:` comment lines, after the `catalog:` entries every project
+ * carries, read from the template itself: one of them names a first-party
+ * package. `create.integration.test.ts` pins the rendered lines to this shape;
+ * the esbuild fixtures below cover only a bare key with no comments, which is
+ * not what a scaffold carries.
  */
 const RENDERED_OVERRIDES =
-  'overrides:\n' +
+  /^overrides:\n(?: {2}.*\n)+/m.exec(
+    readFileSync(path.join(TEMPLATES_DIR, 'root/pnpm-workspace.yaml.eta'), 'utf8'),
+  )![0] +
   DEPENDENCY_OVERRIDES.map(
     (entry) =>
       `  # ${entry.reason}\n  # RETIRE: ${entry.expiry}\n  '${entry.selector}': ${entry.floor}\n`,
