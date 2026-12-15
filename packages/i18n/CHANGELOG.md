@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.1.2...i18n-v4.2.0) (2026-12-15)
+
+
+### Features
+
+* **i18n:** admit @formatjs/intl-getcanonicallocales 4 and move FormatJS minors ([#2010](https://github.com/galanov-and-co/gco-devkit/issues/2010)) ([91734f8](https://github.com/galanov-and-co/gco-devkit/commit/91734f8ad477e493c7f6ce3663382eea35347005))
+
 ## [4.1.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.1.1...i18n-v4.1.2) (2026-12-14)
 
 
