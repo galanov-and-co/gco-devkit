@@ -1,23 +1,20 @@
 /**
  * `prepareLiveStack` re-locks a workspace whose component lacks a peer the root depends on, under the scaffold's own
- * pnpm. That pnpm installs the missing peer in the component under the root's specifier verbatim, so a relative
- * vendored override resolved from the component and the re-lock failed (`ERR_PNPM_LINKED_PKG_DIR_NOT_FOUND`): the
- * release PR that bumped `@galanov-and-co/agent` to an unpublished version hit it, since `agent-claude` peers on it
- * and the Worker gets `agent-claude` through `i18n-cli`'s optional peers. All packages are local; nothing is fetched
- * but the pnpm the template pins.
+ * pnpm. That pnpm gives the component the missing peer through the root's override, whose vendored path is relative:
+ * it has to resolve from the workspace root, not from the component. A release PR that bumps `@galanov-and-co/agent`
+ * to an unpublished version takes this path, since `agent-claude` peers on it and the Worker gets `agent-claude`
+ * through `i18n-cli`'s optional peers. All packages are local; nothing is fetched but the pnpm every scaffold pins.
  */
 
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { parse as parseYaml } from 'yaml';
 
 import { prepareLiveStack } from './live-stack.js';
 import { runCommand } from './exec.js';
-
-const ROOT_TEMPLATE = fileURLToPath(new URL('../../templates/root/package.json.eta', import.meta.url));
+import { parseProjectLockfile } from './pnpm-lockfile-document.js';
+import { getDependencySources } from '../../src/dependencies/sources.js';
 
 async function writeJson(file: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
@@ -33,8 +30,7 @@ afterEach(async () => {
 
 describe('prepareLiveStack re-locks a component that lacks a peer the root depends on', () => {
   it('resolves the peer from the vendored copy, and the lockfile installs frozen from another directory', async () => {
-    const packageManager = /"packageManager": "([^"]+)"/.exec(await readFile(ROOT_TEMPLATE, 'utf-8'))?.[1];
-    expect(packageManager).toBeDefined();
+    const { packageManager } = await getDependencySources();
     base = await mkdtemp(path.join(tmpdir(), 'live-stack-vendor-'));
     const project = path.join(base, 'project');
     await writeJson(path.join(base, 'devkit', 'peer', 'package.json'), { name: 'peer', version: '1.0.0' });
@@ -63,15 +59,15 @@ describe('prepareLiveStack re-locks a component that lacks a peer the root depen
 
     await expect(prepareLiveStack(project)).resolves.toEqual({ vendored: ['peer', 'needs-peer'], services: [] });
 
-    const lock = parseYaml(await readFile(path.join(project, 'pnpm-lock.yaml'), 'utf-8')) as {
+    const lock = parseProjectLockfile<{
       packages: Record<string, unknown>;
-    };
+    }>(await readFile(path.join(project, 'pnpm-lock.yaml'), 'utf-8'));
     expect(Object.keys(lock.packages).sort()).toEqual([
       'needs-peer@file:.devkit-vendored/needs-peer',
       'peer@file:.devkit-vendored/peer',
     ]);
 
-    // The image builds from a copy at another path, where the override's absolute path does not exist.
+    // The image builds from a copy at another path, where a lockfile locked under an absolute override is refused.
     const image = path.join(base, 'image');
     await cp(project, image, { recursive: true });
     const install = await runCommand('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts', '--filter', './component...'], {
@@ -84,7 +80,7 @@ describe('prepareLiveStack re-locks a component that lacks a peer the root depen
 
 describe('prepareLiveStack vendors a package that a scoped override also targets', () => {
   it('gives the parent the vendored copy, and keeps a scoped override of any other package', async () => {
-    const packageManager = /"packageManager": "([^"]+)"/.exec(await readFile(ROOT_TEMPLATE, 'utf-8'))?.[1];
+    const { packageManager } = await getDependencySources();
     base = await mkdtemp(path.join(tmpdir(), 'live-stack-scoped-'));
     const project = path.join(base, 'project');
     await writeJson(path.join(base, 'devkit', 'lib', 'package.json'), { name: '@devkit-fixture/lib', version: '1.0.0' });
@@ -118,10 +114,10 @@ describe('prepareLiveStack vendors a package that a scoped override also targets
 
     await prepareLiveStack(project);
 
-    const lock = parseYaml(await readFile(path.join(project, 'pnpm-lock.yaml'), 'utf-8')) as {
+    const lock = parseProjectLockfile<{
       overrides: Record<string, string>;
       packages: Record<string, unknown>;
-    };
+    }>(await readFile(path.join(project, 'pnpm-lock.yaml'), 'utf-8'));
     expect(Object.keys(lock.packages).sort()).toEqual([
       '@devkit-fixture/cli@file:.devkit-vendored/devkit-fixture__cli',
       '@devkit-fixture/lib@file:.devkit-vendored/devkit-fixture__lib',
