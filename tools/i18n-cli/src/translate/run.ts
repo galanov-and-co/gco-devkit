@@ -15,10 +15,9 @@ import path from 'node:path';
 import { identicalAllowed, textOf } from '../check/validate.js';
 import { translateWithGoAhead } from '../command.js';
 import { serializeLock } from '../lock/format.js';
-import type { Entry, LanguageRecord, Lock } from '../lock/format.js';
+import type { Entry, Lock } from '../lock/format.js';
 import { sourceHash, valueHash } from '../lock/hash.js';
 import { takeHold } from '../lock/hold.js';
-import { omit } from '../omit.js';
 import { preflight } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
 import { LOCK_FILE, readProduct } from '../product.js';
@@ -34,7 +33,7 @@ import { correctiveNote, labelled, mislabelled, passageOf, passages, readText } 
 import type { LanguageId, Mislabelled, Passage } from './lid/index.js';
 import { keyProblems, languagePlan, plan, redoProblems } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
-import { languageRecord, lower, overThreshold, recordedVerdict, verdictAfter } from './qualify.js';
+import { lower, overThreshold, recomputed, recordedVerdict, verdictAfter } from './qualify.js';
 import type { Judged, Recorded } from './qualify.js';
 import { parseReview, parseTranslate, reviewPrompt, unread } from './review.js';
 import { judge, reader, received } from './rounds.js';
@@ -446,17 +445,15 @@ interface Judgement {
 }
 
 /**
- * Recomputes `tag`'s qualification record from its entries, with the verdict `verdictAfter` gives `judgement`. The
- * record before gives the fields this version does not know. Its `lid` and `disputed` blocks count entries: one the
- * entries left do not give is not carried.
+ * Recomputes `tag`'s qualification record from its entries (`recomputed`), with the verdict `verdictAfter` gives
+ * `judgement`.
  */
 function requalify(session: Session, tag: string, judgement: Judgement): void {
   const previous = session.lock.languages[tag];
   const { before, run, whole } = judgement;
   const verdict = verdictAfter(before, run === undefined ? undefined : recordedVerdict(run), whole);
-  const record = languageRecord(tag, session.lock.entries[tag] ?? {}, verdict);
-  const kept = omit<Partial<LanguageRecord>, 'lid' | 'disputed'>(previous ?? {}, 'lid', 'disputed');
-  if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...kept, ...record };
+  const record = recomputed(tag, session.lock.entries[tag] ?? {}, { previous, verdict });
+  if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = record;
 }
 
 function write(session: Session, tag: string, catalog: TranslationCatalog): void {
