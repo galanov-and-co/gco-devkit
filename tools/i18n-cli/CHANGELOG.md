@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.0.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.1...i18n-cli-v8.0.2) (2026-12-15)
+
+
+### Dependencies
+
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
 ## [8.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.0...i18n-cli-v8.0.1) (2026-12-14)
 
 
