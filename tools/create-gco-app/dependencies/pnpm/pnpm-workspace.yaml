@@ -33,8 +33,8 @@ catalog:
   '@formatjs/intl-numberformat': 10.2.1
   '@formatjs/intl-pluralrules': 7.2.1
   '@formatjs/intl-relativetimeformat': 13.0.6
-  '@galanov-and-co/agent': 1.1.1
-  '@galanov-and-co/agent-claude': 1.1.0
+  '@galanov-and-co/agent': 1.1.2
+  '@galanov-and-co/agent-claude': 1.1.2
   '@galanov-and-co/agent-codex': 1.1.2
   '@galanov-and-co/capture-animation': 2.0.2
   '@galanov-and-co/check-stale-overrides': 3.1.3
@@ -45,13 +45,13 @@ catalog:
   '@galanov-and-co/config-typescript': 2.0.1
   '@galanov-and-co/create-worktree': 2.1.1
   '@galanov-and-co/d1-migrate': 2.1.3
-  '@galanov-and-co/do-scheduler': 1.2.0
+  '@galanov-and-co/do-scheduler': 1.2.1
   '@galanov-and-co/eslint-rules': 4.2.2
   '@galanov-and-co/i18n': 4.2.0
-  '@galanov-and-co/i18n-cli': 8.0.1
+  '@galanov-and-co/i18n-cli': 8.0.2
   '@galanov-and-co/issues': 3.2.3
   '@galanov-and-co/gco-doctor': 7.2.1
-  '@galanov-and-co/openapi-toolkit': 4.0.2
+  '@galanov-and-co/openapi-toolkit': 4.0.3
   '@galanov-and-co/postgres-migrate': 3.2.7
   '@galanov-and-co/start-stack': 2.1.3
   '@galanov-and-co/workers-logging': 2.0.2
