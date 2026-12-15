@@ -10,6 +10,8 @@ on:
       # without this entry a fix to it would reach no consumer until an unrelated
       # published change moved `v1` (devkit/rules/reusable-workflows.md §7).
       - 'tools/create-gco-app/scripts/check-override-firing.ts'
+      # Read at run time by `.github/actions/setup-scaffold-browsers`, for the Playwright version (same rule).
+      - 'tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'
   # Re-cut the tag deliberately after a fix that touches no published path — the paths
   # filter above cannot see one, so without this nothing moves `v1` off a broken tree.
   workflow_dispatch:
