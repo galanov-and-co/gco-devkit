@@ -81,7 +81,7 @@ Published to GitHub Packages under `@galanov-and-co/`, not the public npm regist
 @galanov-and-co:registry=https://npm.pkg.github.com
 ```
 
-and authenticate with a classic PAT scoped `read:packages` (`PACKAGES_READ_TOKEN` in CI — see
+and authenticate with a classic PAT scoped `read:packages` (`GH__CI__PACKAGES_R_TOKEN` in CI — see
 `devkit/how-to/read-github-packages-in-ci.md` in the `gco-wiki` corpus for the full transport
 chain and debugging a 401/403):
 

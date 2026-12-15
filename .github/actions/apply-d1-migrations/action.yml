@@ -56,7 +56,7 @@ runs:
         node-version: ${{ inputs.node-version }}
 
     # Reads GH_PACKAGES_TOKEN from the job environment, which the CALLER must map from the
-    # PACKAGES_READ_TOKEN organisation secret — a composite action cannot read `secrets`.
+    # GH__CI__PACKAGES_R_TOKEN organisation secret — a composite action cannot read `secrets`.
     # See setup-node-pnpm's own notes; an unmapped token falls back to github.token with a
     # loud ::warning and then 403s on the private @galanov-and-co/* deps.
     - name: Install dependencies

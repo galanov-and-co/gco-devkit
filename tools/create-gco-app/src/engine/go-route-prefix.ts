@@ -4,10 +4,10 @@ import { parse as parseYaml } from 'yaml';
 /**
  * Where a Go service serves its API routes.
  *
- * A product's backend is reached at `<product-domain>/server/*`. Traefik in the dev stack, and the hub
- * gateway once it is built, forward that path unchanged, `/server` included (gco-infra's hub
- * two-server RFC, T2 "one hub gateway Worker"). A modulith therefore serves at `/server`. The project's first Go
- * component is that modulith; every later one serves under `/server/<name>`.
+ * A product's backend is reached at `<product-domain>/server/*`. Traefik in the dev stack, and the
+ * gateway in every deployed environment, forward that path unchanged, `/server` included. A modulith therefore
+ * serves at `/server`. The project's first Go component is that modulith; every later one serves under
+ * `/server/<name>`.
  *
  * The prefix is a default, not a contract: the hub reads a service's public paths from the `routes`
  * the product's app file declares, so each prefix chosen here must be declared there.
