@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.3.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.2.1...gco-doctor-v7.3.0) (2026-12-15)
+
+
+### Features
+
+* **gco-doctor:** report a Durable Object host without its version metadata ([1503875](https://github.com/galanov-and-co/gco-devkit/commit/15038754c3491aff9f50c06bcccf42a2eee8ae62)), refs [#1834](https://github.com/galanov-and-co/gco-devkit/issues/1834)
+* retire the dated release-age lists and the checks that read them ([#2041](https://github.com/galanov-and-co/gco-devkit/issues/2041)) ([9349192](https://github.com/galanov-and-co/gco-devkit/commit/9349192a31e3587b5ee9f6f8d8443a0a3a6e619b))
+
 ## [7.2.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.2.0...gco-doctor-v7.2.1) (2026-12-14)
 
 
