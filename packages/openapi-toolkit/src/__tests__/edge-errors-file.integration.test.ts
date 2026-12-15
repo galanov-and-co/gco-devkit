@@ -58,6 +58,28 @@ describe('openapi-workers-strict-gen — edge.errors.ts', () => {
     expect(checked.status, checked.output).toBe(0);
   });
 
+  it('types a 422 by the validation schema when no operation has a default response', () => {
+    // The fixture's error schema, renamed in the spec and in the types, and its `default` response made a 422.
+    editSpec('ErrorResponse', 'RequestValidationErrorResponse');
+    editSpec(/^ {8}default:/gm, '        "422":');
+    const types = path.join(generatedDir, 'edge.types.ts');
+    writeFileSync(
+      types,
+      readFileSync(types, 'utf8').replaceAll('ErrorResponse', 'RequestValidationErrorResponse'),
+    );
+    writeFileSync(
+      path.join(worker, 'src/index.ts'),
+      `import type { ConnectThingResult } from './generated/orval/edge.strict.gen.js';
+export const invalid: ConnectThingResult = { status: 422, body: { code: 'VALIDATION_FAILED', error: 'x' } };
+`,
+    );
+    const generated = generate();
+    expect(generated.status, generated.output).toBe(0);
+
+    const checked = run(TSC_BIN, ['--noEmit', '-p', worker]);
+    expect(checked.status, checked.output).toBe(0);
+  });
+
   it('leaves a file the Worker already has as it is', () => {
     writeFileSync(errorsFile, '// mine\n');
     const generated = generate();
