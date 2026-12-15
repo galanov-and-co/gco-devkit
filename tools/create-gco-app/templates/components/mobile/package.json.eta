@@ -72,6 +72,7 @@
     "@galanov-and-co/i18n-cli": "catalog:",
     "@msw/react-native": "catalog:",
     "@react-native/jest-preset": "catalog:mobile",
+    "@react-native/metro-config": "catalog:mobile",
     "@sentry/cli": "catalog:expo",
     "@testing-library/react-native": "catalog:mobile",
     "@types/jest": "catalog:mobile",

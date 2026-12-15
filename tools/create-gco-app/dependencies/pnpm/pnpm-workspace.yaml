@@ -276,8 +276,9 @@ catalogs:
   # Nothing here is derivable from the pinned SDK, which is exactly what
   # assertion [2] of the catalog-boundary test enforces in the other direction:
   # a free package parked in the frozen catalog fails. Renovate manages this
-  # catalog on the normal cadence, except `@react-native/jest-preset`, which is
-  # frozen in apps and moves with the SDK upgrade (its comment below).
+  # catalog on the normal cadence, except `@react-native/jest-preset` and
+  # `@react-native/metro-config`, which are frozen in apps and move with the SDK
+  # upgrade (their comments below).
   mobile:
     # ESLint 9, deliberately BELOW the default catalog's ESLint 10:
     # `eslint-config-expo` (58, as 57) depends on `eslint-plugin-import`
@@ -318,8 +319,7 @@ catalogs:
     # itself peered the preset exactly only up to 0.86; from 0.87 it peers only
     # `react` and `@types/react`.
     #
-    # FROZEN IN APPS, MOVED BY THE SDK UPGRADE. The one `catalog:mobile` entry
-    # Renovate does not manage: the shared preset disables it, because one shared
+    # FROZEN IN APPS, MOVED BY THE SDK UPGRADE. Renovate does not manage it: the shared preset disables it, because one shared
     # cap cannot serve two SDKs (`~0.88` would offer 0.88.x to an app still on SDK
     # 57, whose jest-expo peers `^0.86.3`). Devkit's own Renovate leaves it
     # frozen too, as it does `react-native` and `jest-expo`. When `expo`,
@@ -338,3 +338,12 @@ catalogs:
     # canary in `devkit-ci.yml` is the only check that installs a scaffold, so it
     # is the only one that sees a tilde float.
     '@react-native/jest-preset': '0.88.1'
+    # EXACT, AND EQUAL TO `react-native` ABOVE. No file of the app imports it: it
+    # is declared so that one version answers two peers. `react-native-worklets`
+    # peers it at `*`, and react-native's own `@react-native/community-cli-plugin`
+    # at exactly react-native's version, optionally. Undeclared, pnpm 12 installs
+    # the newest release for the first and then fails the install on the second:
+    # `unmet peer @react-native/metro-config, Installed: 0.88.2, Wanted: 0.88.1`
+    # (measured on pnpm 12.27.0; pnpm 11.1.2 picked 0.88.1 for both). Frozen in
+    # apps and moved by the SDK upgrade, as the preset above.
+    '@react-native/metro-config': '0.88.1'
