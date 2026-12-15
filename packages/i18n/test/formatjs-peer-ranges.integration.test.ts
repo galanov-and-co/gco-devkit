@@ -13,7 +13,8 @@
  *   entry imports these two, so the suites exercise them less than the others.
  *
  * A range starts exactly at its lowest supported version, so a floor lowered below a measured failure is caught
- * too, and it refuses the next major, which no version here was measured on.
+ * too, and it refuses the major after the highest one it admits, which no version here was measured on.
+ * - intl-getcanonicallocales admits 3 and 4: 4.0.0 is the tested release.
  */
 
 import { readFileSync } from 'node:fs';
@@ -40,6 +41,12 @@ const LOWEST_SUPPORTED: Readonly<Record<string, string>> = {
   '@formatjs/intl-relativetimeformat': '13.0.3',
 };
 
+/** The highest major any `||` alternative of the range starts in. */
+function highestAdmittedMajor(range: string): number {
+  const starts = new semver.Range(range).set.map((comparators) => semver.minVersion(comparators.map((c) => c.value).join(' ')));
+  return Math.max(...starts.map((start) => start?.major ?? 0));
+}
+
 const formatjsPeers = Object.entries(manifest.peerDependencies).filter(([name]) => name.startsWith('@formatjs/'));
 
 describe('FormatJS peer ranges', () => {
@@ -65,9 +72,8 @@ describe('FormatJS peer ranges', () => {
     expect(semver.satisfies(tested, range), `${range} admits ${tested}`).toBe(true);
   });
 
-  it.each(formatjsPeers)('%s (%s) refuses the next major', (name, range) => {
-    const lowest = LOWEST_SUPPORTED[name] ?? '';
-    const next = `${String(semver.major(lowest) + 1)}.0.0`;
+  it.each(formatjsPeers)('%s (%s) refuses the next major', (_name, range) => {
+    const next = `${String(highestAdmittedMajor(range) + 1)}.0.0`;
     expect(semver.satisfies(next, range), `${range} refuses ${next}`).toBe(false);
   });
 

@@ -72,13 +72,13 @@ Where the flag holds (another registry, or the package installed from its worksp
 ones a project's entry points use need installing, and a web page that formats only what its browser already has, with
 no generated module, needs none.
 
-**FormatJS versions tested:** intl-datetimeformat 8.2.2, intl-numberformat 10.1.2, intl-relativetimeformat 13.0.5,
-intl-listformat 9.1.2, intl-pluralrules 7.1.2, intl-locale 5.5.2 and intl-getcanonicallocales 3.4.2, the package's
+**FormatJS versions tested:** intl-datetimeformat 8.2.3, intl-numberformat 10.2.1, intl-relativetimeformat 13.0.6,
+intl-listformat 9.1.3, intl-pluralrules 7.2.1, intl-locale 5.5.3 and intl-getcanonicallocales 4.0.0, the package's
 devDependencies, all on CLDR 49. The five majors on CLDR 49 start their peer ranges at the first release tested
 (`^8.2.0`, `^10.1.0`, `^13.0.3`, `^9.1.0`, `^7.1.0`): no earlier release of those majors was measured, and the data this
 package carries for gn, pap, ts and tpi (see "Languages FormatJS no longer ships") was measured loading only into these.
-intl-getcanonicallocales and intl-locale, which only `./react-native` uses, keep `^3.0.0` and `^5.0.0`. Each range
-refuses the next major, which no release here was measured on.
+intl-getcanonicallocales and intl-locale, which only `./react-native` uses, keep `^3.0.0 || ^4.0.0` and `^5.0.0`. Each
+range refuses the major after the highest one it admits, which no release here was measured on.
 
 **Below intl-datetimeformat 7.8.0.** Measured at 7.5.2:
 

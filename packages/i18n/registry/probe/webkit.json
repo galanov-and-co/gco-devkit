@@ -1,9 +1,9 @@
 {
   "engine": "webkit",
   "build": "webkit 27.2 (playwright webkit v2388)",
-  "measuredAt": "2026-12-04T18:25:46.482Z",
-  "judgedAgainst": "CLDR 48.0.0 (cldr-json), format-data sets also against formatjs intl-getcanonicallocales@3.4.2 intl-locale@5.5.2 intl-pluralrules@7.1.2 intl-numberformat@10.1.2 intl-datetimeformat@8.2.2 intl-relativetimeformat@13.0.5 intl-listformat@9.1.2 in node v26.9.0 (collator native); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 12827,
+  "measuredAt": "2026-12-14T16:05:12.696Z",
+  "judgedAgainst": "CLDR 48.0.0 (cldr-json), format-data sets also against formatjs intl-getcanonicallocales@4.0.0 intl-locale@5.5.3 intl-pluralrules@7.2.1 intl-numberformat@10.2.1 intl-datetimeformat@8.2.3 intl-relativetimeformat@13.0.6 intl-listformat@9.1.3 in node v26.13.1 (collator native); collator reference node v26.13.1 ICU 78.3",
+  "wallMs": 18758,
   "defaultLocale": "en-GB",
   "secondDefaultLocale": "ar",
   "sets": [
