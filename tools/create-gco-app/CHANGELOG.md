@@ -1,5 +1,47 @@
 # Changelog
 
+## [10.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.3...create-gco-app-v10.3.0) (2026-12-15)
+
+
+### Features
+
+* **ci:** check deferred Renovate updates trace to a labelled blocker ([#1934](https://github.com/galanov-and-co/gco-devkit/issues/1934)) ([4c6eff3](https://github.com/galanov-and-co/gco-devkit/commit/4c6eff320dfabce5bdbdfcd4b0952aa80f14874d))
+* **ci:** expire release-age exceptions from their publish time ([#1970](https://github.com/galanov-and-co/gco-devkit/issues/1970)) ([7c497ff](https://github.com/galanov-and-co/gco-devkit/commit/7c497ff24b1a963847be1cb07cd891147bf43c5c))
+* **create-gco-app:** a scaffold's merge only releases; a daily run refreshes its release PRs ([#2007](https://github.com/galanov-and-co/gco-devkit/issues/2007)) ([4a4ef87](https://github.com/galanov-and-co/gco-devkit/commit/4a4ef877f11136b03e9bccc5cc617104f8d750e6))
+* **create-gco-app:** read a scheduled task through the object shell ([253200d](https://github.com/galanov-and-co/gco-devkit/commit/253200dac5dde8d8d555451f260901df9bdce69e))
+* **do-scheduler:** read one task's cron and due time with task() ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
+* **i18n:** ship the server offer from ./routing and align calendars ([#1896](https://github.com/galanov-and-co/gco-devkit/issues/1896)) ([1647d4f](https://github.com/galanov-and-co/gco-devkit/commit/1647d4fb273af55bf0c656588b5dffced2e4d185))
+
+
+### Bug Fixes
+
+* **agent-pi:** run on pi 1.10.0 ([#1937](https://github.com/galanov-and-co/gco-devkit/issues/1937)) ([c0964fd](https://github.com/galanov-and-co/gco-devkit/commit/c0964fd03d8b02a3693f20c2af9b6b2453bc1cf3))
+* **agent:** refuse a path holding % or \ on the edge build ([#1913](https://github.com/galanov-and-co/gco-devkit/issues/1913)) ([5c2c1bf](https://github.com/galanov-and-co/gco-devkit/commit/5c2c1bfe39a2127130807391ea127581e925f35d)), refs [#1883](https://github.com/galanov-and-co/gco-devkit/issues/1883)
+* **create-gco-app:** bind no D1 to a host implicitly, and match add to create ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
+* **create-gco-app:** make the website's language suggestion line a landmark ([#2011](https://github.com/galanov-and-co/gco-devkit/issues/2011)) ([281d25b](https://github.com/galanov-and-co/gco-devkit/commit/281d25bff678e7633fb560e24f2fdb805659f3e6))
+* **create-gco-app:** move Go linting to golangci-lint v2 ([#1921](https://github.com/galanov-and-co/gco-devkit/issues/1921)) ([098746d](https://github.com/galanov-and-co/gco-devkit/commit/098746df26ef24bce00c5215910988f83882bcc2))
+* **create-gco-app:** raise the i18n floor to 4.1.0 for offerTag ([253200d](https://github.com/galanov-and-co/gco-devkit/commit/253200dac5dde8d8d555451f260901df9bdce69e))
+* **create-gco-app:** scaffolds green again after this week's template updates ([#2012](https://github.com/galanov-and-co/gco-devkit/issues/2012)) ([e0f05e8](https://github.com/galanov-and-co/gco-devkit/commit/e0f05e80fc203a14d050ca096b3a9c740cdf3858))
+* **do-scheduler:** count an unknown task's row as run only when its write lands ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
+* **gco-doctor:** derive binding env names as create-gco-app does, and create D1s in enam ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
+
+
+### Dependencies
+
+* **create-gco-app:** FormatJS 4 in the catalog on an i18n 4.2.0 floor ([#2014](https://github.com/galanov-and-co/gco-devkit/issues/2014)) ([06ced93](https://github.com/galanov-and-co/gco-devkit/commit/06ced939b6a76b435c61d4bfa8a2d6f6a265baae))
+* **create-gco-app:** land the remaining font, react-query and Renovate updates ([#2017](https://github.com/galanov-and-co/gco-devkit/issues/2017)) ([f34e879](https://github.com/galanov-and-co/gco-devkit/commit/f34e879e670932b18dc8bfbe906d00dd7e573fef))
+* **create-gco-app:** move five first-party pins to latest ([#2015](https://github.com/galanov-and-co/gco-devkit/issues/2015)) ([fbefe20](https://github.com/galanov-and-co/gco-devkit/commit/fbefe203fa254dd96d169df1d754d252ea61eade))
+* **create-gco-app:** move the postgres-migrate pin to 3.2.8 ([#2020](https://github.com/galanov-and-co/gco-devkit/issues/2020)) ([e39af75](https://github.com/galanov-and-co/gco-devkit/commit/e39af75b29cb13ebf5809d75bb063e2ea3971b28))
+* **create-gco-app:** this week's create-gco-app updates in one branch ([#1978](https://github.com/galanov-and-co/gco-devkit/issues/1978)) ([6e2f129](https://github.com/galanov-and-co/gco-devkit/commit/6e2f129536d0eb35c44d2c8faa1e1764490c669e))
+* **create-gco-app:** Update dependency @galanov-and-co/d1-migrate to v2.1.1 ([#1912](https://github.com/galanov-and-co/gco-devkit/issues/1912)) ([42e688c](https://github.com/galanov-and-co/gco-devkit/commit/42e688ca5f24926b324d78c367d3d66919d1f54d))
+* **create-gco-app:** Update dependency @galanov-and-co/do-scheduler to v1.2.0 ([#1924](https://github.com/galanov-and-co/gco-devkit/issues/1924)) ([a39c4a6](https://github.com/galanov-and-co/gco-devkit/commit/a39c4a6580ff9bc41bab32ca6f9caa6cd18ff2f0))
+* **create-gco-app:** Update dependency @galanov-and-co/workers-logging to v2.0.2 ([#1955](https://github.com/galanov-and-co/gco-devkit/issues/1955)) ([341f173](https://github.com/galanov-and-co/gco-devkit/commit/341f1739a131bd085804a5ba0806a6c4ee5df338))
+* **create-gco-app:** Update dependency stylelint-config-html to v2 ([#1503](https://github.com/galanov-and-co/gco-devkit/issues/1503)) ([37779b1](https://github.com/galanov-and-co/gco-devkit/commit/37779b11f4e51ad513e0bd112a77c31df18058a1))
+* **create-gco-app:** update go toolchain to v1.27.5 ([#1673](https://github.com/galanov-and-co/gco-devkit/issues/1673)) ([a7d2b42](https://github.com/galanov-and-co/gco-devkit/commit/a7d2b4226a81a3864028b0bb112dc7664e0419aa))
+* move create-gco-app and vrt-runner to Playwright 1.65.1 ([#1488](https://github.com/galanov-and-co/gco-devkit/issues/1488)) ([2b5fd7c](https://github.com/galanov-and-co/gco-devkit/commit/2b5fd7c6db863b1e4013b4b2a9334f5338ab14f1))
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+* overrides:check reported them as suppressing nothing. ([e0f05e8](https://github.com/galanov-and-co/gco-devkit/commit/e0f05e80fc203a14d050ca096b3a9c740cdf3858))
+
 ## [10.2.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.2...create-gco-app-v10.2.3) (2026-12-12)
 
 
