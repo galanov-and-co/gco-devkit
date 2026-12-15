@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/agent",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "type": "module",
   "description": "Agents behind one generic core on Node and at the edge, each harness its own package: createAgent, run(), image(), tools, routing with fallback, the event log",
   "repository": {
