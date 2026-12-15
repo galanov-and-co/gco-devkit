@@ -294,8 +294,11 @@ records workflow moves with the catalog's `wrangler`, only when the catalog's
 
 ## Upgrading
 
-`add` refuses a catalog entry a release line behind and links the upgrade how-to's section for the running
-create-gco-app's major: follow it, then run `add` again.
+`add` refuses a catalog entry a release line behind and links the upgrade how-to: take its sections in order, from the
+first one the project does not carry yet, then run `add` again.
+
+`add` runs `gco-i18n sync` with the i18n-cli the project has installed, or with its own when the project has none
+installed. It refuses an installed one of another major than its own, or below the release its templates need.
 
 ## Template Variables
 

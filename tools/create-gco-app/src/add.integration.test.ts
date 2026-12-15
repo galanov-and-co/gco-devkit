@@ -5,7 +5,7 @@
  * addComponent() directly, and asserts the expected files and config changes.
  */
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, readdir, readFile, readlink, stat, symlink, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -30,7 +30,6 @@ import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { describePostgresMigrateCatalogChange, planCatalog } from './scaffold/project-files/workspace.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import { NEEDED_FLOORS } from './dependencies/needed-floors.js';
-import createGcoAppPackage from '../package.json' with { type: 'json' };
 import { getDependencySources } from './dependencies/sources.js';
 import { isExactVersion } from './dependencies/catalog-shape.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, RELEASE_END_MARK } from './generated/marks.js';
@@ -114,12 +113,32 @@ async function installAtRoot(name: string, version: string): Promise<void> {
   await writeFile(path.join(dir, 'package.json'), JSON.stringify({ name, version }), 'utf-8');
 }
 
-/** Every file under `dir` with its content, and every directory, by relative path. */
+const I18N_CLI = '@galanov-and-co/i18n-cli';
+/** This checkout's i18n-cli, the one create-gco-app bundles. */
+const BUNDLED_I18N_CLI = path.join(import.meta.dirname, '../../i18n-cli');
+const BUNDLED_I18N_CLI_MAJOR = semver.major(
+  (JSON.parse(readFileSync(path.join(BUNDLED_I18N_CLI, 'package.json'), 'utf-8')) as { version: string }).version,
+);
+/** A release of the bundled tool's major that is never the bundled one. */
+const OTHER_I18N_CLI = `${BUNDLED_I18N_CLI_MAJOR}.999.0`;
+
+/** The bundled i18n-cli's code installed at the project root as release `OTHER_I18N_CLI`, with its dependencies. */
+async function installOtherI18nCli(): Promise<void> {
+  await installAtRoot(I18N_CLI, OTHER_I18N_CLI);
+  const dir = path.join(tmpDir, 'node_modules', ...I18N_CLI.split('/'));
+  const pkg = JSON.parse(await readText(path.join(BUNDLED_I18N_CLI, 'package.json'))) as object;
+  await writeFile(path.join(dir, 'package.json'), JSON.stringify({ ...pkg, version: OTHER_I18N_CLI }), 'utf-8');
+  await cp(path.join(BUNDLED_I18N_CLI, 'dist'), path.join(dir, 'dist'), { recursive: true });
+  await symlink(path.join(BUNDLED_I18N_CLI, 'node_modules'), path.join(dir, 'node_modules'));
+}
+
+/** Every file under `dir` with its content, every link with its target, and every directory, by relative path. */
 async function treeOf(dir: string): Promise<Record<string, string>> {
   const tree: Record<string, string> = {};
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     const full = path.join(entry.parentPath, entry.name);
-    tree[path.relative(dir, full)] = entry.isDirectory() ? '(directory)' : await readText(full);
+    if (entry.isSymbolicLink()) tree[path.relative(dir, full)] = `(link) ${await readlink(full)}`;
+    else tree[path.relative(dir, full)] = entry.isDirectory() ? '(directory)' : await readText(full);
   }
   return tree;
 }
@@ -4116,8 +4135,6 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   const WORKSPACE = 'pnpm-workspace.yaml';
   const sources = async (): Promise<Record<string, string>> => (await getDependencySources()).catalog;
   const major = (version: string): number => Number(version.split('.')[0]);
-  /** The link every refusal names: the upgrade how-to's section for the running create-gco-app's major. */
-  const SECTION = `${UPGRADE_HOWTO_URL}#to-create-gco-app-${major(createGcoAppPackage.version)}`;
   const I18N = '@galanov-and-co/i18n';
   /** i18n's needed floor's release line: the cases below spell i18n's ranges from it, not from a fixed major. */
   const I18N_LINE = semver.major(NEEDED_FLOORS[I18N]!);
@@ -4341,7 +4358,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     expect(await catalogOf()).toEqual(before);
   });
 
-  it('refuses an entry a major behind before writing anything, naming it, the major and the section', async () => {
+  it('refuses an entry a major behind before writing anything, naming it, the major and the upgrade guide', async () => {
     const vitest = major((await sources())['vitest']!);
     await writeCatalog((catalog) => {
       catalog['vitest'] = `^${vitest - 1}.0.0`;
@@ -4354,7 +4371,8 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     await expect(refusal).rejects.toThrow(
       `Nothing was changed: the catalog in ${path.join(tmpDir, WORKSPACE)} is too old for the files this add writes:\n` +
         `  vitest: ^${vitest - 1}.0.0 admits no vitest ${vitest}.x\n` +
-        `Updating it can need changes elsewhere in the project: follow ${SECTION}, then run the command again.`,
+        'Updating it can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
+        `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });
@@ -4568,6 +4586,65 @@ describe("add refuses on the i18n preflight before writing anything (gco-devkit#
     const before = await treeOf(tmpDir);
 
     await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(/nothing was changed/);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  }, 240_000);
+});
+
+// create-gco-app's own i18n-cli is the newest of its range, and a project pins one release; the preflight refuses a tool
+// that is not the release the project resolves, so these pass only when both the preflight and the sync run the
+// project's.
+describe('add runs the i18n-cli the project has installed (gco-devkit#1988)', () => {
+  it.each([
+    ['website', {}, 'website/docs/src/i18n/messages.d.ts'],
+    ['mobile', {}, 'mobile/docs/src/utils/i18n/messages.d.ts'],
+    ['worker', { i18n: true }, 'edge/workers/docs/src/i18n/catalog.ts'],
+  ] as const)('add %s syncs a project on another release of the same major', async (type, options, written) => {
+    await installOtherI18nCli();
+
+    await addComponent(type, 'docs', { ...options, projectRoot: tmpDir, skipInstall: true });
+
+    expect(await fileExists(path.join(tmpDir, written))).toBe(true);
+  }, 240_000);
+
+  it('add i18n syncs a project on another release of the same major', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await installOtherI18nCli();
+
+    expect((await addI18n('api', { projectRoot: tmpDir })).changed).toBe(true);
+    expect(await fileExists(path.join(tmpDir, 'edge/workers/api/src/i18n/catalog.ts'))).toBe(true);
+  }, 240_000);
+
+  // The project's tool loads its own i18n, which can be newer than the one the project pins: its own
+  // `gco-i18n sync` refuses that project too, so `add` does, with that tool's report.
+  it("refuses, with nothing written, what the project's own tool refuses", async () => {
+    await installOtherI18nCli();
+    await installAtRoot('@galanov-and-co/i18n', '2.0.0');
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(
+      `installed 2.0.0; gco-i18n ${OTHER_I18N_CLI} compiles for`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it.each([
+    ['of an older major', () => installAtRoot(I18N_CLI, `${BUNDLED_I18N_CLI_MAJOR - 1}.9.9`), /needs .* or later.*pnpm install/s],
+    ['of a newer major', () => installAtRoot(I18N_CLI, `${BUNDLED_I18N_CLI_MAJOR + 1}.0.0`), /newest create-gco-app/],
+    [
+      'that does not load',
+      async () => {
+        await installOtherI18nCli();
+        await rm(path.join(tmpDir, 'node_modules', I18N_CLI, 'dist'), { recursive: true });
+      },
+      /cannot be loaded.*pnpm install/s,
+    ],
+  ])('refuses an installed i18n-cli %s, with nothing written', async (_label, install, refusal) => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await install();
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+    await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(refusal);
     expect(await treeOf(tmpDir)).toEqual(before);
   }, 240_000);
 });

@@ -9,7 +9,7 @@ import { getDependencySources, overridesFor } from '../../dependencies/sources.j
 import { MOBILE_ONLY_CATALOGS } from '../../dependencies/named-catalogs.js';
 import { isExactVersion } from '../../dependencies/catalog-shape.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
-import { upgradeSectionUrl } from '../../dependencies/upgrade-howto.js';
+import { UPGRADE_HOWTO_URL } from '../../dependencies/upgrade-howto.js';
 import { ensureFirstPartyLicenceEntries } from './osv-ledger.js';
 
 async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> {
@@ -360,9 +360,9 @@ export async function planCatalog(projectRoot: string, names: Iterable<string>):
 
 /**
  * Refuse a plan that holds an entry a release line behind, before anything is written: name each entry, the line the
- * written files need, and the upgrade how-to's section for the running create-gco-app's major. Raising a line is
- * never `add`'s but postgres-migrate's from 2.x (`RAISED_ACROSS_A_LINE`), since it can need changes elsewhere in the
- * project.
+ * written files need, and the upgrade how-to. The link names no section: the first one to take depends on the release
+ * the project carries, which each section's own check tells. Raising a line is never `add`'s but postgres-migrate's
+ * from 2.x (`RAISED_ACROSS_A_LINE`), since it can need changes elsewhere in the project.
  */
 export function assertCatalogSufficient(projectRoot: string, plan: CatalogPlan): void {
   if (plan.refusals.length === 0) return;
@@ -372,8 +372,8 @@ export function assertCatalogSufficient(projectRoot: string, plan: CatalogPlan):
       `Nothing was changed: the catalog in ${path.join(projectRoot, 'pnpm-workspace.yaml')} is too old for the ` +
         'files this add writes:',
       ...plan.refusals.map(({ name, current, line }) => `  ${key(name)}: ${current} admits no ${name} ${line}.x`),
-      `Updating it can need changes elsewhere in the project: follow ${upgradeSectionUrl()}, then run the command ` +
-        'again.',
+      'Updating it can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
+        `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
     ].join('\n'),
   );
 }
