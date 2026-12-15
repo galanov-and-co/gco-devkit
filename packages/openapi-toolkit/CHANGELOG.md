@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.0.3](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v4.0.2...openapi-toolkit-v4.0.3) (2026-12-15)
+
+
+### Dependencies
+
+* **create-gco-app:** this week's create-gco-app updates in one branch ([#1978](https://github.com/galanov-and-co/gco-devkit/issues/1978)) ([6e2f129](https://github.com/galanov-and-co/gco-devkit/commit/6e2f129536d0eb35c44d2c8faa1e1764490c669e))
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
 ## [4.0.2](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v4.0.1...openapi-toolkit-v4.0.2) (2026-12-14)
 
 
