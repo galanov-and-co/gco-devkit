@@ -217,14 +217,14 @@ catalogs:
     # release wave, reproduced at 57.98 min.
     expo: '58.1.1'
     expo-constants: '~58.0.16'
-    expo-file-system: '~58.0.15'
+    expo-file-system: '~58.0.16'
     expo-linking: '~58.0.17'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
     # localeConfig) via its config plugin. Tilde, never caret: a caret admits
     # minors of the SDK's major above bundledNativeModules, which is exactly what
     # turns expo-doctor red.
     expo-localization: '~58.0.5'
-    expo-router: '~58.0.33'
+    expo-router: '~58.0.34'
     expo-splash-screen: '~58.0.15'
     expo-status-bar: '~58.0.5'
     expo-system-ui: '~58.0.7'
@@ -263,7 +263,7 @@ catalogs:
     # catalog-boundary test is what holds this spec, and it compares the SPEC and
     # never the resolved version — a tilde spec legitimately resolves to a later
     # patch.
-    babel-preset-expo: '~58.0.27'
+    babel-preset-expo: '~58.0.28'
     eslint-config-expo: '~58.0.4'
     jest-expo: '~58.0.16'
     # Pinned EXACTLY by `jest-expo@58.0.16`'s own dependencies (rule R4): the
@@ -273,7 +273,7 @@ catalogs:
     # jest-expo's copy: two renderers, at a version no pin chose. It is on its own
     # 1.x line (1.3.0 peers `react ^19.0.0`), so it does not move with `react`;
     # it moves with `jest-expo`, to the version that release pins.
-    test-renderer: '1.3.2'
+    test-renderer: '1.3.0'
 
   # ── catalog:mobile — mobile-only, and Expo does not decide it ─────────────
   #

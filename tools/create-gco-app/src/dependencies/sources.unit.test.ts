@@ -32,7 +32,9 @@ describe('dependency sources', () => {
       await readFile(path.join(REPO_ROOT, 'packages/eslint-rules/package.json'), 'utf-8'),
     ) as { version: string };
 
-    expect(firstPartyPinRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version)).toBeUndefined();
+    expect(
+      firstPartyPinRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version),
+    ).toBeUndefined();
   });
 
   // Renovate moves the pin only after a release publishes, so it may trail the workspace by any release, a major's
@@ -82,10 +84,12 @@ describe('dependency sources', () => {
   it('pins every FormatJS package within the ranges the shipped i18n-cli and i18n declare', async () => {
     const sources = await getDependencySources();
     const declared = async (manifest: string, field: 'dependencies' | 'peerDependencies') =>
-      (JSON.parse(await readFile(path.join(REPO_ROOT, manifest), 'utf-8')) as Record<
-        string,
-        Record<string, string>
-      >)[field] ?? {};
+      (
+        JSON.parse(await readFile(path.join(REPO_ROOT, manifest), 'utf-8')) as Record<
+          string,
+          Record<string, string>
+        >
+      )[field] ?? {};
     const ranges = [
       ['i18n-cli', await declared('tools/i18n-cli/package.json', 'dependencies')],
       ['i18n', await declared('packages/i18n/package.json', 'peerDependencies')],
@@ -115,20 +119,24 @@ describe('dependency sources', () => {
     const tested = Object.fromEntries(
       Object.entries(
         (
-          JSON.parse(await readFile(path.join(REPO_ROOT, 'packages/i18n/package.json'), 'utf-8')) as {
+          JSON.parse(
+            await readFile(path.join(REPO_ROOT, 'packages/i18n/package.json'), 'utf-8'),
+          ) as {
             devDependencies: Record<string, string>;
           }
         ).devDependencies,
       ).filter(([name]) => name.startsWith('@formatjs/intl-')),
     );
     const readme = await readFile(path.join(REPO_ROOT, 'packages/i18n/README.md'), 'utf-8');
-    const paragraph = /\*\*FormatJS versions tested:\*\*([\s\S]*?)\sthe\s+package's\s+devDependencies/.exec(readme)?.[1];
+    const paragraph =
+      /\*\*FormatJS versions tested:\*\*([\s\S]*?)\sthe\s+package's\s+devDependencies/.exec(
+        readme,
+      )?.[1];
     expect(paragraph).toBeDefined();
     const named = Object.fromEntries(
-      [...(paragraph ?? '').matchAll(/\b(intl-[a-z]+) (\d+\.\d+\.\d+)/g)].map(([, name, version]) => [
-        `@formatjs/${name}`,
-        version,
-      ]),
+      [...(paragraph ?? '').matchAll(/\b(intl-[a-z]+) (\d+\.\d+\.\d+)/g)].map(
+        ([, name, version]) => [`@formatjs/${name}`, version],
+      ),
     );
     const catalog = Object.fromEntries(
       Object.entries(sources.catalog).filter(([name]) => name.startsWith('@formatjs/intl-')),
@@ -140,14 +148,18 @@ describe('dependency sources', () => {
     const drift: string[] = [];
     for (const [name, version] of Object.entries(tested)) {
       const pin = catalog[name] ?? '';
-      if (!isExactVersion(pin) || pin !== version) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
+      if (!isExactVersion(pin) || pin !== version)
+        drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
     }
     expect(drift).toEqual([]);
 
     // The fourth copy: the shared preset ties each product's FormatJS that carries locale data at or below the tested
     // release (`allowedVersions: "<=x.y.z"`), and gco-devkit's own renovate.json moves those literals through a regex
     // manager in the `formatjs` group. Each tie must equal the devDependency, and that manager must read all five.
-    const presetText = await readFile(path.join(REPO_ROOT, 'configs/renovate/default.json'), 'utf-8');
+    const presetText = await readFile(
+      path.join(REPO_ROOT, 'configs/renovate/default.json'),
+      'utf-8',
+    );
     const preset = JSON.parse(presetText) as {
       packageRules: { matchPackageNames?: string[]; allowedVersions?: string }[];
     };
@@ -169,7 +181,9 @@ describe('dependency sources', () => {
     const own = JSON.parse(await readFile(path.join(REPO_ROOT, 'renovate.json'), 'utf-8')) as {
       customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[];
     };
-    const manager = own.customManagers.find((m) => m.managerFilePatterns.includes('/^configs/renovate/default\\.json$/'));
+    const manager = own.customManagers.find((m) =>
+      m.managerFilePatterns.includes('/^configs/renovate/default\\.json$/'),
+    );
     expect(manager).toBeDefined();
     const read: Record<string, string | undefined> = {};
     for (const source of manager?.matchStrings ?? []) {
@@ -178,19 +192,6 @@ describe('dependency sources', () => {
       }
     }
     expect(read).toEqual(ties);
-  });
-
-  // GHSA-px8p-9vwx-vf98 is fixed in fflate 0.7.5, and every satori from 0.33.5
-  // pins fflate 0.7.3 exactly. The floor stays on the 0.7 line satori declares.
-  it('floors fflate under satori at the first 0.7.x clear of GHSA-px8p-9vwx-vf98', () => {
-    const fflate = DEPENDENCY_OVERRIDES.filter((o) => o.selector === 'satori>fflate');
-    expect(fflate.map((o) => o.floor)).toEqual(['^0.7.5']);
-    const floor = fflate[0]?.floor ?? '';
-    for (const affected of ['0.7.3', '0.7.4']) {
-      expect(semver.satisfies(affected, floor)).toBe(false);
-    }
-    expect(semver.satisfies('0.7.5', floor)).toBe(true);
-    expect(semver.satisfies('0.8.0', floor)).toBe(false);
   });
 
   // GHSA-c6wh-w8c3-cv3g affects every glob below 14.0.6, and 7.x has no fix. A website's
@@ -258,7 +259,9 @@ describe('dependency sources', () => {
   // babel-plugin-istanbul up to 7.0.1 declares test-exclude ^6.0.0, whose glob ^7.1.4 has no fix.
   it('moves the test-exclude of babel-plugin-istanbul 6 to 7.0.2, under the glob and minimatch floors (GHSA-c6wh-w8c3-cv3g)', () => {
     const testExclude = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>test-exclude'));
-    expect(testExclude.map((o) => [o.selector, o.floor])).toEqual([['babel-plugin-istanbul@6>test-exclude', '^7.0.2']]);
+    expect(testExclude.map((o) => [o.selector, o.floor])).toEqual([
+      ['babel-plugin-istanbul@6>test-exclude', '^7.0.2'],
+    ]);
     const floor = testExclude[0]?.floor ?? '';
     expect(semver.satisfies('6.0.0', floor)).toBe(false);
     expect(semver.satisfies('7.0.2', floor)).toBe(true);
@@ -266,11 +269,14 @@ describe('dependency sources', () => {
     // The moved test-exclude falls under the keys that floor its glob and minimatch.
     for (const child of ['glob', 'minimatch']) {
       const range = /^test-exclude@([^>]+)>/.exec(
-        DEPENDENCY_OVERRIDES.find((o) => o.selector.startsWith('test-exclude@') && o.selector.endsWith(`>${child}`))
-          ?.selector ?? '',
+        DEPENDENCY_OVERRIDES.find(
+          (o) => o.selector.startsWith('test-exclude@') && o.selector.endsWith(`>${child}`),
+        )?.selector ?? '',
       )?.[1];
       expect(range).toBeDefined();
-      expect(semver.minVersion(floor) && semver.satisfies(semver.minVersion(floor)!, range ?? '')).toBe(true);
+      expect(
+        semver.minVersion(floor) && semver.satisfies(semver.minVersion(floor)!, range ?? ''),
+      ).toBe(true);
     }
   });
 
@@ -334,9 +340,8 @@ describe('dependency sources', () => {
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
   // and the Jest and Sentry glob parents and react-native-svg's css-what: a
-  // mobile app only. fflate, chrome-launcher and css-what under svgo: a website
-  // only, through satori, @lhci/cli and astro. ws 8: a website, a worker or a D1,
-  // through wrangler's miniflare.
+  // mobile app only. chrome-launcher and css-what under svgo: a website only,
+  // through @lhci/cli and astro.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -353,23 +358,22 @@ describe('dependency sources', () => {
     'babel-plugin-istanbul@6>test-exclude',
     'css-select@5>css-what',
   ];
-  const WEBSITE = ['satori>fflate', '@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
-  const WRANGLER = ['ws@8'];
+  const WEBSITE = ['@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
-    ['a d1 database alone', [], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
-    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...ESLINT, ...WRANGLER]],
-    ['a worker alone', [{ type: 'worker' }], [], [...ESLINT, ...WRANGLER]],
-    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a d1 database alone', [], [{ type: 'd1' }], ESLINT],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], ESLINT],
+    ['a worker alone', [{ type: 'worker' }], [], ESLINT],
+    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], ESLINT],
     ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO]],
     [
       'a website and a postgres database',
       [{ type: 'website' }],
       [{ type: 'postgres' }],
-      [...ESLINT, ...WEBSITE, ...WRANGLER],
+      [...ESLINT, ...WEBSITE],
     ],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], ESLINT],
     ['a go service alone', [{ type: 'go' }], [], ESLINT],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
@@ -517,10 +521,15 @@ describe('the worker compat date', () => {
         bindings: [],
         componentName: 'api',
         componentPath: 'edge/workers/api',
-        dependencies: { ...sources, compatibility: { ...sources.compatibility, compatibilityDate: '2000-01-02' } },
+        dependencies: {
+          ...sources,
+          compatibility: { ...sources.compatibility, compatibilityDate: '2000-01-02' },
+        },
       },
     );
 
-    expect(rendered.match(/^compatibility_date = .*$/gm)).toStrictEqual(['compatibility_date = "2000-01-02"']);
+    expect(rendered.match(/^compatibility_date = .*$/gm)).toStrictEqual([
+      'compatibility_date = "2000-01-02"',
+    ]);
   });
 });

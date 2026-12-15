@@ -18,9 +18,7 @@ function resolveDependenciesDir(): string {
 
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) {
-    throw new Error(
-      `Unable to locate dependencies directory. Checked: ${candidates.join(', ')}`,
-    );
+    throw new Error(`Unable to locate dependencies directory. Checked: ${candidates.join(', ')}`);
   }
 
   return found;
@@ -147,23 +145,21 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
       'retire when react-native-css-interop publishes a release whose tailwindcss peer ' +
       'admits 4, or when uniwind stops depending on it.',
   },
-  ...OTEL_2X_API_CONSUMERS.map(
-    (consumer): PeerAllowance => ({
-      selector: `${consumer}>@opentelemetry/api`,
-      allowed: '1.10',
-      mobileOnly: false,
-      reason:
-        `${consumer} 2.x caps its @opentelemetry/api peer below 1.10 (only the 3.x line takes ` +
-        'api 1.10), and @sentry/node 10 depends on the 2.x line; the websites reach it ' +
-        'through lighthouse -> @sentry/node, which lighthouse imports only when error reporting ' +
-        'is enabled. api 1.10 adds to the API and SDK 2.x drops the new complex attribute values ' +
-        'with a warning, so the pair runs (gco-devkit#1098).',
-      expiry:
-        `retire when ${consumer} publishes a 2.x release whose api peer admits 1.10, or when ` +
-        'nothing in a fresh scaffold resolves its 2.x line (lighthouse moves to @sentry/node 11, ' +
-        'which no longer depends on the OpenTelemetry SDK).',
-    }),
-  ),
+  ...OTEL_2X_API_CONSUMERS.map((consumer): PeerAllowance => ({
+    selector: `${consumer}>@opentelemetry/api`,
+    allowed: '1.10',
+    mobileOnly: false,
+    reason:
+      `${consumer} 2.x caps its @opentelemetry/api peer below 1.10 (only the 3.x line takes ` +
+      'api 1.10), and @sentry/node 10 depends on the 2.x line; the websites reach it ' +
+      'through lighthouse -> @sentry/node, which lighthouse imports only when error reporting ' +
+      'is enabled. api 1.10 adds to the API and SDK 2.x drops the new complex attribute values ' +
+      'with a warning, so the pair runs (gco-devkit#1098).',
+    expiry:
+      `retire when ${consumer} publishes a 2.x release whose api peer admits 1.10, or when ` +
+      'nothing in a fresh scaffold resolves its 2.x line (lighthouse moves to @sentry/node 11, ' +
+      'which no longer depends on the OpenTelemetry SDK).',
+  })),
 ];
 
 /**
@@ -201,7 +197,10 @@ export interface DependencyOverride {
    * project does not resolve grades NOT USED, and the weekly
    * `check-overrides.yml --apply` strips it.
    */
-  appliesTo: (components: readonly { type: string }[], databases: readonly { type: string }[]) => boolean;
+  appliesTo: (
+    components: readonly { type: string }[],
+    databases: readonly { type: string }[],
+  ) => boolean;
 }
 
 /** A component or any database: every shape whose packages lint with ESLint. */
@@ -254,27 +253,31 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   // through babel-plugin-istanbul) at ^10. Each is versioned: test-exclude 6
   // calls glob 7's default export, which glob 14 dropped, so its glob 7 is
   // cleared by moving test-exclude 6 itself to 7 (below).
-  ...['@jest/reporters@30', 'jest-config@30', 'jest-runtime@30', '@sentry/bundler-plugins@10', 'test-exclude@7'].map(
-    (parent): DependencyOverride => ({
-      selector: `${parent}>glob`,
-      floor: '^14.0.6',
-      reason:
-        'glob 14.0.6 is the first release clear of both GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
-        'bypass, glob 9.0.0 up to 14.0.2) and GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed ' +
-        'when root/cwd holds braces, every version below 14.0.6), and the parent ranges admit 13 or 10 only. Each parent ' +
-        'calls only `glob()` or `glob.sync()` with `cwd`, `nodir`, `dot`, `posix`, `absolute`, `root`, ' +
-        '`windowsPathsNoEscape` and relative `ignore` patterns, which 14 keeps; 14 depends on ' +
-        'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
-      expiry:
-        parent === 'test-exclude@7'
-          ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob below ' +
-            '14.0.6 (GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g) under any test-exclude 7. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
-            'declares ^13.0.6, both inside it, so a parent move to test-exclude 8 re-scopes this floor ' +
-            'to test-exclude@8 rather than retiring it.'
-          : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.6.`,
-      appliesTo: (components) => components.some((c) => c.type === 'mobile'),
-    }),
-  ),
+  ...[
+    '@jest/reporters@30',
+    'jest-config@30',
+    'jest-runtime@30',
+    '@sentry/bundler-plugins@10',
+    'test-exclude@7',
+  ].map((parent): DependencyOverride => ({
+    selector: `${parent}>glob`,
+    floor: '^14.0.6',
+    reason:
+      'glob 14.0.6 is the first release clear of both GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation ' +
+      'bypass, glob 9.0.0 up to 14.0.2) and GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed ' +
+      'when root/cwd holds braces, every version below 14.0.6), and the parent ranges admit 13 or 10 only. Each parent ' +
+      'calls only `glob()` or `glob.sync()` with `cwd`, `nodir`, `dot`, `posix`, `absolute`, `root`, ' +
+      '`windowsPathsNoEscape` and relative `ignore` patterns, which 14 keeps; 14 depends on ' +
+      'minimatch ^11, which clears GHSA-g3hv-75wg-m249 on the same path.',
+    expiry:
+      parent === 'test-exclude@7'
+        ? 'retire when a fresh, gated, override-free scaffold with a mobile app resolves no glob below ' +
+          '14.0.6 (GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g) under any test-exclude 7. test-exclude 7 declares glob ^10.4.1 and 8.0.0 ' +
+          'declares ^13.0.6, both inside it, so a parent move to test-exclude 8 re-scopes this floor ' +
+          'to test-exclude@8 rather than retiring it.'
+        : `retire when a fresh, gated, override-free scaffold with a mobile app resolves ${parent} with glob >= 14.0.6.`,
+    appliesTo: (components) => components.some((c) => c.type === 'mobile'),
+  })),
   {
     // `@7`: without the `babel-plugin-istanbul@6>test-exclude` floor below, the
     // tree would also hold test-exclude 6, which calls minimatch 3's default export.
@@ -304,19 +307,8 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       'up to 7.0.1 declares test-exclude ^6.0.0. test-exclude 7 keeps the class and `shouldInstrument()` that the ' +
       "plugin calls, imports glob's and minimatch's named exports, and falls under the test-exclude 7 glob and " +
       'minimatch floors above.',
-    expiry:
-      'retire when no babel-plugin-istanbul in the tree declares test-exclude below 7.',
+    expiry: 'retire when no babel-plugin-istanbul in the tree declares test-exclude below 7.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
-  },
-  {
-    selector: 'satori>fflate',
-    floor: '^0.7.5',
-    reason:
-      'fflate 0.7.5 is the first 0.7.x clear of GHSA-px8p-9vwx-vf98 (fixed 0.7.5). Every satori ' +
-      'from 0.33.5, the first clear of GHSA-wx4j-mvgx-mqwp, pins fflate 0.7.3 exactly, so no ' +
-      'in-range update reaches the fix.',
-    expiry: 'retire when a satori release in the catalog range declares fflate >= 0.7.5.',
-    appliesTo: (components) => components.some((c) => c.type === 'website'),
   },
   {
     // A website's Lighthouse CI. Scoped to @lhci/cli: lighthouse itself depends
@@ -326,7 +318,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     reason:
       'glob 14.0.6 is the only release clear of GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern ' +
       'bypassed when root/cwd holds braces, every version below 14.0.6). glob 7.2.3 arrives through ' +
-      '@lhci/cli 0.16.1 (the newest) > chrome-launcher 0.13.4 > rimraf 3, which calls glob 7\'s ' +
+      "@lhci/cli 0.16.1 (the newest) > chrome-launcher 0.13.4 > rimraf 3, which calls glob 7's " +
       'callback API, so glob itself cannot move. chrome-launcher 0.14.0 dropped rimraf for fs.rm, and ' +
       "@lhci/cli's `^0.13.4` admits no 0.14+. lhci calls only `Launcher.getInstallations()`, which " +
       '0.15.2 (the newest CommonJS release) still exports.',
@@ -341,19 +333,17 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
       ['svgo@4', 'retire when the svgo in the tree declares css-what >= 8.1.0.'],
       ['css-select@6', 'retire when no css-select 6 in the tree declares css-what below 8.1.0.'],
     ] as const
-  ).map(
-    ([parent, expiry]): DependencyOverride => ({
-      selector: `${parent}>css-what`,
-      floor: '^8.1.0',
-      reason:
-        `${CSS_WHAT_ADVISORIES} svgo 4.1.0 (the newest, under astro) and its css-select 6.0.0 both declare css-what ^7. ` +
-        "css-what 8.0.0's only breaking change is ESM-only (Node >= 20.19): svgo's and css-select's ESM builds import " +
-        "it, and their CommonJS builds load it through Node's require(esm). css-select 7 takes css-what 8 but also new " +
-        'domhandler, domutils, nth-check and boolbase majors, so only css-what moves, and only under these two parents.',
-      expiry,
-      appliesTo: (components) => components.some((c) => c.type === 'website'),
-    }),
-  ),
+  ).map(([parent, expiry]): DependencyOverride => ({
+    selector: `${parent}>css-what`,
+    floor: '^8.1.0',
+    reason:
+      `${CSS_WHAT_ADVISORIES} svgo 4.1.0 (the newest, under astro) and its css-select 6.0.0 both declare css-what ^7. ` +
+      "css-what 8.0.0's only breaking change is ESM-only (Node >= 20.19): svgo's and css-select's ESM builds import " +
+      "it, and their CommonJS builds load it through Node's require(esm). css-select 7 takes css-what 8 but also new " +
+      'domhandler, domutils, nth-check and boolbase majors, so only css-what moves, and only under these two parents.',
+    expiry,
+    appliesTo: (components) => components.some((c) => c.type === 'website'),
+  })),
   {
     // A mobile app's react-native-svg, whose `SvgCss` and `SvgCssUri` select
     // elements through css-select 5.
@@ -362,24 +352,10 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     reason:
       `${CSS_WHAT_ADVISORIES} react-native-svg 15.16.2 (the newest) declares css-select ^5.1.0, and css-select 5.2.2 ` +
       "(the newest 5.x) declares css-what ^6.1.0. css-what 8.0.0's only breaking change is ESM-only: Metro resolves " +
-      "its `default` export and Babel compiles it into the app bundle. css-select 6 still declares css-what ^7, and 7 " +
-      "moves domhandler, domutils, nth-check and boolbase majors under react-native-svg, so only css-what moves.",
+      'its `default` export and Babel compiles it into the app bundle. css-select 6 still declares css-what ^7, and 7 ' +
+      'moves domhandler, domutils, nth-check and boolbase majors under react-native-svg, so only css-what moves.',
     expiry: 'retire when no css-select 5 in the tree declares css-what below 8.1.0.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
-  },
-  {
-    // Version-scoped, not `miniflare>ws`: a `name@range` key is one the weekly
-    // checker can grade, so it reports this floor STALE once miniflare moves.
-    selector: 'ws@8',
-    floor: '^8.23.0',
-    reason:
-      'ws 8.23.0 is the first 8.x clear of GHSA-37g9-w4hg-h9qr (unbounded automatic pong ' +
-      'responses, 8.0.0 below 8.23.0). miniflare, which wrangler brings, pins ws 8.21.0 ' +
-      'exactly, so no in-range update reaches the fix.',
-    expiry: 'retire when the miniflare the catalog wrangler depends on declares ws >= 8.23.0.',
-    appliesTo: (components, databases) =>
-      components.some((c) => c.type === 'website' || c.type === 'worker') ||
-      databases.some((d) => d.type === 'd1'),
   },
 ];
 
@@ -402,12 +378,6 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * @expo/fingerprint 0.21 (SDK 58) has no glob dependency, so it carries no
  * glob floor.
  *
- * The fflate floor: measured on 2026-11-19 by `pnpm why -r fflate` on a
- * published scaffold with every component type and a D1 database. fflate's
- * only parents are satori, a website devDependency, and satori's
- * @shuding/opentype.js, whose ^0.7.3 admits the fix and takes it from the same
- * resolution, so the floor arrives with a website only.
- *
  * The chrome-launcher floor: measured on 2026-12-08 by `pnpm why -r glob@7.2.3`
  * on a fresh create-gco-app 10.1.0 scaffold with a website. Its only path is the
  * website's @lhci/cli devDependency, so the floor arrives with a website only.
@@ -424,12 +394,6 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * @react-native/jest-preset 0.88.1 > babel-jest 29.7.0 > babel-plugin-istanbul
  * 6.1.1 > test-exclude 6.0.0, beside Jest 30's babel-plugin-istanbul 8.0.0 >
  * test-exclude 7.0.2. It arrives with a mobile app only.
- *
- * The ws floor: read on 2026-12-02 from the manifests. The website, worker and
- * D1 templates each declare `wrangler`; the catalog's wrangler 4.168.0 depends
- * on miniflare 5.20261123.1-beta, which pins ws 8.21.0, as do 5.20261117.0-beta
- * (under the catalog's vitest-plugin 1.8.4, through its wrangler 4.164.0) and
- * the newest, 5.20261129.0-beta. Go, Postgres and mobile declare no wrangler.
  */
 export function overridesFor(
   components: readonly { type: string }[],
@@ -496,9 +460,7 @@ interface SourceWorkspace {
 
 let cachedSources: Promise<TemplateDependencies> | undefined;
 
-async function loadCatalogs(): Promise<
-  Pick<TemplateDependencies, 'catalog' | 'catalogs'>
-> {
+async function loadCatalogs(): Promise<Pick<TemplateDependencies, 'catalog' | 'catalogs'>> {
   const workspacePath = path.join(DEPENDENCIES_DIR, 'pnpm', 'pnpm-workspace.yaml');
   const content = await readFile(workspacePath, 'utf-8');
   const parsed = yaml.parse(content) as SourceWorkspace;
