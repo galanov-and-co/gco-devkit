@@ -100,7 +100,7 @@ describe('acceptance proof-of-life — full-stack [structure]', () => {
   // entry's `args` actually launch `@galanov-and-co/gco-wiki-mcp` — was ported
   // there first and proven to fail on a wrong package name.
 
-  it('structure — website Dockerfile has no dangling COPY source (F4 class)', async () => {
+  it('structure — website Dockerfile has no dangling COPY source', async () => {
     const dangling = await findDanglingCopyRefs(
       scaffold.projectDir,
       'website/main/Dockerfile',

@@ -85,7 +85,7 @@ const shapeOf = ({ type, name, localized, role }: { type: string; name: string; 
   `${type}:${name}${role === undefined ? '' : `:${role}`}${localized === true ? ':localized' : ''}`;
 
 describe('the acceptance scenario matrix', () => {
-  it('carries 13 scenarios: the 12 §9 verification shapes the scaffolder accepts plus full-multi-stack', () => {
+  it('carries 13 scenarios: the 12 verification shapes the scaffolder accepts plus full-multi-stack', () => {
     expect(SCENARIOS).toHaveLength(13);
     expect(SCENARIOS.filter((s) => s.slug !== 'full-multi-stack')).toHaveLength(12);
   });
