@@ -135,11 +135,20 @@ async function installOtherI18nCli(): Promise<void> {
 /** Every file under `dir` with its content, every link with its target, and every directory, by relative path. */
 async function treeOf(dir: string): Promise<Record<string, string>> {
   const tree: Record<string, string> = {};
-  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
-    const full = path.join(entry.parentPath, entry.name);
-    if (entry.isSymbolicLink()) tree[path.relative(dir, full)] = `(link) ${await readlink(full)}`;
-    else tree[path.relative(dir, full)] = entry.isDirectory() ? '(directory)' : await readText(full);
-  }
+  // One directory at a time: a recursive `readdir` also lists what a link leads to, and the link `installOtherI18nCli`
+  // makes leads into pnpm's store, whose links form cycles.
+  const walk = async (at: string): Promise<void> => {
+    for (const entry of await readdir(at, { withFileTypes: true })) {
+      const full = path.join(at, entry.name);
+      const rel = path.relative(dir, full);
+      if (entry.isSymbolicLink()) tree[rel] = `(link) ${await readlink(full)}`;
+      else if (entry.isDirectory()) {
+        tree[rel] = '(directory)';
+        await walk(full);
+      } else tree[rel] = await readText(full);
+    }
+  };
+  await walk(dir);
   return tree;
 }
 
