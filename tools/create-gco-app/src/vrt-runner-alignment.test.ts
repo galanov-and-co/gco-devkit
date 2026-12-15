@@ -86,6 +86,9 @@ function alignmentError(inputs: AlignmentInputs): string | undefined {
   if (!inputs.dockerfile.includes('chmod -R a+rwX "$COREPACK_HOME"')) {
     return 'Dockerfile must make COREPACK_HOME writable by every uid (chmod -R a+rwX "$COREPACK_HOME"), so a project pinning another pnpm can still fetch it';
   }
+  if (!inputs.dockerfile.includes('&& pnpm --version \\\n && chmod -R a+rwX "$COREPACK_HOME"')) {
+    return 'Dockerfile must run pnpm --version before the chmod: pnpm 12 downloads its native binary on first run';
+  }
 
   return undefined;
 }
@@ -231,7 +234,7 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
     ).rejects.toThrow('COREPACK_HOME outside /root');
     await expect(
       Promise.resolve().then(() =>
-        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace(' && chmod -R a+rwX "$COREPACK_HOME" \\\n', '') }),
+        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace(' \\\n && chmod -R a+rwX "$COREPACK_HOME"', '') }),
       ),
     ).rejects.toThrow('writable by every uid');
     // Read-only for other uids: the baked pnpm still runs, a different pinned pnpm cannot be fetched.
@@ -240,6 +243,12 @@ describe('VRT runner alignment — Dockerfile, catalog, rendered scripts, releas
         expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace('chmod -R a+rwX', 'chmod -R a+rX') }),
       ),
     ).rejects.toThrow('writable by every uid');
+    // No native binary in the image: every container downloads it, and none runs offline.
+    await expect(
+      Promise.resolve().then(() =>
+        expectAligned({ ...inputs, dockerfile: inputs.dockerfile.replace(' && pnpm --version \\\n', '') }),
+      ),
+    ).rejects.toThrow('pnpm --version before the chmod');
   });
 
   it('rejects a vrt:update-only image-major edit (seeded mutation)', async () => {
