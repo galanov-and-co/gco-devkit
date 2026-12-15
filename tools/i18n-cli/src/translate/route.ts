@@ -1,13 +1,12 @@
 /**
- * The routing (decisions.md PD-27, option C): translation on the `high` row of `@galanov-and-co/agent` by
- * default, and one retry on `max` for a key still disputed, a passage still mislabelled or a `cannot` batch before it
- * counts. The tool, not the agent, picks the cells (the owner's reviewer ruling, second review of 2026-09-27): a
- * row's cells come from `rowCells(row)`, the translator is the first logged-in one, and the reviewer is the first
- * cell of the other provider in the same row. With one provider logged in, review runs on the translator's cell in a
- * new session, a logged exception (PD-18): the route says `singleProvider`, the lockfile marks the review and the run
- * summary names it. Given the partner row's cells (`--providers`, PD-129), that review runs instead on the
- * translator's provider's cell of the partner row when its model differs, so no model reviews its own first-pass
- * translation (round 2 re-reviews the reviewer's own correction on the same cell).
+ * The routing: translation on the `high` row of `@galanov-and-co/agent` by default, and one retry on `max` for a key
+ * still disputed, a passage still mislabelled or a `cannot` batch before it counts. The tool, not the agent, picks
+ * the cells: a row's cells come from `rowCells(row)`, the translator is the first logged-in one, and the reviewer is
+ * the first cell of the other provider in the same row. With one provider logged in, review runs on the translator's
+ * cell in a new session, a logged exception: the route says `singleProvider`, the lockfile marks the review and the
+ * run summary names it. Given the partner row's cells (`--providers`), that review runs instead on the translator's
+ * provider's cell of the partner row when its model differs, so no model reviews its own first-pass translation
+ * (round 2 re-reviews the reviewer's own correction on the same cell).
  */
 import { loadAgent } from './agent.js';
 import type { AgentModule } from './agent.js';
@@ -26,7 +25,7 @@ export interface RowCell {
 
 /**
  * `row`'s cells in the agent's order, which is its priority order: those of a harness the tool declares, so no call
- * is routed to a harness billed by key (decisions.md PD-178). `load` is the agent; a test passes its own table.
+ * is routed to a harness billed by key. `load` is the agent; a test passes its own table.
  * @throws on a row the agent does not have, and on one with no such cell.
  */
 export async function rowCells(row: string, load: () => Promise<Pick<AgentModule, 'models'>> = loadAgent): Promise<RowCell[]> {
@@ -46,7 +45,7 @@ export interface Cells {
   readonly singleProvider?: boolean;
 }
 
-/** The row whose cells review a single-provider row under `--providers` (PD-129): the default and retry rows partner each other; any other row has none. */
+/** The row whose cells review a single-provider row under `--providers`: the default and retry rows partner each other; any other row has none. */
 export const partnerRow = (row: string): string | undefined => (row === RETRY_ROW ? DEFAULT_ROW : row === DEFAULT_ROW ? RETRY_ROW : undefined);
 
 /** A partner row's name and its cells in the row's order. */

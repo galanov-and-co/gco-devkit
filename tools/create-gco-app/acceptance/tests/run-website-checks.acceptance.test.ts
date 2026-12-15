@@ -1756,14 +1756,14 @@ function websiteChecks(
             report.pages.map((p) => p.pagePath).join(', '),
         ).toBeDefined();
 
-        // (1) Island JS is MEASURED. Pre-Phase-3 this was 0 B: island entries
+        // (1) Island JS is MEASURED. It once read 0 B: island entries
         // load via a runtime import() off `<astro-island>` attributes, which the
         // markup-only discovery never parsed.
         const javascript = page!.assets.external['javascript'];
         expect(
           javascript?.transferSize ?? 0,
           `javascript transferSize is 0 on a page carrying a hydrated island — ` +
-            `island discovery has regressed to the pre-Phase-3 blind spot`,
+            `island discovery has regressed: it no longer follows the island's runtime import`,
         ).toBeGreaterThan(0);
 
         // (2) …and ATTRIBUTED to the island that pulls it in. Chunk FILENAMES

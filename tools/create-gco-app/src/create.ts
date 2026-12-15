@@ -686,7 +686,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // worker/go but a host inherits an implicit single-DB binding when exactly
   // one DB of the matching type exists (and stays unbound otherwise). A host
   // binds a D1 only when asked. Computing it here lets the README render
-  // (step 5) and the F15 notice see the final bindings.
+  // (step 5) and the unbound notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
     const bindings = hosts.includes(name) ? [] : inferImplicitBinding(type, requestedDatabases);
     const bare: Component = { type, name, path: resolveComponentPath(type, name) };
@@ -695,7 +695,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
 
-  // F15: worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
+  // Worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
   // the type they would bind, so no auto-pick). Drives the README section and
   // the post-scaffold CLI notice.
   const unboundComponents = findAmbiguouslyUnbound(

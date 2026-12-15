@@ -213,7 +213,8 @@ function readLanguage(raw: unknown, index: number, problems: Problems): SourceLa
   const glotlid = text(where, raw, 'glotlid', problems);
   if (glotlid !== '' && !GLOTLID.test(glotlid)) problems.push(`${where}: "glotlid" must look like xxx_Scrp`);
   const glotlidAccepted = acceptedLabels(where, raw['glotlid_accepted'], problems);
-  // Language-ID never reads a `lid: off` language's labels, so the drill writes them only for `lid: on` (decisions.md PD-125).
+  // Language-ID never reads a `lid: off` language's labels, so the drill writes them only for `lid:
+  // on`.
   if (glotlidAccepted !== undefined && raw['lid'] === 'off') problems.push(`${where}: "glotlid_accepted" is written only where "lid" is on`);
 
   const cldr = flags(`${where}.cldr`, raw['cldr'], DATA_SETS, problems);

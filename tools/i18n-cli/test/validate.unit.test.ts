@@ -10,7 +10,7 @@ const text = (message: string): string => {
   return textOf(catalog['k']);
 };
 
-describe('the script validator (decisions.md PD-21)', () => {
+describe('the script validator', () => {
   it.each([
     ['ru', 'This is an English sentence.'],
     ['ru', 'Welcome to Nightale'],
@@ -20,7 +20,7 @@ describe('the script validator (decisions.md PD-21)', () => {
     expect(scriptProblem(text(message), tag, ['Nightale'])).toMatch(/which is not/);
   });
 
-  // PD-21's cases: a keep term inside Russian, a URL in Arabic, {count} in Japanese.
+  // A keep term inside Russian, a URL in Arabic, {count} in Japanese.
   it.each([
     ['ar', 'زر https://example.com/path أو اكتب إلى help@example.com'],
     ['ja', '{count} 件のお知らせ'],
@@ -47,8 +47,9 @@ describe('the script validator (decisions.md PD-21)', () => {
     }
   });
 
-  // The brief shows the native name to both models (translate/brief.ts): `os` carried Latin æ, the letter step 10's
-  // run then disputed 17 keys over. `sr` names its Cyrillic and Latin spellings on purpose.
+  // The brief shows the native name to both models (translate/brief.ts): `os` carried
+  // Latin æ, the letter a template run once disputed 17 keys over. `sr` names its
+  // Cyrillic and Latin spellings on purpose.
   it("finds every registry native name in its language's own script, sr's two spellings apart", () => {
     const foreign = LANGUAGES.filter((language) => scriptProblem(language.nativeName, language.code, []) !== undefined).map((language) => language.code);
     expect(foreign).toEqual(['sr']);

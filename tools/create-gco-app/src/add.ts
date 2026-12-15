@@ -281,8 +281,8 @@ export function inferImplicitBinding(
 /**
  * A worker/go component left UNBOUND because its `--components` spec was
  * ambiguous — there are ≥2 DBs of the type it would bind (d1 for workers,
- * postgres for go), so the locked Phase-1 "no auto-pick on ambiguity" rule
- * declined to pick one. This is the discoverability signal for F15: a
+ * postgres for go), so the "no auto-pick on ambiguity" rule
+ * declined to pick one. This is the discoverability signal for it: a
  * worker/go with NO DBs of its type at all is intentionally stateless and is
  * NOT reported here — only the ambiguous case (≥2 candidates, none picked).
  */
@@ -324,7 +324,7 @@ export function findAmbiguouslyUnbound(
 }
 
 /**
- * Render the human-readable F15 unbound-discoverability notice as a list of
+ * Render the human-readable unbound-discoverability notice as a list of
  * lines. Shared by the `create` and `add` CLI paths. Returns `[]` when the
  * unbound list is empty (caller prints nothing).
  */
@@ -463,7 +463,7 @@ export interface AddComponentResult {
    */
   staleAfterRebase: string[];
   /**
-   * F15: set when the just-added worker/go component was left unbound by an
+   * Set when the just-added worker/go component was left unbound by an
    * ambiguous DB spec (≥2 DBs of the type it would bind, no explicit
    * binding). The `add` CLI prints a discoverability notice for it.
    * `null` when the component is bound or intentionally stateless.
@@ -779,7 +779,7 @@ export async function addComponent(
 
   const openapiConfigChanged = (await readTextOrNull(openapiConfigPath)) !== openapiConfigBefore;
 
-  // F15: report when this worker/go was left unbound by an ambiguous DB spec.
+  // Report when this worker/go was left unbound by an ambiguous DB spec.
   const ambiguouslyUnbound =
     findAmbiguouslyUnbound([component], manifest.spec.databases)[0] ?? null;
 

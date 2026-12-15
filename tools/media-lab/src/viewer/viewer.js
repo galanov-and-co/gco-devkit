@@ -11,37 +11,37 @@
  * pragma leans on. `allowJs` is what puts this file in front of the checker at
  * all and `checkJs: false` is what keeps the pragma opt-in; the DOM libs are
  * what let it resolve. **Removing `allowJs` from that config does not merely
- * relax a suite setting — it silently drops the largest file in the phase out of
+ * relax a suite setting — it silently drops the largest file in the package out of
  * every gate**, with `// @ts-check` still sitting at the top saying otherwise.
  * `pnpm lint:tsc` is what runs it.
  *
- * It is worth the line: this is the largest file in the phase, it holds all
- * five of contract §7's data-loss guards, and `gradeShapeProblem` below must
+ * It is worth the line: this is the largest file in the package, it holds all
+ * five of the data-loss guards, and `gradeShapeProblem` below must
  * not drift from `grades.ts`'s `shapeProblem` — the drift that deletes.
  */
 /**
- * The contact sheet's viewer — plan steps 4.2, 4.6 and 4.14.
+ * The contact sheet's viewer.
  *
- * **One emitted file, three units.** Contract §4 fixes the emitted asset list
+ * **One emitted file, three units.** The emitted asset list is fixed
  * at `sheet.html`, `manifest.json` and `viewer.js`, so this file is never split
- * into several modules: unit 2b (keyboard grading and grades persistence,
- * contract §7) and unit 2c (the dummy-text overlay, click-to-zoom and the
+ * into several modules: unit 2b (keyboard grading and grades persistence)
+ * and unit 2c (the dummy-text overlay, click-to-zoom and the
  * filters) land *inside* it. Everything they need is a named export or a
  * documented DOM attribute, listed under "Seams" below.
  *
- * **One viewer, two pages.** `sheet.html` and `sheet.blind.html` differ by a
- * single line — the `#manifest-src` JSON script naming the manifest to fetch
- * (contract §4). This module reads that line rather than being emitted twice.
+ * **One viewer, two pages.** `sheet.html` and `sheet.blind.html` differ by a single
+ * line — the `#manifest-src` JSON script naming the manifest to fetch. This module
+ * reads that line rather than being emitted twice.
  *
- * **Blind mode omits; it does not hide** (contract §7). The blind manifest is
+ * **Blind mode omits; it does not hide**. The blind manifest is
  * an allowlist of six keys, and this module renders *only what is present*: a
  * field the emitter omitted is never synthesised, defaulted or labelled. That
  * is why every optional field is read through {@link present} rather than with
  * `??` — a default is exactly the identity affordance blind mode exists to
  * remove, and `item.outcome ?? 'ok'` would label every blind cell with the
- * enum contract §7 refuses to send.
+ * enum blind mode refuses to send.
  *
- * ## Layout (step 4.6)
+ * ## Layout
  *
  * A **column is one arm** and a **row is one subject**; the cell where they
  * meet holds **every replicate of that subject × arm, side by side in one
@@ -49,11 +49,11 @@
  * acceptable?"* is a different question from *"is the best good?"*, and it is
  * the one that predicts production.
  *
- * ## The render budget (step 4.14)
+ * ## The render budget
  *
  * A full sweep is ~48 full-resolution objects, ~250 MB if the page loads them
  * eagerly. No thumbnail exists to load instead — the tool writes one object per
- * request and contract §10 forbids re-encoding — so the budget is spent three
+ * request and never re-encodes — so the budget is spent three
  * ways: every image is `loading="lazy"` and `decoding="async"` inside a
  * **fixed box** it reserves before it decodes, and only a bounded batch of
  * cells is materialised at a time ({@link cellsPerBatch}). The batch is sized
@@ -76,13 +76,13 @@
  *   of that same predicate, which is what lets unit 2b's `←`/`→` and `z` act on
  *   the **visible** set without reaching across into unit 2c's filters.
  * - `DOM.attr.overlaySlot` — an empty, pointer-transparent element pinned to
- *   the **lower third** of every frame, which is where step 4.9's dummy
+ *   the **lower third** of every frame, which is where the dummy
  *   paragraph composites.
  * - `DOM.id.toolbar` — the empty control region for unit 2b's unsaved-grade
  *   indicator and unit 2c's filter controls.
  * - {@link setStatus} — the one place the page speaks to the grader.
  *
- * ## Grading (unit 2b — plan steps 4.7 and 4.8, contract §7)
+ * ## Grading (unit 2b)
  *
  * Everything below {@link GRADE_RECORD_VERSION} is the grading half, landed
  * *inside* this file for the emitted-asset reason above. It is additive: it
@@ -92,8 +92,8 @@
  */
 
 /**
- * The id contract §4 fixes on the JSON script naming this page's manifest.
- * The **only** difference between `sheet.html` and `sheet.blind.html`.
+ * The id of the JSON script naming this page's manifest. The **only**
+ * difference between `sheet.html` and `sheet.blind.html`.
  */
 export const MANIFEST_SRC_ID = 'manifest-src';
 
@@ -120,14 +120,14 @@ export const DOM = Object.freeze({
     notices: 'sheet-notices',
     /** The run line in the masthead. */
     run: 'sheet-run',
-    /** The render-budget reveal control (step 4.14). */
+    /** The render-budget reveal control. */
     reveal: 'sheet-reveal',
 
     // --- unit 2b (grading) additions. Extending this object rather than
     // declaring a second one keeps the page's DOM contract in one place.
     /** The grading control group mounted into the toolbar. */
     grading: 'sheet-grading',
-    /** `N grades not yet saved to disk` (contract §7). */
+    /** `N grades not yet saved to disk`. */
     unsaved: 'sheet-unsaved',
     /** The keymap panel `?` toggles. */
     help: 'sheet-help',
@@ -151,13 +151,13 @@ export const DOM = Object.freeze({
     filterSubject: 'sheet-filter-subject',
     /** The verdict filter, fed by unit 2b's store. */
     filterVerdict: 'sheet-filter-verdict',
-    /** Toggles step 4.9's paragraph. */
+    /** Toggles the dummy paragraph. */
     overlayToggle: 'sheet-overlay',
     /** Toggles the per-frame object path. */
     pathsToggle: 'sheet-paths',
     /** Restores every per-item hide. Hidden while nothing is hidden. */
     restore: 'sheet-restore',
-    /** Step 4.10's zoom layer. */
+    /** The zoom layer. */
     zoom: 'sheet-zoom',
     /** The zoomed object, at native resolution. */
     zoomImage: 'sheet-zoom-image',
@@ -185,7 +185,7 @@ export const DOM = Object.freeze({
     verdictBadge: 'data-verdict-badge',
     /** Present on the one figure the keymap acts against. */
     cursor: 'data-cursor',
-    /** Present on a figure carrying contract §7's optional `note`. */
+    /** Present on a figure carrying the optional `note`. */
     note: 'data-note',
     /** The grading control group. */
     grading: 'data-grading',
@@ -193,7 +193,7 @@ export const DOM = Object.freeze({
     // --- unit 2c (overlay, zoom, filters) additions.
     /** The filter/toggle control group. */
     review: 'data-review',
-    /** Step 4.9's composited paragraph, inside `overlaySlot`. */
+    /** The composited dummy paragraph, inside `overlaySlot`. */
     overlayText: 'data-overlay-text',
     /** The frame's object path — how a rejected image is found on disk. */
     objectPath: 'data-object-path',
@@ -208,14 +208,14 @@ export const DOM = Object.freeze({
  * The fixed pixel box every image reserves, matching `--cell-box` in
  * `sheet.html`. Set as `width`/`height` **attributes** rather than only in CSS:
  * a lazily-loaded image with no intrinsic size reserves nothing, and the page
- * reflows on every decode as the grader scrolls — which is the jank step 4.14
- * exists to prevent. `object-fit: contain` keeps the aspect ratio honest inside
+ * reflows on every decode as the grader scrolls — which is the jank this
+ * prevents. `object-fit: contain` keeps the aspect ratio honest inside
  * the square box.
  */
 export const CELL_BOX_PX = 240;
 
 /**
- * Images materialised per batch (step 4.14). Half a full sweep's ~48 objects:
+ * Images materialised per batch. Half a full sweep's ~48 objects:
  * enough that a two-arm study draws in one batch, bounded enough that a wide
  * study does not transfer a quarter of a gigabyte before the first paint.
  */
@@ -293,7 +293,7 @@ export function isBlind(manifest) {
 }
 
 /**
- * Reads the manifest URL from the `#manifest-src` line (contract §4).
+ * Reads the manifest URL from the `#manifest-src` line.
  *
  * @param {Document} doc
  * @returns {string}
@@ -322,7 +322,7 @@ export function readManifestSrc(doc) {
  * How many whole cells fit in one image budget.
  *
  * Rounded **down** to whole cells and floored at one: a cell whose replicates
- * are split across two batches loses the side-by-side comparison step 4.6
+ * are split across two batches loses the side-by-side comparison the row
  * exists for, and a study with more replicates than the budget must still draw
  * something.
  *
@@ -355,19 +355,19 @@ export function cellsPerBatch(imageBudget, replicateCount) {
  */
 
 /**
- * Groups a manifest into the row-and-column layout step 4.6 fixes.
+ * Groups a manifest into the row-and-column layout.
  *
  * **Axis order comes from the manifest and is never re-sorted here.** The
  * emitter owns it: a sighted emission keeps the config's arm order, and a blind
- * one is deliberately permuted (contract §7) — a viewer that sorted would undo
+ * one is deliberately permuted — a viewer that sorted would undo
  * the blinding.
  *
  * A cell with no items is kept rather than dropped, so one arm failing every
  * cell leaves a visible gap in the grid instead of silently collapsing a column
  * and making the study look narrower than it is.
  *
- * **Cells are keyed two-dimensionally, never by a concatenated string.** Contract
- * §2 bounds an `arm.id` and a `subject.id` only by a 64-byte cap, so both are
+ * **Cells are keyed two-dimensionally, never by a concatenated string.**
+ * An `arm.id` and a `subject.id` are bounded only by a 64-byte cap, so both are
  * arbitrary text: `subject + arm` puts `('s1', 'a')` and `('s', '1a')` in one
  * bucket, which renders an object under an arm that did not produce it — on the
  * one surface whose entire purpose is arm-vs-arm comparison — while duplicating
@@ -729,8 +729,8 @@ export function renderSheet(options) {
    * frame that simply has not been drawn yet — and navigation would then refuse
    * to walk past the cap's edge instead of revealing through it.
    *
-   * A key that is not in the grid at all (an `unplaced` item, contract §7 says
-   * nothing about placing one) is not visible: it has no figure to move to.
+   * A key that is not in the grid at all (an `unplaced` item) is not visible: it has no
+   * figure to move to.
    *
    * @param {string} requestKey
    * @returns {boolean}
@@ -834,7 +834,7 @@ export async function boot(options = {}) {
   try {
     // `cache: 'no-store'`, for the same reason the grades read carries it:
     // `sheet` rewrites this file on every regeneration, and a **blind** manifest
-    // carries a fresh per-invocation token permutation (contract §7). A cached
+    // carries a fresh per-invocation token permutation. A cached
     // one is a coherent old sheet pointing at a stale token mapping — every
     // verdict lands on the right `requestKey` and every conclusion on the wrong
     // arm.
@@ -895,7 +895,7 @@ export function setStatus(doc, message, tone) {
  * Repeats are dropped, so a merge before every write does not stack the same
  * warning three deep.
  *
- * Falls back to {@link setStatus} where the region is absent: plan step 4.5
+ * Falls back to {@link setStatus} where the region is absent: `sheet`
  * re-emits `manifest.json` but leaves an existing `sheet.html` alone, so a
  * newer `viewer.js` really can run against an older page.
  *
@@ -923,7 +923,7 @@ export function addNotice(doc, message, tone) {
 }
 
 /**
- * One frame: the fixed image box, the lower-third overlay slot step 4.9 fills,
+ * One frame: the fixed image box, the lower-third overlay slot for the dummy paragraph,
  * and the caption carrying the replicate's frame number.
  *
  * @param {Document} doc
@@ -979,12 +979,12 @@ function renderFigure(doc, item, blind) {
   number.textContent = replicate;
   caption.append(number);
 
-  // Only a *failed* outcome is drawn. Contract §6 makes `ok` and `cached` the
-  // same result — a re-run is genuinely free — and plan step 4.5 requires the
-  // viewer not to distinguish them; a badge reading "cached" would be a stable
-  // per-column label naming the untouched arm after the ordinary loop edit,
-  // which is exactly what contract §7 keeps out of the blind manifest. And in
-  // blind mode the field is absent, so nothing is drawn at all.
+  // Only a *failed* outcome is drawn. `ok` and `cached` are the same result —
+  // a re-run is genuinely free — so the viewer does not distinguish them; a
+  // badge reading "cached" would be a stable per-column label naming the
+  // untouched arm after the ordinary loop edit, which is exactly what is kept
+  // out of the blind manifest. And in blind mode the field is absent, so
+  // nothing is drawn at all.
   if (!blind && present(item, 'outcome') && !SUCCESS_OUTCOMES.includes(String(item['outcome']))) {
     const outcome = doc.createElement('span');
     outcome.className = 'frame__flag';
@@ -1025,14 +1025,14 @@ function observeReveal(root, reveal, revealMore) {
  *
  * The declared half comes first because the emitter owns that order: a sighted
  * emission keeps the config's arm order and a blind one is deliberately
- * permuted (contract §7), so re-sorting would undo the blinding.
+ * permuted, so re-sorting would undo the blinding.
  *
  * The appended half is what keeps the fallback's promise honest. Returning the
  * declaration verbatim drops every item whose label is not in it — out of the
  * grid, out of `order`, out of `figures`: never rendered, never navigable,
  * never gradable — while the frame counter, built from `manifest.items`, still
  * counts it. A paid cell invisible to the review surface is exactly the failure
- * contract §6's `cached` row exists to prevent, arriving through another door,
+ * the `cached` row exists to prevent, arriving through another door,
  * and silence is the one response that is wrong. An item carrying *no* label at
  * all cannot be placed on either axis; `buildLayout` counts those and
  * {@link renderSheet} says so.
@@ -1064,12 +1064,11 @@ function describe(error) {
 
 /* ===========================================================================
  * UNIT 2b — KEYBOARD GRADING AND GRADE PERSISTENCE
- * Plan steps 4.7 and 4.8; contract.md §7 governs every line of it.
  *
- * `decisions.md` §9 prices a full sweep at ~20 minutes of generation against
- * 1.5–2 hours of grading. A lost object is re-paid for in minutes; a lost
- * verdict is re-earned in hours. Five guards below exist only because removing
- * any one of them destroys verdicts *silently*, and each is named where it is
+ * A full sweep costs ~20 minutes of generation against 1.5–2 hours of
+ * grading. A lost object is re-paid for in minutes; a lost verdict is
+ * re-earned in hours. Five guards below exist only because removing any one
+ * of them destroys verdicts *silently*, and each is named where it is
  * implemented:
  *
  *   G1  merge on load AND again immediately before every write
@@ -1081,11 +1080,11 @@ function describe(error) {
  *       every skipped line is carried through verbatim
  * ======================================================================== */
 
-/** The `v` contract §7 fixes on every grade record. Mirrors `grades.ts`. */
+/** The `v` on every grade record. Mirrors `grades.ts`. */
 export const GRADE_RECORD_VERSION = 1;
 
 /**
- * Contract §7's verdicts, in the keymap's order (`1` keep · `2` maybe ·
+ * The verdicts, in the keymap's order (`1` keep · `2` maybe ·
  * `3` reject). A **closed** set, exactly as `grades.ts` declares it: the page
  * and the CLI read and write one file, so a value either surface cannot
  * interpret must not enter it.
@@ -1093,7 +1092,7 @@ export const GRADE_RECORD_VERSION = 1;
 export const VERDICTS = Object.freeze(['keep', 'maybe', 'reject']);
 
 /**
- * The study-level store, relative to this page at `out/<runId>/` (contract §4).
+ * The study-level store, relative to this page at `out/<runId>/`.
  * **Study-level, never per-run**: `requestKey` is run-independent and the File
  * System Access handle persists across runs, so a per-run file would write run
  * 2's accumulated superset into run 1's file.
@@ -1104,14 +1103,13 @@ export const GRADES_URL = '../grades.jsonl';
 export const GRADES_FILE_NAME = 'grades.jsonl';
 
 /**
- * Contract §7's keymap, **fixed there** because the Definition of Done depends
- * on it: `1` keep · `2` maybe · `3` reject · `←`/`→` navigate · `n` note ·
- * `z` zoom · `?` help.
+ * The keymap, fixed: `1` keep · `2` maybe · `3` reject · `←`/`→` navigate ·
+ * `n` note · `z` zoom · `?` help.
  *
  * The three export routes are **buttons, not keys**, and that is deliberate on
  * two counts: the keymap above is closed, and File System Access requires
  * transient user activation — a click is the cleanest gesture to hang a
- * permission prompt off (G3).
+ * permission prompt off.
  */
 export const KEYMAP = Object.freeze({
   '1': 'keep',
@@ -1131,10 +1129,10 @@ const STORE_VERSION = 1;
 let zoomHandler = null;
 
 /**
- * Registers what `z` does. **Unit 2c owns zoom's behaviour** (step 4.10,
- * click-to-zoom at native resolution for face crops); this unit only wires the
- * key to this hook and says so in the status region when nothing is registered.
- * Pass `null` to unregister.
+ * Registers what `z` does. **Unit 2c owns zoom's behaviour** (click-to-zoom at
+ * native resolution for face crops); this unit only wires the key to this hook
+ * and says so in the status region when nothing is registered. Pass `null` to
+ * unregister.
  *
  * @param {((view: SheetView, requestKey: string) => void) | null} handler
  */
@@ -1144,14 +1142,14 @@ export function setZoomHandler(handler) {
 
 /**
  * @typedef {object} ParsedGradeText
- * @property {Record<string, unknown>[]} records  every line carrying §7's shape, in file order
- * @property {string[]} carried                   every skipped line, VERBATIM (G5)
+ * @property {Record<string, unknown>[]} records  every line carrying the shape, in file order
+ * @property {string[]} carried                   every skipped line, VERBATIM
  * @property {string[]} warnings                  one named message per skipped line
  */
 
 /**
- * Parses JSONL into contract §7's records, skipping what it cannot use with a
- * named warning — contract §6's leniency posture, which §7 adopts.
+ * Parses JSONL into the records, skipping what it cannot use with a
+ * named warning — the leniency posture.
  *
  * **G5.** The CLI's read is lenient *safely* only because `importGrades`
  * **appends**. This page's writer **truncates** (`createWritable()`), so a
@@ -1161,8 +1159,8 @@ export function setZoomHandler(handler) {
  * exactly the torn line a previous interrupted write left behind, which is the
  * one line most likely to hold a verdict nothing else holds.
  *
- * The shape rulings are `grades.ts`'s `shapeProblem`, field for field. They
- * must stay identical: contract §7 requires the page and the CLI to make the
+ * The shape checks are `grades.ts`'s `shapeProblem`, field for field. They
+ * must stay identical: the page and the CLI have to make the
  * same choice about one file, and a shape either surface reads differently is
  * that disagreement wearing a disguise.
  *
@@ -1204,8 +1202,8 @@ export function parseGradeLines(text) {
 }
 
 /**
- * Folds records **last-wins per `requestKey`, by FILE POSITION** (G4), keeping
- * first-appearance order — the same rule contract §6's fold uses and the same
+ * Folds records **last-wins per `requestKey`, by FILE POSITION**, keeping
+ * first-appearance order — the same rule the fold uses and the same
  * rule `grades.ts`'s `foldGrades` already implements.
  *
  * `gradedAt` is deliberately *not* the tiebreak. Two machines, or one tab held
@@ -1225,7 +1223,7 @@ export function foldGradeRecords(records) {
 /**
  * Serialises a store to JSONL.
  *
- * **Carried lines go first** (G5). They are unparseable *to this reader*; a
+ * **Carried lines go first**. They are unparseable *to this reader*; a
  * later, more forgiving reader that could parse one must not have it outrank a
  * verdict the grader actually left, and last-wins is positional. Putting them
  * ahead of the records makes that impossible rather than unlikely.
@@ -1250,7 +1248,7 @@ export function serializeGrades(records, carried = []) {
  * serves every study on the machine — so an unscoped key would pour study A's
  * verdicts into study B's `grades.jsonl`. The scope is the study directory
  * (`../../` from `out/<runId>/sheet.html`), which is exactly the granularity
- * contract §4 gives the file itself: two runs of one study share a bucket, the
+ * of the file itself: two runs of one study share a bucket, the
  * blind and sighted pages of one run share a bucket, and two studies never do.
  *
  * @param {string} href
@@ -1275,7 +1273,7 @@ export function gradesStorageKey(href) {
  */
 
 /**
- * The in-memory grade store — contract §7's "`localStorage` is the durable
+ * The in-memory grade store — "`localStorage` is the durable
  * store *within* a session; the file is the durable store *across* them".
  *
  * **Provenance, and why every entry carries it.** Each entry records whether
@@ -1288,11 +1286,11 @@ export function gradesStorageKey(href) {
  * - A verdict this page merely *read* from disk **is** from disk, so a newer
  *   value written by the other tab wins on the next merge. Without this, tab B
  *   would clobber tab A's newer verdict back to the stale one it happens to
- *   hold in memory — the two-tab failure contract §7 calls the normal
+ *   hold in memory — the failure of two open tabs, which is the normal
  *   configuration.
  *
  * The unsaved *count* is a separate set, because it answers a different
- * question: "has this been handed off to any of §7's three routes yet". A
+ * question: "has this been handed off to any of the three routes yet". A
  * download hands off without touching the file, so it clears the count while
  * leaving provenance alone — and the FSA write then still carries those records
  * out, because they are not `fromDisk`.
@@ -1309,7 +1307,7 @@ export function createGradeStore(options = {}) {
   let entries = new Map();
   /** @type {Set<string>} */
   const unsaved = new Set();
-  /** @type {string[]} Lines the most recent read could not parse (G5). */
+  /** @type {string[]} Lines the most recent read could not parse. */
   let carried = [];
 
   function persist() {
@@ -1334,7 +1332,7 @@ export function createGradeStore(options = {}) {
   }
 
   const store = {
-    /** Restores the previous session's verdicts (the DoD's reload line). */
+    /** Restores the previous session's verdicts. */
     load() {
       if (storage === null) return;
       let raw;
@@ -1368,7 +1366,7 @@ export function createGradeStore(options = {}) {
 
     /**
      * Records a verdict against `requestKey`. Unknown fields on an existing
-     * record are preserved — contract §6's posture, and what lets a later
+     * record are preserved — the posture, and what lets a later
      * field (a grader name, a score) survive a re-grade.
      *
      * @param {string} requestKey
@@ -1376,7 +1374,7 @@ export function createGradeStore(options = {}) {
      */
     recordVerdict(requestKey, verdict) {
       if (!VERDICTS.includes(verdict)) {
-        throw new Error(`verdict ${JSON.stringify(verdict)} is outside contract §7’s closed set (${VERDICTS.join(' | ')})`);
+        throw new Error(`verdict ${JSON.stringify(verdict)} is outside the closed set (${VERDICTS.join(' | ')})`);
       }
 
       const previous = entries.get(requestKey)?.record ?? {};
@@ -1387,9 +1385,9 @@ export function createGradeStore(options = {}) {
     },
 
     /**
-     * Attaches contract §7's optional `note`. Refused on a frame that has no
-     * verdict yet: §7 declares `verdict` without a `?`, so a note-only record
-     * is not §7's shape and every reader — including `grades.ts` — would skip
+     * Attaches the optional `note`. Refused on a frame that has no
+     * verdict yet: `verdict` is required, so a note-only record
+     * is not the shape and every reader — including `grades.ts` — would skip
      * it. An empty note removes the field.
      *
      * @param {string} requestKey
@@ -1413,7 +1411,7 @@ export function createGradeStore(options = {}) {
     /**
      * **G1 + G4 + G5.** Merges the store file's text into this store.
      *
-     * The disk's records fold positionally (G4), then this page's own
+     * The disk's records fold positionally, then this page's own
      * *ungraded-elsewhere* entries are laid over them by provenance, then
      * anything this page holds that the disk does not is appended. The result
      * is ordered disk-first, so what {@link payload} writes is a file in which
@@ -1445,7 +1443,7 @@ export function createGradeStore(options = {}) {
 
     /**
      * What to write. `carried` is included for the **truncating** File System
-     * Access write (G5) and excluded from the download and clipboard routes:
+     * Access write and excluded from the download and clipboard routes:
      * those append through `media-lab grades import`, which leaves the file's
      * own bytes — carried lines included — exactly where they are, and handing
      * it lines it will only warn about would be noise about a file it is not
@@ -1553,7 +1551,7 @@ const installedByDocument = new WeakMap();
  * ## Seams left for unit 2c (overlay, click-to-zoom, filters)
  *
  * - {@link setZoomHandler} — `z` calls it with `(view, requestKey)`. Zoom's
- *   *behaviour* is step 4.10 and is deliberately not implemented here.
+ *   *behaviour* is unit 2c's and is deliberately not implemented here.
  * - `view.grades.focusKey(requestKey)` — move the keyboard cursor. A filter
  *   that hides the cursor's frame should call it.
  * - `view.grades.cursorKey()` — what `z` and a zoom overlay act on.
@@ -1797,7 +1795,7 @@ export function installGrading(view, options = {}) {
     return false;
   }
 
-  // -- the keymap (contract §7) -------------------------------------------
+  // -- the keymap -------------------------------------------
 
   /** @param {KeyboardEvent} event */
   function onKeyDown(event) {
@@ -1811,7 +1809,7 @@ export function installGrading(view, options = {}) {
     // `Object.hasOwn`, not a bare index: a plain object reads through its
     // prototype chain, so `KEYMAP['toString']` is a *function* rather than
     // `undefined` and falls into the verdict branch below. The keymap is a
-    // closed table (contract §7); asking whether the table itself carries the
+    // closed table; asking whether the table itself carries the
     // key is what makes it one.
     const table = /** @type {Record<string, string | undefined>} */ (KEYMAP);
     const action = Object.hasOwn(table, event.key) ? table[event.key] : undefined;
@@ -1854,7 +1852,7 @@ export function installGrading(view, options = {}) {
         // no frame to move to, so the cursor stays parked on a hidden one and
         // the next `1`/`2`/`3` writes a verdict against a `requestKey` the
         // grader never saw. A verdict is the one thing on this page that is
-        // expensive to re-earn (decisions §9), so it is refused rather than
+        // expensive to re-earn, so it is refused rather than
         // recorded.
         if (!onScreen(requestKey)) return;
         store.recordVerdict(requestKey, action);
@@ -1918,16 +1916,16 @@ export function installGrading(view, options = {}) {
   }
 
   /**
-   * **G2, in full.** Contract §7: *"the pre-write merge reads through the File
+   * **G2, in full.** *"The pre-write merge reads through the File
    * System Access handle's `getFile()`, not a `fetch`"* — on every route that
    * merges, not only on the one that writes the file. A relative `fetch` can be
    * served from the browser's cache and replay the bytes read at page load,
    * which makes the merge a silent no-op; the download and clipboard routes
    * then hand `media-lab grades import` a payload built on stale bytes.
    *
-   * The `cache: 'no-store'` fetch stays the fallback contract §7 names for
-   * "where no handle exists" — which is also the honest reading of a handle
-   * whose read permission has lapsed since it was stored.
+   * The `cache: 'no-store'` fetch stays the fallback for "where no handle
+   * exists" — which is also the honest reading of a handle whose read
+   * permission has lapsed since it was stored.
    *
    * @returns {Promise<string | null>}
    */
@@ -1976,7 +1974,7 @@ export function installGrading(view, options = {}) {
     }
   }
 
-  // -- contract §7's three export routes ----------------------------------
+  // -- The three export routes ----------------------------------
 
   /**
    * Route 1 — File System Access.
@@ -2123,17 +2121,17 @@ export function installGrading(view, options = {}) {
    * fresh profile, cleared site data, a second machine — holds nothing, and its
    * first truncating write puts that nothing over the whole file.
    *
-   * **Through {@link readStoreText}, so the handle is preferred here too.** It
-   * runs inside `handleReady.then(...)`, so a stored handle has already
-   * resolved and is available — and contract §7 mandates `getFile()` only for
-   * the *pre-write* merge, so a bare fetch here would not violate it. It would
-   * still be wrong: phase-4-review-surface.md records that IntelliJ's built-in
-   * server returns **no response at all** on a failed token validation, which is
-   * exactly where a relative fetch dies and `getFile()` does not. The failure is
-   * silent and total — the page loads, holds no on-disk grades, and its first
-   * export truncates the file to whatever this browser happened to have.
-   * `readStoreText` still falls back to the `cache: 'no-store'` fetch where
-   * there is no handle, so nothing is lost on the ordinary path.
+   * **Through {@link readStoreText}, so the handle is preferred here too.**
+   * It runs inside `handleReady.then(...)`, so a stored handle has already
+   * resolved and is available — and `getFile()` is required only for the
+   * *pre-write* merge, so a bare fetch here would not violate it. It would
+   * still be wrong: IntelliJ's built-in server returns **no response at all**
+   * on a failed token validation, which is exactly where a relative fetch
+   * dies and `getFile()` does not. The failure is silent and total — the page
+   * loads, holds no on-disk grades, and its first export truncates the file
+   * to whatever this browser happened to have. `readStoreText` still falls
+   * back to the `cache: 'no-store'` fetch where there is no handle, so
+   * nothing is lost on the ordinary path.
    */
   const ready = handleReady
     .then(async () => {
@@ -2178,7 +2176,7 @@ export function installGrading(view, options = {}) {
 /**
  * Builds the toolbar group and the keymap panel. Mounted into
  * `DOM.id.toolbar` — unit 2a's control region — and styled entirely by
- * `sheet.html`, since contract §4 fixes the emitted asset list at three files.
+ * `sheet.html`, since the emitted asset list is fixed at three files.
  *
  * @param {Document} doc
  */
@@ -2277,7 +2275,7 @@ async function requestWritePermission(handle) {
 }
 
 /**
- * The IndexedDB seam contract §7 names: the picked handle persists across page
+ * The IndexedDB seam: the picked handle persists across page
  * loads, so the grader picks `out/grades.jsonl` once per study rather than once
  * per save. Write *permission* still does not persist — that is what
  * {@link requestWritePermission} re-asks for on every load.
@@ -2375,10 +2373,10 @@ function isTextEntry(target) {
 }
 
 /**
- * Why `value` is not contract §7's grade shape, or `null` when it is.
+ * Why `value` is not the grade shape, or `null` when it is.
  *
- * **This is `grades.ts`'s `shapeProblem`, field for field.** Contract §7
- * requires the page and the CLI to make the identical choice about one file; if
+ * **This is `grades.ts`'s `shapeProblem`, field for field.** The
+ * page and the CLI have to make the identical choice about one file; if
  * these two predicates drift, the two surfaces silently disagree about which
  * lines exist — and this one feeds a *truncating* writer, so its disagreement
  * is the one that deletes.
@@ -2388,12 +2386,12 @@ function isTextEntry(target) {
  */
 function gradeShapeProblem(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return 'not a JSON object carrying contract §7’s grade shape';
+    return 'not a JSON object carrying the grade shape';
   }
 
   const record = /** @type {Record<string, unknown>} */ (value);
   if (record['v'] !== GRADE_RECORD_VERSION) {
-    return `v is ${JSON.stringify(record['v']) ?? 'absent'}, and contract §7 fixes it at ${String(GRADE_RECORD_VERSION)}`;
+    return `v is ${JSON.stringify(record['v']) ?? 'absent'}, and it must be ${String(GRADE_RECORD_VERSION)}`;
   }
 
   const requestKey = record['requestKey'];
@@ -2403,15 +2401,15 @@ function gradeShapeProblem(value) {
 
   const verdict = record['verdict'];
   if (typeof verdict !== 'string' || !VERDICTS.includes(verdict)) {
-    return `verdict is ${JSON.stringify(verdict) ?? 'absent'}, outside contract §7’s closed set (${VERDICTS.join(' | ')})`;
+    return `verdict is ${JSON.stringify(verdict) ?? 'absent'}, outside the closed set (${VERDICTS.join(' | ')})`;
   }
 
   if (typeof record['gradedAt'] !== 'string') {
-    return 'gradedAt is absent or not a string, and contract §7 declares it without `?`';
+    return 'gradedAt is absent or not a string, and it is required';
   }
 
   if (record['note'] !== undefined && typeof record['note'] !== 'string') {
-    return 'note is present but not a string, and contract §7 declares it as optional text';
+    return 'note is present but not a string, and it is optional text';
   }
 
   return null;
@@ -2419,10 +2417,9 @@ function gradeShapeProblem(value) {
 
 /* ===========================================================================
  * UNIT 2c — THE DUMMY-TEXT OVERLAY, CLICK-TO-ZOOM, AND THE FILTERS
- * Plan steps 4.9, 4.10 and 4.11.
  *
- * Landed *inside* this file for the same reason unit 2b was: contract §4 fixes
- * the emitted asset list at three files, so there is no fourth asset and no
+ * Landed *inside* this file for the same reason unit 2b was:
+ * the emitted asset list is fixed at three files, so there is no fourth asset and no
  * second module. Everything below is additive — it registers one extension,
  * mounts alongside unit 2b's control group in `DOM.id.toolbar`, fills the
  * `data-overlay-slot` unit 2a left empty, and drives visibility through unit
@@ -2434,7 +2431,7 @@ function gradeShapeProblem(value) {
  * ======================================================================== */
 
 /**
- * The dummy paragraph (step 4.9) — **exactly forty words**, which is the length
+ * The dummy paragraph — **exactly forty words**, which is the length
  * the bake-off's habit 4 names.
  *
  * **This is not decoration.** A page is never seen bare in the product: every
@@ -2454,7 +2451,7 @@ export const OVERLAY_PARAGRAPH =
 
 /**
  * The override, relative to this page at `out/<runId>/` — so `../../` is the
- * study directory and `in/` is the study's own input tree (contract §4). Text
+ * study directory and `in/` is the study's own input tree. Text
  * inputs are never LFS-tracked there, so this really is the paragraph and not a
  * 130-byte pointer.
  */
@@ -2509,7 +2506,7 @@ export function overlayScale(boxWidth, naturalWidth) {
  * Every failure — no file, an empty file, no reader, a throwing reader —
  * resolves to the constant **silently**. The overlay is a judging aid, not a
  * result: a study that ships no paragraph is the ordinary case, and an error
- * banner for it would train the grader to ignore the one region contract §7's
+ * banner for it would train the grader to ignore the one region the
  * grade warnings also use.
  *
  * @param {*} fetchImpl
@@ -2579,7 +2576,7 @@ export function installReview(view, options = {}) {
   view.root.dataset['overlay'] = 'on';
   view.root.dataset['paths'] = 'off';
 
-  // -- the predicate (step 4.11) ------------------------------------------
+  // -- the predicate ------------------------------------------
 
   /**
    * **Built on the manifest item and unit 2b's store, never on the DOM.** The
@@ -2706,7 +2703,7 @@ export function installReview(view, options = {}) {
 
       scaleOverlay(figure);
 
-      // The object path (step 4.11) — hash-named by construction (contract §4:
+      // The object path — hash-named by construction (named
       // `out/objects/<requestKey>.<ext>`), which is why it is safe to show on
       // the blind page. Rendered verbatim from the manifest and never
       // synthesised: a frame whose record carries no `file` gets no path line.
@@ -2754,7 +2751,7 @@ export function installReview(view, options = {}) {
     });
   }
 
-  // -- click-to-zoom (step 4.10) ------------------------------------------
+  // -- click-to-zoom ------------------------------------------
 
   /** @type {string | null} */
   let zoomed = null;
@@ -2764,7 +2761,7 @@ export function installReview(view, options = {}) {
   /**
    * Opens the zoom layer on one frame **at native resolution**.
    *
-   * Native resolution costs nothing here: contract §10 forbids re-encoding, so
+   * Native resolution costs nothing here: objects are never re-encoded, so
    * the tool writes exactly one object per request and no thumbnail artifact
    * exists — the full-resolution object is *already* what the grid's `<img>`
    * points at. The zoomed image therefore carries no `width`/`height` and no
@@ -2834,7 +2831,7 @@ export function installReview(view, options = {}) {
   function onKeyDown(event) {
     if (zoomed === null) return;
 
-    // Escape is not in contract §7's keymap and this does not add it to one: it
+    // Escape is not in the keymap and this does not add it to one: it
     // dismisses an open layer, which is the browser-wide behaviour a grader
     // already has in their hands, and it does nothing when nothing is open.
     if (event.key === 'Escape') {
@@ -3028,7 +3025,7 @@ function axisTokens(declared, observed) {
  * Builds the filter group and the zoom layer.
  *
  * Mounted into `DOM.id.toolbar` **alongside** unit 2b's group, and styled
- * entirely by `sheet.html` — contract §4 fixes the emitted asset list at three
+ * entirely by `sheet.html` — the emitted asset list is fixed at three
  * files, so this unit adds no fourth one either.
  *
  * @param {Document} doc

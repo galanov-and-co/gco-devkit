@@ -1,7 +1,7 @@
 /**
- * The spend stop-loss (decisions.md PD-48, PD-49): `--max-calls` and
- * `--max-output-tokens` cap one owner go-ahead, not one run. The lockfile's ledger keeps, per go-ahead id, the calls
- * and output tokens spent and each call's kind, language, row, provider, model and tokens.
+ * The spend stop-loss: `--max-calls` and `--max-output-tokens` cap one owner go-ahead, not one run. The lockfile's
+ * ledger keeps, per go-ahead id, the calls and output tokens spent and each call's kind, language, row, provider,
+ * model and tokens.
  *
  * A call is recorded before it is made, with its output estimate standing in for its output tokens, and the lock is
  * written then, so a call that never returns (a kill, a crash) is spent on disk; its reply replaces the estimate with

@@ -1,8 +1,8 @@
 /**
- * The compiled number formatter adopted in phase-7-cldr-data.md step 5 (PD-45): for each declared pattern type, code
- * generated from a language's CLDR number data (FormatJS's `locale-data`) that prints what FormatJS prints, with
- * no polyfill. A page module registers it through `registerFormatData`, as `writeFormatData`'s module registers
- * FormatJS. It covers the declared types only; a formatter built with any other options throws when it formats.
+ * The compiled number formatter: for each declared pattern type, code generated from a language's CLDR number data
+ * (FormatJS's `locale-data`) that prints what FormatJS prints, with no polyfill. A page module registers it
+ * through `registerFormatData`, as `writeFormatData`'s module registers FormatJS. It covers the declared types
+ * only; a formatter built with any other options throws when it formats.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,8 +19,9 @@ export interface PatternType {
 }
 
 /**
- * The pattern types the generator compiles: the live-count fixture's declared list, adopted by step 5's verdict
- * (PD-45). A type outside it formats through FormatJS; adding one re-runs the bar on the widened list.
+ * The pattern types the generator compiles: the live-count fixture's declared list. A type outside it formats
+ * through FormatJS. Adding one means measuring again, on the widened list, that the generator still saves 20 KB
+ * gzip on that page and prints what FormatJS prints.
  */
 export const COMPILED_PATTERN_TYPES: readonly PatternType[] = [
   { name: 'integer count with grouping', set: 'number', options: { maximumFractionDigits: 0 } },
@@ -128,8 +129,8 @@ export function assertCompilable(types: readonly PatternType[]): void {
 
 /**
  * Writes `<tag>.js` per tag: a page module registering `tag`'s compiled number formatter for the declared `types`.
- * It registers only in a browser (PD-82): imported while a build renders the page's islands in Node, it leaves
- * Node's own data in place, so the page can still format other number types at build.
+ * It registers only in a browser: imported while a build renders the page's islands in Node, it leaves Node's own
+ * data in place, so the page can still format other number types at build.
  */
 export function writeCompiledNumber(tags: readonly string[], types: readonly PatternType[], outDir: string): string[] {
   assertCompilable(types);

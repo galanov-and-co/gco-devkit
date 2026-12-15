@@ -395,9 +395,9 @@ describe('a consumer of the installed tarball', () => {
 });
 
 /**
- * The generated types at call sites (phase-6-runtime.md step 3): the fixture `en.json` of the frozen API, its
- * declaration file written by the installed `./build`, and calls that must fail to typecheck, each under an
- * `@ts-expect-error`. An unused directive is itself an error, so each line proves its call is refused.
+ * The generated types at call sites: the fixture `en.json` of the frozen API, its declaration file written by
+ * the installed `./build`, and calls that must fail to typecheck, each under an `@ts-expect-error`. An unused
+ * directive is itself an error, so each line proves its call is refused.
  */
 describe('the generated message types', () => {
   const EN = {

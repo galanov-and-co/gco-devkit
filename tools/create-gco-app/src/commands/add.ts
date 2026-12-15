@@ -287,7 +287,7 @@ export function registerAdd(program: Command): void {
             }
           }
 
-          // F15: warn when this worker/go was left unbound by an ambiguous
+          // Warn when this worker/go was left unbound by an ambiguous
           // DB spec. The README is not rewritten on `add` — it documents the
           // create-time stack; this CLI notice is the discoverability signal.
           if (result.ambiguouslyUnbound) {

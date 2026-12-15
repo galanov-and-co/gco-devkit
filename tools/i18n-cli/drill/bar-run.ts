@@ -1,12 +1,15 @@
 /**
- * Step 5's bar run (phase-12-drill.md Design "Bar runs", step 5): right after the arms, the error-report bar, the
- * plants' bar, M and each arm's limbs (a)–(c) are judged and written down, and only then may the qualification effect
- * run, for an arm that cleared (a)–(c). An arm that failed any of them, or arms M left unjudged, makes no effect call.
+ * The bar run: right after the arms, the error-report bar, the plants' bar, M and each
+ * arm's limbs (a)–(c) are judged and written down, and only then may the qualification
+ * effect run, for an arm that cleared (a)–(c). An arm that failed any of them, or arms
+ * M left unjudged, makes no effect call.
  *
- * - `bars --products <root,…> --template <en.json> (--sample <tag,…> | --seed <n>) [--arms <json,…>] [--arm3 <json,…>]
- *   [--arm3-ran] [--lid-rates <json>] [--passes <json>] --out <bar-run.json>`: writes the bar run. With `--seed`, the arms' sample is drawn
- *   under it and extended by 18 while M reads "extend" (`mSteps`), and every step is recorded. `--lid-rates` is
- *   `lid-rates.ts`' output (its `rates`), `--passes` maps each tag to whether step 8's threshold passes it.
+ * - `bars --products <root,…> --template <en.json> (--sample <tag,…> | --seed <n>)
+ *   [--arms <json,…>] [--arm3 <json,…>] [--arm3-ran] [--lid-rates <json>] [--passes
+ *   <json>] --out <bar-run.json>`: writes the bar run. With `--seed`, the arms' sample
+ *   is drawn under it and extended by 18 while M reads "extend" (`mSteps`), and every
+ *   step is recorded. `--lid-rates` is `lid-rates.ts`' output (its `rates`), `--passes`
+ *   maps each tag to whether the report's threshold passes it.
  * - `effect-arms --bar-run <bar-run.json>`: prints the arms the effect may run for, one per line.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,9 +36,10 @@ export interface MStep extends MState {
 }
 
 /**
- * M at each size of the arms' sample, from `sampleAt(0)` (the first 36) through each extension of 18, stopping at the
- * first size whose state is not "extend" (Design "Arms"): judged, or unmeasurable with the sample at all of L23.
- * `sampleAt(k)` is the sample after `k` extensions; it must grow until it holds every L23 language.
+ * M at each size of the arms' sample, from `sampleAt(0)` (the first 36) through each
+ * extension of 18, stopping at the first size whose state is not "extend": judged, or
+ * unmeasurable with the sample at all of L23. `sampleAt(k)` is the sample after `k`
+ * extensions; it must grow until it holds every L23 language.
  */
 export function mSteps(input: BarInput, sampleAt: (extensions: number) => readonly string[]): MStep[] {
   const kept = errorReportBar(input).kept;
@@ -135,6 +139,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       arm3: () => Promise.resolve(void process.stdout.write('arm3\n')),
     });
   } else {
-    throw new Error('usage: tsx drill/step5.ts <bars|effect-arms> …');
+    throw new Error('usage: tsx drill/bar-run.ts <bars|effect-arms> …');
   }
 }

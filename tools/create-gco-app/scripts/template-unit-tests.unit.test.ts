@@ -4,8 +4,7 @@
  * `vitest.config.ts` collects template unit tests by whole-tree glob, so a new
  * one is picked up by default and fails loudly if it cannot run. This closes the
  * other direction: a template test that is in NEITHER bucket — not collected,
- * not declared unrunnable — is silently unrun, which is the exact state R19
- * describes and is invisible in a green run.
+ * not declared unrunnable — is silently unrun, which is invisible in a green run.
  */
 
 import { readdir } from 'node:fs/promises';

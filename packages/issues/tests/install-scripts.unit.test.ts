@@ -1,4 +1,4 @@
-// The seven `install-scripts` cases of proposal §3, one test each, plus the failure exits.
+// The seven `install-scripts` cases, one test each, plus the failure exits.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

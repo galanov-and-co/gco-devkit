@@ -36,8 +36,8 @@ export function formatDataLanguage(tag: string): string {
  * The sets of `tag` whose resolved data `engine` lacks. A set's resolved locale is `resolveFormatLocale(tag, set)`:
  * `tag` where CLDR and the pinned FormatJS have the language's data for the set, otherwise its `format_locale`. The
  * set is listed when that locale's `capabilities[engine][set]` is false, or when that locale is not a registry
- * language (`en-ZA`, `en-u-nu-mtei`: no engine was probed for it, so it loads FormatJS data on every engine; decision
- * 78). `tag` has a format-data file exactly when the list is non-empty. A pseudo tag lists its own language's sets
+ * language (`en-ZA`, `en-u-nu-mtei`: no engine was probed for it, so it loads FormatJS data on every engine). `tag`
+ * has a format-data file exactly when the list is non-empty. A pseudo tag lists its own language's sets
  * (`formatDataLanguage`: `ar-XB` lists `ar`'s); any other tag outside the registry throws `I18nError` naming it.
  */
 export function formatDataSets(tag: string, engine: Engine): readonly FormatDataSet[] {

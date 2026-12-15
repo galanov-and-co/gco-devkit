@@ -280,7 +280,7 @@ describe('findNativeSpecMismatches — classifier contract (synthetic)', () => {
 
   it('compares the floor numerically — a below-floor patch is still flagged', () => {
     // Silent direction: '1.2.9' >= '1.2.10' as strings, so a string compare
-    // ACCEPTS a pin below the blessed floor — reopening M1 exactly, with
+    // ACCEPTS a pin below the blessed floor, with
     // nothing to notice. This is the assertion that inverts if the comparison
     // ever loses its Number() coercion.
     expect(

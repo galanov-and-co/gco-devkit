@@ -2551,7 +2551,7 @@ describe('createProject — single compose.yaml', () => {
       git: false,
     });
 
-    // F15: the worker is ambiguously unbound (2 d1, no auto-pick).
+    // The worker is ambiguously unbound (2 d1, no auto-pick).
     expect(result.unboundComponents).toHaveLength(1);
     expect(result.unboundComponents[0]?.component.name).toBe('api');
     expect(result.unboundComponents[0]?.dbType).toBe('d1');

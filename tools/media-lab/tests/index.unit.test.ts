@@ -7,7 +7,7 @@ import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
- * Step 2.8 — the permanent type barrel (contract §2).
+ * The permanent type barrel.
  *
  * Every assertion here reads the **built output**, not `src/`: the barrel's job
  * is what `package.json` `exports` points at, and a study in another repository
@@ -43,7 +43,7 @@ const BARREL_MODULES = [
  *
  * They are the four modules that *act* rather than describe: the vendor client,
  * the runner that statically imports it, the `bin` entry point that statically
- * imports both, and Phase 5's git helpers. The assertion below is the policy
+ * imports both, and the git helpers. The assertion below is the policy
  * stated as a test, so a later `export *` line has to argue with a failing case
  * rather than with a comment.
  *
@@ -235,12 +235,12 @@ describe('the built type barrel', () => {
   });
 
   /**
-   * Step 2.8 replaced Phase 1's *named* re-exports with `export *`, and
-   * an **ambiguous** name is silently dropped by the runtime — no error, no
-   * warning, and the name simply stops being on the package's front door. Only
-   * `RunConfig` is protected by the sibling-checkout `tsc` test below; the
-   * other names are not. Comparing the barrel's export-name set against the
-   * union of the ten modules' is what makes a drop a test failure.
+   * The barrel re-exports with `export *`, and an **ambiguous** name is
+   * silently dropped by the runtime — no error, no warning, and the name
+   * simply stops being on the package's front door. Only `RunConfig` is
+   * protected by the sibling-checkout `tsc` test below; the other names are
+   * not. Comparing the barrel's export-name set against the union of the ten
+   * modules' is what makes a drop a test failure.
    */
   it('re-exports every runtime name the ten modules declare', () => {
     const [barrelNames, ...moduleNames] = runtimeExportNames([
@@ -394,7 +394,7 @@ describe('the built type barrel', () => {
 });
 
 /**
- * Contract §2's worked example, reproduced in a temporary tree laid out as the
+ * The worked example, reproduced in a temporary tree laid out as the
  * standard sibling checkout: the study sits three levels below the workspace
  * root that also holds `gco-devkit`, so `../../../gco-devkit/tools/media-lab/dist/index.js`
  * is the path that resolves. The check is a real `tsc` invocation over that
@@ -413,8 +413,8 @@ describe('a study run.config.ts at a sibling-checkout path', () => {
     mkdirSync(toolsDir, { recursive: true });
     symlinkSync(PACKAGE_ROOT, path.join(toolsDir, 'media-lab'), 'dir');
 
-    // plan.md's own study workspace: `nightale/media-lab/character-sheet/`,
-    // three levels below the workspace root — which is what makes contract §2's
+    // the first study's workspace: `nightale/media-lab/character-sheet/`,
+    // three levels below the workspace root — which is what makes the
     // `../../../gco-devkit/...` the path that resolves.
     studyDir = path.join(root, 'nightale', 'media-lab', 'character-sheet');
     mkdirSync(studyDir, { recursive: true });

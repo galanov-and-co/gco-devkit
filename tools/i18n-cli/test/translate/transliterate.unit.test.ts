@@ -20,7 +20,7 @@ function synced(fixture: string): string {
   return root;
 }
 
-describe('translate: transliterated locales (PD-22)', () => {
+describe('translate: transliterated locales', () => {
   for (const [fixture, from, tag] of [
     ['transliterated', 'sr', 'sr-Latn'],
     ['tier3', 'uz', 'uz-Cyrl'],

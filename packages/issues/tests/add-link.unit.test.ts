@@ -69,7 +69,7 @@ describe('issues add', () => {
 
   it('admits a CLOSED issue off the board at Status=Done, never Inbox', async () => {
     // An issue closed before it reached the board: Item closed has already fired, so nothing
-    // else will ever move it off an Inbox seed (galanov-and-co/gco-portfolio#151, S8).
+    // else will ever move it off an Inbox seed (galanov-and-co/gco-portfolio#151).
     const { code, calls, lines } = await run(['add', '--issue', 'gco-wiki#99'], { closedIssues: ['gco-wiki#99'] });
     expect(code).toBe(EXIT_OK);
     expect(callsTo(calls, 'addProjectV2ItemById')).toHaveLength(1);

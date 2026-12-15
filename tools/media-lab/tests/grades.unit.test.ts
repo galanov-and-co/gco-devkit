@@ -19,7 +19,7 @@ import {
 } from '../src/grades.js';
 import type { GradeRecord, Verdict } from '../src/grades.js';
 
-/** Two 64-character lowercase hex keys — the shape contract §5 gives `requestKey`. */
+/** Two 64-character lowercase hex keys — the shape of a `requestKey`. */
 const KEY_A = 'a'.repeat(64);
 const KEY_B = 'b'.repeat(64);
 
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 /**
- * One record in contract §7's shape, as the sheet would export it.
+ * One record in the shape, as the sheet would export it.
  *
  * `gradedAt` is fixed so most tests do not have to think about it. The fold is
  * **positional**, not timestamp-ordered, and the test that proves that
@@ -84,11 +84,11 @@ describe('gradesPath', () => {
   });
 
   /**
-   * Contract §4: the store is study-level because `requestKey` is
-   * run-independent and the page's File System Access handle persists across
-   * runs — a per-run file would write run 2's accumulated superset into run 1's
-   * file. The guarantee is enforced by the *signature*: a function that takes
-   * only a study directory cannot produce a path that varies by run.
+   * The store is study-level because `requestKey` is run-independent and the
+   * page's File System Access handle persists across runs — a per-run file
+   * would write run 2's accumulated superset into run 1's file. The guarantee
+   * is enforced by the *signature*: a function that takes only a study
+   * directory cannot produce a path that varies by run.
    */
   it('depends on nothing but the study directory, so no run can be encoded in it', () => {
     expect(gradesPath.length).toBe(1);
@@ -98,7 +98,7 @@ describe('gradesPath', () => {
 });
 
 describe('parseGrades', () => {
-  it('reads contract §7’s shape, including the optional note', () => {
+  it('reads the shape, including the optional note', () => {
     const text = [
       grade(KEY_A, 'keep', { note: 'best hands' }),
       grade(KEY_B, 'reject'),
@@ -113,7 +113,7 @@ describe('parseGrades', () => {
     expect(records[1]).toMatchObject({ requestKey: KEY_B, verdict: 'reject' });
   });
 
-  it('accepts every verdict in contract §7’s closed set', () => {
+  it('accepts every verdict in the closed set', () => {
     const text = VERDICTS.map((verdict, index) => grade(`${String(index)}`.repeat(64), verdict)).join('\n');
 
     const { records, warnings } = parseGrades(text);
@@ -183,7 +183,7 @@ describe('parseGrades', () => {
     expect(warnings).toHaveLength(2);
   });
 
-  it('skips a record with no gradedAt — §7 declares it without `?`', () => {
+  it('skips a record with no gradedAt, which is required', () => {
     const line = JSON.stringify({ v: 1, requestKey: KEY_A, verdict: 'keep' });
 
     const { records, warnings } = parseGrades(line);
@@ -242,9 +242,9 @@ describe('readGrades', () => {
   });
 
   /**
-   * The fold is positional, exactly as contract §6 folds the manifest — not a
+   * The fold is positional, exactly as the manifest folds — not a
    * comparison of `gradedAt`. Two tabs and two machines are the normal
-   * configuration (§7), and a clock that disagrees must not decide which
+   * configuration, and a clock that disagrees must not decide which
    * verdict a grader meant to leave. Without this test a `gradedAt`-ordered
    * implementation passes the whole suite, because every other fixture carries
    * one timestamp.
@@ -287,7 +287,7 @@ describe('readGrades', () => {
   /**
    * `ENOTDIR` means the study's `out` is a regular file. That study is
    * **broken, not fresh**, so it throws like any other unreadable store —
-   * `internal.ts`'s `isAbsent` records the ruling once, because `output.ts`'s
+   * `internal.ts`'s `isAbsent` records the reason once, because `output.ts`'s
    * run enumeration needs the same answer and the two were free to drift.
    */
   it('throws when the study’s out is a regular file, rather than reading as ungraded', () => {
@@ -412,12 +412,12 @@ describe('importGrades', () => {
   });
 
   it('refuses to write when the store is an LFS pointer, leaving it byte-identical', () => {
-    // Contract §4 says the store is never LFS-tracked, but a study whose
-    // .gitattributes got that wrong holds a pointer here. Appending onto the
-    // pointer body leaves a file that is neither a valid pointer nor a valid
-    // store — the next checkout cannot restore it, and committing runs the
-    // clean filter over the corruption, orphaning the LFS object that holds
-    // every verdict in the study. So the check refuses before any byte lands.
+    // The store is never LFS-tracked, but a study whose .gitattributes got
+    // that wrong holds a pointer here. Appending onto the pointer body leaves
+    // a file that is neither a valid pointer nor a valid store — the next
+    // checkout cannot restore it, and committing runs the clean filter over
+    // the corruption, orphaning the LFS object that holds every verdict in the
+    // study. So the check refuses before any byte lands.
     const pointer = `${LFS_POINTER_PREFIX}.github.com/spec/v1\noid sha256:0\nsize 12\n`;
     seedGradesFile(pointer);
 
@@ -437,10 +437,10 @@ describe('importGrades', () => {
 
   /**
    * The ergonomic form must not be the silent one. `readGrades` is what a
-   * Phase 4 consumer reaches for, and if it drops the warnings then a
+   * consumer reaches for, and if it drops the warnings then a
    * pointer store — the exact misconfiguration the write path refuses on —
    * presents 1.5–2 hours of grading as "never graded", with no throw and no
-   * output. `readManifest` (contract §6's parser) already takes this shape.
+   * output. `readManifest` (the parser) already takes this shape.
    */
   it('sends a pointer store’s warning to readGrades’ sink rather than swallowing it', () => {
     seedGradesFile(`${LFS_POINTER_PREFIX}.github.com/spec/v1\noid sha256:0\nsize 12\n`);
@@ -592,8 +592,8 @@ describe('importGradesFromFile', () => {
 });
 
 describe('the exported shape', () => {
-  it('types a record as contract §7 declares it', () => {
-    // §7 marks `note` optional with `?` and the other four without one, so a
+  it('types a record with its declared fields', () => {
+    // `note` is optional and the other four are required, so a
     // record carrying no note is valid and must not gain one on the way
     // through — a defaulted `note: ""` would put a value in the study-level
     // file that no grader wrote.

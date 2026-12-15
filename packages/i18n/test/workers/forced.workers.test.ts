@@ -1,7 +1,7 @@
 /**
- * S4's three FormatJS gaps in workerd, on the FormatJS path forced per language as S4's realm did: every set of each
+ * FormatJS's three gaps in workerd, on the FormatJS path forced per language: every set of each
  * language, read in Node by `readFormatData` and handed over by `vitest.workers.config.ts`, registered through
- * `registerFormatData` (phase-7-cldr-data.md Q1).
+ * `registerFormatData`.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';

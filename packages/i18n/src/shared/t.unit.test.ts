@@ -130,7 +130,7 @@ describe('t', () => {
     expect(tFor('en', compiled(plural))('p', { n: 1 })).toBe('one');
   });
 
-  it('renders an exact =N branch in a plurals: other language before the plural rule (PD-97)', () => {
+  it('renders an exact =N branch in a plurals: other language before the plural rule', () => {
     const ace = tFor('ace', translated('ace', { p: '{n, plural, =0 {kosong} =1 {sa} other {# boh}}' }));
     expect([0, 1, 2].map((n) => ace('p', { n }))).toEqual(['kosong', 'sa', `${FSI}2${PDI} boh`]);
   });
@@ -145,24 +145,24 @@ describe('t.html', () => {
   const escaped = '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;';
   const terms = { terms: (inner: string) => `<a href="/terms">${inner}</a>` };
 
-  it('T1: escapes an XSS payload passed as a string', () => {
+  it('escapes an XSS payload passed as a string', () => {
     const html = en.html('tagged', { name: payload }, terms);
     expect(html).toBe(`Read the <a href="/terms">Terms &amp; Conditions</a>, ${FSI}${escaped}${PDI}.`);
     expect(html).not.toContain('<img');
   });
 
-  it('T2: escapes an XSS payload passed as an object whose toString returns it', () => {
+  it('escapes an XSS payload passed as an object whose toString returns it', () => {
     const html = en.html('tagged', { name: { toString: () => payload } }, terms);
     expect(html).toBe(`Read the <a href="/terms">Terms &amp; Conditions</a>, ${FSI}${escaped}${PDI}.`);
   });
 
-  it('T3: escapes an XSS payload passed as an array', () => {
+  it('escapes an XSS payload passed as an array', () => {
     const html = en.html('tagged', { name: [payload, payload] }, terms);
     expect(html).toBe(`Read the <a href="/terms">Terms &amp; Conditions</a>, ${FSI}${escaped},${escaped}${PDI}.`);
     expect(html).not.toContain('<img');
   });
 
-  it('T4: an argument named i in a message without an i tag is text, not markup', () => {
+  it('an argument named i in a message without an i tag is text, not markup', () => {
     const html = en.html('italicArg', { i: '<i>x</i>' }, { em: (inner) => `<em>${inner}</em>` });
     expect(html).toBe(`Said <em>${FSI}&lt;i&gt;x&lt;/i&gt;${PDI}</em>`);
   });

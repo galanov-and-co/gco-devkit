@@ -1,4 +1,4 @@
-/** The compiled number formatter in Node (phase-7-cldr-data.md step 5): refusals, parity, and its control. */
+/** The compiled number formatter in Node: refusals, parity, and its control. */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,9 +27,9 @@ describe('the compiled number formatter', () => {
     }
   });
 
-  // PD-82: a build renders the page's islands in Node, so the page module is imported there too. Registering in
-  // Node would route every later `hy` number of the build through the compiled class, which throws on options it
-  // was not compiled for, such as a page's props.
+  // A build renders the page's islands in Node, so the page module is imported there too. Registering in Node
+  // would route every later `hy` number of the build through the compiled class, which throws on options it was
+  // not compiled for, such as a page's props.
   it('registers only in a browser: in Node, hy numbers and plurals still format at build; registered, t refuses # and {n, number}', async () => {
     const out = mkdtempSync(path.join(tmpdir(), 'i18n-compiled-'));
     const index = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/index.ts');

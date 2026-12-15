@@ -101,7 +101,7 @@ describe('sync reads FormatJS from each component’s own install', () => {
     const result = runSync(root);
     expect(result.fromTool).toEqual([]);
     expect(runPreflight(root, 'doctor').filter((p) => p.key?.startsWith('@formatjs/'))).toEqual([]);
-    // ar-XB's page loads ar's date data (PD-108): the component's own release's, marked.
+    // ar-XB's page loads ar's date data: the component's own release's, marked.
     expect(marked(root)).toEqual(['website/src/i18n/intl/ar-XB.js']);
   });
 

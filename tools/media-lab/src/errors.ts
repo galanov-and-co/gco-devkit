@@ -1,13 +1,13 @@
 /**
- * The named-exit mechanism (contract.md §1).
+ * The named-exit mechanism.
  *
  * Library modules never call `process.exit`: they throw a `MediaLabError`
- * carrying the named code and the exit code the CLI must use. Phase 3's CLI is
+ * carrying the named code and the exit code the CLI must use. The CLI is
  * the single place that turns one of these into an exit status, so every
  * refusal reads the same way regardless of which module raised it.
  */
 
-/** Exit statuses, fixed by contract §1. */
+/** Exit statuses. */
 export const ExitCode = {
   /** Success — including a run truncated by `--max-calls`. */
   Success: 0,
@@ -22,25 +22,19 @@ export const ExitCode = {
 export type ExitCodeValue = (typeof ExitCode)[keyof typeof ExitCode];
 
 /**
- * The set of named codes exit 3 prints — contract §1's table, in its order and
- * in full. Listed here so every phase draws from one vocabulary; the conditions
- * and the commands each is checked on are in the contract, not restated in
- * code.
+ * The set of named codes exit 3 prints — the whole table, in order. Listed here so
+ * every module draws from one vocabulary.
  *
- * §1's table is **closed** at these thirteen: a refusal without a row is a
- * contract gap to report rather than a code to invent, so nothing is added here
- * without an amendment to §1 first.
+ * The table is **closed** at these thirteen: a refusal without a row is a
+ * gap to report rather than a code to invent.
  *
- * `E_NO_REPO` is the thirteenth, added to §1 on 2026-08-16 — and it is the
- * closed table working rather than failing. §11 mandated a refusal outside a git
- * repository, Phase 5 found no row for it, **reported the gap rather than
- * inventing a code**, and shipped the refusal as a plain error mapped to exit 1
- * in the meantime. The row exists now, so the interim is gone.
+ * `E_NO_REPO` is the thirteenth, added on 2026-08-16 for the refusal outside a
+ * git repository, which until then was a plain error mapped to exit 1.
  *
- * Note that a **mid-run I/O fault is not one of these** (§1): exit 3 means
+ * Note that a **mid-run I/O fault is not one of these**: exit 3 means
  * refused to start, while a short write, a failed rename or a full disk during
- * a cell is that cell's `error` outcome (§9) and reaches the exit status
- * through §1's ordinary fold, which is exit 1.
+ * a cell is that cell's `error` outcome and reaches the exit status
+ * through the ordinary fold, which is exit 1.
  */
 export type NamedErrorCode =
   | 'E_NO_STUDY'
@@ -57,7 +51,7 @@ export type NamedErrorCode =
   | 'E_NOT_CANONICAL'
   | 'E_NO_REPO';
 
-/** An error carrying the contract's named code and the exit status for it. */
+/** An error carrying a named code and the exit status for it. */
 export class MediaLabError extends Error {
   readonly code: NamedErrorCode;
   readonly exitCode: ExitCodeValue;

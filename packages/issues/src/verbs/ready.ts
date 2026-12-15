@@ -7,7 +7,7 @@ import { buildSetFieldBatch } from '../mutations.js';
 import { carriesRole, query } from '../query.js';
 import { fieldName, optionsWithRole, priorityPlaceholder, statusPick } from '../schema/vocabulary.js';
 
-/** `ready --all`'s default `--limit` — the groom sweep's own per-run count (proposal §8). */
+/** `ready --all`'s default `--limit` — the groom sweep's own per-run count. */
 export const READY_ALL_DEFAULT_LIMIT = 20;
 
 /** Promotions per aliased mutation request. */

@@ -1,17 +1,17 @@
 /**
  * The registry's engine columns, probed live: workerd, Chromium and Gecko print now what their committed verdicts
- * (`registry/probe/<engine>.json`) say, both ways, on the build each names, started under their default locale,
- * a German one and a Czech one, each judged against a second run under `SECOND_DEFAULT` (decisions.md PD-141);
- * `ny`'s and `iu`'s dates format with their `format_locale` inside workerd itself (phase-5-registry.md step 7);
- * and `createComparator` sorts `ny` in root order inside a workerd started under Czech. Node's column is re-probed in
- * `registry.integration.test.ts`; Hermes is re-probed at release (decisions.md PD-05).
+ * (`registry/probe/<engine>.json`) say, both ways, on the build each names, started under their default locale, a
+ * German one and a Czech one, each judged against a second run under `SECOND_DEFAULT`; `ny`'s and `iu`'s dates
+ * format with their `format_locale` inside workerd itself; and `createComparator` sorts `ny` in root order inside
+ * a workerd started under Czech. Node's column is re-probed in `registry.integration.test.ts`; Hermes is
+ * re-probed at release.
  *
- * WebKit is held to its build, not re-probed (decisions.md PD-70). Its verdicts are measured on macOS, the WebKit
- * Safari users run; Playwright's Linux WebKit is another port and prints differently under the same version
- * string. So this checks that Playwright's WebKit is still the build `webkit.json` names: its version and
- * Playwright's browser revision (`webkit 27.2 (playwright webkit v2388)`), because Playwright ships new WebKit
- * builds under an unchanged version string. A Playwright bump that moves WebKit fails until WebKit is re-probed
- * on macOS. `registry.integration.test.ts` holds the committed WebKit verdicts to `capabilities` both ways.
+ * WebKit is held to its build, not re-probed. Its verdicts are measured on macOS, the WebKit Safari users run;
+ * Playwright's Linux WebKit is another port and prints differently under the same version string. So this checks
+ * that Playwright's WebKit is still the build `webkit.json` names: its version and Playwright's browser revision
+ * (`webkit 27.2 (playwright webkit v2388)`), because Playwright ships new WebKit builds under an unchanged
+ * version string. A Playwright bump that moves WebKit fails until WebKit is re-probed on macOS.
+ * `registry.integration.test.ts` holds the committed WebKit verdicts to `capabilities` both ways.
  *
  * The engines come from `probe-engines/`, which pins them outside gco-devkit's install:
  *
@@ -80,7 +80,7 @@ async function probeLive(engine: (typeof LIVE_ENGINES)[number], locale?: string)
   return runPlaywright(ENGINES_DIR, engine === 'gecko' ? 'firefox' : engine, codes, inputs, locale);
 }
 
-/** The engine's run under the second default locale, which every judgement here compares with (decisions.md PD-141). */
+/** The engine's run under the second default locale, which every judgement here compares with. */
 const secondRuns = new Map<string, Promise<EngineRun>>();
 function secondRun(engine: (typeof LIVE_ENGINES)[number]): Promise<EngineRun> {
   const running = secondRuns.get(engine) ?? probeLive(engine, SECOND_DEFAULT.locale);
@@ -110,7 +110,7 @@ async function againstCommitted(engine: (typeof LIVE_ENGINES)[number], run: Engi
   return differing;
 }
 
-/** How WebKit's column is re-probed: on macOS, never on Linux (decisions.md PD-70). */
+/** How WebKit's column is re-probed: on macOS, never on Linux. */
 const WEBKIT_REPROBE =
   'on macOS: node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json ' +
   '--playwright "$PWD/probe-engines/node_modules", ' +
@@ -201,8 +201,8 @@ describe('workerd, formatting live', () => {
     ENGINE_TIMEOUT_MS,
   );
 
-  // The runtime's side of decisions.md PD-139, inside the engine: workerd does not claim ny for collation, so
-  // under a Czech default its own collator sorts ch after h; the package's comparator sorts in root order.
+  // The runtime's side of the same rule, inside the engine: workerd does not claim ny for collation, so under a
+  // Czech default its own collator sorts ch after h; the package's comparator sorts in root order.
   it(
     'sorts ny in root order with createComparator when workerd starts under a Czech default locale',
     async () => {

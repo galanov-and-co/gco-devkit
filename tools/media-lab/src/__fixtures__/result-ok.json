@@ -1,7 +1,7 @@
 {
   "__provenance": {
     "kind": "captured",
-    "source": "Captured verbatim from the step-1.16 live call: the result body of GET https://queue.fal.run/fal-ai/flux-2/requests/{id} for fal-ai/flux-2/flash/edit, HTTP 200 — the ONLY response in the exchange carrying x-fal-billable-units (value 2). The echoed seed (373240619) is not the seed sent (2520724266); see measurements.md.",
+    "source": "Captured verbatim from a live call: the result body of GET https://queue.fal.run/fal-ai/flux-2/requests/{id} for fal-ai/flux-2/flash/edit, HTTP 200 — the ONLY response in the exchange carrying x-fal-billable-units (value 2). The echoed seed (373240619) is not the seed sent (2520724266); see measurements.md.",
     "sourceUrl": "https://queue.fal.run/fal-ai/flux-2/flash/edit",
     "verifiedOn": "2026-08-16",
     "awaitingCapture": false

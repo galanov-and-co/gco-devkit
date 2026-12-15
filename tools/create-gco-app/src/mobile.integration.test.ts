@@ -1028,7 +1028,7 @@ describe('createProject — mobile component', () => {
     // trailing fragment is `> to get started.`: a SPACE after the `>`, which no
     // `>to get started<` needle can ever match. Asserting on the JSX text nodes
     // themselves also covers copy this template does not carry yet, which is
-    // what the Definition of Done ("no user-facing string literal") is about.
+    // what "no user-facing string literal" is about.
     const literals: string[] = [];
     const catalogKeys: string[] = [];
     // The elements each file renders, from the parsed tree: a commented-out
@@ -1147,7 +1147,7 @@ describe('createProject — mobile component', () => {
     const firstImport = /^import .*;$/m.exec(layout)?.[0];
     expect(firstImport, 'the polyfill is the first application import').toBe(polyfill);
     expect(layout).toContain("import '@formatjs/intl-datetimeformat/add-golden-tz.js';");
-    // No language's data rides the startup path (S1: the active language only).
+    // No language's data rides the startup path (the active language only).
     expect(layout).not.toMatch(/locale-data/);
 
     // `loadIntlData` (written by sync) registers it, and the provider calls it

@@ -177,9 +177,9 @@ describe('schema verify: the built-in workflows', () => {
     expect(mutations(calls)).toEqual([]);
   });
 
-  // Review 1 S1: the permission line is a claim, printed only when GitHub's refusal
-  // established it. A transport failure, a rate limit or an empty reply under a token that may
-  // already hold Projects: write must not read as a permission problem.
+  // The permission line is a claim, printed only when GitHub's refusal established it. A transport
+  // failure, a rate limit or an empty reply under a token that may already hold Projects: write must
+  // not read as a permission problem.
   it.each([
     [
       'gh returns no data (transport failure)',
@@ -310,7 +310,7 @@ describe('schema verify: status drift', () => {
   });
 
   it('names no writer when only an earlier write has reached the timeline (Y as read live at 15:51Z)', async () => {
-    // Review M1: the capture's Inbox seed is recorded, the writes after it are not. The newest
+    // The capture's Inbox seed is recorded, the writes after it are not. The newest
     // recorded event wrote a different Status, so it cannot be the write that caused the drift.
     const store = cleanStore();
     store.items.push(

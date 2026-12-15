@@ -49,7 +49,7 @@ describe('scanContent: the sentinel', () => {
     ]);
   });
 
-  // The real-paragraph control runs on the E2E scaffold (results.md, Phase 10); these are the marks it stands for.
+  // The real-paragraph control runs on the E2E scaffold; these are the marks it stands for.
   const realText: readonly (readonly [string, string])[] = [
     ['fr', 'Déjà, l’élève prête « ça » à l’hôtel (voir [note]) — à bientôt.'],
     ['vi', 'Tiếng Việt viết bằng chữ Quốc ngữ, có dấu: ă â đ ê ô ơ ư, ạ ả ã ấ ầ ẩ ẫ ậ.'],
@@ -94,7 +94,7 @@ describe('pseudo paths', () => {
   });
 });
 
-describe('scanContent: a path naming a file the same dry run ignored (PD-115)', () => {
+describe('scanContent: a path naming a file the same dry run ignored', () => {
   const scan = (text: string, ignored: readonly string[]): string[] =>
     scanContent('chunks/entrypoints.mjs', Buffer.from(text), new Set(ignored)).map((f) => `${f.kind} ${f.found}`);
   const CATALOGS = ['_i18n/en-XA.json', '_i18n/ar-XB.json'];
@@ -109,7 +109,7 @@ describe('scanContent: a path naming a file the same dry run ignored (PD-115)', 
     expect(scan(based, CATALOGS)).toEqual(['path-in-text en-XA.json']);
     // Without the leading slash, and in any quote a bundler writes.
     expect(scan(`['_i18n/en-XA.json', \`/_i18n/ar-XB.json\`]`, CATALOGS)).toEqual([]);
-    // Phase 10's second web control: a pseudo page kept back by .assetsignore, named in the manifest.
+    // A pseudo page kept back by .assetsignore, named in the manifest.
     expect(scan('"/en-XA/index.html"', ['en-XA/index.html'])).toEqual([]);
   });
 
@@ -184,7 +184,7 @@ describe('uploadListFromWranglerLog', () => {
   }
   const listing = ['/.assetsignore', '/_astro', '/_headers', '/_i18n', '/robots.txt', '/_i18n/en-XA.json', '/_i18n/en.json', '/_astro/a.js'];
   const pseudoPage = ['/en-XA', '/en-XA/about', '/en-XA/about/index.html'];
-  // The shape wrangler 4.137.0 prints at WRANGLER_LOG=debug (phase 10 step 4).
+  // The shape wrangler 4.137.0 prints at WRANGLER_LOG=debug.
   const log = (count: number, entries: readonly string[]): string =>
     [
       'Writing additional module to output /tmp/out/entry.mjs',

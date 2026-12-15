@@ -17,11 +17,11 @@ import { isMediaLabError } from '../src/errors.js';
 import type { EndpointDescriptor, ProviderRequest } from '../src/types.js';
 
 /**
- * The five ids contract §8 fixes, in the contract's own order. The table is
+ * The five candidate ids, in the table's order. The table is
  * hand-maintained, so the test states the expectation independently rather than
  * reading it back out of the module under test.
  */
-const CONTRACT_IDS = [
+const CANDIDATE_IDS = [
   'openai/gpt-image-2/edit',
   'bytedance/seedream/v5/pro/edit',
   'fal-ai/flux-2/flash/edit',
@@ -72,12 +72,12 @@ function caught(fn: () => unknown): { code: string; message: string } {
   throw new Error('expected the call to throw a MediaLabError');
 }
 
-describe('the descriptor table (contract §8, step 1.3)', () => {
-  it('carries exactly the five candidates, in the contract’s order', () => {
-    expect(ENDPOINT_DESCRIPTORS.map((d) => d.id)).toEqual([...CONTRACT_IDS]);
+describe('the descriptor table', () => {
+  it('carries exactly the five candidates, in order', () => {
+    expect(ENDPOINT_DESCRIPTORS.map((d) => d.id)).toEqual([...CANDIDATE_IDS]);
   });
 
-  it('reproduces contract §8’s candidate table row for row', () => {
+  it('reproduces the candidate table row for row', () => {
     const row = (d: EndpointDescriptor) => ({
       cap: d.referenceCap,
       truncation: d.truncation,
@@ -85,10 +85,10 @@ describe('the descriptor table (contract §8, step 1.3)', () => {
       ext: d.outputExt,
       format: d.outputFormat,
       countParam: d.outputCountParam,
-      // Contract §8 declares `referenceParam` a descriptor field and states it
-      // is `image_urls` on all five. Asserted **per row**, so a sixth candidate
-      // naming it differently shows up as a table row rather than as a silently
-      // wrong constant inside `fal.ts`.
+      // `referenceParam` is a descriptor field, and it is `image_urls` on all
+      // five. Asserted **per row**, so a sixth candidate naming it differently
+      // shows up as a table row rather than as a silently wrong constant inside
+      // `fal.ts`.
       referenceParam: d.referenceParam,
       modality: d.modality,
     });
@@ -153,7 +153,7 @@ describe('the descriptor table (contract §8, step 1.3)', () => {
     }
   });
 
-  it('carries `source`, a vendor `sourceUrl` and `verifiedOn` on every descriptor (DoD)', () => {
+  it('carries `source`, a vendor `sourceUrl` and `verifiedOn` on every descriptor', () => {
     for (const d of ENDPOINT_DESCRIPTORS) {
       expect(d.source.length).toBeGreaterThan(0);
       expect(d.sourceUrl).toMatch(/^https:\/\//);
@@ -175,17 +175,16 @@ describe('the descriptor table (contract §8, step 1.3)', () => {
       expect(Date.parse(`${d.verifiedOn}T00:00:00Z`)).toBeGreaterThanOrEqual(
         Date.parse('2026-08-15T00:00:00Z'),
       );
-      // A wiki anchor is the failure the DoD line exists to catch: Phase 7
-      // rewrites `harness.md`, and a citation into a rewritten anchor fails
-      // silently.
+      // A wiki anchor is the failure this exists to catch: a
+      // citation into a rewritten anchor fails silently.
       expect(d.sourceUrl).not.toMatch(/harness\.md|gco-wiki|planning\//);
       expect(d.sourceUrl).toMatch(/fal\.ai/);
     }
   });
 
   it('pairs `outputExt` with the endpoint’s documented default `output_format`', () => {
-    // The documented default per contract §8's table. `outputFormat` is the
-    // vendor enum value; `outputExt` is the filename extension and the §5
+    // The documented default per the table. `outputFormat` is the
+    // vendor enum value; `outputExt` is the filename extension and the
     // magic-byte key. They differ for JPEG.
     const documented: Record<string, 'png' | 'jpeg'> = {
       'openai/gpt-image-2/edit': 'png',
@@ -202,7 +201,7 @@ describe('the descriptor table (contract §8, step 1.3)', () => {
     }
   });
 
-  it('never declares the reserved `webp` container (contract §5)', () => {
+  it('never declares the reserved `webp` container', () => {
     for (const d of ENDPOINT_DESCRIPTORS) {
       expect(d.outputExt as string).not.toBe('webp');
       expect(d.outputFormat as string).not.toBe('webp');
@@ -254,7 +253,7 @@ describe('the descriptor table (contract §8, step 1.3)', () => {
     expect(note.toLowerCase()).toMatch(/no documented mapping|documents no mapping/);
   });
 
-  it('records the step-1.3a finding on nano-banana-pro', () => {
+  it('records the family-level cap finding on nano-banana-pro', () => {
     const note = descriptor('fal-ai/nano-banana-pro/edit').capNote ?? '';
     expect(note).toMatch(/14/);
     expect(note.toLowerCase()).toMatch(/family-level/);
@@ -283,7 +282,7 @@ describe('descriptor lookup', () => {
 
 describe('price() — one worked example per descriptor, arithmetic shown', () => {
   it('gpt-image-2: 1024² at the default quality `high` → $0.219', () => {
-    // Contract §8: per-image table keyed by resolution × quality; 1024² high is
+    // Per-image table keyed by resolution × quality; 1024² high is
     // $0.219, and `quality` defaults to `high`. One output is pinned, so:
     //   0.219 × 1 image = 0.219
     const price = descriptor('openai/gpt-image-2/edit').price(
@@ -314,8 +313,8 @@ describe('price() — one worked example per descriptor, arithmetic shown', () =
   });
 
   it('seedream v5 pro: 1024² output with 3 references → $0.0765', () => {
-    // Contract §8 / measurements: $0.0675 per output ≤1536², first input free,
-    // +$0.0045 per additional input. Three references = two extras:
+    // $0.0675 per output ≤1536², first input free, +$0.0045 per additional
+    // input. Three references = two extras:
     //   0.0675 + (3 − 1) × 0.0045 = 0.0675 + 0.0090 = 0.0765
     const d = descriptor('bytedance/seedream/v5/pro/edit');
     const price = d.price(
@@ -341,7 +340,7 @@ describe('price() — one worked example per descriptor, arithmetic shown', () =
   });
 
   it('flux-2 flash: billed megapixels price directly at $0.005/MP', () => {
-    // Contract §8: $0.005 per MP of input and output. The header reports the
+    // $0.005 per MP of input and output. The header reports the
     // processed megapixels, so:
     //   0.005 × 6 MP = 0.030
     const d = descriptor('fal-ai/flux-2/flash/edit');
@@ -364,7 +363,7 @@ describe('price() — one worked example per descriptor, arithmetic shown', () =
   });
 
   it('flux-2 max: first processed MP $0.07, each extra $0.03', () => {
-    // Contract §8: first MP $0.07, each additional $0.03; inputs count.
+    // First MP $0.07, each additional $0.03; inputs count.
     //   0.07 + (5 − 1) × 0.03 = 0.07 + 0.12 = 0.19
     const d = descriptor('fal-ai/flux-2-max/edit');
     expect(d.price(request(d.id), 5)).toBeCloseTo(0.19, 10);
@@ -401,18 +400,17 @@ describe('price() — one worked example per descriptor, arithmetic shown', () =
 });
 
 /**
- * Contract §8, amended 2026-08-16: "`price()` must accept every documented
- * spelling of a pricing param, not only the canonical one. fal documents named
- * presets (`square_hd` and friends) alongside `"WxH"` and `{width, height}`; an
- * implementation parsing only the latter two prices `null` for a config written
- * straight from the vendor's own page, which reads as a broken cost model
- * rather than an unparsed spelling."
+ * "`price()` must accept every documented spelling of a pricing param, not only
+ * the canonical one. fal documents named presets (`square_hd` and friends)
+ * alongside `"WxH"` and `{width, height}`; an implementation parsing only the
+ * latter two prices `null` for a config written straight from the vendor's own
+ * page, which reads as a broken cost model rather than an unparsed spelling."
  *
  * The regression this pins was measured, not imagined: `seedream` with
  * `{ image_size: 'square_hd' }` — fal's own default spelling — priced `null`,
  * while `'1024x1024'` priced $0.0675.
  */
-describe('price() accepts every documented spelling of `image_size` (contract §8)', () => {
+describe('price() accepts every documented spelling of `image_size`', () => {
   const SEEDREAM = 'bytedance/seedream/v5/pro/edit';
 
   it('prices fal’s named preset `square_hd` exactly as it prices "1024x1024"', () => {
@@ -427,7 +425,7 @@ describe('price() accepts every documented spelling of `image_size` (contract §
 
   /**
    * **The table carries only what is sourced, and every other preset is
-   * `null`.** §8 (amended): a preset-to-pixels table carries `sourceUrl` and
+   * `null`.** A preset-to-pixels table carries `sourceUrl` and
    * `verifiedOn` and is per endpoint. Nothing offline sources any preset but
    * `square_hd`, and an earlier version of this suite asserted the opposite —
    * that six presets all resolved — off a table whose `square = 512×512` row
@@ -448,7 +446,7 @@ describe('price() accepts every documented spelling of `image_size` (contract §
 
   /**
    * The endpoints with no sourced preset table resolve **no** preset at all —
-   * a global map is what §8 forbids, and its absence has to be observable
+   * a global map is forbidden, and its absence has to be observable
    * rather than merely intended.
    */
   it('resolves no preset on an endpoint that carries no preset table', () => {
@@ -471,7 +469,7 @@ describe('price() accepts every documented spelling of `image_size` (contract §
   });
 
   it('prices an UNKNOWN preset null rather than guessing a resolution', () => {
-    // §8 forbids inventing a resolution: a wrong area is worse than no cost,
+    // A resolution is never invented: a wrong area is worse than no cost,
     // because a number is believed. A preset the table does not carry — a fal
     // enum member added after this row was verified — must fall to null.
     const d = descriptor(SEEDREAM);
@@ -506,11 +504,10 @@ describe('price() accepts every documented spelling of `image_size` (contract §
 });
 
 /**
- * Contract §8, amended 2026-08-16: "a missing pricing input yields
- * `costUsd: null` … **But it must not be silent.**" `pricingParams` is what
- * makes that decidable — `price()` returning `null` cannot be told apart from
- * "the vendor did not bill". The warning itself is `run`'s and is pinned in
- * `run.unit.test.ts`.
+ * "a missing pricing input yields `costUsd: null` … **But it must not be
+ * silent.**" `pricingParams` is what makes that decidable — `price()`
+ * returning `null` cannot be told apart from "the vendor did not bill". The
+ * warning itself is `run`'s and is pinned in `run.unit.test.ts`.
  */
 describe('pricingParams — the declared inputs whose absence blanks a cost column', () => {
   it('names image_size on exactly the two descriptors that cannot price without it', () => {
@@ -552,7 +549,7 @@ describe('pricingParams — the declared inputs whose absence blanks a cost colu
   });
 });
 
-describe('cap resolution (contract §2, step 1.4)', () => {
+describe('cap resolution', () => {
   it('returns the published cap when no override is present', () => {
     expect(resolveReferenceCap({ descriptor: descriptor('fal-ai/flux-2/flash/edit') })).toBe(4);
     expect(resolveReferenceCap({ descriptor: descriptor('fal-ai/flux-2-max/edit') })).toBe(
@@ -592,7 +589,7 @@ describe('cap resolution (contract §2, step 1.4)', () => {
   });
 });
 
-describe('cap enforcement (steps 1.4 and 1.5)', () => {
+describe('cap enforcement', () => {
   it('accepts a request exactly at a published cap', () => {
     expect(() =>
       assertReferenceCap({
@@ -679,7 +676,7 @@ describe('cap enforcement (steps 1.4 and 1.5)', () => {
   });
 });
 
-describe('reference sequencing by `order` (step 1.5)', () => {
+describe('reference sequencing by `order`', () => {
   it('merges shared references and sorts by `order` ascending', () => {
     const sequenced = resolveReferences({
       descriptor: descriptor('openai/gpt-image-2/edit'),

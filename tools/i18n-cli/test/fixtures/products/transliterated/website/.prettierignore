@@ -1,4 +1,4 @@
-# Stands in for the template-owned .prettierignore (Phase 11 writes the real one). gco-i18n sync writes these
+# Stands in for the template-owned .prettierignore. gco-i18n sync writes these
 # and the lock records their bytes, so a formatter must leave them alone.
 /src/i18n/locales.ts
 /src/i18n/messages.d.ts

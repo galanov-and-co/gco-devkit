@@ -19,7 +19,7 @@
  *  4. The structural per-instance CI-emission guarantee: each instance
  *     of a multi-* scenario gets its OWN generated CI workflow file — both
  *     `worker-api-ci.yml` and `worker-edge-ci.yml` exist; per-D1 `d1-*-ci.yml`.
- *  5. (retired) F5 — per-DB postgres host-port offsets. A project has one
+ *  5. (retired) per-DB postgres host-port offsets. A project has one
  *     Postgres database, so there is no second container to collide with;
  *     `structure-refused-scenarios` asserts the two-database shape is refused.
  *  6. The lefthook family matches the hooks the scaffolder actually emits,

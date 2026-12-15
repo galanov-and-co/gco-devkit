@@ -259,12 +259,12 @@ function workItemsFor(
 
 /** A TS type error that survives `noUnusedLocals` (the symbol is exported). */
 const TS_VIOLATION =
-  '\n// T2 Phase-3 negative — known type violation.\n' +
+  '\n// T2 negative — known type violation.\n' +
   'export const __t2NegativeProbe: string = 1;\n';
 
 /** A Go syntax error — a non-declaration statement at file scope. */
 const GO_VIOLATION =
-  '\n// T2 Phase-3 negative — known syntax violation.\n' +
+  '\n// T2 negative — known syntax violation.\n' +
   'this is not valid go\n';
 
 /**

@@ -3,7 +3,7 @@
 
 import { graphqlString } from './gh.js';
 
-/** Every query selects its own cost; `--verbose` and the scan floor read it (proposal §8 rule 6). */
+/** Every query selects its own cost; `--verbose` and the scan floor read it. */
 export const RATE_LIMIT_SELECTION = 'rateLimit { cost remaining }';
 
 /** `items(first:N)` on a project — GitHub caps a connection page at 100. */
@@ -212,7 +212,7 @@ export function normalizeFieldName(name: string): string {
  * its promotions by how long an item has sat at its status.
  *
  * THE ISSUE'S OWN FIELD VALUES ARE HOISTED LAST, and the order is load-bearing. Since
- * `Priority`, `Effort` and `Groomed` moved to the organization (plan step 4.3) they are no
+ * `Priority`, `Effort` and `Groomed` moved to the organization, they are no
  * longer in the item's `fieldValues` at all, so a board read that did not hoist them would
  * report every item UNGROOMED — `ready --all` would silently promote nothing. Through the
  * migration window both surfaces can carry a value; the ISSUE's wins, because that is where
@@ -328,7 +328,7 @@ function fieldValueSelection(): string {
  * `repository` and `number` build `itemLabel` and match `findItem` against the ref; `title`
  * is what a verb prints beside the label. `url` is deliberately ABSENT: nothing reads
  * `content.url`. `issueFieldValues` is here because `ready --issue` reads the `grooming-gate`
- * off the located item, and since step 4.3 that value lives on the issue.
+ * off the located item, and that value lives on the issue.
  */
 export const ITEM_CONTENT_FIELDS = ['number', 'title', 'repository', 'issueFieldValues'] as const;
 
@@ -400,8 +400,8 @@ export function buildItemQuery({
  * BOTH ends' board membership.
  *
  * Board membership used to be two further item reads, one per end, made by delegating to
- * `add`. It is folded in here (plan step 1.8) because the query was already naming both
- * issues: the admission check reads what this reply carries.
+ * `add`. It is folded in here because the query was already naming both issues: the
+ * admission check reads what this reply carries.
  */
 export function buildLinkQuery({
   child,

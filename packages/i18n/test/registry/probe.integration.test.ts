@@ -70,7 +70,7 @@ describe('a fake engine claiming every language', () => {
   }, PROBE_TIMEOUT_MS);
 });
 
-describe('a set the engine does not claim (decisions.md PD-139)', () => {
+describe('a set the engine does not claim', () => {
   it('is hostDefault, never usable, though the output equals CLDR’s', () => {
     const de = node.raw.languages['de'];
     if (de === undefined) throw new Error('no de output');
@@ -99,7 +99,7 @@ describe('a set the engine does not claim (decisions.md PD-139)', () => {
   });
 });
 
-describe('a claimed set whose output moves with the default locale (decisions.md PD-141)', () => {
+describe('a claimed set whose output moves with the default locale', () => {
   const de = node.raw.languages['de'];
   if (de === undefined) throw new Error('no de output');
   /** Node's run as if under another default locale, with de's `set` printing something else there. */
@@ -252,7 +252,7 @@ describe('a format-data set held to the pinned FormatJS', () => {
   });
 });
 
-describe("the month-name rule (decisions.md PD-52's exception)", () => {
+describe('the month-name rule', () => {
   const PLACEHOLDERS = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 1), `M${String(i + 1).padStart(2, '0')}`]));
   const de = snapshot.codes['de'];
   if (de?.locale === null || de === undefined) throw new Error('the snapshot has no de');

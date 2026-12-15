@@ -2,7 +2,7 @@
  * UNIT — the scenario matrix's own documented shape.
  *
  * WHY THIS EXISTS. `scenarios.ts`'s header carried the scenario count in three
- * places and all three were wrong, in three different directions. A §9 shape
+ * places and all three were wrong, in three different directions. A shape
  * the scaffolder now refuses (`multi-postgres`) moved to `REFUSED_SCENARIOS`.
  * A number restated in prose and checked by nothing drifts every time the array
  * changes; these rows make the array the authority.

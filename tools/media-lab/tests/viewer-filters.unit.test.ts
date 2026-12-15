@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The dummy-text overlay, click-to-zoom and the filters — plan steps 4.9, 4.10
- * and 4.11.
+ * The dummy-text overlay, click-to-zoom and the filters.
  *
  * **What this file is defending.** Three of the bake-off's five zero-cost
  * habits are structural in this surface, and two of them land here:
@@ -12,14 +11,14 @@
  *   lands in the lower-third slot, and that it is sized against the product's
  *   own body step rather than the viewer's — a paragraph set at the *viewer's*
  *   type scale would be a different, easier test than the one the habit names.
- * - **Habit 3 — zoom on faces.** Native resolution is free here: contract §10
- *   forbids re-encoding, so no thumbnail artifact exists and the full object is
+ * - **Habit 3 — zoom on faces.** Native resolution is free here: objects are
+ *   never re-encoded, so no thumbnail artifact exists and the full object is
  *   already the `<img src>`. The test asserts the zoomed image carries *no*
  *   dimension attributes, because a `width`/`height` pair is exactly how the
  *   grid's fixed box would silently follow the image into the zoom.
  *
  * **Why the verdict filter is tested against an unrendered cell.** The render
- * budget draws a bounded batch of cells (step 4.14), so a filter built on the
+ * budget draws a bounded batch of cells, so a filter built on the
  * `data-verdict` attribute would be honest only about the cells that happen to
  * be drawn and would silently reveal the rest. The test therefore grades a cell
  * the budget has *not* materialised, filters, and only then reveals — a
@@ -29,7 +28,7 @@
  * from the tokens the manifest actually carries; the last describe scans the
  * whole rendered page — controls, captions and the object paths this unit puts
  * on screen — for identity. The path is checked rather than assumed: an earlier
- * draft of this plan wrote outputs to a path carrying the subject name while its
+ * draft wrote outputs to a path carrying the subject name while its
  * test asserted only that manifest *fields* were omitted, and it passed green
  * while the blinding was defeated by the image path.
  *
@@ -84,7 +83,7 @@ function sightedManifest(): Record<string, unknown> {
   return { v: 1, runId: 'r1', blind: false, arms: ['gpt-image-2', 'flux-flash'], subjects: ['S1', 'S2'], replicates: [0, 1], items };
 }
 
-/** The blind manifest: contract §7's six-key allowlist, tokens, permuted axes. */
+/** The blind manifest: the six-key allowlist, tokens, permuted axes. */
 function blindManifest(): Record<string, unknown> {
   const items: Record<string, unknown>[] = [];
   let n = 0;
@@ -196,10 +195,10 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 4.9 — the dummy paragraph overlay
+// The dummy paragraph overlay
 // ---------------------------------------------------------------------------
 
-describe('the dummy-text overlay (step 4.9)', () => {
+describe('the dummy-text overlay', () => {
   it('is exactly forty words, because the habit names the length', () => {
     expect(OVERLAY_PARAGRAPH.trim().split(/\s+/u)).toHaveLength(40);
   });
@@ -299,11 +298,11 @@ describe('the dummy-text overlay (step 4.9)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 4.10 — click-to-zoom at native resolution
+// Click-to-zoom at native resolution
 // ---------------------------------------------------------------------------
 
-describe('click-to-zoom (step 4.10)', () => {
-  it('opens on z — the key contract §7 fixes — for the frame under the cursor', async () => {
+describe('click-to-zoom', () => {
+  it('opens on z for the frame under the cursor', async () => {
     const page = await withPage();
     const layer = page.doc.getElementById(DOM.id.zoom);
 
@@ -435,10 +434,10 @@ describe('click-to-zoom (step 4.10)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 4.11 — the filters
+// The filters
 // ---------------------------------------------------------------------------
 
-describe('the filters (step 4.11)', () => {
+describe('the filters', () => {
   it('filters by arm', async () => {
     const page = await withPage();
 

@@ -1,7 +1,7 @@
 /**
- * Batching (decisions.md PD-17): one call per language when its estimated output fits the budget; otherwise split
- * along feature namespaces (the key up to its first dot), never splitting a feature unless it alone is over the
- * budget, when it is split by key order. Each call carries its features' whole English as context (brief.ts).
+ * Batching: one call per language when its estimated output fits the budget; otherwise split along feature
+ * namespaces (the key up to its first dot), never splitting a feature unless it alone is over the budget, when it
+ * is split by key order. Each call carries its features' whole English as context (brief.ts).
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 

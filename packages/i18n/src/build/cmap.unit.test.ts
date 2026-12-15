@@ -28,7 +28,7 @@ function runsOf(codes: Iterable<number>): [number, number][] {
  * A minimal face whose `cmap` maps exactly `codes`, each to a glyph of its own,
  * in a format 4 subtable (Windows BMP; the BMP code points) and a format 12 one
  * (Windows full repertoire). It holds no outlines: a planted face for these
- * tests, not for drawing. The T3 row's face
+ * tests, not for drawing. The acceptance suite's face
  * (`tools/create-gco-app/acceptance/fixtures/latin-without-nnbsp/`) was written
  * with it.
  */

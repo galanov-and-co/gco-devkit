@@ -346,7 +346,7 @@ export function vitestTestFailure(
 
 /**
  * Count `@smoke`-tagged Playwright tests from a Playwright JSON report. The
- * F7 bug was `test:e2e:smoke` matching ZERO tests because no `@smoke` tag
+ * bug this catches was `test:e2e:smoke` matching ZERO tests because no `@smoke` tag
  * existed; this counts the tests Playwright actually SELECTED (every suite/spec
  * in the JSON report after the `--grep @smoke` filter). Returns 0 when no
  * report parses.
@@ -1052,8 +1052,8 @@ export function commandFailureMessage(
  * count of commits traversed exists only on stderr, so the no-op proof has to come
  * from there — the caller asserts the report parsed AND that this is `> 0`.
  *
- * Deliberately NOT a coverage measure. `scan-contract.md` §7 measured the counter
- * against three references on two repositories and found no equality holds — the
+ * Deliberately NOT a coverage measure. The counter was measured
+ * against three references on two repositories, and no equality holds — the
  * synthetic repo reported 5 while demonstrably traversing commits outside those 5,
  * and on `gco-devkit` the gap to `rev-list HEAD` is 2. `> 0` is the only assertion
  * the number supports, and it is the only one made of it.
@@ -1961,10 +1961,9 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
     'scan:semgrep',
     'scan:osv',
     // The mode `run-root-checks` EXECUTES. Not `scan:secrets`, which is `dir`
-    // mode and explicitly not a gate (scan-contract.md §2: measured, `dir`
-    // exits 0 on a credential that was committed and removed in the next
-    // commit, which `git` catches) — declaring it would claim a gate that does
-    // not run.
+    // mode and explicitly not a gate (measured: `dir` exits 0 on a credential
+    // that was committed and removed in the next commit, which `git` catches)
+    // — declaring it would claim a gate that does not run.
     'scan:secrets:history',
     'gco-doctor',
     // Two rows in `run-root-checks` execute this — the positive that

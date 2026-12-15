@@ -1,7 +1,7 @@
 {
   "__provenance": {
     "kind": "captured",
-    "source": "Captured verbatim from the step-1.16 live call: a non-terminal status poll. The live exchange returned IN_PROGRESS on every non-terminal poll with HTTP 202 — IN_QUEUE appeared only in the submit response body — so this file carries the real non-terminal body under its existing name rather than being renamed.",
+    "source": "Captured verbatim from a live call: a non-terminal status poll. The live exchange returned IN_PROGRESS on every non-terminal poll with HTTP 202 — IN_QUEUE appeared only in the submit response body — so this file carries the real non-terminal body under its existing name rather than being renamed.",
     "sourceUrl": "https://queue.fal.run/fal-ai/flux-2/flash/edit",
     "verifiedOn": "2026-08-16",
     "awaitingCapture": false

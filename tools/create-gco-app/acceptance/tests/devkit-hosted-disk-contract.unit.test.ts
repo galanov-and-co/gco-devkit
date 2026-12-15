@@ -138,7 +138,7 @@ describe('hosted acceptance jobs free the disk before a disk-checked file', () =
       expect(hostedDiskProblems(w, doc, (f) => src.get(f)!).sort()).toEqual(
         whats.map((what) => `${w}#${id} ${what} with no "${FREE_STEP}" step`).sort(),
       );
-      // The review's M6: the step kept but switched off. Both files name it.
+      // The step kept but switched off. Both files name it.
       const off = structuredClone(docs[i]) as { jobs: Record<string, Job> };
       off.jobs[id]!.steps!.find((s) => s.name === FREE_STEP)!.if = false;
       expect(hostedDiskProblems(w, off, (f) => src.get(f)!)).toEqual(

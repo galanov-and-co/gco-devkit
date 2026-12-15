@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 /**
- * The command line — plan step 3.10, plus the `show` half of 3.9, `sheet`
- * (Phase 4) and `keep`/`drop`/`log` and the `git lfs` assert (Phase 5).
+ * The command line: every command on the surface and the `git lfs` assert.
  *
  * This is the **only** module that turns an error into an exit status, and the
- * only one that prints contract §1's named codes. Everything under it throws:
- * `MediaLabError` for one of §1's thirteen exit-3 codes, `UsageError` for §1's
+ * only one that prints the named codes. Everything under it throws:
+ * `MediaLabError` for one of the thirteen exit-3 codes, `UsageError` for the
  * exit 2. Nothing below this file calls `process.exit`, and nothing in this
  * file does either — {@link main} *returns* a status and the entry point at the
  * bottom assigns `process.exitCode`, so a buffered stdout is never truncated by
@@ -13,7 +12,7 @@
  *
  * Four rules shape every command below, and each is a rule about money:
  *
- * 1. **Argv first, then study resolution** (contract §1). Every usage error is
+ * 1. **Argv first, then study resolution**. Every usage error is
  *    decided from argv alone, *before* the study is resolved: an unknown flag, a
  *    boolean given `=value`, an illegal flag combination, a malformed flag value
  *    and a missing or unexpected positional all exit 2 even in a directory with
@@ -26,58 +25,41 @@
  *    *different* study than the operator meant would read the wrong manifests,
  *    or — for `run` — miss every cache entry and re-pay for the whole study.
  *
- *    This rule read "study resolution is the first line of every command",
- *    attributed to §1, until §1 was amended on 2026-08-16 to say the opposite.
- *    It is named here rather than quietly corrected because the four rules below
- *    are what a reader meets before any code, and a false one at the top
- *    outranks every accurate comment beneath it.
  * 2. **The exit status of `run` is decided on the folded, last-wins outcome per
- *    `requestKey`** (§1), never on the attempt log. A cell that failed once and
+ *    `requestKey`**, never on the attempt log. A cell that failed once and
  *    succeeded on retry is a success; a truncation *alone* is exit 0; any
  *    folded `refused`/`rate-limited`/`error` is exit 1, and that takes
  *    precedence over a ceiling truncation. This is the money path of the whole
  *    unit: a run that really failed reporting success means the operator
  *    re-runs and pays twice.
- * 3. **Exit 3 means *refused to start*.** A mid-run I/O fault is never exit 3
- *    (§1) — the runner records it as that cell's `error` outcome and it reaches
- *    the status through the ordinary fold, which is exit 1.
- * 4. **§1's exit-3 table is closed at thirteen codes.** A condition without a
- *    row is a contract gap to **report**, never a fourteenth code to invent —
- *    three Phase 2 implementers each invented a different answer here and two of
- *    them misreported. {@link explainNamedCode} switches over `NamedErrorCode`
+ * 3. **Exit 3 means *refused to start*.** A mid-run I/O fault is never exit 3 — the
+ *    runner records it as that cell's `error` outcome and it reaches the status through
+ *    the ordinary fold, which is exit 1.
+ * 4. **The exit-3 table is closed at thirteen codes.** A condition without a
+ *    row is a gap to **report**, never a fourteenth code to invent.
+ *    {@link explainNamedCode} switches over `NamedErrorCode`
  *    exhaustively with a `never` check and **no `default:` branch**, so the day
- *    §1's table changes the compiler names this site instead of a `default`
+ *    the table changes the compiler names this site instead of a `default`
  *    silently absorbing the new code.
  *
- *    The count is thirteen rather than twelve because the mechanism worked, not
- *    because it failed. `E_NO_REPO` was added to §1 on 2026-08-16 after Phase 5
- *    found §11 mandating a refusal with no row for it and **reported the gap**,
- *    shipping the interim as a plain error mapped to exit 1. Every "twelve" in
- *    this file, in `errors.ts` and in the suites was corrected in the same
- *    change: a stale count is a claim about a closed table, and a false one
- *    teaches the next reader that the table may be quietly out of date.
+ *    A change to the table corrects every "thirteen" in this file, in
+ *    `errors.ts` and in the suites with it: a stale count is a claim about a
+ *    closed table, and a false one teaches the next reader that the table may be
+ *    quietly out of date.
  *
- * 5. **A value flag given twice is a usage error, exit 2** (§1, ruled
- *    2026-08-16), enforced in {@link parseArgs} so it holds for every command
- *    and every value flag ever added. One of those flags is a **spend
- *    ceiling**: `--max-calls 2 --max-calls 9` silently last-winning authorises
- *    nine calls, which is the failure the ceiling exists to prevent, arriving
- *    through the parser.
+ * 5. **A value flag given twice is a usage error, exit 2**, enforced in {@link
+ *    parseArgs} so it holds for every command and every value flag ever added.
+ *    One of those flags is a **spend ceiling**: `--max-calls 2 --max-calls 9`
+ *    silently last-winning authorises nine calls, which is the failure the
+ *    ceiling exists to prevent, arriving through the parser.
  *
- * **Four readings this file once carried as interim are now contract text**
- * (§1, amended 2026-08-16), and each site cites §1 rather than the review that
- * raised it: an unreadable `grades import` source is a usage error and exits 2
- * (it is written into the exit-2 row itself); `show` on a key with no records
- * prints "no records" and exits 0, because "an absent key is an answer, not a
- * failure"; a fault that is neither a named refusal nor a usage error exits
- * 1, never 3, because "by the time an unexpected fault reaches the top the run
- * may already have been billed and exit 3 claims nothing started"; and **`-n N`
- * and `+N` together are a usage error, exit 2** — the gap this unit reported,
- * now ruled and implemented at {@link requireOneReplicateFlag}.
- *
- * **Every command on §1's surface is now implemented**, so the interim
- * "not built yet" status this file used to document and report is gone with the
- * commands that needed it.
+ * **Four more statuses**: an unreadable `grades import` source is a usage error
+ * and exits 2; `show` on a key with no records prints "no records" and exits 0,
+ * because "an absent key is an answer, not a failure"; a fault that is neither
+ * a named refusal nor a usage error exits 1, never 3, because "by the time an
+ * unexpected fault reaches the top the run may already have been billed and
+ * exit 3 claims nothing started"; and **`-n N` and `+N` together are a usage
+ * error, exit 2**, implemented at {@link requireOneReplicateFlag}.
  */
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -102,13 +84,13 @@ import { MixedFormatBlindError, UnknownRunError, emitSheet } from './sheet.js';
 import type { Provider } from './types.js';
 
 // ---------------------------------------------------------------------------
-// The surface — contract §1, verbatim
+// The surface
 // ---------------------------------------------------------------------------
 
 /**
- * Contract §1's command surface, **no more and no less**. It is a constant
+ * The command surface, **no more and no less**. It is a constant
  * rather than prose scattered through the dispatcher so that "what the binary
- * accepts" has one definition a reviewer can diff against §1.
+ * accepts" has one definition.
  */
 export const HELP = `media-lab — compare image-generation endpoints across arms, subjects and replicates.
 
@@ -120,13 +102,13 @@ export const HELP = `media-lab — compare image-generation endpoints across arm
   media-lab drop   "<why>" [--study DIR]
   media-lab log    [--study DIR]
 
-Study resolution (contract §1), in this order:
+Study resolution, in this order:
   1. --study DIR
   2. $MEDIA_LAB_STUDY
   3. the current directory
 The resolved directory must contain ${CONFIG_FILE_NAME}, or the command exits 3 with E_NO_STUDY.
 
-Exit statuses (contract §1):
+Exit statuses:
   0  success — including a run truncated by --max-calls, whose remainder is printed
   1  partial failure — the folded outcome for some requestKey is refused, rate-limited or error
   2  usage error — unknown flag, missing argument, an unreadable \`grades import\` source,
@@ -143,7 +125,7 @@ must be inside a repository.
 Defaults: --max-calls ${String(DEFAULT_MAX_CALLS)}; concurrency 4 (a constant, not a flag).`;
 
 /**
- * §1's thirteen named codes, in the table's order. Exported so a test can assert
+ * The thirteen named codes, in the table's order. Exported so a test can assert
  * the table is **closed** at thirteen and that nothing else is ever printed as
  * one — the list is derived from nothing, because deriving it from a runtime
  * value is exactly how a fourteenth code gets in unnoticed.
@@ -165,28 +147,26 @@ export const NAMED_CODES: readonly NamedErrorCode[] = [
 ];
 
 /**
- * One line of operator guidance per named code — **Phase 2's third obligation**.
+ * One line of operator guidance per named code.
  *
  * The switch is exhaustive over `NamedErrorCode` and carries **no `default:`**.
  * That is the whole point of the obligation: a `default` would silently absorb
  * a fourteenth code and the compiler would say nothing, which is precisely the
- * failure §1's closed table exists to prevent. The `never` assignment after the
+ * failure the closed table exists to prevent. The `never` assignment after the
  * switch is what makes an added code a **compile error at this site**.
  *
- * The mechanism has now fired for real, which is why the count reads thirteen.
- * `E_NO_REPO` was ruled into §1 on 2026-08-16 after Phase 5 reported §11's
- * refusal as a gap; adding it to `NamedErrorCode` broke this switch at compile
- * time and named this exact site, which is the behaviour the missing `default:`
- * buys.
+ * The mechanism has fired for real: adding `E_NO_REPO` to `NamedErrorCode` broke
+ * this switch at compile time and named this exact site, which is the behaviour
+ * the missing `default:` buys.
  */
 export function explainNamedCode(code: NamedErrorCode): string {
   switch (code) {
     case 'E_NO_STUDY':
       return `Every command resolves a study first: --study DIR, then $MEDIA_LAB_STUDY, then the current directory. The resolved directory must contain ${CONFIG_FILE_NAME}.`;
     case 'E_NO_CREDENTIAL':
-      return 'Checked on `run`, except under --dry-run: the preview sends nothing, so the credential is provably unused (contract §1). Export FAL_KEY, or put it in one of contract §12\'s three paths — $MEDIA_LAB_ENV, ~/.config/media-lab/.env, or <toolDir>/.env.';
+      return 'Checked on `run`, except under --dry-run: the preview sends nothing, so the credential is provably unused. Export FAL_KEY, or put it in one of the three paths — $MEDIA_LAB_ENV, ~/.config/media-lab/.env, or <toolDir>/.env.';
     case 'E_NO_LFS':
-      return 'Checked on `run`, `keep` and `drop` — not the read-only commands, and not under --dry-run, which writes no object and stages nothing (contract §1). Install `git lfs`; the study\'s inputs and objects are LFS-tracked, and a clone without them is a directory of ~130-byte pointer files.';
+      return 'Checked on `run`, `keep` and `drop` — not the read-only commands, and not under --dry-run, which writes no object and stages nothing. Install `git lfs`; the study\'s inputs and objects are LFS-tracked, and a clone without them is a directory of ~130-byte pointer files.';
     case 'E_ENDPOINT_UNKNOWN':
       return "An arm's `endpoint` matches no descriptor. The descriptor table is the closed list of endpoints this tool can call; adding one is a table row, not a config value.";
     case 'E_PARAM_COLLISION':
@@ -200,13 +180,13 @@ export function explainNamedCode(code: NamedErrorCode): string {
     case 'E_CAP_EXCEEDED':
       return 'The request carries more references than the endpoint accepts. Refused before the call, so nothing was billed.';
     case 'E_CONFIG_INVALID':
-      return `${CONFIG_FILE_NAME} loads but is not a structurally valid RunConfig — see contract §2 for the shape. A duplicated arm or subject id is reported here too, because after the cross-product the evidence has been erased.`;
+      return `${CONFIG_FILE_NAME} loads but is not a structurally valid RunConfig — see the RunConfig type for the shape. A duplicated arm or subject id is reported here too, because after the cross-product the evidence has been erased.`;
     case 'E_INPUT_INVALID':
-      return 'An input failed contract §5\'s check — absent, at or under the size floor, an LFS pointer, or bytes that do not match its extension. Run `git lfs pull`; a pointer file would silently produce a wrong key for every cell and generate a whole study from pointer text.';
+      return 'An input failed its check — absent, at or under the size floor, an LFS pointer, or bytes that do not match its extension. Run `git lfs pull`; a pointer file would silently produce a wrong key for every cell and generate a whole study from pointer text.';
     case 'E_NOT_CANONICAL':
-      return 'A value reaching the requestKey could not be canonicalised (contract §5) — an `undefined`, a non-finite or out-of-band number, a sparse array, or nesting past 64 levels. The message names the value path.';
+      return 'A value reaching the requestKey could not be canonicalised — an `undefined`, a non-finite or out-of-band number, a sparse array, or nesting past 64 levels. The message names the value path.';
     case 'E_NO_REPO':
-      return 'Checked on `keep`, `drop` and `log` (contract §11): they are shells over git — the commit is the step (decisions.md §2) — so the study must sit inside a git repository. Run `git init` where the study lives, or point --study at a study inside one. Nothing was staged, committed or restored.';
+      return 'Checked on `keep`, `drop` and `log`: they are shells over git — the commit is the step — so the study must sit inside a git repository. Run `git init` where the study lives, or point --study at a study inside one. Nothing was staged, committed or restored.';
     default: {
       // **This branch swallows nothing** — it *is* the `never`-exhaustiveness
       // check. The binding below is the whole mechanism: a fourteenth
@@ -220,8 +200,8 @@ export function explainNamedCode(code: NamedErrorCode): string {
       // which is where the same binding would otherwise live.
       const unreachable: never = code;
       throw new Error(
-        `no guidance for named code ${String(unreachable)}. Contract §1's table is closed at thirteen ` +
-          'codes: a condition without a row is a contract gap to report, never a code to invent.',
+        `no guidance for named code ${String(unreachable)}. The table is closed at thirteen ` +
+          'codes: a condition without a row is a gap to report, never a code to invent.',
       );
     }
   }
@@ -237,18 +217,18 @@ export interface CliIo {
   out: (message: string) => void;
   /** Diagnostics, warnings and every refusal — stderr. */
   err: (message: string) => void;
-  /** Contract §7's route 3: the clipboard, piped in as `grades import -`. */
+  /** Route 3: the clipboard, piped in as `grades import -`. */
   readStdin: () => string;
 }
 
 /**
  * Injection points, all of them for tests. They exist so **no test reads a
  * credential or touches a network**: the provider is a fake built through
- * contract §8's seam, and the config arrives as a module rather than through
+ * the seam, and the config arrives as a module rather than through
  * `tsx`.
  */
 export interface CliSeams {
-  /** Forwarded to `loadFalKey`, so a test can point §12's order at a temp directory. */
+  /** Forwarded to `loadFalKey`, so a test can point the order at a temp directory. */
   credentialOptions?: LoadFalKeyOptions;
   /** Builds the provider from the resolved credential. Defaults to `createFalProvider`. */
   createProvider?: (credentials: string) => Provider;
@@ -257,17 +237,16 @@ export interface CliSeams {
   /** Forwarded to `loadRunConfig` in place of the `tsx` importer. */
   importModule?: (url: string) => Promise<unknown>;
   /**
-   * Contract §1's `E_NO_LFS` precondition. Defaults to `git.ts`'s
+   * The `E_NO_LFS` precondition. Defaults to `git.ts`'s
    * {@link assertGitLfs}.
    *
    * **It is a seam because the machine's own state cannot decide the test.**
-   * `git-lfs` is installed here (3.7.1, verified 2026-08-16 —
-   * phase-5-git-helpers.md's "verified: `git lfs version` fails on this machine"
-   * is stale), so a suite that drove the absent case through the real binary
-   * would assert nothing at all on this machine and something else again on CI.
-   * A test that cannot fail wearing the name of one that can is the exact defect
-   * class this plan has hit repeatedly, so the absence is injected and the
-   * assertion is on **which commands call this**, not on what the machine has.
+   * `git-lfs` is installed on one machine and absent on another, so a suite
+   * that drove the absent case through the real binary would assert nothing at
+   * all on the first and something else again on the second. A test that
+   * cannot fail wearing the name of one that can is a defect in itself, so the
+   * absence is injected and the assertion is on **which commands call this**,
+   * not on what the machine has.
    */
   assertLfs?: () => void;
   /**
@@ -278,7 +257,7 @@ export interface CliSeams {
   gitHelpers?: Partial<GitHelpers>;
 }
 
-/** The three §11 helpers, as `cli.ts` calls them. */
+/** The three git helpers, as `cli.ts` calls them. */
 export interface GitHelpers {
   keep: (options: GitHelperOptions) => void;
   drop: (options: GitHelperOptions) => void;
@@ -292,15 +271,15 @@ export interface CliOptions {
   /** Defaults to the console and a synchronous read of fd 0. */
   io?: Partial<CliIo>;
   /**
-   * Defaults to `process.env`. Read for §1's `$MEDIA_LAB_STUDY` **and** for
-   * §12's two credential inputs, `$FAL_KEY` and `$MEDIA_LAB_ENV` — it is
+   * Defaults to `process.env`. Read for the `$MEDIA_LAB_STUDY` **and** for
+   * the two credential inputs, `$FAL_KEY` and `$MEDIA_LAB_ENV` — it is
    * forwarded to `loadFalKey` as its `env`, so an in-process caller can supply
    * or suppress a credential through this seam rather than mutating
    * process-global state. `seams.credentialOptions.env`, where a test sets one,
    * still wins over this.
    */
   env?: Record<string, string | undefined>;
-  /** Defaults to `process.cwd()` — the third step of §1's study resolution. */
+  /** Defaults to `process.cwd()` — the third step of the study resolution. */
   cwd?: string;
   seams?: CliSeams;
 }
@@ -337,10 +316,10 @@ function readStdinSync(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Contract §1 — study resolution
+// Study resolution
 // ---------------------------------------------------------------------------
 
-/** Which of §1's three steps produced the study directory. */
+/** Which of the three steps produced the study directory. */
 export type StudySource = '--study' | '$MEDIA_LAB_STUDY' | 'the current directory';
 
 /** A resolved study, and the step that produced it — the source is printed on refusal. */
@@ -360,12 +339,11 @@ export interface ResolveStudyOptions {
 }
 
 /**
- * Contract §1's resolution: **`--study DIR`, then `$MEDIA_LAB_STUDY`, then the
+ * The resolution: **`--study DIR`, then `$MEDIA_LAB_STUDY`, then the
  * current working directory**, and the resolved directory must contain
  * `run.config.ts` or this refuses with `E_NO_STUDY` — exit 3.
  *
- * It is the first line of **every** command, including the ones this phase does
- * not implement yet, because §1 scopes `E_NO_STUDY` to "every command".
+ * **Every** command calls it, because `E_NO_STUDY` is scoped to every command.
  *
  * The order is checked rather than merged, and an *empty* `$MEDIA_LAB_STUDY` is
  * treated as unset: an exported-but-empty variable is a shell accident, and
@@ -374,8 +352,8 @@ export interface ResolveStudyOptions {
  *
  * The refusal names the source, because "no run.config.ts here" is unhelpful
  * when the directory came from an environment variable the operator forgot was
- * exported — which is the same failure §12 refuses to paper over for the
- * credential.
+ * exported — which is the same failure the credential lookup refuses to
+ * paper over.
  */
 export function resolveStudyDir(options: ResolveStudyOptions = {}): StudyResolution {
   const env = options.env ?? process.env;
@@ -404,7 +382,7 @@ export function resolveStudyDir(options: ResolveStudyOptions = {}): StudyResolut
 // Flag parsing
 // ---------------------------------------------------------------------------
 
-/** What one command accepts. Anything outside it is §1's exit 2. */
+/** What one command accepts. Anything outside it exits 2. */
 interface FlagSpec {
   /** Flags that carry no value. */
   booleans: readonly string[];
@@ -425,11 +403,10 @@ interface ParsedArgs {
    *
    * **This field exists because `+N` had one and `-n` did not.** `+abc` was
    * refused by the parser while `-n abc` reached a validator below study
-   * resolution, so the same typo in the two flags contract §1 spends a
-   * paragraph distinguishing was answered with exit 2 and exit 3 in the same
-   * directory. Every value flag whose value has a *shape* is now parsed in one
-   * place, so being argv-only is structural rather than something three call
-   * sites have to remember.
+   * resolution, so the same typo in the two replicate flags was answered with
+   * exit 2 and exit 3 in the same directory. Every value flag whose value has
+   * a *shape* is now parsed in one place, so being argv-only is structural
+   * rather than something three call sites have to remember.
    */
   replicates: number | null;
   /** `--max-calls N`. `0` is meaningful, so `null` is the only absence. */
@@ -441,32 +418,31 @@ interface ParsedArgs {
 /**
  * Parses one command's tokens against its spec.
  *
- * Everything unrecognised is a usage error rather than a positional: §1 fixes
- * the surface exactly, and silently swallowing `--dry-runn` would send a run
+ * Everything unrecognised is a usage error rather than a positional:
+ * the surface is exact, and silently swallowing `--dry-runn` would send a run
  * the operator believed was free. A bare `-` is a **positional**, because it is
  * `grades import`'s stdin argument; a bare `--` ends flag parsing, so
  * `keep -- "-why the leading dash"` is possible at all; and `--flag=value` is
  * accepted as a spelling of `--flag value` rather than as a second flag.
  *
- * **A boolean flag given a value is a usage error, never a silent accept** —
- * contract §1, in its own words: "A boolean flag does **not** accept `=value`:
- * `--retry-refused=false` is a usage error and exits 2, rather than being read
+ * **A boolean flag given a value is a usage error, never a silent accept**:
+ * `--retry-refused=false` exits 2, rather than being read
  * as `--retry-refused` and silently inverting the default that stops a
- * permanently-refusing cell re-paying its ceiling on every run." It is a
+ * permanently-refusing cell re-paying its ceiling on every run. It is a
  * *spend* rule, not a parsing preference: matching the name and discarding the
- * `=false` turns retries **on**, re-attempting every key §9 marked
+ * `=false` turns retries **on**, re-attempting every key marked
  * `refusalExhausted`. The `=` spelling is supported for `--study`, so an
  * operator who learns it there will try it here, and the value is rejected
- * whatever it says — `=true` is refused exactly like `=false`, because §1 bars
- * the *form*, and a parser that read the value would have to agree with the
+ * whatever it says — `=true` is refused exactly like `=false`, because
+ * the *form* is barred, and a parser that read the value would have to agree with the
  * operator about what "false" means.
  *
- * **Every usage error this file can decide is decided here**, which is contract
- * §1's rule: "Every usage error is decided from argv alone, before the study is
- * resolved. An unknown flag, a missing positional, and an illegal flag
- * combination are all properties of the command line, so all three exit 2 even
- * in a directory with no `run.config.ts`." That covers four kinds, and all four
- * are refused by this parser or immediately after it, ahead of `study()`:
+ * **Every usage error this file can decide is decided here**, which is the rule:
+ * "Every usage error is decided from argv alone, before the study is resolved.
+ * An unknown flag, a missing positional, and an illegal flag combination are all
+ * properties of the command line, so all three exit 2 even in a directory with
+ * no `run.config.ts`." That covers four kinds, and all four are refused by this
+ * parser or immediately after it, ahead of `study()`:
  *
  * - an **unknown flag**, or a flag given no value — in the token loop below;
  * - a **boolean given `=value`** — in the token loop below;
@@ -478,11 +454,11 @@ interface ParsedArgs {
  *   called from the token loop below and from the `+N` branch.
  *
  * The **positional** check is the same class and is called by each command
- * immediately after this parser returns, before it resolves a study. An earlier
- * design ran it after study resolution so that `run extra` outside a study
- * reported `E_NO_STUDY`; §1 was amended to reject exactly that, because
- * `E_NO_STUDY` describes the environment and cannot be the answer to a command
- * that was malformed before the environment was consulted.
+ * immediately after this parser returns, before it resolves a study. An
+ * earlier design ran it after study resolution so that `run extra` outside a
+ * study reported `E_NO_STUDY`; that was wrong, because `E_NO_STUDY` describes
+ * the environment and cannot be the answer to a command that was malformed
+ * before the environment was consulted.
  */
 function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
   const parsed: ParsedArgs = {
@@ -530,7 +506,7 @@ function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
     if (spec.values.includes(name)) {
       const value = attached ? token.slice(equals + 1) : tokens[index + 1];
       if (value === undefined || (!attached && value.startsWith('-') && value !== '-')) {
-        throw new UsageError(`${name} needs a value. See --help for the surface contract §1 fixes.`);
+        throw new UsageError(`${name} needs a value. See --help.`);
       }
       if (value === '') {
         // An empty value is a shell accident — `--study "$UNSET"`. Falling
@@ -557,7 +533,7 @@ function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
     }
 
     if (token.startsWith('-') && token !== '-') {
-      throw new UsageError(`unknown flag ${token}. See --help for the surface contract §1 fixes.`);
+      throw new UsageError(`unknown flag ${token}. See --help.`);
     }
 
     parsed.positionals.push(token);
@@ -574,9 +550,9 @@ function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
  * parser — so a malformed value is refused from argv alone, before the study is
  * resolved, exactly like an unknown flag or a boolean given `=value`.
  *
- * Contract §1: "Every usage error is decided from argv alone, before the study
- * is resolved. An unknown flag, a missing positional, and an illegal flag
- * combination are all properties of the command line." A flag whose *value* is
+ * Every usage error is decided from argv alone, before the study
+ * is resolved: an unknown flag, a missing positional, and an illegal flag
+ * combination are all properties of the command line. A flag whose *value* is
  * malformed is the same property of the same command line — `-n abc` is not a
  * number in any directory.
  *
@@ -584,8 +560,8 @@ function parseArgs(tokens: readonly string[], spec: FlagSpec): ParsedArgs {
  * produced the defect: `+N` was validated in this parser and `-n`,
  * `--max-calls` and `--arm` were validated where the runner was invoked, below
  * study resolution. `run +abc` therefore exited 2 and `run -n abc` exited 3, in
- * one directory, for one class of mistake, in the two flags §1 spends a
- * paragraph telling apart. Three call sites cannot be relied on to remember a
+ * one directory, for one class of mistake, in the two replicate
+ * flags. Three call sites cannot be relied on to remember a
  * rule; one parser enforces it for every command that ever adds a value flag.
  *
  * Guarded on presence, not on the command: a flag absent from a command's
@@ -604,29 +580,28 @@ function validateValueFlags(parsed: ParsedArgs): void {
 }
 
 /**
- * Contract §1, ruled 2026-08-16: "**A value flag given twice is a usage error,
- * exit 2** — `run +2 +3`, `run --max-calls 2 --max-calls 9`, `-n 4 -n 8`. Silent
- * last-wins is the same ambiguity as the pair below, and one of these flags is a
- * **spend ceiling**: `--max-calls 2 --max-calls 9` quietly authorising nine calls
- * is the failure the ceiling exists to prevent, arriving through the parser."
+ * **A value flag given twice is a usage error, exit 2** — `run +2 +3`, `run
+ * --max-calls 2 --max-calls 9`, `-n 4 -n 8`. Silent last-wins is the same
+ * ambiguity as the pair below, and one of these flags is a **spend ceiling**:
+ * `--max-calls 2 --max-calls 9` quietly authorising nine calls is the failure the
+ * ceiling exists to prevent, arriving through the parser.
  *
  * **It lives in the parser, not at a call site**, for the reason
  * {@link validateValueFlags} already records: a rule three call sites have to
  * remember is a rule that holds until the fourth flag is added. Here it covers
  * every value flag of every command — `--study`, `--arm`, `-n`, `--max-calls`
- * — and every value flag a later phase adds, without that phase knowing the rule
+ * — and every value flag added later, without its author knowing the rule
  * exists.
  *
  * `+N` is refused through the same function rather than a parallel one, because
- * §1 names `run +2 +3` in the same breath as its siblings. §1 also notes what
- * the rule repairs: `+N` was *already* validated per token (`+abc +2` refused)
- * while `-n` and `--max-calls` validated only the surviving value, so one of the
- * two flags §1 spends a paragraph telling apart was strictly stricter than the
- * other.
+ * `run +2 +3` is the same mistake as its siblings. What the rule repairs: `+N`
+ * was *already* validated per token (`+abc +2` refused) while `-n` and
+ * `--max-calls` validated only the surviving value, so one of the two replicate
+ * flags was strictly stricter than the other.
  *
  * **The message names both values and the spend.** "Given twice" alone leaves
  * the operator to guess which one the tool took, and for `--max-calls` the two
- * guesses are two different bills — which is the whole reason §1 refuses rather
+ * guesses are two different bills — which is the whole reason it refuses rather
  * than picking one.
  */
 function refuseRepeatedFlag(name: string, first: string, second: string): never {
@@ -638,7 +613,7 @@ function refuseRepeatedFlag(name: string, first: string, second: string): never 
       : '';
 
   throw new UsageError(
-    `${name} was given twice — '${first}' and then '${second}' — and contract §1 makes that a usage ` +
+    `${name} was given twice — '${first}' and then '${second}' — which is a usage ` +
       'error rather than letting the last one silently win. Two values mean two different commands, ' +
       'and nothing here may pick one for you.' +
       ceiling +
@@ -647,16 +622,12 @@ function refuseRepeatedFlag(name: string, first: string, second: string): never 
 }
 
 /**
- * Contract §1, amended 2026-08-16: "**`-n N` and `+N` together are a usage
- * error, exit 2.** One is a target and the other a delta, so neither is a
- * special case of the other, and the difference between them is the whole cost
- * of a run — `run -n 8 +2` could mean *ensure eight* or *add two*. Letting one
- * silently win is precisely the class of ambiguity this document exists to
- * remove; refusing costs the operator one retyped command."
- *
- * This unit reported the gap and previously carried the combination as
- * *undefined* — accepting it, and letting whichever flag `run.ts` looked at
- * first decide the bill. §1 now settles it, so the acceptance is gone.
+ * **`-n N` and `+N` together are a usage error, exit 2.** One is a target and
+ * the other a delta, so neither is a special case of the other, and the
+ * difference between them is the whole cost of a run — `run -n 8 +2` could
+ * mean *ensure eight* or *add two*. Letting one silently win is precisely the
+ * class of ambiguity this parser exists to remove; refusing costs the
+ * operator one retyped command.
  *
  * The check runs at the end of {@link parseArgs} rather than per token, so
  * **either order refuses**: `run -n 8 +2` and `run +2 -n 8` are the same
@@ -666,8 +637,8 @@ function refuseRepeatedFlag(name: string, first: string, second: string): never 
  * leaves the operator to guess which flag expresses what they meant, and the
  * two guesses cost different amounts of money. So it names both flags, says
  * which is the target and which the delta, and then says which single flag to
- * retype for each of the two intents — §1's own reasoning, in the place the
- * operator actually reads.
+ * retype for each of the two intents, in the place the operator actually
+ * reads.
  */
 function requireOneReplicateFlag(parsed: ParsedArgs): void {
   if (parsed.addReplicates === null || !parsed.values.has('-n')) return;
@@ -676,7 +647,7 @@ function requireOneReplicateFlag(parsed: ParsedArgs): void {
   const delta = String(parsed.addReplicates);
 
   throw new UsageError(
-    `-n ${target} and +${delta} cannot be given together (contract §1). They are not two spellings of ` +
+    `-n ${target} and +${delta} cannot be given together. They are not two spellings of ` +
       `one number: -n ${target} is a target — ensure ${target} replicates exist in total, counting from ` +
       `0 — while +${delta} is a delta, adding ${delta} more beyond the run's existing frontier. ` +
       `Neither is a special case ` +
@@ -688,21 +659,20 @@ function requireOneReplicateFlag(parsed: ParsedArgs): void {
 }
 
 /**
- * What silently accepting `<flag>=value` would have *cost*, per flag — contract
- * §1's own reason for the refusal, carried in the message rather than only in a
+ * What silently accepting `<flag>=value` would have *cost*, per flag —
+ * the reason for the refusal, carried in the message rather than only in a
  * comment.
  *
  * The reason belongs next to the number because the number alone does not
- * survive a rewrite: this is the one defect in this phase that actually
- * shipped, and it shipped as a parser that matched the flag name and dropped
- * the `=false`. §1 names the consequence for `--retry-refused` explicitly —
- * being "read as `--retry-refused` and silently inverting the default that
- * stops a permanently-refusing cell re-paying its ceiling on every run" — so an
- * operator who hits this is told what the accepted spelling would have spent,
- * and a later editor cannot trim the sentence without failing a test.
+ * survive a rewrite: this defect once shipped, as a parser that matched the
+ * flag name and dropped the `=false`. The consequence for `--retry-refused`
+ * is being read as `--retry-refused` and silently inverting the default that
+ * stops a permanently-refusing cell re-paying its ceiling on every run — so
+ * an operator who hits this is told what the accepted spelling would have
+ * spent, and a later editor cannot trim the sentence without failing a test.
  *
  * A flag with no entry gets the empty string rather than an invented
- * consequence: §1 states the money reason for `--retry-refused` and a
+ * consequence: there is a money reason for `--retry-refused` and a
  * correctness one for `--dry-run`, and there is nothing to say for a flag whose
  * inversion costs neither.
  */
@@ -712,12 +682,12 @@ function consequenceOf(flag: string): string {
       return (
         'Read as the flag being present, --retry-refused=false would invert the default that stops a ' +
         'permanently-refusing cell re-paying its full refusal ceiling on every run, forever ' +
-        '(contract §1, §9) — real spend, on every later run, for a cell that will refuse again.'
+        '— real spend, on every later run, for a cell that will refuse again.'
       );
     case '--dry-run':
       return (
         'Read as the flag being present, --dry-run=false would turn a run the operator meant to send ' +
-        'into a preview that sends nothing (contract §1) — no spend, but no images either, and a run ' +
+        'into a preview that sends nothing — no spend, but no images either, and a run ' +
         'they believe happened.'
       );
     default:
@@ -740,7 +710,7 @@ function requirePositiveInteger(value: string, label: string): number {
 /**
  * `--max-calls` accepts **0** as well as any positive integer. Zero is a
  * meaningful ceiling — resolve the whole cross-product, start nothing, print
- * the remainder — and refusing it would be inventing a floor §1 does not fix.
+ * the remainder — and refusing it would be inventing a floor.
  */
 function requireCeiling(value: string): number {
   const parsed = Number(value);
@@ -775,9 +745,9 @@ function requirePositionals(
  * Scoped to the command position rather than scanned across the whole of
  * `argv`, so `--help` stays reachable where it is meant and stops shadowing the
  * arguments it is not: a scan would make `keep --help` unreachable (it would
- * print help instead of the Phase-5 notice), would swallow a file *named*
+ * print help instead of naming the missing `<why>`), would swallow a file *named*
  * `--help` after `grades import`, and would print help for `run --arm --help`
- * where §1 wants exit 2 for a flag given no value.
+ * where a flag given no value is exit 2.
  */
 function wantsHelp(argv: readonly string[]): boolean {
   const head = argv[0] === 'grades' ? argv.slice(0, 3) : argv.slice(0, 2);
@@ -808,7 +778,7 @@ export async function main(options: CliOptions): Promise<ExitCodeValue> {
 }
 
 /**
- * Contract §1's command table, now complete. There is no `default:`
+ * The command table, now complete. There is no `default:`
  * fallthrough into "maybe it was a flag": an unrecognised first token is a
  * usage error.
  */
@@ -832,7 +802,7 @@ async function dispatch(options: CliOptions, io: CliIo): Promise<ExitCodeValue> 
       return commandLog(options, io, rest);
     default:
       throw new UsageError(
-        `unknown command '${String(command)}'. Contract §1 fixes the surface at run, sheet, show, ` +
+        `unknown command '${String(command)}'. The surface is run, sheet, show, ` +
           'grades import, keep, drop and log. See --help.',
       );
   }
@@ -858,11 +828,11 @@ function study(options: CliOptions, parsed: ParsedArgs): StudyResolution {
 
 /**
  * What `loadFalKey` is handed: the seam's overrides, plus **this invocation's
- * `env`** — so contract §12's two inputs (`$FAL_KEY` and `$MEDIA_LAB_ENV`) come
- * from the same object §1's `$MEDIA_LAB_STUDY` already comes from.
+ * `env`** — so the two inputs (`$FAL_KEY` and `$MEDIA_LAB_ENV`) come
+ * from the same object the `$MEDIA_LAB_STUDY` already comes from.
  *
  * An explicit `credentialOptions.env` still wins: a test that wants to point
- * §12 at an environment other than the invocation's can say so, and nothing
+ * the credential lookup at an environment other than the invocation's can say so, and nothing
  * else in this function silently overrides a seam.
  */
 function credentialOptions(options: CliOptions): LoadFalKeyOptions {
@@ -880,18 +850,18 @@ function credentialOptions(options: CliOptions): LoadFalKeyOptions {
 /**
  * `run [-n N] [+N] [--arm a,b] [--max-calls N] [--dry-run] [--retry-refused]`.
  *
- * Two preconditions, in §1's order: the study, then the credential.
- * `E_NO_CREDENTIAL` is checked **on `run` and on no other command**, and §1's
+ * Two preconditions, in order: the study, then the credential.
+ * `E_NO_CREDENTIAL` is checked **on `run` and on no other command**, and the
  * row is now scoped: "`run`, **except under `--dry-run`** — the preview sends
  * nothing, so the credential is provably unused, and refusing there makes the
  * one spend-free command the one a new operator cannot run."
  *
  * **Only the credential is carved out, and the ordering stays honest.** A dry
  * run still resolves its study and can still exit 3 with `E_NO_STUDY`; it still
- * loads the config and can still exit 3 with any of §2's named load-time codes;
+ * loads the config and can still exit 3 with any of the named load-time codes;
  * and it still validates the whole cross-product and can still exit 3 with
  * `E_KEY_COLLISION`, `E_CAP_UNKNOWN`, `E_CAP_EXCEEDED` or `E_NOT_CANONICAL`.
- * Everything §1 requires of a dry run fires; the one check skipped is the one
+ * Everything else a dry run checks fires; the one check skipped is the one
  * whose subject the dry run provably never touches.
  *
  * The provider is not constructed either — there is no credential to construct
@@ -908,8 +878,8 @@ async function commandRun(
 ): Promise<ExitCodeValue> {
   const parsed = parseArgs(tokens, RUN_SPEC);
 
-  // **Contract §1: "Every usage error is decided from argv alone, before the
-  // study is resolved."** `run extra` is malformed whatever directory it is
+  // **Every usage error is decided from argv alone, before the
+  // study is resolved.** `run extra` is malformed whatever directory it is
   // typed in, so it exits 2 there too — `E_NO_STUDY` describes the environment
   // and cannot be the answer to a command that was wrong before the environment
   // was consulted. An earlier ordering resolved the study first, which made
@@ -933,12 +903,12 @@ async function commandRun(
   //
   // **Two things were ahead of those three validations, not one — measured, not
   // read off the source.** With a study present and the credential genuinely
-  // absent (`FAL_KEY` unset *and* an empty `HOME`, so §12's
+  // absent (`FAL_KEY` unset *and* an empty `HOME`, so the
   // `~/.config/media-lab/.env` cannot be a hit), the pre-fix build answered
   // `run -n abc` with `E_NO_CREDENTIAL` and exit 3 — `loadFalKey` sits above the
   // old call site, so it pre-empted them exactly as `study()` did. A measurement
   // that leaves a real `FAL_KEY` in the environment shows exit 2 and suggests
-  // otherwise, because §12 short-circuits on an exported key and reads no file.
+  // otherwise, because the lookup short-circuits on an exported key and reads no file.
   //
   // The fix needs no change to the credential path and makes none: moving the
   // validations into the parser puts them ahead of `study()` **and** of
@@ -951,20 +921,20 @@ async function commandRun(
   const seams = options.seams ?? {};
   const dryRun = parsed.flags.has('--dry-run');
 
-  // Contract §1's `E_NO_LFS`, scoped to `run`, `keep` and `drop` — and **not
+  // The `E_NO_LFS` check, scoped to `run`, `keep` and `drop` — and **not
   // `run --dry-run`**, whose row says so in as many words: a dry run "writes no
   // object and stages nothing, exactly as the `E_NO_CREDENTIAL` row is scoped".
   // The two carve-outs are therefore read off the same flag, three lines apart,
   // rather than one of them being inferred.
   //
   // For a real run it stays ahead of the credential and of every byte written:
-  // `run` writes into `out/objects/`, which §4 makes an LFS pattern, and a run
+  // `run` writes into `out/objects/`, which is an LFS pattern, and a run
   // completed without LFS leaves the study's paid objects committable only as
   // pointer files no clone resolves. Refusing here costs nothing; refusing
   // after the calls would cost the run.
   if (!dryRun) assertLfs(options);
 
-  // Contract §1's carve-out: under `--dry-run` the credential is neither read
+  // The carve-out: under `--dry-run` the credential is neither read
   // nor needed, so `loadFalKey` is not called at all — not called and its throw
   // swallowed, which would leave the resolution order's own diagnostics running
   // over a preview that has no use for them.
@@ -976,7 +946,7 @@ async function commandRun(
 
   // Every value here was validated and converted by `parseArgs`, above study
   // resolution. Nothing on this call site can raise a usage error any more,
-  // which is the property that makes §1's rule structural rather than a habit.
+  // which is the property that makes the rule structural rather than a habit.
   const summary = await runner({
     studyDir: resolved.dir,
     provider,
@@ -994,7 +964,7 @@ async function commandRun(
     },
   });
 
-  // Contract §1's status is computed **before** anything is printed. The cost
+  // The status is computed **before** anything is printed. The cost
   // line below reads the manifest back, and `readManifest` throws on a real
   // fault (an `EACCES`, or a manifest that is an LFS pointer); letting that
   // escape would replace the run's real folded status with a generic exit 1 and
@@ -1012,17 +982,17 @@ function defaultProvider(credentials: string): Provider {
 /**
  * The `Provider` a `--dry-run` is handed: one that cannot send anything.
  *
- * Contract §1's carve-out rests on "the preview sends nothing", and this is
+ * The carve-out rests on "the preview sends nothing", and this is
  * that claim made mechanical rather than asserted in prose. No credential was
  * read, so there is nothing to authenticate with; if the runner ever reached
  * for either method on a preview, this throws instead of quietly issuing an
- * unauthenticated request. The message names the contract, because the fault
+ * unauthenticated request. The message says what a preview never does, because the fault
  * would be in the caller and not in this seam.
  */
 function previewProvider(): Provider {
   const refuse = (what: string): never => {
     throw new Error(
-      `--dry-run tried to ${what}. Contract §1 and §3: a preview sends nothing, allocates no runId and ` +
+      `--dry-run tried to ${what}. A preview sends nothing, allocates no runId and ` +
         'writes no manifest — no credential was read, so there is nothing to send it with.',
     );
   };
@@ -1050,38 +1020,37 @@ function parseArmIds(raw: string): string[] {
 }
 
 /**
- * Contract §1's status rule, **decided on the fold**.
+ * The status rule, **decided on the fold**.
  *
  * - Any folded `refused`/`rate-limited`/`error` is exit 1, and that **takes
  *   precedence over a ceiling truncation**.
  * - A truncation alone is exit 0, with the remainder printed by the runner.
  * - A cell that failed once and succeeded on retry does not count: `failed` is
- *   already the folded count, and §6's first fold exception keeps an `ok` from
+ *   already the folded count, and the first fold exception keeps an `ok` from
  *   being superseded by a later failure.
  *
- * `unrecordedFailures` is tested here as well, and the disjunct is **deliberate
- * defence in depth rather than the place the invariant lives**. `run.ts` now
- * computes `RunSummary.failed` as the folded count *plus* `unrecordedFailures`,
- * so the second disjunct is already implied by the first; the requirement
- * itself belongs upstream, at the seam the contract calls the money path. It is
+ * `unrecordedFailures` is tested here as well, and the disjunct is
+ * **deliberate defence in depth rather than the place the invariant lives**.
+ * `run.ts` now computes `RunSummary.failed` as the folded count *plus*
+ * `unrecordedFailures`, so the second disjunct is already implied by the
+ * first; the requirement itself belongs upstream, at the money path. It is
  * kept because the consequence of a future `run.ts` regression here is the
- * worst one this unit can produce: those cells were **billed** and could not be
- * written to the manifest at all, so they appear in no fold, and reporting
+ * worst one this unit can produce: those cells were **billed** and could not
+ * be written to the manifest at all, so they appear in no fold, and reporting
  * success for them would tell the operator a run was clean when it was not —
  * the next run re-issues and re-pays with the failure still invisible.
  *
- * **`skippedRefusalExhausted` is the third disjunct, and for the same reason as
- * the second.** Contract §6 now rules that "a key skipped for
- * `refusalExhausted` still gets a record" — `outcome: "refused"`,
- * `attempts: 0`, `refusalExhausted: true`, `costUsd: null` — for the same
- * reason a cache hit does: without it "a study every cell of which is
- * permanently refusing writes an empty manifest, renders an empty sheet, and
- * **exits 0**". Those keys therefore fold as `refused` and are *already* inside
- * `summary.failed`, so the disjunct is implied rather than load-bearing — it is
- * kept because the state it guards is the one §6 amended the contract to
- * prevent, and a writer regression there would restore exactly that silent
- * exit 0. `skipped > 0` with `failed === 0` is unreachable under §6, so the
- * disjunct can never disagree with the fold.
+ * **`skippedRefusalExhausted` is the third disjunct, and for the same reason
+ * as the second.** A key skipped for `refusalExhausted` still gets a record —
+ * `outcome: "refused"`, `attempts: 0`, `refusalExhausted: true`, `costUsd:
+ * null` — for the same reason a cache hit does: without it "a study every
+ * cell of which is permanently refusing writes an empty manifest, renders an
+ * empty sheet, and **exits 0**". Those keys therefore fold as `refused` and
+ * are *already* inside `summary.failed`, so the disjunct is implied rather
+ * than load-bearing — it is kept because the state it guards is the one that
+ * record exists to prevent, and a writer regression there would restore
+ * exactly that silent exit 0. `skipped > 0` with `failed === 0` is
+ * unreachable, so the disjunct can never disagree with the fold.
  *
  * It is a **status** disjunct only. The printed line never adds the skip count
  * to the failure count: they are one set of keys seen from two sides, and the
@@ -1102,7 +1071,7 @@ export function decideRunExitStatus(summary: RunSummary): ExitCodeValue {
  * What the run did, in one block — including what it cost.
  *
  * The cost is read back through `readManifest`/`summariseCost` rather than
- * carried on the summary, because §6's **two different nulls** are a property
+ * carried on the summary, because the **two different nulls** are a property
  * of the records: a `cached` row contributes 0 and is free, while an `ok` row
  * with a null cost is a real charge whose amount the vendor did not report.
  * Printing those as one number would understate a bill.
@@ -1126,9 +1095,9 @@ function printRunSummary(summary: RunSummary, studyDir: string, io: CliIo): void
       `${String(summary.failed)} failed${unrecorded}, ${String(summary.remaining)} not started.`,
   );
 
-  // Contract §6: a key skipped as `refusalExhausted` now **records a row**
+  // A key skipped as `refusalExhausted` **records a row**
   // (`outcome: "refused"`), so it is already inside `failed` above and inside
-  // §1's fold — which is what makes a study of permanently-refusing cells exit
+  // the fold — which is what makes a study of permanently-refusing cells exit
   // 1 rather than 0. It is named here as a *subset*, never as a fifth number
   // beside the four: printing it as an additional count would report one set of
   // keys twice and make the line's own arithmetic wrong.
@@ -1143,8 +1112,8 @@ function printRunSummary(summary: RunSummary, studyDir: string, io: CliIo): void
   if (runId !== null) {
     try {
       const cost = summariseCost(readManifest(studyDir, runId, { warn: io.err }));
-      // Contract §6 defines all four states and keeps them apart, and so does
-      // this line: "Unknown cost counts only rows that were billed and whose
+      // There are four states, and this line keeps them apart.
+      // "Unknown cost counts only rows that were billed and whose
       // price is unknown — an `ok` or an `accepted: true` failure with
       // `costUsd: null`. A `cached` row contributes 0 and is never unknown; an
       // `accepted: false` refusal cost nothing and is likewise not unknown."
@@ -1161,13 +1130,13 @@ function printRunSummary(summary: RunSummary, studyDir: string, io: CliIo): void
       );
       // **No over-reporting caveat is printed, and adding one back would be
       // false.** An earlier annotation warned that the total priced every
-      // attempt including unbilled ones; contract §6 now rules "`costUsd` is
-      // `null` on any non-`ok` attempt unless `billableUnits` is present",
-      // which fixes that at the writer rather than in a footnote. A warning
-      // about a defect that no longer exists teaches an operator to distrust a
-      // number that is now correct, which is its own way of losing money.
+      // attempt including unbilled ones; `costUsd` is `null` on any non-`ok`
+      // attempt unless `billableUnits` is present, which fixes that at the
+      // writer rather than in a footnote. A warning about a defect that no
+      // longer exists teaches an operator to distrust a number that is now
+      // correct, which is its own way of losing money.
     } catch (cause) {
-      // A cosmetic read must never decide §1's status, and the status is
+      // A cosmetic read must never decide the status, and the status is
       // already computed by the time this runs.
       io.err(
         `the run's cost could not be totalled: ${cause instanceof Error ? cause.message : String(cause)}. ` +
@@ -1186,29 +1155,27 @@ function printRunSummary(summary: RunSummary, studyDir: string, io: CliIo): void
 }
 
 // ---------------------------------------------------------------------------
-// `show` — step 3.9
+// `show`
 // ---------------------------------------------------------------------------
 
 /**
- * `show <requestKey>`, defined on the **cross-run** fold (contract §6):
+ * `show <requestKey>`, defined on the **cross-run** fold:
  * `readManifest(studyDir)` with no `runId`, then `foldManifest`.
  *
  * The cross-run form is what makes `show` a recovery tool — filenames are
- * hashes, so this is how a rejected image is traced back to what produced it
- * (decisions.md §3). §6's two fold exceptions are what keep the answer honest:
- * an `ok` is not replaced by a later failing attempt, and a `cached` row never
- * supersedes a real attempt, so the cost and attempt count printed below are
- * the ones the study actually paid.
+ * hashes, so this is how a rejected image is traced back to what produced it.
+ * The two fold exceptions are what keep the answer honest: an `ok` is not
+ * replaced by a later failing attempt, and a `cached` row never supersedes a
+ * real attempt, so the cost and attempt count printed below are the ones the
+ * study actually paid.
  *
- * **A key with no records prints "no records" and exits 0** — contract §1,
- * which now settles this directly: "`show` on a key with no records prints 'no
- * records' and exits **0** — an absent key is an answer, not a failure." A
- * successful query with an empty result is not a failed precondition, and exit
- * 3 is reserved for refusing to start.
+ * **A key with no records prints "no records" and exits 0**: an absent key is
+ * an answer, not a failure. A successful query with an empty result is not a
+ * failed precondition, and exit 3 is reserved for refusing to start.
  */
 function commandShow(options: CliOptions, io: CliIo, tokens: readonly string[]): ExitCodeValue {
   const parsed = parseArgs(tokens, STUDY_ONLY_SPEC);
-  // Argv-only, so ahead of study resolution (contract §1).
+  // Argv-only, so ahead of study resolution.
   const [requestKey = ''] = requirePositionals(parsed, { count: 1, label: '<requestKey>' });
 
   const resolved = study(options, parsed);
@@ -1229,15 +1196,14 @@ function commandShow(options: CliOptions, io: CliIo, tokens: readonly string[]):
 }
 
 /**
- * Whether this record is one of contract §6's **two synthetic rows** — a
- * `cached` hit, or a key skipped because §9 marked it `refusalExhausted`.
+ * Whether this record is one of the **two synthetic rows** — a
+ * `cached` hit, or a key skipped because it is marked `refusalExhausted`.
  *
- * §6 gives them one shared shape: "A `cached` row and a `refusalExhausted` skip
- * row each carry `accepted: false`, `ms: 0` and `error: null` — no request was
- * made, so no wall-clock is attributable and nothing was billed." The skip row
- * is additionally `outcome: "refused"`, `attempts: 0`, `refusalExhausted: true`,
- * `costUsd: null`, and §6 is explicit that it "is not a `cached` row and must
- * not fold as one".
+ * They have one shared shape: "A `cached` row and a `refusalExhausted` skip row
+ * each carry `accepted: false`, `ms: 0` and `error: null` — no request was made,
+ * so no wall-clock is attributable and nothing was billed." The skip row is
+ * additionally `outcome: "refused"`, `attempts: 0`, `refusalExhausted: true`,
+ * `costUsd: null`; it is not a `cached` row and must not fold as one.
  *
  * It is detected on `attempts === 0` rather than on the outcome alone, because
  * `refused` is also the ordinary outcome of a real, attempted refusal — which
@@ -1248,7 +1214,7 @@ function isSyntheticRow(record: ManifestRecord): boolean {
 }
 
 /**
- * §6's four cost states, kept apart at the point of printing — the same
+ * The four cost states, kept apart at the point of printing — the same
  * discipline {@link printRunSummary} applies to the run total.
  *
  * A null `costUsd` means four different things and one rendering for all four
@@ -1259,14 +1225,14 @@ function isSyntheticRow(record: ManifestRecord): boolean {
  */
 function describeCost(record: ManifestRecord): string {
   if (record.costUsd !== null) return String(record.costUsd);
-  if (record.outcome === 'cached') return '$0.0000 (cache hit — free, and never counted as unknown; §6)';
+  if (record.outcome === 'cached') return '$0.0000 (cache hit — free, and never counted as unknown)';
   if (record.accepted === true) {
-    return '(billed, amount unreported — real spend of unknown size; §6)';
+    return '(billed, amount unreported — real spend of unknown size)';
   }
-  return '(nothing billed — the request was never accepted into the queue; §6)';
+  return '(nothing billed — the request was never accepted into the queue)';
 }
 
-/** One record as printed prose, including the object's path — a DoD line. */
+/** One record as printed prose, including the object's path. */
 function describeRecord(record: ManifestRecord, studyDir: string): string[] {
   const file = typeof record.file === 'string' ? record.file : '';
   const absolute = file === '' ? '(no file field)' : path.join(studyDir, file);
@@ -1285,16 +1251,16 @@ function describeRecord(record: ManifestRecord, studyDir: string): string[] {
     `accepted:         ${String(record.accepted)}`,
     `billableUnits:    ${record.billableUnits === null ? '(not reported)' : String(record.billableUnits)}`,
     `costUsd:          ${describeCost(record)}`,
-    // §6: "`error` is `null` on every `ok` and every `cached` row, without
-    // exception." So a null here is printed as the *absence of a fault*, never
+    // `error` is `null` on every `ok` and every `cached` row, without
+    // exception. So a null here is printed as the *absence of a fault*, never
     // as a missing or unreported field — the wording an earlier draft used for
     // an unreported cost, which would have made a known field read as unknown.
-    // It is **not** printed as "this row is fine": §6 rules that "`outcome` is
-    // the failure predicate, not `error`", and the `outcome:` line above is
+    // It is **not** printed as "this row is fine": `outcome` is
+    // the failure predicate, not `error`, and the `outcome:` line above is
     // where a reader gets that answer — the skip row prints `refused` with a
     // null error, and the note at the foot explains it.
-    `error:            ${record.error === null ? '(none — this row records no fault; §6)' : String(record.error)}`,
-    `ms:               ${String(record.ms)}${synthetic ? ' (no request was made, so no wall-clock is attributable; §6)' : ''}`,
+    `error:            ${record.error === null ? '(none — this row records no fault)' : String(record.error)}`,
+    `ms:               ${String(record.ms)}${synthetic ? ' (no request was made, so no wall-clock is attributable)' : ''}`,
     `refusalExhausted: ${String(record.refusalExhausted)}`,
     `at:               ${String(record.at)}`,
     `tool / gitSha:    ${String(record.tool)} / ${String(record.gitSha)}`,
@@ -1305,15 +1271,14 @@ function describeRecord(record: ManifestRecord, studyDir: string): string[] {
     `prompt:           ${String(record.prompt)}`,
   ];
 
-  // The skip row is a shape `show` never rendered before §6 added it, and read
-  // without a note it is a flat contradiction: an outcome of `refused` beside
-  // zero attempts, zero milliseconds and no error at all. The line says what
-  // that row *is* and what to do about it, so the operator does not read it as
-  // a corrupt record for a cell that was never called.
+  // The skip row, read without a note it is a flat contradiction: an outcome
+  // of `refused` beside zero attempts, zero milliseconds and no error at all.
+  // The line says what that row *is* and what to do about it, so the operator
+  // does not read it as a corrupt record for a cell that was never called.
   if (record.outcome === 'refused' && record.attempts === 0) {
     lines.push(
-      'note:             this key was skipped before any call because §9 had marked it refusalExhausted. ' +
-        'Nothing was sent and nothing was billed; §6 records the row anyway so a study of permanently ' +
+      'note:             this key was skipped before any call because it was already marked refusalExhausted. ' +
+        'Nothing was sent and nothing was billed; the row is recorded anyway so a study of permanently ' +
         'refusing cells cannot render an empty sheet and exit 0. Pass --retry-refused to attempt it again.',
     );
   }
@@ -1322,7 +1287,7 @@ function describeRecord(record: ManifestRecord, studyDir: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// `sheet` — steps 4.5, 4.12 and 4.13
+// `sheet`
 // ---------------------------------------------------------------------------
 
 /**
@@ -1336,30 +1301,29 @@ function describeRecord(record: ManifestRecord, studyDir: string): string[] {
  * maintainer's local edits.
  *
  * **`--blind` refuses a run whose arms span more than one `outputExt`** unless
- * `--allow-mixed-format` is passed (contract §7). The extension rides in every
- * `<img src>`, so a mixed-format blind page groups its own columns; the tool
- * declines to produce a comparison it cannot make valid, and the flag is how a
- * study accepts the leak knowingly. **The flag without `--blind` is itself a
- * usage error**, decided from argv before anything is read. All of it reaches
- * §1's exit 2, which names each condition.
+ * `--allow-mixed-format` is passed. The extension rides in every `<img src>`, so
+ * a mixed-format blind page groups its own columns; the tool declines to produce
+ * a comparison it cannot make valid, and the flag is how a study accepts the
+ * leak knowingly. **The flag without `--blind` is itself a usage error**,
+ * decided from argv before anything is read. All of it exits 2 with a message
+ * naming the condition.
  *
- * **It exits 0 even when the run holds failed cells**, and that is a reported
- * reading rather than a rule §1 states. §1's exit-1 row is written about a
- * *run*'s folded outcome — "the count is printed" alongside `run`'s summary —
- * and §1 settles the analogous read-only case directly for `show`: "an absent
- * key is an answer, not a failure". A `sheet` that exited 1 because the run it
- * is rendering had a refusal would report the emitter as broken for doing its
- * job, and would do so on exactly the runs a grader most needs the sheet for.
+ * **It exits 0 even when the run holds failed cells.** Exit 1 is about a
+ * *run*'s folded outcome, printed alongside `run`'s summary, and the analogous
+ * read-only case, `show` on an absent key, is an answer and not a failure. A
+ * `sheet` that exited 1 because the run it is rendering had a refusal would
+ * report the emitter as broken for doing its job, and would do so on exactly
+ * the runs a grader most needs the sheet for.
  *
  * **The config is loaded for its arm and subject order only, and a config that
- * no longer loads is a warning rather than a refusal.** The Definition of Done
- * requires non-blind emissions to keep the config's arm order, and the manifest
- * cannot supply it — `run.ts` appends at completion time at concurrency 4, so
- * line order is completion order. But `sheet` reads a study whose config may
- * have been edited into an invalid state since the run, and the objects on disk
- * were still paid for: refusing to render them would make an editing mistake
- * cost the review of a run that already happened. So a failed load falls back
- * to lexicographic order and says so on stderr.
+ * no longer loads is a warning rather than a refusal.** Non-blind emissions
+ * keep the config's arm order, and the manifest cannot supply it — `run.ts`
+ * appends at completion time at concurrency 4, so line order is completion
+ * order. But `sheet` reads a study whose config may have been edited into an
+ * invalid state since the run, and the objects on disk were still paid for:
+ * refusing to render them would make an editing mistake cost the review of a
+ * run that already happened. So a failed load falls back to lexicographic
+ * order and says so on stderr.
  */
 async function commandSheet(
   options: CliOptions,
@@ -1368,10 +1332,10 @@ async function commandSheet(
 ): Promise<ExitCodeValue> {
   const parsed = parseArgs(tokens, SHEET_SPEC);
 
-  // **Contract §1's synopsis nests the flag — `[--blind [--allow-mixed-format]]`
+  // **The synopsis nests the flag — `[--blind [--allow-mixed-format]]`
   // — and its exit-2 row names `--allow-mixed-format` without `--blind` as a
   // usage error.** A flag that reads as meaningful and does nothing is the
-  // defect §1 makes `--retry-refused=false` an error to avoid: the operator who
+  // defect that makes `--retry-refused=false` an error: the operator who
   // passes it believes a guarantee is in force. Here they would believe they had
   // authorised a leak on a page that has no blinding to leak from — and the next
   // time they pass it, on a real blind emission, they would have no reason to
@@ -1382,16 +1346,16 @@ async function commandSheet(
   // whatever is on disk.
   if (parsed.flags.has('--allow-mixed-format') && !parsed.flags.has('--blind')) {
     throw new UsageError(
-      '--allow-mixed-format is only meaningful under --blind: it accepts contract §7\u2019s output-format ' +
+      '--allow-mixed-format is only meaningful under --blind: it accepts the output-format ' +
         'leak in a blind sheet, and a sighted sheet names its arms in its own column heads, so there is ' +
         'nothing for it to admit. Drop the flag, or add --blind.',
     );
   }
 
   // Argv-only, and therefore beside the flag-combination check above rather
-  // than after the study (contract §1). These two are the same class of
+  // than after the study. These two are the same class of
   // mistake, and splitting them across study resolution is precisely the
-  // inconsistency §1's paragraph was added to end.
+  // inconsistency the paragraph was added to end.
   const [runId = ''] = requirePositionals(parsed, { count: 1, label: '<runId>' });
 
   const resolved = study(options, parsed);
@@ -1417,11 +1381,10 @@ async function commandSheet(
     );
     return ExitCode.Success;
   } catch (cause) {
-    // **Contract §1's exit-2 row names both of these conditions directly** — "an
+    // **The exit-2 row names both of these conditions directly** — "an
     // argument naming nothing (a `runId` with no run directory)" and "a `sheet
     // --blind` whose arms span more than one `outputExt` without
-    // `--allow-mixed-format`". §7 is the pointer for *why* the second one
-    // matters, not the authority for its exit status.
+    // `--allow-mixed-format`".
     if (cause instanceof UnknownRunError || cause instanceof MixedFormatBlindError) {
       throw new UsageError(cause.message);
     }
@@ -1433,7 +1396,7 @@ async function commandSheet(
  * The study's config, loaded for {@link commandSheet}'s ordering and for
  * nothing else — `null` when it cannot be loaded, with the reason on stderr.
  *
- * Every refusal is swallowed deliberately, including §1's named exit-3 codes:
+ * Every refusal is swallowed deliberately, including the named exit-3 codes:
  * `E_ENDPOINT_UNKNOWN`, `E_PARAM_COLLISION` and `E_CONFIG_INVALID` are all
  * reachable from a config edited after the run, and every one of them would
  * otherwise turn a read-only render of paid objects into a refusal to start.
@@ -1462,14 +1425,14 @@ async function loadOrderingConfig(
 }
 
 // ---------------------------------------------------------------------------
-// `grades import` — step 3.9
+// `grades import`
 // ---------------------------------------------------------------------------
 
 /**
  * `grades import <file|->`, merging last-wins per `requestKey` into the
- * **study-level** `out/grades.jsonl` (contract §4, §7). Reading the input —
+ * **study-level** `out/grades.jsonl`. Reading the input —
  * stdin for `-`, the file otherwise — is this module's job, which is what makes
- * contract §7's routes 2 and 3 one merge rather than two.
+ * routes 2 and 3 one merge rather than two.
  *
  * **The skipped-line count is reported per source, never as one total.**
  * `GradesImportResult.unreadable` sums the lines skipped in the import *and* in
@@ -1483,14 +1446,14 @@ function commandGrades(options: CliOptions, io: CliIo, tokens: readonly string[]
   const [sub, ...rest] = tokens;
   if (sub !== 'import') {
     throw new UsageError(
-      `unknown grades subcommand '${String(sub ?? '')}'. Contract §1 fixes one: ` +
+      `unknown grades subcommand '${String(sub ?? '')}'. There is one: ` +
         '`media-lab grades import <file|->`.',
     );
   }
 
   const parsed = parseArgs(rest, STUDY_ONLY_SPEC);
-  // Argv-only, so ahead of study resolution (contract §1). **The positional
-  // requirement moves; the read does not.** §1 makes an unreadable source a
+  // Argv-only, so ahead of study resolution. **The positional
+  // requirement moves; the read does not.** An unreadable source is a
   // usage error, but *reading* is not an argv-only decision — hoisting
   // `readExport` would report a missing file before `E_NO_STUDY` in a directory
   // that is not a study at all, and hoisting `io.readStdin()` would change when
@@ -1522,14 +1485,12 @@ function commandGrades(options: CliOptions, io: CliIo, tokens: readonly string[]
 /**
  * Reads the export named on the command line.
  *
- * **An unreadable source is a usage error and exits 2** — contract §1, which
- * now carries it in the exit-2 row itself: "usage error — unknown flag, missing
- * argument, an unreadable `grades import` source". It is not exit 3: §1 scopes
- * `E_INPUT_INVALID` to **`run` only** — §11 puts it beyond doubt, "`keep` and
- * `drop` do not run §5's input checks. `E_INPUT_INVALID` is `run`'s alone" — and
- * the table is closed at thirteen, so there was never a code to reach for.
- * `ENOENT` here therefore becomes exit 2 with a message naming the path — never
- * a raw stack trace.
+ * **An unreadable source is a usage error and exits 2**, like an unknown flag
+ * or a missing argument. It is not exit 3: `E_INPUT_INVALID` belongs to
+ * **`run` only** — `keep` and `drop` do not run the input checks — and the
+ * table is closed at thirteen, so there was never a code to reach for.
+ * `ENOENT` here therefore becomes exit 2 with a message naming the path —
+ * never a raw stack trace.
  *
  * **The conversion is scoped to this read alone**, not to the whole import.
  * `grades.ts` rethrows `ENOTDIR` from the *store* — a study whose `out` is a
@@ -1560,7 +1521,7 @@ function readExport(file: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// `keep`, `drop` and `log` — Phase 5, contract §11
+// `keep`, `drop` and `log`
 // ---------------------------------------------------------------------------
 
 /** The three helpers as this file calls them, seams applied. */
@@ -1574,7 +1535,7 @@ function helperIo(io: CliIo): GitHelperOptions['io'] {
 }
 
 /**
- * `keep "<why>"` and `drop "<why>"` — contract §11's two committing helpers.
+ * `keep "<why>"` and `drop "<why>"` — the two committing helpers.
  *
  * **The whole order is the point of this function, and every step of it is a
  * rule about a live product repository.** `keep` writes a commit and `drop`
@@ -1583,33 +1544,32 @@ function helperIo(io: CliIo): GitHelperOptions['io'] {
  *
  * 1. **`parseArgs`** — unknown flags, `=value` on a boolean, a value flag given
  *    twice. Argv alone.
- * 2. **The positional count** — `keep` with no `<why>`, or with two. Argv alone,
- *    and therefore **before** `study()`: §1 is explicit that "`E_NO_STUDY`
- *    describes the environment and cannot be the answer to a command that was
- *    malformed before the environment was consulted".
- * 3. **{@link sanitiseWhy}** — §11's commitlint sanitisation, *also* from argv
+ * 2. **The positional count** — `keep` with no `<why>`, or with two. Argv
+ *    alone, and therefore **before** `study()`: "`E_NO_STUDY` describes the
+ *    environment and cannot be the answer to a command that was malformed
+ *    before the environment was consulted".
+ * 3. **{@link sanitiseWhy}** — the commitlint sanitisation, *also* from argv
  *    alone. It is called here rather than left to the helper because it is a
  *    property of the command line and nothing else: a `<why>` commitlint would
  *    abort on is wrong in every directory, and answering it with `E_NO_STUDY`
  *    would misdescribe it exactly as a late positional check would. The helper
- *    sanitises again — it is a pure function of the string, and §11's real
+ *    sanitises again — it is a pure function of the string, and the real
  *    guarantee is *"a sanitisation failure exits 2 before anything is staged"*,
  *    which the helper owns for its own callers and this call reinforces for the
  *    CLI's. The duplication is deliberate and cheap; the ordering is not
  *    retrofittable.
- * 4. **`study()`** — §1's `E_NO_STUDY`, which every command resolves.
- * 5. **The `git lfs` assert** — §1's `E_NO_LFS`, scoped to `run`, `keep` and
+ * 4. **`study()`** — the `E_NO_STUDY`, which every command resolves.
+ * 5. **The `git lfs` assert** — the `E_NO_LFS`, scoped to `run`, `keep` and
  *    `drop`. It sits **after** study resolution and **before** the helper, in
- *    the slot `commandRun` gives `E_NO_CREDENTIAL`. **That ordering is this
- *    implementation's reading, not a line of §1**: §1 fixes only that usage
- *    errors are decided from argv before the study is resolved, and says nothing
- *    about the order of the named preconditions that follow. The reading is that
- *    both are environment capabilities rather than properties of the command, so
- *    both come after the study the command is about. Placing it before `study()`
- *    would answer `keep "why"` typed in the wrong directory with "install git
- *    lfs", which is advice about the machine for a mistake about the study.
- *    Placing it after the helper would be no assert at all — `keep` would have
- *    committed LFS pointer files first.
+ *    the slot `commandRun` gives `E_NO_CREDENTIAL`. **That ordering is a
+ *    choice**: usage errors are decided from argv before the study is resolved,
+ *    and the order of the named preconditions that follow is open. The reason
+ *    is that both are environment capabilities rather than properties of the
+ *    command, so both come after the study the command is about. Placing it
+ *    before `study()` would answer `keep "why"` typed in the wrong directory
+ *    with "install git lfs", which is advice about the machine for a mistake
+ *    about the study. Placing it after the helper would be no assert at all —
+ *    `keep` would have committed LFS pointer files first.
  * 6. **The helper**, which refuses with `E_NO_REPO` before it stages anything.
  */
 function commandVerdict(command: {
@@ -1621,7 +1581,7 @@ function commandVerdict(command: {
   const { verdict, options, io } = command;
   const parsed = parseArgs(command.tokens, WHY_SPEC);
   const [why = ''] = requirePositionals(parsed, { count: 1, label: '"<why>"' });
-  // Argv-only, and therefore above `study()` — see step 3 above.
+  // Argv-only, and therefore above `study()` — see item 3 above.
   sanitiseWhy(why);
 
   const resolved = study(options, parsed);
@@ -1637,13 +1597,13 @@ function commandVerdict(command: {
 }
 
 /**
- * `log` — contract §11's join of commits to their runs.
+ * `log` — the join of commits to their runs.
  *
- * **No LFS assert.** §1 scopes `E_NO_LFS` to `run`, `keep` and `drop` and says
- * "**not** the read-only commands"; phase-5-git-helpers.md gives the reason —
- * "a blanket assert makes the offline half of the tool unusable until LFS is
- * installed", and `log` reads git history and manifests without touching one
- * LFS-tracked byte. `E_NO_REPO` still applies: `log` is a shell over `git log`.
+ * **No LFS assert.** `E_NO_LFS` belongs to `run`, `keep` and `drop`, **not**
+ * the read-only commands: a blanket assert makes the offline half of the tool
+ * unusable until LFS is installed, and `log` reads git history and manifests
+ * without touching one LFS-tracked byte. `E_NO_REPO` still applies: `log` is
+ * a shell over `git log`.
  */
 function commandLog(
   options: CliOptions,
@@ -1651,7 +1611,7 @@ function commandLog(
   tokens: readonly string[],
 ): ExitCodeValue {
   const parsed = parseArgs(tokens, STUDY_ONLY_SPEC);
-  // Argv-only, so ahead of study resolution (contract §1).
+  // Argv-only, so ahead of study resolution.
   requirePositionals(parsed, { count: 0, label: 'none' });
 
   const resolved = study(options, parsed);
@@ -1661,20 +1621,13 @@ function commandLog(
 }
 
 /**
- * Contract §1's `E_NO_LFS` check, for the three commands scoped to it.
+ * The `E_NO_LFS` check, for the three commands scoped to it.
  *
- * **`run --dry-run` is carved out, and the carve-out is §1's own text**, not an
- * implementation reading of it: the `E_NO_LFS` row scopes the check to "`run`,
+ * **`run --dry-run` is carved out**: the check is scoped to "`run`,
  * `keep`, `drop` — **not** the read-only commands, and **not `run --dry-run`**,
  * which writes no object and stages nothing, exactly as the `E_NO_CREDENTIAL`
  * row is scoped". The two carve-outs share one argument and now one flag read,
  * in {@link commandRun}.
- *
- * An earlier version of this docblock asserted the opposite as fact — that the
- * row "carries no such clause", and that carving it out "would be amending §1
- * from the implementation". §1 was amended by the orchestrator afterwards, which
- * left the claim stale in the worst possible direction: it told the next reader
- * not to make this fix.
  */
 function assertLfs(options: CliOptions): void {
   (options.seams?.assertLfs ?? assertGitLfs)();
@@ -1687,22 +1640,22 @@ function assertLfs(options: CliOptions): void {
 /**
  * The single place an error becomes a status.
  *
- * - A `MediaLabError` carries §1's named code and its own exit status, and the
- *   code is **always printed** — §1: "Exit 3 always prints a named code."
- * - A `UsageError` is §1's exit 2. It carries no code, because §1's table
+ * - A `MediaLabError` carries the named code and its own exit status, and the
+ *   code is **always printed**.
+ * - A `UsageError` exits 2. It carries no code, because the table
  *   belongs to exit 3.
- * - Anything else is a fault, and it is **exit 1, never exit 3** — contract §1,
- *   which now states it directly: "A fault that is neither a named refusal nor
- *   a usage error exits **1**, never 3, because by the time an unexpected fault
- *   reaches the top the run may already have been billed and exit 3 claims
- *   nothing started." Reporting an unexpected throw as success would be the one
- *   lie that costs money; reporting it as 3 would be the one that hides a bill.
+ * - Anything else is a fault, and it is **exit 1, never exit 3**: "A fault that
+ *   is neither a named refusal nor a usage error exits **1**, never 3, because by
+ *   the time an unexpected fault reaches the top the run may already have been
+ *   billed and exit 3 claims nothing started." Reporting an unexpected throw as
+ *   success would be the one lie that costs money; reporting it as 3 would be the
+ *   one that hides a bill.
  *
  * That last branch is the one `grades.ts`'s three plain-`Error` paths land in,
  * and the mapping is deliberate rather than a fallthrough: an LFS-pointer grade
  * store (refused *before* any write, because appending would orphan the LFS
  * object holding every verdict in the study), a store that exists and cannot be
- * read (`EACCES`/`EISDIR`/`EIO`), and a short write. **None is exit 3** — §1's
+ * read (`EACCES`/`EISDIR`/`EIO`), and a short write. **None is exit 3** — the
  * table is closed at thirteen codes and none covers this file, and a read-only
  * command that got this far did not "refuse to start". None is exit 0 either:
  * every one of them means a grader's verdicts are at risk, which is exactly the
@@ -1737,7 +1690,7 @@ function report(cause: unknown, io: CliIo): ExitCodeValue {
 /**
  * Whether this module is the process entry — `package.json`'s
  * `bin: {"media-lab": "./dist/cli.js"}`, invoked either by absolute path from
- * the study directory (contract §1) or through the `node_modules/.bin` symlink
+ * the study directory or through the `node_modules/.bin` symlink
  * a package manager materialises for a `bin` entry. Importing the module from a
  * test matches neither and runs nothing.
  *

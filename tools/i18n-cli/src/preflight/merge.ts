@@ -1,8 +1,8 @@
 /**
- * The merge recovery (decisions.md PD-12): when two branches' lock lines conflict, take the lock and every file it
- * records from one side, keep the merged `i18n/en.json`, then sync and translate. The paths come from the user's own
- * lock, so the command copies as printed. It is printed once per report: at 216 languages it names some 230 paths.
- * `git restore` removes a path the index has and the side lacks, where `git checkout` refuses.
+ * The merge recovery: when two branches' lock lines conflict, take the lock and every file it records from one side,
+ * keep the merged `i18n/en.json`, then sync and translate. The paths come from the user's own lock, so the command
+ * copies as printed. It is printed once per report: at 216 languages it names some 230 paths. `git restore` removes a
+ * path the index has and the side lacks, where `git checkout` refuses.
  */
 import { execFileSync } from 'node:child_process';
 

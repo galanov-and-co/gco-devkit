@@ -2,7 +2,7 @@
  * The registry, decoded once from the generated rows.
  *
  * `LANGUAGES` is the 191 in registry order (tier, then code). Pseudo-locales are
- * a separate list and never appear in it (decisions.md PD-10).
+ * a separate list and never appear in it.
  */
 import {
   BROWSER_ALLOWLIST as ALLOWLIST_ROWS,
@@ -60,7 +60,7 @@ export const PSEUDO_LOCALES: readonly PseudoLocale[] = Object.freeze(
   PSEUDO_ROWS.map(([code, source, script, direction]) => Object.freeze({ code, source, script, direction })),
 );
 
-/** The codes the owner ruled out of the registry. */
+/** The codes ruled out of the registry. */
 export const EXCLUDED: readonly ExcludedLanguage[] = Object.freeze(
   EXCLUDED_ROWS.map(([code, name, ruled]) => Object.freeze({ code, name, ruled })),
 );
@@ -72,8 +72,7 @@ export const PROBED: readonly ProbedEngine[] = Object.freeze(
 
 /**
  * Per Tier 0 language, the data sets every newest browser engine probed prints
- * CLDR's data for (decisions.md PD-44). A language or set not listed loads its
- * own data on the page.
+ * CLDR's data for. A language or set not listed loads its own data on the page.
  */
 export const BROWSER_ALLOWLIST: Readonly<Record<string, readonly DataSet[]>> = ALLOWLIST_ROWS;
 
@@ -95,7 +94,7 @@ export function getPseudoLocale(tag: string): PseudoLocale | undefined {
   return code === undefined ? undefined : PSEUDO_BY_CODE.get(code);
 }
 
-/** Whether the owner ruled this code out of the registry. */
+/** Whether this code is ruled out of the registry. */
 export function isExcluded(code: string): boolean {
   return EXCLUDED_CODES.has(code);
 }

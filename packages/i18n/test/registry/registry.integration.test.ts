@@ -5,12 +5,11 @@
  * - `capabilities` equals the committed probe verdicts, both ways, and Node, probed now, still prints what its
  *   column says, under this default locale and under two others; `hostDefault` is exactly a set the committed
  *   claims lack; the builds are the ones `probed` names.
- * - `cldr` and `plurals` equal what CLDR itself says (decisions.md PD-52), both ways.
- * - Every data set of every language resolves in every engine one of three ways (phase-5-registry.md "Format
- *   resolution"): the engine ships the data; the app loads it (Phase 7); or a `format_locale` where CLDR has
- *   none, whose own data the engine ships. A language CLDR lacks a set for with no `format_locale`, or a proxy
- *   without the data, is refused. An engine gap for a language CLDR covers is reported, not refused, until
- *   Phase 7 builds the remedy.
+ * - `cldr` and `plurals` equal what CLDR itself says, both ways.
+ * - Every data set of every language resolves in every engine one of three ways: the engine ships the data; the
+ *   app loads it; or a `format_locale` where CLDR has none, whose own data the engine ships. A language CLDR
+ *   lacks a set for with no `format_locale`, or a proxy without the data, is refused. A gap in a runtime CI runs
+ *   is refused; one in Hermes is reported, since Hermes is re-probed at release and in products.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -47,15 +46,14 @@ const committed = new Map(
   ]),
 );
 
-/** The 25 languages CLDR 48 has no locale for (decisions.md PD-52), after PD-133 excluded 15 more of them. */
+/** The 25 languages CLDR 48 has no locale for. */
 const NO_LOCALE = [
   'ace', 'azb', 'bcl', 'bi', 'bjn', 'crh-Latn', 'crs', 'fj', 'fon', 'hmn', 'iba', 'ilo', 'kbd', 'lus',
   'mad', 'mh', 'mhr', 'min', 'new', 'sm', 'srn', 'tcy', 'tet', 'tum', 'udm',
 ];
 /**
- * The 10 whose CLDR 48 month names are root's `M01` placeholders (PD-52's exception; PD-133 excluded ab, co and
- * nv), and `mni-Mtei`: the plan counted Meitei under `mni`, whose CLDR locale is Bengali-script with real month
- * names; CLDR 48's `mni-Mtei` has `M01`–`M12` in all four contexts.
+ * The 10 whose CLDR 48 month names are root's `M01` placeholders, and `mni-Mtei`: CLDR's `mni` is Bengali-script
+ * with real month names, but CLDR 48's `mni-Mtei` has `M01`–`M12` in all four contexts.
  */
 const ROOT_MONTHS = ['ny', 'ss', 've', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr', 'skr', 'mni-Mtei'];
 
@@ -72,7 +70,7 @@ describe('the generated modules', () => {
     }
   }, PROBE_TIMEOUT_MS);
 
-  it('carry the browser allowlist generated from the probe rows, Tier 0 only (decisions.md PD-44)', () => {
+  it('carry the browser allowlist generated from the probe rows, Tier 0 only', () => {
     expect(BROWSER_ALLOWLIST).toEqual(browserAllowlist(readRegistrySource(yamlText)));
     expect(Object.keys(BROWSER_ALLOWLIST)).toEqual(LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code));
   }, PROBE_TIMEOUT_MS);
@@ -134,7 +132,7 @@ describe('capabilities', () => {
     for (const language of LANGUAGES) {
       const claims = probe?.claimed[language.code];
       const moved = probe?.moved[language.code] ?? [];
-      // A set is recorded as moving only where the engine claims it (decisions.md PD-141).
+      // A set is recorded as moving only where the engine claims it.
       for (const set of moved) {
         if (claims?.[CAPABILITY_SETS.indexOf(set)] !== true) wrong.push(`${language.code}.${set}: recorded as moving, yet not claimed`);
       }
@@ -268,7 +266,7 @@ describe('cldr and plurals', () => {
   });
 });
 
-/** Refused by the walk and pinned: the plural exceptions of `plural-exceptions.ts` (decisions.md PD-140). */
+/** Refused by the walk and pinned: the plural exceptions of `plural-exceptions.ts`. */
 const ACCEPTED = PLURAL_EXCEPTION_REFUSALS;
 
 /** Every set of every language in every CI runtime: the refusals, and how many resolve each way per runtime. */
@@ -299,15 +297,15 @@ describe('format resolution in every engine', () => {
   it('resolves every set of every language in every CI runtime: ships, loads, or a proxy that resolves there', () => {
     const { refusals, counts } = resolveAll();
     expect([...refusals].sort()).toEqual([...ACCEPTED].sort());
-    console.info(`resolutions per CI runtime (option B):\n${[...counts].map(([e, c]) => `  ${e}: ${JSON.stringify(c)}`).join('\n')}`);
-    // Reported, not refused: Hermes is re-probed at release and in products (decisions.md PD-05).
+    console.info(`resolutions per CI runtime:\n${[...counts].map(([e, c]) => `  ${e}: ${JSON.stringify(c)}`).join('\n')}`);
+    // Reported, not refused: Hermes is re-probed at release and in products.
     const hermes = LANGUAGES.flatMap((l) => DATA_SETS.flatMap((set) => (resolve(l.code, set, 'hermes-ios').endsWith('gap') ? [`${l.code}.${set}`] : [])));
     console.info(`hermes-ios gaps, loaded by the ./react-native entry and the scaffold's locale data: ${hermes.join(' ')}`);
     // resolveAll walks every language, set and CI runtime: 5.4 s on a CI runner, past the 5 s default.
   }, WALK_TIMEOUT_MS);
 
   it.each(['workerd', 'chromium'] as const)(
-    "loads S4's Tier 1 gaps in %s by name: the 22's number, date, relative time and list",
+    "loads the Tier 1 gaps in %s by name: the 22's number, date, relative time and list",
     (engine) => {
       expect(TIER1_GAPS).toHaveLength(22);
       for (const set of ['number', 'date', 'relativeTime', 'list'] as const) {

@@ -1,7 +1,7 @@
 /**
- * The drill's runner pieces (phase-12-drill.md steps 2–4): native text's sentence split and editions, the accepted
- * labels' cover, the drill product's spec, the runner's cumulative caps, and arm 2 with its control and its
- * qualification effect, every model call answered by a scripted client and spent through the budget module.
+ * The drill's runner pieces: native text's sentence split and editions, the accepted labels' cover, the drill
+ * product's spec, the runner's cumulative caps, and arm 2 with its control and its qualification effect, every
+ * model call answered by a scripted client and spent through the budget module.
  */
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { EXCLUDED, getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
@@ -53,7 +53,7 @@ describe('native text', () => {
   });
 
   it('maps every registry language to an edition, and kl to none', () => {
-    // The drill's table keeps the languages it read, PD-133's exclusions (kl, nhe) among them.
+    // The drill's table keeps the languages it read, those since excluded (kl, nhe) among them.
     const drilled = new Set([...LANGUAGES, ...EXCLUDED].map((l) => l.code));
     for (const code of Object.keys(EDITIONS)) expect(drilled.has(code), code).toBe(true);
     expect(editionOf('fr')).toEqual({ edition: 'fr' });
@@ -83,7 +83,7 @@ describe('accepted labels', () => {
     expect([drift.has('ind_Latn'), drift.has('eng_Latn'), drift.has('gug_Latn')]).toEqual([true, true, false]);
   });
 
-  it('counts the labels PD-133 ruled are tet and zgh as themselves', () => {
+  it('counts the labels ruled to be tet and zgh as themselves', () => {
     expect([...itselfLabels('tet', {})].sort()).toEqual(['tdt_Latn', 'tet_Latn']);
     expect([...itselfLabels('zgh', {})].sort()).toEqual(['tzm_Tfng', 'zgh_Tfng']);
     // The registry took the re-derived decision: language-ID on, every ruled label accepted.
@@ -131,7 +131,7 @@ describe('the runner’s caps', () => {
 });
 
 describe('the runner under a cap below the pilot’s calls', () => {
-  /** The calls the pilot's default row made through this runner (results.md Phase 12 step 4). */
+  /** The calls the pilot's default row made through this runner. */
   const PILOT_CALLS = 16;
   const CAP = PILOT_CALLS - 1;
   const TOKENS = 1_000_000;
@@ -209,11 +209,11 @@ describe('the runner\'s routing check', () => {
   const both = `${DEFAULT_ROW}: claude opus translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews`;
   const claude = `${DEFAULT_ROW}: claude opus translates, claude fable reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
   const self = `${DEFAULT_ROW}: claude opus translates, claude opus reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
-  it('needs another provider on every row by default (PD-95, PD-96)', () => {
+  it('needs another provider on every row by default', () => {
     expect(routingCheck(both, false)).toMatchObject({ pairs: [['claude', 'codex'], ['claude', 'codex']], crossProvider: true, ok: true });
     expect(routingCheck(claude, false)).toMatchObject({ crossProvider: false, crossModel: true, ok: false });
   });
-  it('under --cross-model, another model on every row (PD-129)', () => {
+  it('under --cross-model, another model on every row', () => {
     expect(routingCheck(claude, true).ok).toBe(true);
     expect(routingCheck(self, true)).toMatchObject({ crossModel: false, ok: false });
     expect(routingCheck('no routing here', true).ok).toBe(false);

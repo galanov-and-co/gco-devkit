@@ -8,7 +8,7 @@
  * path filter, or started running off `main`. The runner-class inventory covers
  * the route and nothing else. So the pair's own properties are asserted here.
  *
- * The three that are load-bearing, in the order the plan's Definition of Done states them:
+ * The three that are load-bearing:
  *
  *   1. The caller INLINES NO LOGIC and PASSES NO RUNNER (`devkit/rules/reusable-workflows.md`
  *      §5, §10). A thin caller that grows a step is the migration §5 exists to avoid.

@@ -5,7 +5,7 @@ import { I18nError } from '../shared/errors.js';
 import type { SourceCatalog } from './compile.js';
 import { generateTypes } from './types.js';
 
-/** The fixture `en.json` of phase-6-runtime.md, "Frozen API". */
+/** An `en.json` with every message shape the generator types. */
 const FIXTURE: SourceCatalog = {
   'home.title': { message: 'Welcome', context: 'Home page heading' },
   'home.greeting': { message: 'Hello, {name}!', context: 'Greets the signed-in user' },

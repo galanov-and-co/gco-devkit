@@ -272,7 +272,7 @@ async function createSuiteRoot(): Promise<string> {
 }
 
 /**
- * Create an isolated, empty temp directory for a scenario's Phase-1 output.
+ * Create an isolated, empty temp directory for a scenario's scaffold output.
  * The returned path is `<suiteRoot>/<slug>-<rand>` and is NOT pre-created as a
  * project — `createProject()` itself does `mkdir`.
  *

@@ -29,7 +29,7 @@
  *   });
  */
 
-// Scenario matrix (§9).
+// Scenario matrix.
 export {
   REFUSED_SCENARIOS,
   SCENARIOS,

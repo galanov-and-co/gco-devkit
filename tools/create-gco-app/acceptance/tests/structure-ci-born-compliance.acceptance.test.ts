@@ -134,7 +134,7 @@ const SCENARIO_SLUGS = [
  * each row names one template caller, the files it emits, its callee and the
  * optional secrets it must deliver, by an explicit line or by `secrets: inherit`.
  * `GH__CI__PACKAGES_R_TOKEN` is not listed — (b1) owns it.
- * ORCHESTRATOR ruling, pending owner confirmation (gco-devkit#558).
+ * The list exists for gco-devkit#558.
  */
 const PINNED_OPTIONAL_MAPPINGS: readonly {
   readonly caller: string;

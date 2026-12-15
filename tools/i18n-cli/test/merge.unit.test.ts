@@ -1,5 +1,5 @@
-// decisions.md PD-12: two branches that each changed English, synced and translated, merged every way git offers.
-// Each test follows the printed advice literally and ends with the preflight, translate and check all clean.
+// Two branches that each changed English, synced and translated, merged every way git offers. Each test follows the
+// printed advice literally and ends with the preflight, translate and check all clean.
 import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';

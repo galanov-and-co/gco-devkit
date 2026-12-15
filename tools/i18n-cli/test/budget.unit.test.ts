@@ -45,7 +45,7 @@ describe('budgetOf', () => {
     expect(problem([])).toBe('must be an object.');
   });
 
-  it('holds one file to 50 MiB by default, and refuses a raise of fileBytes to 100 MiB or more (PD-100)', () => {
+  it('holds one file to 50 MiB by default, and refuses a raise of fileBytes to 100 MiB or more', () => {
     expect(DEFAULT_BUDGET.fileBytes).toBe(52_428_800);
     expect(GITHUB_FILE_LIMIT).toBe(104_857_600);
     const raise = (fileBytes: number) => budgetOf({ i18n: { budget: { fileBytes, reason: 'the lock until gco-devkit#669 splits it' } } });

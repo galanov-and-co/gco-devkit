@@ -1,8 +1,8 @@
 /**
  * The languages written without a model: the pseudo-locales by their fixed transform (`./build`'s
- * `pseudoLocalize`) and the transliterated locales from their source language's values (`transliterate`,
- * decisions.md PD-22), recorded with kind `pseudo` or `transliterated`, which count as reviewed. A transliterated
- * entry records `derived`, the hash of the table and source value it came from.
+ * `pseudoLocalize`) and the transliterated locales from their source language's values (`transliterate`),
+ * recorded with kind `pseudo` or `transliterated`, which count as reviewed. A transliterated entry records
+ * `derived`, the hash of the table and source value it came from.
  */
 import { pseudoLocalize, transliterate } from '@galanov-and-co/i18n/build';
 import type { PseudoTag, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';

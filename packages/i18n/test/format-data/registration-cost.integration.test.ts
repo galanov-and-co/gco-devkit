@@ -209,7 +209,7 @@ describe('the root-pattern assert on the FormatJS path', () => {
 
   it('probes data naming a month with a root placeholder, and throws naming the language', () => {
     const { Class, constructed } = counted();
-    // ny's own CLDR date data names its months M01–M12 (decisions.md PD-52); `xx` resolves to itself.
+    // ny's own CLDR date data names its months M01–M12; `xx` resolves to itself.
     expect(register('xx', nyOwnDate(), Class)).toBe('ok');
     expect(() => assertNoRootPattern(tag('xx'))).toThrow(
       'xx: the date set prints the ICU root pattern "2026 M01 15", so this runtime lacks the language\'s date data',

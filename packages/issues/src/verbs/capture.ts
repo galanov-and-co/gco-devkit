@@ -116,7 +116,7 @@ interface CaptureLookup {
  *
  * Priority and Effort are left EMPTY on purpose: relative impact is not knowable from inside
  * one item, and a capturing agent has exactly one item in context. The single exception is
- * `--priority <band> --incident`, the red-main sweep's incident capture (D16) — and it must
+ * `--priority <band> --incident`, the red-main sweep's incident capture — and it must
  * be stated with both flags, so a stray `--priority` cannot reach it.
  */
 export async function capture(context: VerbContext): Promise<ExitCode> {

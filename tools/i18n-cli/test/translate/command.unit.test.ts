@@ -433,7 +433,7 @@ describe('gco-i18n translate', () => {
     expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers\n");
   });
 
-  it('--providers claude runs Claude only; the partner row names the same Claude model, so each row reviews on the translator\'s cell (PD-18); an unknown provider is a usage error', async () => {
+  it('--providers claude runs Claude only; the partner row names the same Claude model, so each row reviews on the translator\'s cell; an unknown provider is a usage error', async () => {
     const root = synced();
     const { injected, client, out } = deps({ review: disputing });
     await translateCommand([...FLAGS, '--providers', 'claude', '--only', 'fr', '--root', root], injected);

@@ -1,52 +1,51 @@
 /**
- * The study-level grade store and the `grades import` merge (contract.md §7,
- * layout §4). Plan step 3.9, the grades half.
+ * The study-level grade store and the `grades import` merge.
  *
- * Three ideas carry this module, and each one is a correction of a real way the
- * expensive half of the work gets destroyed. `decisions.md` §9 prices a full
- * sweep at ~20 minutes of generation against **1.5–2 hours of grading**, so a
- * lost object is re-paid for in minutes and a lost verdict is re-earned in
- * hours. Everything below is written from that asymmetry.
+ * Three ideas carry this module, and each one is a correction of a real way
+ * the expensive half of the work gets destroyed. A full sweep costs ~20
+ * minutes of generation against **1.5–2 hours of grading**, so a lost object
+ * is re-paid for in minutes and a lost verdict is re-earned in hours.
+ * Everything below is written from that asymmetry.
  *
  * 1. **The file is study-level, at `out/grades.jsonl`, never per-run.** Grades
  *    are keyed by `requestKey`, which is run-independent by construction
- *    (contract §5 excludes `runId` from the key), and the page's File System
+ *    (`runId` is excluded from the key), and the page's File System
  *    Access handle persists across runs. A per-run file would therefore put
  *    run 2's accumulated grades — the whole superset the page holds in memory —
- *    into run 1's file (§4). Nothing here ever takes a `runId`, which is the
+ *    into run 1's file. Nothing here ever takes a `runId`, which is the
  *    cheapest way to make that mistake unrepresentable.
  *
  * 2. **The import appends; it never reads-merges-rewrites.** "Merges last-wins
- *    per `requestKey`" (§7) is a property of the *fold*, exactly as it is for
- *    the manifest (§6), so appending the incoming records achieves it without
+ *    per `requestKey`" is a property of the *fold*, exactly as it is for
+ *    the manifest, so appending the incoming records achieves it without
  *    the file ever being rewritten. That matters because the reads here are
  *    lenient: a line the parser cannot read is skipped. Under a rewrite,
  *    "skipped" silently becomes "deleted" — one torn line from an interrupted
- *    `createWritable()` (§7: the page truncates and rewrites the whole file
+ *    `createWritable()` (the page truncates and rewrites the whole file
  *    from memory) and an import would quietly drop every grade the parser
  *    tripped on. Leniency is safe over an append-only file and destructive over
  *    a rewritten one. A crash mid-append can lose at most the bytes of the
  *    import in flight, never a byte that was already on disk.
  *
  * 3. **The append is a single, byte-count-asserted, fsynced write**, the
- *    discipline contract §6 fixes for the manifest writer and §5 for the object
- *    writer. A short write is silent — JSONL has no length prefix — and would
- *    leave a torn record that the *next* import's leniency then skips forever.
- *    The write also refuses to splice onto a file that does not end in a
- *    newline: a previous torn write would otherwise swallow the first record of
- *    this import into an unparseable line, turning one lost grade into two.
+ *    discipline of the manifest writer and the object writer. A short write
+ *    is silent — JSONL has no length prefix — and would leave a torn record
+ *    that the *next* import's leniency then skips forever. The write also
+ *    refuses to splice onto a file that does not end in a newline: a previous
+ *    torn write would otherwise swallow the first record of this import into
+ *    an unparseable line, turning one lost grade into two.
  *
  * Two failures are refusals rather than warnings, because in both cases writing
  * would make things worse than not writing: a store that is a **git-lfs
  * pointer** ({@link importGrades}), and a store that exists but cannot be read
- * ({@link readStore}). Both throw a plain `Error` — contract §1 rules that an
- * I/O fault is not an exit-3 condition, and §1's table of named codes is closed
- * at thirteen, so neither invents a fourteenth.
+ * ({@link readStore}). Both throw a plain `Error` — an I/O fault is not an
+ * exit-3 condition, and the table of named codes is closed at thirteen, so
+ * neither invents a fourteenth.
  *
- * Contract §7's *page-side* rules — the merge-before-write, the File System
- * Access handle, `getFile()` rather than `fetch`, the keymap — belong to Phase 4
+ * The *page-side* rules — the merge-before-write, the File System
+ * Access handle, `getFile()` rather than `fetch`, the keymap — belong to the viewer
  * and are deliberately absent here. This module is the CLI-side counterpart the
- * download and clipboard routes (§7's routes 2 and 3) feed.
+ * download and clipboard routes (routes 2 and 3) feed.
  *
  * **Reading stdin and printing belong to the CLI.** `importGrades` takes text,
  * so `-` is fed to it by `cli.ts`; {@link importGradesFromFile} is the file
@@ -59,38 +58,38 @@ import path from 'node:path';
 import { isLfsPointer } from './cache.js';
 import { assertFullWrite, isAbsent, isRecord } from './internal.js';
 
-/** The grade store's filename (contract §4). Study-level — no `runId` segment. */
+/** The grade store's filename. Study-level — no `runId` segment. */
 export const GRADES_FILE_NAME = 'grades.jsonl';
 
-/** Where the store lives relative to the study directory (contract §4). */
+/** Where the store lives relative to the study directory. */
 export const GRADES_DIR = ['out'] as const;
 
-/** The `v` contract §7 fixes on every record. */
+/** The `v` on every record. */
 export const GRADE_RECORD_VERSION = 1;
 
 /**
  * The label a warning carries when the imported text came from stdin —
- * contract §7's route 3, the clipboard, which `cli.ts` reads for `-`. Every
+ * the route 3, the clipboard, which `cli.ts` reads for `-`. Every
  * warning names its source, because one import reads two files and "line 3"
  * alone does not say which one to open.
  */
 export const STDIN_SOURCE = '<stdin>';
 
 /**
- * Contract §7's verdicts, in the keymap's order (`1` keep · `2` maybe ·
+ * The verdicts, in the keymap's order (`1` keep · `2` maybe ·
  * `3` reject). A **closed** set: anything else is a record this tool did not
  * write, and is refused rather than carried into the study-level file.
  */
 export const VERDICTS = ['keep', 'maybe', 'reject'] as const;
 
-/** One of contract §7's three verdicts. */
+/** One of the three verdicts. */
 export type Verdict = (typeof VERDICTS)[number];
 
 /**
- * One graded cell — contract §7's shape exactly:
- * `{ v: 1, requestKey, verdict, note?, gradedAt: "<ISO-8601 UTC>" }`.
+ * One graded cell: `{ v: 1, requestKey, verdict, note?, gradedAt: "<ISO-8601
+ * UTC>" }`.
  *
- * The index signature is contract §6's leniency posture applied to this file:
+ * The index signature is the leniency posture applied to this file:
  * unknown fields are **preserved**, so attaching a field later (a grader name,
  * a score) is provably not a format break. It is load-bearing rather than
  * decorative here, because {@link importGrades} re-serialises what it parsed —
@@ -98,23 +97,23 @@ export type Verdict = (typeof VERDICTS)[number];
  * records it wrote back out.
  */
 export interface GradeRecord {
-  /** Contract §7 fixes this at 1. */
+  /** Always 1. */
   v: typeof GRADE_RECORD_VERSION;
-  /** The run-independent key from contract §5 — also the object's filename. */
+  /** The run-independent key — also the object's filename. */
   requestKey: string;
-  /** One of contract §7's three verdicts. */
+  /** One of the three verdicts. */
   verdict: Verdict;
-  /** The grader's free-text note, optional in §7's shape. */
+  /** The grader's free-text note, optional in the shape. */
   note?: string;
   /** ISO-8601 UTC, as written by whichever surface recorded the verdict. */
   gradedAt: string;
-  /** Unknown fields are preserved rather than dropped (contract §6's posture). */
+  /** Unknown fields are preserved rather than dropped (the posture). */
   [field: string]: unknown;
 }
 
 /** What a parse produced, and everything it could not use. */
 export interface ParsedGrades {
-  /** Every record that carried contract §7's shape, in file order. */
+  /** Every record that carried the shape, in file order. */
   records: GradeRecord[];
   /** One named message per line that was skipped. The CLI prints these. */
   warnings: string[];
@@ -142,7 +141,7 @@ export interface GradesImportResult {
 
 /** What {@link importGrades} is handed. */
 export interface ImportGradesOptions {
-  /** The resolved study directory (contract §1's `--study` resolution). */
+  /** The resolved study directory (the `--study` resolution). */
   studyDir: string;
   /** JSONL, from a downloaded export or from stdin. The CLI supplies both. */
   text: string;
@@ -159,7 +158,7 @@ export interface ImportGradesFileOptions {
 }
 
 /**
- * The study's one grade store (contract §4). It takes a study directory and
+ * The study's one grade store. It takes a study directory and
  * nothing else — a `runId` has no place in this path, and a signature that
  * cannot accept one cannot produce a per-run file.
  */
@@ -168,28 +167,26 @@ export function gradesPath(studyDir: string): string {
 }
 
 /**
- * Parses JSONL into contract §7's records, skipping what it cannot use with a
+ * Parses JSONL into the records, skipping what it cannot use with a
  * named warning naming the line and the field. Warnings are **unlabelled** —
  * the caller prefixes the source, since it is the caller that knows whether
  * this text came from the store, from a download, or from stdin.
  *
- * **Leniency, and why it is safe here.** Contract §6 fixes the posture for the
- * manifest — "any unparseable line is skipped with a named warning" — and §7
- * now fixes the same posture for this file. The hazard is the same and worse:
- * the page rewrites the whole file
- * through `createWritable()`, which truncates first, so an interrupted write
- * leaves a torn line anywhere rather than only at the end. Skipping is only
- * safe because {@link importGrades} never rewrites the file — see this module's
- * header, idea 2.
+ * **Leniency, and why it is safe here.** The posture is the manifest's — any
+ * unparseable line is skipped with a named warning. The hazard is the same
+ * and worse: the page rewrites the whole file through `createWritable()`,
+ * which truncates first, so an interrupted write leaves a torn line anywhere
+ * rather than only at the end. Skipping is only safe because {@link
+ * importGrades} never rewrites the file — see this module's header, idea 2.
  *
  * **What is skipped, and why each is refused rather than repaired.** A missing
  * or empty `requestKey` cannot be merged at all: the key *is* the merge. A
- * verdict outside §7's closed set would put a value into the study-level file
+ * verdict outside the closed set would put a value into the study-level file
  * that no filter, fold or sheet can interpret, and the keymap can only produce
  * the three. A missing `v`, `gradedAt`, or a non-string `note` is simply not
- * §7's shape — §7 marks `note` optional with `?` and marks the other three
+ * the shape — the type marks `note` optional with `?` and marks the other three
  * without one. None of these is repaired with a default, because a default is a
- * value the contract did not fix and this file is the record of human judgement.
+ * value nobody recorded and this file is the record of human judgement.
  */
 export function parseGrades(text: string): ParsedGrades {
   const records: GradeRecord[] = [];
@@ -224,7 +221,7 @@ export function parseGrades(text: string): ParsedGrades {
 export interface ReadGradesOptions {
   /**
    * Where a lenient read's warnings go. Defaults to `console.warn`, matching
-   * `readManifest` (contract §6's parser) — and defaulting to a *sink* rather
+   * `readManifest` (the parser) — and defaulting to a *sink* rather
    * than to silence is the point of the option existing.
    *
    * An earlier draft of this module dropped the warnings on this form, and the
@@ -271,15 +268,15 @@ export function readGradesWithWarnings(studyDir: string): ParsedGrades {
 /**
  * Folds records last-wins per `requestKey`, keeping first-appearance order.
  *
- * Last-wins is **positional**, exactly as contract §6 folds the manifest, and
- * not a comparison of `gradedAt`: the timestamp is written by whichever surface
- * recorded the verdict, two tabs and two machines are the normal configuration
- * (§7), and a clock that disagrees must not decide which verdict a grader meant
- * to leave. The file's order is the record of what happened.
+ * Last-wins is **positional**, exactly as the manifest folds, and not a
+ * comparison of `gradedAt`: the timestamp is written by whichever surface
+ * recorded the verdict, two tabs and two machines are the normal configuration,
+ * and a clock that disagrees must not decide which verdict a grader meant to
+ * leave. The file's order is the record of what happened.
  *
  * The consequence is intentional: importing a stale export after a fresh one
- * regresses a verdict because §7 explicitly chooses positional last-wins. The
- * CLI and the Phase 4 page make that same choice so they agree about the file.
+ * regresses a verdict because last-wins is positional. The
+ * CLI and the page make that same choice so they agree about the file.
  */
 export function foldGrades(records: readonly GradeRecord[]): GradeRecord[] {
   const folded = new Map<string, GradeRecord>();
@@ -289,14 +286,14 @@ export function foldGrades(records: readonly GradeRecord[]): GradeRecord[] {
 
 /**
  * Merges `text` into the study's `out/grades.jsonl`, last-wins per
- * `requestKey` (contract §7), and reports what it merged plus every line it
+ * `requestKey`, and reports what it merged plus every line it
  * skipped.
  *
  * It **appends**; it does not rewrite. See this module's header, idea 2 — the
  * one silent-data-loss path this unit has is a read-merge-rewrite over a
  * leniently-parsed file, and the append closes it. The consequence is that the
  * file may hold several records for one key; that is the same shape the
- * manifest has (§6) and the page already merges last-wins on load (§7), so
+ * manifest has and the page already merges last-wins on load, so
  * nothing downstream sees a difference. The page's own next write compacts it.
  *
  * Duplicates *within* one import are folded before writing, because an earlier
@@ -328,16 +325,16 @@ export function importGrades(options: ImportGradesOptions): GradesImportResult {
 }
 
 /**
- * {@link importGrades} over a file — contract §7's route 2, the Blob the sheet
+ * {@link importGrades} over a file — the route 2, the Blob the sheet
  * exports to `~/Downloads`. Route 3, the clipboard, arrives as `-` and is read
  * by the CLI, which then calls {@link importGrades} directly: reading stdin is
  * the CLI's job, and keeping it there is what makes both routes one merge.
  *
  * A missing file throws node's own `ENOENT`, which names the path. It is not a
- * `MediaLabError`, and it is not a contract gap either: contract §1's exit **2**
+ * `MediaLabError`, and it needs no new code either: exit **2**
  * is "usage error — unknown flag, missing argument", which is what a `<file>`
  * argument naming a file that is not there is. Turning it into that status is
- * `cli.ts`'s obligation (step 3.10), not this module's.
+ * `cli.ts`'s obligation, not this module's.
  */
 export function importGradesFromFile(options: ImportGradesFileOptions): GradesImportResult {
   return importGrades({
@@ -353,7 +350,7 @@ interface StoreContents {
   file: string;
   /** The bytes, or `null` when the study has never been graded. */
   bytes: Uint8Array | null;
-  /** Are these bytes a git-lfs pointer rather than the grades (contract §4)? */
+  /** Are these bytes a git-lfs pointer rather than the grades? */
   isPointer: boolean;
 }
 
@@ -362,7 +359,7 @@ interface StoreContents {
  *
  * Only `ENOENT` — the one way the path simply is not there — reads as an
  * ungraded study; see `internal.ts`'s {@link isAbsent}, which is where that
- * ruling is recorded for this package. Everything else rethrows: `EACCES`,
+ * is recorded for this package. Everything else rethrows: `EACCES`,
  * `EISDIR` and `EIO` mean the grades exist and this process cannot see them,
  * and `ENOTDIR` means the study's `out` is a regular file, which is broken
  * rather than fresh. Swallowing any of them would present 1.5–2 hours of
@@ -398,18 +395,18 @@ function parseStore(store: StoreContents): ParsedGrades {
  * Refuses to write to a store that is a git-lfs pointer, **before** any byte is
  * written and before the directory is created.
  *
- * Contract §4 says this file is text and "must never be LFS-tracked", but a
- * study whose `.gitattributes` got that wrong holds a ~130-byte pointer here on
- * any clone without `git lfs pull`. Appending JSONL onto the pointer body
- * leaves a file that is neither a valid pointer nor a valid store: the next
- * checkout cannot restore it, and committing runs the clean filter over the
- * corrupted content, orphaning the LFS object that holds every verdict in the
- * study. Warning after the bytes have landed is no protection at all — the
- * check has to come first, and it has to refuse.
+ * This file is text and must never be LFS-tracked, but a study whose
+ * `.gitattributes` got that wrong holds a ~130-byte pointer here on any clone
+ * without `git lfs pull`. Appending JSONL onto the pointer body leaves a file
+ * that is neither a valid pointer nor a valid store: the next checkout cannot
+ * restore it, and committing runs the clean filter over the corrupted
+ * content, orphaning the LFS object that holds every verdict in the study.
+ * Warning after the bytes have landed is no protection at all — the check has
+ * to come first, and it has to refuse.
  *
- * A plain `Error`, for the reason {@link assertFullWrite} documents: §1's
+ * A plain `Error`, for the reason {@link assertFullWrite} documents: the
  * exit-3 table is closed at thirteen codes, none covers this file, and inventing
- * a fourteenth is a contract gap to report rather than a code to add. Read-only
+ * a fourteenth is a gap to report rather than a code to add. Read-only
  * callers ({@link readGrades}) get {@link pointerMessage} as a warning instead,
  * since reading destroys nothing.
  */
@@ -421,7 +418,7 @@ function assertStoreIsNotPointer(store: StoreContents): void {
 
 function pointerMessage(file: string): string {
   return (
-    `${file} is a git-lfs pointer, not the grades it stands for. Contract §4 says this file is ` +
+    `${file} is a git-lfs pointer, not the grades it stands for. This file is ` +
     'text and is never LFS-tracked, so the verdicts it stands for are not on this machine: run ' +
     '`git lfs pull` in the study repository and fix its .gitattributes, then import again. ' +
     'Writing to it would leave a file that is neither a valid pointer nor a valid store, and ' +
@@ -508,15 +505,15 @@ function endsWithNewline(file: string): boolean {
 }
 
 /**
- * Why `value` is not contract §7's shape, or `null` when it is. One function so
+ * Why `value` is not the shape, or `null` when it is. One function so
  * the shape has exactly one declaration, and every message names the field that
  * failed — the CLI prints these and a grader needs to know which line to fix.
  */
 function shapeProblem(value: unknown): string | null {
-  if (!isRecord(value)) return 'not a JSON object carrying contract §7’s grade shape';
+  if (!isRecord(value)) return 'not a JSON object carrying the grade shape';
 
   if (value['v'] !== GRADE_RECORD_VERSION) {
-    return `v is ${JSON.stringify(value['v']) ?? 'absent'}, and contract §7 fixes it at ${String(GRADE_RECORD_VERSION)}`;
+    return `v is ${JSON.stringify(value['v']) ?? 'absent'}, and it must be ${String(GRADE_RECORD_VERSION)}`;
   }
 
   const requestKey = value['requestKey'];
@@ -526,15 +523,15 @@ function shapeProblem(value: unknown): string | null {
 
   const verdict = value['verdict'];
   if (!isVerdict(verdict)) {
-    return `verdict is ${JSON.stringify(verdict) ?? 'absent'}, outside contract §7’s closed set (${VERDICTS.join(' | ')})`;
+    return `verdict is ${JSON.stringify(verdict) ?? 'absent'}, outside the closed set (${VERDICTS.join(' | ')})`;
   }
 
   if (typeof value['gradedAt'] !== 'string') {
-    return 'gradedAt is absent or not a string, and contract §7 declares it without `?`';
+    return 'gradedAt is absent or not a string, and it is required';
   }
 
   if (value['note'] !== undefined && typeof value['note'] !== 'string') {
-    return 'note is present but not a string, and contract §7 declares it as optional text';
+    return 'note is present but not a string, and it is optional text';
   }
 
   return null;

@@ -1,14 +1,14 @@
 // The per-verb, per-pool call budget, and the ledger that records what a run spent.
 //
-// THREE POOLS, and they are not interchangeable (proposal §8):
+// THREE POOLS, and they are not interchangeable:
 //
 // - `graphql` — 5 000 points an hour, shared by every PAT-backed caller of the token.
 // - `search`  — 30 requests a minute, separate. A GraphQL `search()` draws on it exactly as
-//   `gh search issues` does, so `capture`'s dedupe keeps its pool accounting (D6).
+//   `gh search issues` does, so `capture`'s dedupe keeps its pool accounting.
 // - `cli`     — any `gh` invocation that is not `gh api graphql`: `gh project …`, `gh issue …`,
 //   `gh search …`. Its cost is invisible to `rateLimit`, so every verb's budget for it is
 //   ZERO unless a measurement recorded beside the call shows that subcommand is the cheaper
-//   path for that verb (D6, proposal §13 row 8). None survives the port: see MEASUREMENTS.
+//   path for that verb. None survives the port: see MEASUREMENTS.
 //
 // THE BUDGET IS THE ARBITER, not the tool's name. `tests/budgets.unit.test.ts` counts what
 // the injected `gh` receives, per pool, on every verb's most expensive path, and fails the
@@ -75,13 +75,12 @@ function budget(
  * - `capture` — repository + resolver lookup, `createIssue`, `addProjectV2ItemById`, the
  *   `Status` write, and the `Priority` write that only `--priority … --incident` makes;
  *   plus the one dedupe `search`.
- * - `set` — the item + resolver read (or it and the pull-request probe on the refusal
- *   path), `Effort`, `Priority`, `Groomed`, the label removal and the rationale comment;
- *   plus the batched rationale reads. **NO BOARD SCAN since plan step 4.5**: with the
- *   ordering field on the issue the band is read by one `field.priority:"…"` Search, paged,
- *   which is why `set` is the one interactive verb carrying a `search` figure besides
- *   `capture` — ~1 point where the whole-board scan it replaced measured 16 (2026-09-16,
- *   proposal §8 rule 4).
+ * - `set` — the item + resolver read (or it and the pull-request probe on the refusal path),
+ *   `Effort`, `Priority`, `Groomed`, the label removal and the rationale comment; plus the
+ *   batched rationale reads. **NO BOARD SCAN**: with the ordering field on the issue the band
+ *   is read by one `field.priority:"…"` Search, paged, which is why `set` is the one
+ *   interactive verb carrying a `search` figure besides `capture` — ~1 point where the
+ *   whole-board scan it replaced measured 16 (2026-09-16).
  * - `park` / `reject` — the item read, `Groomed`, the label removal, the comment, and the
  *   `Watch` write or the close.
  * - `start` — the item read and the `Status` write.
@@ -93,12 +92,12 @@ function budget(
  *   an add and a seed for each end that is off the board; `addSubIssue`.
  * - `list` — whichever read `query()` chooses: the board pages, or up to ten search pages
  *   (search answers at most 1 000 results, 100 a page), never both.
- * - `migrate` — the one-off value copy (plan step 4.9). No fixed cost and no board read: it
- *   is ⌈N/20⌉ batches (`COPY_BATCH_SIZE`), each one mutation plus the `rateLimit` read that
- *   paces it from the second batch on — so at most TWO requests a batch, which is what
- *   `perBatchCalls` records. 1 319 writes is 66 batches, 131 requests under a ceiling of 132.
- *   It is budgeted like every other path so that adding a per-write read here fails CI rather
- *   than quietly doubling a run that has no undo — `migrate.unit.test.ts` holds that assertion.
+ * - `migrate` — the one-off value copy. No fixed cost and no board read: it is ⌈N/20⌉ batches
+ *   (`COPY_BATCH_SIZE`), each one mutation plus the `rateLimit` read that paces it from the
+ *   second batch on — so at most TWO requests a batch, which is what `perBatchCalls` records.
+ *   1 319 writes is 66 batches, 131 requests under a ceiling of 132. It is budgeted like
+ *   every other path so that adding a per-write read here fails CI rather than quietly
+ *   doubling a run that has no undo — `migrate.unit.test.ts` holds that assertion.
  * - `install-scripts` — no `gh` call at all.
  * - `schema` — the organization read, the project's fields read and its workflows read (two
  *   requests, galanov-and-co/gco-devkit#577), the repositories read and the Renovate presets
@@ -154,7 +153,7 @@ export function allowance({
 /**
  * The GraphQL points a board scan must have in hand before it starts.
  *
- * A scan page costs **2 points** since plan step 4.4 put `issueFieldValues` in the content
+ * A scan page costs **2 points** because `issueFieldValues` is in the content
  * selection — measured 2026-09-16 on the same page with that selection as the only variable,
  * 1 point without and 2 with — and a scan is capped at `SCAN_PAGE_LIMIT` (50) pages. So the
  * worst case a scan can cost is 100 points, and THE FLOOR NO LONGER CARRIES HEADROOM: it is

@@ -26,7 +26,7 @@ import type { CallBudget, EndpointDescriptor, ProviderRequest } from '../src/typ
 
 /**
  * A synthetic credential. The real `FAL_KEY` is never read, printed or echoed
- * anywhere in this package's tests (contract §12).
+ * anywhere in this package's tests.
  */
 const SYNTHETIC_KEY = 'test-key-not-a-real-credential';
 
@@ -35,7 +35,7 @@ const IMAGE_URL = fixtureOutputUrl();
 const IMAGE_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 /**
- * The reference param is a **descriptor field** (contract §8), not a constant
+ * The reference param is a **descriptor field**, not a constant
  * in `fal.ts`. The value is written out here so a descriptor that stopped
  * reaching the payload would fail rather than agree with itself.
  */
@@ -304,7 +304,7 @@ describe('the wire payload', () => {
     const before = structuredClone(req.params);
     buildWirePayload(req);
 
-    // Contract §2: both are added by `fal.ts` alone, so neither is in `params`
+    // Both are added by `fal.ts` alone, so neither is in `params`
     // and neither is inside `requestKey`.
     expect(req.params).toEqual(before);
     expect(Object.keys(req.params)).not.toContain(OUTPUT_FORMAT_PARAM);
@@ -334,7 +334,7 @@ describe('the wire payload', () => {
   });
 
   it('names the references from the descriptor, not from a constant in fal.ts', () => {
-    // Contract §8: a sixth candidate naming the param differently must be a
+    // A sixth candidate naming the param differently must be a
     // table row, not a code change. A hardcoded `image_urls` fails this.
     const payload = buildWirePayload(
       request({ descriptor: descriptor({ referenceParam: 'reference_image_urls' }) }),
@@ -352,7 +352,7 @@ describe('outcome classification', () => {
     expect(result.attempts.map((a) => a.outcome)).toEqual(['ok']);
     expect(result.attempts[0]?.bytes).toEqual(IMAGE_BYTES);
     expect(result.attempts[0]?.error).toBeNull();
-    // An `ok` is by construction past an accepted submit (contract §8).
+    // An `ok` is by construction past an accepted submit.
     expect(result.attempts[0]?.accepted).toBe(true);
   });
 
@@ -371,8 +371,7 @@ describe('outcome classification', () => {
 
     expect(new Set(result.attempts.map((a) => a.outcome))).toEqual(new Set(['refused']));
     expect(result.attempts[0]?.error).toMatch(/content_policy_violation/);
-    // A submit-time 422: fal returned no 2xx, so nothing was accepted or billed
-    // (contract §8, §9's "refused at submit" row).
+    // A submit-time 422: fal returned no 2xx, so nothing was accepted or billed.
     expect(result.attempts.map((a) => a.accepted)).toEqual([false, false, false]);
   });
 
@@ -415,11 +414,11 @@ describe('outcome classification', () => {
   });
 
   /**
-   * `accepted` is the field the amendment added, and it is only useful if every
-   * path sets it from what fal actually did rather than from the outcome class.
-   * The split is exactly contract §8's definition — "did fal accept this
-   * request into the queue (submit returned 2xx)" — so the line runs
-   * through the submit response, not through the four-way outcome.
+   * `accepted` is only useful if every path sets it from what fal actually
+   * did rather than from the outcome class. The split is exactly the
+   * definition — "did fal accept this request into the queue (submit returned
+   * 2xx)" — so the line runs through the submit response, not through the
+   * four-way outcome.
    */
   it.each([
     ['a submit-time 422 policy refusal', 'refused' as const, false],
@@ -467,7 +466,7 @@ describe('the disable-fallback header', () => {
     expect(kinds.some((c) => c.method === 'POST')).toBe(true);
     expect(kinds.some((c) => c.url.endsWith('/status'))).toBe(true);
     // The result request is the GET that is not a status poll. It is NOT
-    // identified by a `/response` suffix: step 1.16's captured exchange shows
+    // identified by a `/response` suffix: a captured live exchange shows
     // fal returning `response_url` as the bare `.../requests/{id}`, contrary to
     // the documented shape the hand-authored fixture carried.
     expect(kinds.some((c) => c.method === 'GET' && !c.url.endsWith('/status'))).toBe(true);
@@ -482,31 +481,31 @@ describe('the ladder constants', () => {
    * Every other ladder assertion in this file derives its expectation from these
    * same constants, so editing one leaves the suite green while changing what a
    * run costs. These assertions are the only place the numbers are written out,
-   * transcribed from **contract §1's Defaults table**: transport attempts 4
+   * transcribed from **the Defaults table**: transport attempts 4
    * total, refusal attempts 3 total, rate-limit attempts 4 total — each a
    * **total attempt count, not a retry count** — and backoff of 500 ms base,
    * doubling, capped at 30 s.
    */
-  it('pins the per-class ceilings to contract §1', () => {
+  it('pins the per-class ceilings', () => {
     expect(ATTEMPT_CEILINGS).toEqual({ error: 4, refused: 3, 'rate-limited': 4 });
   });
 
-  it('pins the backoff parameters to contract §1', () => {
+  it('pins the backoff parameters', () => {
     expect(BACKOFF_BASE_MS).toBe(500);
     expect(BACKOFF_CAP_MS).toBe(30_000);
   });
 
   /**
-   * `TERMINAL_FETCH_ATTEMPTS` is not in the contract — it is the tool's own
-   * documented choice (`fal.ts`), the bound on collecting an already-billed
-   * generation, and a reader should not take it for a contract value.
+   * `TERMINAL_FETCH_ATTEMPTS` is the tool's own documented choice (`fal.ts`),
+   * the bound on collecting an already-billed generation, and not a retry
+   * ceiling.
    *
-   * The sum of the ceilings is **not** a tool-owned constant. Contract §1
-   * states it as `4 + 3 + 4 = 11`, "a derived consequence rather than a
+   * The sum of the ceilings is **not** a tool-owned constant. It
+   * is `4 + 3 + 4 = 11`, "a derived consequence rather than a
    * separate declared belt", so it is derived here from the ceilings rather
    * than declared anywhere — the 11 is asserted as a consequence of the table.
    *
-   * The 11 is the contract's **over-estimate**, a safe upper bound and not the
+   * The 11 is an **over-estimate**, a safe upper bound and not the
    * per-cell maximum. Under "a cell terminates as soon as any class reaches its
    * ceiling" the **reachable maximum is 9**: a cell holding 3 errors, 2
    * refusals and 3 rate limits ends on its ninth attempt whatever class that
@@ -518,7 +517,7 @@ describe('the ladder constants', () => {
   });
 });
 
-/** Contract §1's safe upper bound on one cell, derived rather than declared. */
+/** The safe upper bound on one cell, derived rather than declared. */
 function ceilingSum(): number {
   return Object.values(ATTEMPT_CEILINGS).reduce((sum, n) => sum + n, 0);
 }
@@ -568,15 +567,14 @@ describe('the retry ladders', () => {
   });
 
   it('terminates a class-alternating ladder at the first ceiling either class reaches', async () => {
-    // Amended contract §1: a ceiling counts **every** attempt of that class
-    // within the cell, not consecutive ones, and the cell ends as soon as *any*
-    // class reaches its own. So a script alternating 500 / 429 places the
-    // errors at attempts 1, 3, 5, 7 and the rate limits at 2, 4, 6, 8: `error`
-    // reaches its ceiling of 4 on attempt 7, one attempt before `rate-limited`
-    // would reach its own. Seven attempts, not the sum of the ceilings — under
-    // the superseded *consecutive* reading every trailing run was 1 and no
-    // per-class ceiling was ever reached, which is the unbounded case §1's own
-    // bounding argument rules out.
+    // A ceiling counts **every** attempt of that class within the cell, not
+    // consecutive ones, and the cell ends as soon as *any* class reaches its
+    // own. So a script alternating 500 / 429 places the errors at attempts 1, 3,
+    // 5, 7 and the rate limits at 2, 4, 6, 8: `error` reaches its ceiling of 4
+    // on attempt 7, one attempt before `rate-limited` would reach its own. Seven
+    // attempts, not the sum of the ceilings — under the superseded *consecutive*
+    // reading every trailing run was 1 and no per-class ceiling was ever
+    // reached, which is the unbounded case the ceilings rule out.
     const expected = 2 * ATTEMPT_CEILINGS.error - 1;
     const alternating = Array.from({ length: ceilingSum() + 4 }, (_, i) =>
       i % 2 === 0 ? ('error' as const) : ('rate-limited' as const),
@@ -594,14 +592,14 @@ describe('the retry ladders', () => {
     expect(result.attempts.filter((a) => a.outcome === 'rate-limited').length).toBeLessThan(
       ATTEMPT_CEILINGS['rate-limited'],
     );
-    // One budget unit per attempt, retries included (contract §8).
+    // One budget unit per attempt, retries included.
     expect(budget.taken).toBe(expected);
   });
 
   it('bounds a ladder cycling all three classes below the derived per-cell maximum', async () => {
     // error, refused, rate-limited, repeating: the refusals land on attempts 2,
     // 5 and 8, so `refused` reaches its ceiling of 3 first and the cell ends on
-    // attempt 8 — inside contract §1's derived maximum of 11, which is a safe
+    // attempt 8 — inside the derived maximum of 11, which is a safe
     // over-estimate rather than a reachable count.
     const cycle = Array.from(
       { length: ceilingSum() + 4 },
@@ -641,7 +639,7 @@ describe('the retry ladders', () => {
 
 /**
  * An `Attempt` literal for the pure `isRefusalExhausted` tests. `accepted` is a
- * **required** argument rather than a defaulted one: the whole amendment turns
+ * **required** argument rather than a defaulted one: the whole rule turns
  * on that field, and a helper that filled it in silently would let the very
  * defect it fixes pass unnoticed.
  */
@@ -655,19 +653,19 @@ describe('refusalExhausted', () => {
 
     expect(result.attempts).toHaveLength(ATTEMPT_CEILINGS.refused);
     // All three are submit-time 422s — unaccepted, unbilled — which is what
-    // makes the ceiling genuinely reached (contract §8).
+    // makes the ceiling genuinely reached.
     expect(result.attempts.every((a) => !a.accepted)).toBe(true);
     expect(isRefusalExhausted(result)).toBe(true);
   });
 
   /**
-   * **The defect the amendment fixes.** A cell going
-   * `[submit-refused, submit-refused, body-refused]` holds three `refused`
-   * attempts but only **two** refusals fal never accepted. Contract §8: the
-   * flag is set "only when the attempts array holds the full refusal count of
-   * refusals with `accepted: false`". This helper must exclude the accepted
-   * one from the provider/in-run ladder; the runner independently counts all
-   * three refused rows toward its cumulative cross-run marker.
+   * **The defect `accepted` fixes.** A cell going `[submit-refused,
+   * submit-refused, body-refused]` holds three `refused` attempts but only
+   * **two** refusals fal never accepted. The flag is set "only when the
+   * attempts array holds the full refusal count of refusals with `accepted:
+   * false`". This helper must exclude the accepted one from the
+   * provider/in-run ladder; the runner independently counts all three refused
+   * rows toward its cumulative cross-run marker.
    */
   it('does not count an accepted body refusal toward the provider retry ceiling', () => {
     expect(
@@ -694,7 +692,7 @@ describe('refusalExhausted', () => {
   });
 
   it('is false when every refusal was accepted, however many there are', () => {
-    // Not a reachable ladder — §9 terminates the cell on an accepted refusal —
+    // Not a reachable ladder — the provider terminates the cell on an accepted refusal —
     // but it pins the rule to `accepted`, not to a count of `refused`.
     expect(
       isRefusalExhausted({
@@ -724,10 +722,9 @@ describe('refusalExhausted', () => {
   });
 
   it('counts refusals in total, so a mixed sequence still reaches the ceiling', () => {
-    // Amended contract §8: the count is "a total for the cell, not a
-    // consecutive run, matching §1's ladder rule". So
-    // refused/error/refused/error/refused has reached it — three unaccepted
-    // refusals — even though no three are consecutive.
+    // The count is "a total for the cell, not a consecutive run, matching the
+    // ladder rule". So refused/error/refused/error/refused has reached it —
+    // three unaccepted refusals — even though no three are consecutive.
     expect(
       isRefusalExhausted({
         attempts: [
@@ -823,7 +820,7 @@ const BODY_REFUSAL = {
 
 describe('a failure after the generation has been billed', () => {
   it('classifies a result-fetch 422 content_policy_violation immediately as refused', async () => {
-    // The exact live Nano Banana Pro shape from Phase 6: fal accepted and billed
+    // The exact live Nano Banana Pro shape: fal accepted and billed
     // the submit, reported COMPLETED, then the result endpoint itself returned
     // the machine-readable policy refusal. It is not a transient collection
     // error, so retrying the same GET three times only delays and misclassifies
@@ -858,7 +855,7 @@ describe('a failure after the generation has been billed', () => {
     // The image was already generated and billed: exactly one POST, so no
     // second generation was paid for.
     expect(queue.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
-    // And no budget unit for the retry — contract §8 spends the budget per
+    // And no budget unit for the retry — the budget is spent per
     // *generation request*, and none was issued.
     expect(budget.taken).toBe(1);
   });
@@ -888,7 +885,7 @@ describe('a failure after the generation has been billed', () => {
   });
 
   /**
-   * The money bug, in the four shapes contract §9 forbids. In every one the
+   * The money bug, in the four shapes that are forbidden. In every one the
    * submit was **accepted** — fal has run and billed the generation — and the
    * failure is in collecting the result. Re-entering the submit ladder there
    * pays a second time for the same cell, twice over since the first generation
@@ -917,9 +914,9 @@ describe('a failure after the generation has been billed', () => {
       // a 429 in the collection phase is not a rate-limited *generation*.
       expect(submits(queue)).toHaveLength(1);
       expect(budget.taken).toBe(1);
-      // Contract §9: the exhausted collection ladder is classified `error`.
+      // The exhausted collection ladder is classified `error`.
       expect(result.attempts.map((a) => a.outcome)).toEqual(['error']);
-      // And it is an `accepted` one — submit returned 2xx, so §6 counts this
+      // And it is an `accepted` one — submit returned 2xx, so the summary counts this
       // row's null cost as unknown
       // rather than as free.
       expect(result.attempts.map((a) => a.accepted)).toEqual([true]);
@@ -953,7 +950,7 @@ describe('a failure after the generation has been billed', () => {
     // One result fetch, not TERMINAL_FETCH_ATTEMPTS of them: re-reading a body
     // that carried two images returns the same two images. And one POST: the
     // two images were generated and billed, so re-submitting pays again for a
-    // body shape a second generation cannot fix (contract §9).
+    // body shape a second generation cannot fix.
     expect(result.attempts.map((a) => a.outcome)).toEqual(['error']);
     expect(resultFetches(queue)).toHaveLength(1);
     expect(submits(queue)).toHaveLength(1);
@@ -966,7 +963,7 @@ describe('a failure after the generation has been billed', () => {
    * the failure rides in the body as `error` (human) and `error_type`
    * (machine).
    *
-   * Contract §9 admits no exception: once a submit returns 2xx, nothing in the
+   * There is no exception: once a submit returns 2xx, nothing in the
    * status or result phase may
    * re-submit. So the attempt is classified, **recorded with its real
    * outcome**, and the cell terminates — one POST, one budget unit — for every
@@ -1005,7 +1002,7 @@ describe('a failure after the generation has been billed', () => {
       expect(result.attempts.map((a) => a.outcome)).toEqual([outcome]);
       expect(result.attempts[0]?.bytes).toBeNull();
       // A failure reported inside a terminal status body arrived *after* a 2xx
-      // submit, so it is accepted and billed (contract §8). A `refused` one is
+      // submit, so it is accepted and billed. A `refused` one is
       // excluded from the provider retry ladder but included in the runner's
       // cumulative cross-run marker.
       expect(result.attempts[0]?.accepted).toBe(true);
@@ -1100,19 +1097,18 @@ describe('a failure after the generation has been billed', () => {
 });
 
 /**
- * **A 2xx submit that names no request.** Contract §8 defines the 2xx itself as
+ * **A 2xx submit that names no request.** The 2xx itself is
  * acceptance: a response may carry neither a body `request_id` nor an
  * `x-fal-request-id` header and is still potentially billable, so `accepted`
  * is **true**.
  *
- * These tests exist because that is a *ruling*, not an accident of the code —
- * and an unasserted ruling is one the next fix pass reverses for free. It is
+ * These tests exist because that is a *decision*, not an accident of the code —
+ * and an unasserted decision is one the next fix pass reverses for free. It is
  * the safe direction twice over: on the ceiling, `true` keeps the attempt out
  * of `isRefusalExhausted` so the worst case is one extra re-attempt next run,
- * where `false` risks the permanent-skip defect the amendment exists to close;
+ * where `false` risks the permanent-skip defect `accepted` exists to close;
  * on the money, `true` records a billed row with an unknown cost, where `false`
- * would report a possibly-billed generation as free — the failure contract §6
- * names by name.
+ * would report a possibly-billed generation as free.
  */
 describe('a 2xx submit carrying no request id', () => {
   /** No `request_id` in the body; the fake sets no `x-fal-request-id` either. */
@@ -1133,8 +1129,8 @@ describe('a 2xx submit carrying no request id', () => {
   });
 
   it('keeps a terminal-body refusal out of the provider in-run ceiling', async () => {
-    // The money path: the generation was accepted and billed, so §9 forbids
-    // re-submitting and §8 excludes it from the provider in-run ladder. The
+    // The money path: the generation was accepted and billed, so nothing
+    // re-submits it and it is excluded from the provider in-run ladder. The
     // runner still counts this refusal toward its cumulative cross-run marker;
     // the absent id must not flip either rule.
     const queue = fakeQueue(['ok']);
@@ -1402,7 +1398,7 @@ describe('billableUnits', () => {
   it('comes from the response header, not from a body field of the same name', async () => {
     const queue = fakeQueue(['ok']);
     queue.billableUnits.result = '7';
-    // Reading a body field is exactly the failure contract §6 names, so the
+    // Reading a body field is exactly the failure to prevent, so the
     // result body carries both spellings with a different value; the header
     // must win.
     queue.resultBodyExtra = { billableUnits: 99, [BILLABLE_UNITS_HEADER]: 99 };
@@ -1470,7 +1466,7 @@ describe('the Provider seam', () => {
     expect(url).toBe('https://v3b.fal.media/files/b/aaa/one.png');
     expect(uploader).toHaveBeenCalledWith(IMAGE_BYTES, 'one.png');
     // `upload` takes two arguments, never a `CallBudget` — the ceiling counts
-    // generation requests only (contract §8).
+    // generation requests only.
     expect(falProvider.upload).toHaveLength(2);
   });
 });

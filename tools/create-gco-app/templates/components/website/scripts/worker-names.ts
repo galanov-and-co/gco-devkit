@@ -177,7 +177,7 @@ function oldNames(changes: readonly WorkerNameChange[]): string {
     .join(', ');
 }
 
-/** E11: nothing changes. Lists the current file's named targets. */
+/** Nothing changes. Lists the current file's named targets. */
 export function formatWorkerNamesUnchanged(current: WorkerNames): string {
   const named = [['top-level', current.topLevel], ...Object.entries(current.env)].filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
@@ -185,7 +185,7 @@ export function formatWorkerNamesUnchanged(current: WorkerNames): string {
   return `[0/7] Worker names unchanged: ${named.map(([target, name]) => `${target}=${name}`).join(', ')}`;
 }
 
-/** E12: at least one name would change and the flag is absent. */
+/** At least one name would change and the flag is absent. */
 export function formatRetargetRefusal(options: {
   changes: readonly WorkerNameChange[];
   mode: Mode;
@@ -204,7 +204,7 @@ export function formatRetargetRefusal(options: {
   ].join('\n');
 }
 
-/** E13: the flag is passed; the switch goes ahead after saying what it moves. */
+/** The flag is passed; the switch goes ahead after saying what it moves. */
 export function formatRetargetNotice(changes: readonly WorkerNameChange[]): string {
   return [
     `[0/7] Retargeting Workers (${RETARGET_FLAG}):`,
@@ -213,7 +213,7 @@ export function formatRetargetNotice(changes: readonly WorkerNameChange[]): stri
   ].join('\n');
 }
 
-/** E6: wrangler cannot be loaded. The flag does not bypass an install fault. */
+/** Wrangler cannot be loaded. The flag does not bypass an install fault. */
 export function formatReaderUnavailable(websiteRoot: string, reason: string): string {
   return [
     `Mode switch refused: cannot load wrangler's config reader from ${websiteRoot} (${reason}). Run pnpm install.`,
@@ -221,7 +221,7 @@ export function formatReaderUnavailable(websiteRoot: string, reason: string): st
   ].join('\n');
 }
 
-/** E7: the reader answered a known file wrongly, or threw on it. */
+/** The reader answered a known file wrongly, or threw on it. */
 export function formatReaderFault(
   options:
     | { expected: WorkerNames; actual: WorkerNames; version: string }
@@ -244,7 +244,7 @@ export function formatReaderFault(
   ].join('\n');
 }
 
-/** E8: wrangler rejects the existing file, so its names cannot be compared. */
+/** Wrangler rejects the existing file, so its names cannot be compared. */
 export function formatCurrentRejected(message: string): string {
   return [
     'Mode switch refused: wrangler rejects the existing wrangler.toml, so its Worker names cannot be compared:',
@@ -254,12 +254,12 @@ export function formatCurrentRejected(message: string): string {
   ].join('\n');
 }
 
-/** E9: E8 with the flag. */
+/** A rejected existing file with the flag: it is overwritten. */
 export function formatCurrentRejectedOverwrite(): string {
   return `[0/7] wrangler rejects the existing wrangler.toml; overwriting it (${RETARGET_FLAG}).`;
 }
 
-/** E10: the mode template renders a file wrangler rejects. Never written. */
+/** The mode template renders a file wrangler rejects. Never written. */
 export function formatNextRejected(mode: Mode, message: string): string {
   return [
     `Mode switch refused: ${TEMPLATE_DIR}/${wranglerTemplateFilename(mode)} renders a wrangler.toml that wrangler rejects:`,
@@ -298,9 +298,9 @@ export type ComparisonResult =
     };
 
 /**
- * Maps a comparison and the flag to the cell it selects: a refusal (exit 1,
+ * Maps a comparison and the flag to the outcome it selects: a refusal (exit 1,
  * nothing written) or a notice after which the switch runs. The flag bypasses
- * only a decision about names (E8, E12), never a reader or template fault.
+ * only a decision about names, never a reader or template fault.
  */
 export function decidePreflight(
   result: ComparisonResult,

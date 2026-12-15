@@ -1,7 +1,7 @@
 /**
  * Where the lock's hold lives (src/lock/hold.ts): for a product's lock, beside `i18n/`, never in it; for any other,
  * beside the lock. A scaffold's dev stack rebuilds every image on any change in `i18n/` (Compose's `rebuild` watch
- * rule), so a run that changes nothing there must touch nothing there, the hold included (decisions.md PD-119).
+ * rule), so a run that changes nothing there must touch nothing there, the hold included.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';

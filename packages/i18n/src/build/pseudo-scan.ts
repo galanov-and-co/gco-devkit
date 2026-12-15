@@ -1,7 +1,6 @@
 /// <reference types="node" />
 /**
- * The pseudo-locale scan (phase-10-gates.md "Pseudo production exclusion"): whether a production upload or an exported
- * app carries a pseudo-locale, by path or by text.
+ * The pseudo-locale scan: whether a production upload or an exported app carries a pseudo-locale, by path or by text.
  *
  * Text is found by the pseudo transform's sentinel alone, never by accents, brackets or bidi marks, which real French,
  * Vietnamese, Arabic and Hebrew carry too. The sentinel is looked for in every encoding a build may leave it in: UTF-8
@@ -11,8 +10,8 @@
  * `LOCALES` list name the pseudo-locales legitimately.
  *
  * A path written in a file is not a finding when the whole quoted string holding it names a file the same dry run
- * ignored (decisions.md PD-115): an Astro SSR build lists every `public/` file in its server manifest, the pseudo
- * catalogs `.assetsignore` keeps out of the upload among them, and a request for one is a 404.
+ * ignored: an Astro SSR build lists every `public/` file in its server manifest, the pseudo catalogs `.assetsignore`
+ * keeps out of the upload among them, and a request for one is a 404.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -29,7 +28,7 @@ export const SENTINEL_FORMS: readonly (readonly [string, Uint8Array])[] = Object
   ['UTF-8', Buffer.from(PSEUDO_SENTINEL, 'utf8')],
   // In UTF-16 the sentinel alone is ASCII-shaped (U+2063 is the bytes of "c "), so these forms carry what every
   // pseudo message has next: `[` for en-XA, U+200F RIGHT-TO-LEFT MARK for ar-XB. Both hold a byte ASCII never does.
-  // Little-endian only: Hermes writes it, and nothing a build emits is big-endian (measured, phase 10 step 4: a
+  // Little-endian only: Hermes writes it, and nothing a build emits is big-endian (measured: a
   // big-endian form matched the little-endian bytes one byte out of step).
   ...(['[', '\u200F'] as const).map((next) => ['UTF-16LE', Buffer.from(`${PSEUDO_SENTINEL}${next}`, 'utf16le')] as const),
   // U+2063's hex has no letter, so no escape has a second case.

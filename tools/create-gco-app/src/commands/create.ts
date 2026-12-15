@@ -229,7 +229,7 @@ export function registerCreate(program: Command): void {
 
         spinner.stop(`Project "${projectName}" created at ${targetDir}`);
 
-        // F15: surface worker/go components left unbound by an ambiguous DB
+        // Surface worker/go components left unbound by an ambiguous DB
         // spec, naming the `add binding` remedy. Also recorded in README.md.
         const unboundNotice = formatUnboundNotice(result.unboundComponents);
         if (unboundNotice.length > 0) {

@@ -1,13 +1,12 @@
 /**
- * The endpoint descriptor table (contract.md §8) and the two rules that guard
- * it: the reference cap (steps 1.4 and 1.5) and the explicit `order` sequence
- * (step 1.5).
+ * The endpoint descriptor table and the two rules that guard
+ * it: the reference cap and the explicit `order` sequence.
  *
  * The table is the tool's durable asset. It is hand-maintained on purpose:
  * only one of the five endpoints publishes a machine-checkable `maxItems`, so
- * schema-derived validation is available for that one alone (contract §8).
+ * schema-derived validation is available for that one alone.
  *
- * Every value here reproduces contract §8's candidate table, re-verified
+ * Every value here reproduces the candidate table, re-verified
  * against the vendors' published schemas on 2026-08-16 and logged in
  * `measurements.md`'s "Endpoint descriptors — verification log".
  */
@@ -28,11 +27,11 @@ function falOpenApiUrl(endpointId: string): string {
  * One endpoint's **named `image_size` presets**, resolved to pixels, carrying
  * the same provenance a descriptor row carries.
  *
- * Contract §8 (amended 2026-08-16): "Any table that maps a preset name to
- * pixels carries `sourceUrl` and `verifiedOn`, exactly as a descriptor does,
- * and is declared **per endpoint** rather than globally. It decides money by the
- * same route the descriptor table does, so it earns the same provenance — and
- * fal's presets are per-endpoint, which one global map cannot express."
+ * Any table that maps a preset name to pixels carries `sourceUrl` and
+ * `verifiedOn`, exactly as a descriptor does, and is declared **per endpoint**
+ * rather than globally. It decides money by the same route the descriptor
+ * table does, so it earns the same provenance — and fal's presets are
+ * per-endpoint, which one global map cannot express.
  *
  * **Per-endpoint is not a formality here, it is measured.** The installed
  * `@fal-ai/client@1.10.1` declarations resolve `square` to **768×768** for
@@ -71,9 +70,9 @@ interface PresetTable {
  *   this table carried five more rows and described them as machine-verified;
  *   they were not. The enum is not closed either — `portrait_9_16` exists at
  *   `:14072` — so "these six and no others" was also false. Unsourced rows are
- *   **deleted** rather than kept: §8 forbids guessing a resolution, and a wrong
+ *   **deleted** rather than kept: a resolution is never guessed, and a wrong
  *   area is worse than no cost because a number is believed. Every preset this
- *   table does not carry prices `null`, which §8 requires.
+ *   table does not carry prices `null`.
  *
  * **Re-verify against each endpoint's own fal document before spend.** This was
  * written with no network access; `sourceUrl` names where that check goes.
@@ -104,9 +103,8 @@ const SEEDREAM_PRESETS: PresetTable = {
 
 /**
  * The requested output area in pixels, read from fal's standard `image_size`
- * parameter in the spellings contract §8 names — `"<width>x<height>"`,
- * `{ width, height }`, and a named preset **where this endpoint has a sourced
- * table for it**.
+ * parameter in its spellings — `"<width>x<height>"`, `{ width, height }`, and
+ * a named preset **where this endpoint has a sourced table for it**.
  *
  * `null` when the request names no size, or names a preset the endpoint's table
  * does not carry, or when the endpoint has no preset table at all — which is
@@ -137,8 +135,8 @@ function readPixelArea(
  * The requested output size in megapixels, or `null` when it is not named.
  *
  * It passes **no** preset table: its one caller is `fal-ai/flux-2/flash/edit`,
- * for which nothing offline sources a preset's dimensions, and §8 admits a
- * preset table only with provenance. A preset there prices `null` — and that
+ * for which nothing offline sources a preset's dimensions, and a
+ * preset table is admitted only with provenance. A preset there prices `null` — and that
  * column is filled from the response's billed megapixels anyway, which is why
  * the descriptor declares no `pricingParams`.
  */
@@ -156,7 +154,7 @@ function extraInputCount(req: ProviderRequest): number {
  * `openai/gpt-image-2/edit` — a per-image table keyed by resolution × quality.
  * Only the 1024² row is published in the verified source, and no default
  * resolution is documented, so any other request is not computable and prices
- * `null`. `quality` defaults to `high` (contract §8).
+ * `null`. `quality` defaults to `high`.
  *
  * The published prompt-token component is **not** included: `price()` receives
  * the request and the billed units, neither of which carries a token count, so
@@ -235,9 +233,8 @@ function priceNanoBananaPro(req: ProviderRequest): number | null {
 }
 
 /**
- * The five candidates, in contract §8's order. `sourceUrl` cites the **vendor**,
- * never a wiki anchor: Phase 7 rewrites `harness.md`, and a cross-reference into
- * a rewritten anchor fails silently.
+ * The five candidates. `sourceUrl` cites the **vendor**, never
+ * a wiki anchor: a cross-reference into a rewritten anchor fails silently.
  *
  * `verifiedOn` is carried **per row**. A shared constant re-dates all five the
  * moment one endpoint is re-verified alone, which is the ordinary case: the
@@ -257,7 +254,7 @@ export const ENDPOINT_DESCRIPTORS: readonly EndpointDescriptor[] = [
     price: priceGptImage2,
     // Billing is keyed by resolution × quality: `quality` has a documented
     // default (`high`) and the resolution has none, so an arm that names no
-    // `image_size` prices `null` on every row however the call goes. §8's
+    // `image_size` prices `null` on every row however the call goes. The
     // load-time warning is what tells the study that before it spends.
     pricingParams: ['image_size'],
     source:
@@ -358,7 +355,7 @@ export function findDescriptor(id: string): EndpointDescriptor | undefined {
 
 /**
  * The descriptor for an endpoint id, refusing an unknown one with
- * `E_ENDPOINT_UNKNOWN` (contract §1, checked at config load).
+ * `E_ENDPOINT_UNKNOWN`, checked at config load.
  */
 export function requireDescriptor(id: string): EndpointDescriptor {
   const descriptor = findDescriptor(id);
@@ -377,12 +374,12 @@ export function requireDescriptor(id: string): EndpointDescriptor {
  *
  * Pure and total: a descriptor declaring none yields `[]`, which is why the
  * caller can run this over every arm without knowing which endpoints price off
- * request params. It is a *warning* input and never a refusal — contract §8
- * keeps `costUsd: null` legitimate, and a study may accept a blank cost column.
+ * request params. It is a *warning* input and never a refusal —
+ * `costUsd: null` is legitimate, and a study may accept a blank cost column.
  *
  * A param present but set to `undefined` counts as missing: `{...arm.params}`
- * composition (contract §2) carries the key either way, and a value of
- * `undefined` is not a pricing input.
+ * composition carries the key either way, and a value of `undefined` is not a
+ * pricing input.
  */
 export function missingPricingParams(
   descriptor: EndpointDescriptor,
@@ -394,7 +391,7 @@ export function missingPricingParams(
 /** A per-arm cap override, valid only where the descriptor publishes none. */
 export interface CapResolution {
   descriptor: EndpointDescriptor;
-  /** `run.config.ts`'s optional per-arm `referenceCapOverride` (contract §2). */
+  /** `run.config.ts`'s optional per-arm `referenceCapOverride`. */
   referenceCapOverride?: number | undefined;
   /** The arm's id, for the message — omitted where there is no arm yet. */
   armId?: string | undefined;
@@ -412,9 +409,8 @@ function locate(input: { descriptor: EndpointDescriptor; armId?: string | undefi
  * arm's override where the descriptor publishes none.
  *
  * Refuses with `E_CAP_OVERRIDE_INVALID` when an override sits on a descriptor
- * that publishes a cap — an override can never raise a published one
- * (contract §2). **Phase 2's config loader calls this at load time**, which is
- * where the contract checks that code.
+ * that publishes a cap — an override can never raise a published one. **The
+ * config loader calls this at load time**, which is where that code is checked.
  */
 export function resolveReferenceCap(input: CapResolution): number | 'unknown' {
   const { descriptor, referenceCapOverride } = input;
@@ -480,16 +476,16 @@ export function assertReferenceCap(cell: ReferenceCapCell): void {
 }
 
 /**
- * Validates every cell of the resolved cross-product **before any call**
- * (contract §1), so one bad arm aborts the run rather than failing a cell
- * mid-flight. Phase 3's runner calls this; it is deliberately a pure function
- * over the cross-product rather than a check buried in the provider.
+ * Validates every cell of the resolved cross-product **before any call**, so
+ * one bad arm aborts the run rather than failing a cell mid-flight. The
+ * runner calls this; it is deliberately a pure function over the
+ * cross-product rather than a check buried in the provider.
  */
 export function validateReferenceCaps(cells: readonly ReferenceCapCell[]): void {
   for (const cell of cells) assertReferenceCap(cell);
 }
 
-/** The one field the sequencing rule reads off a reference (contract §2). */
+/** The one field the sequencing rule reads off a reference. */
 export interface OrderedReference {
   order: number;
 }
@@ -504,12 +500,12 @@ export interface ReferenceSequence<T extends OrderedReference> extends CapResolu
 /**
  * The array as sent: the subject's references and `sharedReferences` merged and
  * sorted by `order` ascending, ties broken by declaration order — a stable sort,
- * with the subject's own references declared first (contract §2).
+ * with the subject's own references declared first.
  *
  * The cap is enforced on the merged count **before** the sequence is returned,
  * so `order` never causes an over-cap request to be sent; it only fixes the
  * sequence within the cap. Note that `referenceHashes` is ordered as sent and
- * is part of `requestKey` (contract §5), so changing `order` changes the key.
+ * is part of `requestKey`, so changing `order` changes the key.
  */
 export function resolveReferences<T extends OrderedReference>(input: ReferenceSequence<T>): T[] {
   const merged = [...(input.subjectReferences ?? []), ...(input.sharedReferences ?? [])];
