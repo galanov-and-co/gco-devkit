@@ -1316,10 +1316,10 @@ function lockOf(...keys: string[]): string {
   return ['lockfileVersion: 11.0', 'packages:', ...keys.map((k) => `  ${k}:`)].join('\n');
 }
 
-/** Whether `yaml` still holds a judged override: an `overrides` entry the probe removes (a `link:` one it keeps). */
+/** Whether `yaml` still holds a judged override: an `overrides` entry the probe removes (a `link:` or `catalog:` one it keeps). */
 function holdsJudgedOverride(yaml: string): boolean {
   const block = /^overrides:\n((?: {2}.*(?:\n|$))*)/m.exec(yaml)?.[1] ?? '';
-  return block.split('\n').some((line) => /^ {2}'[^']+': '(?!link:)/.test(line));
+  return block.split('\n').some((line) => /^ {2}'[^']+': '(?!link:|catalog:)/.test(line));
 }
 
 /**
@@ -1736,6 +1736,29 @@ describe('gco-devkit#1545 — a run whose every entry is withheld on principle p
     expect(io.output).toContain('js-yaml');
     expect(io.output).toContain('eslint>minimatch');
     expect(io.output).toContain('NOT evidence');
+  });
+
+  it('exits 0 when the only entries are `catalog:` ones and withheld ones', () => {
+    const workspace = WITHHELD_WORKSPACE + "  'lib': 'catalog:'\n  'cli>lib': 'catalog:tools'\n";
+    const io = withheldIo(workspace).seed('renovate.json', NO_CAPS);
+    const { outcome, byKey } = entriesOf(io, { apply: false, skipRegistry: false });
+
+    expect(byKey.get('lib')?.detail).toContain('the catalog');
+    expect(outcome.report.errors).toEqual([]);
+    expect(outcome.report.removable.overrides).toEqual([]);
+    expect(outcome.exitCode).toBe(0);
+  });
+
+  it('exits 0 when every entry is a `catalog:` one', () => {
+    const io = makeIo("overrides:\n  'lib': 'catalog:'\n").seed('renovate.json', NO_CAPS);
+
+    expect(runCheck(ROOT, { apply: false, skipRegistry: false }, io).exitCode).toBe(0);
+  });
+
+  it('exits 2 when a `catalog:` entry has a key that cannot be parsed', () => {
+    const io = withheldIo(WITHHELD_WORKSPACE + "  'cli>': 'catalog:'\n").seed('renovate.json', NO_CAPS);
+
+    expect(runCheck(ROOT, { apply: false, skipRegistry: false }, io).exitCode).toBe(2);
   });
 
   it('exits 2 when a registry lookup failed beside the withheld entries', () => {

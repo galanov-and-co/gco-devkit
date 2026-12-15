@@ -17,7 +17,8 @@
  *    read and all three are empty (an empty set has nothing to retire; the run
  *    says out loud that it judged nothing), OR all three were read and every
  *    entry in them was looked at and withheld for a named reason — a cap or
- *    hold-down, or an edge the lockfile cannot decide (the run names each one).
+ *    hold-down, an edge the lockfile cannot decide, or a `catalog:` specifier (the
+ *    run names each one).
  *  - `1` — stale entries found; `--apply` can remove them.
  *  - `2` — the checker could not do its job: a missing, unreadable or
  *    unparseable input; a `pnpm` block in the root `package.json`, which pnpm 11
@@ -146,10 +147,10 @@ export function runCheck(root: string, options: CheckOptions, io: Io): CheckOutc
       //    it says out loud that it judged nothing, so the pass can never be
       //    mistaken for "every suppression was checked and held".
       //  - Every source was read, and each entry it holds was LOOKED AT and
-      //    withheld for a named reason — a cap or hold-down, or an edge the
-      //    lockfile cannot decide (gco-devkit#1545). Keeping a needed override
-      //    cannot change that result, so failing on it would fail every week
-      //    with nothing to fix. It passes, and names each withheld entry.
+      //    withheld for a named reason — a cap or hold-down, an edge the
+      //    lockfile cannot decide (gco-devkit#1545), or a `catalog:` specifier.
+      //    Keeping a needed override cannot change that result, so failing on
+      //    it would fail every week with nothing to fix. It passes, and names each withheld entry.
       //  - Anything was skipped or unreadable — an entry skipped before any
       //    probe, a missing Renovate config, `--skip-registry` over a real cap,
       //    a disarmed peer check: the checker could not do its job and still
@@ -271,6 +272,17 @@ function checkOverrides(
   }[] = [];
 
   for (const [key, specifier] of entries) {
+    const selector = parseOverrideKey(key);
+    if (specifier.startsWith('catalog:') && selector.kind !== 'unparseable') {
+      results.push({
+        key,
+        specifier,
+        verdict: 'SKIPPED',
+        detail: 'the catalog holds the version, so the entry sets no floor of its own — nothing to judge',
+        withheld: true,
+      });
+      continue;
+    }
     const minVersion = parseMinVersion(specifier);
     if (minVersion === null) {
       results.push({
@@ -281,7 +293,6 @@ function checkOverrides(
       });
       continue;
     }
-    const selector = parseOverrideKey(key);
     if (selector.kind === 'unparseable') {
       // Before gco-devkit#342 a malformed key silently became a package name
       // that matched nothing, so it took the NOT USED path and `--apply`
@@ -332,8 +343,8 @@ function checkOverrides(
   const baselineContents = baselinePresent.map((f) => io.readFile(f));
 
   // Probe: re-resolve with the judged overrides gone, then read what the graph picks. A skipped entry (`link:`,
-  // `file:`, an unparseable key) stays: it is graded against nothing, and a `link:` removed would re-resolve the
-  // registry's release of a local package, whose peers need not be the tree's.
+  // `file:`, `catalog:`, an unparseable key) stays: it is graded against nothing, and a `link:` removed would
+  // re-resolve the registry's release of a local package, whose peers need not be the tree's.
   const probe = parseWorkspaceFile(workspaceText);
   for (const { key } of judgeable) removeOverride(probe.doc, key);
   io.writeFile(join(root, 'pnpm-workspace.yaml'), serializeWorkspaceFile(probe.doc));
