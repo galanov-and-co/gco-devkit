@@ -290,6 +290,27 @@ describe('sync surfaces', () => {
     expect(readLock(LOCK).entries['fr']).toHaveProperty(['home.added']);
   });
 
+  it('keeps the entry of a dropped key another process has rewritten since this run read the product', () => {
+    const { root, key } = droppedKey();
+    dropKey(root, 'fr', key);
+    const LOCK = path.join(root, 'i18n/translate.lock');
+    const product = readProduct(root);
+    const { ready } = preflight(product, 'sync');
+    const lock = readLock(LOCK);
+    const rewritten = { ...lock.entries['fr']![key]!, value: valueHash('Nouvelle valeur') };
+    lock.entries['fr']![key] = rewritten;
+    writeLock(LOCK, lock);
+    sync(product, ready!);
+    expect(readLock(LOCK).entries['fr']?.[key]).toEqual(rewritten);
+  });
+
+  it('keeps the entry of a dropped key while the language has no catalog on disk', () => {
+    const { root, key } = droppedKey();
+    rmSync(path.join(root, 'i18n/fr.json'));
+    runSync(root);
+    expect(readLock(path.join(root, 'i18n/translate.lock')).entries['fr']).toHaveProperty([key]);
+  });
+
   it('corrects a key count that differs from the entries, as a lock pruned by hand leaves it', () => {
     const root = translatedFixture('web-only', SIGNALLED);
     const LOCK = path.join(root, 'i18n/translate.lock');
