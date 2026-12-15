@@ -461,7 +461,10 @@ describe('preflight', () => {
   describe('Versions: carried payloads', () => {
     // pap's data is one @galanov-and-co/i18n carries: the FormatJS majors on CLDR 49 ship none. Each
     // product is fresh, since Node caches a resolution per requiring directory.
-    const real = (pkg: string): string => realpathSync(path.dirname(createRequire(import.meta.url).resolve(`@formatjs/${pkg}`)));
+    // The install the tool writes data from: the one i18n resolves, which in this workspace can be another release
+    // than i18n-cli's own.
+    const i18nRequire = createRequire(createRequire(import.meta.url).resolve('@galanov-and-co/i18n/build'));
+    const real = (pkg: string): string => realpathSync(path.dirname(i18nRequire.resolve(`@formatjs/${pkg}`)));
     const date = real('intl-datetimeformat');
     const version = readJson<{ version: string }>(date, 'package.json').version;
     /**
