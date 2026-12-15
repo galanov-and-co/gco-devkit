@@ -10,7 +10,7 @@
   ],
   "packageRules": [
     {
-      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, typescript-eslint, cloudflare workers, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the runner images. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
+      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, typescript-eslint, cloudflare workers, formatjs, openapi-toolkit pins, pnpm, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the runner images. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/**",
         "tools/create-gco-app/templates/**",
@@ -39,7 +39,7 @@
       "groupSlug": "expo-sdk"
     },
     {
-      "description": "Within the rule above, freeze every `catalog:expo` entry the pinned Expo SDK decides: each package `expo`'s own `bundledNativeModules.json` lists, plus the two entries another frozen package pins exactly (the catalog's rule R4): `@sentry/cli`, which moves with `@sentry/react-native`, and `test-renderer`, which moves with `jest-expo`. Renovate reads only the registry, so it proposed these past what the SDK blesses, and `bundled-natives.test.ts` turned every such PR red. They move by hand, in the change that bumps `expo` and its mirror in tools/create-gco-app/package.json, to what that SDK lists; `@react-native/jest-preset` stays frozen by the shared preset and moves with `react-native`. The `expo-sdk` group keeps the entries the SDK does not list. `bundled-natives.test.ts` holds this list equal to the catalog entries the SDK lists, plus those two.",
+      "description": "Within the rule above, freeze every `catalog:expo` entry the pinned Expo SDK decides: each package `expo`'s own `bundledNativeModules.json` lists, plus the two entries another frozen package pins exactly (the catalog's rule R4): `@sentry/cli`, which moves with `@sentry/react-native`, and `test-renderer`, which moves with `jest-expo`. Renovate reads only the registry, so it proposed these past what the SDK blesses, and `bundled-natives.test.ts` turned every such PR red. They move by hand, in the change that bumps `expo` and its mirror in tools/create-gco-app/package.json, to what that SDK lists; `@react-native/jest-preset` and `@react-native/metro-config` stay frozen by the shared preset and move with `react-native`. The `expo-sdk` group keeps the entries the SDK does not list. `bundled-natives.test.ts` holds this list equal to the catalog entries the SDK lists, plus those two.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchDepTypes": ["pnpm.catalog.expo"],
       "matchPackageNames": [
@@ -273,6 +273,25 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
+      "description": "One pnpm PR. Every pnpm a devkit build or a scaffold runs moves together: devkit's own `packageManager` (root `package.json`, and the i18n engines probe's), the scaffold's (`tools/create-gco-app/dependencies/package-manager/package.json`, which the root template renders, so the move releases create-gco-app) and the version the vrt-runner image bakes (`ARG PNPM_VERSION` in its Dockerfile, the regex manager below). A scaffold's visual tests run that image once Renovate moves the template's vrt-runner tag, so its pnpm must equal the scaffold's; split across PRs, each PR would leave the two apart and fail `package-manager-alignment.test.ts`. The create-gco-app prefixes keep the four on one branch, since the scaffold's file takes them from the rule above. The 8 days repeat the preset's npm wait for the Dockerfile's pin, which that rule does not reach: at 7 days it would move a day before the other three.",
+      "matchPackageNames": ["pnpm"],
+      "matchFileNames": [
+        "package.json",
+        "packages/i18n/probe-engines/package.json",
+        "tools/create-gco-app/dependencies/package-manager/package.json",
+        "packages/vrt-runner/Dockerfile"
+      ],
+      "groupName": "pnpm",
+      "automerge": false,
+      "groupSlug": "pnpm",
+      "minimumReleaseAge": "8 days",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-",
+      "prBodyNotes": [
+        "**Before merging.** Every scaffold runs this pnpm, and the code states what pnpm does in several places. Search the repository for the old version and re-measure each statement on the new one. Re-capture `ERR_PNPM_NO_MATURE_MATCHING_VERSION` and update the fixtures and `PARSED_PNPM_VERSION` in `tools/create-gco-app/src/release-age/`: its guard test stays red until then."
+      ]
+    },
+    {
       "description": "drizzle-kit and drizzle-orm are one family, and postgres-migrate ships both: one PR, released as a patch. drizzle-kit generates the migrations drizzle-orm's schema describes, and a kit release may need the matching orm release. The preset's shipped-pin rule alone would split them, drizzle-kit (exact) onto a `renovate/shipped-` branch and drizzle-orm (a range) onto the non-major one. Other drizzle entries (create-gco-app's catalog, d1-migrate) are outside this file.",
       "matchFileNames": ["tools/postgres-migrate/package.json"],
       "matchPackageNames": ["drizzle-kit", "drizzle-orm"],
@@ -338,6 +357,14 @@
       ],
       "datasourceTemplate": "npm",
       "versioningTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "The pnpm the vrt-runner image bakes (`ARG PNPM_VERSION` in `packages/vrt-runner/Dockerfile`, marked by the comment above it). Renovate's dockerfile manager reads image references, not build arguments, so without this the ARG would stay behind the scaffold's pnpm. The `pnpm` group moves it with the other pnpm pins.",
+      "managerFilePatterns": ["/^packages/vrt-runner/Dockerfile$/"],
+      "matchStrings": ["# renovate: datasource=npm depName=pnpm\\nARG PNPM_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\n"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "pnpm"
     }
   ]
 }
