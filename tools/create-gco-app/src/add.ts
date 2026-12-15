@@ -97,7 +97,7 @@ import {
 } from './engine/template.js';
 import { BINDING_KINDS } from './scaffold/binding-kinds.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
-import { assertProductSyncable, requireMaxTierShape, syncProduct } from './i18n/product.js';
+import { assertProductSyncable, projectI18nTool, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import {
   componentCatalogNames,
   databaseCatalogNames,
@@ -667,7 +667,9 @@ export async function addComponent(
     ...(gooseVersionDatabases.length > 0 ? [POSTGRES_MIGRATE] : []),
   ]);
   const syncs = component.type !== 'go' && !(options.skipI18nSync ?? false);
-  if (syncs) assertProductSyncable(projectRoot);
+  // One tool for this preflight and the sync at step 9, so the two judge the project alike.
+  const i18nTool = syncs ? await projectI18nTool(projectRoot) : undefined;
+  if (i18nTool !== undefined) assertProductSyncable(projectRoot, i18nTool);
 
   const openapiConfigPath = path.join(projectRoot, OPENAPI_CONFIG_PATH);
   const openapiConfigBefore = await readTextOrNull(openapiConfigPath);
@@ -750,7 +752,7 @@ export async function addComponent(
     await appendComponent(projectRoot, manifest, component);
 
     // 9. Write the new component's locale modules, catalogs and format data, and their hashes in the lock.
-    if (syncs) syncProduct(projectRoot);
+    if (i18nTool !== undefined) syncProduct(projectRoot, i18nTool);
     return {
       componentFiles,
       rebasedFiles,
@@ -1734,6 +1736,7 @@ export async function addI18n(workerName: string, options: AddI18nOptions = {}):
 
   const catalogPlan = await checkedCatalogPlan(projectRoot, plannedPackageNames(files));
   const syncs = !(options.skipI18nSync ?? false);
+  const i18nTool = syncs ? await projectI18nTool(projectRoot) : undefined;
 
   // No preflight before the writes: they change this worker's own rows (its `package.json` gains the part's packages),
   // so the project as it stands can fail a row the writes fix. A refusal in the sync undoes the writes before it
@@ -1742,7 +1745,7 @@ export async function addI18n(workerName: string, options: AddI18nOptions = {}):
     await writeWorkerBindingFiles(workerDir, files);
     await applyCatalogPlan(projectRoot, catalogPlan);
     await recordComponentI18n(projectRoot, manifest, component.name);
-    if (syncs) syncProduct(projectRoot);
+    if (i18nTool !== undefined) syncProduct(projectRoot, i18nTool);
   };
   await (syncs ? withRollback(projectRoot, write) : write());
 
