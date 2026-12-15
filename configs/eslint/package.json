@@ -36,6 +36,7 @@
   "devDependencies": {
     "eslint": "^10.0.0",
     "globals": "^17.3.0",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:"
   }
 }

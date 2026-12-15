@@ -87,8 +87,14 @@ catalog:
   "@playwright/test": "1.65.2"
   "@types/jsdom": "^30.0.0"
   "@types/node": "^26.1.1"
+  # Both exact, at the version create-gco-app's scaffold catalog pins
+  # (tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml): the template lint gates link
+  # config-eslint from this checkout, so they parse with this typescript-eslint.
+  # `toolchain-alignment.test.ts` fails when the two differ, and Renovate moves them in one PR.
+  "@typescript-eslint/parser": "8.74.0"
   jsdom: "^31.0.0"
   prettier: "^3.8.3"
   smol-toml: "^1.3.4"
   typescript: "^6.0.3"
+  typescript-eslint: "8.74.0"
   vitest: "^5.0.0"
