@@ -1,9 +1,9 @@
 /**
- * The drill's arm 3 (phase-12-drill.md "Quality checks"): MetricX-24 in QE mode scores every sentence-length sample
- * unit and every plant, and flags an item scoring worse than one absolute cutoff, the 90th percentile at the worse
- * (higher) end of the real units' scores pooled over the languages scored. It makes no model call and records flags
- * only. Its qualification effect, limb (d), sends each flagged unit through the option-C retry (`retryFlagged`) and
- * scores the retried translation against the same cutoff; a unit still above it counts as disputed.
+ * The drill's arm 3: MetricX-24 in QE mode scores every sentence-length sample unit and every plant, and flags an
+ * item scoring worse than one absolute cutoff, the 90th percentile at the worse (higher) end of the real units'
+ * scores pooled over the languages scored. It makes no model call and records flags only. Its qualification effect,
+ * limb (d), sends each flagged unit through the retry (`retryFlagged`) and scores the retried translation against
+ * the same cutoff; a unit still above it counts as disputed.
  *
  * - `score --root <product> --report <quality report> --languages <tag,…> --variant <large|xl|xxl> --out <json>`
  * - `effect --root <product> --scores <score json> --ledger <lock> --go-ahead <id> --max-calls <n>

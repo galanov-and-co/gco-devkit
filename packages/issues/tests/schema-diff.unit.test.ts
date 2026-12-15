@@ -146,7 +146,7 @@ describe('diffSchema', () => {
     ]);
   });
 
-  it('label_missing names a repository missing `needs-human`, the label this phase introduced', () => {
+  it('label_missing names a repository missing `needs-human`, a label the consolidation added', () => {
     // The case above removes `autorelease: tagged`, which predates the label consolidation, so
     // the labels that consolidation ADDED were never themselves a fixture. The mechanism iterates
     // the schema's declared labels and is label-agnostic — which is the point worth pinning: this
@@ -191,7 +191,7 @@ describe('diffSchema', () => {
     ]);
   });
 
-  it('reports no undeclared LABEL — a repository label nothing declares is not drift (D18)', () => {
+  it('reports no undeclared LABEL — a repository label nothing declares is not drift', () => {
     const live = cleanLive();
     live.repositories[0]!.labels.push('needs-decision', 'watch', 'wontfix');
     expect(diffSchema(spec, live)).toEqual([]);
@@ -200,7 +200,7 @@ describe('diffSchema', () => {
   it('does not judge a surface the caller did not read — the hub passes fields only', () => {
     const { projectFields, issueFields } = cleanLive();
     expect(diffSchema(spec, { projectFields, issueFields })).toEqual([]);
-    // One declared project field is left since step 4.3 relocated the other three: `Status`.
+    // One declared project field is left, the other three being the organization's: `Status`.
     expect(diffSchema(spec, { projectFields: [], issueFields })).toHaveLength(1);
   });
 

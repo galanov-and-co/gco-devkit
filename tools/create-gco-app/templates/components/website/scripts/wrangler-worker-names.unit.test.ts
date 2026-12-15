@@ -326,7 +326,7 @@ describe('the canary and compareWorkerNames', () => {
 
   it('(k) when both files are rejected, the template fault wins: next-rejected', async () => {
     // Read the other way round, a rejected current file would be reported
-    // first, and --retarget-workers (E9) would write a template wrangler rejects.
+    // first, and --retarget-workers would write a template wrangler rejects.
     const result = await compare(
       fake((configPath, env) => {
         if (configPath.includes(`${path.sep}next${path.sep}`)) {
@@ -392,14 +392,14 @@ describe('loadWorkerNameReader', () => {
     });
   });
 
-  it('(l) E6: a wrangler without one of the two exports', async () => {
+  it('(l) a wrangler without one of the two exports', async () => {
     await fakeWrangler('exports-one', 'export function experimental_readRawConfig() {}\n');
     await expect(loadWorkerNameReader(path.join(root, 'exports-one'))).rejects.toEqual(
       new ReaderUnavailableError('wrangler has no function export "unstable_readConfig"'),
     );
   });
 
-  it('(l) E6: a wrangler whose import throws, first line only', async () => {
+  it('(l) a wrangler whose import throws, first line only', async () => {
     await fakeWrangler('throws', 'throw new Error("broken build\\nsecond line");\n');
     await expect(loadWorkerNameReader(path.join(root, 'throws'))).rejects.toEqual(
       new ReaderUnavailableError('importing wrangler threw: broken build'),

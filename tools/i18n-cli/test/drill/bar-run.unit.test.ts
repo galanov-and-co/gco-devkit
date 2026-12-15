@@ -1,5 +1,5 @@
 /**
- * Step 5's bar run (phase-12-drill.md Q2): over a synthetic report it records the error-report verdict and the arms'
+ * The bar run: over a synthetic report it records the error-report verdict and the arms'
  * limbs (a)–(c) before the qualification effect starts, and an arm failing (a) makes no qualification-effect call.
  * The evidence builder reads the quality report, the lock and the arms' records into the bars' input.
  */
@@ -8,19 +8,19 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { barRun, effectAfterBars, mSteps } from '../../drill/bar-run.js';
+import type { BarRun } from '../../drill/bar-run.js';
 import { barInput, cannotBatches, effectOf, plantsOf, readProduct } from '../../drill/evidence.js';
 import { loadPool } from '../../drill/plant-pool.js';
 import { PLANTS } from '../../drill/sizes.js';
-import { barRun, effectAfterBars, mSteps } from '../../drill/step5.js';
-import type { BarRun } from '../../drill/step5.js';
 import { emptyLock, writeLock } from '../../src/lock/format.js';
 import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 import { ARM_BASE, arms, L23, l23Tag, whole } from './bar-fixtures.js';
 
-const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-step5-'));
+const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-bar-run-'));
 const pool = loadPool(PLANTS);
 
-describe('step 5’s bar run', () => {
+describe('the bar run', () => {
   it('records the error-report verdict and the arms’ limbs (a)–(c) before the effect starts', async () => {
     const file = path.join(scratch(), 'bar-run.json');
     const record = barRun(whole(), file, () => '2026-10-05T00:00:00Z');
@@ -216,8 +216,8 @@ describe('the evidence builder', () => {
     const log = (kind: string, row: string, plants = 0, language = 'gn') => ({ kind, language, row, provider: 'claude', model: 'm', outputTokens: 1, plants });
     const T = (row: string, plants = 0) => log('translate', row, plants);
     const R = (row: string, plants = 0) => log('review', row, plants);
-    // PD-129 labels a review with its partner's row. The retry's translate carries the plants here, so a batch's
-    // ledger calls must not start at it.
+    // The route labels a review with its partner's row. The retry's translate carries
+    // the plants here, so a batch's ledger calls must not start at it.
     const retry = [T(X, 7), R(H)];
     const cases: [readonly ReturnType<typeof log>[], boolean][] = [
       [[T(H, 7), R(X, 7), ...retry], true],
@@ -272,7 +272,7 @@ describe('the evidence builder', () => {
     expect(input.languages[0]?.lidRate).toBe(0.25);
   });
 
-  it('takes whether the signals pass from step 8’s threshold when given', () => {
+  it('takes whether the signals pass from the report’s threshold when given', () => {
     const read = (passes?: Record<string, boolean>) => barInput({ products: [readProduct(product())], pool, template: {}, ...(passes === undefined ? {} : { passes }) }).languages[0]?.passesSignals;
     expect([read(), read({ gn: false })]).toEqual([true, false]);
   });

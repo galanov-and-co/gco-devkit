@@ -1,5 +1,5 @@
 /**
- * The compiled number formatter's parity with FormatJS in Chromium, WebKit and Gecko (phase-7-cldr-data.md step 5),
+ * The compiled number formatter's parity with FormatJS in Chromium, WebKit and Gecko,
  * with its negative control. Setup as `test/registry/registry.engines.test.ts` describes.
  */
 import { build } from 'esbuild';

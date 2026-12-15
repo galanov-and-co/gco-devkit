@@ -133,7 +133,7 @@ const DEFAULT_COPY_IGNORE = ['pnpm-lock.yaml'] as const;
 /**
  * Scan a single Dockerfile for `COPY <src> <dst>` source paths that do not
  * exist relative to the build context (the project root by convention here).
- * Catches the F4-class bug (`COPY packages/` when no packages exist).
+ * Catches a dangling copy (`COPY packages/` when no packages exist).
  *
  * `--from=` stage copies and URLs are skipped (not local files). Build-time
  * artifacts (`pnpm-lock.yaml` by default — see `DanglingCopyOptions.ignore`)

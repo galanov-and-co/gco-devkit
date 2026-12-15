@@ -1,23 +1,19 @@
 /**
- * The shared type surface, transcribed from contract.md §8 (the descriptor and
- * the `Provider` seam), §3 (the `runId` shape), §2 (the role enum) and §6 (the
- * manifest outcome).
- *
- * The contract is normative: nothing here adds a field, renames one, or widens
- * an optionality the contract did not declare.
+ * The shared type surface: the descriptor and the `Provider` seam, the
+ * `runId` shape, the role enum and the manifest outcome.
  */
 
 /**
- * Contract §3's `runId` shape — `YYYYMMDD-HHMMSS-<6 lowercase hex>`, UTC.
+ * The `runId` shape — `YYYYMMDD-HHMMSS-<6 lowercase hex>`, UTC.
  *
- * **Declared once, here, because both sides of §3 must agree on it.** `run.ts`
+ * **Declared once, here, because both sides must agree on it.** `run.ts`
  * generates a `runId` and names a run directory with it; `output.ts` decides
  * which entries under `out/` are runs by testing this shape — it has to be a
  * shape test rather than "every directory", since `out/` also holds
  * `objects/`, `.tmp/` and `grades.jsonl`. Two copies of the regex were free to
  * drift, and a drift is silent in the worst direction: the writer would create
  * a run directory the reader declines to list, and that run's manifest would
- * vanish from `readManifest`, `log`, `sheet` and §11's `Run:` trailers at once,
+ * vanish from `readManifest`, `log`, `sheet` and the `Run:` trailers at once,
  * with no error anywhere.
  *
  * It lives in this module rather than in either of them because the shape
@@ -34,9 +30,9 @@ export const RUN_ID_PATTERN = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
 export type IsoDate = `${number}-${number}-${number}`;
 
 /**
- * Roles label references in `run.config.ts` and in `--dry-run` output
- * (contract §2). Closed set. Roles never reach the manifest or the sheet — the
- * sheet renders outputs, and a role belongs to an input.
+ * Roles label references in `run.config.ts` and in `--dry-run` output. Closed set.
+ * Roles never reach the manifest or the sheet — the sheet renders outputs, and a role
+ * belongs to an input.
  */
 export type ReferenceRole = 'sheet' | 'photo' | 'plate' | 'support' | 'layout-guide';
 
@@ -50,14 +46,14 @@ export const REFERENCE_ROLES = [
 ] as const satisfies readonly ReferenceRole[];
 
 /**
- * What a single provider attempt resulted in (contract §8, `Attempt`). Four
+ * What a single provider attempt resulted in (`Attempt`). Four
  * ways only: an attempt is something the provider actually tried, and a cache
  * hit is by definition not attempted.
  */
 export type AttemptOutcome = 'ok' | 'refused' | 'rate-limited' | 'error';
 
 /**
- * What a manifest record records (contract §6). The four attempt outcomes plus
+ * What a manifest record records. The four attempt outcomes plus
  * `cached`, which is written for a cell resolved from the object store with
  * `attempts: 0` and no call made.
  *
@@ -72,7 +68,7 @@ export type Truncation = 'reject' | 'keeps-first' | 'keeps-last' | 'unknown';
 /** What an endpoint produces. */
 export type Modality = 'image' | 'video';
 
-/** The filename extension, and the key into contract §5's magic-byte table. */
+/** The filename extension, and the key into the magic-byte table. */
 export type OutputExt = 'png' | 'jpg';
 
 /**
@@ -82,7 +78,7 @@ export type OutputExt = 'png' | 'jpg';
 export type OutputFormat = 'png' | 'jpeg';
 
 /**
- * One endpoint's durable, hand-maintained description (contract §8). The table
+ * One endpoint's durable, hand-maintained description. The table
  * of these is the tool's durable asset: caps, truncation sides and billing
  * shapes all differ per vendor.
  */
@@ -99,14 +95,14 @@ export interface EndpointDescriptor {
    * `sourceUrl`, which cites fal. Present wherever a `capNote` is, so the most
    * contested field in the table is machine-checkable rather than prose-only.
    *
-   * Contract §8 declares it iff `capNote` is present, keeping the contested cap
+   * Declared iff `capNote` is present, keeping the contested cap
    * claim and the vendor source machine-checkably paired.
    */
   capSourceUrl?: string;
   /**
    * The request param carrying the reference URLs — `image_urls` on all five
    * candidates. A constant that happens to be uniform is still an exception
-   * waiting to live in a hardcoded switch inside `fal.ts` (contract §8), so a
+   * waiting to live in a hardcoded switch inside `fal.ts`, so a
    * sixth candidate naming it differently is a table row, not a code change.
    */
   referenceParam: string;
@@ -127,7 +123,7 @@ export interface EndpointDescriptor {
   /**
    * The request params `price()` **requires and the descriptor declares no
    * default for** — the inputs whose absence makes the whole cost column read
-   * blank, whatever the response carries (contract §8, amended 2026-08-16).
+   * blank, whatever the response carries.
    *
    * It exists because `price()` returning `null` is not by itself
    * distinguishable from "the vendor did not bill": one is a study's missing
@@ -149,13 +145,13 @@ export interface EndpointDescriptor {
   pricingParams?: readonly string[];
   /** What the values were read from, in prose. */
   source: string;
-  /** The **vendor's** page — never a wiki anchor, which is rewritten in Phase 7. */
+  /** The **vendor's** page — never a wiki anchor, which can be rewritten. */
   sourceUrl: string;
   /** Per row, not shared: re-verifying one endpoint must not re-date the other four. */
   verifiedOn: IsoDate;
 }
 
-/** One resolved generation request, as it crosses the provider seam (contract §8). */
+/** One resolved generation request, as it crosses the provider seam. */
 export interface ProviderRequest {
   descriptor: EndpointDescriptor;
   prompt: string;
@@ -170,21 +166,20 @@ export interface ProviderRequest {
 export interface Attempt {
   outcome: AttemptOutcome;
   /**
-   * Did fal accept this request into the queue — did submit return 2xx
-   * (contract §8)?
+   * Did fal accept this request into the queue — did submit return 2xx?
    *
-   * It is the discriminator without which the contract contradicted itself. §9
-   * forbids re-submitting after an accepted submit, so a refusal arriving in a
+   * It is the discriminator without which the rules contradict themselves. Nothing
+   * re-submits after an accepted submit, so a refusal arriving in a
    * terminal status body is recorded once and must **not** count toward the
    * provider's in-run retry ceiling; an `Attempt` carrying only an outcome
    * cannot tell that refusal from a submit-time 422. The runner independently
-   * counts every refused manifest row, accepted ones included, toward §8's
+   * counts every refused manifest row, accepted ones included, toward the
    * cumulative cross-run skip marker. Thus two unaccepted refusals plus one
    * accepted refusal are not provider-ladder exhausted, but are cross-run
    * exhausted and later skipped when no cached object remains.
    *
    * It also settles which refusals were **billed** — an accepted request is
-   * paid for and an unaccepted one is not — which is what §6's "unknown cost"
+   * paid for and an unaccepted one is not — which is what the "unknown cost"
    * definition keys on.
    */
   accepted: boolean;
@@ -203,9 +198,8 @@ export interface ProviderResult {
 }
 
 /**
- * The `--max-calls` ceiling, owned by the runner and spent by the provider
- * (contract §8). Every generation request consumes one, retries included;
- * `upload()` consumes none.
+ * The `--max-calls` ceiling, owned by the runner and spent by the provider. Every
+ * generation request consumes one, retries included; `upload()` consumes none.
  */
 export interface CallBudget {
   /** A non-consuming check — the runner pre-checks before preparing a cell. */
@@ -214,7 +208,7 @@ export interface CallBudget {
   take: () => boolean;
 }
 
-/** The seam Phase 3's runner is tested against, faked in full. */
+/** The seam the runner is tested against, faked in full. */
 export interface Provider {
   upload: (bytes: Uint8Array, filename: string) => Promise<string>;
   submit: (req: ProviderRequest, budget: CallBudget) => Promise<ProviderResult>;

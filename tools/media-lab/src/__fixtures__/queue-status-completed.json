@@ -1,7 +1,7 @@
 {
   "__provenance": {
     "kind": "captured",
-    "source": "Captured verbatim from the step-1.16 live call: the terminal COMPLETED status body, HTTP 200. COMPLETED is the only terminal state; metrics.inference_time is the model time, not the wall clock.",
+    "source": "Captured verbatim from a live call: the terminal COMPLETED status body, HTTP 200. COMPLETED is the only terminal state; metrics.inference_time is the model time, not the wall clock.",
     "sourceUrl": "https://queue.fal.run/fal-ai/flux-2/flash/edit",
     "verifiedOn": "2026-08-16",
     "awaitingCapture": false

@@ -1,4 +1,4 @@
-// The `key` layer (D14): the identifier code references, beside the display `name` GitHub's
+// The `key` layer: the identifier code references, beside the display `name` GitHub's
 // UI owns.
 //
 // A key is derived from the name unless the schema states one: lowercase, every run of

@@ -314,8 +314,8 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     ).toBe(false);
     expect(
       selectsPackagesTokenWithFallback(compositeSilentFallback),
-      'a fallback that does not ::warning masks a broken org secret behind a green tick — ' +
-        'the exact failure this plan exists to remove — and must be REJECTED',
+      'a fallback that does not ::warning masks a broken org secret behind a green tick ' +
+        'and must be REJECTED',
     ).toBe(false);
     // The wrong-file shape: everything above is correct — org secret, fallback, warning —
     // but the credential lands in ~/.npmrc, which pnpm never reads once setup-node's

@@ -1,7 +1,7 @@
 /**
- * `gco-i18n sync --component <name>`: what an image runs on a build context that holds its own component alone
- * (decisions.md PD-114). The Versions row checks the named components, sync writes and prunes theirs and the
- * product-level files, and the lock keeps every other component's recorded hashes.
+ * `gco-i18n sync --component <name>`: what an image runs on a build context that holds its own component alone. The
+ * Versions row checks the named components, sync writes and prunes theirs and the product-level files, and the lock
+ * keeps every other component's recorded hashes.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -30,7 +30,7 @@ afterEach(() => {
 const SIBLINGS = ['workers/api', 'mobile/app'];
 const isSibling = (file: string): boolean => SIBLINGS.some((dir) => file.startsWith(`${dir}/`));
 
-/** The website's package.json as the template writes it: the FormatJS packages declared, none installed (PD-110). */
+/** The website's package.json as the template writes it: the FormatJS packages declared, none installed. */
 function declareFormatJs(root: string): void {
   writeJson(root, 'website/package.json', {
     name: '@website/web',
@@ -45,9 +45,9 @@ function addKey(root: string): void {
 }
 
 /**
- * The fixture at tier 1, as the Phase 11 product was: the Worker then ships languages workerd has no data for (az, hy
- * and more), so it needs FormatJS packages. az and hy are the tier-1 languages it keeps, so sync stays fast. The mobile
- * app stays at tier 0, as in the narrowed-mobile fixture.
+ * The fixture at tier 1: the Worker then ships languages workerd has no data for (az, hy and more), so it needs
+ * FormatJS packages. az and hy are the tier-1 languages it keeps, so sync stays fast. The mobile app stays at tier 0,
+ * as in the narrowed-mobile fixture.
  */
 function tierOne(root: string): void {
   const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');

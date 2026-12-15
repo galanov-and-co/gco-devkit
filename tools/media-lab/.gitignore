@@ -1,9 +1,9 @@
 # The FAL_KEY credential, when kept in the tool directory rather than at the
-# maintainer default `~/.config/media-lab/.env` (contract.md §12). This repo's
+# maintainer default `~/.config/media-lab/.env`. This repo's
 # CI runs gitleaks over full history, so a single staged `.env` is permanent.
 .env
 
-# The step-1.16 live-call working directory: the synthesised reference image,
+# The live-call working directory: the synthesised reference image,
 # the generated output, and the recorded queue exchange. Binary and
 # session-local — nothing here is ever staged.
 .live/

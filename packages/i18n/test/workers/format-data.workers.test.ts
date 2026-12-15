@@ -1,7 +1,7 @@
 /**
- * `catalogFor`'s format data in workerd (D13, option B; phase-7-cldr-data.md step 3, Q1, Q2): read through the
- * test Worker's real `ASSETS` binding at `/_i18n/intl/<tag>.json` exactly where `formatDataSets(tag, 'workerd')` is
- * non-empty, counted under `maxBytes`, and registered before the `t` is returned. Each test counts `ASSETS` reads.
+ * `catalogFor`'s format data in workerd: read through the test Worker's real `ASSETS` binding at
+ * `/_i18n/intl/<tag>.json` exactly where `formatDataSets(tag, 'workerd')` is non-empty, counted under `maxBytes`,
+ * and registered before the `t` is returned. Each test counts `ASSETS` reads.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { env } from 'cloudflare:workers';
@@ -142,13 +142,13 @@ describe('the production path in workerd', () => {
     expect(getPluralRules(tag('gd')).select(3)).toBe('few');
   });
 
-  it('formats ny’s date as its format_locale’s, and the root-pattern assert does not fire (PD-52)', async () => {
+  it('formats ny’s date as its format_locale’s, and the root-pattern assert does not fire', async () => {
     await load('ny', { mode: 'production' });
     expect(formatDate(DAY, tag('ny'), DATE_OPTIONS)).toBe('January 15, 2026');
   });
 });
 
-describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS), with no time-zone data', () => {
+describe('time zones in workerd (hy, whose date formats through FormatJS), with no time-zone data', () => {
   const at = (timeZone?: string) => formatDate(LATE, tag('hy'), timeZone === undefined ? ZONE_OPTIONS : { ...ZONE_OPTIONS, timeZone });
   const label = (options: Intl.DateTimeFormatOptions) => zoneLabel(getDateTimeFormat(tag('hy'), options));
 

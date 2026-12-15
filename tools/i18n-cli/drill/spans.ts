@@ -1,5 +1,5 @@
 /**
- * The error-report weights, span shape and word count the drill reads (decisions.md PD-131): moved unchanged from the
+ * The error-report weights, span shape and word count the drill reads: moved unchanged from the
  * error-reports check the tool carried through 3.0.1, which `translate` no longer has.
  */
 
@@ -7,7 +7,7 @@ export const SEVERITIES = ['minor', 'major', 'critical'] as const;
 export type Severity = (typeof SEVERITIES)[number];
 export const CATEGORIES = ['accuracy', 'fluency', 'terminology', 'style', 'locale convention', 'other'] as const;
 
-/** The weights (PD-86): a plan-editor choice, kept as one constant; the drill does not tune them. */
+/** The weights: a choice of the drill's, not from a source, kept as one constant; the drill does not tune them. */
 export const WEIGHTS: Readonly<Record<Severity, number>> = { minor: 1, major: 5, critical: 10 };
 
 export interface ErrorSpan {

@@ -1,8 +1,7 @@
 /**
- * The plant pool and plant insertion the drill reads (decisions.md PD-131): moved from the plants check the tool
- * carried through 3.0.1, which `translate` no longer has, with the imports changed and the parts the drill never read
- * (the pool's default path, the default plant count, the per-run outcomes) dropped, so the drill's runs stay
- * reproducible.
+ * The plant pool and plant insertion the drill reads: moved from the plants check the tool carried through 3.0.1,
+ * which `translate` no longer has, with the imports changed and the parts the drill never read (the pool's default
+ * path, the default plant count, the per-run outcomes) dropped, so the drill's runs stay reproducible.
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 import { readFileSync } from 'node:fs';

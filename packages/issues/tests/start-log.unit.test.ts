@@ -74,8 +74,8 @@ describe('issues start', () => {
     });
     expect(code).toBe(EXIT_OK);
     expect(text).not.toMatch(/not an item in project/);
-    // `set --effort` writes the ISSUE since plan step 4.3, so the write is addressed to the
-    // issue id the same board item resolved.
+    // `set --effort` writes the ISSUE, so the write is addressed to the issue id the same
+    // board item resolved.
     expect(fieldWrites(calls)[0]?.itemId).toBe(issueId('gco-devkit', 7));
   });
 

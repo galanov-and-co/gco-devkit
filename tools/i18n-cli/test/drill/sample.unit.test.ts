@@ -1,9 +1,9 @@
 /**
- * The drill sample and the plant pool hold phase-12-drill.md's shape (Design "Sample", step 1): 60 labels and
- * buttons, 20 errors, 20 plural or select messages, 20 marketing sentences and an article in ~8 paragraphs, every
- * key with context and every argument described, compiling as English; 20 plants, five per change kind, each at
- * least 10 words, whose one change is of its kind, with Phase 9's 12 seed ids first and plants 1–10 and 11–20 each
- * holding two or three of every kind.
+ * The drill sample and the plant pool hold the drill's shape: 60 labels and buttons, 20 errors, 20 plural or
+ * select messages, 20 marketing sentences and an article in ~8 paragraphs, every key with context and every
+ * argument described, compiling as English; 20 plants, five per change kind, each at least 10 words, whose one
+ * change is of its kind, with the 12 seed ids first and plants 1–10 and 11–20 each holding two or three of every
+ * kind.
  */
 import { compileSource } from '@galanov-and-co/i18n/build';
 import type { ArgumentKind } from '@galanov-and-co/i18n/build';
@@ -21,7 +21,7 @@ const pool = loadPool(PLANTS);
 /** A label or button stays a label: at most this many words. */
 const LABEL_WORDS = 5;
 
-/** Phase 9's seed pool (phase-9-translate.md, "Quality checks"), in its order; step 1 keeps its ids and kinds. */
+/** The seed pool the plants grew from, in its order; the pool keeps its ids and kinds. */
 const SEED = [
   ['negation-1', 'negation'],
   ['number-1', 'number'],
@@ -163,7 +163,7 @@ describe('drill sample', () => {
 });
 
 describe('plant pool', () => {
-  it('starts with Phase 9’s 12 seed ids and kinds, in order', () => {
+  it('starts with the 12 seed ids and kinds, in order', () => {
     expect(pool.slice(0, SEED.length).map((p) => [p.id, p.kind])).toEqual(SEED);
   });
 

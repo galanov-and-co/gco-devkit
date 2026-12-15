@@ -33,7 +33,7 @@ export interface Unit {
 
 /**
  * How a language is written: by a model; by a fixed transform of English (the pseudo-locales); or transliterated
- * from another language of the product (decisions.md PD-22).
+ * from another language of the product.
  */
 export type Mode = 'model' | 'pseudo' | 'transliterated';
 

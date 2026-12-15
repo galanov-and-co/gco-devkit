@@ -968,7 +968,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     waits.jobs['test']!.needs = 'setup';
     expect(shardWiringProblems(waits, keys)).toEqual(['the test job needs another job']);
 
-    // The review's M15: a run would cancel another pull request's.
+    // A run would cancel another pull request's.
     const cancelAll = doc() as ReturnType<typeof doc> & { concurrency: Record<string, unknown> };
     cancelAll.concurrency['cancel-in-progress'] = true;
     expect(shardWiringProblems(cancelAll, keys)).toEqual(['the workflow concurrency is not the pinned per-PR group']);
@@ -1163,21 +1163,21 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       'the Build & Test gate step does not run the pinned comparison',
     ]);
 
-    // V1: the gate skipped on pull requests.
+    // The gate skipped on pull requests.
     const pushOnly = doc();
     gateOf(pushOnly).if = "github.event_name == 'push'";
     expect(shardWiringProblems(pushOnly, keys)).toEqual([
       `Build & Test step "${GATE_STEP}" carries if`,
     ]);
 
-    // N7: a custom shell that never runs the comparison.
+    // A custom shell that never runs the comparison.
     const customShell = doc();
     gateOf(customShell).shell = 'bash -c true {0}';
     expect(shardWiringProblems(customShell, keys)).toEqual([
       `Build & Test step "${GATE_STEP}" carries shell`,
     ]);
 
-    // V2: an early exit 0 before the comparisons.
+    // An early exit 0 before the comparisons.
     const earlyExit = doc();
     gateOf(earlyExit).run = `exit 0\n${String(gateOf(earlyExit).run)}`;
     expect(shardWiringProblems(earlyExit, keys)).toEqual([
@@ -1190,7 +1190,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       'Build & Test does not run with always(), so a failed shard would skip it',
     ]);
 
-    // N1 and its twin: a matrix exclude drops a shard's packages, and an include adds an unmapped one.
+    // A matrix exclude drops a shard's packages, and an include adds an unmapped one.
     const excluded = doc();
     excluded.jobs['test']!.strategy!.matrix!['exclude'] = [{ shard: 'others' }];
     expect(shardWiringProblems(excluded, keys)).toEqual([
@@ -1206,12 +1206,12 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
       d.jobs['test']!.steps!.find((s) => s.name === RUN_TESTS_STEP)!;
     const pinned = `the test step does not run the pinned command over ${MAP}`;
 
-    // V5: the test step skipped for one shard.
+    // The test step skipped for one shard.
     const skipped = doc();
     runTestsOf(skipped).if = "matrix.shard != 'others'";
     expect(shardWiringProblems(skipped, keys)).toEqual(['the test step carries if']);
 
-    // N5: a failing test command forced green.
+    // A failing test command forced green.
     const forced = doc();
     runTestsOf(forced).run = String(runTestsOf(forced).run).replace(
       'run test\n',
@@ -1219,7 +1219,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     );
     expect(shardWiringProblems(forced, keys)).toEqual([pinned]);
 
-    // N6: the computed filter ignored for a fixed package.
+    // The computed filter ignored for a fixed package.
     const fixed = doc();
     runTestsOf(fixed).run = String(runTestsOf(fixed).run).replace(
       '--filter "$SHARD_FILTER"',
@@ -1227,7 +1227,7 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     );
     expect(shardWiringProblems(fixed, keys)).toEqual([pinned]);
 
-    // D1-D3: a defaults shell that runs neither pinned step, at each level.
+    // A defaults shell that runs neither pinned step, at each level.
     const shell = { run: { shell: 'bash -c true {0}' } };
     const workflowDefaults = doc() as { jobs: Record<string, Job>; defaults?: unknown };
     workflowDefaults.defaults = shell;

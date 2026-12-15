@@ -9,34 +9,34 @@
  * tool, on `withMutatedCopy` copies of the shared `fullMultiStack` scaffold's
  * `website/main` (the shared scaffold itself is never touched):
  *
- *  | row    | cell    | what                                                  |
- *  |--------|---------|-------------------------------------------------------|
- *  | fresh  | E5      | no wrangler.toml: no preflight output, and a website |
- *  |        |         | without wrangler still switches (it is not loaded)    |
- *  | (i)    | E12     | pinned names: refused whole, tree byte-identical      |
- *  | (ii)   | E13     | the flag, after pnpm's `--`, retargets to the derived |
- *  |        |         | names                                                 |
- *  | (iii)  | E11/E12 | from green, a `package.json` rename is refused        |
- *  | (iv)   | E12/E13 | an env only in the current file: refused, then moved  |
- *  | (v)    | E11     | the keep path, with an added env in all three files;  |
- *  |        |         | a `[vars]` key only wrangler.toml has is warned of    |
- *  |        |         | SSR's deploy scripts pass the build's flattened config|
- *  |        |         | with `--config` and no `--env`; static's `--env`      |
- *  | (vi)   | E11     | an env only in the templates passes and is written    |
- *  | (vii)  | E8/E9   | wrangler rejects the current file                     |
- *  | (viii) | E10     | wrangler rejects the rendered template, flag or not,  |
- *  |        |         | and also when it rejects the current file too        |
- *  | (ix)   | E3/E4   | unparseable `package.json`, missing template          |
- *  | (x)    | E6      | wrangler not installed for the website               |
- *  | (xi)   | —       | both modes' configs pass `gco-doctor --rule deploy`   |
- *  |        |         | (warning only that `/` is unrouted);                  |
- *  |        |         | a published workers.dev host fails it                 |
+ *  | row    | what                                                  |
+ *  |--------|-------------------------------------------------------|
+ *  | fresh  | no wrangler.toml: no preflight output, and a website |
+ *  |        | without wrangler still switches (it is not loaded)    |
+ *  | (i)    | pinned names: refused whole, tree byte-identical      |
+ *  | (ii)   | the flag, after pnpm's `--`, retargets to the derived |
+ *  |        | names                                                 |
+ *  | (iii)  | from green, a `package.json` rename is refused        |
+ *  | (iv)   | an env only in the current file: refused, then moved  |
+ *  | (v)    | the keep path, with an added env in all three files;  |
+ *  |        | a `[vars]` key only wrangler.toml has is warned of    |
+ *  |        | SSR's deploy scripts pass the build's flattened config|
+ *  |        | with `--config` and no `--env`; static's `--env`      |
+ *  | (vi)   | an env only in the templates passes and is written    |
+ *  | (vii)  | wrangler rejects the current file                     |
+ *  | (viii) | wrangler rejects the rendered template, flag or not,  |
+ *  |        | and also when it rejects the current file too        |
+ *  | (ix)   | unparseable `package.json`, missing template          |
+ *  | (x)    | wrangler not installed for the website               |
+ *  | (xi)   | both modes' configs pass `gco-doctor --rule deploy`   |
+ *  |        | (warning only that `/` is unrouted);                  |
+ *  |        | a published workers.dev host fails it                 |
  *
- * E7 (a wrangler that answers wrongly) stays at unit level
+ * A wrangler that answers wrongly stays at unit level
  * (`wrangler-worker-names.unit.test.ts`, case (k)): no wrongly-answering
  * wrangler can be installed in a copy without a test hook. The two-website
- * static → SSR → static round-trip in `run-i18n-website-runtime` is the E11
- * positive on derived names.
+ * static → SSR → static round-trip in `run-i18n-website-runtime` is the
+ * positive case on derived names.
  *
  * Every refusal is compared whole against stderr, with pnpm's `$ <command>`
  * echo removed. "Byte-identical" compares every file the switch writes.
@@ -224,9 +224,9 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           const website = path.join(copy, websiteDir(WEBSITE));
           const initial = await switchMode(website, ['mode:static']);
           succeeded(initial, 'initial mode:static');
-          expect(preflightLines(initial), 'E5: no preflight output').toEqual([]);
+          expect(preflightLines(initial), 'fresh: no preflight output').toEqual([]);
 
-          // (i) E12 — names pinned and committed, as a deployed project has them.
+          // (i) names pinned and committed, as a deployed project has them.
           await pinNames(website, {
             'top-level': 'acme-web',
             staging: 'acme-web-staging',
@@ -250,12 +250,12 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           );
           expect(await snapshot(website), '(i) tree').toEqual(pinned);
 
-          // (vii) E8 — wrangler rejects the current file.
+          // (vii) wrangler rejects the current file.
           await edit(path.join(website, 'wrangler.toml'), topLevelNameFive);
           const rejected = await snapshot(website);
-          const e8 = await switchMode(website, ['mode:ssr']);
-          expect(e8.exitCode, '(vii) E8 exit').toBe(1);
-          expect(stderrOf(e8), '(vii) E8 text').toBe(
+          const currentRejected = await switchMode(website, ['mode:ssr']);
+          expect(currentRejected.exitCode, '(vii) exit').toBe(1);
+          expect(stderrOf(currentRejected), '(vii) text').toBe(
             [
               'Mode switch refused: wrangler rejects the existing wrangler.toml, so its Worker names cannot be compared:',
               '    Processing wrangler.toml configuration:',
@@ -265,19 +265,19 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
               '',
             ].join('\n'),
           );
-          expect(await snapshot(website), '(vii) E8 tree').toEqual(rejected);
+          expect(await snapshot(website), '(vii) tree').toEqual(rejected);
           await writeFile(path.join(website, 'wrangler.toml'), pinnedWrangler, 'utf-8');
 
-          // (viii) E10 — the rendered template is rejected; the flag does not bypass it.
+          // (viii) the rendered template is rejected; the flag does not bypass it.
           const templateTexts = new Map<string, string>();
           for (const template of [STATIC_TEMPLATE, SSR_TEMPLATE]) {
             templateTexts.set(template, await readFile(path.join(website, template), 'utf-8'));
             await edit(path.join(website, template), topLevelNameFive);
           }
           for (const args of [['mode:ssr'], ['mode:ssr', '--retarget-workers']]) {
-            const e10 = await switchMode(website, args);
-            expect(e10.exitCode, `(viii) ${args.join(' ')} exit`).toBe(1);
-            expect(stderrOf(e10), `(viii) ${args.join(' ')} text`).toBe(
+            const nextRejected = await switchMode(website, args);
+            expect(nextRejected.exitCode, `(viii) ${args.join(' ')} exit`).toBe(1);
+            expect(stderrOf(nextRejected), `(viii) ${args.join(' ')} text`).toBe(
               [
                 `Mode switch refused: ${SSR_TEMPLATE} renders a wrangler.toml that wrangler rejects:`,
                 `    Processing ${SSR_TEMPLATE} (rendered) configuration:`,
@@ -288,7 +288,7 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             );
             expect(await snapshot(website), `(viii) ${args.join(' ')} tree`).toEqual(pinned);
           }
-          // (viii) E10 over E9 — both files rejected: the template fault is
+          // (viii) both files rejected: the template fault is
           // reported first, so the flag cannot write a file wrangler rejects.
           await edit(path.join(website, 'wrangler.toml'), topLevelNameFive);
           const bothRejected = await snapshot(website);
@@ -309,7 +309,7 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             await writeFile(path.join(website, template), text, 'utf-8');
           }
 
-          // (ix) E3 — an unparseable package.json. pnpm cannot start the
+          // (ix) an unparseable package.json. pnpm cannot start the
           // script on one, so the switch runs directly — and Node's own
           // loader refuses first (ERR_INVALID_PACKAGE_CONFIG: it reads the
           // nearest package.json for the module type), so the switch's
@@ -319,26 +319,26 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           const root = await realpath(website);
           const packageJson = pinned['package.json'] ?? '';
           await writeFile(path.join(website, 'package.json'), '{', 'utf-8');
-          const e3 = await switchModeDirectly(website, 'ssr');
-          expect(e3.exitCode, '(ix) E3 exit').toBe(1);
-          expect(await snapshot(website), '(ix) E3 tree').toEqual({
+          const badPackageJson = await switchModeDirectly(website, 'ssr');
+          expect(badPackageJson.exitCode, '(ix) exit').toBe(1);
+          expect(await snapshot(website), '(ix) tree').toEqual({
             ...pinned,
             'package.json': '{',
           });
           await writeFile(path.join(website, 'package.json'), packageJson, 'utf-8');
 
-          // (ix) E4 — the mode template is missing.
+          // (ix) the mode template is missing.
           const ssrTemplate = await readFile(path.join(website, SSR_TEMPLATE), 'utf-8');
           await rm(path.join(website, SSR_TEMPLATE));
-          const e4 = await switchMode(website, ['mode:ssr']);
-          expect(e4.exitCode, '(ix) E4 exit').toBe(1);
-          expect(stderrOf(e4), '(ix) E4 text').toBe(
+          const noTemplate = await switchMode(website, ['mode:ssr']);
+          expect(noTemplate.exitCode, '(ix) exit').toBe(1);
+          expect(stderrOf(noTemplate), '(ix) text').toBe(
             `Mode switch failed: ENOENT: no such file or directory, open '${path.join(root, SSR_TEMPLATE)}'\n`,
           );
-          expect(await snapshot(website), '(ix) E4 tree').toEqual(pinned);
+          expect(await snapshot(website), '(ix) tree').toEqual(pinned);
           await writeFile(path.join(website, SSR_TEMPLATE), ssrTemplate, 'utf-8');
 
-          // (x) E6 — the website has no wrangler of its own. The copy carries
+          // (x) the website has no wrangler of its own. The copy carries
           // node_modules with its links verbatim, so removing the website's
           // link removes its wrangler. Run directly: `pnpm run` would relink.
           const link = path.join(website, 'node_modules', 'wrangler');
@@ -352,15 +352,15 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             wranglerReachableFrom(website),
             '(x) control: a wrangler is still reachable',
           ).toEqual([]);
-          const e6 = await switchModeDirectly(website, 'ssr');
-          expect(e6.exitCode, '(x) E6 exit').toBe(1);
-          expect(e6.stderr, '(x) E6 text').toBe(
+          const noWrangler = await switchModeDirectly(website, 'ssr');
+          expect(noWrangler.exitCode, '(x) exit').toBe(1);
+          expect(noWrangler.stderr, '(x) text').toBe(
             `Mode switch refused: cannot load wrangler's config reader from ${root} ("wrangler" does not resolve). Run pnpm install.\nNothing was changed.\n`,
           );
-          expect(await snapshot(website), '(x) E6 tree').toEqual(pinned);
+          expect(await snapshot(website), '(x) tree').toEqual(pinned);
           await symlink(target, link);
 
-          // (ii) E13 — the flag moves the pinned names to the derived ones.
+          // (ii) the flag moves the pinned names to the derived ones.
           // Written the `pnpm run x -- --flag` way: pnpm passes the `--` on.
           const moved = await switchMode(website, ['mode:ssr', '--', '--retarget-workers']);
           succeeded(moved, '(ii) mode:ssr -- --retarget-workers');
@@ -376,14 +376,14 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           expect(out.slice(at, at + notice.length), '(ii) notice').toEqual(notice);
           expect(await wranglerNames(website), '(ii) names').toEqual(DERIVED);
 
-          // (vii) E9 — with the flag, a rejected current file is overwritten.
+          // (vii) with the flag, a rejected current file is overwritten.
           await edit(path.join(website, 'wrangler.toml'), topLevelNameFive);
-          const e9 = await switchMode(website, ['mode:static', '--retarget-workers']);
-          succeeded(e9, '(vii) E9 mode:static --retarget-workers');
-          expect(preflightLines(e9), '(vii) E9 line').toEqual([
+          const overwrote = await switchMode(website, ['mode:static', '--retarget-workers']);
+          succeeded(overwrote, '(vii) mode:static --retarget-workers');
+          expect(preflightLines(overwrote), '(vii) line').toEqual([
             '[0/7] wrangler rejects the existing wrangler.toml; overwriting it (--retarget-workers).',
           ]);
-          expect(await wranglerNames(website), '(vii) E9 names').toEqual(DERIVED);
+          expect(await wranglerNames(website), '(vii) names').toEqual(DERIVED);
         },
         { label: 'mode-switch-pinned' },
       );
@@ -400,24 +400,24 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           const website = path.join(copy, websiteDir(WEBSITE));
           const wrangler = path.join(website, 'wrangler.toml');
 
-          // E5 — a fresh scaffold has no wrangler.toml: nothing to compare, and
+          // A fresh scaffold has no wrangler.toml: nothing to compare, and
           // wrangler is not loaded, so a website without one still switches.
           // Run directly, as in (x): `pnpm run` would relink it first.
-          expect(existsSync(wrangler), 'E5: fresh copy has no wrangler.toml').toBe(false);
+          expect(existsSync(wrangler), 'fresh: the copy has no wrangler.toml').toBe(false);
           const link = path.join(website, 'node_modules', 'wrangler');
           const target = await readlink(link);
           await unlink(link);
           expect(
             wranglerReachableFrom(website),
-            'E5 control: a wrangler is still reachable',
+            'fresh control: a wrangler is still reachable',
           ).toEqual([]);
           const initial = await switchModeDirectly(website, 'static');
-          succeeded(initial, 'E5 initial mode:static without wrangler');
-          expect(preflightLines(initial), 'E5: no preflight output').toEqual([]);
-          expect(await wranglerNames(website), 'E5 names').toEqual(DERIVED);
+          succeeded(initial, 'fresh initial mode:static without wrangler');
+          expect(preflightLines(initial), 'fresh: no preflight output').toEqual([]);
+          expect(await wranglerNames(website), 'fresh names').toEqual(DERIVED);
           if (!existsSync(link)) await symlink(target, link);
 
-          // (iii) green control, then the S2 rename.
+          // (iii) green control, then the rename.
           const green = await switchMode(website, ['mode:ssr']);
           succeeded(green, '(iii) green mode:ssr');
           expect(preflightLines(green), '(iii) green line').toEqual([UNCHANGED_DERIVED]);
@@ -444,7 +444,7 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           expect(await snapshot(website), '(iii) tree').toEqual(renamed);
           await writeFile(path.join(website, 'package.json'), packageJson, 'utf-8');
 
-          // (iv) E12 — an env only in the current file is a target the switch would drop.
+          // (iv) an env only in the current file is a target the switch would drop.
           await edit(wrangler, (text) => text + PREVIEW_BLOCK);
           const withPreview = await snapshot(website);
           const dropped = await switchMode(website, ['mode:ssr']);
@@ -458,14 +458,14 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             }),
           );
           expect(await snapshot(website), '(iv) tree').toEqual(withPreview);
-          // (iv) E13 — the flag drops it.
+          // (iv) the flag drops it.
           succeeded(
             await switchMode(website, ['mode:ssr', '--retarget-workers']),
             '(iv) mode:ssr --retarget-workers',
           );
           expect(await wranglerNames(website), '(iv) names').toEqual(DERIVED);
 
-          // (v) E11 — the keep path: the env in wrangler.toml and both templates.
+          // (v) the keep path: the env in wrangler.toml and both templates.
           for (const file of ['wrangler.toml', STATIC_TEMPLATE, SSR_TEMPLATE]) {
             await edit(path.join(website, file), (text) => text + PREVIEW_BLOCK);
           }
@@ -500,7 +500,7 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             }
           }
 
-          // (vi) E11 — an env only in the templates: nothing deployed under it, so it passes.
+          // (vi) an env only in the templates: nothing deployed under it, so it passes.
           await edit(wrangler, (text) => text.replace(PREVIEW_BLOCK, ''));
           const added = await switchMode(website, ['mode:ssr']);
           succeeded(added, '(vi) mode:ssr');

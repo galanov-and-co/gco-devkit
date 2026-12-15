@@ -28,7 +28,7 @@ const SIGNALLED = { languages: { fr: { keys: 6, failing: 0, verdict: { model: 'f
 const COLD_SYNC_TIMEOUT_MS = 75_000;
 
 describe('sync surfaces', () => {
-  it('writes the resolved sets in production mode, per component, committed (PD-11)', () => {
+  it('writes the resolved sets in production mode, per component, committed', () => {
     const root = copyFixture('web-mobile-worker');
     runSync(root);
     expect(readJson(root, 'i18n/resolved-sets.json')).toEqual({
@@ -151,7 +151,7 @@ describe('sync surfaces', () => {
     }
   });
 
-  it('bundles a pseudo page’s format data by its own tag on the web: ar-XB as ar, en-XA as en (PD-108)', () => {
+  it('bundles a pseudo page’s format data by its own tag on the web: ar-XB as ar, en-XA as en', () => {
     const root = copyFixture('narrowed-mobile');
     runSync(root);
     const module = (tag: string): string => read(root, `website/src/i18n/intl/${tag}.js`);

@@ -1,5 +1,5 @@
 /**
- * Serbian Cyrillic to Latin (Gaj's alphabet; decisions.md PD-22), letter for letter: `љ`, `њ` and `џ` become the
+ * Serbian Cyrillic to Latin (Gaj's alphabet), letter for letter: `љ`, `њ` and `џ` become the
  * digraphs `lj`, `nj` and `dž`, written `LJ` beside another capital and `Lj` otherwise.
  */
 const LOWER: Readonly<Record<string, string>> = {

@@ -134,10 +134,10 @@ function assertScriptPart(file: string, parts: readonly UploadFormPart[]): void 
  * `pseudo-scan`: refuse an upload or an exported app that carries a pseudo-locale, by path or by the transform's
  * sentinel. `--wrangler-log` scans the assets wrangler uploads, or with `--no-assets` (the Worker's config declares
  * none, so the log lists none) checks only that the log is debug-level and read no assets directory, and requires the
- * form to hold the script; `--upload-form` scans the script it uploads, the parts
- * of the dry run's `--outfile`; each `--dir` scans every file under it (an `expo export` directory, a Worker's dry-run
- * outdir). A path written in a file whose whole quoted string names a file the same dry run ignored is not a finding
- * (decisions.md PD-115): with `--wrangler-log`, in the upload, in the form and in each `--dir`.
+ * form to hold the script; `--upload-form` scans the script it uploads, the parts of the dry run's `--outfile`; each
+ * `--dir` scans every file under it (an `expo export` directory, a Worker's dry-run outdir). A path written in a file
+ * whose whole quoted string names a file the same dry run ignored is not a finding: with `--wrangler-log`, in the
+ * upload, in the form and in each `--dir`.
  *
  * A source-map part of the form is not read. A map's `sourcesContent` is source text, comments included, that is
  * never executed and never served to a person; every string of the script it describes is in the script's own part,

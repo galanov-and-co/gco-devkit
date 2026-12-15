@@ -1,9 +1,9 @@
 // `loadSchema()`: parse `issue-schema.yaml`, validate it against `issue-schema.schema.json`,
 // derive every absent `key`, and refuse a schema that code cannot act on.
 //
-// A CONTRACT, NOT A HELPER. The agent hub imports this function, `diffSchema` and `query`
-// (agent-runtime RFC §2, §13), so the loaded shape is what every consumer of the package
-// reads. It is synchronous and pure apart from reading the file.
+// A CONTRACT, NOT A HELPER. The agent hub imports this function, `diffSchema` and
+// `query`, so the loaded shape is what every consumer of the package reads. It is
+// synchronous and pure apart from reading the file.
 //
 // FOUR CHECKS, in order, each reporting every problem it finds rather than the first:
 //
@@ -12,9 +12,9 @@
 // 2. Keys AFTER DERIVATION: a derived key must match the key pattern too (`2FA` derives `2fa`,
 //    `🚀` derives nothing), and must be unique, so an explicit `key` colliding with a derived
 //    one fails here rather than at the first lookup that picked the wrong entry.
-// 3. Writer completeness (plan step 2.5a, D16): every `written_by` / `applied_by` /
-//    `removed_by` entry is `hand`, `github`, or a verb this package dispatches, with flags that
-//    verb accepts. A writer nobody implements is a schema error.
+// 3. Writer completeness: every `written_by` / `applied_by` / `removed_by` entry is `hand`,
+//    `github`, or a verb this package dispatches, with flags that verb accepts. A writer
+//    nobody implements is a schema error.
 // 4. References: every `pinned_to` names a declared issue type, and every key code names
 //    (`CODE_KEYS`) resolves.
 

@@ -860,7 +860,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       // worker service in-place rather than rebuilding from scratch.
       await mutations.mutateWorkerHealthBroken(scaffold.projectDir, 'api');
       // Rebuild + restart only the worker service. Full-stack scenario emits
-      // `worker:api`, so the compose service key is `worker-api` (§8 convention).
+      // `worker:api`, so the compose service key is `worker-api`.
       const rebuild = await runCommand(
         'docker',
         [

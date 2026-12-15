@@ -1,8 +1,8 @@
 /**
- * The arms' sampler (phase-12-drill.md Design "The arms' sample", Q2): over the registry's L23 it draws the same
- * tags twice for one seed and different tags for another, takes 14, 2, 16 and 4 from the four strata, every
- * stratum at least one, and an extension of 18 adds the next tags of each stratum's order, none already drawn. The
- * drill drew 12, 2, 19 and 3 from strata of 47, 7, 73 and 12, before PD-133 excluded 25 languages from the registry.
+ * The arms' sampler: over the registry's L23 it draws the same tags twice for one seed and different tags for
+ * another, takes 14, 2, 16 and 4 from the four strata, every stratum at least one, and an extension of 18 adds the
+ * next tags of each stratum's order, none already drawn. The drill drew 12, 2, 19 and 3 from strata of 47, 7, 73
+ * and 12, before 25 languages were excluded from the registry.
  */
 import { describe, expect, it } from 'vitest';
 

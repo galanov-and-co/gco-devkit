@@ -13,7 +13,7 @@ export const SPEC_FILE = '.gco.spec.json';
 export const EN_FILE = 'i18n/en.json';
 export const BRIEF_FILE = 'i18n/brief.md';
 export const LOCK_FILE = 'i18n/translate.lock';
-/** The resolved sets per component (decisions.md PD-11), which `check --base` compares. */
+/** The resolved sets per component, which `check --base` compares. */
 export const SETS_FILE = 'i18n/resolved-sets.json';
 
 export interface Component {

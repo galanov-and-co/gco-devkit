@@ -27,27 +27,27 @@ import {
 import type { BlindKey, BlindSheetManifest, SheetManifest } from '../src/sheet.js';
 
 /**
- * Plan steps 4.4, 4.5, 4.12 and 4.13 — the `sheet` emitter.
+ * The `sheet` emitter.
  *
  * **Nothing here reads a credential, touches a network or asserts the viewer's
  * content.** The corpus is a temporary study whose PNGs are assembled byte by
  * byte, and the assertions about `sheet.html`/`viewer.js` are about *copying*
- * whatever `src/viewer/` holds — a parallel work unit owns what that is.
+ * whatever `src/viewer/` holds; the viewer suites own what that is.
  *
  * The two tests that carry the most weight are the blinding pair. One scans the
  * **whole rendered page source** — manifest, markup and image paths — for arm,
  * model and subject identifiers, because an earlier draft of this design wrote
  * outputs to a path containing the subject name while asserting only that
  * manifest *fields* were omitted, and passed green with the blinding defeated.
- * The other asserts **exact key-set equality** against contract §7's six names
- * rather than the absence of the six that plan.md happens to list: §6's record
+ * The other asserts **exact key-set equality** against the six names
+ * rather than the absence of six known fields: the record
  * also carries `accepted`, `error`, `reducedFields`, `v`, `at`, `gitSha`,
  * `tool`, `attempts` and `refusalExhausted`, and a named-absence test passes
  * while every one of them leaks.
  *
- * The blind fixture is **single-format**, because contract §7 makes that the
+ * The blind fixture is **single-format**, because that is the
  * only shape `--blind` emits without a flag: a run whose arms span more than one
- * `outputExt` is refused, since §4 puts the extension in every `<img src>` and a
+ * `outputExt` is refused, since the extension is in every `<img src>` and a
  * mixed-format blind page therefore groups its own columns. The mixed-format
  * fixture lives beside it and is used only by the three tests that exercise that
  * gate — the refusal, the `--allow-mixed-format` disclosure, and the proof that
@@ -80,7 +80,7 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/** A PNG over contract §5's 1024-byte floor, so it passes the cache predicate. */
+/** A PNG over the 1024-byte floor, so it passes the cache predicate. */
 function makePng(seed = 1): Uint8Array {
   const pixels = new Uint8Array(4096);
   pixels.fill(seed % 251);
@@ -93,9 +93,9 @@ function makePng(seed = 1): Uint8Array {
 }
 
 /**
- * A JPEG over contract §5's 1024-byte floor, so it passes the cache predicate.
+ * A JPEG over the 1024-byte floor, so it passes the cache predicate.
  *
- * It exists because `outputExt` is **not uniform across arms** — contract §8's
+ * It exists because `outputExt` is **not uniform across arms** — the
  * table declares `jpg` for `seedream` and `flux-2-max` against `png` for the
  * other three — and a fixture that emits only PNGs cannot see what a
  * mixed-format study does to the blind sheet's image paths.
@@ -179,10 +179,10 @@ function writeJpgObjectFor(studyDir: string, requestKey: string, seed = 1): void
 
 /**
  * A ~130-byte `git lfs` pointer standing where the object should be — a fresh
- * clone with no `git lfs pull` (contract §4, §5).
+ * clone with no `git lfs pull`.
  *
  * It is one of the three cases {@link deriveHasObject}'s disk check exists for,
- * and the only one whose file both *exists* and is readable: nothing but §5's
+ * and the only one whose file both *exists* and is readable: nothing but the
  * 1024-byte floor and its magic-byte check separates it from an image.
  */
 function writeLfsPointerFor(studyDir: string, requestKey: string): void {
@@ -215,7 +215,7 @@ const silently = (): void => {
 };
 
 // ---------------------------------------------------------------------------
-// Step 4.5 — manifest.json
+// manifest.json
 // ---------------------------------------------------------------------------
 
 describe('manifest.json', () => {
@@ -224,7 +224,7 @@ describe('manifest.json', () => {
     writeObjectFor(study, 'k1');
     writeManifest(study, RUN_ID, [
       { requestKey: 'k1', outcome: 'error', error: 'transport', attempts: 1 },
-      // The `ok` that must survive: contract §6's first fold exception.
+      // The `ok` that must survive: the first fold exception.
       { requestKey: 'k1', outcome: 'ok', attempts: 2, costUsd: 0.5 },
       { requestKey: 'k1', outcome: 'error', error: 'a later broken row', attempts: 3 },
       // Ordinary last-wins on a key that never succeeded.
@@ -289,7 +289,7 @@ describe('manifest.json', () => {
         billableUnits: null,
         costUsd: null,
         ms: 0,
-        // §6's synthetic-row rule: a genuine failure carrying `error: null`.
+        // The synthetic-row rule: a genuine failure carrying `error: null`.
         // `error !== null` as a failure predicate reports this row as fine.
         error: null,
       },
@@ -316,7 +316,7 @@ describe('manifest.json', () => {
   /**
    * The third of the three cases `deriveHasObject`'s disk check names, and the
    * only one whose file exists: a fresh clone with no `git lfs pull` leaves a
-   * ~130-byte pointer under `out/objects/` (contract §4, §5). Nothing but §5's
+   * ~130-byte pointer under `out/objects/`. Nothing but the
    * 1024-byte floor and its magic-byte check tells it from an image — an
    * existence-only predicate would render every cell of a fresh clone as a
    * broken `<img>` while claiming the object is there.
@@ -337,7 +337,7 @@ describe('manifest.json', () => {
   /**
    * **`outcome` is read as defensively as every other field.**
    *
-   * Contract §6's lenient read returns a record missing a field on an older `v`
+   * The lenient read returns a record missing a field on an older `v`
    * with a named warning rather than dropping the line, so `record.outcome` can
    * genuinely be absent. An undefensive read puts `undefined` on the item,
    * `JSON.stringify` drops the key entirely, and the emitted item has **no
@@ -358,7 +358,7 @@ describe('manifest.json', () => {
     ) as { items: Record<string, unknown>[] };
 
     expect(Object.keys(raw.items[0] ?? {})).toContain('outcome');
-    // Not `ok`: §6 makes `outcome` the failure predicate, and a row whose
+    // Not `ok`: `outcome` is the failure predicate, and a row whose
     // classification was lost is not one the sheet may present as a success.
     expect(raw.items[0]?.['outcome']).toBe('error');
     expect(raw.items[0]?.['hasObject']).toBe(false);
@@ -366,7 +366,7 @@ describe('manifest.json', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Ordering — the Definition of Done's two halves
+// Ordering
 // ---------------------------------------------------------------------------
 
 describe('axis order', () => {
@@ -429,13 +429,13 @@ describe('axis order', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Steps 4.12 and 4.13 — blind mode
+// Blind mode
 // ---------------------------------------------------------------------------
 
 /**
  * The blind fixture's arms — **single-format, which is what `--blind` emits**.
  *
- * Contract §7 refuses a blind emission whose arms span more than one
+ * The emitter refuses a blind emission whose arms span more than one
  * `outputExt`, so a mixed fixture here would make every test below assert the
  * refusal instead of the thing it is named for. {@link MIXED_ARMS} carries the
  * other case.
@@ -448,8 +448,8 @@ const BLIND_ARMS = [
 
 /**
  * The same study with `seedream` swapped in for one arm — `outputExt: 'jpg'`
- * against two `png`s, which is contract §8's candidate table and what a real
- * multi-arm study looks like. This is the shape §7 refuses to blind.
+ * against two `png`s, which is the candidate table and what a real
+ * multi-arm study looks like. This is the shape it refuses to blind.
  */
 const MIXED_ARMS = [
   { armId: 'gpt-image-2', subjectId: 'MarinaK', ext: 'png' },
@@ -536,7 +536,7 @@ describe('sheet --blind', () => {
     }
 
     // And the key that *does* carry the identities is a separate file the page
-    // never fetches (contract §7). **`viewer.js` is what fetches**, so it is the
+    // never fetches. **`viewer.js` is what fetches**, so it is the
     // file that has to be scanned: the page markup names only the manifest, and
     // a guard reading the markup alone would stay green through exactly the
     // future viewer edit it exists to catch.
@@ -548,14 +548,14 @@ describe('sheet --blind', () => {
   });
 
   /**
-   * **Contract §7's mixed-format gate — the refusal.**
+   * **The mixed-format gate — the refusal.**
    *
-   * `file` is `../objects/<requestKey>.<ext>` (§4) and `<ext>` comes from
-   * `descriptor.outputExt`, which is not uniform: §8's table declares `png` for
+   * `file` is `../objects/<requestKey>.<ext>` and `<ext>` comes from
+   * `descriptor.outputExt`, which is not uniform: the table declares `png` for
    * `gpt-image-2`, `flux-2/flash` and `nano-banana-pro` against `jpg` for
    * `seedream` and `flux-2-max`. In a mixed-format study the extension is a
    * **stable per-column grouping** in the `<img src>` of every cell — the exact
-   * class §7 bans `outcome` for, and one no emitter change can close.
+   * class `outcome` is banned for, and one no emitter change can close.
    *
    * So the tool refuses. The assertions below are about the two things that make
    * a refusal useful rather than merely correct: the message has to name the arms
@@ -649,7 +649,7 @@ describe('sheet --blind', () => {
   });
 
   /**
-   * **The gate reads `file`, never `hasObject`.** §7's allowlist admits `file`
+   * **The gate reads `file`, never `hasObject`.** The allowlist admits `file`
    * unconditionally, so a frame whose object is missing from disk still puts its
    * extension in the blind page source and still groups its column. A gate keyed
    * on `hasObject` would call this run clean — the leak surviving the check
@@ -670,7 +670,7 @@ describe('sheet --blind', () => {
   });
 
   /**
-   * §7's condition is that "the run's arms span more than one `outputExt`",
+   * The condition is that "the run's arms span more than one `outputExt`",
    * which one arm carrying both formats satisfies on its own. Unreachable in a
    * manifest this tool can produce — one `runId` is one `run` over one
    * descriptor table — which is exactly why it is pinned rather than argued
@@ -708,7 +708,7 @@ describe('sheet --blind', () => {
 
     const template = path.resolve(import.meta.dirname, '..', 'src', 'viewer', SHEET_FILES.page);
     const original = readFileSync(template, 'utf8');
-    // The one line contract §4 fixes, removed — a template that would silently
+    // The one fixed line, removed — a template that would silently
     // produce a "blind" page pointed at the sighted manifest.
     writeFileSync(template, original.replace(/<script\b[^>]*\bid="manifest-src"[^>]*>[^<]*<\/script>/u, ''), 'utf8');
 
@@ -788,7 +788,7 @@ describe('sheet --blind', () => {
     }
   });
 
-  it('emits exactly contract §7’s six keys per item — asserted as key-set equality', () => {
+  it('emits exactly the six keys per item — asserted as key-set equality', () => {
     const study = makeBlindStudy();
 
     emitSheet({ studyDir: study, runId: RUN_ID, blind: true, warn: silently });
@@ -796,7 +796,7 @@ describe('sheet --blind', () => {
 
     expect(manifest.items.length).toBeGreaterThan(0);
     for (const item of manifest.items) {
-      // Exact equality, not the absence of six named fields: §6's record also
+      // Exact equality, not the absence of six named fields: the record also
       // carries `accepted`, `error`, `reducedFields`, `v`, `at`, `gitSha`,
       // `tool`, `attempts` and `refusalExhausted`, and a named-absence
       // assertion passes green while a subtractive implementation leaks all
@@ -828,7 +828,7 @@ describe('sheet --blind', () => {
    * Its own doc calls it "documentation and a runtime cross-check", and until
    * this test it was neither: it had zero uses in `src/` and in `tests/`, while
    * shipping through the barrel as a public name asserting nothing. It is the
-   * guard against §6 gaining a field that reaches the blind item — so the
+   * guard against the record gaining a field that reaches the blind item — so the
    * emission checks the constructed item's key set against it and refuses
    * loudly on a mismatch, and this pair asserts the guard *fires* rather than
    * merely that the list is spelled correctly.
@@ -885,7 +885,7 @@ describe('sheet --blind', () => {
    *    Resolving column identity through that map *erases* this draw: a
    *    `tokenOf` derived from `armId` (sorted, or config position) passes all 600
    *    draws of (1) unchanged, because the display shuffle alone produces all six
-   *    permutations. Contract §7 requires tokens **non-derivable from `armId`** —
+   *    permutations. Tokens have to be **non-derivable from `armId`** —
    *    a derived token is invertible by anyone holding `run.config.ts`, which is
    *    the maintainer doing the grading — so the assignment needs its own
    *    distribution.
@@ -1008,7 +1008,7 @@ function seededRandom(seed: number): () => number {
 }
 
 // ---------------------------------------------------------------------------
-// Regeneration — the Definition of Done's preservation lines
+// Regeneration — what it preserves
 // ---------------------------------------------------------------------------
 
 describe('regeneration', () => {
@@ -1102,7 +1102,7 @@ describe('the viewer assets', () => {
 
     emitSheet({ studyDir: study, runId: RUN_ID, warn: silently });
 
-    // The *content* is a parallel unit's; what is asserted here is that the
+    // The *content* is the viewer suites' subject; what is asserted here is that the
     // emitter copies it unchanged rather than generating anything of its own.
     const source = path.resolve(import.meta.dirname, '..', 'src', 'viewer', SHEET_FILES.viewer);
     expect(readFileSync(path.join(study, 'out', RUN_ID, SHEET_FILES.viewer), 'utf8')).toBe(
@@ -1122,7 +1122,7 @@ describe('the viewer assets', () => {
   });
 
   /**
-   * Step 4.4 — `tsc` copies neither `.html` nor non-compiled `.js`, and
+   * `tsc` copies neither `.html` nor non-compiled `.js`, and
    * `files: ["dist","README.md"]` means the CLI would otherwise ship with no
    * viewer to emit: silent, and only discovered after install.
    *
@@ -1174,15 +1174,15 @@ describe('an unknown runId', () => {
    * `runOutDir` is `path.join(studyDir, 'out', runId)`, so `runId: 'objects'`
    * resolves onto the study's **object store** — which exists, so an
    * existence-only gate lets the emission through and writes `manifest.json`,
-   * `sheet.html` and `viewer.js` into it. Contract §4's `.gitattributes` is
-   * `out/objects/** filter=lfs`, and §4 states manifests, grades and the sheet
+   * `sheet.html` and `viewer.js` into it. The `.gitattributes` is
+   * `out/objects/** filter=lfs`, and manifests, grades and the sheet
    * are text that must not be LFS-tracked, "excluded by construction: neither
    * pattern matches them". That guarantee becomes false the moment those three
-   * text files land under `out/objects/`: Phase 5's `keep` commits them as LFS
+   * text files land under `out/objects/`: `keep` commits them as LFS
    * objects, and a clone without `git lfs pull` gets pointer files where the
    * viewer should be.
    */
-  it('refuses a runId that is not contract §3’s shape, before probing the filesystem', () => {
+  it('refuses a malformed runId before probing the filesystem', () => {
     const study = makeStudy();
     mkdirSync(path.join(study, 'out', 'objects'), { recursive: true });
 

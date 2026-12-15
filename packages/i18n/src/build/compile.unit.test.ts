@@ -87,7 +87,7 @@ describe('compileSource', () => {
     ]);
   });
 
-  it('refuses a message whose argument and tag share a name (PD-02)', () => {
+  it('refuses a message whose argument and tag share a name', () => {
     expect(compileSource(source({ k: '<b>{b}</b>' })).problems).toEqual([
       { key: 'k', problem: 'argument {b} and tag <b> share a name; rename one' },
     ]);
@@ -148,7 +148,7 @@ describe('compileTranslation', () => {
     expect(other.problems).toEqual([]);
   });
 
-  it('keeps an exact =N variant in a plurals: other language and still refuses `one` (PD-97)', () => {
+  it('keeps an exact =N variant in a plurals: other language and still refuses `one`', () => {
     const exact = compileTranslation(
       { title: 'a', greeting: '{name}', items: '{count, plural, =0 {none} =1 {single} other {# y}}', terms: '<terms>x</terms>' },
       { locale: 'ace', source: EN },

@@ -1,5 +1,5 @@
 /**
- * Phase 12 step 6 (phase-12-drill.md; decisions.md PD-22): the transliterated locales against native text.
+ * The transliterated locales against native text.
  *
  * - `uz-Cyrl`: the native Latin Uzbek text through `transliterate(…, 'uz-Cyrl')`, against the native Cyrillic text.
  * - `sr-Latn`: the native Cyrillic Serbian text through `transliterate(…, 'sr-Latn')`, against the native Latin text;

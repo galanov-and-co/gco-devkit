@@ -808,7 +808,7 @@ describe('postgres database templates', () => {
     assertNoUnprocessedTags(output, 'databases/postgres/package.json.eta');
     const pkg = JSON.parse(output) as { name: string; scripts: Record<string, string> };
     expect(pkg.name).toBe('@postgres/core');
-    // The deployer runs the migration image; no script reaches a remote database (R18).
+    // The deployer runs the migration image; no script reaches a remote database.
     expect(pkg.scripts).toEqual({
       'db:migrate:local': 'postgres-migrate local',
       'db:status': 'postgres-migrate status',

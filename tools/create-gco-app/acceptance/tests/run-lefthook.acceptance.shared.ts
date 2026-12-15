@@ -89,7 +89,7 @@
  * left inside "16 of 17" because whoever next audits this suite's coverage for
  * the portfolio secret-scanning work will read exactly this paragraph:
  *
- *  - `secret-scan > BLOCKS` — a real `git commit` carrying the scan-contract §6
+ *  - `secret-scan > BLOCKS` — a real `git commit` carrying the randomised
  *    credential fixture, blocked by the glob-less pre-commit hook. TWO legs since
  *    gco-devkit#500, and the pair is the coverage: one stages with `git add`, the
  *    other uses `git commit -a`. Those are different code paths inside git — `-a`
@@ -1910,7 +1910,7 @@ function registerRelatedUnitTests(
  *  - FIRES: a `lefthook run pre-push --command gco-doctor --verbose` mentions
  *    the hook in its output (proving lefthook tried to execute it).
  *  - BLOCKS: a real `git push` to the bare origin from a fresh scaffold MUST
- *    fail — `gco-doctor` exits non-zero on un-replaced placeholders (§8).
+ *    fail — `gco-doctor` exits non-zero on un-replaced placeholders.
  */
 function registerGloblessPrePushTests(getWorktree: () => string, spec: HookSpec): void {
   it.skipIf(gate.skip)(
@@ -1918,7 +1918,7 @@ function registerGloblessPrePushTests(getWorktree: () => string, spec: HookSpec)
     async () => {
       const worktree = getWorktree();
       // `gco-doctor` exits non-zero on a fresh scaffold (un-replaced
-      // placeholders, by design — §8). We DO NOT assert exit code here; FIRES
+      // placeholders, by design). We DO NOT assert exit code here; FIRES
       // proves only that lefthook tried to RUN the command. The companion
       // BLOCKS test below asserts the actual non-zero behavior end-to-end via
       // `git push`.
@@ -2003,7 +2003,7 @@ function registerGloblessPrePushTests(getWorktree: () => string, spec: HookSpec)
  * commit. Do not read the structure comparison as a substitute for it.
  *
  *  - FIRES: a clean staged file → the command runs and exits 0.
- *  - BLOCKS: a staged file carrying the scan-contract.md §6 fixture → non-zero,
+ *  - BLOCKS: a staged file carrying the randomised credential fixture → non-zero,
  *    and demonstrably because gitleaks DETECTED it (not because the script's
  *    fail-closed pre-flight aborted, which is the opposite failure and exits
  *    non-zero too).
@@ -2251,8 +2251,8 @@ function registerGloblessPreCommitTests(getWorktree: () => string, spec: HookSpe
       // NO-OP PROOF, and note WHICH assertion carries which half — the two are
       // easy to conflate, and `no leaks found` alone carries neither.
       //
-      // `no leaks found` is ALSO the false-pass signature scan-contract.md opens
-      // with: an unmounted worktree prints `scanned ~0 bytes` + `no leaks found` and
+      // `no leaks found` is ALSO the signature of a false
+      // pass: an unmounted worktree prints `scanned ~0 bytes` + `no leaks found` and
       // exits 0. So this line does not exclude a vacuous scan. What excludes it is
       // the EXIT CODE, and only because of what now precedes the scan: exit 0 means
       // the container proved it sees the staged state git handed the hook (HEAD's
@@ -2329,7 +2329,7 @@ function registerGloblessPreCommitTests(getWorktree: () => string, spec: HookSpe
         ).not.toContain(needle);
       }
 
-      // `--redact` (scan-contract.md §4): the finding IS the credential, so the
+      // `--redact`: the finding IS the credential, so the
       // hook must never echo it into a terminal, a CI log, or a PR comment.
       expect(
         commit.output.includes(secret),
@@ -2670,7 +2670,7 @@ async function staleIndexCredentialCycles(
  * start of the pre-commit hook to the commit's exit (`commitUnderIndexWriter`).
  * The writer lands inside the scan: between the container's identity check and
  * gitleaks' own read of the index is where the stale view let a credential
- * through (gco-devkit#570 review, M1). Every cycle must be BLOCKED by a
+ * through. Every cycle must be BLOCKED by a
  * detection, and the writer must have started at least one pass between the
  * hook's start and its stop, which is requested as the commit exits.
  */

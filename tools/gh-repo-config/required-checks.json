@@ -134,7 +134,7 @@
     "                                        gco-infra#604 fixed it and main run 41169237221 (head e9dc15a)",
     "                                        reports `Quality` green again. Names read back from the check-runs",
     "                                        API rather than typed. REGISTERED 2026-10-31 on the owner's",
-    "                                        approval of the same day (OWNER-TODO Q13 option (a)).",
+    "                                        approval of the same day.",
     "                                        TO BE AMENDED by gco-infra's change for",
     "                                        galanov-and-co/gco-portfolio#236, not yet on its main: once it",
     "                                        lands, `CI Scope` answers `heavy=local` on a pull request, the",

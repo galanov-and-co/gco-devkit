@@ -22,19 +22,18 @@ import type { RunSummary } from '../src/run.js';
 import type { Attempt, CallBudget, Provider, ProviderRequest } from '../src/types.js';
 
 /**
- * Step 3.10 and the `show` half of 3.9 — dispatch, flag parsing, study
- * resolution, `--help`, and contract §1's exit-code contract with its thirteen
- * named codes. Phase 4 added `sheet`; Phase 5 adds `keep`, `drop`, `log`, the
- * `git lfs` assert and §1's repeated-value-flag rule.
+ * Dispatch, flag parsing, study resolution, `--help`, and the exit-code
+ * contract with its thirteen named codes; `sheet`, `keep`, `drop`, `log`, the
+ * `git lfs` assert and the repeated-value-flag rule.
  *
  * **Nothing here reads a credential or touches a network.** `FAL_KEY` is set to
- * a dummy value for the cases that need one to get past §1's
+ * a dummy value for the cases that need one to get past the
  * `E_NO_CREDENTIAL` check, and unset for the case that asserts that check; the
- * provider is always a fake built through contract §8's `Provider` seam, and
+ * provider is always a fake built through the `Provider` seam, and
  * every study is a temporary directory whose PNGs are assembled byte by byte
- * (phase-3-runner.md's QA note: CI checks out LFS pointers, not content).
+ * (CI checks out LFS pointers, not content).
  *
- * The exit-status assertions are the money path of this unit. A run that really
+ * The exit-status assertions are the money path of this command. A run that really
  * failed reporting success means the operator re-runs and pays twice, so the
  * table below asserts the status is decided on the **folded** outcome and that
  * a failure beats a ceiling truncation.
@@ -65,7 +64,7 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/** A PNG over contract §5's 1024-byte floor, so it passes the reference check. */
+/** A PNG over the 1024-byte floor, so it passes the reference check. */
 function makePng(seed = 1): Uint8Array {
   const pixels = new Uint8Array(4096);
   pixels.fill(seed % 251);
@@ -89,7 +88,7 @@ function makeDir(prefix: string): string {
   return dir;
 }
 
-/** A directory carrying `run.config.ts` — contract §1's definition of a study. */
+/** A directory carrying `run.config.ts` — the definition of a study. */
 function makeStudy(referenceFiles: readonly string[] = ['in/a.png']): string {
   const dir = makeDir('media-lab-cli-study-');
   writeFileSync(path.join(dir, 'run.config.ts'), 'export default {}\n', 'utf8');
@@ -119,7 +118,7 @@ function writeManifest(
 }
 
 /**
- * §6 raised `v` to **2** on 2026-08-16 when `accepted` and `error` were added.
+ * `v` became **2** when `accepted` and `error` were added.
  * The fixture reads the writer's own constant rather than a literal, for two
  * reasons: a literal here would silently become a `W_UNKNOWN_VERSION` fixture
  * the day the constant moves again — testing the lenient read by accident
@@ -147,7 +146,7 @@ function manifestBase(runId: string): ManifestRecord {
     ms: 12,
     attempts: 1,
     refusalExhausted: false,
-    // Contract §8/§6: an `ok` row reached an accepted submit by definition —
+    // An `ok` row reached an accepted submit by definition —
     // it produced an image, so it was billed.
     accepted: true,
     error: null,
@@ -170,7 +169,7 @@ afterEach(() => {
 const savedEnv: Record<string, string | undefined> = {};
 
 /**
- * A dummy value, never a real credential: contract §12's own short-circuit
+ * A dummy value, never a real credential: the lookup's short-circuit
  * means no file on the resolution order is read at all when it is set. It is
  * injected through `CliOptions.env` by `invoke`, and mirrored onto
  * `process.env` below only as a belt-and-braces guard for any path that still
@@ -200,7 +199,7 @@ interface Fake {
   uploads: string[];
 }
 
-/** Contract §8's seam, faked: it spends the budget exactly as the real one does. */
+/** The seam, faked: it spends the budget exactly as the real one does. */
 function createFakeProvider(plan: readonly Attempt['outcome'][] = ['ok']): Fake {
   const submits: ProviderRequest[] = [];
   const uploads: string[] = [];
@@ -217,9 +216,9 @@ function createFakeProvider(plan: readonly Attempt['outcome'][] = ['ok']): Fake 
         if (!budget.take()) break;
         attempts.push({
           outcome,
-          // Contract §8: `accepted` is "did fal accept this request into the
+          // `accepted` is "did fal accept this request into the
           // queue". The fake models a submit-time refusal — accepted only when
-          // the request produced an image — which is the unbilled side of §9's
+          // the request produced an image — which is the unbilled side of the
           // split and the conservative one for a test that must never imply
           // spend that did not happen.
           accepted: outcome === 'ok',
@@ -265,7 +264,7 @@ async function invoke(
       ...overrides.io,
     },
     // The dummy credential rides on the **injected** env, not on `process.env`.
-    // `CliOptions.env` now carries contract §12's inputs as well as §1's
+    // `CliOptions.env` now carries the inputs as well as the
     // `$MEDIA_LAB_STUDY`, so a suite that passed `env: {}` and leaned on the
     // process for its credential would fall through to whatever
     // `~/.config/media-lab/.env` the machine happens to hold — green here and
@@ -276,7 +275,7 @@ async function invoke(
     ...(overrides.cwd === undefined ? {} : { cwd: overrides.cwd }),
     // **`assertLfs` defaults to a no-op, and that default is load-bearing.**
     // `git-lfs` is installed on this machine (3.7.1) and is absent on CI, so a
-    // suite that let §1's `E_NO_LFS` check reach the real binary would be
+    // suite that let the `E_NO_LFS` check reach the real binary would be
     // asserting the machine rather than the code — green here, red there, and
     // in neither case testing what it names. Every test that cares about the
     // assert injects its own `assertLfs` and says which case it is driving; no
@@ -343,9 +342,8 @@ function summary(overrides: Partial<RunSummary> = {}): RunSummary {
 }
 
 // ---------------------------------------------------------------------------
-// Study resolution — contract §1: it follows the argv-only checks, and still
-// refuses a well-formed command outside a study. (This banner quoted §1's
-// retired "the first line of every command" wording as contract text.)
+// Study resolution — it follows the argv-only checks, and still
+// refuses a well-formed command outside a study.
 // ---------------------------------------------------------------------------
 
 describe('resolveStudyDir', () => {
@@ -391,7 +389,7 @@ describe('resolveStudyDir', () => {
 });
 
 /**
- * **Contract §1: "Every usage error is decided from argv alone, before the study
+ * **"Every usage error is decided from argv alone, before the study
  * is resolved."**
  *
  * The two describes below are one pair and have to be read together, because
@@ -421,7 +419,7 @@ describe('a well-formed command still refuses outside a study', () => {
 describe('a usage error is decided from argv alone, before the study is resolved', () => {
   /**
    * Every row is run in a directory with **no `run.config.ts`**, which is what
-   * makes the assertion mean anything: before the amendment each of these
+   * makes the assertion mean anything: with the study resolved first, each of these
    * reported `E_NO_STUDY` (exit 3), so `sheet --allow-mixed-format` and `sheet`
    * with no `<runId>` exited differently in the same directory for the same
    * underlying reason.
@@ -445,9 +443,9 @@ describe('a usage error is decided from argv alone, before the study is resolved
     // **A flag whose VALUE is malformed is the same class**, and the rows above
     // were exhaustive per *mechanism* while missing this entire surface: not one
     // of them exercised a value. `+abc` was refused by the parser and `-n abc`
-    // was validated below study resolution, so the same typo in the two flags
-    // contract §1 spends a paragraph distinguishing exited 2 and 3 in one
-    // directory. These four are the rows that would have caught it.
+    // was validated below study resolution, so the same typo in the two replicate
+    // flags exited 2 and 3 in one directory. These four are the rows that would
+    // have caught it.
     ['run — -n with a non-numeric value', ['run', '-n', 'abc']],
     ['run — -n below its floor', ['run', '-n', '0']],
     ['run — --max-calls with a non-numeric value', ['run', '--max-calls', 'abc']],
@@ -458,7 +456,7 @@ describe('a usage error is decided from argv alone, before the study is resolved
 
     expect(result.code).toBe(ExitCode.Usage);
     expect(result.code).not.toBe(ExitCode.Refused);
-    // §1's exit-3 table belongs to exit 3: a usage error carries no named code,
+    // The exit-3 table belongs to exit 3: a usage error carries no named code,
     // and `E_NO_STUDY` in particular must not be the answer here.
     for (const code of NAMED_CODES) expect(result.err).not.toContain(code);
   });
@@ -469,7 +467,7 @@ describe('a usage error is decided from argv alone, before the study is resolved
    * `loadFalKey` sat *above* the old call site, so before this fix `run -n abc`
    * in a study with no credential answered `E_NO_CREDENTIAL` and exit 3 — two
    * things were ahead of those validations, not one. It is easy to measure
-   * otherwise: contract §12 short-circuits on an exported `FAL_KEY` and reads no
+   * otherwise: the lookup short-circuits on an exported `FAL_KEY` and reads no
    * file, so a machine with a real key shows exit 2 and hides the ordering
    * entirely. This test forces the absence through the seam instead of the
    * environment, so it cannot be fooled by the machine it runs on.
@@ -501,7 +499,7 @@ describe('a usage error is decided from argv alone, before the study is resolved
   /**
    * **The read stays behind study resolution, and this is the test that says so.**
    *
-   * §1 makes an unreadable `grades import` source a usage error, but *reading*
+   * An unreadable `grades import` source is a usage error, but *reading*
    * is not an argv-only decision. Hoisting `readExport` alongside the positional
    * check would report a missing file in a directory that is not a study at all
    * — answering a question nobody asked, about a study that does not exist.
@@ -542,11 +540,11 @@ describe('a usage error is decided from argv alone, before the study is resolved
 });
 
 // ---------------------------------------------------------------------------
-// The command surface — contract §1, no more and no less
+// The command surface, no more and no less
 // ---------------------------------------------------------------------------
 
 describe('--help', () => {
-  it('prints exactly contract §1’s seven invocations and exits 0', async () => {
+  it('prints exactly the seven invocations and exits 0', async () => {
     const result = await invoke(['--help']);
 
     expect(result.code).toBe(ExitCode.Success);
@@ -622,13 +620,13 @@ describe('dispatch', () => {
 
   /**
    * A boolean flag given a value is exit 2, per flag, **whatever the value
-   * says** — contract §1: "A boolean flag does not accept `=value`:
+   * says** — "A boolean flag does not accept `=value`:
    * `--retry-refused=false` is a usage error and exits 2, rather than being
    * read as `--retry-refused` and silently inverting the default that stops a
    * permanently-refusing cell re-paying its ceiling on every run."
    *
-   * `=true` is in the table for the same reason `=false` is: §1 bars the
-   * *form*, so a parser that started reading values would have to agree with
+   * `=true` is in the table for the same reason `=false` is: the
+   * *form* is barred, so a parser that started reading values would have to agree with
    * the operator about what each one means — and the first such parser read
    * `=false` as the flag being present.
    */
@@ -662,10 +660,10 @@ describe('dispatch', () => {
 
   /**
    * **The refusal must also say why it exists.** The table above pins the form;
-   * this pins §1's *reason*, which is the half a message rewrite can quietly
-   * drop — and the half that explains the defect this phase actually shipped: a
+   * this pins the *reason*, which is the half a message rewrite can quietly
+   * drop — and the half that explains a defect that once shipped: a
    * parser that matched `--retry-refused` and discarded the `=false` turned
-   * retries on, re-attempting every key §9 marked `refusalExhausted` and
+   * retries on, re-attempting every key marked `refusalExhausted` and
    * re-paying its full ceiling on every later run. An operator who sees only
    * "takes no value" learns the spelling; an operator who sees the consequence
    * learns why the tool would not guess.
@@ -731,11 +729,11 @@ describe('dispatch', () => {
   });
 
   /**
-   * **Reversed by contract §1's amendment**, and kept rather than deleted
-   * because the old expectation is the thing that has to stay wrong.
+   * **Reversed**, and kept rather than deleted because the old expectation is
+   * the thing that has to stay wrong.
    *
    * This previously asserted `E_NO_STUDY` — study resolution ahead of the
-   * positional check, "the first line of every command". §1 now says the
+   * positional check, "the first line of every command". The rule is the
    * opposite: "Every usage error is decided from argv alone, before the study is
    * resolved", because `run extra` is malformed whatever directory it is typed
    * in, and `E_NO_STUDY` describes the environment rather than the command.
@@ -777,22 +775,21 @@ describe('the entry-point guard', () => {
 
   /**
    * The "lands in a later phase" table that stood here is **gone, not
-   * weakened**. It covered `sheet` until Phase 4 implemented it and
-   * `keep`/`drop`/`log` until Phase 5 did; with the last three wired, every
-   * command on §1's surface is carried, `notImplemented` is deleted, and a table
-   * asserting the notice would be asserting a message no code can print. Each
-   * command's real behaviour is asserted in its own block: `sheet <runId>`
-   * below, and `keep`, `drop` and `log` in the Phase 5 blocks at the foot of
-   * this file.
+   * weakened**. It covered `sheet`, `keep`, `drop` and `log` until each was
+   * implemented; now every command on the surface is carried,
+   * `notImplemented` is deleted, and a table asserting the notice would be
+   * asserting a message no code can print. Each command's real behaviour is
+   * asserted in its own block: `sheet <runId>` below, and `keep`, `drop` and
+   * `log` in the blocks at the foot of this file.
    */
 });
 
 // ---------------------------------------------------------------------------
-// `show` — contract §6's cross-run fold (step 3.9)
+// `show` — the cross-run fold
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// `sheet` — steps 4.5, 4.12, 4.13
+// `sheet`
 // ---------------------------------------------------------------------------
 
 describe('sheet <runId>', () => {
@@ -839,14 +836,14 @@ describe('sheet <runId>', () => {
 
     const result = await invoke(['sheet', RUN], { cwd: study, env: {} });
 
-    // Contract §1's exit-1 row is written about a *run*'s folded outcome, and
-    // §1 settles the analogous read-only case for `show` outright. Reported.
+    // The exit-1 row is written about a *run*'s folded outcome, and
+    // the analogous read-only case, `show` on an absent key, exits 0.
     expect(result.code).toBe(ExitCode.Success);
   });
 
   /**
-   * **Contract §7's mixed-format gate, at the exit-status boundary.** §7 fixes
-   * the refusal at §1's exit 2 — not exit 3, whose table is closed at thirteen
+   * **The mixed-format gate, at the exit-status boundary.** The
+   * refusal is exit 2 — not exit 3, whose table is closed at thirteen
    * named codes and covers preconditions of *starting*, and not exit 1, which
    * is defined on a run's folded outcome. The message must name the arms and
    * their formats, because "which arm do I drop?" is the only question the
@@ -897,14 +894,14 @@ describe('sheet <runId>', () => {
   });
 
   /**
-   * **Contract §1's exit-2 row: `--allow-mixed-format` without `--blind`.**
+   * **The exit-2 row: `--allow-mixed-format` without `--blind`.**
    *
-   * Not a silently inert flag. §1's synopsis nests it —
-   * `[--blind [--allow-mixed-format]]` — and an operator who passes it alone
-   * believes they have authorised a leak; the next time they pass it, on a real
-   * blind emission, they would have no reason to expect a refusal. Same class as
-   * `--retry-refused=false`, which §1 also makes an error rather than reading it
-   * as the flag and silently inverting a default.
+   * Not a silently inert flag. The synopsis nests it — `[--blind
+   * [--allow-mixed-format]]` — and an operator who passes it alone believes
+   * they have authorised a leak; the next time they pass it, on a real blind
+   * emission, they would have no reason to expect a refusal. Same class as
+   * `--retry-refused=false`, which is also an error rather than reading it as
+   * the flag and silently inverting a default.
    *
    * **Decidable from argv alone**, so it is refused before the study is resolved
    * and before the config is loaded: asserted here by running it in a directory
@@ -939,7 +936,7 @@ describe('sheet <runId>', () => {
     for (const code of NAMED_CODES) expect(early.err).not.toContain(code);
   });
 
-  it('does not accept --allow-mixed-format as a value flag (contract §1: no =value)', async () => {
+  it('does not accept --allow-mixed-format as a value flag (no =value)', async () => {
     const study = makeStudy();
     writeManifest(study, RUN, [{ outcome: 'ok' }]);
 
@@ -968,7 +965,7 @@ describe('sheet <runId>', () => {
 });
 
 // ---------------------------------------------------------------------------
-// `show` — contract §6's cross-run fold (step 3.9)
+// `show` — the cross-run fold
 // ---------------------------------------------------------------------------
 
 describe('show <requestKey>', () => {
@@ -998,7 +995,7 @@ describe('show <requestKey>', () => {
 
     const result = await invoke(['show', 'k1'], { cwd: study, env: {} });
 
-    // Contract §6's second fold exception: a `cached` row reporting
+    // The second fold exception: a `cached` row reporting
     // `attempts: 0` and a null cost for an image that really cost money would
     // destroy the provenance `show` exists for.
     expect(result.out).toContain('0.07');
@@ -1018,13 +1015,13 @@ describe('show <requestKey>', () => {
   });
 
   /**
-   * Contract §1: "`show` on a key with no records prints 'no records' and exits
+   * "`show` on a key with no records prints 'no records' and exits
    * **0** — an absent key is an answer, not a failure." The answer goes to
    * stdout, where an answer belongs, and no named code is printed: this is not
    * a refusal to start, and a `show` that exited 3 would send an operator
    * hunting a broken precondition instead of a mistyped key.
    */
-  it('prints "no records" on stdout and exits 0 for a key with no records (§1)', async () => {
+  it('prints "no records" on stdout and exits 0 for a key with no records', async () => {
     const study = makeStudy();
     writeManifest(study, '20260816-090000-aaaaaa', [{ requestKey: 'other' }]);
 
@@ -1038,7 +1035,7 @@ describe('show <requestKey>', () => {
   });
 
   /**
-   * §6's **skip row** — a shape `show` had never rendered. A key skipped for
+   * The **skip row** — a shape `show` had never rendered. A key skipped for
    * `refusalExhausted` "still gets a record": `outcome: "refused"`,
    * `attempts: 0`, `refusalExhausted: true`, `costUsd: null`, and, as one of the
    * two synthetic rows, `accepted: false`, `ms: 0` and `error: null`.
@@ -1049,7 +1046,7 @@ describe('show <requestKey>', () => {
    * "the amount was not reported", and a null `error` on a `refused` row means
    * no call was ever made rather than a fault the writer forgot to record.
    */
-  it('renders §6’s refusalExhausted skip row without implying a bill or a fault', async () => {
+  it('renders the refusalExhausted skip row without implying a bill or a fault', async () => {
     const study = makeStudy();
     writeManifest(study, '20260816-090000-aaaaaa', [
       {
@@ -1076,12 +1073,12 @@ describe('show <requestKey>', () => {
   });
 
   /**
-   * The other synthetic row, and the other half of §6's cost states: a `cached`
+   * The other synthetic row, and the other half of the cost states: a `cached`
    * row "contributes **0** to a run's cost total and is never counted as
    * unknown-cost — a re-run is genuinely free, and must not read as missing
    * data." Its null cost must therefore never render like an unreported charge.
    */
-  it('renders a cached row as free, never as an unreported charge (§6)', async () => {
+  it('renders a cached row as free, never as an unreported charge', async () => {
     const study = makeStudy();
     writeManifest(study, '20260816-090000-aaaaaa', [
       {
@@ -1105,10 +1102,10 @@ describe('show <requestKey>', () => {
 
   /**
    * The opposite pole of the same field: an `accepted: true` row with a null
-   * cost **is** real spend of unknown size (§6's "unknown cost" definition), and
+   * cost **is** real spend of unknown size (the "unknown cost" definition), and
    * collapsing it into the two states above would hide a bill.
    */
-  it('renders an accepted row with no price as real spend of unknown size (§6)', async () => {
+  it('renders an accepted row with no price as real spend of unknown size', async () => {
     const study = makeStudy();
     writeManifest(study, '20260816-090000-aaaaaa', [
       { outcome: 'error', attempts: 1, costUsd: null, billableUnits: null, accepted: true, error: 'boom' },
@@ -1122,7 +1119,7 @@ describe('show <requestKey>', () => {
 });
 
 // ---------------------------------------------------------------------------
-// `grades import` — contract §7 (step 3.9)
+// `grades import`
 // ---------------------------------------------------------------------------
 
 describe('grades import', () => {
@@ -1183,15 +1180,14 @@ describe('grades import', () => {
   });
 
   /**
-   * Contract §1's exit-2 row now names this case in its own text: "usage error
-   * — unknown flag, missing argument, an unreadable `grades import` source". It
-   * is not exit 3 — §1 scopes `E_INPUT_INVALID` to **`run` only**, and §11 says
-   * so in as many words ("`keep` and `drop` do not run §5's input checks.
-   * `E_INPUT_INVALID` is `run`'s alone"), so no read-only command has a code to
-   * reach for and the table is closed at thirteen — and it is not a raw `ENOENT`
-   * stack trace either.
+   * The exit-2 row now names this case in its own text: "usage error —
+   * unknown flag, missing argument, an unreadable `grades import` source". It
+   * is not exit 3 — `E_INPUT_INVALID` belongs to **`run` only** ("`keep` and
+   * `drop` do not run the input checks. `E_INPUT_INVALID` is `run`'s alone"),
+   * so no read-only command has a code to reach for and the table is closed
+   * at thirteen — and it is not a raw `ENOENT` stack trace either.
    */
-  it('exits 2 naming the path when the source is unreadable (§1)', async () => {
+  it('exits 2 naming the path when the source is unreadable', async () => {
     const study = makeStudy();
     const missing = path.join(study, 'nowhere', 'grades.jsonl');
 
@@ -1200,7 +1196,7 @@ describe('grades import', () => {
     expect(result.code).toBe(ExitCode.Usage);
     expect(result.code).not.toBe(ExitCode.Refused);
     expect(result.err).toContain(missing);
-    // Never a raw stack trace, and never one of §1's thirteen.
+    // Never a raw stack trace, and never one of the thirteen.
     expect(result.err).not.toContain('    at ');
     expect(result.err).not.toContain('ENOENT');
     for (const code of NAMED_CODES) expect(result.err).not.toContain(code);
@@ -1252,7 +1248,7 @@ describe('grades import', () => {
 
     const result = await invoke(['grades', 'import', exportFile], { cwd: study, env: {} });
 
-    // Not exit 3: §1's table is closed at thirteen codes and none covers this
+    // Not exit 3: the table is closed at thirteen codes and none covers this
     // file. Not exit 0 either: a grader's verdicts are at risk.
     expect(result.code).toBe(ExitCode.PartialFailure);
     expect(result.err).toMatch(/lfs|pointer/iu);
@@ -1269,7 +1265,7 @@ describe('grades import', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Contract §1's four exit statuses, decided on the fold
+// The four exit statuses, decided on the fold
 // ---------------------------------------------------------------------------
 
 describe('decideRunExitStatus', () => {
@@ -1303,11 +1299,11 @@ describe('decideRunExitStatus', () => {
     ],
     ['a fully cached run', summary({ generated: 0, cached: 4, present: 4 }), ExitCode.Success],
     [
-      // Contract §6: "A key skipped for `refusalExhausted` still gets a
+      // "A key skipped for `refusalExhausted` still gets a
       // record… without it, a study every cell of which is permanently
       // refusing writes an empty manifest, renders an empty sheet, and
       // **exits 0**." The record folds as `refused`, so the skip arrives here
-      // inside `failed` and the study exits 1 through §1's ordinary rule.
+      // inside `failed` and the study exits 1 through the ordinary rule.
       'a study every cell of which is permanently refusing',
       summary({ generated: 0, failed: 4, skippedRefusalExhausted: 4 }),
       ExitCode.PartialFailure,
@@ -1318,8 +1314,8 @@ describe('decideRunExitStatus', () => {
 
   /**
    * Defence in depth, exactly like the `unrecordedFailures` disjunct above.
-   * Under §6 a skipped key always leaves a `refused` record, so `failed: 0`
-   * beside a skip is unreachable — but it is the precise state §6 was amended
+   * A skipped key always leaves a `refused` record, so `failed: 0`
+   * beside a skip is unreachable — but it is the precise state that record exists
    * to abolish (an empty manifest, an empty sheet, and exit 0 on a study that
    * refused every cell), so a writer regression must not restore it here.
    */
@@ -1357,7 +1353,7 @@ describe('run', () => {
   });
 
   /**
-   * Contract §6's `refusalExhausted` row, read from the CLI's side. Every cell
+   * The `refusalExhausted` row, read from the CLI's side. Every cell
    * of the study is permanently refusing, so every one leaves a `refused`
    * record and the run **exits 1** rather than the 0 an empty manifest used to
    * produce. The printed line names the skips as a **subset** of `failed`, not
@@ -1458,11 +1454,11 @@ describe('run', () => {
    * as a refusal below.
    *
    * These two tests earn their keep on their own merits: each asserts that a
-   * replicate flag composes with every other `run` flag §1 lists — `--arm`,
-   * `--max-calls`, `--dry-run`, `--retry-refused` — which is a combination §1
-   * does fix. What they deliberately no longer do is put `-n` and `+N` in one
-   * argv: contract §1, amended 2026-08-16, makes that pair a usage error, and
-   * the test that once accepted it is now the exit-2 assertion that follows.
+   * replicate flag composes with every other `run` flag — `--arm`,
+   * `--max-calls`, `--dry-run`, `--retry-refused` — which is a supported
+   * combination. What they deliberately no longer do is put `-n` and `+N` in
+   * one argv: that pair is a usage error, and the test that once accepted it
+   * is now the exit-2 assertion that follows.
    */
   it('accepts -n with --arm, --max-calls, --dry-run and --retry-refused together', async () => {
     const study = makeStudy();
@@ -1489,10 +1485,10 @@ describe('run', () => {
   });
 
   /**
-   * Contract §1, amended 2026-08-16: "**`-n N` and `+N` together are a usage
-   * error, exit 2.** One is a target and the other a delta, so neither is a
-   * special case of the other, and the difference between them is the whole
-   * cost of a run — `run -n 8 +2` could mean *ensure eight* or *add two*."
+   * "**`-n N` and `+N` together are a usage error, exit 2.** One is a target
+   * and the other a delta, so neither is a special case of the other, and the
+   * difference between them is the whole cost of a run — `run -n 8 +2` could
+   * mean *ensure eight* or *add two*."
    *
    * Both orders are asserted, because either order is the same mistake and a
    * check written per token would refuse only one of them.
@@ -1500,7 +1496,7 @@ describe('run', () => {
   it.each([
     ['-n before +N', ['run', '-n', '8', '+2']],
     ['+N before -n', ['run', '+2', '-n', '8']],
-  ])('exits 2 when %s — §1 refuses the pair rather than letting one win', async (_label, argv) => {
+  ])('exits 2 when %s — refusing the pair rather than letting one win', async (_label, argv) => {
     const fake = createFakeProvider();
 
     const result = await invoke(argv, {
@@ -1521,9 +1517,9 @@ describe('run', () => {
   /**
    * The refusal's **message** is the whole value of refusing: one retyped
    * command is the entire cost, but only if the operator is told which flag
-   * expresses what they meant. §1's own reasoning is the model, so the message
-   * must name both flags, say which is the target and which the delta, and give
-   * the single flag for each intent.
+   * expresses what they meant. So the message must name both flags, say which
+   * is the target and which the delta, and give the single flag for each
+   * intent.
    */
   it('names both flags, which is the target and which the delta, and the fix for each intent', async () => {
     const result = await invokeRun(['run', '-n', '8', '+2'], makeConfig(), {
@@ -1538,7 +1534,6 @@ describe('run', () => {
     expect(result.err).toMatch(/\+2 is a delta/u);
     expect(result.err).toContain('-n N to bring the study up to N replicates in total');
     expect(result.err).toContain('+N to add N more');
-    expect(result.err).toContain('contract §1');
   });
 
   /**
@@ -1602,13 +1597,13 @@ describe('run', () => {
   });
 
   /**
-   * Contract §6's definition of "unknown cost", printed without collapsing a
+   * The definition of "unknown cost", printed without collapsing a
    * state into its neighbour: "Unknown cost counts only rows that were billed
    * and whose price is unknown — an `ok` or an `accepted: true` failure with
    * `costUsd: null`. A `cached` row contributes 0 and is never unknown; an
    * `accepted: false` refusal cost nothing and is likewise not unknown."
    *
-   * The manifest below carries **both sides of §9's split**: a failure that
+   * The manifest below carries **both sides of the split**: a failure that
    * reached an accepted submit (billed, price unreported) and a refusal that
    * never did (charged nothing). Each of the four states is asserted with its
    * own number **and** its own label, so swapping "billed, unreported" for
@@ -1621,7 +1616,7 @@ describe('run', () => {
     writeManifest(study, runId, [
       { requestKey: 'a', outcome: 'ok', costUsd: 0.25, billableUnits: 2, accepted: true },
       { requestKey: 'b', outcome: 'ok', costUsd: null, billableUnits: null, accepted: true },
-      // Accepted, so billed, and §6 leaves `costUsd` null on a non-`ok` attempt
+      // Accepted, so billed, and `costUsd` stays null on a non-`ok` attempt
       // whose units the vendor did not report: real spend of unknown size.
       {
         requestKey: 'c',
@@ -1665,7 +1660,7 @@ describe('run', () => {
     expect(result.out).toContain('2 row(s) billed with the amount unreported');
     expect(result.out).toContain('1 row(s) provably not charged');
     expect(result.out).toContain('1 cache hit(s), free');
-    // **No over-reporting caveat.** §6 now rules `costUsd` is null on a
+    // **No over-reporting caveat.** `costUsd` is null on a
     // non-`ok` attempt unless `billableUnits` is present, so the total no
     // longer prices attempts nobody was charged for. The warning that used to
     // ride along here would now be false, and a false caveat teaches an
@@ -1676,14 +1671,14 @@ describe('run', () => {
   });
 
   /**
-   * Contract §1: "A fault that is neither a named refusal nor a usage error
+   * "A fault that is neither a named refusal nor a usage error
    * exits **1**, never 3, because by the time an unexpected fault reaches the
    * top the run may already have been billed and exit 3 claims nothing
    * started." The printed reason is asserted alongside the number, because the
    * number alone does not tell an operator whether to check the manifest before
    * re-running — and re-running is what pays twice.
    */
-  it('reports an unexpected fault as exit 1, never exit 3, and says why (§1)', async () => {
+  it('reports an unexpected fault as exit 1, never exit 3, and says why', async () => {
     const study = makeStudy();
 
     const result = await invoke(['run'], {
@@ -1701,7 +1696,7 @@ describe('run', () => {
     expect(result.code).not.toBe(ExitCode.Refused);
     expect(result.err).toContain('EIO: the disk went away mid-run');
     expect(result.err).toContain('may already have been billed');
-    // §1's stated reason, not just its number: exit 3 would claim nothing
+    // The stated reason, not just its number: exit 3 would claim nothing
     // started, on a run that may already have been charged for.
     expect(result.err).toContain('refused to start');
     expect(result.err).toContain('manifest');
@@ -1734,18 +1729,18 @@ describe('run', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Contract §1's exit-3 table — every code reachable in this phase
+// The exit-3 table — every code reachable here
 // ---------------------------------------------------------------------------
 
 /**
- * Eleven of §1's thirteen codes are reachable through this table.
+ * Eleven of the thirteen codes are reachable through this table.
  *
- * The other two are Phase 5's and are asserted in their own blocks below:
- * `E_NO_LFS` (`run`/`keep`/`drop`'s git-lfs precondition, driven through
+ * The other two are asserted in their own blocks below: `E_NO_LFS`
+ * (`run`/`keep`/`drop`'s git-lfs precondition, driven through
  * `seams.assertLfs` because `git-lfs` **is** installed on this machine) and
- * `E_NO_REPO` (§11's refusal, driven through `seams.gitHelpers`). The
- * `explainNamedCode` assertion at the foot is what proves the exhaustive switch
- * carries a branch for every one of the thirteen.
+ * `E_NO_REPO` (the refusal, driven through `seams.gitHelpers`). The
+ * `explainNamedCode` assertion at the foot is what proves the exhaustive
+ * switch carries a branch for every one of the thirteen.
  */
 describe('the exit-3 table', () => {
   interface Case {
@@ -1884,13 +1879,13 @@ describe('the exit-3 table', () => {
     expect(refused.err).toContain('E_NO_CREDENTIAL');
     // The message never carries a credential value — only the paths consulted.
     expect(refused.err).not.toContain('dummy-key-for-tests');
-    // §1's guidance names the carve-out, so the operator who hits this learns
+    // The guidance names the carve-out, so the operator who hits this learns
     // that the preview is still available to them.
     expect(refused.err).toContain('--dry-run');
 
-    // The same invocation with --dry-run succeeds: §1 scopes the row to "`run`,
+    // The same invocation with --dry-run succeeds: the check is for "`run`,
     // **except under `--dry-run`** — the preview sends nothing, so the
-    // credential is provably unused". No credential exists anywhere on §12's
+    // credential is provably unused". No credential exists anywhere on the
     // order here, so this passing is proof the check did not run.
     const preview = await invoke(['run', '--dry-run'], {
       cwd: study,
@@ -1904,8 +1899,8 @@ describe('the exit-3 table', () => {
     expect(preview.code).toBe(ExitCode.Success);
     expect(preview.err).not.toContain('E_NO_CREDENTIAL');
 
-    // A read-only command in the same state runs to completion: §1 scopes the
-    // check to `run`.
+    // A read-only command in the same state runs to completion: the
+    // check is for `run` alone.
     writeManifest(study, '20260816-090000-aaaaaa', [{ prompt: 'still readable' }]);
     const readOnly = await invoke(['show', 'k1'], { cwd: study, env: {} });
 
@@ -1914,13 +1909,13 @@ describe('the exit-3 table', () => {
   });
 
   /**
-   * **§12's inputs travel on `CliOptions.env`, the same object §1's
+   * **The inputs travel on `CliOptions.env`, the same object the
    * `$MEDIA_LAB_STUDY` travels on.**
    *
    * Before this seam existed, `$FAL_KEY` and `$MEDIA_LAB_ENV` were read
    * straight off `process.env`, so an in-process caller could supply a study
    * but not a credential and had to mutate process-global state to say anything
-   * about one. Three credential probes in this phase produced wrong answers for
+   * about one. Three credential probes produced wrong answers for
    * exactly that reason — a probe that leaves the machine's own
    * `~/.config/media-lab/.env` reachable proves only that the machine has one.
    *
@@ -1928,7 +1923,7 @@ describe('the exit-3 table', () => {
    * the ambient process here still carries the dummy key, and the invocation
    * that suppresses it still refuses.
    */
-  it('reads §12’s credential inputs from CliOptions.env, not from the process', async () => {
+  it('reads the credential inputs from CliOptions.env, not from the process', async () => {
     const study = makeStudy();
     const nowhere = makeNonStudy();
     let handed: string | null = null;
@@ -1976,22 +1971,19 @@ describe('the exit-3 table', () => {
     expect(refused.err).toContain('E_NO_CREDENTIAL');
   });
 
-  it('E_NO_LFS and E_NO_REPO are in the vocabulary, and Phase 5 checks both', () => {
+  it('E_NO_LFS and E_NO_REPO are in the vocabulary, with guidance for both', () => {
     expect(NAMED_CODES).toContain('E_NO_LFS');
     expect(explainNamedCode('E_NO_LFS')).toMatch(/git lfs/iu);
     expect(NAMED_CODES).toContain('E_NO_REPO');
     expect(explainNamedCode('E_NO_REPO')).toMatch(/git repository/iu);
-    // §1 scopes the row to the three helpers, and the guidance says so — an
+    // The code belongs to the three helpers, and the guidance says so — an
     // operator who hits it on `keep` learns it will not hit them on `sheet`.
     expect(explainNamedCode('E_NO_REPO')).toMatch(/keep/u);
     expect(explainNamedCode('E_NO_REPO')).toMatch(/log/u);
   });
 
   /**
-   * §1's table grew to **thirteen** on 2026-08-16 when `E_NO_REPO` was ruled in
-   * — the mechanism working, not failing: §11 mandated a refusal, Phase 5 found
-   * no row, reported the gap rather than inventing a code, and shipped an
-   * interim mapped to exit 1 until the row existed.
+   * The table is closed at **thirteen** codes.
    *
    * The count is asserted as a literal rather than derived from `NAMED_CODES`,
    * for the reason `cli.ts` gives at the constant: a length compared against its
@@ -2004,25 +1996,25 @@ describe('the exit-3 table', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Contract §1's `--dry-run` carve-out — the credential, and only the credential
+// The `--dry-run` carve-out — the credential, and only the credential
 // ---------------------------------------------------------------------------
 
 /**
- * §1's `E_NO_CREDENTIAL` row is scoped: "`run`, **except under `--dry-run`** —
+ * The `E_NO_CREDENTIAL` row is scoped: "`run`, **except under `--dry-run`** —
  * the preview sends nothing, so the credential is provably unused, and refusing
  * there makes the one spend-free command the one a new operator cannot run."
  *
- * The carve-out is **one check wide**. Everything else §1 requires of a dry run
+ * The carve-out is **one check wide**. Everything else a dry run checks
  * still fires, and this block asserts each stage of the order separately, with
- * no credential anywhere on §12's resolution order: study resolution, the
+ * no credential anywhere on the resolution order: study resolution, the
  * config load and its named codes, and the whole-cross-product validation that
  * runs "before any call". A carve-out that quietly swallowed the rest would
  * turn the preview — the command an operator reaches for precisely to find out
  * whether a config is sound — into the one command that cannot tell them.
  */
-describe('--dry-run and the credential (contract §1)', () => {
+describe('--dry-run and the credential', () => {
   /**
-   * No `FAL_KEY`, and §12's file order pointed at a directory holding none.
+   * No `FAL_KEY`, and the file order pointed at a directory holding none.
    *
    * The absence is stated **through the seam** — `env: { FAL_KEY: undefined }`
    * plus `credentialOptions` pointing candidates 2 and 3 at empty directories —
@@ -2052,7 +2044,7 @@ describe('--dry-run and the credential (contract §1)', () => {
     for (const code of NAMED_CODES) expect(result.err).not.toContain(code);
   });
 
-  it('allocates no runId and writes no manifest for the preview (§3)', async () => {
+  it('allocates no runId and writes no manifest for the preview', async () => {
     const study = makeStudy();
 
     const result = await invoke(['run', '--dry-run'], withoutCredential(study, makeConfig()));
@@ -2135,11 +2127,11 @@ describe('--dry-run and the credential (contract §1)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Phase 5 — the `git lfs` assert (step 5.5) and the `keep`/`drop`/`log` wiring
+// The `git lfs` assert and the `keep`/`drop`/`log` wiring
 // ---------------------------------------------------------------------------
 
 /**
- * Contract §1's `E_NO_LFS` row: "`git lfs` not installed | `run`, `keep`, `drop`
+ * The `E_NO_LFS` row: "`git lfs` not installed | `run`, `keep`, `drop`
  * — **not** the read-only commands, and **not `run --dry-run`**, which writes no
  * object and stages nothing, exactly as the `E_NO_CREDENTIAL` row is scoped".
  *
@@ -2147,14 +2139,12 @@ describe('--dry-run and the credential (contract §1)', () => {
  * the `--dry-run` clause, directly above the test that implements it.
  *
  * **The absent case is injected, never taken from the machine.** `git-lfs` is
- * installed here (3.7.1, verified 2026-08-16), so
- * phase-5-git-helpers.md's "verified: `git lfs version` fails on this machine"
- * is stale and a test driving the real binary would assert nothing on this
- * machine. What is asserted is **which commands call the assert**, which is the
- * whole of step 5.5's wiring.
+ * installed on one machine and absent on another, so a test driving the real
+ * binary would assert nothing on the first. What is asserted is **which
+ * commands call the assert**, which is the whole of the wiring.
  */
-describe('the git-lfs assert (contract §1, step 5.5)', () => {
-  /** The assert as it behaves with `git-lfs` absent — §1's exit 3 and its code. */
+describe('the git-lfs assert', () => {
+  /** The assert as it behaves with `git-lfs` absent — the exit 3 and its code. */
   function absentLfs(): () => void {
     return (): void => {
       throw new MediaLabError(
@@ -2185,23 +2175,23 @@ describe('the git-lfs assert (contract §1, step 5.5)', () => {
 
     expect(result.code).toBe(ExitCode.Refused);
     expect(result.err).toContain('E_NO_LFS');
-    // `run` writes into `out/objects/`, an LFS pattern (§4). Refusing after the
+    // `run` writes into `out/objects/`, an LFS pattern. Refusing after the
     // calls would refuse a study that had already been paid for.
     expect(ran).toBe(false);
   });
 
   /**
-   * §1's `E_NO_LFS` row, amended 2026-08-16: the check is scoped to "`run`,
-   * `keep`, `drop` — **not** the read-only commands, and **not `run --dry-run`**,
-   * which writes no object and stages nothing, exactly as the
-   * `E_NO_CREDENTIAL` row is scoped."
+   * The `E_NO_LFS` row: the check is scoped to "`run`, `keep`, `drop` —
+   * **not** the read-only commands, and **not `run --dry-run`**, which writes
+   * no object and stages nothing, exactly as the `E_NO_CREDENTIAL` row is
+   * scoped."
    *
    * **Asserted by the call count, never by the exit status.** `git-lfs` is
-   * installed on this machine (3.7.1), so a status assertion would pass against
-   * an implementation that called a *real*, passing assert — the
-   * check-that-cannot-fail this plan keeps producing. The injected assert
-   * throws, so a zero count is the only way this test is green, and it goes red
-   * the moment the call is made unconditionally again.
+   * installed on this machine (3.7.1), so a status assertion would pass
+   * against an implementation that called a *real*, passing assert — the
+   * check that cannot fail. The injected assert throws, so a zero count is
+   * the only way this test is green, and it goes red the moment the call is
+   * made unconditionally again.
    */
   it('never fires under `run --dry-run`, which writes no object and stages nothing', async () => {
     const study = makeStudy();
@@ -2262,20 +2252,19 @@ describe('the git-lfs assert (contract §1, step 5.5)', () => {
     expect(result.err).toContain('E_NO_LFS');
     // The money line: `keep` commits and `drop` additionally discards
     // working-tree state, both against a live product repository. Neither may
-    // run once §1 has refused.
+    // run once the command line is refused.
     expect(calls).toStrictEqual([]);
     expect(verdict).not.toBe('');
   });
 
   /**
-   * §1: "**not** the read-only commands"; phase-5-git-helpers.md's reason: "a
-   * blanket assert makes the offline half of the tool unusable until LFS is
-   * installed."
+   * "**not** the read-only commands", because "a blanket assert makes the
+   * offline half of the tool unusable until LFS is installed."
    *
    * Asserted by **counting the calls**, not by checking the exit status. A
    * status assertion would pass on a command that called a *passing* assert,
-   * which is precisely the check-that-cannot-fail this plan keeps producing —
-   * so the injected assert throws, and the count proves it was never reached.
+   * which is precisely the check that cannot fail — so the injected assert
+   * throws, and the count proves it was never reached.
    */
   it('never fires on sheet, show, grades import or log', async () => {
     const study = makeStudy();
@@ -2317,12 +2306,12 @@ describe('the git-lfs assert (contract §1, step 5.5)', () => {
 });
 
 /**
- * Steps 5.1–5.4 as the CLI reaches them. The helpers' own behaviour — the
+ * The git helpers as the CLI reaches them. The helpers' own behaviour — the
  * trailer block, the restore, the sanitisation rules — is asserted against real
  * repositories in `git.unit.test.ts`; what is asserted here is the **order**,
  * which is where the money rules live.
  */
-describe('keep and drop (contract §1, §11)', () => {
+describe('keep and drop', () => {
   interface Recorded {
     verdict: 'keep' | 'drop';
     studyDir: string;
@@ -2362,14 +2351,14 @@ describe('keep and drop (contract §1, §11)', () => {
   /**
    * **The argv-first rule, on the half that cannot be retrofitted.**
    *
-   * Contract §1: "Every usage error is decided from argv alone, before the study
+   * "Every usage error is decided from argv alone, before the study
    * is resolved… `E_NO_STUDY` describes the environment and cannot be the answer
    * to a command that was malformed before the environment was consulted."
    *
    * Every row runs in a directory with **no `run.config.ts`**. A `<why>` that
    * commitlint would abort on is malformed in every directory, so answering it
    * with `E_NO_STUDY` would misdescribe it exactly as a late positional check
-   * would — and §11's real guarantee, "a sanitisation failure exits 2 before
+   * would — and the real guarantee, "a sanitisation failure exits 2 before
    * anything is staged", is only worth anything if nothing between argv and the
    * sanitiser can pre-empt it.
    */
@@ -2395,8 +2384,8 @@ describe('keep and drop (contract §1, §11)', () => {
   });
 
   /**
-   * §11's refusal conditions, end to end through the **real** helper: a study
-   * that is not inside a git repository. `E_NO_REPO` is §1's thirteenth code
+   * The refusal conditions, end to end through the **real** helper: a study
+   * that is not inside a git repository. `E_NO_REPO` is the thirteenth code
    * (2026-08-16) and exit 3 — refused to start, nothing staged.
    */
   it('surfaces E_NO_REPO with exit 3 when the study is not inside a repository', async () => {
@@ -2404,12 +2393,12 @@ describe('keep and drop (contract §1, §11)', () => {
 
     expect(result.code).toBe(ExitCode.Refused);
     expect(result.err).toContain('E_NO_REPO');
-    // §1: "Exit 3 always prints a named code" — and the guidance beneath it.
+    // "Exit 3 always prints a named code" — and the guidance beneath it.
     expect(result.err).toContain('shells over git');
   });
 });
 
-describe('log (contract §11, step 5.3)', () => {
+describe('log', () => {
   it('resolves the study, calls the helper and exits 0, with no LFS assert', async () => {
     const study = makeStudy();
     const seen: string[] = [];
@@ -2445,16 +2434,15 @@ describe('log (contract §11, step 5.3)', () => {
 });
 
 /**
- * **A value flag given twice is a usage error, exit 2** — contract §1, ruled
- * 2026-08-16. It was unimplemented until this step: `parseArgs` did
+ * **A value flag given twice is a usage error, exit 2**. `parseArgs` once did
  * `parsed.values.set(name, value)` and `+N` overwrote, both silently last-wins.
  *
- * §1's own reason is the spend ceiling: "`--max-calls 2 --max-calls 9` quietly
+ * The reason is the spend ceiling: "`--max-calls 2 --max-calls 9` quietly
  * authorising nine calls is the failure the ceiling exists to prevent, arriving
  * through the parser." So the ceiling row asserts the **number** reaches nobody,
  * not merely that the exit status is 2.
  */
-describe('a value flag given twice (contract §1)', () => {
+describe('a value flag given twice', () => {
   it('refuses --max-calls twice, and the runner never sees either number', async () => {
     const study = makeStudy();
     const seen: (number | undefined)[] = [];
@@ -2477,7 +2465,7 @@ describe('a value flag given twice (contract §1)', () => {
     // the rule exists for — a status check alone would pass on a parser that
     // took the 9 and then failed for some other reason.
     expect(seen).toStrictEqual([]);
-    // §1's reason travels in the message, so an operator learns what the
+    // The reason travels in the message, so an operator learns what the
     // accepted spelling would have authorised.
     expect(result.err).toContain('spend ceiling');
     expect(result.err).toContain('9');

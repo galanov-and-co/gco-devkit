@@ -1196,7 +1196,7 @@ describe('component-to-database binding model', () => {
 
     expect(result.component.databases).toEqual(['main']);
 
-    // F15: a bound component is not reported as ambiguously unbound.
+    // A bound component is not reported as ambiguously unbound.
     expect(result.ambiguouslyUnbound).toBeNull();
   });
 
@@ -1594,7 +1594,7 @@ describe('component-to-database binding model', () => {
 
     expect(result.component.bindings).toBeUndefined();
 
-    // F15: an ambiguous spec must report the unbound component.
+    // An ambiguous spec must report the unbound component.
     expect(result.ambiguouslyUnbound).not.toBeNull();
     expect(result.ambiguouslyUnbound?.component.name).toBe('api');
     expect(result.ambiguouslyUnbound?.dbType).toBe('d1');
@@ -1608,7 +1608,7 @@ describe('component-to-database binding model', () => {
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
     expect(result.component.bindings).toBeUndefined();
 
-    // F15: a stateless worker (no d1 at all) is NOT ambiguously unbound.
+    // A stateless worker (no d1 at all) is NOT ambiguously unbound.
     expect(result.ambiguouslyUnbound).toBeNull();
   });
 

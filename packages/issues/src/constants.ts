@@ -1,4 +1,4 @@
-// The one inline constant left once Phase 2 moved the vocabulary into `issue-schema.yaml`.
+// The one inline constant: the rest of the vocabulary is in `issue-schema.yaml`.
 //
 // Every field, option, issue type, label, the organization and the project number are read
 // from the loaded schema (`src/schema/vocabulary.ts`). The rationale marker is not store

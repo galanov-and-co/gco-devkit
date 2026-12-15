@@ -401,7 +401,7 @@ export async function reusableMapsPackagesEnv(ref: string): Promise<boolean> {
  *   - it RETAINS a `github.token` fallback — that is the one-step backout, and
  *     deleting it would strand every consumer the moment the secret is rotated;
  *   - the fallback ANNOUNCES itself with a `::warning`. An unannounced fallback
- *     is precisely the failure this plan exists to remove: it turns "the org
+ *     is precisely the failure to avoid: it turns "the org
  *     secret is broken" into a silent green tick, because the surviving
  *     per-package grants let the built-in token succeed anyway.
  */

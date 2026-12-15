@@ -19,12 +19,12 @@
  *     writes `registry/probe/cldr.json`, what the judge reads from CLDR for the registry's codes; the tests
  *     judge against it
  *
- * `<dir>` holds cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), the CLDR
- * the judging Node's ICU carries; the run refuses any other pairing. Each `run` of node, workerd or a launched
+ * `<dir>` holds cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), the CLDR the
+ * judging Node's ICU carries; the run refuses any other pairing. Each `run` of node, workerd or a launched
  * browser probes the engine twice, under the host's default locale and under `SECOND_DEFAULT`, and a set whose
- * output differs between the two is `hostDefault` (decisions.md PD-141). Hermes results come from an app on a
- * simulator and an emulator (`scripts/probe/hermes-app.ts`), which writes the same result shape from two runs
- * under two device languages; the README's "Re-probing the engines" says what the Hermes columns hold.
+ * output differs between the two is `hostDefault`. Hermes results come from an app on a simulator and an emulator
+ * (`scripts/probe/hermes-app.ts`), which writes the same result shape from two runs under two device languages;
+ * the README's "Re-probing the engines" says what the Hermes columns hold.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -298,9 +298,9 @@ async function run(args: string[]): Promise<void> {
 }
 
 /**
- * Write `plurals`, `cldr` (from CLDR alone: decisions.md PD-52), `capabilities.<engine>` (usable = own or
- * cldrRoot: decisions.md PD-139, PD-141; from each engine's result) and the `probed` builds into the registry source, in place. Comments and
- * every other field are kept.
+ * Write `plurals`, `cldr` (from CLDR alone), `capabilities.<engine>` (usable = own or cldrRoot; from each
+ * engine's result) and the `probed` builds into the registry source, in place. Comments and every other field are
+ * kept.
  */
 export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<Engine, ProbeResult>): string {
   for (const engine of ENGINES) if (!results.has(engine)) throw new Error(`no result for engine ${engine}`);

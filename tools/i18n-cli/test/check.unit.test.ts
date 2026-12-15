@@ -126,7 +126,7 @@ describe('check', () => {
     ]);
   });
 
-  // decisions.md PD-111: translate writes a pseudo-locale from English, so the fix never marks a value of it manual.
+  // translate writes a pseudo-locale from English, so the fix never marks a value of it manual.
   it('invalid: a pseudo-locale value is fixed by translate alone; a real language may also be corrected by hand', () => {
     const root = translatedFixture('web-only');
     for (const tag of ['en-XA', 'fr']) translateWrite(root, tag, 'home.greeting', 'Uryyb, {nom}!');
@@ -154,7 +154,7 @@ describe('check', () => {
     ]);
   });
 
-  it('valid: an exact =N variant in a plurals: other language (PD-97)', () => {
+  it('valid: an exact =N variant in a plurals: other language', () => {
     const root = translatedFixture('plurals-other');
     translateWrite(root, 'tt', 'library.count', '{count, plural, =0 {хикәя юк} other {# хикәя}}');
     expect(lines(runCheck(root))).toEqual([]);
@@ -192,7 +192,7 @@ describe('check', () => {
     ]);
   });
 
-  it('unreviewed: a model entry without a review record; a transliterated entry is exempt (PD-20)', () => {
+  it('unreviewed: a model entry without a review record; a transliterated entry is exempt', () => {
     const root = translatedFixture('transliterated', { kinds: { 'sr-Latn': 'transliterated' } });
     translateWrite(root, 'sr', 'home.greeting', 'Здраво, {name}!', false);
     expect(lines(runCheck(root))).toEqual([

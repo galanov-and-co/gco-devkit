@@ -13,8 +13,8 @@ describe('issues set', () => {
   it('sets a non-priority field by name', async () => {
     const { code, calls } = await run(['set', ...issue, '--effort', 'M']);
     expect(code).toBe(EXIT_OK);
-    // `Effort` is the ISSUE's since plan step 4.3: the write is a `setIssueFieldValue` on
-    // the issue id, resolved against the ORGANIZATION's field list, not the project's.
+    // `Effort` is the ISSUE's: the write is a `setIssueFieldValue` on the issue id,
+    // resolved against the ORGANIZATION's field list, not the project's.
     expect(fieldWrites(calls)).toEqual([
       { alias: null, itemId: issueId('gco-portfolio', 3), fieldId: 'IFSS_effort_org', optionId: 'ifo_m', date: null, surface: 'issue' },
     ]);
@@ -324,8 +324,8 @@ describe('issues set', () => {
       expect(text).toContain('gco-devkit#7  Secrets scan passes while scanning nothing');
       expect(text).toContain('the vacuity class, one repo');
       // Bind the read to the call site, not to the fixture: the double returns whole nodes
-      // whatever the query asked for. Since plan step 4.5 the band is ONE SEARCH — no board
-      // page is fetched at all — and the search carries the band as a value qualifier.
+      // whatever the query asked for. The band is ONE SEARCH — no board page is fetched at
+      // all — and the search carries the band as a value qualifier.
       const [search] = calls.filter((call) => call.query.includes('issueCount'));
       expect(search?.pool).toBe('search');
       expect(search?.variables['q']).toBe('project:galanov-and-co/6 field.priority:"P1"');
@@ -366,7 +366,7 @@ describe('issues set', () => {
     });
   });
 
-  // Plan step 5.0. `needs-human` is the escalation marker the agent runtime reads, and the
+  // `needs-human` is the escalation marker the agent runtime reads, and the
   // two flags are its only writers — a flag rather than a verb, so the `issues:*` script
   // block is unchanged and no repository re-runs `install-scripts`.
   describe('--escalate and --resolve', () => {

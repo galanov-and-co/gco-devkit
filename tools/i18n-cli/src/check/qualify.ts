@@ -1,6 +1,6 @@
 /**
- * The qualification threshold (decisions.md PD-15), shared by `check` and `translate`: at least 5
- * failing keys and (at least 5% language-ID failures or at least 10% disputed), or a `cannot` verdict.
+ * The qualification threshold, shared by `check` and `translate`: at least 5 failing keys and (at least 5%
+ * language-ID failures or at least 10% disputed), or a `cannot` verdict.
  */
 import { translateWithGoAhead } from '../command.js';
 import type { LanguageRecord } from '../lock/format.js';

@@ -60,7 +60,7 @@ describe('translate.lock format', () => {
     );
   });
 
-  it('round-trips, keeping fields this version does not name (how Phase 9 extends it)', () => {
+  it('round-trips, keeping fields this version does not name (how a later version extends it)', () => {
     const text = serializeLock(sample());
     expect(serializeLock(parseLock(text, 'x'))).toBe(text);
     expect(parseLock(text, 'x').entries['fr']?.['a.key']?.['future']).toEqual({ a: 2, z: 1 });

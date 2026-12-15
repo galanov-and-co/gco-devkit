@@ -163,7 +163,7 @@ export interface TemplateContext {
 }
 
 /**
- * F15: a worker/go component left unbound by an ambiguous DB spec, as
+ * A worker/go component left unbound by an ambiguous DB spec, as
  * surfaced to the README template.
  */
 export interface UnboundComponentNotice {

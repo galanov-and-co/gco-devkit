@@ -188,7 +188,7 @@ function runStepScript(script: string, env: Record<string, string>, cwd: string)
 /**
  * PATH that puts a `jq` behaving as jq 1.6 does first: under `-e`, blank input prints nothing
  * and exits 0, where jq 1.7 exits 4. jq 1.6 is what Ubuntu 22.04 ships and what the CI runners
- * ran when a `jq -e` guard let `''` through (gco-devkit#600, review cycle 3). Every other call,
+ * ran when a `jq -e` guard let `''` through (gco-devkit#600). Every other call,
  * and every `-e` call with input, goes to the real jq.
  */
 function makeJq16Shim(): Record<string, string> {

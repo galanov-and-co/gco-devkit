@@ -796,8 +796,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   // secret-scan scripts and only one of them is a gate. `scan:secrets` is `dir`
   // mode — a working-tree scan, local convenience only; `scan:secrets:history` is
   // what every CI caller runs (`secret-scan.yml` passes `scan-mode: history`
-  // explicitly) and what the `main` ruleset requires. scan-contract.md §2 measured
-  // the difference on the most common real leak — a credential committed and then
+  // explicitly) and what the `main` ruleset requires. The difference was measured
+  // on the most common real leak — a credential committed and then
   // removed in the next commit, which is what a developer does on noticing:
   // `dir` exits 0, `git` exits 1. Covering only `dir` here would be covering the
   // one mode that is not a gate.
@@ -936,7 +936,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         { File: mutations.SECRET_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE },
       ]);
 
-      // The `--redact` half of the contract (scan-contract.md §4): for a secret
+      // The `--redact` half of the contract: for a secret
       // scanner the finding IS the credential, so the scan must never echo it.
       // Checked on the RAW output, not the stripped one — a credential leaking
       // anywhere at all is the failure, including into a command echo.

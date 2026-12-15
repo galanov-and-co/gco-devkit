@@ -918,8 +918,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(runCheck(root)).toEqual([]);
   });
 
-  // decisions.md PD-111 gap 2: translate writes a pseudo-locale from English, so no value in it is manual. Every fix
-  // is to delete the keys: the Owned row reads a deleted key as what translate recorded, and translate writes it again.
+  // translate writes a pseudo-locale from English, so no value in it is manual. Every fix is to delete the keys: the
+  // Owned row reads a deleted key as what translate recorded, and translate writes it again.
   it.each(['en-XA', 'ar-XB'])('refuses a value marked "manual": true in the pseudo-locale %s, naming the catalog', (tag) => {
     const root = translatedFixture('web-only');
     const file = `i18n/${tag}.json`;
@@ -1075,7 +1075,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(runPreflight(root)).toEqual([]);
   });
 
-  // PD-113: the lock is no tamper seal. A value edited together with its entry is what a merge of two translates leaves.
+  // The lock is no tamper seal. A value edited together with its entry is what a merge of two translates leaves.
   it('passes a value edited together with its lock entry', () => {
     const root = translatedFixture('web-only');
     const catalog = readJson<Catalog>(root, 'i18n/fr.json');
@@ -1143,7 +1143,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       writeJson(root, file, catalog);
     }
 
-    /** What a translate before PD-111 did with the mark: recorded the entry as manual and the file's hash. */
+    /** What an earlier translate did with the mark: recorded the entry as manual and the file's hash. */
     function settle(root: string, key: string, message: string): void {
       const lockFile = path.join(root, LOCK_FILE);
       const lock = readLock(lockFile);
@@ -1173,7 +1173,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       await translatesBack(root, ['home.title']);
     });
 
-    // A translate before PD-111 kept the mark and recorded the entry as manual.
+    // An earlier translate kept the mark and recorded the entry as manual.
     it('a mark an earlier translate settled, also when the mark is then removed by hand', async () => {
       const root = await translated();
       mark(root, 'home.title', 'Hand');

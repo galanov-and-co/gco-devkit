@@ -1,5 +1,5 @@
 /**
- * Blind mode's two draws — contract §7's token assignment and display order.
+ * Blind mode's two draws — the token assignment and display order.
  *
  * **Internal — not re-exported by `src/index.ts`.** `sheet.ts` is the only
  * caller. It lives apart from `sheet.ts` because everything that module exports
@@ -26,11 +26,11 @@ export interface BlindAxis {
  * 1. **Token assignment** is a fresh random permutation, so `A` is not the
  *    config's first arm. Deriving tokens from `armId` — or from config
  *    position — would be invertible by anyone holding `run.config.ts`, which is
- *    the maintainer doing the grading (phase-4-review-surface.md).
+ *    the maintainer doing the grading.
  * 2. **Display order** is a second, independent permutation, so column position
  *    is not a stable label either. Habit 1 is *shuffle* **and** hide labels;
  *    with arms in fixed columns a grader learns the position within a screen
- *    and the blinding is theatre (decisions §9).
+ *    and the blinding is theatre.
  *
  * A single draw could be made to serve both, but only by making the emitted
  * `arms` array a sorted `["A","B","C"]` — at which point the two properties are
@@ -53,11 +53,10 @@ export function blindAxis(ids: readonly string[], random: () => number): BlindAx
 /**
  * `A`, `B`, … `Z`, `AA`, `AB`, … — spreadsheet-column tokens.
  *
- * §7 says "a per-invocation random permutation of `A`, `B`, `C`…" and stops at
- * the ellipsis. A study of more than 26 arms or subjects is not a shape this
- * tool expects, but running out of letters must not produce a collision that
- * silently merges two arms into one column, so the sequence continues rather
- * than wrapping.
+ * The tokens are a per-invocation random permutation of `A`, `B`, `C`…. A
+ * study of more than 26 arms or subjects is not a shape this tool expects, but
+ * running out of letters must not produce a collision that silently merges two
+ * arms into one column, so the sequence continues rather than wrapping.
  */
 function tokenAt(index: number): string {
   let remaining = index;

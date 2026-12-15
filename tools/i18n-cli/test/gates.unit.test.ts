@@ -82,9 +82,9 @@ describe('gco-i18n pseudo-scan', () => {
   });
 
   /**
-   * An Astro SSR website's production dry run (decisions.md PD-115): the upload holds the real catalogs, `.assetsignore`
-   * keeps the pseudo ones back, and the outdir's entrypoint chunk carries the server manifest, which names every
-   * `public/` file. `ignore` is what the log reports ignored.
+   * An Astro SSR website's production dry run: the upload holds the real catalogs, `.assetsignore` keeps the pseudo
+   * ones back, and the outdir's entrypoint chunk carries the server manifest, which names every `public/` file.
+   * `ignore` is what the log reports ignored.
    */
   function ssrDryRun(name: string, ignore: readonly string[]): { log: string; out: string } {
     const assets = path.join(scratch, name, 'client');
@@ -109,7 +109,7 @@ describe('gco-i18n pseudo-scan', () => {
     return { log, out };
   }
 
-  it("passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored (PD-115)", () => {
+  it("passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored", () => {
     const { log, out } = ssrDryRun('ssr', ['_i18n/ar-XB.json', '_i18n/en-XA.json']);
     const green = run('pseudo-scan', '--wrangler-log', log, '--dir', out);
     expect(green).toMatchObject({ status: 0, stderr: '' });
@@ -219,7 +219,7 @@ describe('gco-i18n pseudo-scan', () => {
     expect(named.stderr).toMatch(/: locales\/en-XA\.js: path "en-XA\.js"\n$/);
   });
 
-  it("--upload-form passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored (PD-115)", async () => {
+  it("--upload-form passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored", async () => {
     const { log } = ssrDryRun('ssr-form', ['_i18n/ar-XB.json', '_i18n/en-XA.json']);
     const manifest = readFileSync(path.join(import.meta.dirname, 'fixtures/pseudo-scan/entrypoints.mjs'), 'utf8');
     const form = await uploadForm('ssr', [METADATA, { name: 'chunks/entrypoints_DONh-Mex.mjs', type: MODULE, content: manifest }]);

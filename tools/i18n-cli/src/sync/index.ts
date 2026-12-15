@@ -32,7 +32,7 @@ const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 /**
  * `.assetsignore`: the pseudo-locales' pages and catalogs never upload. `**`-anchored, so wrangler's
  * matcher ignores them at the assets root and under a website's `base` alike (`/<name>/en-XA/`), never a real
- * language's (decisions.md PD-114).
+ * language's.
  */
 const PSEUDO = PSEUDO_LOCALES.map((pseudo) => pseudo.code);
 export const ASSETS_IGNORE = [
@@ -193,8 +193,8 @@ export function generate(
 }
 
 /**
- * The product as a run scoped to `names` sees it: those components alone (`sync --component`, decisions.md PD-114).
- * The spec, the catalogs and the lock stay whole, so the product-level files are written as an unscoped run writes them.
+ * The product as a run scoped to `names` sees it: those components alone (`sync --component`). The spec, the catalogs
+ * and the lock stay whole, so the product-level files are written as an unscoped run writes them.
  */
 export function scoped(product: Product, names?: readonly string[]): Product {
   if (names === undefined) return product;
@@ -228,7 +228,7 @@ export interface SyncResult {
 /**
  * Writes what `generate` returns where it differs, prunes the built directories, and records the hashes. `components`
  * scopes the run to the named components and the product-level files: every other component's files are neither
- * written nor pruned, and the lock keeps their recorded hashes (decisions.md PD-114).
+ * written nor pruned, and the lock keeps their recorded hashes.
  *
  * Scoped runs go concurrently (lefthook's parallel hooks, `pnpm -r`), so every file is written by rename, pruning
  * leaves a live writer's temporary alone, and the lock is re-read under its hold and given this run's changes alone

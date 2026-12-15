@@ -7,7 +7,7 @@
  * lazily, so a fixture directory needs only the files the question it asks
  * reads.
  *
- * Ported from the Phase 3 S4 probe (gco-devkit `spike/i18n-probe` at cdb54211,
+ * Ported from the spike's probe (gco-devkit `spike/i18n-probe` at cdb54211,
  * `spike/probe/probe-intl.mjs`), display names dropped.
  */
 
@@ -50,7 +50,7 @@ export interface CldrLocaleData {
     readonly standWide: string;
     readonly standAbbreviated: string;
   };
-  /** Every Gregorian month name the month-name rule reads (decisions.md PD-52). */
+  /** Every Gregorian month name the month-name rule reads. */
   readonly months: readonly MonthNames[];
   readonly day: { readonly long: readonly string[]; readonly short: readonly string[]; readonly narrow: readonly string[] };
   readonly list: Readonly<Record<string, string>>;
@@ -255,11 +255,10 @@ export function cldrFromSnapshot(snapshot: CldrSnapshot): Cldr {
 const MONTH_PLACEHOLDER = /^M\d\d$/;
 
 /**
- * `cldr.<set>` per decisions.md PD-52 ("Two layers"): false for every set
- * where CLDR has no locale for the code; `date` false also where any
- * Gregorian month name CLDR resolves for it, wide or abbreviated, format or
- * stand-alone, is root's `M\d\d` placeholder; true otherwise, root-equal data
- * included. Narrow names are not read: root's are the digits 1–12.
+ * `cldr.<set>`: false for every set where CLDR has no locale for the code; `date` false also where any
+ * Gregorian month name CLDR resolves for it, wide or abbreviated, format or stand-alone, is root's `M\d\d`
+ * placeholder; true otherwise, root-equal data included. Narrow names are not read: root's are the digits
+ * 1–12.
  */
 export function cldrFlags(cldr: Cldr, code: string): Record<DataSet, boolean> {
   const months = cldr.months(code);
@@ -270,8 +269,8 @@ export function cldrFlags(cldr: Cldr, code: string): Record<DataSet, boolean> {
 
 /**
  * `plurals: other` where CLDR has no locale for the code, or has one but no plural rules for its language, so
- * they resolve to root's `other` (decisions.md PD-52: the 40 and the 25, which engines print as en-US). A
- * language whose own CLDR rules have `other` only (`ja`, `zh`) keeps `cldr`: engines print its rules.
+ * they resolve to root's `other` (engines print them as en-US). A language whose own CLDR rules have `other`
+ * only (`ja`, `zh`) keeps `cldr`: engines print its rules.
  */
 export function pluralsOf(cldr: Cldr, code: string): 'cldr' | 'other' {
   return cldr.localeName(code) === null || cldr.pluralRules(code) === null ? 'other' : 'cldr';

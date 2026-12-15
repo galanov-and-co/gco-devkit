@@ -1,7 +1,7 @@
 /**
- * The look-alike fold (decisions.md PD-137): a letter of another script that a model writes for one of the
- * language's own that looks the same is written as the language's own before the validators read the message. It
- * runs on a model's answer in `translate` alone: `check` and a `manual` value keep the script check's refusal.
+ * The look-alike fold: a letter of another script that a model writes for one of the language's own that looks the
+ * same is written as the language's own before the validators read the message. It runs on a model's answer in
+ * `translate` alone: `check` and a `manual` value keep the script check's refusal.
  */
 import { rewriteLiterals } from '@galanov-and-co/i18n/build';
 

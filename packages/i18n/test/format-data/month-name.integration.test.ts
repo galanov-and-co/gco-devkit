@@ -1,8 +1,8 @@
 /**
- * The month-name exception's control (decisions.md PD-52) in Node: a fixture registry with `ny`'s `cldr.date` set
- * true, and `ny`'s own CLDR 48 date data (`ny-own-date.ts`) where the pinned FormatJS has none, so it loads, prints
- * "2026 M01 15", and the root-pattern assert throws naming `ny` and `date`. The exception itself (`ny`'s date is its
- * proxy's, and nothing throws) is in `root-pattern.integration.test.ts`.
+ * The month-name exception's control in Node: a fixture registry with `ny`'s `cldr.date` set true, and `ny`'s own
+ * CLDR 48 date data (`ny-own-date.ts`) where the pinned FormatJS has none, so it loads, prints "2026 M01 15", and
+ * the root-pattern assert throws naming `ny` and `date`. The exception itself (`ny`'s date is its proxy's, and
+ * nothing throws) is in `root-pattern.integration.test.ts`.
  */
 import { describe, expect, it, vi } from 'vitest';
 

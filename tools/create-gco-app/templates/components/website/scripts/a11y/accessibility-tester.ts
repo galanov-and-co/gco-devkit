@@ -80,7 +80,7 @@ export interface AxeReport {
  * Counts the page's open reads: each `fetch` until it answers, each body's `json()` or `text()` until it is read. A
  * chained read, one the page starts once an earlier read is done, holds the scan when the page starts it in the same
  * run of microtasks, in the next task (`setTimeout(0)`) or in the next frame's callbacks: the count, or the frame
- * boundary `settledPredicate` waits across, covers it (galanov-and-co/freerun#175 review: 20/20). Started after two
+ * boundary `settledPredicate` waits across, covers it (20/20 runs). Started after two
  * frames it is missed (0/20), and after a 10 ms timer almost always (caught 1/20). A string, not a function: tsx adds
  * `__name` calls to a function's source, and the page has no `__name`.
  */

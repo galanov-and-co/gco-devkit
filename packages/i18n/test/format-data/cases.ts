@@ -1,6 +1,6 @@
 /**
- * S4's three FormatJS gaps (phase-7-cldr-data.md "Three FormatJS gaps S4 found"), as CLDR 48 prints them: one table
- * the Node, workerd and Chromium tests each check on their runtime's FormatJS path.
+ * FormatJS's three gaps, as CLDR 48 prints them: one table the Node, workerd and Chromium tests each check on their
+ * runtime's FormatJS path.
  */
 
 /** The probe's value, date and options (scripts/probe/probe-intl.ts). */
@@ -9,9 +9,9 @@ export const DAY = Date.UTC(2026, 0, 15, 12);
 export const DATE_OPTIONS = { dateStyle: 'long', timeZone: 'UTC' } as const;
 
 /**
- * (ii): the relative time of 3 days for the 9 registry languages that throw on a forced FormatJS path without the
- * `other` fallback: 8 of S4's 12 (PD-133 excluded ab, bua and ceb; myv formats its relative time as ru since decision
- * 78, whose data holds `one`), and ts, whose carried data holds only `other` where its plural rules select `one`.
+ * The relative time of 3 days for the 9 registry languages that throw on a forced FormatJS path without the
+ * `other` fallback. myv is not among them: it formats its relative time as ru, whose data holds `one`. ts is: its
+ * carried data holds only `other` where its plural rules select `one`.
  */
 export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
   ki: '+3 d',
@@ -37,11 +37,11 @@ export const RELATIVE_ONE_DAY: Readonly<Record<string, string>> = Object.fromEnt
   Object.entries(RELATIVE_THREE_DAYS).map(([code, three]) => [code, three.replace('3', '1')]),
 );
 
-/** (i): `kmr` with its alias target `ku`'s data, every set. */
+/** `kmr` with its alias target `ku`'s data, every set. */
 export const KMR = { number: '1.234.567,891', date: '15ê rêbendana 2026an', relativeTime: 'piştî 3 rojan', list: 'A, B û C' };
 
 /**
- * (iii): the he list as ICU prints it, `ו-` before a Latin item and `ו` before a Hebrew one. FormatJS prints the same
+ * The he list as ICU prints it, `ו-` before a Latin item and `ו` before a Hebrew one. FormatJS prints the same
  * from intl-listformat 8.4.0; before it, CLDR's pattern as written (`A וB`).
  */
 export const HE_LIST = {
@@ -53,15 +53,15 @@ export const HE_LIST = {
 export const HAW_DATE = '15 Ianuali 2026';
 
 /**
- * S4's Tier 1 gaps in workerd 2026-08-15 and Chrome 153 (results.md "Step 3.3 (S4)"). Neither engine has a usable
- * number, date, relative time or list for any of the 22, so each loads all four there. Most are sets the engine
- * does not claim. `az`, `kk`, `pa` and `uz` it claims for number and date, which move with its default locale, and
- * for relative time, where it prints root's data; `kk` alone it claims for list, root's data again.
+ * The Tier 1 gaps in workerd 2026-08-15 and Chrome 153. Neither engine has a usable number, date, relative time or
+ * list for any of the 22, so each loads all four there. Most are sets the engine does not claim. `az`, `kk`, `pa` and
+ * `uz` it claims for number and date, which move with its default locale, and for relative time, where it prints
+ * root's data; `kk` alone it claims for list, root's data again.
  */
 export const TIER1_GAPS = ['az', 'ha', 'hy', 'ig', 'is', 'ka', 'kk', 'km', 'ky', 'lo', 'mk', 'mn', 'my', 'ne', 'or', 'pa', 'ps', 'si', 'sq', 'uz', 'yo', 'zu'];
 
 /**
- * Time zones on the FormatJS date path (decisions.md PD-88). 22:00 UTC on 15 January 2026 is already 16 January in
+ * Time zones on the FormatJS date path. 22:00 UTC on 15 January 2026 is already 16 January in
  * `Asia/Yerevan`, which FormatJS's time-zone data holds, at +04:00 all year: an offset FormatJS formats without data,
  * so the named zone's render is checked against its offset's.
  */

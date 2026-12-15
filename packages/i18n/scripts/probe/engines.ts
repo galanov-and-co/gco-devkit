@@ -6,7 +6,7 @@
  * (README "Re-probing the engines"). Node, the FormatJS realm and the fakes
  * need nothing beyond this package's devDependencies.
  *
- * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211).
+ * Ported from the spike's probe (`spike/probe/probe-intl.mjs` at cdb54211).
  */
 
 import type * as Esbuild from 'esbuild';
@@ -41,9 +41,9 @@ export function runNode(codes: readonly string[], inputs: Inputs): EngineRun {
 }
 
 /**
- * The second default locale every engine that can be started under one is probed under (decisions.md PD-141):
- * Arabic as written in Egypt, whose script and digits are not English's, so output borrowed from the default shows.
- * `lcAll` is the `LC_ALL` Node and workerd read at startup, `locale` a browser context's.
+ * The second default locale every engine that can be started under one is probed under: Arabic as written in
+ * Egypt, whose script and digits are not English's, so output borrowed from the default shows. `lcAll` is the
+ * `LC_ALL` Node and workerd read at startup, `locale` a browser context's.
  */
 export const SECOND_DEFAULT = { lcAll: 'ar_EG.UTF-8', locale: 'ar-EG' } as const;
 
@@ -129,9 +129,9 @@ export function truncationChain(code: string): string[] {
 }
 
 /**
- * The FormatJS polyfills (forced over a fresh realm's native Intl) with, per code, every locale-data file on
- * its truncation chain and on its CLDR alias target's (`kmr` loads `ku`, decisions.md PD-54): what a runtime
- * loading the language's own data under option B can resolve it to. `dir` is a node_modules holding
+ * The FormatJS polyfills (forced over a fresh realm's native Intl) with, per code, every locale-data file on its
+ * truncation chain and on its CLDR alias target's (`kmr` loads `ku`): what a runtime loading the language's own
+ * data can resolve it to. `dir` is a node_modules holding
  * @formatjs/* and esbuild.
  */
 export async function runFormatjs(
@@ -289,10 +289,10 @@ interface PlaywrightType {
 /**
  * The build string a Playwright browser is recorded under. WebKit's names Playwright's browser revision too
  * (`webkit 26.6 (playwright webkit v2359)`): Playwright ships new WebKit builds under one version string
- * (1.63.0's v2359 and 1.64.0-alpha's v2367 both report 26.6), and CI holds WebKit to its build alone
- * (decisions.md PD-70), so the version string cannot identify it. The revision is read from the path of the
- * executable Playwright launches (`…/webkit-2359/…`), which is the build that runs, platform overrides included.
- * Chromium and Firefox are re-probed in CI, so a moved build that prints differently fails on its verdicts.
+ * (1.63.0's v2359 and 1.64.0-alpha's v2367 both report 26.6), and CI holds WebKit to its build alone, so the
+ * version string cannot identify it. The revision is read from the path of the executable Playwright launches
+ * (`…/webkit-2359/…`), which is the build that runs, platform overrides included. Chromium and Firefox are
+ * re-probed in CI, so a moved build that prints differently fails on its verdicts.
  */
 function playwrightBuildOf(target: 'chromium' | 'webkit' | 'firefox', type: PlaywrightType, browser: PlaywrightBrowser): string {
   const version = `${target} ${browser.version()}`;

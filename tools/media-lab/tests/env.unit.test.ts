@@ -73,14 +73,14 @@ describe('loadFalKey', () => {
   });
 
   /**
-   * **REVERSED by contract §12's amendment of 2026-08-16.** Kept rather than
-   * deleted, because the old expectation is the thing that must stay wrong.
+   * **REVERSED.** Kept rather than deleted, because the old expectation is
+   * the thing that must stay wrong.
    *
    * This previously asserted that a missing `$MEDIA_LAB_ENV` path *falls through
-   * to the home file* and returned that key. §12 now says the opposite:
+   * to the home file* and returned that key. The rule is the opposite:
    * "`$MEDIA_LAB_ENV` is authoritative when set, and does not fall through at
    * all: if it names a path that does not exist, that is exit 3 with
-   * `E_NO_CREDENTIAL`, not a reason to try candidate 2." The old §12 stated the
+   * `E_NO_CREDENTIAL`, not a reason to try candidate 2." The old rule stated the
    * fall-through *and* justified it with "a typo'd `$MEDIA_LAB_ENV` failing
    * loudly beats silently reading a stale key from somewhere else" — the
    * behaviour the rule prevented.
@@ -145,7 +145,7 @@ describe('loadFalKey', () => {
    * as candidate 2, which is what this sets up: `$MEDIA_LAB_ENV` is
    * `~/.config/media-lab/.env` itself, and that file does not exist.
    *
-   * §12's rule is about the *override*, not about the path: an override naming
+   * The rule is about the *override*, not about the path: an override naming
    * a path that does not exist refuses, whatever that path happens to be. So
    * this must be `E_NO_CREDENTIAL` — and the tool file below carries a
    * resolvable key, so a candidate-identification refactor that decided "this
@@ -179,7 +179,7 @@ describe('loadFalKey', () => {
    * treating it as a set-but-missing path would refuse on every shell that
    * exports the variable empty, and treating it as a candidate would resolve
    * the process's own working directory. It reads as unset, which is also how
-   * `$MEDIA_LAB_STUDY` (§1) behaves — one rule for both of the tool's
+   * `$MEDIA_LAB_STUDY` behaves — one rule for both of the tool's
    * environment overrides.
    *
    * Two halves, and both are needed: the empty value must not *refuse*, and it
@@ -201,7 +201,7 @@ describe('loadFalKey', () => {
    * The other half of the same pin. With every file absent, an empty override
    * must refuse the way an *unset* one does — "no env file exists on the
    * resolution order" — and must never be reported as an override path that
-   * does not exist, which is the message §12 reserves for a real typo.
+   * does not exist, which is the message reserved for a real typo.
    */
   it('refuses as an unset override would when $MEDIA_LAB_ENV is empty and no file exists', () => {
     process.env['MEDIA_LAB_ENV'] = '';
@@ -221,8 +221,7 @@ describe('loadFalKey', () => {
   /**
    * The override's *existence* is what is authoritative, not its contents: an
    * override that exists and sets no key still refuses, and still does not fall
-   * through. That rule is unchanged by the amendment and is asserted here so the
-   * two halves cannot drift apart.
+   * through. That is asserted here so the two halves cannot drift apart.
    */
   it('refuses an existing $MEDIA_LAB_ENV file that sets no FAL_KEY, without falling through', () => {
     process.env['MEDIA_LAB_ENV'] = overrideEnv;
@@ -242,8 +241,8 @@ describe('loadFalKey', () => {
   });
 
   /**
-   * Candidates 2 and 3 keep their fall-through — the amendment narrowed the
-   * change to candidate 1, and this is what says so. A missing home file still
+   * Candidates 2 and 3 keep their fall-through — only candidate 1
+   * is authoritative, and this is what says so. A missing home file still
    * reaches the tool directory.
    */
   it('still falls through a missing home file to the tool file', () => {
@@ -318,13 +317,13 @@ describe('loadFalKey', () => {
   });
 
   /**
-   * **§12's refusal, exercised entirely through the `env` seam.**
+   * **The refusal, exercised entirely through the `env` seam.**
    *
    * No `process.env` is touched in this test body: the override, the home
    * file's presence and the tool file's key are all supplied as values. Before
    * the seam existed this test could not be written at all — `$MEDIA_LAB_ENV`
    * was a process-global read — and a probe that had to mutate the process
-   * instead is how three credential measurements in this phase came back wrong.
+   * instead is how three credential measurements came back wrong.
    */
   it('refuses a missing $MEDIA_LAB_ENV supplied through options.env, with no process.env mutation', () => {
     const absent = path.join(root, 'nowhere', 'absent.env');
@@ -371,7 +370,7 @@ describe('loadFalKey', () => {
    * `process.loadEnvFile` does not overwrite a variable `process.env` already
    * carries, so an injected env without a credential, over a process that has
    * one, would otherwise read the ambient key back out and report that the file
-   * supplied it — the same false positive the §12 amendment was written for,
+   * supplied it — the same false positive an authoritative override prevents,
    * one layer down. The ambient value is deliberately set here, and must not
    * reach the result.
    */

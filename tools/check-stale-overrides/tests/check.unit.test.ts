@@ -828,7 +828,7 @@ describe('--apply leaves no lockfile behind in a tree that had none', () => {
 /**
  * The tree the ticket was reported against, reduced to what decides the
  * verdicts and reproduced faithfully by a real `pnpm install` in
- * `scratch/fixture` (see the plan's empirical checks).
+ * `scratch/fixture`.
  *
  * `js-yaml` resolves twice and NEITHER resolution is 4.3.0:
  *
@@ -1123,7 +1123,7 @@ function fixtureLock(name: string): string {
   return readFileSync(new URL(`fixtures/${name}.probe-lock.yaml`, import.meta.url), 'utf8');
 }
 
-describe('#484 review — a name resolved by git, tarball or file: is not an unused name', () => {
+describe('a name resolved by git, tarball or file: is not an unused name', () => {
   /**
    * `packages/app` declares `"js-yaml": "github:nodeca/js-yaml#4.1.0"`. The
    * probe lockfile keys it
@@ -1204,7 +1204,7 @@ describe('#484 review — a name resolved by git, tarball or file: is not an unu
   });
 });
 
-describe('#484 review — the pnpm-generated fixtures grade as the enumeration says', () => {
+describe('the pnpm-generated fixtures grade as the enumeration says', () => {
   it('row 3, the ticket cell, over a real probe lockfile', () => {
     const { entry, outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
 
@@ -1237,7 +1237,7 @@ describe('#484 review — the pnpm-generated fixtures grade as the enumeration s
   });
 });
 
-describe('#484 review — the vacuous-pass error names the remedy', () => {
+describe('the vacuous-pass error names the remedy', () => {
   it('tells the reader what to do rather than only that it could not judge', () => {
     const { outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
     const error = outcome.report.errors.join('\n');

@@ -1,6 +1,6 @@
-// `query()`: the one selection function `issues list`, `ready --all` and the agent hub share
-// (plan step 2.7; proposal §7; RFC §13). Filters are ROLES — never display strings — and the
-// function, not its caller, decides what the read costs.
+// `query()`: the one selection function `issues list`, `ready --all` and the agent hub share.
+// Filters are ROLES — never display strings — and the function, not its caller, decides what
+// the read costs.
 //
 //   query({ context, role: 'startable', not: { role: 'human-gated' }, sort: 'canonical' })
 //
@@ -29,8 +29,8 @@
 // | an organization issue field or a label | ONE Search request (paged only past 100 matches), in the `search` pool |
 // | anything on the project (e.g. `Status`) | the board scan, 100 items a page, in the `graphql` pool |
 //
-// `sort: 'canonical'` touches the `ordering` field; since step 4.3 moved `Priority` to the
-// organization a canonical sort no longer forces a board read by itself. Both reads select the
+// `sort: 'canonical'` touches the `ordering` field; with `Priority` on the
+// organization, a canonical sort does not force a board read by itself. Both reads select the
 // same population — the board's items that are issues or pull requests: the search is scoped to
 // `project:<organization>/<number>`, measured 2026-09-15 at 687 results against the board's
 // `items.totalCount` of 687.
@@ -54,13 +54,13 @@
 // | `project:galanov-and-co/6 field.start-date:"P1"` | 693 | THE WHOLE BOARD — a dropped predicate |
 //
 // Three consequences. `field.<name>:*` must never be used as "has a value" — it is the vacuous
-// form. A value predicate is proven to be evaluated, though no issue in the organization
-// carried an issue-field value on that date, so the positive side of the option-value form is
-// first provable after the values are copied (plan step 4.13). And — the one that shapes the
-// code — A BROKEN VALUE QUALIFIER RETURNS EVERYTHING, not nothing: the last row is a board
-// scope with a value predicate the field cannot parse, and it matched all 693 items. So a
-// caller may NOT treat a search reply as filtered. `set --priority` re-asserts the band on
-// what came back and refuses a broad match; see `printBand`.
+// form. A value predicate is proven to be evaluated, though no issue in the organization carried
+// an issue-field value on that date, so the positive side of the option-value form is first
+// provable after the values are copied. And — the one that shapes the code — A BROKEN VALUE
+// QUALIFIER RETURNS EVERYTHING, not nothing: the last row is a board scope with a value predicate
+// the field cannot parse, and it matched all 693 items. So a caller may NOT treat a search reply
+// as filtered. `set --priority` re-asserts the band on what came back and refuses a broad match;
+// see `printBand`.
 
 import {
   hoistIssueFieldValues,
@@ -269,9 +269,9 @@ interface SearchReply {
 /**
  * Every issue one search text matches, as flat items — the Search-pool read, paged.
  *
- * Shared by `query()`'s search plan and by `set --priority`'s band print (plan step 4.5),
- * which asks for one band by value rather than by role. A search that could not be complete
- * FAILS rather than returning a prefix: a partial listing cannot show an item is absent.
+ * Shared by `query()`'s search plan and by `set --priority`'s band print, which asks for one band
+ * by value rather than by role. A search that could not be complete FAILS rather than returning a
+ * prefix: a partial listing cannot show an item is absent.
  */
 export async function searchIssues({
   context,

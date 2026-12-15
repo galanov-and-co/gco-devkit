@@ -1,6 +1,6 @@
 /**
- * The look-alike fold (src/translate/lookalikes.ts, decisions.md PD-137): Latin æ written for Ossetian's Cyrillic ӕ.
- * Step 10's template run left `os` with 17 of 19 keys disputed over that one letter.
+ * The look-alike fold (src/translate/lookalikes.ts): Latin æ written for Ossetian's Cyrillic ӕ.
+ * A template run once left `os` with 17 of 19 keys disputed over that one letter.
  */
 import { compileSource } from '@galanov-and-co/i18n/build';
 import path from 'node:path';
@@ -28,7 +28,7 @@ describe('the look-alike fold: the text', () => {
     expect(fold('Ӕгас цу')).toEqual({ message: 'Ӕгас цу', letters: 0 });
   });
 
-  // E2: each of these was rewritten, and then passed, when the fold ran on the raw ICU string.
+  // Each of these was rewritten, and then passed, when the fold ran on the raw ICU string.
   const untouched: [string, string, string][] = [
     ['a URL', 'кæс https://www.færøerne.dk/æ', 'кӕс https://www.færøerne.dk/æ'],
     ['a URL in capitals, as the script check exempts it', 'кæс HTTPS://FÆR.dk', 'кӕс HTTPS://FÆR.dk'],
@@ -66,7 +66,7 @@ describe('the look-alike fold: the text', () => {
     expect(fold('дæ {')).toEqual({ message: 'дæ {', letters: 0 });
   });
 
-  // E1: the fold was keyed by script, so every Cyrillic language took the letter; these alphabets have no ӕ.
+  // The fold was keyed by script, so every Cyrillic language took the letter; these alphabets have no ӕ.
   for (const tag of ['ru', 'uk', 'bg', 'kk', 'sr', 'mn', 'uz-Cyrl', 'da']) {
     it(`does nothing in ${tag}`, () => {
       expect(fold('Слово [æ] тест', tag)).toEqual({ message: 'Слово [æ] тест', letters: 0 });

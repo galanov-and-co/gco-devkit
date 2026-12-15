@@ -1,8 +1,8 @@
 /**
- * The correctness suite in Chromium, WebKit and Gecko and in the workerd build the registry's workerd column was probed on (both
- * from `probe-engines/`), and an `alt` and an `aria-label` from `t` read back from the DOM by code points in
- * Chromium, WebKit and Gecko: they keep their isolates, as decisions.md PD-47 keeps them in attributes.
- * Setup as `test/registry/registry.engines.test.ts` describes.
+ * The correctness suite in Chromium, WebKit and Gecko and in the workerd build the registry's workerd column was
+ * probed on (both from `probe-engines/`), and an `alt` and an `aria-label` from `t` read back from the DOM by
+ * code points in Chromium, WebKit and Gecko: they keep their isolates, since a person reads or hears both. Setup
+ * as `test/registry/registry.engines.test.ts` describes.
  */
 import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
@@ -69,8 +69,8 @@ async function withPage<R>(target: Target, run: (page: Page, version: string) =>
 }
 
 /**
- * Plural sets nothing resolves: the pinned plural exceptions (`plural-exceptions.ts`; decisions.md PD-140), which
- * the registry test refuses too.
+ * Plural sets nothing resolves: the pinned plural exceptions (`plural-exceptions.ts`), which the registry test
+ * refuses too.
  */
 const unresolvedPlurals = (engine: 'chromium' | 'webkit' | 'gecko'): string[] =>
   PLURAL_EXCEPTIONS.filter((exception) => exception.engine === engine).map((exception) => `${exception.code}.plural`);

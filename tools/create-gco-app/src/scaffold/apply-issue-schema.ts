@@ -143,9 +143,8 @@ export async function applyIssueSchema(
  *
  * SEPARATED FROM THE CLI SO IT CAN BE TESTED. This step never aborts the scaffold, so
  * its output is the whole of its signal, and until this existed the branch deciding
- * that signal was reached by no test at all — the plan's own review recorded the print
- * path as covered by nothing. A pure function is testable without driving the prompt
- * library, and the CLI is left with nothing but the rendering.
+ * that signal was reached by no test at all. A pure function is testable without
+ * driving the prompt library, and the CLI is left with nothing but the rendering.
  */
 export function reportFor(result: ApplyIssueSchemaResult, projectName: string): {
   /** `error` is a finding about the store; `warn` is a gap in the machine. */

@@ -224,7 +224,7 @@ describe('preflight', () => {
       refusal('mobile/app/package.json', '6.9.0', apps('haw', HAW)),
     ]);
     // Control: at tier 0 the Worker gets no FormatJS data and the app ships neither haw nor ps, so 7.5.2 and 9.3.14
-    // pass there. The web page's ar-XB page bundles ar's date and list data (PD-108), so only its date install is refused.
+    // pass there. The web page's ar-XB page bundles ar's date and list data, so only its date install is refused.
     const old = { ...own, '.': '7.5.2', 'number:website': '9.3.14', 'number:workers/api': '9.3.14' };
     expect(lines(runPreflight(product([], old, { tier: 0 }), 'sync'))).toEqual([
       refusal('website/package.json', '7.5.2', loads('web loads', 'date', DATE)),
@@ -298,8 +298,8 @@ describe('preflight', () => {
     }
   });
 
-  it('Versions: refuses a web page or Worker that gets a FormatJS package’s data without installing it (PD-110)', () => {
-    // web-only at tier 0: the page ships ar-XB outside production, which bundles ar's date and list data (PD-108).
+  it('Versions: refuses a web page or Worker that gets a FormatJS package’s data without installing it', () => {
+    // web-only at tier 0: the page ships ar-XB outside production, which bundles ar's date and list data.
     const root = copyFixture('web-only', { formatJs: false });
     const missing = (pkg: string, set: string, version: string): string =>
       `website/package.json ${pkg}: not installed; web loads the ${set} data sync writes for ar-XB, which needs ${pkg}. | install ${pkg} ^${version} there.`;
@@ -833,7 +833,7 @@ describe('preflight', () => {
     expect(lines(runPreflight(root, 'sync'))).toEqual([]);
   });
 
-  it('Language files: a deleted catalog is refused for check, naming the fix; sync is exempt and writes it (PD-14)', () => {
+  it('Language files: a deleted catalog is refused for check, naming the fix; sync is exempt and writes it', () => {
     const root = translatedFixture('web-only');
     rmSync(path.join(root, 'i18n/ru.json'));
     expect(lines(runPreflight(root, 'check'))).toEqual(['i18n/ru.json: missing. | run gco-i18n sync.']);

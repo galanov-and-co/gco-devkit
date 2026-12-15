@@ -2,7 +2,7 @@
  * `translate`'s core: plan, call, validate, write. Per language, per batch: one translate call, then one review call on
  * the reviewer's cell; a correction is validated and reviewed once more, and a key still failing after those two rounds
  * is written with the reviewer's best valid version, disputed with its reason. On Tiers 2–3 language-ID follows (lid/).
- * Under the retry rule (decisions.md PD-27), a key still disputed or mislabelled, or the whole batch after a `cannot`
+ * Under the retry rule, a key still disputed or mislabelled, or the whole batch after a `cannot`
  * verdict, is then translated and reviewed once on the retry row (route.ts), and the signals are computed after it.
  * Nothing that fails a validator is written. Each batch is written with its lock entries before the next call, and each
  * call is recorded in the go-ahead's ledger before it is made (budget.ts).
@@ -48,7 +48,7 @@ export interface RunOptions {
   readonly client: ModelClient;
   /** The translator's and the reviewer's cells on the default row (route.ts). */
   readonly cells: Cells;
-  /** The option-C retry row's cells; absent, there is no retry (`--category`, or options A and B). */
+  /** The retry row's cells; absent, there is no retry (`--category`). */
   readonly retry?: Cells;
   /** The go-ahead's caps; absent, no ledger is kept (tests). */
   readonly spend?: Spend;
@@ -64,13 +64,13 @@ export interface RunOptions {
    * them (plan.ts `redo`), so the run judges each whole; `only`, `keys` and `retryDisputed` are not read with it.
    */
   readonly redo?: readonly string[];
-  /** Output tokens per call (decisions.md PD-17). */
+  /** Output tokens per call. */
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
   readonly lid?: LanguageId;
   /**
-   * Review rounds per batch on the default row: 2 (the option-C retry keeps 1). A test sets 0 to write translations
-   * no review round reached.
+   * Review rounds per batch on the default row: 2 (the retry keeps 1). A test sets 0 to write translations no review
+   * round reached.
    */
   readonly rounds?: number;
 }
@@ -101,7 +101,7 @@ export interface LanguageResult {
    */
   readonly lid: readonly Outcome[];
   /**
-   * The run's verdict (decisions.md PD-15): the lowest of its batches' verdicts, each the lower of translator's and
+   * The run's verdict: the lowest of its batches' verdicts, each the lower of translator's and
    * reviewer's, over the batches holding a unit other than those only `--keys` plans (`Unit.forced`).
    */
   readonly verdict?: Verdict;
@@ -117,11 +117,11 @@ export interface LanguageResult {
   readonly unrecorded?: Verdict & { readonly kept?: Verdict['value'] };
   /** Why the language is over the qualification threshold after this run (`overThreshold`); absent when it is not. */
   readonly over?: string;
-  /** Keys translated again on the retry row (decisions.md PD-27, option C). */
+  /** Keys translated again on the retry row. */
   readonly retried: readonly string[];
   /** Look-alike letters of another script written as the language's own in this run's answers (lookalikes.ts); absent when none. */
   readonly folded?: number;
-  /** Reviewed on the translator's provider: only one provider was logged in (PD-18). */
+  /** Reviewed on the translator's provider: only one provider was logged in. */
   readonly singleProvider?: true;
   /** The translator's `doubt` notes, the English it found ambiguous, by key; absent when it raised none. */
   readonly doubts?: readonly Outcome[];
@@ -250,7 +250,7 @@ interface BatchRun extends Batch {
   readonly cells: Cells;
   /** Per key, why it is asked again. */
   readonly notes?: ReadonlyMap<string, string>;
-  /** Review rounds: 2, or 1 on the option-C retry (one translate and one review call). */
+  /** Review rounds: 2, or 1 on the retry (one translate and one review call). */
   readonly rounds?: number;
 }
 
@@ -344,10 +344,10 @@ async function languageId(session: Session, tag: string, input: { batch: BatchRu
 }
 
 /**
- * The option-C retry (decisions.md PD-27): the keys still disputed or mislabelled, or every key after a `cannot`
- * verdict, translated and reviewed once on the retry row. A retried key with a valid version takes it, with the
- * retry's cells, and its passage is labelled again; the batch's verdict is the retry's after a `cannot` the retry
- * answered readably, else the lower of the two. Returns the final states, the verdict and the keys retried.
+ * The retry: the keys still disputed or mislabelled, or every key after a `cannot` verdict, translated and reviewed
+ * once on the retry row. A retried key with a valid version takes it, with the retry's cells, and its passage is
+ * labelled again; the batch's verdict is the retry's after a `cannot` the retry answered readably, else the lower of
+ * the two. Returns the final states, the verdict and the keys retried.
  */
 async function retryRow(session: Session, tag: string, input: { batch: BatchRun; done: Done }): Promise<Done & { retried: string[] }> {
   const { batch, done } = input;
@@ -485,7 +485,7 @@ interface Tally {
 
 const newTally = (): Tally => ({ translated: 0, unchanged: [], disputed: [], failed: [], manual: [], lid: [], retried: [] });
 
-/** Whether a review of this run may run on its translator's provider (PD-18). */
+/** Whether a review of this run may run on its translator's provider. */
 const singleProvider = (session: Session): boolean => session.options.cells.singleProvider === true || session.options.retry?.singleProvider === true;
 
 /** One language's result from its tally, with its threshold reading from the lock. */
