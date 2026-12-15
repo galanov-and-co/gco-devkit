@@ -448,6 +448,38 @@ describe('addComponent — a second website rebases the first', () => {
     expect(await readText(smokePath)).toContain("page.goto('/en/')");
   }, 120_000);
 
+  it('gives an added worker its own smoke test, and touches no e2e file the project has', async () => {
+    const projectRoot = path.join(tmpDir, 'app');
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: projectRoot,
+      components: { website: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const e2e = (name: string): string => path.join(projectRoot, 'e2e', name);
+    const userSmoke = await readText(e2e('smoke.e2e.test.ts'));
+    await writeFile(e2e('jobs.smoke.e2e.test.ts'), '// mine\n', 'utf-8');
+
+    const added = await addComponent('worker', 'api', { projectRoot });
+    const kept = await addComponent('worker', 'jobs', { projectRoot });
+    // A host serves no HTTP, so it has no health endpoint to check.
+    await addDurableObject('tenant', { projectRoot });
+
+    expect(added.scaffoldedFiles).toContain('e2e/api.smoke.e2e.test.ts');
+    const smoke = await readText(e2e('api.smoke.e2e.test.ts'));
+    expect(smoke).toContain("test('api worker health endpoint responds @smoke'");
+    expect(smoke).toContain("request.get('/edge/api/health')");
+    expect(kept.scaffoldedFiles).not.toContain('e2e/jobs.smoke.e2e.test.ts');
+    expect(await readText(e2e('jobs.smoke.e2e.test.ts'))).toBe('// mine\n');
+    expect(await fileExists(e2e('tenant.smoke.e2e.test.ts'))).toBe(false);
+    expect(await readText(e2e('smoke.e2e.test.ts'))).toBe(userSmoke);
+  }, 120_000);
+
   it('reports a generated wrangler.toml whose root route becomes stale after rebase', async () => {
     await createProject({
       projectName: 'test-project',

@@ -754,6 +754,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       skipWorkflowRender: true,
       skipProjectCheck: true,
       skipI18nSync: true,
+      skipSmokeTest: true,
       skipGoModTidy: !(options.goModTidy ?? true),
       ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
       ...(hosts.includes(name) ? { classes: [hostClassName(name)] } : {}),

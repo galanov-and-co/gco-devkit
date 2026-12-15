@@ -90,6 +90,8 @@ import { TEMPLATES_DIR } from './scaffold/templates-dir.js';
 import {
   componentTypesPresent,
   isHost,
+  isHttpWorker,
+  renderTemplate,
   roleContext,
   workerRole,
   type Component,
@@ -197,6 +199,20 @@ async function writePackagesReadme(projectRoot: string): Promise<void> {
   if (existsSync(dest)) return;
   await mkdir(path.dirname(dest), { recursive: true });
   await copyFile(path.join(TEMPLATES_DIR, 'root', PACKAGES_README), dest);
+}
+
+/**
+ * Write `e2e/<worker>.smoke.e2e.test.ts`, the health check of an HTTP worker `add` brings: `e2e/smoke.e2e.test.ts` is
+ * the user's, rendered once at `create`. Returns the files written: none for a worker that serves no HTTP, for a
+ * project without `e2e/`, and for one that already has the file.
+ */
+async function writeWorkerSmokeTest(projectRoot: string, component: Component, context: TemplateContext): Promise<string[]> {
+  const rel = path.join('e2e', `${component.name}.smoke.e2e.test.ts`);
+  const dest = path.join(projectRoot, rel);
+  if (!isHttpWorker(component) || !existsSync(path.dirname(dest)) || existsSync(dest)) return [];
+  const template = path.join(TEMPLATES_DIR, 'components', 'worker', 'smoke.e2e.test.ts.eta');
+  await writeFile(dest, await renderTemplate(template, context), 'utf-8');
+  return [rel];
 }
 
 /** The `openapi-codegen-check` hook's manifest, relative to the project root. */
@@ -399,6 +415,8 @@ export interface AddComponentOptions {
   skipProjectCheck?: boolean;
   /** Skip `gco-i18n sync` (used by createProject(), which syncs once at the end) */
   skipI18nSync?: boolean;
+  /** Skip the worker's own smoke test (createProject() renders `e2e/smoke.e2e.test.ts` from the whole component list) */
+  skipSmokeTest?: boolean;
   /** Skip `go mod tidy` for a go component (createProject() passes its `goModTidy: false`) */
   skipGoModTidy?: boolean;
   /**
@@ -690,6 +708,10 @@ export async function addComponent(
       });
       await writeWorkerBindingFiles(path.join(projectRoot, componentPath), modules);
       componentFiles.push(...[...modules.keys()].map((rel) => path.join(componentPath, rel)));
+    }
+
+    if (!(options.skipSmokeTest ?? false)) {
+      componentFiles.push(...(await writeWorkerSmokeTest(projectRoot, component, context)));
     }
 
     // 5a. A second website takes the project off the root base, so the websites
