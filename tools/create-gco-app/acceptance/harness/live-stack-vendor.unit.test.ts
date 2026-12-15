@@ -81,3 +81,55 @@ describe('prepareLiveStack re-locks a component that lacks a peer the root depen
     expect(install.exitCode, install.output).toBe(0);
   }, 180_000);
 });
+
+describe('prepareLiveStack vendors a package that a scoped override also targets', () => {
+  it('gives the parent the vendored copy, and keeps a scoped override of any other package', async () => {
+    const packageManager = /"packageManager": "([^"]+)"/.exec(await readFile(ROOT_TEMPLATE, 'utf-8'))?.[1];
+    base = await mkdtemp(path.join(tmpdir(), 'live-stack-scoped-'));
+    const project = path.join(base, 'project');
+    await writeJson(path.join(base, 'devkit', 'lib', 'package.json'), { name: '@devkit-fixture/lib', version: '1.0.0' });
+    await writeJson(path.join(base, 'devkit', 'cli', 'package.json'), {
+      name: '@devkit-fixture/cli',
+      version: '1.0.0',
+      dependencies: { '@devkit-fixture/lib': '^1.0.0' },
+    });
+    // What the scoped override picks while it wins: a copy that is not the checkout's, as the registry's would be.
+    await writeJson(path.join(project, 'published', 'package.json'), { name: '@devkit-fixture/lib', version: '1.0.0' });
+    await writeJson(path.join(project, 'package.json'), {
+      name: 'root',
+      private: true,
+      packageManager,
+      dependencies: { '@devkit-fixture/cli': '1.0.0', '@devkit-fixture/lib': '1.0.0' },
+    });
+    await writeFile(
+      path.join(project, 'pnpm-workspace.yaml'),
+      [
+        'overrides:',
+        "  '@devkit-fixture/cli>@devkit-fixture/lib': 'file:./published'",
+        "  '@devkit-fixture/cli@1>@devkit-fixture/lib@^1.0.0': 'file:./published'",
+        "  '@devkit-fixture/cli>other': '1.0.0'",
+        "  '@devkit-fixture/lib': 'link:../devkit/lib'",
+        "  '@devkit-fixture/cli': 'link:../devkit/cli'",
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+    await writeFile(path.join(project, 'compose.yaml'), 'services: {}\n', 'utf-8');
+
+    await prepareLiveStack(project);
+
+    const lock = parseYaml(await readFile(path.join(project, 'pnpm-lock.yaml'), 'utf-8')) as {
+      overrides: Record<string, string>;
+      packages: Record<string, unknown>;
+    };
+    expect(Object.keys(lock.packages).sort()).toEqual([
+      '@devkit-fixture/cli@file:.devkit-vendored/devkit-fixture__cli',
+      '@devkit-fixture/lib@file:.devkit-vendored/devkit-fixture__lib',
+    ]);
+    expect(Object.keys(lock.overrides).sort()).toEqual([
+      '@devkit-fixture/cli',
+      '@devkit-fixture/cli>other',
+      '@devkit-fixture/lib',
+    ]);
+  }, 180_000);
+});

@@ -282,6 +282,14 @@ async function publishVendoredPeerRanges(toVendor: VendoredEntry[], vendoredDir:
   }
 }
 
+/** The package an override key targets: `lib` for `lib`, `lib@^1`, `cli>lib` and `cli@1>lib@^1`. */
+function overrideTarget(key: string): string {
+  // pnpm's own delimiter: a `>` after a space, `|` or `@` belongs to a version range (`lib@>=1`).
+  const child = key.split(/(?<=[^ |@])>/).at(-1) ?? key;
+  const version = child.indexOf('@', 1);
+  return version === -1 ? child : child.slice(0, version);
+}
+
 /** Rewrite `pnpm-workspace.yaml` `overrides:` to point at `./.devkit-vendored/…`. */
 async function rewriteOverridesToVendored(
   projectDir: string,
@@ -306,6 +314,12 @@ async function rewriteOverridesToVendored(
   // records each package's directory relative to the root, which is what the image's frozen install reads; the
   // real path keeps it there, because pnpm relates it to the root's real path (macOS `/var` is `/private/var`).
   const realProjectDir = await realpath(projectDir);
+  // A narrower key (`i18n-cli>i18n: catalog:`) wins over the bare one, so it would put the registry's copy beside the
+  // vendored one.
+  const vendored = new Set(toVendor.map((entry) => entry.name));
+  for (const key of Object.keys(overrides)) {
+    if (vendored.has(overrideTarget(key))) delete overrides[key];
+  }
   for (const entry of toVendor) {
     overrides[entry.name] = `file:${toPosix(path.join(realProjectDir, '.devkit-vendored', entry.dirName))}`;
   }
