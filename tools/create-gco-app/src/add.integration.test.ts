@@ -4039,7 +4039,7 @@ describe('add i18n', () => {
     const own = `${await readText(request)}// the product's own line\n`;
     await writeFile(request, own, 'utf-8');
     const pkgFile = path.join(worker, 'package.json');
-    const ownPkg = (await readText(pkgFile)).replace('--max-gzip 280316', '--max-gzip 400000');
+    const ownPkg = (await readText(pkgFile)).replace('--max-gzip 332725', '--max-gzip 400000');
     expect(ownPkg).toContain('--max-gzip 400000');
     await writeFile(pkgFile, ownPkg, 'utf-8');
     // The hook it holds is the part's own, so it is kept unnamed.
