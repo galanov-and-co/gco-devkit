@@ -26,7 +26,7 @@ import {
   bare,
   docs,
   falDouble,
-  phase3,
+  jobReplies,
   probe,
   resultAt,
   type FalDouble,
@@ -161,7 +161,7 @@ describe('the submit with a link', () => {
   );
 });
 
-describe('the submit with bytes (P3, D16 (b))', () => {
+describe('the submit with bytes', () => {
   it('uploads them privately with their lifetime, signs the file for the submit and sends the signed link', async () => {
     const { double, adapter } = on();
     await adapter.submit(ACCESS, BYTES);
@@ -429,7 +429,7 @@ describe('the uploads and links of several references', () => {
   });
 });
 
-describe('a picture of run() given as bytes (P6, D16)', () => {
+describe('a picture of run() given as bytes', () => {
   it('link() uploads it privately by the same flow and signs one link, with no submit', async () => {
     const { double, adapter } = on();
     const link = await adapter.link!(ACCESS, { data: PIXEL, mediaType: 'image/png' });
@@ -458,7 +458,7 @@ describe('a picture of run() given as bytes (P6, D16)', () => {
   });
 });
 
-describe('the upload table (P3)', () => {
+describe('the upload table', () => {
   const upload = (reuseUntil: number, aborted = false): Upload => {
     const ender = new AbortController();
     if (aborted) ender.abort();
@@ -517,7 +517,7 @@ describe('the upload table (P3)', () => {
   });
 });
 
-describe('Retry-After on a 429 or 503 (D29 S5)', () => {
+describe('Retry-After on a 429 or 503', () => {
   const answered = (status: number, retryAfter: string, body?: unknown): Frame => ({
     status,
     headers: { 'retry-after': retryAfter },
@@ -578,7 +578,7 @@ describe('Retry-After on a 429 or 503 (D29 S5)', () => {
   });
 });
 
-describe('a refused or unsent submit (P4)', () => {
+describe('a refused or unsent submit', () => {
   it.each([
     ['no key', { apiKey: '' }, LINKED, 'auth'],
     ['a video request', ACCESS, { ...LINKED, kind: 'video' as const }, 'invalid'],
@@ -720,7 +720,7 @@ describe('the poll', () => {
 
   it.each([
     ['IN_QUEUE', probe.submit],
-    ['IN_PROGRESS', phase3.frames.statusInProgress202],
+    ['IN_PROGRESS', jobReplies.frames.statusInProgress202],
   ])('a %s status is in progress', async (_, frame) => {
     const { adapter } = on({ status: [frame] });
     await expect(adapter.poll(ACCESS, JOB)).resolves.toEqual({ status: 'in_progress' });
@@ -765,11 +765,11 @@ describe('the poll', () => {
     if (polled.status === 'finished') expect(polled.files[0]).not.toHaveProperty('width');
   });
 
-  it('D16 (d): a status 404 NOT_FOUND reads the result, whose 404 "Request not found" fails the job invalid', async () => {
-    const id = phase3.inventedId;
+  it('a status 404 NOT_FOUND reads the result, whose 404 "Request not found" fails the job invalid', async () => {
+    const id = jobReplies.inventedId;
     const { double, adapter } = on({
-      status: [phase3.frames.statusNotFound404],
-      result: [phase3.frames.resultNotFound404],
+      status: [jobReplies.frames.statusNotFound404],
+      result: [jobReplies.frames.resultNotFound404],
     });
     const polled = await adapter.poll(ACCESS, job(id));
     expect(polled).toMatchObject({
@@ -780,21 +780,21 @@ describe('the poll', () => {
     expect(double.sent.map((sent) => sent.kind)).toEqual(['status', 'result']);
   });
 
-  it('D16 (e): the result’s 400 carrying the job’s own request_id and queue URLs is in progress', async () => {
-    const body = phase3.frames.inProgressResult400.body as { request_id: string };
+  it('the result’s 400 carrying the job’s own request_id and queue URLs is in progress', async () => {
+    const body = jobReplies.frames.inProgressResult400.body as { request_id: string };
     const { adapter } = on({
       status: [probe.statusCompleted],
-      result: [phase3.frames.inProgressResult400],
+      result: [jobReplies.frames.inProgressResult400],
     });
     await expect(adapter.poll(ACCESS, job(body.request_id))).resolves.toEqual({
       status: 'in_progress',
     });
   });
 
-  it('D16 (e): the same 400 for another request id is fal’s error body: failed invalid', async () => {
+  it('the in-progress 400 for another request id is fal’s error body: failed invalid', async () => {
     const { adapter } = on({
       status: [probe.statusCompleted],
-      result: [phase3.frames.inProgressResult400],
+      result: [jobReplies.frames.inProgressResult400],
     });
     await expect(adapter.poll(ACCESS, job('another-request'))).resolves.toMatchObject({
       status: 'failed',
@@ -841,9 +841,9 @@ describe('the poll', () => {
     });
   });
 
-  // The ruling on 49695d58: a status read never carries the job's outcome (proposal A4); fal's error body there sends
-  // the result read, as D16 (d)'s NOT_FOUND does, and the result's answer is the outcome under decision 2.
-  const inProgressId = (phase3.frames.inProgressResult400.body as { request_id: string })
+  // A status read never carries the job's outcome; fal's error body there sends
+  // the result read, as a NOT_FOUND status does, and the result's answer is the outcome.
+  const inProgressId = (jobReplies.frames.inProgressResult400.body as { request_id: string })
     .request_id;
   const falBody503: Frame = {
     status: 503,
@@ -854,14 +854,14 @@ describe('the poll', () => {
     ['a 422', probe.failedMissing],
     ['a 500', docs.internalServerError500],
     ['a 503', falBody503],
-    ['a 404 "Request not found"', phase3.frames.resultNotFound404],
+    ['a 404 "Request not found"', jobReplies.frames.resultNotFound404],
   ] as [string, Frame][])(
     '%s with fal’s error body at the status read sends the result read: still running, it stays in progress',
     async (...row) => {
       const [, frame] = row;
       const { double, adapter } = on({
         status: [frame],
-        result: [phase3.frames.inProgressResult400],
+        result: [jobReplies.frames.inProgressResult400],
       });
       await expect(adapter.poll(ACCESS, job(inProgressId))).resolves.toEqual({
         status: 'in_progress',
@@ -982,7 +982,7 @@ describe('the poll', () => {
   });
 });
 
-describe('fetchFile (P2)', () => {
+describe('fetchFile', () => {
   const FILE = { url: OUTPUT_URL, type: 'image/png' };
 
   it('downloads the file with no key and the no-fallback header', async () => {
@@ -1078,7 +1078,7 @@ describe('fetchFile (P2)', () => {
 
 describe('the cancel', () => {
   it.each([
-    ['202 CANCELLATION_REQUESTED', phase3.frames.cancelRequested202],
+    ['202 CANCELLATION_REQUESTED', jobReplies.frames.cancelRequested202],
     ['400 ALREADY_COMPLETED', probe.cancelCompleted],
     ['a bare 404', bare(404)],
   ])('is one keyed PUT at /cancel that resolves on %s', async (_, frame) => {
@@ -1098,7 +1098,7 @@ describe('the cancel', () => {
   });
 });
 
-describe('the adapter’s declared kinds and input (P5)', () => {
+describe('the adapter’s declared kinds and input', () => {
   it('serves image only', () => {
     expect(createFalMedia().kinds).toEqual(['image']);
   });

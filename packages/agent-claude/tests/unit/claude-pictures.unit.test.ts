@@ -1,4 +1,4 @@
-// P6 (D16): a picture part of `run()`'s input is bytes or an `https` link, with an optional `detail`. Claude passes a
+// A picture part of `run()`'s input is bytes or an `https` link, with an optional `detail`. Claude passes a
 // link through and refuses a part naming `detail`, `invalid`, `sent: false`. Pi's side, where `detail` is sent, is
 // that package's tests/unit/pictures.unit.test.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -36,7 +36,7 @@ async function eventsOf(session: HarnessSession): Promise<unknown[]> {
   return events;
 }
 
-describe('a picture on Claude (P6)', () => {
+describe('a picture on Claude', () => {
   it('Claude sends a link as a URL source and bytes as base64', () => {
     expect(
       contentOf([

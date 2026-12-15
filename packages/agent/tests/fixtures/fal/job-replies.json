@@ -1,11 +1,11 @@
 {
   "source": "probe",
-  "ref": "Phase 3 of the story-tool-on-agent-package plan (nightale, gco-wiki): package-measurements.md \u00a71, probes (d) and (e), 2026-10-12",
-  "note": "Reply bodies the Phase 3 probes captured, copied unchanged; no request header or key was recorded. The invented id of (d) is f3953478-886a-42f4-aab6-0a40a9c45fa9. Headers are the content type only: the probes kept no reply header.",
+  "ref": "fal's queue, read live on 2026-10-12: a cancelled job, and the status and result of an invented job id",
+  "note": "Reply bodies the live reads captured, copied unchanged; no request header or key was recorded. The invented id is f3953478-886a-42f4-aab6-0a40a9c45fa9. Headers are the content type only: the probes kept no reply header.",
   "inventedId": "f3953478-886a-42f4-aab6-0a40a9c45fa9",
   "frames": {
     "inProgressResult400": {
-      "from": "review1-cancel.json finals[4].resultBody: the result read after a cancel sent while the job was IN_QUEUE (D16 (e))",
+      "from": "review1-cancel.json finals[4].resultBody: the result read after a cancel sent while the job was IN_QUEUE",
       "status": 400,
       "headers": {
         "content-type": "application/json"

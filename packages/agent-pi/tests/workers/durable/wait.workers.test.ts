@@ -133,7 +133,7 @@ describe('a Durable Object at 2026-02-24 that answers at once, then waits on a j
     expect(chats[2]!.at - chats[1]!.at).toBeGreaterThanOrEqual(CHAT_HOLD_MS - 1000);
     expect(JSON.stringify(chats[2]!.body)).toContain(NOTE);
 
-    // D17 (2): the run folder under /tmp outlives the request that made it, in this `workerd`. The work the first
+    // The run folder under /tmp outlives the request that made it, in this `workerd`. The work the first
     // request started reads it again after the wait, its first alarm read it, and so does a later request.
     expect(waited).toMatchObject({ folder: true, note: NOTE });
     expect(after.folder).toBe(true);

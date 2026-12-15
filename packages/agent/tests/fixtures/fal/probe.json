@@ -1,6 +1,6 @@
 {
   "source": "probe",
-  "ref": "wiki/portfolio/planning/2026/09/20260930-universal-llm-layer/probes/fal-live (gco-wiki)",
+  "ref": "fal's queue, read live on 2026-10-03",
   "note": "Replies the live fal probe captured with the owner key (2026-10-03), copied unchanged: status, headers and body. An output URL the probe redacted stays redacted; a test names its own.",
   "frames": {
     "submit": {

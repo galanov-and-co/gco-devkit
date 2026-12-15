@@ -1,8 +1,8 @@
-// The Claude adapter on the replay double (D4, D17, D29 S1): the acknowledgement from init, turn ends and `continues`
+// The Claude adapter on the replay double: the acknowledgement from init, turn ends and `continues`
 // from the uuids the results name, the 64-uuid bound, the after-end state and the wake, cost deltas over the running
-// total, a resumed start, and a gone transcript, with the counterfactual on an agent. The result and text frames come from the `input-text` recording
-// (step 3.13), edited to stage each case; the gone transcript from the committed probe capture
-// (`tests/fixtures/probe/`, copied from the plan's `probes/`).
+// total, a resumed start, and a gone transcript, with the counterfactual on an agent. The result and text frames come from the `input-text` recording,
+// edited to stage each case; the gone transcript from the committed probe capture
+// (`tests/fixtures/probe/`).
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
   existsSync,
@@ -45,7 +45,7 @@ const probe = (name: string) =>
     msgs: (SDKMessage | { type: 'THROWN'; message: string })[];
   };
 
-/** The stored login's answer, from step 3.7's probe. */
+/** The stored login's answer, from the account probe (tests/live/claude-account.probe.ts). */
 const LOGIN = framesOf('guard-login').find((f) => 'accountInfo' in f)!;
 
 const RECORDED = framesOf('input-text').flatMap((f) => ('out' in f ? [f.out] : []));
@@ -53,7 +53,7 @@ const RECORDED = framesOf('input-text').flatMap((f) => ('out' in f ? [f.out] : [
 const BASE: Record<string, unknown> = { ...RECORDED.find((m) => m.type === 'result')! };
 for (const key of ['user_message_uuid', 'user_message_uuids', 'queued_turn_count'])
   delete BASE[key];
-/** The recording's init message: the acknowledgement, with the session's id (D29 S1). */
+/** The recording's init message: the acknowledgement, with the session's id. */
 const INIT = RECORDED.find((m) => m.type === 'system' && m.subtype === 'init')!;
 const INIT_ID = (INIT as { session_id: string }).session_id;
 /** The recording's assistant text message: output. */
@@ -147,7 +147,7 @@ describe('the probe fixtures', () => {
 /** One answered turn: the push, the text and its result. */
 const answeredFrames = () => call([pushedIn('u1'), TEXT, result({ user_message_uuids: ['u1'] })]);
 
-describe('the acknowledgement (D29 S1)', () => {
+describe('the acknowledgement', () => {
   const kindsOf = (events: readonly HarnessEvent[]) =>
     events.map((e) => (e.type === 'error' ? `error:${e.error.kind}` : e.type));
 
@@ -259,7 +259,7 @@ describe('the acknowledgement (D29 S1)', () => {
   });
 });
 
-describe('Claude turn ends and continues (D4)', () => {
+describe('Claude turn ends and continues', () => {
   it('a result with queued_turn_count 1 then one with 0 gives two turnEnds, the first continuing', async () => {
     const { session, reader: events } = open(
       call([
@@ -314,7 +314,7 @@ describe('Claude turn ends and continues (D4)', () => {
   });
 
   it('a zeroed result of a task notification covers no push: the turn continues to the result that answers it', async () => {
-    // Seen live before background work was turned off (D29): a resumed transcript's stopped background shell ended a
+    // Seen live before background work was turned off: a resumed transcript's stopped background shell ended a
     // turn of its own, origin `task-notification`, zeroed and naming no uuid, before the turn answering the input.
     const notification = {
       origin: { kind: 'task-notification' },
@@ -397,7 +397,7 @@ describe('Claude turn ends and continues (D4)', () => {
   });
 });
 
-describe('Claude cost (D17)', () => {
+describe('Claude cost', () => {
   const costs = async (totals: number[], fields: Partial<SessionSpec> = {}) => {
     const body: (ClaudeFrame | SDKMessage)[] = [pushedIn('u1'), TEXT];
     for (const total of totals)
@@ -421,7 +421,7 @@ describe('Claude cost (D17)', () => {
     expect((await costs([0.1, 0, 0.3])).usd).toEqual([0.1, 0, 0.2]);
   });
 
-  it('a total below the baseline adds nothing and is no baseline (D17): 0.10, 0.25, 0.20, 0.40 give 0.10, 0.15, 0, 0.15', async () => {
+  it('a total below the baseline adds nothing and is no baseline: 0.10, 0.25, 0.20, 0.40 give 0.10, 0.15, 0, 0.15', async () => {
     expect((await costs([0.1, 0.25, 0.2, 0.4])).usd).toEqual([0.1, 0.15, 0, 0.15]);
   });
 
@@ -433,7 +433,7 @@ describe('Claude cost (D17)', () => {
   });
 });
 
-describe('what Claude reports for a turn an error cut off (D17)', () => {
+describe('what Claude reports for a turn an error cut off', () => {
   const errorOf = (events: readonly HarnessEvent[]) =>
     events.find((e): e is Extract<HarnessEvent, { type: 'error' }> => e.type === 'error')!;
 
@@ -542,7 +542,7 @@ describe('what Claude reports for a turn an error cut off (D17)', () => {
   });
 });
 
-describe('what Claude reports for a stopped and for a killed turn (D17)', () => {
+describe('what Claude reports for a stopped and for a killed turn', () => {
   it('the recorded stop: the result the CLI answers the interrupt with ends the turn with its tokens and its cost', async () => {
     const { session, reader: events } = open(framesOf('stop'));
     await events.until('text');
@@ -571,7 +571,7 @@ describe('what Claude reports for a stopped and for a killed turn (D17)', () => 
   });
 });
 
-describe('a gone transcript on a resumed start (D4, D15)', () => {
+describe('a gone transcript on a resumed start', () => {
   /** p7 run 4 as it stands: the error_during_execution result, then the throw. */
   const run4 = (q = 0): ClaudeFrame[] =>
     call(
@@ -612,7 +612,7 @@ describe('a gone transcript on a resumed start (D4, D15)', () => {
       },
     };
     const agentOn = (frames: ClaudeFrame[], dir: string) => {
-      // No wait before a retry (D29 S5).
+      // No wait before a retry.
       const internals = { ...serverInternals(), retryDelaysMs: [0, 0, 0] };
       const replay = replayQuery(frames);
       const logged: LogEvent[] = [];
@@ -643,7 +643,7 @@ describe('a gone transcript on a resumed start (D4, D15)', () => {
       expect(replay.options.map((o) => o.model)).toEqual(['haiku', 'sonnet']);
     });
 
-    it('an API-error message after init is transient, retried on the same cell by resuming its session (D29 S5)', async () => {
+    it('an API-error message after init is transient, retried on the same cell by resuming its session', async () => {
       // The live error-invalid capture, its typed error made `overloaded` (transient): the message carries a text block.
       const failed = framesOf('error-invalid').map((frame): ClaudeFrame => {
         if (!('out' in frame) || frame.out.type !== 'assistant') return frame;
@@ -743,7 +743,7 @@ describe('a gone transcript on a resumed start (D4, D15)', () => {
       });
     });
 
-    it('a resumed start whose init names another id is a failed resume, unknown (D29 S1)', async () => {
+    it('a resumed start whose init names another id is a failed resume, unknown', async () => {
       const dir = join(scratch, 'mismatch');
       mkdirSync(join(dir, 'other'), { recursive: true });
       const cell = { category: 'pair', harness: 'claude', model: 'haiku', effort: 'low' };
@@ -781,7 +781,7 @@ describe('a gone transcript on a resumed start (D4, D15)', () => {
   });
 });
 
-describe('kill, close and the leftovers on the replay double (D16, D20)', () => {
+describe('kill, close and the leftovers on the replay double', () => {
   const tick = () => new Promise((resolve) => setImmediate(resolve));
   const answered = () => call([pushedIn('u1'), TEXT, result({ user_message_uuids: ['u1'] })]);
 

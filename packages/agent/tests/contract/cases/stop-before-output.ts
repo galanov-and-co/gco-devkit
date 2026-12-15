@@ -1,4 +1,4 @@
-// run.stop() in the tick the adapter's start() returns, before the acknowledgement (RFC §14, D20, D29 S1): run() starts the
+// run.stop() in the tick the adapter's start() returns, before the acknowledgement: run() starts the
 // top session synchronously, so the stop follows run() at once, and the core interrupts the attempt in flight. The
 // attempt is logged aborted, no turn starts, run.stopped{stopped} follows, and interrupt() comes before any kill().
 // Live, on a process harness, the one vendor pid read at the stop() call no longer answers `kill -0` within 10 s.

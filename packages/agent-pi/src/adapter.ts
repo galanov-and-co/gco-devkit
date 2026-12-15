@@ -1,9 +1,9 @@
 // The Pi adapter: sessions as `pi-durable` conversations on one `Harness` per run, over the endpoint the core hands
-// it (RFC §3.1, D22). A start creates its conversation, or opens the stored one `spec.resumeId` names, waits for the
-// opening's abort pass, acknowledges with the conversation's id (D29 S1), observes the conversation, and only then
+// it. A start creates its conversation, or opens the stored one `spec.resumeId` names, waits for the
+// opening's abort pass, acknowledges with the conversation's id, observes the conversation, and only then
 // submits. A turn ends when its submission settles: Pi's `wait()` gives the verdict and the answer's entry, and the
 // conversation's ordered observer gives the text, the message boundaries and the usage ledger in commit order. Pi's
-// own retries are off, so every request is the package's (D6, D29 S5). The `Harness` opens at the run's first start
+// own retries are off, so every request is the package's. The `Harness` opens at the run's first start
 // and closes at the run's end. What differs between the builds is the `PiHost` the adapter is made on: this module
 // loads no Node built-in, so the edge build can carry it.
 import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context';
@@ -96,7 +96,7 @@ interface Ledger {
   readonly usd: number;
 }
 
-/** A conversation's `pi.usage` ledger as one total: its `models` and `tools` buckets summed (D17). */
+/** A conversation's `pi.usage` ledger as one total: its `models` and `tools` buckets summed. */
 export function ledgerOf(usage: UsageState | undefined): Ledger {
   let input = 0;
   let cached = 0;
@@ -128,11 +128,11 @@ interface Opened {
   readonly harness: PiHarness;
   readonly registry: Registry;
   readonly models: PiModels;
-  /** The opening's abort pass, made by its first start (D4). */
+  /** The opening's abort pass, made by its first start. */
   pass: Promise<void> | undefined;
 }
 
-/** A run's in-memory storage, released after its `Harness` closes, at the run's end (D16). */
+/** A run's in-memory storage, released after its `Harness` closes, at the run's end. */
 class RunMemory extends MemoryStorage {
   override close(): Promise<void> {
     return Promise.resolve();
@@ -187,7 +187,7 @@ class PiRun {
         settings: {
           // A conversation selects its own extension; nothing is offered by default.
           extensions: [],
-          // Pi retries nothing: a `transient` failure is the core's to retry (D29 S5).
+          // Pi retries nothing: a `transient` failure is the core's to retry.
           retry: { enabled: false },
           // No compaction outlives its turn: `0` turns off Pi's background band, so a threshold compaction is the
           // blocking one, which its generation owns and waits for inside the run, as it does an overflow's.
@@ -210,7 +210,7 @@ class PiRun {
   }
 
   /**
-   * The opening's abort pass (D4): `abort({ background: true })` on every conversation the `Harness` names and on
+   * The opening's abort pass: `abort({ background: true })` on every conversation the `Harness` names and on
    * the one being started, in one pass after the lookups, all awaited. A placed input's entry is already in the
    * transcript, so nothing placed is sent again, and a compaction killed mid-call is not paid twice. A pass that
    * failed is made again by the next start.
@@ -236,7 +236,7 @@ class PiRun {
   }
 
   /**
-   * The run's end, once every session has closed: the `Harness` closes, then the in-memory transcripts go (D16). A
+   * The run's end, once every session has closed: the `Harness` closes, then the in-memory transcripts go. A
    * close that rejects rejects the end, after the transcripts are released all the same.
    */
   async end(): Promise<void> {
@@ -281,10 +281,10 @@ class PiSession implements HarnessSession {
   private partial = '';
   /** The newest `pi.usage` the observer saw. */
   private usage: UsageState | undefined;
-  /** The ledger at the last turn end: the next turn's cost is the change from it (D17). */
+  /** The ledger at the last turn end: the next turn's cost is the change from it. */
   private baseline: Ledger = ledgerOf(undefined);
   /**
-   * The model messages the observer logged since the last turn's answer: the open turn's requests (decision 22). The
+   * The model messages the observer logged since the last turn's answer: the open turn's requests. The
    * newest is the one an unanswered input's failure reads.
    */
   private messages: { readonly id: number; readonly message: AssistantMessage }[] = [];
@@ -293,7 +293,7 @@ class PiSession implements HarnessSession {
   private submitted = false;
   private afterEnd = false;
   private over = false;
-  /** The `message()` submits Pi has not answered yet: no turn end goes out while one is open (D4). */
+  /** The `message()` submits Pi has not answered yet: no turn end goes out while one is open. */
   private readonly steering = new Set<Promise<boolean>>();
   /** Resolves when the session's events end: anything waiting on Pi waits no longer than that. */
   private readonly gone: Promise<void>;
@@ -346,7 +346,7 @@ class PiSession implements HarnessSession {
 
   kill(): void {
     this.abort('killed');
-    // A kill does not wait for the conversation to go idle (D20).
+    // A kill does not wait for the conversation to go idle.
     this.fail(new AgentError('aborted', 'the Pi session was killed'));
   }
 
@@ -377,7 +377,7 @@ class PiSession implements HarnessSession {
   }
 
   /**
-   * The session's one error, with what the ledger counted for the turn it cut off (D17, D29 S5). A turn of which
+   * The session's one error, with what the ledger counted for the turn it cut off. A turn of which
    * no request left has no cost, and its error says so, `sent: false`: every request the wrapper recorded for it
    * never left, and the ledger counted nothing. A turn with no cost for any other reason says nothing.
    */
@@ -411,7 +411,7 @@ class PiSession implements HarnessSession {
   }
 
   /**
-   * What the turn cost (decision 22): the change in the ledger, which holds each request's figure as the provider
+   * What the turn cost: the change in the ledger, which holds each request's figure as the provider
    * wrapper settled it (provider.ts), labelled by the requests' records. `reported` when every request was and their
    * figures make up the whole change, so the figure is the provider's own to the digit; `unknown`, never 0, when a
    * request has no figure or nothing was counted; else `estimated`.
@@ -436,7 +436,7 @@ class PiSession implements HarnessSession {
 
   /**
    * A stop or kill: before `submit()` was called nothing is submitted and the attempt ends here, before the
-   * acknowledgement when none was made (D20, D29 S1); after it, the conversation is aborted with its background work,
+   * acknowledgement when none was made; after it, the conversation is aborted with its background work,
    * and the turn fails with the ledger the observer saw by the abort's end, not before it.
    */
   private abort(how: 'stopped' | 'killed'): void {

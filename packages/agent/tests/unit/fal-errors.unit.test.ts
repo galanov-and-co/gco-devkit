@@ -13,7 +13,7 @@ import {
   bare,
   docs,
   falDouble,
-  phase3,
+  jobReplies,
   probe,
   type Frame,
   type Script,
@@ -118,7 +118,7 @@ describe('the status decides everything else', () => {
   });
 });
 
-describe('a cancel that took effect (D16 (e), from fal’s docs; seen live once with that body)', () => {
+describe('a cancel that took effect (from fal’s docs; seen live once with that body)', () => {
   it('a 499 carrying a `detail` string is aborted', () => {
     expect(falError(499, docs.clientCancelled499.body)?.kind).toBe('aborted');
   });
@@ -198,7 +198,7 @@ describe('a job’s kind, from the read that ended it', () => {
   it('the staged 404 status read with a `detail` string sends the result read, whose 404 is final, invalid', async () => {
     const error = await endOf({
       status: [docs.requestError404],
-      result: [phase3.frames.resultNotFound404],
+      result: [jobReplies.frames.resultNotFound404],
     });
     expect(error).not.toBeInstanceOf(PollFailure);
     expect(error).toMatchObject({ kind: 'invalid' });

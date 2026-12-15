@@ -1,4 +1,4 @@
-// Pi's failures as the package's error kinds (W2, D6). pi-ai reports a failed request as one string: the HTTP
+// Pi's failures as the package's error kinds. pi-ai reports a failed request as one string: the HTTP
 // status, when there was one, is its prefix, under one of two separators (`"401 {…}"`, `"400: {…}"`), and no header
 // reaches it, so no Pi error carries a reset time or a retry delay.
 import { AgentError, type ErrorKind } from '@galanov-and-co/agent/harness';
@@ -7,7 +7,7 @@ import { AgentError, type ErrorKind } from '@galanov-and-co/agent/harness';
 const REFUSED = /content_policy_violation|"flagged_input"|finish_reason: content_filter/;
 
 /**
- * A request that got no answer, or whose stream was cut. A cut mid-answer gives one of two strings (G1, measured
+ * A request that got no answer, or whose stream was cut. A cut mid-answer gives one of two strings (measured
  * against fal over TLS): `terminated`, the platform `fetch`'s error for a body whose connection closed, through an
  * HTTP/1.1 tunnel, and `Stream ended without finish_reason`, Pi's own, on a direct HTTP/2 connection.
  */
@@ -16,7 +16,7 @@ const NETWORK =
 
 function kindOfStatus(status: number): ErrorKind {
   if (status === 401 || status === 403) return 'auth';
-  // An API key's limit: the breaker is for subscriptions (RFC §10).
+  // An API key's limit: the breaker is for subscriptions.
   if (status === 429) return 'limit';
   if (status === 400) return 'invalid';
   if (status >= 500 && status <= 599) return 'transient';

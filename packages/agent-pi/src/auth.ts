@@ -1,4 +1,4 @@
-/** What Pi takes: a provider's API key, given in code. It reads none from the environment (D15). */
+/** What Pi takes: a provider's API key, given in code. It reads none from the environment. */
 export interface PiAuth {
   /** The provider the key is for, by its name in the core's declarations. */
   readonly provider: string;

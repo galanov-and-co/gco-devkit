@@ -1,5 +1,5 @@
-// The subscription guard (D15): before the first prompt, the CLI's `accountInfo()` must name an Anthropic login with
-// a subscription. Step 3.7's probe read the fields: under the stored login `apiProvider: 'firstParty'` with a
+// The subscription guard: before the first prompt, the CLI's `accountInfo()` must name an Anthropic login with
+// a subscription. A probe (tests/live/claude-account.probe.ts) read the fields: under the stored login `apiProvider: 'firstParty'` with a
 // `subscriptionType`; under `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN`, still
 // `firstParty` but no `subscriptionType`, and an `apiKeySource` or `tokenSource` (SDK 0.3.283). The guard requires a
 // subscription type and neither source.
@@ -14,7 +14,7 @@ export function subscriptionRefusal(info: AccountInfo): string | undefined {
     const source = info.apiKeySource ?? info.tokenSource ?? 'not reported';
     return `not a subscription login: no subscription type (credential source ${source})`;
   }
-  // The stored login reports neither source; a credential variable reports one (step 3.7's readings).
+  // The stored login reports neither source; a credential variable reports one.
   const source = info.apiKeySource ?? info.tokenSource;
   if (source !== undefined) return `not a subscription login: credential source ${source}`;
   return undefined;

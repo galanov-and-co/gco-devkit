@@ -1,4 +1,4 @@
-// A harness as its own package built it (D17 R2), and `createAgent`'s config over such harnesses. The core carries
+// A harness as its own package built it, and `createAgent`'s config over such harnesses. The core carries
 // no adapter: each comes in under its harness's name, from the package that holds the vendor's code, and is checked
 // here before the agent's own checks (src/agent.ts) read its auth. Every name in a message comes from the config or
 // the registry's declarations.
@@ -36,7 +36,7 @@ export type HarnessesConfig<H extends readonly HarnessDeclaration[]> = {
 export interface AgentConfig<
   H extends readonly HarnessDeclaration[] = readonly HarnessDeclaration[],
 > extends Omit<PlainConfig<H>, 'harnesses'> {
-  /** The only harnesses the agent may use, each as its package built it, one access each (RFC §5). */
+  /** The only harnesses the agent may use, each as its package built it, one access each. */
   readonly harnesses: HarnessesConfig<H>;
 }
 

@@ -1,5 +1,5 @@
-// Step 3.7's probe, run once by hand, not part of the suite: `accountInfo()` under the stored login and under each
-// credential variable set to a dummy value, on the allowlisted environment (D15). It prints each field (the email
+// The account probe, run once by hand, not part of the suite: `accountInfo()` under the stored login and under each
+// credential variable set to a dummy value, on the allowlisted environment. It prints each field (the email
 // and organization only as present or absent) and writes each reading as a replay frame marked `source: 'probe'`,
 // `tests/contract/recordings/claude/guard-<variant>.json`. Run: `pnpm exec tsx tests/live/claude-account.probe.ts`.
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';

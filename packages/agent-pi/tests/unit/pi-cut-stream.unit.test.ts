@@ -1,5 +1,5 @@
-// G1 and the first-byte bound (D17 R3 (3)). A response stream cut mid-answer is `transient`, by either error it
-// gives against fal over TLS (package-measurements.md §4): `terminated` through an HTTP/1.1 tunnel, `Stream ended
+// A cut response stream and the first-byte bound. A response stream cut mid-answer is `transient`, by either error it
+// gives against fal over TLS: `terminated` through an HTTP/1.1 tunnel, `Stream ended
 // without finish_reason` on a direct HTTP/2 connection. A model request with no first byte within `firstByteMs` is
 // ended as `transient` too. The core sends either turn again, up to `RETRIES` times.
 import { describe, expect, it } from 'vitest';
@@ -50,7 +50,7 @@ const scripted = async (chat: ChatFetch, firstByteMs?: number) => ({
   calls: chat.calls.length,
 });
 
-describe('a cut response stream (G1)', () => {
+describe('a cut response stream', () => {
   it.each(['terminated', 'terminated: other side closed'])(
     'Pi’s string for it, %j, is transient',
     (detail) => {
@@ -93,7 +93,7 @@ describe('a cut response stream (G1)', () => {
   });
 });
 
-describe('a model request with no first byte (D17 R3 (3))', () => {
+describe('a model request with no first byte', () => {
   it('the default bound is five minutes, above the 148,449 ms M1 (a) took to its response status', () => {
     expect(defaults.firstByteMs).toBe(300_000);
     expect(defaults.firstByteMs).toBeGreaterThan(148_449);

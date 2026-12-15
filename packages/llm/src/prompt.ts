@@ -6,11 +6,10 @@ import type { PromptArgs, TurnEvent } from './types.js';
  * `prompt()` — dispatch by `args.provider` to the matching backend
  * (`backends/claude.ts`, `backends/codex.ts`). Every backend yields the same
  * `TurnEvent` kinds; the stream always ends in `done` (with usage) or
- * `error` (RFC §20).
+ * `error`.
  *
  * `resumeId` with `tooling.builtin === false` is a fatal caller error,
- * rejected before any process spawns (RFC §20: "`resumeId` with it is
- * rejected" — bare mode has no session file to resume). Every other
+ * rejected before any process spawns: bare mode has no session file to resume. Every other
  * combination dispatches straight through.
  *
  * Because this is a generator function, none of its body — including that

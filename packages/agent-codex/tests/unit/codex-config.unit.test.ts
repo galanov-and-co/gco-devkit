@@ -1,5 +1,5 @@
-// Codex's declaration and its place in the server registry (step 4.3), and its thread configuration over the matrix
-// of effective level, workspace, transcript and inherited servers (step 4.7; RFC §9, D10, D11, D16, D29).
+// Codex's declaration and its place in the server registry, and its thread configuration over the matrix
+// of effective level, workspace, transcript and inherited servers.
 import { describe, expect, it } from 'vitest';
 
 import type { BuiltinLevel, SessionSpec, ToolingLevel } from '../../../agent/src/contracts.js';
@@ -17,8 +17,8 @@ import {
 } from '../../src/config.js';
 import { codex as build } from '../../src/index.js';
 
-describe('the codex declaration (RFC §6, D10, D29)', () => {
-  it('declares every field the plan names', () => {
+describe('the codex declaration', () => {
+  it('declares every field', () => {
     expect(codex).toEqual({
       id: 'codex',
       builds: ['server'],
@@ -102,7 +102,7 @@ for (const [tooling, builtin] of [
 
 const CWD = '/work/dir';
 
-describe('the thread configuration per level (D10, D11)', () => {
+describe('the thread configuration per level', () => {
   it.each(cells.map((cell) => [JSON.stringify(cell), cell] as const))('%s', (_, cell) => {
     const session = spec({
       tooling: cell.tooling,
@@ -163,7 +163,7 @@ describe('the thread configuration per level (D10, D11)', () => {
         ...(Object.keys(mcpServers).length > 0 ? { mcp_servers: mcpServers } : {}),
       },
     });
-    // No `ephemeral` at any level: the rollout is kept for the run's life, `end()` removes it (D16, D29).
+    // No `ephemeral` at any level: the rollout is kept for the run's life, `end()` removes it.
     expect(params).not.toHaveProperty('ephemeral');
 
     const resumed = resumeParams(session, { inherited: cell.inherited, cwd: CWD }, 'thread-1');
@@ -173,7 +173,7 @@ describe('the thread configuration per level (D10, D11)', () => {
     expect(resumed).toEqual({ threadId: 'thread-1', ...kept });
   });
 
-  it('enables, for an MCP tool call, only the agent’s servers at full, plus the inherited ones with workspace (D11)', () => {
+  it('enables, for an MCP tool call, only the agent’s servers at full, plus the inherited ones with workspace', () => {
     const inherited = ['user-srv', 'proj-srv'];
     expect([...enabledServers(spec({ mcp: { echo } }), inherited)]).toEqual([]);
     expect([...enabledServers(spec({ tooling: 'full', mcp: { echo } }), inherited)]).toEqual([

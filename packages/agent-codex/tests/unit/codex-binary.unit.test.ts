@@ -1,6 +1,6 @@
-// The Codex binary comes from the pinned dependency, never from PATH (D14): the platform package `@openai/codex`
+// The Codex binary comes from the pinned dependency, never from PATH: the platform package `@openai/codex`
 // aliases, resolved from `@openai/codex`'s own location; a missing one is an immediate error naming it, which the
-// adapter turns into the session's `error` (D20: `start()` never rejects).
+// adapter turns into the session's `error` (`start()` never rejects).
 import { isAbsolute, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -31,7 +31,7 @@ async function eventsOf(events: AsyncIterable<HarnessEvent>): Promise<HarnessEve
   return out;
 }
 
-describe('codexBinary (D14)', () => {
+describe('codexBinary', () => {
   it('throws within 1 s, naming @openai/codex-<platform>, when the platform package is missing', () => {
     const started = Date.now();
     expect(() => codexBinary({ platform: 'darwin', arch: 'arm64', resolve: missing })).toThrow(

@@ -11,7 +11,7 @@ import type { ClassifiedError } from './types.js';
 export interface ClaudeVendorError {
   provider: 'claude';
   code: string;
-  /** Milliseconds until the vendor says the account cools, when known. The Agent SDK's message stream carries no structured retry-after today (`SDKAssistantMessageError` is a bare string enum) — see phase-2-llm-backends.md Issues Encountered — so this is populated only when a caller's own `vendorOptions` handling supplies it. */
+  /** Milliseconds until the vendor says the account cools, when known. The Agent SDK's message stream carries no structured retry-after today (`SDKAssistantMessageError` is a bare string enum), so this is populated only when a caller's own `vendorOptions` handling supplies it. */
   retryAfterMs?: number;
   cause: unknown;
 }
@@ -72,8 +72,8 @@ function classifyClaude(error: ClaudeVendorError): ClassifiedError {
   // Every other code (server_error, unknown, account_on_hold,
   // verification_required, billing_error, model_not_found, max_output_tokens,
   // cloud_credential_error, a coarse result subtype, ...) falls to the
-  // stateless default: transient, bounded by the caller's own retry budget
-  // (RFC §20), never this function's.
+  // stateless default: transient, bounded by the caller's own retry budget,
+  // never this function's.
   return { kind: 'transient', cause: error.cause };
 }
 
@@ -131,26 +131,24 @@ function classifySystemLike(error: SystemLikeError, cause: unknown): ClassifiedE
   // A 5xx, ECONNRESET, or anything else this shape can carry (a status this
   // function does not special-case, or a code other than ECONNRESET) is all
   // the same outcome: transient, bounded by the caller's own retry budget
-  // (RFC §20) rather than by naming every code that lands here.
+  // rather than by naming every code that lands here.
   return { kind: 'transient', cause };
 }
 
 /**
  * Classify a failed turn as `transient` (retry), `limit` (cool the account,
  * with `until` when the vendor names a reset time) or `fatal` (write `error`
- * at once) — the runtime RFC §20 contract, corrected to the three-way split
- * decisions.md D5/D6 and phase-2-llm-backends.md record (the RFC's own §20
- * prose still reads `rate_limited(until?) | auth | other`).
+ * at once).
  *
- * Stateless (RFC §20 principle): the result depends only on `e`, never on
+ * Stateless: the result depends only on `e`, never on
  * anything classified before it. Recognises the two vendor wire shapes the
  * backends build (`ClaudeVendorError`, `CodexVendorError`) plus a raw
  * Node/HTTP-shaped error (`{ code }` / `{ status }`, e.g. `ECONNRESET` or a
  * 5xx surfaced before a backend could wrap it); every other shape —
  * including a bare `Error`, a string, `null`, or an object this function
  * does not recognise — falls back to `transient`: most opaque failures are a
- * blip, and it is the caller's own retry budget (up to two more attempts,
- * RFC §20), not this function, that bounds how long a genuinely bad but
+ * blip, and it is the caller's own retry budget (up to two more attempts),
+ * not this function, that bounds how long a genuinely bad but
  * unrecognisable error keeps retrying before the caller gives up.
  */
 export function classifyError(e: unknown): ClassifiedError {

@@ -66,7 +66,7 @@ function twoCells(first: FakeAttempt[], second: FakeAttempt[], config = {}) {
 const ofType = <T extends RunStreamEvent['type']>(events: readonly RunStreamEvent[], type: T) =>
   events.filter((event): event is Extract<RunStreamEvent, { type: T }> => event.type === type);
 
-describe('the one-shot stream (D8)', () => {
+describe('the one-shot stream', () => {
   it('is run.started, session.created, model.attempted ok, turn.started, text…, turn.finished, run.stopped done, done', async () => {
     const { agent, logged } = fakeSetup({
       attempts: [
@@ -124,14 +124,14 @@ describe('the one-shot stream (D8)', () => {
       });
   });
 
-  it('makes exactly one start(spec, input) carrying the run input, with no turn() before it (D4)', async () => {
+  it('makes exactly one start(spec, input) carrying the run input, with no turn() before it', async () => {
     const { agent, fake } = fakeSetup({ attempts: [oneShot('x')] });
     await collect(agent.run({ input: [{ type: 'text', text: 'parts' }], model: exact() }));
     expect(fake.calls.map((call) => call.type)).toEqual(['start', 'close']);
     expect(fake.callsOf('start')[0]).toMatchObject({ input: [{ type: 'text', text: 'parts' }] });
   });
 
-  it('reports cost as unknown, never 0, when a turn has none (D17)', async () => {
+  it('reports cost as unknown, never 0, when a turn has none', async () => {
     const { agent } = fakeSetup({ attempts: [{ turns: [[{ type: 'turnEnd', text: 'x' }]] }] });
     const events = await collect(agent.run({ input: 'x', model: exact() }));
     expect(final(events)).toMatchObject({ type: 'done', cost: { source: 'unknown' } });
@@ -173,7 +173,7 @@ describe('run() refusals', () => {
     );
   });
 
-  it("refuses a builtin level the harness does not offer at 'builtin' and 'full' (D10)", async () => {
+  it("refuses a builtin level the harness does not offer at 'builtin' and 'full'", async () => {
     const declaration = fakeDeclaration({ id: 'fake-a', toolLevels: ['read'] });
     const { agent } = fakeSetup({
       harnesses: [{ declaration, attempts: [oneShot('x')] }],
@@ -195,7 +195,7 @@ describe('run() refusals', () => {
     );
   });
 
-  it("refuses a harness declaring no workspace or MCP at 'full' (D9), thrown for the top session", () => {
+  it("refuses a harness declaring no workspace or MCP at 'full', thrown for the top session", () => {
     const declaration = fakeDeclaration({ id: 'fake-a', workspace: false, mcp: false });
     const message =
       "fake-a does not support workspace settings or mcp servers; start it at 'builtin'";
@@ -217,7 +217,7 @@ describe('run() refusals', () => {
   });
 });
 
-describe('runId (RFC §10)', () => {
+describe('runId', () => {
   it('starts a run under a given id, or a generated one', async () => {
     const { agent } = fakeSetup({ attempts: [oneShot('a'), oneShot('b')] });
     const named = agent.run({ input: 'x', model: exact(), runId: 'my.run_1-a' });
@@ -229,7 +229,7 @@ describe('runId (RFC §10)', () => {
     await collect(generated);
   });
 
-  it('refuses to continue a log under eventLogDir with no run.started (RFC §13)', () => {
+  it('refuses to continue a log under eventLogDir with no run.started', () => {
     const dir = join(scratch, 'existing');
     mkdirSync(join(dir, 'r-old'), { recursive: true });
     writeFileSync(join(dir, 'r-old', 'events.jsonl'), '');
@@ -273,7 +273,7 @@ describe('runId (RFC §10)', () => {
   });
 });
 
-describe('the run folder (D16)', () => {
+describe('the run folder', () => {
   it('leaves no folder for a text-only run and writes file parts to <root>/agent/<runId>/', async () => {
     const root = join(scratch, 'folders');
     const { agent, fake } = fakeSetup({
@@ -305,7 +305,7 @@ describe('the run folder (D16)', () => {
   });
 });
 
-describe('output (D12)', () => {
+describe('output', () => {
   const askShape = {
     type: 'object',
     properties: {
@@ -389,7 +389,7 @@ describe('output (D12)', () => {
   });
 });
 
-describe('the top session ending in error (D4, D27)', () => {
+describe('the top session ending in error', () => {
   it('a limit after output logs run.stopped error and yields error limit before the timers advance', async () => {
     vi.useFakeTimers();
     const { agent, fake } = fakeSetup({
@@ -417,7 +417,7 @@ describe('the top session ending in error (D4, D27)', () => {
   });
 });
 
-describe('the step cap (D27)', () => {
+describe('the step cap', () => {
   it('run.started holds maxSteps 200 by default and no key for Infinity, whose 201-step script ends done', async () => {
     const byDefault = fakeSetup({ attempts: [oneShot('x')] });
     const events = await collect(byDefault.agent.run({ input: 'x', model: exact() }));
@@ -565,7 +565,7 @@ describe('the step cap (D27)', () => {
   });
 });
 
-describe('an adapter that skips acknowledged (D29 S1)', () => {
+describe('an adapter that skips acknowledged', () => {
   it('fails output with no acknowledged before it as unknown, logs no session.created, and moves on to no cell', async () => {
     const { agent, fakes, logged } = twoCells(
       [{ ...oneShot('a'), skipsAcknowledged: true }],
@@ -586,7 +586,7 @@ describe('an adapter that skips acknowledged (D29 S1)', () => {
   });
 });
 
-describe('close() once per session (D20)', () => {
+describe('close() once per session', () => {
   const closesAfterStopped = (timeline: string[], count: number) => {
     const stopped = timeline.indexOf('run.stopped');
     const closes = timeline.flatMap((entry, i) => (entry.includes(':close#') ? [i] : []));
@@ -632,7 +632,7 @@ describe('close() once per session (D20)', () => {
       'fake-a:close#0',
       'fake-b:start#0',
       'fake-b:close#0',
-      // Each harness's end() once, after every close() (D16, D29).
+      // Each harness's end() once, after every close().
       'fake-a:end',
       'fake-b:end',
     ]);
@@ -732,7 +732,7 @@ describe('close() once per session (D20)', () => {
   });
 });
 
-describe('our tools around a turn (D7, D13)', () => {
+describe('our tools around a turn', () => {
   it('logs tool.calling before the handler and tool.called after, coercing the arguments', async () => {
     const seen: unknown[] = [];
     const tool = defineTool({
@@ -836,7 +836,7 @@ describe('our tools around a turn (D7, D13)', () => {
   });
 });
 
-describe('the quiet rule (D4, D27)', () => {
+describe('the quiet rule', () => {
   const create = (...sessions: Record<string, unknown>[]): FakeStep => ({
     type: 'toolCall',
     name: 'session_create',
@@ -861,7 +861,7 @@ describe('the quiet rule (D4, D27)', () => {
             answer('top two'),
           ],
         },
-        // Acknowledged, so session_create returns (D29 S12), then held mid-turn.
+        // Acknowledged, so session_create returns, then held mid-turn.
         { turns: [[{ type: 'acknowledged' }, { type: 'hold' }, ...answer('child')]] },
       ],
       config: { tools: [sessionTools] },
@@ -1171,7 +1171,7 @@ describe('the quiet rule (D4, D27)', () => {
   });
 });
 
-describe('the acknowledgement and the harness’s session id (D29 S1)', () => {
+describe('the acknowledgement and the harness’s session id', () => {
   const create = (...sessions: Record<string, unknown>[]): FakeStep => ({
     type: 'toolCall',
     name: 'session_create',
@@ -1324,7 +1324,7 @@ describe('the acknowledgement and the harness’s session id (D29 S1)', () => {
   });
 });
 
-describe('failed resume and error sentences (D29 S2, S4, S10, S11)', () => {
+describe('failed resume and error sentences', () => {
   const create = (...sessions: Record<string, unknown>[]): FakeStep => ({
     type: 'toolCall',
     name: 'session_create',

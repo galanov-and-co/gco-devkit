@@ -1,5 +1,5 @@
 /**
- * The four vendor probes (phase-2-llm-backends.md's Probes table). Gated by
+ * The four vendor probes. Gated by
  * `LLM_PROBE=1` — never in `test:unit`, and `test:integration` without the
  * flag skips this whole file cleanly (asserted by
  * `vitest.integration.config.ts`'s `NoUnexpectedSkips` allowlist entry).
@@ -52,8 +52,8 @@
  * built-in tool item to a `tool_call` event, so the guard covers both vendors
  * for real.
  *
- * Each probe is independent; together they answer decisions.md D5's
- * provisional numbers empirically, once, on this machine.
+ * Each probe is independent; together they measure the vendors'
+ * tool-result ceilings empirically, once, on this machine.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -163,8 +163,8 @@ async function callBlob(
   expect(onlyBlobCalled(events)).toBe(true);
   const reply = textOf(events);
   // Checking the interior marker, not the last line: Codex's own
-  // truncation shape keeps the head and the tail and drops the middle
-  // (measurements.md §4), so a last-line-only check cannot tell that
+  // truncation shape keeps the head and the tail and drops the middle,
+  // so a last-line-only check cannot tell that
   // apart from an intact result — this one can. The marker is a hash of
   // `n` (`tests/fixtures/blob.mjs`), so a model that never received the
   // result cannot produce it from the prompt: the previous
@@ -180,7 +180,7 @@ async function callBlob(
  * Log the vendor's *raw* usage payload for a finished Codex turn — the
  * `TokenUsageBreakdown` the backend carries through on the done event
  * (`types.ts`, `vendorUsage`). `normalise()` is lossy (`input` folds cache
- * writes in and subtracts cache reads), so the phase's cache-write question
+ * writes in and subtracts cache reads), so the cache-write question
  * — "does `inputTokens` already include `cacheWriteInputTokens`?" — cannot be
  * read off the normalised shape at all. All numbers; nothing here can leak.
  */
@@ -503,7 +503,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
         '[probe a][codex] normalised usage (input includes cache writes, per usage.ts):',
         done.usage,
       );
-      // The phase's own question, which the normalised shape cannot answer:
+      // A question which the normalised shape cannot answer:
       // does Codex's `inputTokens` already include `cacheWriteInputTokens`?
       // `normalise()` computes `inputTokens - cachedInputTokens +
       // cacheWriteInputTokens`, which is only right if it does not. The raw
@@ -529,11 +529,11 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     }
     // KNOWN RESIDUAL, recorded rather than asserted: run from REPO_ROOT
     // (which carries an AGENTS.md), `instructionSources` used to come back
-    // non-empty because `project_doc_max_bytes` was named in the runtime RFC
-    // as prose and this backend never set it. It is a real `ConfigToml` key
+    // non-empty because `project_doc_max_bytes` was never
+    // set by this backend. It is a real `ConfigToml` key
     // (confirmed against codex-cli 0.153.4's own field list) and
     // `buildThreadParams` now sets it to 0 on every thread, so a run should
-    // find this empty. The `hooks off` half of the same RFC sentence is still
+    // find this empty. Turning hooks off is still
     // unmapped, so the count is logged rather than asserted until a run
     // confirms which of the two was actually feeding `instructionSources`.
     console.log(
@@ -608,7 +608,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
     // disk — every size "arrived intact" because the model read the spill,
     // not the raw tool result, which is exactly what invalidated the
     // previous ceiling evidence. The low half of this bracket (2_000–
-    // 12_000) brackets the plan's own low ceiling (8_000, decisions.md D5)
+    // 12_000) brackets an 8_000-token low ceiling
     // from both sides, now that `builtin: false` actually closes the escape
     // hatch; the high half is kept so a future run still covers the range
     // the original probe intended.
@@ -656,7 +656,7 @@ describe.skipIf(!RUN_PROBES)('llm vendor probes (gated by LLM_PROBE=1)', () => {
       // The leg above raises the cap the way the *probe* can — by handing a
       // bespoke MCP server through `vendorOptions`. This one raises it the way
       // a caller does, through `tooling.maxResultTokens`, and is therefore the
-      // one that says whether Phase 7's in-process `read` can actually deliver
+      // one that says whether a caller's in-process `read` can actually deliver
       // a document at the high ceiling. It asserts rather than records: the
       // package's own raise either works or the high ceiling is not reachable
       // through the package at all.

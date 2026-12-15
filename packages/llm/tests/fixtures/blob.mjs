@@ -37,17 +37,16 @@ export function markerFor(n) {
 }
 
 /**
- * `n` is a target size in ESTIMATED TOKENS (characters ÷ 4 — the plan's own
- * estimator, decisions.md D5 of the wiki retrieval plan), not a line count.
+ * `n` is a target size in ESTIMATED TOKENS (characters ÷ 4), not a line count.
  * Builds numbered lines (`1`, `2`, `3`, ...) until the running character
  * count reaches `n * 4`, then overwrites the line closest to the middle with
  * the marker above, so an intactness check can ask for interior content
  * rather than only the last line — necessary because Codex's own truncation
- * keeps the head and the tail and drops the middle (measurements.md §4): a
+ * keeps the head and the tail and drops the middle: a
  * last-line-only check cannot tell that apart from an intact result.
  *
  * Sizing by *lines* alone (an earlier version of this fixture) put the probe
- * sizes nowhere near the probe table's intent: `blob(110000)` returned
+ * sizes nowhere near the probes' intent: `blob(110000)` returned
  * 110,000 numbered lines, whose digits-plus-newlines total ≈ 659,000
  * characters ≈ 165,000 estimated tokens — over 50% more than the call asked
  * for, which would have pinned down the wrong number.

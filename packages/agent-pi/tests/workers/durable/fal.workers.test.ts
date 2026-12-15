@@ -1,7 +1,7 @@
 // The fal adapter of the edge build in `workerd`, on `workerd`'s own `fetch` and Web Crypto, its requests answered
-// by the scripted fal of fal-script.ts: P3's upload (initiate, then the PUT), the sign request of D16 (b) and the
-// reuse of an upload by the bytes' SHA-256; P2's download stall on `workerd`'s timers; and P4, where a connection
-// `workerd` fails states no cause, so a submit sent into it carries no `sent`. The script fails a connection by
+// by the scripted fal of fal-script.ts: the upload (initiate, then the PUT), the sign request and the
+// reuse of an upload by the bytes' SHA-256; the download stall on `workerd`'s timers; and a connection
+// `workerd` fails, which states no cause, so a submit sent into it carries no `sent`. The script fails a connection by
 // destroying its socket before any reply (fal-script.ts).
 import { describe, expect, it } from 'vitest';
 
@@ -45,7 +45,7 @@ async function rejection(work: Promise<unknown>): Promise<unknown> {
   throw new Error('it resolved');
 }
 
-describe('P3 in workerd: a reference uploaded, signed and reused', () => {
+describe('in workerd: a reference uploaded, signed and reused', () => {
   it('uploads bytes by initiate and PUT, signs the file for the submit, and reuses the upload for the same bytes', async () => {
     const name = 'p3';
     await scenario(name);
@@ -77,7 +77,7 @@ describe('P3 in workerd: a reference uploaded, signed and reused', () => {
     expect(upload.headers['content-type']).toBe('image/png');
     expect(upload.headers).not.toHaveProperty('authorization');
 
-    // D16 (b): the private file is signed for the submit, for mediaUploadReuseS.
+    // The private file is signed for the submit, for mediaUploadReuseS.
     const fileUrl = `https://v3.fal.media/files/${name}/1.png`;
     expect(sign).toMatchObject({
       method: 'POST',
@@ -109,7 +109,7 @@ describe('P3 in workerd: a reference uploaded, signed and reused', () => {
   });
 });
 
-describe('P2 in workerd: a download that stalls', () => {
+describe('in workerd: a download that stalls', () => {
   // At 2026-02-24 `workerd` also rejects a promise of its own, unhandled, with the reason a fetch whose body is being
   // read is aborted by; at 2026-08-15 it does not. That rejection, the adapter's give-up reason (`NoReply`, an error
   // with no message), is the one unhandled error vitest.workers.config.ts lets pass, and only from this case.
@@ -140,7 +140,7 @@ describe('P2 in workerd: a download that stalls', () => {
   );
 });
 
-describe('P4 in workerd: sent where workerd states no cause', () => {
+describe('in workerd: sent where workerd states no cause', () => {
   it('a submit whose connection fails carries no sent: workerd names no cause that proves nothing left', async () => {
     const name = 'p4-submit';
     await scenario(name, { failAt: ['submit'] });

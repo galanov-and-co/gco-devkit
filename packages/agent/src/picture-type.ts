@@ -1,4 +1,4 @@
-// The media type of a picture given as bytes (P6): `image/<subtype>` and nothing after it. A harness writes the
+// The media type of a picture given as bytes: `image/<subtype>` and nothing after it. A harness writes the
 // type into what it sends (a data URL, a `media_type` field, the content it stores), so a parameter, a separator or
 // another type there would be the host's string read as part of the request.
 

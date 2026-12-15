@@ -1,13 +1,13 @@
-// The one routing table (D18): llm 0.3.1's nine rows, the four tiers renamed to their level, and the media row. A
+// The one routing table: llm 0.3.1's nine rows, the four tiers renamed to their level, and the media row. A
 // cell names its harness as data; each registry filters the table by the declarations' `builds`. No `default` row.
 // A media cell's harness is the declared harness whose key the job is sent with, and its model is the provider's
 // endpoint.
 //
-// Every text row tries Claude first: its claude cell is at priority 0 and its codex cell at 1 (owner, 2026-11-21).
-// The max row runs both cells at xhigh (owner, 2026-11-21).
+// Every text row tries Claude first: its claude cell is at priority 0 and its codex cell at 1.
+// The max row runs both cells at xhigh.
 //
 // Every cell names an exact model id, no alias. The Claude cells name claude-opus-5-5, the newest Opus, except the
-// basic row's, claude-sonnet-5-5 at high (owner, 2026-11-21), and the retrieval row's, claude-haiku-5-5; each is
+// basic row's, claude-sonnet-5-5 at high, and the retrieval row's, claude-haiku-5-5; each is
 // edited by hand at the next generation.
 //
 // Each Codex cell names the newest generation of its model line in the model list of the Codex binary the Codex

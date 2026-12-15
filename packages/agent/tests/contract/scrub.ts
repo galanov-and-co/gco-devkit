@@ -1,4 +1,4 @@
-// The recordings' scrubber (D3): every recording passes through `scrubCapture` before it is written, and
+// The recordings' scrubber: every recording passes through `scrubCapture` before it is written, and
 // `findCaptureResidue` must then find nothing. Each class is a pattern on string values, or a field name whose value is
 // replaced. `scrub` and `findResidue` hold no machine's names, so a replay and the committed-file check give the same
 // answer on any machine; the capture adds the recording session, and refuses its host and user as words.
@@ -51,18 +51,18 @@ const realpaths = (path: string): string[] => {
   }
 };
 
-/** The agent package's root: the echo server's script and the cwd sit under it (D3). */
+/** The agent package's root: the echo server's script and the cwd sit under it. */
 const PACKAGE_ROOT = resolve(import.meta.dirname, '../..');
 
 /**
- * The checkout the packages sit in: Codex names folders in it, such as a writable root a project config grants (D3).
+ * The checkout the packages sit in: Codex names folders in it, such as a writable root a project config grants.
  */
 const CHECKOUT_ROOT = resolve(PACKAGE_ROOT, '../..');
 
 /**
  * The package roots a capture's paths sit under: the agent package's, and that of the harness package recording, which
  * names its recordings folder, `<root>/tests/contract/recordings`, in `AGENT_RECORDINGS_DIR` (its vitest.core.ts): a
- * session there runs in its own root (D3).
+ * session there runs in its own root.
  */
 export function packageRoots(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -144,7 +144,7 @@ export type MachineWord = 'host' | 'user';
 
 /**
  * The recording machine's host name, with and without `.local`, and its user's account name, each as a word outside an
- * identifier (D3). A capture holding one is refused, not rewritten: a vendor word that happens to be a machine's name
+ * identifier. A capture holding one is refused, not rewritten: a vendor word that happens to be a machine's name
  * (`"source": "vscode"` under the user `vscode`) rewritten to a placeholder replays green and silently wrong. A name
  * shorter than three characters, or in `COMMON_NAMES`, is skipped: as a word it would match ordinary text.
  */
@@ -156,7 +156,7 @@ export function machineWords(names: MachineNames): { class: MachineWord; pattern
   return out;
 }
 
-/** The recording session's id, as its first eight hex digits or whole: rewritten at capture only (D3). */
+/** The recording session's id, as its first eight hex digits or whole: rewritten at capture only. */
 export function sessionPatterns(names: MachineNames): ValuePattern[] {
   const session = names.session?.toLowerCase();
   if (session === undefined || !/^[0-9a-f]{8}(?:-[0-9a-f-]+)?$/.test(session)) return [];
@@ -247,7 +247,7 @@ const VALUE_PATTERNS: readonly ValuePattern[] = [
     replace: '(@galanov-and-co/agent; <version>)',
   },
   // The node that runs the tests, the package roots and the checkout they sit in, before the temporary and home
-  // folders any may sit under: the echo MCP server's command and script, so a replay compares them on any machine (D3).
+  // folders any may sit under: the echo MCP server's command and script, so a replay compares them on any machine.
   ...pathPatterns(realpaths(process.execPath)).map((pattern) => ({
     class: 'machine' as const,
     pattern,
@@ -324,7 +324,7 @@ const FIELD_PATTERNS: readonly FieldPattern[] = [
   },
   {
     class: 'account',
-    // Codex's `chatgptAccountId` as well (`account/read`, D3).
+    // Codex's `chatgptAccountId` as well (`account/read`).
     pattern: /^(?:chatgpt[-_]?)?(?:account|user|org|organization)[-_]?(?:id|uuid)$/i,
     replace: '<id>',
   },
@@ -449,7 +449,7 @@ function stringResidue(text: string, path: string, patterns: readonly ValuePatte
 }
 
 /**
- * A Codex `config/read` answer reduced to the one field the adapter reads, its MCP server names (D11). The whole
+ * A Codex `config/read` answer reduced to the one field the adapter reads, its MCP server names. The whole
  * answer is the machine's merged config: project paths, notify programs, server commands and their env.
  */
 export function minimiseConfigRead(answer: unknown): {
@@ -462,7 +462,7 @@ export function minimiseConfigRead(answer: unknown): {
 }
 
 /**
- * Stable placeholders for the machine's MCP server names (D3, D11), one map per recording: each name a `config/read`
+ * Stable placeholders for the machine's MCP server names, one map per recording: each name a `config/read`
  * answer lists becomes `server-<n>`, numbered in sorted order as first learnt, wherever it is an object key or a
  * whole string. The agent's own servers, which no `config/read` answer lists, keep their names.
  */

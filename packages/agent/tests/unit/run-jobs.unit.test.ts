@@ -1,4 +1,4 @@
-// A run's jobs (P1, decisions 14 and 15): `imageTools` (`image_create` and the shared `job_*` tools), the run's job
+// A run's jobs: `imageTools` (`image_create` and the shared `job_*` tools), the run's job
 // table polled in the background, `job.submitted` and `job.finished`, the files kept in the run folder, the done
 // run's wait, `stop()` and `kill()` leaving jobs open, and a continue that collects them and never submits. The
 // provider is the test-only fake media provider (src/testing/media.ts); video runs through a log whose job ids name

@@ -6,7 +6,7 @@ function assertNever(value: never): never {
 
 /**
  * `effort` as Claude's Agent SDK `--effort` value. Both vendors accept the
- * same five names (runtime RFC §20 premises table), so this is an identity
+ * same five names, so this is an identity
  * map today — kept as an exhaustive `switch` so a sixth name added to
  * `Effort` fails the build here rather than silently passing through.
  */

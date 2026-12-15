@@ -1,4 +1,4 @@
-// Pi's replay tier (D3, D29 S5): a local OpenAI-compatible server playing a recording's fal responses, and the
+// Pi's replay tier: a local OpenAI-compatible server playing a recording's fal responses, and the
 // `fetch` that sends Pi's requests to it. A recording holds its chat requests in order, each with the SSE response
 // it got or a throw frame for a request that failed at the connection. A throw frame's request goes to a closed
 // port on `localhost`, so it fails with a real `ECONNREFUSED`, as the live trigger provoked it.

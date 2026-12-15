@@ -1,4 +1,4 @@
-// fal's image adapter on its queue, over the package's own `fetch` (D23): no client library, so nothing
+// fal's image adapter on its queue, over the package's own `fetch`: no client library, so nothing
 // retries a submit behind the package and nothing reads the host's environment. Every request it can send, each with
 // `x-app-fal-disable-fallback: 1`, so fal never serves a job on another model than the one asked:
 //
@@ -14,7 +14,7 @@
 //
 // The key is the caller's `access.apiKey` and nothing else; it goes only to the three keyed origins above, on
 // requests that follow no redirect. A job's URLs are its submit reply's `response_url` with `/status` and `/cancel`
-// (probes/fal-live-report.md A1), carried by the job's id and checked to be on the queue's origin before the key is
+// (as fal's replies carry it live), carried by the job's id and checked to be on the queue's origin before the key is
 // sent to it, so no id can send the key elsewhere.
 //
 // A reference given as bytes is uploaded by fal's storage flow, private (`initial_acl` forbid) and kept for
@@ -739,7 +739,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
       const status = isRecord(reply.body) ? reply.body['status'] : undefined;
       if (reply.ok) {
         if (status === 'IN_QUEUE' || status === 'IN_PROGRESS') return { status: 'in_progress' };
-        // A failed job's status is a plain COMPLETED: its outcome is its result's (probes/fal-live-report.md A4).
+        // A failed job's status is a plain COMPLETED: its outcome is its result's.
         if (status === 'COMPLETED') return result(key, job, { responseUrl, signal });
         throw new PollFailure('unknown', "fal's status reply names no status the queue documents", {
           replied: true,

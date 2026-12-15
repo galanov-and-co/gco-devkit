@@ -1,4 +1,4 @@
-// The job core called from code (P1, decision 15): the id, `get(id)`, `status()`, `wait()`, `cancel()`, the final and
+// The job core called from code: the id, `get(id)`, `status()`, `wait()`, `cancel()`, the final and
 // age rules, the poll schedule and the submit before acceptance, each on both kinds through the test-only fake media
 // provider (src/testing/media.ts). `agent.image()` is the image kind's door; video's is not built, so the core's own
 // `mediaJobs` drives video here.

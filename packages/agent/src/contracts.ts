@@ -1,49 +1,49 @@
-// The contracts every adapter fulfils (RFC §3.1). Generic terms only: a harness or provider name is data here.
+// The contracts every adapter fulfils. Generic terms only: a harness or provider name is data here.
 import type { AgentError } from './errors.js';
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type Build = 'server' | 'edge';
 export type AuthMethod = 'subscription' | 'apiKey';
-/** A session's tooling level (RFC §8). */
+/** A session's tooling level. */
 export type ToolingLevel = 'none' | 'builtin' | 'full';
-/** The agent's built-in tool level (RFC §8, D10). */
+/** The agent's built-in tool level. */
 export type BuiltinLevel = 'read' | 'all';
 export type Medium = 'text' | 'image' | 'video';
 
-/** A JSON Schema document (D13). */
+/** A JSON Schema document. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
 /**
- * What a harness supports, as plain data (D28). Every field is required: a harness without a capability writes
+ * What a harness supports, as plain data. Every field is required: a harness without a capability writes
  * `false` or `[]`, so a capability added here fails to compile until every harness declares it.
  */
 export interface HarnessDeclaration {
   readonly id: string;
-  /** The builds that carry this harness (RFC §6). */
+  /** The builds that carry this harness. */
   readonly builds: readonly Build[];
-  /** What a build must offer to carry it, for the refusal in a build that lacks it (RFC §6). */
+  /** What a build must offer to carry it, for the refusal in a build that lacks it. */
   readonly needs: string;
   readonly auth: readonly AuthMethod[];
   /** On an API key, the text protocols the harness can call; `[]` on a subscription harness. */
   readonly textProtocols: readonly string[];
   readonly toolLevels: readonly BuiltinLevel[];
-  /** The vendor's tools per level, per build (D10). */
+  /** The vendor's tools per level, per build. */
   readonly tools: Readonly<
     Record<BuiltinLevel, Readonly<Partial<Record<Build, readonly string[]>>>>
   >;
-  /** Behaviour a capability field cannot state (D28). */
+  /** Behaviour a capability field cannot state. */
   readonly knownGaps: readonly string[];
   readonly midTurnInput: boolean;
-  /** Whether the harness can report a refused mid-turn message (D3). */
+  /** Whether the harness can report a refused mid-turn message. */
   readonly steerRefusal: boolean;
   readonly structuredOutput: boolean;
   readonly workspace: boolean;
   readonly mcp: boolean;
-  /** The variables its process gets beyond the common allowlist (D15). */
+  /** The variables its process gets beyond the common allowlist. */
   readonly env: readonly string[];
 }
 
-/** A provider's text endpoint (RFC §3.1). */
+/** A provider's text endpoint. */
 export interface TextEndpoint {
   readonly protocol: string;
   readonly flavour: string;
@@ -63,7 +63,7 @@ export interface TokenPrice {
   readonly cacheWrite?: number;
 }
 
-/** What a provider serves, as plain data (D28). */
+/** What a provider serves, as plain data. */
 export interface ProviderDeclaration {
   readonly id: string;
   readonly serves: readonly Medium[];
@@ -77,12 +77,12 @@ export interface PictureBytes {
 }
 
 /**
- * Makes a picture given as bytes a link the model reads: the provider's storage flow, on the access's key (P6, D16).
+ * Makes a picture given as bytes a link the model reads: the provider's storage flow, on the access's key.
  * Rejects with the flow's error, `sent: false`.
  */
 export type PictureLink = (picture: PictureBytes, signal?: AbortSignal) => Promise<URL>;
 
-/** How a session is authenticated: a subscription login, or a provider key the host passed in code (D15). */
+/** How a session is authenticated: a subscription login, or a provider key the host passed in code. */
 export type Access =
   | { readonly kind: 'subscription' }
   | {
@@ -94,12 +94,12 @@ export type Access =
       readonly link?: PictureLink;
     };
 
-/** How much of a picture the model reads; omitted, the model's default, and nothing is sent (P6, D16). */
+/** How much of a picture the model reads; omitted, the model's default, and nothing is sent. */
 export type ImageDetail = 'low' | 'high';
 
 /**
  * A picture part: bytes with their media type, an `image/*` type with no parameter, or an `https:` link passed
- * through as it is (P6).
+ * through as it is.
  */
 export type ImagePart =
   | {
@@ -115,7 +115,7 @@ export type ImagePart =
       readonly detail?: ImageDetail;
     };
 
-/** One part of a harness's input. File parts arrive as paths in the run folder (D16). */
+/** One part of a harness's input. File parts arrive as paths in the run folder. */
 export type HarnessInputPart =
   | { readonly type: 'text'; readonly text: string }
   | ImagePart
@@ -123,12 +123,12 @@ export type HarnessInputPart =
 
 export type HarnessInput = string | readonly HarnessInputPart[];
 
-/** One of our tools, as an adapter hands it to its vendor (D13). */
+/** One of our tools, as an adapter hands it to its vendor. */
 export interface ToolSpec {
   readonly name: string;
   readonly description: string;
   readonly input: JsonSchema;
-  /** The cap on one result in characters, from `maxResultTokens` (D13). */
+  /** The cap on one result in characters, from `maxResultTokens`. */
   readonly maxResultChars?: number;
 }
 
@@ -144,10 +144,10 @@ export interface ToolResult {
   readonly text: string;
 }
 
-/** Our tools for one session: their definitions and the call-back the core answers (RFC §3.1). */
+/** Our tools for one session: their definitions and the call-back the core answers. */
 export interface SessionTools {
   readonly specs: readonly ToolSpec[];
-  /** The call-back the adapter uses to run one of our tools (D29). */
+  /** The call-back the adapter uses to run one of our tools. */
   call(call: ToolCall): Promise<ToolResult>;
 }
 
@@ -159,7 +159,7 @@ export type McpServer =
     }
   | { readonly url: string; readonly headers?: Readonly<Record<string, string>> };
 
-/** What a harness gets to start a session (RFC §3.1). */
+/** What a harness gets to start a session. */
 export interface SessionSpec {
   readonly model: string;
   readonly effort?: Effort;
@@ -173,15 +173,15 @@ export interface SessionSpec {
   readonly output?: JsonSchema;
   /**
    * True when the agent has an `eventLogDir`. Every session keeps its transcript for the run's life either way; false
-   * asks the adapter to remove it at the run's end, `Harness.end()` (D16, D29).
+   * asks the adapter to remove it at the run's end, `Harness.end()`.
    */
   readonly keepTranscript: boolean;
-  /** To resume: the session's id, which is its harness's own (D29 S1), with its cost so far (D17). */
+  /** To resume: the session's id, which is its harness's own, with its cost so far. */
   readonly resumeId?: string;
   readonly costSoFar?: number;
   /**
-   * Env entries for this session's child process only, the test-side input D3's `before` triggers return. A process
-   * adapter applies, over D15's allowlist, only the entries its declaration's `env` names (D29).
+   * Env entries for this session's child process only, the test-side input the contract suite's `before` triggers return. A process
+   * adapter applies, over the common allowlist, only the entries its declaration's `env` names.
    */
   readonly childEnv?: Readonly<Record<string, string>>;
 }
@@ -193,19 +193,19 @@ export interface Usage {
 }
 
 /**
- * A cost, never 0 when unknown (D17). `reported` is the provider's own figure for what it billed; `estimated` is
- * the package's, from token counts and prices, and so is a sum that holds one estimate (decision 22).
+ * A cost, never 0 when unknown. `reported` is the provider's own figure for what it billed; `estimated` is
+ * the package's, from token counts and prices, and so is a sum that holds one estimate.
  */
 export interface Cost {
   readonly usd?: number;
   readonly source: 'reported' | 'estimated' | 'unknown';
 }
 
-/** The generic events a session emits (RFC §3.1). */
+/** The generic events a session emits. */
 export type HarnessEvent =
   /**
    * The harness acknowledged the start: once per `start`, before any `text`, tool call or `turnEnd`, with its own
-   * session id; on a resumed `start`, the id it resumed (D29 S1).
+   * session id; on a resumed `start`, the id it resumed.
    */
   | { readonly type: 'acknowledged'; readonly sessionId: string }
   | { readonly type: 'text'; readonly delta: string }
@@ -215,29 +215,29 @@ export type HarnessEvent =
       readonly output?: unknown;
       readonly usage: Usage;
       readonly cost: Cost;
-      /** True until the turn ends seen so far name every input the adapter accepted (D4). */
+      /** True until the turn ends seen so far name every input the adapter accepted. */
       readonly continues: boolean;
-      /** `'count'` when the adapter closed the turn without the vendor naming its inputs (D4). */
+      /** `'count'` when the adapter closed the turn without the vendor naming its inputs. */
       readonly coverage?: 'count';
     }
   | {
       readonly type: 'error';
       readonly error: AgentError;
       /**
-       * What the vendor reported for the turn the error cut off, when it reported any (D17, D29 S5). An adapter
+       * What the vendor reported for the turn the error cut off, when it reported any. An adapter
        * that knows no model request of the turn left names no cost and marks `error` `sent: false`: the turn is
-       * then no part of the run's total (decision 22). Any other error with no cost makes the total `unknown`.
+       * then no part of the run's total. Any other error with no cost makes the total `unknown`.
        */
       readonly usage?: Usage;
       readonly cost?: Cost;
     };
 
-/** One harness conversation. The core calls `close()` exactly once on every session `start()` returned (D20). */
+/** One harness conversation. The core calls `close()` exactly once on every session `start()` returned. */
 export interface HarnessSession {
   readonly events: AsyncIterable<HarnessEvent>;
-  /** Mid-turn input only; reports whether the harness accepted it (D4). */
+  /** Mid-turn input only; reports whether the harness accepted it. */
   message(input: HarnessInput): Promise<boolean>;
-  /** The wake: starts the next turn, never the first (D4). */
+  /** The wake: starts the next turn, never the first. */
   turn(input: HarnessInput): void;
   interrupt(): void;
   kill(): void;
@@ -249,7 +249,7 @@ export interface Harness {
   start(spec: SessionSpec, input: HarnessInput): HarnessSession;
   /**
    * The run's end: called once, after every session's `close()` has settled and before the final event; where an
-   * adapter removes what its sessions kept for the run's life (D16, D29). A rejection is logged, never fatal.
+   * adapter removes what its sessions kept for the run's life. A rejection is logged, never fatal.
    */
   end?(): Promise<void>;
 }
@@ -262,7 +262,7 @@ export interface HarnessContext {
 
 export type HarnessFactory = (context: HarnessContext) => Harness;
 
-/** The key a media provider's calls take: the one the host passed for the harness whose provider serves the medium (D15). */
+/** The key a media provider's calls take: the one the host passed for the harness whose provider serves the medium. */
 export interface MediaAccess {
   readonly apiKey: string;
 }
@@ -270,7 +270,7 @@ export interface MediaAccess {
 /** The media kinds a job may be. */
 export type MediaKind = 'image' | 'video';
 
-/** What a media call takes, in the package's own terms; a provider maps it to its endpoint's fields (RFC §17). */
+/** What a media call takes, in the package's own terms; a provider maps it to its endpoint's fields. */
 export interface MediaInput {
   readonly prompt?: string;
   /**
@@ -363,7 +363,7 @@ export interface MediaAdapter {
   cancel(access: MediaAccess, job: MediaJobRef): Promise<void>;
   /**
    * A picture of `run()`'s input given as bytes, made a link the provider's text endpoint reads: uploaded and
-   * signed by the same flow as a job's references (P6, D16). Rejects as a failed upload does, `sent: false`.
+   * signed by the same flow as a job's references. Rejects as a failed upload does, `sent: false`.
    */
   link?(access: MediaAccess, picture: PictureBytes, signal?: AbortSignal): Promise<URL>;
   /** The job as its id carries it. */
@@ -372,7 +372,7 @@ export interface MediaAdapter {
   decodeId(part: MediaIdPart): MediaJobRef;
 }
 
-/** A routing cell (D18). */
+/** A routing cell. */
 export interface RoutingCell {
   readonly harness: string;
   readonly model: string;
@@ -393,9 +393,9 @@ export interface Registry {
   readonly harnesses: readonly HarnessDeclaration[];
   readonly providers: readonly ProviderDeclaration[];
   readonly adapters: Readonly<Record<string, HarnessFactory>>;
-  /** The media adapters this build carries, by provider id: each agent makes its own, once (D17). */
+  /** The media adapters this build carries, by provider id: each agent makes its own, once. */
   readonly media?: Readonly<Record<string, () => MediaAdapter>>;
-  /** The table module, unfiltered: a category's kind is read here (D18). */
+  /** The table module, unfiltered: a category's kind is read here. */
   readonly table: RoutingTable;
   /** The table filtered by the declarations' `builds`. */
   readonly routes: RoutingTable;

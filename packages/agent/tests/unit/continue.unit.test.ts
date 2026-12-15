@@ -1,4 +1,4 @@
-// Continuing a run (RFC §13, D4, D7, D29): the refusals, replay and repair of a damaged log, which sessions wake
+// Continuing a run: the refusals, replay and repair of a damaged log, which sessions wake
 // and with what, a never-started session's fresh start, a resumed session's one cell, and the step cap on a wake.
 // Each case reads the fake's own call record: every woken session gets one `start`, never a `turn()` before it.
 import {
@@ -84,7 +84,7 @@ class LogBuilder {
     });
   }
 
-  /** A session its harness acknowledged on a cell: `session.created` with its id, then `model.attempted` ok (D29 S1). */
+  /** A session its harness acknowledged on a cell: `session.created` with its id, then `model.attempted` ok. */
   session(
     sessionId: string,
     options: {
@@ -170,7 +170,7 @@ const starts = (calls: readonly FakeCall[]) =>
 
 const text = (...items: string[]) => items.map((t) => ({ type: 'text', text: t }));
 
-describe('refusals (RFC §13)', () => {
+describe('refusals', () => {
   it('refuses a recorded harness, a recorded tool, or a tooling level this agent lacks', () => {
     const dir = freshDir();
     new LogBuilder('r1')
@@ -207,7 +207,7 @@ describe('refusals (RFC §13)', () => {
   });
 });
 
-describe('replay and repair (D7, D29)', () => {
+describe('replay and repair', () => {
   /** A finished one-session run's log. */
   const clean = (runId: string) =>
     new LogBuilder(runId).started().session('top').turn('top', 't1').stopped('done');
@@ -327,7 +327,7 @@ describe('replay and repair (D7, D29)', () => {
       ],
     });
     const reader = reading(run1.agent.run({ input: 'x', model: exact(), runId: 'death' }));
-    // B's turn starts at its acknowledgement, before session_create returns and the top turn ends (D29 S1).
+    // B's turn starts at its acknowledgement, before session_create returns and the top turn ends.
     await waitFor(() => ofType(run1.logged, 'turn.finished').length === 1, 'the top turn’s end');
     expect(ofType(run1.logged, 'turn.started')).toHaveLength(2);
     const copyDir = freshDir();
@@ -361,7 +361,7 @@ describe('replay and repair (D7, D29)', () => {
   });
 });
 
-describe('the wake (RFC §13, D4)', () => {
+describe('the wake', () => {
   it('wakes the top session with input, a holder with the note, a child with its undelivered message; another waits for a message', async () => {
     const dir = freshDir();
     new LogBuilder('w1')
@@ -410,7 +410,7 @@ describe('the wake (RFC §13, D4)', () => {
       [messageText('top', 'hello c1'), 'c1'],
       [messageText('top', 'hello c2'), 'c2'],
     ]);
-    // A resumed session runs on the cell its session.created recorded (D4, D29 S1).
+    // A resumed session runs on the cell its session.created recorded.
     expect(all[1]!.spec).toMatchObject({ model: 'fake-model-1', effort: 'high' });
     // No turn() before any session's start; c2 started only once the top session's message reached it.
     for (const session of [0, 1, 2, 3]) {
@@ -489,7 +489,7 @@ describe('the wake (RFC §13, D4)', () => {
     });
   });
 
-  it('a resumed start carries the session’s cost so far, the sum of its estimated turn costs (D17)', async () => {
+  it('a resumed start carries the session’s cost so far, the sum of its estimated turn costs', async () => {
     const dir = freshDir();
     new LogBuilder('cost')
       .started()
@@ -554,7 +554,7 @@ describe('the wake (RFC §13, D4)', () => {
   });
 });
 
-describe('a woken session whose events end while idle (D4, D29)', () => {
+describe('a woken session whose events end while idle', () => {
   it('a child resumed carrying m1, whose events end while idle, is resumed again by a later message without m1', async () => {
     const dir = freshDir();
     new LogBuilder('ei1')
@@ -612,7 +612,7 @@ describe('a woken session whose events end while idle (D4, D29)', () => {
   });
 });
 
-describe('the wake under the step cap (D27)', () => {
+describe('the wake under the step cap', () => {
   /** Run 1: the top session ended limit after output with two child reports to it undelivered: 3 steps logged. */
   const reports = (runId: string) =>
     new LogBuilder(runId)
@@ -680,7 +680,7 @@ describe('the wake under the step cap (D27)', () => {
   });
 });
 
-describe('a terminal top session and a holder (D4)', () => {
+describe('a terminal top session and a holder', () => {
   it('the top session gets input then the report, the holder its message then the note; the holder’s report wakes the top session by turn()', async () => {
     const dir = freshDir();
     new LogBuilder('th')
@@ -756,7 +756,7 @@ describe('a terminal top session and a holder (D4)', () => {
   });
 });
 
-describe('continue under the harness’s session ids (D29 S1, S2, S12)', () => {
+describe('continue under the harness’s session ids', () => {
   const sessionList = { type: 'toolCall' as const, name: 'session_list', args: {} };
 
   it('tells the creator a session_create left without tool.called has unknown outcome, and starts no child', async () => {

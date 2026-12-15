@@ -1,6 +1,6 @@
-// The contract suite on Claude's recordings (D3): the replay double plays each case's recording into the adapter.
+// The contract suite on Claude's recordings: the replay double plays each case's recording into the adapter.
 // A case on `by-design/claude.ts` replays its docs or probe frame. Beside the suite: each credential variable's
-// guard frame ends `auth` before any prompt is sent, and the stored login's passes (D15).
+// guard frame ends `auth` before any prompt is sent, and the stored login's passes.
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ const FRAME_OF: Readonly<Record<string, string>> = {
   'subscription-guard': 'guard-anthropic-api-key',
 };
 
-/** Cases the core refuses on the declaration alone: no vendor call, so no recording (D3). */
+/** Cases the core refuses on the declaration alone: no vendor call, so no recording. */
 const NO_CALL = new Set(['steer-refused']);
 
 let frames: ClaudeFrame[] = [];
@@ -231,7 +231,7 @@ describe('the replay double maps minted ids one to one', () => {
   });
 });
 
-describe('the Claude subscription guard on its probe frames (D15)', () => {
+describe('the Claude subscription guard on its probe frames', () => {
   const spec: SessionSpec = {
     model: 'haiku',
     access: { kind: 'subscription' },
@@ -277,7 +277,7 @@ describe('the Claude subscription guard on its probe frames (D15)', () => {
   });
 });
 
-describe('the tools a replayed session reports (D10)', () => {
+describe('the tools a replayed session reports', () => {
   const init = (tools: string[]): ClaudeFrame[] => [
     { q: 0, out: { type: 'system', subtype: 'init', tools } as unknown as SDKMessage },
   ];

@@ -1,9 +1,9 @@
-// What a handler of ours gets beside its arguments, and the run-side calls behind `sessionTools` and `taskTools`
-// (RFC §11). The presets reach the run only through the context's symbol, never through an import of the run.
+// What a handler of ours gets beside its arguments, and the run-side calls behind `sessionTools` and `taskTools`.
+// The presets reach the run only through the context's symbol, never through an import of the run.
 
 /** The second argument of every tool handler. */
 export interface ToolContext {
-  /** Aborted once the run begins to stop (RFC §14). */
+  /** Aborted once the run begins to stop. */
   readonly signal: AbortSignal;
   /** The session whose turn called the tool. */
   readonly sessionId: string;
@@ -14,7 +14,7 @@ export const ORCHESTRATION = Symbol('orchestration');
 
 /**
  * The run's side of the session and task tools: each takes the calling session, the checked arguments and the call's
- * id, which a fresh child's attempts are logged against (D29 S12).
+ * id, which a fresh child's attempts are logged against.
  */
 export interface Orchestration {
   sessionCreate(from: string, args: unknown, callId: string): unknown;

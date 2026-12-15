@@ -1,5 +1,5 @@
-// The event log's file sink, the line stream replay reads, and a continue's repair of the file (RFC §12, §13, D7,
-// D29): the log's Node I/O, kept out of the core so only the server entry reaches it (D21). Paths are joined as
+// The event log's file sink, the line stream replay reads, and a continue's repair of the file:
+// the log's Node I/O, kept out of the core so only the server entry reaches it. Paths are joined as
 // strings.
 import {
   appendFileSync,
@@ -41,8 +41,8 @@ function readRange(fd: number, start: number, end: number): Buffer {
 }
 
 /**
- * Replays a log one line at a time, never as one string (D7), and finds the byte offset where its kept prefix ends.
- * Synchronous, so a continue's refusals throw from `run()` (RFC §13).
+ * Replays a log one line at a time, never as one string, and finds the byte offset where its kept prefix ends.
+ * Synchronous, so a continue's refusals throw from `run()`.
  */
 export function replayFile(file: string): { replayed: Replayed; keptEnd: number; size: number } {
   const recovery = new Recovery();
@@ -84,7 +84,7 @@ export function replayFile(file: string): { replayed: Replayed; keptEnd: number;
 /**
  * Before a continue's first append: the dropped bytes moved to `events.dropped-<n>.jsonl` first, then the log cut
  * to its kept prefix, so a crash between the two loses nothing; then a newline when the kept prefix does not end in
- * one, so the continue's first line starts a line (D29).
+ * one, so the continue's first line starts a line.
  */
 export function repairFile(file: string, read: { keptEnd: number; size: number }): void {
   const { keptEnd, size } = read;
@@ -137,7 +137,7 @@ export function eventLogDir(dir: string): Extract<EventSink, { kind: 'dir' }> {
   };
 }
 
-/** Replays a log file through a line stream, never as one string (D7); see `recover`. */
+/** Replays a log file through a line stream, never as one string; see `recover`. */
 export function replay(file: string): Promise<Replayed> {
   return recover(
     createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity }),

@@ -1,4 +1,4 @@
-// Claude's transcript and leftovers (D16, D29): every session keeps its transcript for the run's life, so a retry or a
+// Claude's transcript and leftovers: every session keeps its transcript for the run's life, so a retry or a
 // wake can resume it; with no `eventLogDir`, the run's end removes the transcript and the session's folder of large
 // tool results under the CLI's config dir, each an exact path built from the acknowledged id.
 import { rmSync } from 'node:fs';

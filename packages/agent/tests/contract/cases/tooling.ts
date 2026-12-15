@@ -1,4 +1,4 @@
-// Each tooling level's exact tool list (RFC §8, D3, D10): the vendor's tools at the agent's `builtin` level, and ours.
+// Each tooling level's exact tool list: the vendor's tools at the agent's `builtin` level, and ours.
 import { resolve } from 'node:path';
 import { expect } from 'vitest';
 
@@ -87,7 +87,7 @@ export const toolingCases: readonly ContractCase[] = [
     tooling: 'full',
     level: 'all',
     reported: 'all',
-    // Outside the workspace nothing inherited is dropped (D10), so a leaked connector or a missing `echo/ping` shows.
+    // Outside the workspace nothing inherited is dropped, so a leaked connector or a missing `echo/ping` shows.
     mcp: true,
     needs: [
       builtinLevel('all'),

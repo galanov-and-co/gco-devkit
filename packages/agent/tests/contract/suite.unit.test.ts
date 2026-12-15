@@ -33,8 +33,8 @@ const mediaCases = cases.filter((c) => c.kind === 'media');
 const plannedOf = (planned: Planned[], name: string): Planned =>
   planned.find((p) => p.case.name === name)!;
 
-describe('the case list (D3)', () => {
-  it('holds the text cases of steps 1.10, 2.10 and 4.0d, no error-unknown, each name once', () => {
+describe('the case list', () => {
+  it('holds every text case, no error-unknown, each name once', () => {
     expect(textCases.map((c) => c.name)).toEqual([
       'tooling-none',
       'tooling-read',
@@ -74,7 +74,7 @@ describe('the case list (D3)', () => {
     ).toEqual([...TRIGGER_CASES].sort());
   });
 
-  it('holds the media cases of step 8.2 and the two errors a live call provokes; only the refusal cannot be provoked', () => {
+  it('holds the media cases and the two errors a live call provokes; only the refusal cannot be provoked', () => {
     expect(mediaCases.map((c) => c.name)).toEqual([
       'media-submit',
       'media-status',
@@ -97,7 +97,7 @@ describe('the case list (D3)', () => {
 const without = (triggers: Triggers, name: string): Triggers =>
   Object.fromEntries(Object.entries(triggers).filter(([key]) => key !== name));
 
-describe('missingTriggers (D3)', () => {
+describe('missingTriggers', () => {
   const triggerCases = textCases.filter((c) => c.trigger);
 
   it('returns a trigger case with neither a trigger nor a byDesign entry', () => {
@@ -129,7 +129,7 @@ describe('missingTriggers (D3)', () => {
   });
 });
 
-describe('planCases (D3)', () => {
+describe('planCases', () => {
   const adapter = fakeAdapter(fakeDeclaration({ id: 'fx' }));
   const byDesign: ByDesign = [
     {
@@ -196,7 +196,7 @@ describe('planCases (D3)', () => {
       'fz message-after-end refused: takes no mid-turn input',
       'fz wake refused: takes no mid-turn input',
     ]);
-    // Every harness resumes its own sessions (D29 S1): the continue cases carry no capability need.
+    // Every harness resumes its own sessions: the continue cases carry no capability need.
     for (const name of ['continue', 'continue-undelivered'])
       expect(plannedOf(planned, name)).toMatchObject({ name: `fz ${name}`, action: 'run' });
     const steerOnly = planCases(
@@ -219,7 +219,7 @@ describe('planCases (D3)', () => {
     expect(plannedOf(planned, 'error-auth')).toMatchObject({
       name: 'fx error-auth',
       action: 'fail',
-      message: 'fx error-auth: neither a trigger nor a byDesign entry (D3)',
+      message: 'fx error-auth: neither a trigger nor a byDesign entry',
     });
     expect(plannedOf(planCases(adapter, 'replay', { byDesign: [] }), 'error-auth')).toMatchObject({
       action: 'run',
@@ -455,7 +455,7 @@ describe('runCase', () => {
     expect(start.spec.childEnv).toEqual({ VENDOR_HOME: '/tmp/empty' });
   });
 
-  /** One fresh and three retried attempts, each acknowledged, with first output, then cut off `transient` (D29 S5). */
+  /** One fresh and three retried attempts, each acknowledged, with first output, then cut off `transient`. */
   const cutOff = (): FakeAttempt => ({
     turns: [
       [
@@ -567,7 +567,7 @@ describe('runCase', () => {
     ]);
   });
 
-  it('live: a during hook at the output the adapter reports, before any harness event shows it (D3)', async () => {
+  it('live: a during hook at the output the adapter reports, before any harness event shows it', async () => {
     const declaration = fakeDeclaration({ id: 'fx' });
     let report: () => void = () => undefined;
     const fake = new FakeHarness({
