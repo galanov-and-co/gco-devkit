@@ -59,7 +59,7 @@ export interface ParseResult {
 
 interface OpenApiSpec {
   paths?: Record<string, PathItem>;
-  components?: { responses?: Record<string, ResponseObject> };
+  components?: { responses?: Record<string, ResponseObject>; schemas?: Record<string, unknown> };
 }
 
 interface PathItem {
@@ -250,6 +250,67 @@ export function parseOperations(specContent: string): ParseResult {
 }
 
 // ---------------------------------------------------------------------------
+// edge.errors.ts
+// ---------------------------------------------------------------------------
+
+/** The error types the contract imports from `edge.errors.ts`, each with the schema it reads. */
+const ERROR_TYPE_SCHEMAS = {
+  RequestValidationError: 'RequestValidationErrorResponse',
+  ErrorResponse: 'ErrorResponse',
+} as const;
+
+type ErrorTypeName = keyof typeof ERROR_TYPE_SCHEMAS;
+
+/** The types `operations` need: a 422 and a `default` response. A named code is typed from its own schema. */
+function neededErrorTypes(operations: OperationEntry[]): ErrorTypeName[] {
+  const declares = (code: ResponseCode) => operations.some((op) => op.responseCodes.includes(code));
+  const names: ErrorTypeName[] = [];
+  if (declares(422)) names.push('RequestValidationError');
+  if (declares('default')) names.push('ErrorResponse');
+  return names;
+}
+
+/**
+ * The source of the `edge.errors.ts` the contract of `operations` imports, or undefined when it imports none.
+ * Throws when the spec does not declare a schema the contract needs.
+ *
+ * The file is written once and then belongs to the Worker, so it holds both types from the start, and a type whose
+ * schema the spec does not declare yet is `never` until it does.
+ */
+export function generateErrorTypes(
+  specContent: string,
+  operations: OperationEntry[],
+): string | undefined {
+  const needed = neededErrorTypes(operations);
+  if (needed.length === 0) return undefined;
+
+  const schemas = (load(specContent) as OpenApiSpec).components?.schemas ?? {};
+  for (const name of needed) {
+    const schema = ERROR_TYPE_SCHEMAS[name];
+    if (!Object.hasOwn(schemas, schema)) {
+      throw new Error(
+        `The contract needs the error type ${name}, but the spec declares no components.schemas.${schema}: ` +
+          `declare it, or write edge.errors.ts beside the contract, exporting ${name}`,
+      );
+    }
+  }
+
+  const type = (name: ErrorTypeName) =>
+    `export type ${name} = Schemas extends { ${ERROR_TYPE_SCHEMAS[name]}: infer T } ? T : never;\n`;
+  return (
+    `// The error types \`edge.strict.gen.ts\` imports. \`pnpm openapi:codegen\` writes this file when it is missing\n` +
+    `// and never changes it afterwards: commit it, and edit it freely. A type is \`never\` while the spec declares no\n` +
+    `// schema for it.\n` +
+    `import type { components } from './edge.types.js';\n` +
+    `\n` +
+    `type Schemas = components['schemas'];\n` +
+    `\n` +
+    type('ErrorResponse') +
+    type('RequestValidationError')
+  );
+}
+
+// ---------------------------------------------------------------------------
 // generateStrictContract
 // ---------------------------------------------------------------------------
 
@@ -303,13 +364,6 @@ export function generateStrictContract(
 
   const { zodImportPath, envImportPath } = options;
 
-  // Determine if any operation uses error types
-  const usesRequestValidationError = operations.some((op) =>
-    op.responseCodes.some((c) => c === 422),
-  );
-  // ErrorResponse is only needed for "default" response codes (named numeric codes use their own schema)
-  const usesErrorResponse = operations.some((op) => op.responseCodes.some((c) => c === 'default'));
-  const usesErrorTypes = usesRequestValidationError || usesErrorResponse;
   const usesNamedErrors = operations.some((op) =>
     op.responseCodes.some((c) => isNamedError(c, op.successStatus)),
   );
@@ -331,12 +385,9 @@ export function generateStrictContract(
 
   const zodImportLines = zodSymbols.map((s) => `  ${s},`).join('\n');
 
-  // Build error type import line if needed
-  const errorTypeNames: string[] = [];
-  if (usesRequestValidationError) errorTypeNames.push('RequestValidationError');
-  if (usesErrorResponse) errorTypeNames.push('ErrorResponse');
+  const errorTypeNames = neededErrorTypes(operations);
   const errorsImportLine =
-    usesErrorTypes && errorTypeNames.length > 0
+    errorTypeNames.length > 0
       ? `import type { ${errorTypeNames.join(', ')} } from './edge.errors.js';\n`
       : '';
   const operationsImportLine = usesNamedErrors
