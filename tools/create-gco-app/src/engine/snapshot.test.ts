@@ -260,7 +260,10 @@ describe('website component templates', () => {
 
     assertNoUnprocessedTags(output, 'components/website/Dockerfile.eta');
     expect(output).toContain('WORKDIR /app/website/main');
-    expect(output).toContain('pnpm install --frozen-lockfile --filter ./website/main...');
+    // pnpm applies `...` to a directory selector only in braces.
+    expect(output.match(/pnpm install --frozen-lockfile .*/g)).toEqual(
+      Array(3).fill('pnpm install --frozen-lockfile --filter "{./website/main}..."'),
+    );
     expect(output).toContain('COPY website/main/ ./website/main/');
   });
 
