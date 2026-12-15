@@ -468,14 +468,14 @@ export const BOUNDARY_EXCLUSIONS = [];
  * `react-native-worklets`) was rejected because it passes green while the tree
  * carries duplicates it does not name.
  *
- * FIVE ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
- * mobile-only apps on SDK 58.1.0, `@expo/metro`, `@react-native/normalize-colors`,
+ * FOUR ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
+ * mobile-only apps on SDK 58.1.0, `@react-native/normalize-colors`,
  * `pretty-format`, `@sentry/cli` and `flow-parser` are packages asked for at RANGES
  * THAT DO NOT INTERSECT — there is no version to dedupe to, so an override could
  * only force some package outside its own declared range, silently, since
  * overrides are not peer-checked.
  *
- * What makes all five cheap is the same fact: the hazard the assertion exists to
+ * What makes all four cheap is the same fact: the hazard the assertion exists to
  * catch — an invalid hook call, or two native module registries — is a
  * WITHIN-ONE-RUNTIME hazard, and the packages that carry it (`react`, `react-dom`,
  * `react-native`, `react-native-reanimated`, `react-native-worklets`,
@@ -490,18 +490,6 @@ export const BOUNDARY_EXCLUSIONS = [];
  * @type {import('./expo-catalog.d.mts').Exclusion[]}
  */
 export const SINGLETON_EXCLUSIONS = [
-  {
-    name: '@expo/metro',
-    reason:
-      "Expo's Metro bundle, at 58.0.0 and 58.1.0. `expo@58.1.0` declares `~58.0.0`; " +
-      '`@expo/cli@58.1.23`, reached through the `@expo/cli` caret (`^58.1.19`) the pinned SDK ' +
-      'cannot fix, and the `@expo/metro-config@58.0.25` it pins both declare `~58.1.0`. The ' +
-      'tildes DO NOT INTERSECT. The CLI bundles through its own `@expo/metro-config`, so the ' +
-      'bundler runs on one copy; it runs at build time, never in the app bundle.',
-    expiry:
-      'retire when the `expo` pin in catalog:expo declares `@expo/metro` on the line ' +
-      '`@expo/cli` asks for: `expo@58.1.1` and later declare `~58.1.0`.',
-  },
   {
     name: '@react-native/normalize-colors',
     reason:

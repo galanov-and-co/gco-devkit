@@ -491,8 +491,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // which the checker reports as SKIPPED (a `link:` specifier has no floor to
       // compare against); those lines are the harness's. The template emits
       // the floors `overridesFor` gives this shape. Each decidable one (a bare
-      // or `name@range` key) must grade NEEDED: today `ws@8`, for a shape with a
-      // website, worker or D1 (miniflare pins ws 8.21.0, GHSA-37g9-w4hg-h9qr).
+      // or `name@range` key) must grade NEEDED; today the template emits none.
       // Since gco-devkit#1172 it emits parent-scoped floors,
       // each graded `SKIPPED — undecidable`. Anything else in the section is the
       // scaffolder emitting a suppression that suppresses nothing.
