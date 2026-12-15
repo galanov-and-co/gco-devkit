@@ -21,8 +21,13 @@ export function bindPicker(picker: HTMLElement, table: string): void {
   const list = picker.querySelector<HTMLElement>('[data-lang-list]')!;
   const search = picker.querySelector<HTMLInputElement>('[data-lang-search]');
   const empty = picker.querySelector<HTMLElement>('[data-lang-empty]')!;
-  const triggers = document.querySelectorAll<HTMLElement>(`[popovertarget="${picker.id}"]`);
+  // A close button inside the picker names it too, and opens nothing.
+  const triggers = [...document.querySelectorAll<HTMLElement>(`[popovertarget="${picker.id}"]`)].filter(
+    (trigger) => !picker.contains(trigger),
+  );
   let opener: HTMLElement | undefined;
+  /** What the last press since the picker opened landed on, outside it. */
+  let pressed: Element | undefined;
   let rows: Row[] = [...list.children].map((element) => {
     const row = element as HTMLElement;
     const link = row.querySelector<HTMLAnchorElement>('a[hreflang]')!;
@@ -33,10 +38,11 @@ export function bindPicker(picker: HTMLElement, table: string): void {
     for (const trigger of triggers) trigger.setAttribute('aria-expanded', `${open}`);
   };
   expanded(false);
-  for (const trigger of triggers) {
-    // A close button inside the picker names it too, and opens nothing.
-    if (!picker.contains(trigger)) trigger.addEventListener('click', () => (opener = trigger));
-  }
+  for (const trigger of triggers) trigger.addEventListener('click', () => (opener = trigger));
+  const press = ({ target }: Event): void => {
+    pressed = picker.contains(target as Element) ? undefined : (target as Element);
+  };
+  document.addEventListener('pointerdown', press, true);
 
   // The rows in markup order, and the browser languages: each of the first four matched alone, the distinct hits in
   // that order.
@@ -74,14 +80,21 @@ export function bindPicker(picker: HTMLElement, table: string): void {
   picker.addEventListener('toggle', (event) => {
     const open = event.newState === 'open';
     expanded(open);
-    if (open) return;
+    if (open) {
+      pressed = undefined;
+      return;
+    }
     reset();
-    // Focus the close left nowhere: on the body, or still in the hidden picker where the browser has not moved it yet.
-    // A control the person went to keeps it.
+    // The trigger takes focus the close left nowhere: on the body, or still in the hidden picker where the browser has
+    // not moved it yet. Not when the person went to another control, which WebKit does not focus on a click, or
+    // selected text, which the focus change clears in WebKit.
     const { activeElement } = document;
-    if (activeElement === null || activeElement === document.body || picker.contains(activeElement)) {
+    const control = pressed?.closest('a,button,input,label,select,summary');
+    const left = control ? control !== opener : pressed && getSelection()?.isCollapsed === false;
+    if (!left && (activeElement === null || activeElement === document.body || picker.contains(activeElement))) {
       opener?.focus({ preventScroll: true });
     }
+    opener = undefined;
   });
 
   list.addEventListener('click', (event) => {

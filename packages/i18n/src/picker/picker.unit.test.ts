@@ -59,6 +59,7 @@ function load(
     hidePopover();
     setOpen(false);
   };
+  picker.showPopover = () => setOpen(true);
   initLanguagePicker({ table: TABLE });
   // Bound after the module, as popovertarget's own activation runs after the page's click listeners.
   for (const trigger of document.querySelectorAll<HTMLElement>('[popovertarget]')) {
@@ -283,6 +284,8 @@ describe('initLanguagePicker', () => {
     );
     q('[popovertarget="languages"]').click();
     const close = q('[data-lang-picker] [popovertarget="languages"]');
+    // It opens nothing, so it is not announced as expanded.
+    expect(close.hasAttribute('aria-expanded')).toBe(false);
     close.focus();
     close.click();
     expect(document.activeElement).toBe(q('[popovertarget="languages"]'));
@@ -295,6 +298,36 @@ describe('initLanguagePicker', () => {
     other.focus();
     dismiss();
     expect(document.activeElement).toBe(other);
+  });
+
+  // WebKit focuses no button or link a click lands on, so focus is on the body after each of these presses.
+  it.each([
+    ['another control', '[data-lang-offer-close]', false, 'BODY'],
+    ['text it selected', 'footer', true, 'BODY'],
+    ['plain text', 'footer', false, 'BUTTON'],
+    ['the trigger that opened it', '[popovertarget="languages"]', false, 'BUTTON'],
+  ])('after a close by a press on %s, focus is where the person left it', (_, target, selects, focused) => {
+    load();
+    q(target).dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    if (selects) getSelection()?.selectAllChildren(q(target));
+    dismiss();
+    expect(document.activeElement?.tagName).toBe(focused);
+    getSelection()?.removeAllRanges();
+  });
+
+  it('forgets a press and the trigger once they are used', () => {
+    const picker = load();
+    q('[data-lang-offer-close]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    dismiss();
+    // The press closed the picker before, not this time.
+    q('[popovertarget="languages"]').click();
+    dismiss();
+    expect(document.activeElement).toBe(q('[popovertarget="languages"]'));
+    // Opened by a script, it has no trigger to return to.
+    q('[popovertarget="languages"]').blur();
+    picker.showPopover();
+    dismiss();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it.each([
