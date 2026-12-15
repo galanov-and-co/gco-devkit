@@ -179,7 +179,6 @@ export {
 // Read sets negatives declare.
 export {
   WITHOUT_NODE_MODULES,
-  MATURITY_GATE,
   SECRET_HISTORY_NEGATIVE,
   osvScan,
   goComponent,

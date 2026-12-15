@@ -1965,12 +1965,6 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
     // — declaring it would claim a gate that does not run.
     'scan:secrets:history',
     'gco-doctor',
-    // Two rows in `run-root-checks` execute this — the positive that
-    // names what it graded, and the negative that re-adds an `@expo/*`
-    // exemption. Declared here because the matrix's job is to say what run
-    // covers; a check that runs and is not declared is coverage the deliverable
-    // cannot see, which is the same drift as declaring one that never runs.
-    'deps:maturity-gate:check',
   ]) {
     checks.push({ id: `root:${check}`, family: 'root', check });
   }

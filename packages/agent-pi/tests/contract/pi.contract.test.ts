@@ -1,7 +1,7 @@
-// The contract suite on Pi's recordings (D3): the replay server plays each case's recorded fal responses to the
+// The contract suite on Pi's recordings: the replay server plays each case's recorded fal responses to the
 // real adapter on the real `pi-durable`, and a throw frame's request fails at a closed port. A case on
 // `by-design/pi.ts` replays its frame: a docs frame, or for `output-invalid` a live capture. Beside the suite: the replay request log, the replayed connection
-// failures (D29 S5), and an abort mid-stream.
+// failures, and an abort mid-stream.
 import { Harness } from '@earendil-works/pi-durable';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,7 +41,7 @@ const framesOf = (name: string): readonly PiFrame[] =>
 /** The cases Pi's declaration refuses before any request: nothing was recorded, and nothing is played. */
 const REFUSED = ['tooling-full', 'subscription-guard', 'steer-refused'];
 
-/** The spec change a live trigger made that the adapter itself reads: the unknown model has no price (D17). */
+/** The spec change a live trigger made that the adapter itself reads: the unknown model has no price. */
 const SPEC_OF: Readonly<Record<string, (spec: SessionSpec) => SessionSpec>> = {
   'error-invalid': (spec) => ({ ...spec, model: 'openai/does-not-exist-zz9' }),
 };
@@ -125,7 +125,7 @@ afterAll(() => {
 // replay runs it again on the real tool: six seconds of waiting, under a timeout that leaves a starved runner room.
 contractSuite(adapter, 'replay', { byDesign, timeouts: { 'retry-transient': 60_000 } });
 
-describe('the Pi replay’s request log (D15)', () => {
+describe('the Pi replay’s request log', () => {
   it('no replay server is left listening once its case ended', async () => {
     expect(replays.length).toBeGreaterThan(20);
     // A closed server's handle is released one turn of the event loop after its close is confirmed.
@@ -158,7 +158,7 @@ describe('the Pi replay’s request log (D15)', () => {
   });
 });
 
-describe('Pi’s recorded connection failures (D29 S5)', () => {
+describe('Pi’s recorded connection failures', () => {
   const spec = (over: Partial<SessionSpec> = {}): SessionSpec => ({
     model: MODEL,
     effort: 'low',

@@ -1,4 +1,4 @@
-// The run's work tree (RFC §11, D4): the handlers behind `taskTools`. Each call takes a batch, checked whole before
+// The run's work tree: the handlers behind `taskTools`. Each call takes a batch, checked whole before
 // any event is logged, so a refused batch changes nothing. State lives in the log: each change is an event.
 import type { EventDraft } from './events.js';
 import type { RunState, TaskState } from './log.js';

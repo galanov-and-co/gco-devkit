@@ -4,13 +4,14 @@
  */
 import { SYNCED_CATALOG_FOR, compileTranslation, generateTypes, writeFormatData } from '@galanov-and-co/i18n/build';
 import type { CompiledMessage } from '@galanov-and-co/i18n/build';
-import { PSEUDO_LOCALES, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
+import { PSEUDO_LOCALES, getLanguage, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { replaceFile, writerOf } from '../atomic.js';
 import { formatJsFrom, resolveFrom } from '../formatjs.js';
+import { canonical } from '../lock/format.js';
 import type { Lock } from '../lock/format.js';
 import { catalogPath, textHash } from '../lock/hash.js';
 import { HoldTimeout, isAlive } from '../lock/hold.js';
@@ -18,6 +19,7 @@ import { updateLock } from '../lock/shared.js';
 import type { Ready } from '../preflight/index.js';
 import { LOCK_FILE, SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
+import { recomputed } from '../translate/qualify.js';
 import { NATIVE, mobileOutputs } from './mobile.js';
 import { HEADER, catalogForModule, localesModule } from './output.js';
 import type { Output } from './output.js';
@@ -287,6 +289,7 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
       delete lock.languages[tag];
       dropped.add(tag);
     }
+    pruneEntries(lock, product, ready);
   };
   const dropped = new Set<string>();
   let updated: boolean;
@@ -300,6 +303,33 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
   }
   if (updated) written.push(LOCK_FILE);
   return { written, removed, dropped: [...dropped].sort(), fromTool };
+}
+
+/**
+ * Drops from `lock` each entry whose key neither English nor the language's catalog holds, then recomputes each
+ * language record whose key count is not its entries'. Kept:
+ *
+ * - an entry whose value the catalog still holds, since the preflight refuses a value with no entry as a hand edit:
+ *   `translate` drops the two together;
+ * - every entry of a language with no catalog on disk, which a restored catalog is held to;
+ * - an entry that is not the one this run read: another process has written it since, with its value;
+ * - the record of a tag this registry does not know, whose signals only a newer registry can recompute.
+ */
+function pruneEntries(lock: Lock, product: Product, ready: Pick<Ready, 'en' | 'lock'>): void {
+  for (const [tag, entries] of Object.entries(lock.entries)) {
+    const catalog = product.catalogs.get(tag);
+    if (typeof catalog !== 'object') continue;
+    const read = ready.lock.entries[tag] ?? {};
+    for (const [key, entry] of Object.entries(entries)) {
+      if (Object.hasOwn(ready.en, key) || Object.hasOwn(catalog, key) || !Object.hasOwn(read, key)) continue;
+      if (canonical(entry) === canonical(read[key])) delete entries[key];
+    }
+  }
+  for (const [tag, previous] of Object.entries(lock.languages)) {
+    const entries = lock.entries[tag] ?? {};
+    if (getLanguage(tag) === undefined || previous.keys === Object.values(entries).filter((entry) => entry.kind === 'model').length) continue;
+    lock.languages[tag] = recomputed(tag, entries, { previous, verdict: previous.verdict });
+  }
 }
 
 /** Product-relative paths of every file under `dir`. */

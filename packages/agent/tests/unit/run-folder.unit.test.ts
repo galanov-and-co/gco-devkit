@@ -10,7 +10,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'agent-run-folder-test-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const { files } = serverInternals();
 
-describe('the run folder, its paths joined as strings (D16, D29)', () => {
+describe('the run folder, its paths joined as strings', () => {
   it('is <root>/agent/<runId>, a root with a trailing slash included', () => {
     expect(new RunFolder(scratch, 'r1', files).path).toBe(join(scratch, 'agent', 'r1'));
     expect(new RunFolder(`${scratch}//`, 'r1', files).path).toBe(join(scratch, 'agent', 'r1'));

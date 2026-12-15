@@ -1,4 +1,4 @@
-// Claude's live cases (phase-3-claude.md, QA table): the real CLI on the machine's subscription login, decoys set.
+// Claude's live cases: the real CLI on the machine's subscription login, decoys set.
 // Every case is top-level, named `claude L<n> <what>`, and registered with `it.skipIf(!live)`. A word a case checks
 // is a fresh nonce, absent from every prompt that does not deliver it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -243,7 +243,7 @@ it.skipIf(!live)('claude L1 one-shot with output, the uuid echoed', async () => 
     'done',
   ]);
   expect(ofType(logged, 'model.attempted')[0]).toMatchObject({ outcome: 'ok' });
-  // The session's id is the harness's own: the init frame's `session_id` (D29 S1).
+  // The session's id is the harness's own: the init frame's `session_id`.
   const [created] = ofType(logged, 'session.created');
   expect(created).toMatchObject({ harness: 'claude' });
   expect(created?.sessionId).toBe(initSessionIds(recorder.frames)[0]);
@@ -260,7 +260,7 @@ it.skipIf(!live)('claude L1 one-shot with output, the uuid echoed', async () => 
 it.skipIf(!live)('claude L2 tool list per level', async () => {
   const ours = 'mcp__gco__echo';
   const inherited = (recorder: QueryRecorder): string[] => {
-    // At `workspace: true` the session also inherits the user's and project's servers (D11); their tools are theirs.
+    // At `workspace: true` the session also inherits the user's and project's servers; their tools are theirs.
     const init = outOf(recorder.frames).find(
       (m) => m.type === 'system' && 'subtype' in m && m.subtype === 'init',
     ) as { mcp_servers?: { name: string }[] } | undefined;
@@ -463,7 +463,7 @@ it.skipIf(!live)('claude L9 continue from a kept transcript', async () => {
     ),
   );
   const transcriptId = ofType(first.logged, 'session.created')[0]?.sessionId;
-  // A kept transcript keeps its leftover folder too: the run's end removed nothing (D16, L15's counterpart).
+  // A kept transcript keeps its leftover folder too: the run's end removed nothing (L15's counterpart).
   const options = first.recorder.options[0];
   expect(
     existsSync(
@@ -488,7 +488,7 @@ it.skipIf(!live)('claude L9 continue from a kept transcript', async () => {
   expect(answer.text).toContain(word);
   const start = second.recorder.frames.find((f) => 'start' in f);
   expect(start && 'start' in start ? start.start.resume : undefined).toBe(transcriptId);
-  // The resumed query acknowledges with the session's id (D29 S1).
+  // The resumed query acknowledges with the session's id.
   expect(initSessionIds(second.recorder.frames)[0]).toBe(transcriptId);
 });
 
@@ -565,7 +565,7 @@ it.skipIf(!live)('claude L12 unknown exact model id', async () => {
     }),
   );
   expect(final(events)).toMatchObject({ type: 'error', kind: 'invalid' });
-  // The model is refused after init: the session exists, its turn fails, and no second cell runs (D29 S8).
+  // The model is refused after init: the session exists, its turn fails, and no second cell runs.
   expect(ofType(logged, 'model.attempted')).toMatchObject([{ outcome: 'ok' }]);
   const [created] = ofType(logged, 'session.created');
   expect(created).toBeDefined();
@@ -606,7 +606,7 @@ it.skipIf(!live)('claude L14 limit telemetry', async () => {
 });
 
 it.skipIf(!live)('claude L15 leftovers removed without eventLogDir', async () => {
-  // Kept while the run lives (D29), so both appear during it; the run's end removes both (Harness.end(), D16).
+  // Kept while the run lives, so both appear during it; the run's end removes both (Harness.end()).
   const configDir = claudeConfigDir(process.env);
   const projectDir = join(configDir, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'));
   const { agent, logged } = liveAgent({ tools: [bigTool(nonce())] }, { log: false });
@@ -701,7 +701,7 @@ it.skipIf(!live)('claude L18 an input file part at builtin read', async () => {
     ),
   );
   const runId = ofType(logged, 'run.started')[0]?.runId;
-  // The run's folder under the server's root (D16), numbering each file it writes: the first is `1-<name>`.
+  // The run's folder under the server's root, numbering each file it writes: the first is `1-<name>`.
   const folder = new RunFolder(serverInternals().tmpRoot, runId!, serverInternals().files).path;
   expect(readFileSync(join(folder, '1-note.txt'), 'utf8')).toBe(`${word}\n`);
   expect(answer.text).toContain(word);
@@ -795,7 +795,7 @@ it.skipIf(!live)('claude L22 the CLI killed from outside mid-turn', async () => 
   const { events, logged } = await killedDuringSleep(
     'Run the Bash command `sleep 6`, then reply with the single word slept.',
   );
-  // A transient turn failure, retried on the same session, never aborted (D29 S5).
+  // A transient turn failure, retried on the same session, never aborted.
   const finished = ofType(logged, 'turn.finished');
   expect(finished[0]).toMatchObject({ error: { kind: 'transient' }, retry: { n: 1 } });
   expect(finished.filter((turn) => turn.outcome === 'aborted')).toEqual([]);
@@ -836,7 +836,7 @@ it.skipIf(!live)('claude L23 a message pushed as the turn ends', async () => {
   for (const [i, event] of mine.entries()) {
     if (event.type === 'turn.started') {
       if (previous?.type === 'turn.finished' && !('vendor' in event && event.vendor === true)) {
-        // A core wake logs its turn.started, then the woken message's delivery (D4): it lies between the turn
+        // A core wake logs its turn.started, then the woken message's delivery: it lies between the turn
         // before and the end of the woken turn, whether the report arrived during the turn before or after it.
         const closing = mine.slice(i + 1).find((e) => e.type === 'turn.finished');
         const window = logged.slice(
@@ -927,10 +927,10 @@ async function backgroundAsked(options: {
 }
 
 it.skipIf(!live)('claude L25 a background command runs in the foreground', async () => {
-  // No vendor work outlives its turn (D29, 2026-10-04): the adapter sets CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, so the
+  // No vendor work outlives its turn: the adapter sets CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, so the
   // CLI's Bash takes no `run_in_background` and the turn waits for the command, which writes the marker before `done`.
   await backgroundAsked({ tooling: 'builtin' });
-  // At the workspace a project setting turning it back off loses to the flag layer's env (D29).
+  // At the workspace a project setting turning it back off loses to the flag layer's env.
   const dir = liveTempDir('agent-live-l25-ws');
   mkdirSync(join(dir, '.claude'));
   writeFileSync(

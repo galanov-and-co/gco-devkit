@@ -1,4 +1,4 @@
-// A picture part of `run()`'s input, checked before any harness sees it (P6): bytes carry a plain `image/*` media
+// A picture part of `run()`'s input, checked before any harness sees it: bytes carry a plain `image/*` media
 // type, with no parameter, so nothing a host writes there can be read by an adapter as anything but a type.
 import { describe, expect, it } from 'vitest';
 

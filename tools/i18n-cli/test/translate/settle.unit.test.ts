@@ -121,10 +121,8 @@ describe('translate: manual, keep, translate:false', () => {
     const entries = lock.entries['fr'] ?? {};
     entries['old.key'] = structuredClone(entries['home.title']!);
     writeLock(file, lock);
-    // check and sync leave it: neither reads an entry no catalog key points at.
+    // check leaves it: it reads no entry that no catalog key points at.
     expect(runCheck(root)).toEqual([]);
-    runSync(root);
-    expect(lockOf(root).entries['fr']?.['old.key']).toBeDefined();
     const client = fakeClient({ keep: KEEP });
     const result = await translate(root, { client, cells: CELLS });
     expect(client.requests).toEqual([]);

@@ -1,4 +1,4 @@
-// The media error cases a live call provokes on purpose (D3, D6): a key the vendor does not know, refused before any
+// The media error cases a live call provokes on purpose: a key the vendor does not know, refused before any
 // job is made, and an input the endpoint refuses once it runs the job, which ends it failed `invalid`.
 import { expect } from 'vitest';
 

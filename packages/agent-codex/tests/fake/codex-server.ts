@@ -1,4 +1,4 @@
-// A scripted Codex app-server for the adapter's unit tests (phase-4-codex.md steps 6–12): a `CodexTransport` double
+// A scripted Codex app-server for the adapter's unit tests: a `CodexTransport` double
 // that answers each request from a per-method script, holds an answer until the test releases it, sends the
 // adapter notifications and server requests, and exits on `kill()`, on demand, or (by default) when its stdin ends.
 // Every frame the adapter sends is kept in `sent`, in order.
@@ -70,7 +70,7 @@ export class FakeCodexServer implements CodexTransport {
   readonly answers: { method: string; answer?: unknown; failure?: RpcFailure }[] = [];
   stdinEnded = false;
   killed = false;
-  /** Exit when stdin ends, as the app-server does (D20). */
+  /** Exit when stdin ends, as the app-server does. */
   exitOnEof = true;
   private script: Record<string, Answer>;
   private readonly holds = new Set<string>();

@@ -82,6 +82,11 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 for file in "${files[@]}"; do
   inside_workspace "$file"
+  # The shared preset's non-major rule sets `automerge: true`, and a later rule that only regroups a package keeps it.
+  # That rule matches no major, so a group of majors alone inherits nothing.
+  groups="$(jq -r '[.packageRules[]? | select(.groupName and (has("automerge") | not) and .matchUpdateTypes != ["major"]) | .groupName] | join(", ")' "${workspace}/${file}")" ||
+    fail "${file}: not readable as JSON"
+  [ -z "$groups" ] || fail "${file}: the rule with groupName '${groups}' does not set automerge, so it inherits the shared preset's true. Add \"automerge\": false"
 done
 
 # A host that holds the image already (the fleet keeps each runner pair's images between jobs) pulls nothing.

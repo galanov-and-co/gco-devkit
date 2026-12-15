@@ -4,10 +4,7 @@
  * Covers the check rows that run at the SCAFFOLD ROOT for every scenario that
  * carries the relevant component shape:
  *
- *  - `deps:maturity-gate:check` — runs; names the age it read and the single
- *                             entry it graded. Negative: a re-added `@expo/*`
- *                             exemption, asserted at EXIT 1 specifically — the
- *                             guard reserves 2 for "could not run".
+ *  - the maturity gate    — pnpm applies the shipped window and exemption list.
  *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
  *                             it read; never exit 2; the overrides half of the
  *                             fresh multi-stack scaffold holds exactly the
@@ -86,7 +83,6 @@ import {
   goEnv,
   installGoTools,
   type GeneratedScaffold,
-  MATURITY_GATE,
   osvScan,
   SECRET_HISTORY_NEGATIVE,
   WITHOUT_NODE_MODULES,
@@ -327,19 +323,19 @@ describe('run — root checks (full-multi-stack) [run]', () => {
     await installGoTools(['oapi-codegen']);
   }, 15 * 60_000);
 
-  // ── deps:maturity-gate:check ───────────────────────────────────────────
+  // ── the maturity gate ───────────────────────────────────────────
   //
   // globalSetup resolved the shared scaffold's lockfile under the maturity gate the
   // scaffolder emitted, `minimumReleaseAge` and its exclude list untouched (owner
-  // 2026-11-15: test the setup the user gets), so both rows grade the template's own
+  // 2026-11-15: test the setup the user gets), so the row grades the template's own
   // values.
   it.skipIf(gate.skip)(
-    `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [positive]`,
+    `the maturity gate — pnpm applies the shipped window and exemption list (${gate.reason})`,
     async () => {
       // The gate pnpm applies in the scaffold under the run's own environment. A
       // `pnpm_config_minimum_release_age` (or `_exclude`) set there overrides
-      // `pnpm-workspace.yaml`, so every scaffold would resolve relaxed while the file,
-      // and the guard below that reads only the file, still say 10080. This reads the
+      // `pnpm-workspace.yaml`, so every scaffold would resolve relaxed while the file
+      // still says 10080. This reads the
       // effective value under the same environment. A flag passed to the resolving
       // install itself is not visible here; `generate.unit.test.ts` pins that call.
       const age = await runCommand('pnpm', ['config', 'get', 'minimumReleaseAge'], {
@@ -367,63 +363,6 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         effectiveExclude,
         'the effective exclude list in the scaffold is the shipped one',
       ).toEqual(['@galanov-and-co/*']);
-      // The guard reads one YAML file and installs nothing, so it runs on the
-      // shared scaffold as built.
-      const result = await runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
-        cwd: scaffold.projectDir,
-        timeout: 2 * 60_000,
-      });
-      expect(
-        result.exitCode,
-        `deps:maturity-gate:check failed on the shipped policy:\n${result.output.slice(-2000)}`,
-      ).toBe(0);
-      // Exit 0 is not the proof. The check reports the age it read and
-      // the entries it graded, and both numbers are asserted rather than the
-      // status line: a guard that found no `minimumReleaseAge` key, or an
-      // exclude block it parsed to zero entries, must not read as a pass.
-      //
-      // Attribution goes against the ECHO-STRIPPED output. `pnpm run` prints the
-      // script body first, and this script's body is the node invocation — but
-      // the habit matters more than this one case, because a scan script's body
-      // contains every one of its own strings.
-      const output = withoutCommandEcho(result.output);
-      expect(output).toContain('maturity gate armed at 10080 min');
-      expect(output).toContain('carries 1 permitted entry: @galanov-and-co/*');
-    },
-    6 * 60_000,
-  );
-
-  it.skipIf(gate.skip)(
-    'deps:maturity-gate:check — FAILS on a re-added @expo/* exemption [negative]',
-    async () => {
-      // The defect this gate exists for, injected as itself. Exempting the Expo
-      // family from the supply-chain cooldown is what let a scaffolded tree
-      // float to releases published hours earlier and, ultimately, stop being
-      // installable at all. `@expo/*` is the entry that used to be emitted here,
-      // so it is the entry a regression re-adds.
-      const result = await withMutatedCopy(
-        scaffold.projectDir,
-        async (copy) => {
-          await mutations.mutateMaturityGateExemption(copy);
-          return runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
-            cwd: copy,
-            timeout: 2 * 60_000,
-          });
-        },
-        // The guard is a builtins-only node script that reads one YAML file.
-        { reads: MATURITY_GATE },
-      );
-      // EXIT 1, NOT MERELY NON-ZERO — the guard reserves 2 for "could not run"
-      // (unreadable file, duplicated key, malformed scalar), and a copy that
-      // lost the workspace file would exit 2 on every mutation and satisfy a
-      // bare non-zero assertion while proving nothing.
-      expect(
-        result.exitCode,
-        `expected a FAILED (1) verdict, not ${result.exitCode}:\n${result.output.slice(-2000)}`,
-      ).toBe(1);
-      const output = withoutCommandEcho(result.output);
-      expect(output).toContain('beyond the first-party scope');
-      expect(output).toContain('@expo/*');
     },
     6 * 60_000,
   );

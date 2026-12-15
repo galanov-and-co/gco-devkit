@@ -80,6 +80,13 @@ package carries for gn, pap, ts and tpi (see "Languages FormatJS no longer ships
 intl-getcanonicallocales and intl-locale, which only `./react-native` uses, keep `^3.0.0 || ^4.0.0` and `^5.0.0`. Each
 range refuses the major after the highest one it admits, which no release here was measured on.
 
+**Hermes verdicts probed on:** iOS intl-datetimeformat 8.2.3, intl-numberformat 10.2.1, intl-relativetimeformat
+13.0.6, intl-listformat 9.1.3, intl-pluralrules 7.2.1, intl-locale 5.5.3 and intl-getcanonicallocales 4.0.0; Android
+intl-datetimeformat 8.2.2, intl-numberformat 10.1.2, intl-relativetimeformat 13.0.5, intl-listformat 9.1.2,
+intl-pluralrules 7.1.2, intl-locale 5.5.2 and intl-getcanonicallocales 3.4.2.
+The Hermes verdicts stand for the releases named here, which can be older than the ones tested (see "Re-probing the
+engines").
+
 **Below intl-datetimeformat 7.8.0.** Measured at 7.5.2:
 
 - Date data takes 14.1 bytes of heap per byte of JSON once registered, against 1.03 at 7.8.0 (Node v26.5.0):
@@ -633,8 +640,13 @@ hidden.
 - **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from
   search reaches the first link, and ArrowUp on the first link returns to search. Home and End act on links only. A
   printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`,
-  then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
-  opened it.
+  then `hidePopover()`, since a search field would otherwise only clear).
+- **Closing returns focus.** However the picker closes (Escape, a click outside, a close button), focus goes back to
+  the trigger that opened it, unless the person went to another control or selected text; only Escape may scroll the
+  page to the trigger. A close button needs no script: `<button popovertarget="<root id>"
+  popovertargetaction="hide">` inside the root. A picker opened by script alone has no trigger to return to. A product
+  that makes the page `inert` while the picker is open lifts it on `beforetoggle`, since an inert trigger takes no
+  focus.
 - **Closing resets the search.** However the picker closes (Escape, a click outside or a trigger), the module
   empties the search and restores every row in its first order, the chosen and browser languages first, so it
   reopens unfiltered.
@@ -1030,11 +1042,15 @@ as another locale (`format_locale`) is `hostDefault` there, since the data regis
 are the plural rules of a `plurals: other` language, which has none to register. Hermes is held to its build, as
 WebKit is: `test/registry/hermes-records.integration.test.ts` fails while a Hermes record names another Hermes
 release than the one create-gco-app's `react-native` ships, so a bump that moves Hermes is red until it is re-probed.
+A FormatJS update alone needs no re-probe; one is worth doing when `registry-probe.ts run formatjs` gives different
+verdicts for the old and the new releases. The same test holds "Hermes verdicts probed on" above to the records'
+`formatjs`.
 
 The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolve.ts`, `provider.tsx`, `mode.ts`
 and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
 Each Hermes record's `build` names what it was measured on, the Hermes build and the app id, and `measuredAt` is
-when the later of its two device runs ended. The committed records are a QA app scaffolded for the probe, run as
+when the later of its two device runs ended; `formatjs` holds the releases installed in the app, which `run` reads from
+`--formatjs`. The committed records are a QA app scaffolded for the probe, run as
 a development build against Metro (`"Debugger Enabled": true`), not a release build of a product: the
 `"Build": "Release"` in `build` is how the Hermes VM itself was compiled.
 
@@ -1083,7 +1099,7 @@ node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --w
 node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
 node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
 # … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
-node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
+node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --formatjs <app's node_modules> --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
 node scripts/probe/hermes-app.ts calendars ios --app <app id>   # … android, on the API 24 emulator

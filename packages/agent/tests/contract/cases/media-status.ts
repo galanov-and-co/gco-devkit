@@ -1,4 +1,4 @@
-// media-status (D3): a job's polls answer in progress until one answers it final, and a poll submits nothing.
+// media-status: a job's polls answer in progress until one answers it final, and a poll submits nothing.
 import { expect } from 'vitest';
 
 import type { ContractCase } from './case.js';

@@ -1,4 +1,4 @@
-// Claude's error kinds and limit reset times (D6, D15, D19), on frames recorded from live calls on SDK 0.3.283
+// Claude's error kinds and limit reset times, on frames recorded from live calls on SDK 0.3.283
 // (`tests/fixtures/claude/`), probe p12's capture and the docs frames for the states a call cannot provoke.
 import type { SDKAssistantMessageError, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { readFileSync } from 'node:fs';
@@ -39,7 +39,7 @@ const recorded = (name: string) => stepsOf(join(RECORDINGS_DIR, 'claude', `${nam
 interface Drive {
   readonly output?: boolean;
   readonly resumed?: boolean;
-  /** Whether the attempt was acknowledged (its init seen) before each result, as the adapter tracks it (D29 S1). */
+  /** Whether the attempt was acknowledged (its init seen) before each result, as the adapter tracks it. */
   readonly acknowledged?: boolean;
 }
 
@@ -148,7 +148,7 @@ describe('Claude error kinds on recorded frames', () => {
   });
 });
 
-describe('after init, the vendor failures a retry may cure are transient (D29 S1, S5)', () => {
+describe('after init, the vendor failures a retry may cure are transient', () => {
   const typedOn = (error: SDKAssistantMessageError): Step[] =>
     captured('ok').map((step) => {
       if (!('out' in step)) return step;
@@ -229,7 +229,7 @@ describe('Claude limits and refusals on docs frames', () => {
   });
 });
 
-describe('typedErrorKind (D15 table)', () => {
+describe('typedErrorKind', () => {
   const table: Record<SDKAssistantMessageError, ErrorKind> = {
     authentication_failed: 'auth',
     oauth_org_not_allowed: 'auth',

@@ -1,4 +1,4 @@
-// `@galanov-and-co/agent-pi` as a host installs it (D17 R2): the core and this package are packed, a throwaway host
+// `@galanov-and-co/agent-pi` as a host installs it: the core and this package are packed, a throwaway host
 // installs both tarballs, and a script there builds an agent with `pi()` passed in under its name and drives one
 // `run()` on a scripted answer: the real run loop, the real Pi harness and `pi-durable` under it, with the host's
 // `fetch` replaced by one that answers the chat request from a script, so nothing leaves the machine. A second host
@@ -197,7 +197,7 @@ describe('a host of the installed tarballs', () => {
         type: 'done',
         text: 'hello from the script',
         usage: { input: 10, output: 5 },
-        // fal's own figure, read from the stream's last usage chunk (D17 R1).
+        // fal's own figure, read from the stream's last usage chunk.
         cost: { usd: 0.000123, source: 'reported' },
       });
       expect(out['text']).toBe(true);

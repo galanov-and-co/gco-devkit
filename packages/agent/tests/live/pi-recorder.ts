@@ -1,4 +1,4 @@
-// The recording `fetch` for Pi (D3): it keeps each chat request with the response it got, or the connection failure
+// The recording `fetch` for Pi: it keeps each chat request with the response it got, or the connection failure
 // it met, as the frames the replay server plays (tests/contract/replay/pi-server.ts). No `Authorization` header is
 // kept, so no frame holds the key.
 import { thrownEnd } from '../contract/record.js';

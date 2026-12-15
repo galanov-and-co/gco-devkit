@@ -42,7 +42,7 @@ const REFERENCE = new Uint8Array(
 );
 const INITIATE = 'https://rest.fal.ai/storage/upload/initiate';
 const SIGN = 'https://api.fal.ai/v1/storage/files/sign';
-/** The upload's lifetime and ACL, D16 (b), as the initiate's header carries them. */
+/** The upload's lifetime and ACL, as the initiate's header carries them. */
 const LIFECYCLE = JSON.stringify({
   expiration_duration_seconds: defaults.mediaUploadLifetimeS,
   initial_acl: { default: 'forbid' },
@@ -191,7 +191,7 @@ describe('fal’s recordings', () => {
     }
   });
 
-  it('a reference reached fal as the link signed for its private upload, and no submit names num_images (D16)', () => {
+  it('a reference reached fal as the link signed for its private upload, and no submit names num_images', () => {
     for (const { name, frames } of recordings()) {
       const submit = submitOf(frames);
       if (submit === undefined) continue;

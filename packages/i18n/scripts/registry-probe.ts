@@ -81,6 +81,8 @@ export interface ProbeResult {
   readonly build: string;
   readonly measuredAt: string;
   readonly judgedAgainst: string;
+  /** A Hermes record's alone: the FormatJS releases the probed app held, by package. */
+  readonly formatjs?: Readonly<Record<string, string>>;
   readonly wallMs: number;
   /** The engine's default locale during the run. */
   readonly defaultLocale: string;
@@ -194,6 +196,7 @@ export interface CommittedProbe {
   readonly build: string;
   readonly measuredAt: string;
   readonly judgedAgainst: string;
+  readonly formatjs?: Readonly<Record<string, string>>;
   readonly wallMs: number;
   readonly defaultLocale: string;
   readonly secondDefaultLocale: string | null;
@@ -210,6 +213,7 @@ export function serializeCommittedProbe(result: ProbeResult): string {
     build: result.build,
     measuredAt: result.measuredAt,
     judgedAgainst: result.judgedAgainst,
+    ...(result.formatjs === undefined ? {} : { formatjs: result.formatjs }),
     wallMs: result.wallMs,
     defaultLocale: result.defaultLocale,
     secondDefaultLocale: result.secondDefaultLocale,

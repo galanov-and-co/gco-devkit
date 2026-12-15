@@ -1,10 +1,10 @@
-// Messages between a run's sessions (RFC §11, D4): the queue of each target's undelivered messages and the text a
+// Messages between a run's sessions: the queue of each target's undelivered messages and the text a
 // harness receives. The log holds each message's body; the mailbox holds only what is waiting and where.
 import type { HarnessInput, HarnessInputPart } from './contracts.js';
 
 interface Waiting {
   readonly id: string;
-  /** The harness did not accept it mid-turn: only a `turn()` or a `start` carries it now (D4). */
+  /** The harness did not accept it mid-turn: only a `turn()` or a `start` carries it now. */
   refused: boolean;
 }
 
@@ -13,7 +13,7 @@ export class Mailbox {
   private readonly waiting = new Map<string, Waiting[]>();
   private readonly inFlight = new Map<string, string>();
 
-  /** A message to `to` that waits for a delivery (D4). */
+  /** A message to `to` that waits for a delivery. */
   hold(to: string, id: string): void {
     this.list(to).push({ id, refused: false });
   }
@@ -50,7 +50,7 @@ export class Mailbox {
     return taken;
   }
 
-  /** Puts messages back at the head of the queue: their carrier was not made or ended unacknowledged (D4, D27). */
+  /** Puts messages back at the head of the queue: their carrier was not made or ended unacknowledged. */
   restore(to: string, ids: readonly string[]): void {
     this.waiting.set(to, [...ids.map((id) => ({ id, refused: true })), ...this.list(to)]);
   }
@@ -59,7 +59,7 @@ export class Mailbox {
     return this.waiting.get(to)?.length ?? 0;
   }
 
-  /** Whether a message to a session `live` accepts is waiting or unanswered: the quiet rule's second half (D4). */
+  /** Whether a message to a session `live` accepts is waiting or unanswered: the quiet rule's second half. */
   undelivered(live: (sessionId: string) => boolean): boolean {
     for (const to of this.inFlight.values()) if (live(to)) return true;
     for (const [to, list] of this.waiting) if (list.length > 0 && live(to)) return true;
@@ -80,7 +80,7 @@ export class Mailbox {
 export const messageText = (from: string, text: string): string =>
   `Message from session ${from}:\n${text}`;
 
-/** One input from several: one item passes through; more become text parts, files and images kept (D4). */
+/** One input from several: one item passes through; more become text parts, files and images kept. */
 export function composeInput(items: readonly HarnessInput[]): HarnessInput {
   if (items.length === 1) return items[0]!;
   const parts: HarnessInputPart[] = [];

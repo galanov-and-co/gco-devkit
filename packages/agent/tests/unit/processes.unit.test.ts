@@ -1,4 +1,4 @@
-// The live tier's pid capture (D3, Phase 9 E2), on the real `ps`: the test's own `sleep` child is captured as one
+// The live tier's pid capture, on the real `ps`: the test's own `sleep` child is captured as one
 // line `pid<TAB>lstart<TAB>command`, an exited child writes nothing, a non-C locale still writes C-locale fields, and
 // with no `ps` to run both reads throw a plain error naming procps.
 import type * as ChildProcess from 'node:child_process';
@@ -94,7 +94,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe('appendCaptured (D3)', () => {
+describe('appendCaptured', () => {
   it("captures the test's own sleep child as one line pid<TAB>lstart<TAB>command", async () => {
     const child = sleeper();
     const pid = child.pid!;

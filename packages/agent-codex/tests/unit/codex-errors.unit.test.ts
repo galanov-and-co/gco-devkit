@@ -1,4 +1,4 @@
-// Codex's model check, error kinds and limits (phase-4-codex.md step 9; D6, D15, D19), on the real `model/list`
+// Codex's model check, error kinds and limits, on the real `model/list`
 // answer (`tests/fixtures/probe/codex-model-list.json`, one page, hidden models included), edited to stage each case.
 import { describe, expect, it } from 'vitest';
 
@@ -21,7 +21,7 @@ async function check(spec: Partial<SessionSpec>, modelList: unknown = MODEL_LIST
   return { ...started, methods: started.server().methods() };
 }
 
-describe('the model check (D15)', () => {
+describe('the model check', () => {
   it('accepts a listed model and effort, then sends thread/start', async () => {
     const { methods, events } = await check({ model: 'gpt-5.6-luna', effort: 'low' });
     expect(methods).toEqual([
@@ -130,7 +130,7 @@ describe('the model check (D15)', () => {
   });
 });
 
-describe('D15’s Codex table', () => {
+describe('the kind of each `codexErrorInfo`', () => {
   it.each([
     ['unauthorized', 'auth'],
     ['usageLimitExceeded', 'limit'],
@@ -202,7 +202,7 @@ describe('D15’s Codex table', () => {
   });
 
   // The vendor's refusal of an output schema whose objects lack `additionalProperties: false`, as 0.157.1 and the
-  // pinned 0.169.0 send it (D29 Phase 4 execution; live L22, 2026-11-21): `codexErrorInfo` `other`, the upstream
+  // pinned 0.169.0 send it (seen live, 2026-11-21): `codexErrorInfo` `other`, the upstream
   // body as the message.
   const VENDOR =
     "Invalid schema for response_format 'codex_output_schema': In context=(), 'additionalProperties' is required to be supplied and to be false.";
@@ -290,7 +290,7 @@ const snapshot = (primary: unknown, secondary: unknown = null) => ({
   rateLimitReachedType: null,
 });
 
-describe('limits via account/rateLimits/read (D19)', () => {
+describe('limits via account/rateLimits/read', () => {
   const T1 = 1_791_000_000;
   const T2 = 1_791_100_000;
 
@@ -379,7 +379,7 @@ describe('limits via account/rateLimits/read (D19)', () => {
   });
 });
 
-describe('turn failures and exits (D6)', () => {
+describe('turn failures and exits', () => {
   it('a failed turn gives the error; a turn the vendor retried and then completed gives none', async () => {
     const failed = startCodex();
     await flush(5);

@@ -1,5 +1,5 @@
 // The package's root entry (dist/server.js): createAgent bound to the server registry, taking each harness as its own
-// package built it (D17 R2), and the presets.
+// package built it, and the presets.
 import { createAgentFrom, type Agent } from './agent.js';
 import { passed, type AgentConfig } from './built.js';
 import type { Category } from './declarations/routing.js';
@@ -8,8 +8,8 @@ import { serverRegistry } from './registry.server.js';
 import { modelsOf, type CategoryModels } from './routing.js';
 
 /**
- * Creates an agent on the server build (RFC §7), over the harnesses passed in: each under its own name, as its
- * package's factory built it. Fails loudly on a configuration it cannot serve (RFC §7.1).
+ * Creates an agent on the server build, over the harnesses passed in: each under its own name, as its
+ * package's factory built it. Fails loudly on a configuration it cannot serve.
  */
 export function createAgent(config: AgentConfig<typeof serverRegistry.harnesses>): Agent {
   const made = passed(serverRegistry, config);

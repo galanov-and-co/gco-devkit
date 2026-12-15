@@ -1,4 +1,4 @@
-// taskTools (RFC §11, D4): statuses, the holder, a note on every update, batches checked whole, and the open-child
+// taskTools: statuses, the holder, a note on every update, batches checked whole, and the open-child
 // rule, each played by the top session through the fake and read back from the log and the tool results.
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -258,7 +258,7 @@ describe('task_list', () => {
   });
 });
 
-describe('run scoping (RFC §11)', () => {
+describe('run scoping', () => {
   it('refuses a task id from another run of the same agent as unknown', async () => {
     let foreign = '';
     const logged: LogEvent[] = [];

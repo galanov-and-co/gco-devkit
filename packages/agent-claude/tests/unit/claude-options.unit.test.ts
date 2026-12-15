@@ -1,5 +1,5 @@
-// Claude's declaration and its place in the server registry (step 3.2), and its session options over the full
-// matrix of tooling, workspace, transcript, output and built-in entry (step 3.5, RFC §9, D10, D11, D15).
+// Claude's declaration and its place in the server registry, and its session options over the full
+// matrix of tooling, workspace, transcript, output and built-in entry.
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
 
@@ -11,8 +11,8 @@ import { createAgent } from '../../../agent/src/server.js';
 import { claude as build } from '../../src/index.js';
 import { claudeOptions, FIXED_ENV, PROMPT } from '../../src/options.js';
 
-describe('the claude declaration (RFC §6, D10, D29)', () => {
-  it('declares every field the plan names', () => {
+describe('the claude declaration', () => {
+  it('declares every field', () => {
     expect(claude).toEqual({
       id: 'claude',
       builds: ['server'],
@@ -95,8 +95,8 @@ function specOf(cell: Cell): SessionSpec {
 const name = (cell: Cell) =>
   `${cell.tooling} workspace=${String(cell.workspace)} transcript=${String(cell.keepTranscript)} output=${String(cell.output)} builtin=${String(cell.entry)}`;
 
-describe('claudeOptions (RFC §9, D10, D11)', () => {
-  describe('at workspace, canUseTool on the MCP server source (D29, Phase 3 review)', () => {
+describe('claudeOptions', () => {
+  describe('at workspace, canUseTool on the MCP server source', () => {
     const options = claudeOptions({
       spec: specOf({
         tooling: 'full',
@@ -167,7 +167,7 @@ describe('claudeOptions (RFC §9, D10, D11)', () => {
       ...(cell.tooling === 'full' ? ['mcp__echo', 'mcp__remote'] : []),
     ]);
     // An inherited server's tools are unknown before the session starts: at `workspace`, a tool no rule allows asks
-    // `canUseTool`, which allows only a configured server's (D11); elsewhere nothing is asked.
+    // `canUseTool`, which allows only a configured server's; elsewhere nothing is asked.
     expect(options.permissionMode).toBe(inherits ? 'default' : 'dontAsk');
     expect(typeof options.canUseTool).toBe(inherits ? 'function' : 'undefined');
     expect(options.systemPrompt).toEqual(
@@ -177,7 +177,7 @@ describe('claudeOptions (RFC §9, D10, D11)', () => {
     );
     expect(options.settingSources).toEqual(inherits ? ['user', 'project', 'local'] : []);
     expect(options.strictMcpConfig).toBe(inherits ? undefined : true);
-    // The flag layer's `env` wins over user, project and local settings' `env` (D29, 2026-10-04).
+    // The flag layer's `env` wins over user, project and local settings' `env`.
     expect(options.settings).toEqual(
       inherits
         ? { fallbackModel: [], enableAllProjectMcpServers: true, env: FIXED_ENV }
@@ -196,7 +196,7 @@ describe('claudeOptions (RFC §9, D10, D11)', () => {
       });
       expect(options.mcpServers?.['remote']).toEqual({ type: 'http', ...remote });
     }
-    // Kept for the session's life whatever the log (D29); the run's end removes it without one.
+    // Kept for the session's life whatever the log; the run's end removes it without one.
     expect(options.persistSession).toBe(true);
     expect(options.outputFormat).toEqual(cell.output ? { type: 'json_schema', schema } : undefined);
     expect(options.model).toBe('haiku');
@@ -231,7 +231,7 @@ describe('claudeOptions (RFC §9, D10, D11)', () => {
     ).not.toHaveProperty('effort');
   });
 
-  it('gives the child only the allowlist, its CLAUDE_CONFIG_DIR, and from spec.childEnv only that (D15, D29)', () => {
+  it('gives the child only the allowlist, its CLAUDE_CONFIG_DIR, and from spec.childEnv only that', () => {
     const env = { PATH: '/bin', ANTHROPIC_API_KEY: 'decoy', CLAUDE_CONFIG_DIR: '/a' };
     const base = specOf(cells[0]!);
     const options = (childEnv?: Record<string, string>) =>
@@ -249,7 +249,7 @@ describe('claudeOptions (RFC §9, D10, D11)', () => {
     });
   });
 
-  it('turns background work off in every cell, in the child env and the flag settings env (D29, 2026-10-04)', () => {
+  it('turns background work off in every cell, in the child env and the flag settings env', () => {
     expect(FIXED_ENV).toEqual({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' });
     for (const cell of cells) {
       const options = claudeOptions({

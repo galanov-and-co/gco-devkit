@@ -1,9 +1,9 @@
-// The Claude adapter: sessions on the Agent SDK's `query()` (RFC §3.1). One `query()` per session, called
-// synchronously in `start()`; its prompt is an open stream of user messages (D4). Before the first prompt the
-// subscription guard reads `accountInfo()` (D15). The first `system/init` acknowledges the start with its
-// `session_id` (D29 S1); the `command_lifecycle` frames before it carry one too and are not it. A pump reads the SDK's
+// The Claude adapter: sessions on the Agent SDK's `query()`. One `query()` per session, called
+// synchronously in `start()`; its prompt is an open stream of user messages. Before the first prompt the
+// subscription guard reads `accountInfo()`. The first `system/init` acknowledges the start with its
+// `session_id`; the `command_lifecycle` frames before it carry one too and are not it. A pump reads the SDK's
 // messages into the session's events whether or not the core is reading, so `close()` can wait for the iterator to
-// end (D20).
+// end.
 import type {
   Options,
   Query,
@@ -42,7 +42,7 @@ export const MAX_UNCOVERED = 64;
 
 type ContentBlock = Exclude<SDKUserMessage['message']['content'], string>[number];
 
-/** A session's input as the SDK's user content: a picture given as a link goes as a URL source (P6). */
+/** A session's input as the SDK's user content: a picture given as a link goes as a URL source. */
 export function contentOf(input: HarnessInput): SDKUserMessage['message']['content'] {
   if (typeof input === 'string') return input;
   return input.map((part): ContentBlock => {
@@ -84,7 +84,7 @@ interface Spend {
   readonly cost?: Cost;
 }
 
-/** Whether an assistant message is the CLI's synthetic API-error message (D5); the flag is present at runtime only. */
+/** Whether an assistant message is the CLI's synthetic API-error message; the flag is present at runtime only. */
 const isApiError = (message: SDKMessage): boolean =>
   (message as { is_api_error_message?: boolean }).is_api_error_message === true;
 
@@ -109,7 +109,7 @@ class ClaudeSession implements HarnessSession {
   private query: Query | undefined;
   private pumped: Promise<void> = Promise.resolve();
   private closing: Promise<void> | undefined;
-  /** Every uuid pushed, and those the results have named (D4). */
+  /** Every uuid pushed, and those the results have named. */
   private readonly pushed: string[] = [];
   private readonly covered = new Set<string>();
   private baseline: number;
@@ -118,14 +118,14 @@ class ClaudeSession implements HarnessSession {
    * no other report. The CLI repeats a message's usage on every frame carrying one of its content blocks.
    */
   private readonly inFlight = new Map<string, Usage>();
-  /** The first init's `session_id`: the acknowledgement, and the leftovers to remove (D16, D29 S1). */
+  /** The first init's `session_id`: the acknowledgement, and the leftovers to remove. */
   private transcriptId: string | undefined;
   /** The first prompt was pushed: the guard passed. */
   private started = false;
   /** Stopped before the first prompt: `interrupt()` during the guard. */
   private stopped = false;
   private killed = false;
-  /** After the final `turnEnd`: nothing is pushed until `turn()` (D4). */
+  /** After the final `turnEnd`: nothing is pushed until `turn()`. */
   private afterEnd = false;
   /** The events ended: an error was reported, or the SDK's iterator ended. */
   private over = false;
@@ -183,7 +183,7 @@ class ClaudeSession implements HarnessSession {
     this.abort.abort();
   }
 
-  /** Closes the query; removes nothing, since a retry or a wake may resume the session (D29). */
+  /** Closes the query; removes nothing, since a retry or a wake may resume the session. */
   close(): Promise<void> {
     if (this.closing) return this.closing;
     if (this.killed || this.query === undefined) {
@@ -220,7 +220,7 @@ class ClaudeSession implements HarnessSession {
     this.end();
   }
 
-  /** The tokens of a turn that ended with no result (D17): the sum over its assistant messages; never a cost. */
+  /** The tokens of a turn that ended with no result: the sum over its assistant messages; never a cost. */
   private cutOff(): Spend {
     const usage = { input: 0, cached: 0, output: 0 };
     for (const one of this.inFlight.values()) {
@@ -231,7 +231,7 @@ class ClaudeSession implements HarnessSession {
     return usage.input + usage.cached + usage.output > 0 ? { usage } : {};
   }
 
-  /** What an error result reports of its turn (D17): its tokens when it counted any, its cost when the total rose. */
+  /** What an error result reports of its turn: its tokens when it counted any, its cost when the total rose. */
   private resultSpend(result: SDKResultMessage): Spend {
     const usage = usageOf(result);
     return {
@@ -259,7 +259,7 @@ class ClaudeSession implements HarnessSession {
     }
   }
 
-  /** The subscription guard (D15); a stop or kill while it runs ends the attempt before any prompt (D20). */
+  /** The subscription guard; a stop or kill while it runs ends the attempt before any prompt. */
   private async guard(query: Query): Promise<boolean> {
     let refusal: string | undefined;
     try {
@@ -341,7 +341,7 @@ class ClaudeSession implements HarnessSession {
     });
   }
 
-  /** `continues` from the uuids the results named and the CLI's queue (D4). */
+  /** `continues` from the uuids the results named and the CLI's queue. */
   private coverage(result: SDKResultMessage): { continues: boolean; count: boolean } {
     const queued = (result.queued_turn_count ?? 0) > 0;
     // A turn the CLI started for itself answers no push, echoed or not: an `origin` other than `human`
@@ -361,7 +361,7 @@ class ClaudeSession implements HarnessSession {
   }
 
   /**
-   * This result's share of the `query()`'s running total (D17). A total below the baseline (a zeroed crash result,
+   * This result's share of the `query()`'s running total. A total below the baseline (a zeroed crash result,
    * `sdk.d.ts` l.5673) adds nothing and is no baseline: the next delta is taken from the last total that was not.
    */
   private cost(result: SDKResultMessage): Cost {
@@ -402,7 +402,7 @@ export function createClaudeHarness(deps: ClaudeDeps): HarnessFactory {
         sessions.push(session);
         return session;
       },
-      // The run's end: every acknowledged id's transcript and folder, with no eventLogDir (D16, D29). Each removal is
+      // The run's end: every acknowledged id's transcript and folder, with no eventLogDir. Each removal is
       // tried; the first failure rejects, as close()'s removal did.
       end: (): Promise<void> => {
         let failure: Error | undefined;

@@ -264,12 +264,14 @@ describe('check', () => {
   });
 
   it('a shipped language over the qualification threshold, naming the row', () => {
-    const root = translatedFixture('web-only', {
-      languages: {
-        ru: { keys: 100, failing: 6, lid: { ...cell, failed: 6 }, disputed: { ...cell, count: 1 } },
-        fr: { keys: 100, failing: 4, lid: { ...cell, failed: 4 }, disputed: { ...cell, count: 4 } },
-      },
+    const root = translatedFixture('web-only');
+    // Written after the fixture's last sync, which would correct a count its entries do not give.
+    const lock = readLock(path.join(root, 'i18n/translate.lock'));
+    Object.assign(lock.languages, {
+      ru: { keys: 100, failing: 6, lid: { ...cell, failed: 6 }, disputed: { ...cell, count: 1 } },
+      fr: { keys: 100, failing: 4, lid: { ...cell, failed: 4 }, disputed: { ...cell, count: 4 } },
     });
+    writeLock(path.join(root, 'i18n/translate.lock'), lock);
     expect(lines(runCheck(root))).toEqual([
       'i18n/ru.json: over the qualification threshold: 6 failing keys: 6 of 100 keys fail language-ID on balanced (fake fake-1). | omit ru in .gco.spec.json.',
     ]);

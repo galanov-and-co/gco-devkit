@@ -1,4 +1,4 @@
-// G2: what `@galanov-and-co/agent/testing` builds, in process. tests/integration/testing-export.integration.test.ts
+// What `@galanov-and-co/agent/testing` builds, in process. tests/integration/testing-export.integration.test.ts
 // drives the same export from an installed tarball.
 import { describe, expect, it } from 'vitest';
 

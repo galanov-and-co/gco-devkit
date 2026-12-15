@@ -142,6 +142,12 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
   // mints a read-only token for the weekly check of every repository's release-age exceptions.
   "devkit-release-age-exceptions.yml#weekly",
+  // Pinned by the same secret, from which it mints a contents and pull-requests write token for the repositories whose
+  // matured exceptions it removes.
+  "devkit-release-age-exceptions.yml#cleanup",
+  // Pinned by the same secret, from which it mints a contents and pull-requests write token to merge each repository's
+  // green Renovate pull requests.
+  "devkit-merge-updates.yml#merge",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -172,7 +178,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
 /**
  * The hosted jobs on `ubuntu-slim`, GitHub's 1-vCPU container runner at a third of `ubuntu-latest`'s
  * per-minute rate (gco-portfolio#236). Each is short, runs no container and needs no large disk:
- * release-please, the release gate's verdict, the records push, the storage cleanup and the tag move.
+ * release-please, the release gate's verdict, the records push, the release-age cleanup, the merge of
+ * green updates, the storage cleanup and the tag move.
  * Every other hosted job stays on `ubuntu-latest`: Renovate, the Docker publish, the deploys and the
  * VRT baselines need a Docker daemon the slim runner does not have.
  */
@@ -181,6 +188,8 @@ const SLIM_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#release-please",
   "devkit-release-gate.yml#release-gate-decide",
   "devkit-renovate-records-push.yml#push",
+  "devkit-release-age-exceptions.yml#cleanup",
+  "devkit-merge-updates.yml#merge",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "devkit-tag-actions.yml#tag",
@@ -197,6 +206,7 @@ const SLIM_JAVASCRIPT_ACTIONS = new Set([
   "actions/download-artifact",
   "actions/github-script",
   "googleapis/release-please-action",
+  "peter-evans/create-pull-request",
 ]);
 
 const LOCAL_HOSTED_DIRECT = new Set(
@@ -338,7 +348,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, the workspace test shards a push to `main` no longer runs.
     // 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, the deferred-updates check on a Renovate config PR.
     // 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, the release-age check on a PR that changes it.
-    expect(fleet).toHaveLength(50);
+    // 50 -> 49: that job left; the check runs inside `gco-secret-scan.yml` on every repository's pull requests.
+    expect(fleet).toHaveLength(49);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -358,12 +369,13 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 49 -> 50 and 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, a local fleet job, the nightly's test shards.
   // 50 -> 51 and 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, a local fleet job holding no secret.
   // 51 -> 52 and 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, a local fleet job holding no secret.
-  it("pins the complete 52-job fleet map and re-derives all 50 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(52);
+  // 52 -> 51 and 50 -> 49: it left; `gco-secret-scan.yml` runs the check.
+  it("pins the complete 51-job fleet map and re-derives all 49 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(51);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(50);
+    expect(expectedLocal.size).toBe(49);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -423,7 +435,9 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // (galanov-and-co/gco-portfolio#236), so there is no fleet entry left to stop.
     // 70 -> 71: `devkit-release-age-exceptions.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
     // 71 -> 69: the `renovate-dispatch` jobs left: a publish no longer starts a Renovate run (gco-portfolio#236).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(69);
+    // 69 -> 70: `devkit-release-age-exceptions.yml#cleanup` joined, pinned by the App key (recorded beside its entry above).
+    // 70 -> 71: `devkit-merge-updates.yml#merge` joined, pinned by the App key (recorded beside its entry above).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(71);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

@@ -48,10 +48,13 @@
 
 import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { isExactVersion } from './dependencies/catalog-shape.js';
+import { getDependencySources } from './dependencies/sources.js';
 import { COREPACK_VERSION } from './dependencies/toolchain.js';
 import { renderTemplate } from './engine/template.js';
 import type { TemplateContext } from './engine/template.js';
@@ -139,6 +142,7 @@ const CHECKOUT_TEMPLATES = [
   '.github/workflows/common/release.yml.eta',
   '.github/workflows/common/renovate-config.yml',
   '.github/workflows/common/renovate.yml',
+  '.github/workflows/worker/deploy.yml.eta',
 ] as const;
 
 interface TemplateFile {
@@ -1534,5 +1538,23 @@ describe('goose — the installed postgres-migrate pins every goose a scaffold r
       groupName: 'go toolchain',
     });
     expect(deciding?.enabled).not.toBe(false);
+  });
+});
+
+describe('typescript-eslint — the template lint gates parse as a generated project does', () => {
+  // `lint:templates` and the acceptance suite's lint cells link config-eslint from this checkout, and a linked
+  // package resolves its imports from here, not from the scaffold. A parser minor can change a verdict: from 8.74.0
+  // it reads the automatic JSX runtime from the project, which turned a generated mobile app's lint red.
+  it.each(['configs/eslint', 'tools/create-gco-app'])('%s runs the version the scaffold catalog pins', async (dir) => {
+    const pin = (await getDependencySources()).catalog['typescript-eslint'];
+    expect(isExactVersion(pin), `the scaffold catalog's typescript-eslint ${pin}`).toBe(true);
+    const { version } = createRequire(path.join(DEVKIT_ROOT, dir, 'package.json'))('typescript-eslint/package.json') as {
+      version: string;
+    };
+    expect(
+      version,
+      `${dir} runs typescript-eslint ${version}, the scaffold catalog pins ${pin}: move the devkit catalog ` +
+        '(pnpm-workspace.yaml) and the scaffold catalog together, then run pnpm install',
+    ).toBe(pin);
   });
 });

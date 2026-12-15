@@ -19,7 +19,7 @@ export interface ClaudeUsage {
  * `cachedInputTokens` (unlike Claude's `input_tokens`, which excludes cache
  * reads).
  *
- * Whether it also includes `cacheWriteInputTokens` was Phase 2 probe (a)'s
+ * Whether it also includes `cacheWriteInputTokens` was probe (a)'s
  * open question. **Measured, 2026-09-16**, eight real turns (probe (b)'s
  * Codex family at n = 2,000 / 8,000 / 15,000 / 110,000, default and raised,
  * codex-cli 0.153.4 on a ChatGPT subscription): `cacheWriteInputTokens` came
@@ -35,10 +35,9 @@ export interface ClaudeUsage {
  * non-zero `cacheWriteInputTokens` would have to sit *inside* it — and
  * `normalise()` would then double-count it. Left as it is rather than
  * corrected on that inference, because the correction would be unobservable
- * today and the phase's own trigger ("record the raw breakdown of a
- * cache-write turn") never fired. A future probe run that sees
- * `cacheWriteInputTokens > 0` settles it in one reading: if the identity
- * above still holds on that turn, drop the term.
+ * today: no run has reported a non-zero `cacheWriteInputTokens`. A future
+ * probe run that sees `cacheWriteInputTokens > 0` settles it in one reading:
+ * if the identity above still holds on that turn, drop the term.
  */
 export interface CodexUsage {
   provider: 'codex';
@@ -59,7 +58,7 @@ function assertNever(value: never): never {
 
 /**
  * Normalise a vendor's raw usage into the one shape every AI action in the
- * portfolio reports (RFC §20, §27). `usage.input` means the same thing on
+ * portfolio reports. `usage.input` means the same thing on
  * both vendors: **uncached** input, with cache **writes** included — so on
  * Claude it is `input_tokens + cache_creation_input_tokens`, and on Codex it
  * is `inputTokens - cachedInputTokens + cacheWriteInputTokens` (Codex's
@@ -68,9 +67,9 @@ function assertNever(value: never): never {
  * about that last term on `CodexUsage` above). Only cache **reads** are
  * `usage.cached`.
  * `usd` is left unset here: Codex's price table belongs to the runtime's
- * `policy.yaml`, not this package (phase-1-llm-foundation.md step 6).
+ * `policy.yaml`, not this package.
  *
- * **Documented absent, not overlooked** (gco-devkit#403, Phase 2 step 2.2):
+ * **Documented absent, not overlooked** (gco-devkit#403):
  * neither `thread/tokenUsage/updated` nor `turn/completed` — the two
  * notifications this backend already listens on — carries a cost field;
  * `TokenUsageBreakdown` (`backends/codex.ts`) has none. A per-turn USD figure
@@ -80,7 +79,7 @@ function assertNever(value: never): never {
  * `bigint | null` in micro-USD; verified against the protocol generated from
  * codex-cli 0.153.4 via `codex app-server generate-ts --experimental`).
  * Wiring it would add a second round trip after every turn for a value the
- * response itself calls "estimated," which is outside this phase's scope —
+ * response itself calls "estimated," so it is
  * left as a residual rather than invented here.
  */
 export function normalise(raw: RawUsage): Usage {

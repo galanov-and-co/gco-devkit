@@ -130,16 +130,14 @@ minimumReleaseAgeExclude:
   # like everything else, and an SDK is adopted only once it is >= 8 days old, at
   # which point its whole blessed closure is mature and needs no exemption.
   #
-  # The one other form is a dated security exemption (tech-stack.md §4): an
+  # The one other form is a security exemption (tech-stack.md §4): an
   # exact `name@version` that fixes an advisory the scan reports, commented
-  # with that advisory and the date it clears the window, and listed with that
-  # instant in scripts/check-maturity-gate.mjs too. Past the instant the check
-  # fails, and so does gco-doctor's supply-chain-gate in a project with a mobile
-  # component or an Expo catalog, until the entry is deleted from both files.
+  # with that advisory. gco-devkit's weekly release-age run opens the PR that
+  # deletes it once the version has cleared the window.
   #
   # Widening this list is a security waiver governed by
-  # portfolio/rules/mobile/security.md §5, and `pnpm deps:maturity-gate:check`
-  # is what makes an ungoverned one fail.
+  # portfolio/rules/mobile/security.md §5. The Secret Scan check refuses an entry
+  # in any other form.
   #
   # ERR_PNPM_NO_MATURE_MATCHING_VERSION has two causes, and neither is fixed
   # here. An exact catalog pin whose target is younger than the gate: lower that

@@ -9,6 +9,7 @@
  */
 import { overThreshold } from '../check/qualify.js';
 import type { Entry, LanguageRecord, ModelCell } from '../lock/format.js';
+import { omit } from '../omit.js';
 import type { Verdict } from './client.js';
 import { labelled } from './lid/index.js';
 import { unread } from './review.js';
@@ -82,6 +83,19 @@ export function languageRecord(tag: string, entries: Readonly<Record<string, Ent
     ...(disputedCell === undefined ? {} : { disputed: { ...disputedCell, count: disputed.length } }),
     ...(verdict === undefined ? {} : { verdict }),
   };
+}
+
+/**
+ * `previous` recomputed from `entries` and `verdict`. It gives the fields this version does not know; its `lid` and
+ * `disputed` blocks count entries, so one the entries left do not give is not carried.
+ */
+export function recomputed(
+  tag: string,
+  entries: Readonly<Record<string, Entry>>,
+  { previous, verdict }: { readonly previous: LanguageRecord | undefined; readonly verdict: LanguageRecord['verdict'] },
+): LanguageRecord {
+  const kept = omit<Partial<LanguageRecord>, 'lid' | 'disputed'>(previous ?? {}, 'lid', 'disputed');
+  return { ...kept, ...languageRecord(tag, entries, verdict) };
 }
 
 /** A judged verdict as the lockfile records it. */

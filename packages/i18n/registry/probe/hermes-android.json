@@ -3,6 +3,15 @@
   "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)",
   "measuredAt": "2026-12-05T02:24:53.443Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
+  "formatjs": {
+    "@formatjs/intl-getcanonicallocales": "3.4.2",
+    "@formatjs/intl-locale": "5.5.2",
+    "@formatjs/intl-pluralrules": "7.1.2",
+    "@formatjs/intl-numberformat": "10.1.2",
+    "@formatjs/intl-datetimeformat": "8.2.2",
+    "@formatjs/intl-relativetimeformat": "13.0.5",
+    "@formatjs/intl-listformat": "9.1.2"
+  },
   "wallMs": 3387242,
   "defaultLocale": "en-US",
   "secondDefaultLocale": "ar-EG",

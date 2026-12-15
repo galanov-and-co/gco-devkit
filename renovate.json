@@ -10,7 +10,7 @@
   ],
   "packageRules": [
     {
-      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, cloudflare workers, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the runner images. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
+      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, typescript-eslint, cloudflare workers, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the runner images. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/**",
         "tools/create-gco-app/templates/**",
@@ -222,6 +222,19 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
+      "description": "One typescript-eslint PR across create-gco-app's catalog and devkit's own (the root `pnpm-workspace.yaml`): the template lint gates link config-eslint from this checkout, so they parse with devkit's typescript-eslint, and `toolchain-alignment.test.ts` fails while it differs from the version a scaffold pins. All update types. The `deps(create-gco-app):` prefix and branch prefix over both files, so the PR releases create-gco-app.",
+      "matchFileNames": [
+        "tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
+        "pnpm-workspace.yaml"
+      ],
+      "matchPackageNames": ["typescript-eslint", "@typescript-eslint/parser"],
+      "groupName": "typescript-eslint",
+      "automerge": false,
+      "groupSlug": "typescript-eslint",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-"
+    },
+    {
       "description": "One PR for the chain create-gco-app's catalog pins for a website's SSR mode: `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin` within its range, the plugin peers the `wrangler` it was built with, and that `wrangler` peers `@cloudflare/workers-types`. Apart, a move of any one can fail the next `mode:ssr` peer check (gco-devkit#1863). Renovate takes each package's newest release past its 8-day gate (preset rule 2); every plugin since 1.51.3 (2026-08) depends on a wrangler published before it, and every range in the chain is a caret, so one branch carries a consistent set. All update types. The acceptance row `run-frontend-modes` runs on every catalog move: `mode:ssr`'s `pnpm peers check` holds the plugin to wrangler and wrangler to workers-types, and the row holds the adapter to the website's own plugin. So a plugin major the adapter's range does not admit waits, red, on its major branch until an adapter major takes it: merged red, it would bring #1863 back. The `deps(create-gco-app):` prefix and branch prefix, so the PR releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@astrojs/cloudflare", "@cloudflare/vite-plugin", "wrangler", "@cloudflare/workers-types"],
@@ -305,6 +318,16 @@
       "packageNameTemplate": "docker.io/renovate/renovate",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Docker Compose plugin the setup-docker-compose action installs (`COMPOSE_VERSION` and `COMPOSE_SHA256` in its action.yml). The `github-release-attachments` datasource finds the release asset the checksum belongs to and returns the same asset's checksum in the new release, so the two lines move together. `devkit-setup-docker-compose.unit.test.ts` asserts the capture.",
+      "managerFilePatterns": ["/^\\.github/actions/setup-docker-compose/action\\.yml$/"],
+      "matchStrings": [
+        "COMPOSE_VERSION: (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)\\s+COMPOSE_SHA256: (?<currentDigest>[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "docker/compose",
+      "datasourceTemplate": "github-release-attachments"
     },
     {
       "customType": "regex",

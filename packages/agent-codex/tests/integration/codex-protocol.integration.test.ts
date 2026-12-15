@@ -1,4 +1,4 @@
-// The committed Codex protocol types are the pinned binary's (D14; phase-4-codex.md step 2): `pnpm gen:codex-protocol`
+// The committed Codex protocol types are the pinned binary's: `pnpm gen:codex-protocol`
 // regenerates them into a temp dir, and any byte difference from src/protocol fails.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';

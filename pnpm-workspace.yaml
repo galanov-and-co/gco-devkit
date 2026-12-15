@@ -17,16 +17,14 @@ minimumReleaseAgeExclude:
   # org scope, which the registry publisher-locks; every other exemption is pinned to
   # an exact version. An ERR_PNPM_NO_MATURE_MATCHING_VERSION is normally a reason
   # to lower the target or wait. A reviewed security fix may be excepted only
-  # exceptionally, pinned to exact bytes (check-maturity-gate.mjs refuses anything
-  # else). The weekly release-age check (devkit-release-age-exceptions.yml) fails
-  # once it has matured; then delete it. Do not add a vendor glob or a new
-  # third-party version without a separate security review.
+  # exceptionally, pinned to exact bytes (the Secret Scan check refuses any other
+  # form). The weekly release-age run (devkit-release-age-exceptions.yml) deletes it
+  # once it has matured. Do not add a vendor glob or a new third-party version
+  # without a separate security review.
   - "@galanov-and-co/*"
   # Dated owner exemption (owner 2026-12-13, finish pi upgrade without waiting), in
   # place of an advisory: packages/agent-pi moves to pi 1.10.0 (gco-devkit#1884), and these
-  # six are 1.10.0's own @earendil-works closure. Remove all six once they mature, from
-  # 2026-12-18T22:19:54Z: the weekly release-age check fails on each from its publish time
-  # plus seven days, until they are gone.
+  # six are 1.10.0's own @earendil-works closure.
   - "@earendil-works/chord@1.10.0"
   - "@earendil-works/pi-ai@1.10.0"
   - "@earendil-works/pi-codemode@1.10.0"
@@ -89,8 +87,14 @@ catalog:
   "@playwright/test": "1.65.2"
   "@types/jsdom": "^30.0.0"
   "@types/node": "^26.1.1"
+  # Both exact, at the version create-gco-app's scaffold catalog pins
+  # (tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml): the template lint gates link
+  # config-eslint from this checkout, so they parse with this typescript-eslint.
+  # `toolchain-alignment.test.ts` fails when the two differ, and Renovate moves them in one PR.
+  "@typescript-eslint/parser": "8.74.0"
   jsdom: "^31.0.0"
   prettier: "^3.8.3"
   smol-toml: "^1.3.4"
   typescript: "^6.0.3"
+  typescript-eslint: "8.74.0"
   vitest: "^5.0.0"

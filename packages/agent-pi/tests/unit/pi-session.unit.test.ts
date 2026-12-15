@@ -1,6 +1,6 @@
-// The Pi adapter's sessions on the real `pi-durable` over a scripted `fetch`: the acknowledgement (D29 S1), a turn per
+// The Pi adapter's sessions on the real `pi-durable` over a scripted `fetch`: the acknowledgement, a turn per
 // settled submission and the inputs its answer covers, the observer's order, a failed turn's most exact error, and the
-// turn's usage and cost from the conversation's ledger (D17).
+// turn's usage and cost from the conversation's ledger.
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { UsageState } from '@earendil-works/pi-durable';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -96,7 +96,7 @@ const failed = (kind: string, message: string) => ({
 const reply = async (server: HeldFetch, answered: ChatAnswer) =>
   (await server.next()).reply(answered);
 
-describe('a Pi session’s acknowledgement (D29 S1)', () => {
+describe('a Pi session’s acknowledgement', () => {
   it('comes first and carries the created conversation’s id, then the input goes out', async () => {
     const wrapped = wrappedPi(chatFetch(answer('hi', USAGE)).fetch);
     const { read, done } = started(wrapped.deps);
@@ -416,7 +416,7 @@ describe('a Pi turn end that waits on a steer', () => {
   });
 });
 
-describe('a stopped or killed Pi session (D20)', () => {
+describe('a stopped or killed Pi session', () => {
   it('a stop before the acknowledgement ends the session aborted with nothing sent', async () => {
     const { server, read, done } = held();
     read.session.interrupt();
@@ -673,7 +673,7 @@ describe('a child’s report steered as its creator’s turn ends, through the c
   });
 });
 
-describe('a conversation’s ledger as one total (D17)', () => {
+describe('a conversation’s ledger as one total', () => {
   it('sums both buckets: a cache write counts as input, a cache read as cached', () => {
     const entry = (n: {
       input: number;
@@ -700,7 +700,7 @@ describe('a conversation’s ledger as one total (D17)', () => {
   });
 });
 
-describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
+describe('a Pi session against the mock server', () => {
   let replay: PiReplay | undefined;
   const dirs: string[] = [];
   const serve = (frames: PiFrame[]): PiReplay => (replay = piServer({ name: 'mock', frames }));
@@ -823,7 +823,7 @@ describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
     expect(offered[2]).toEqual(['read', 'write', 'edit', 'bash', 'ours']);
   });
 
-  it('bash runs on the allowlist alone: a variable of the process never reaches the command (D15)', async () => {
+  it('bash runs on the allowlist alone: a variable of the process never reaches the command', async () => {
     vi.stubEnv('PI_UNIT_SECRET', 'not-for-the-shell');
     try {
       const server = serve([calling('hi', 'bash', { command: 'env' }), refusing('hi')]);
@@ -952,7 +952,7 @@ describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
   });
 });
 
-describe('our tools as Pi tools (D13, D20)', () => {
+describe('our tools as Pi tools', () => {
   const tool = (call: SessionSpec['tools']['call'], maxResultChars?: number) =>
     sessionTools(
       {

@@ -1,5 +1,5 @@
-// Messages (RFC §11, D4): held until the target's output starts, delivered mid-turn or as a wake, the not-accepted
-// queue, a child's report to its creator, terminal sessions, and the step cap on `message()` and wakes (D27).
+// Messages: held until the target's output starts, delivered mid-turn or as a wake, the not-accepted
+// queue, a child's report to its creator, terminal sessions, and the step cap on `message()` and wakes.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { resetBreaker } from '../../src/breaker.js';
@@ -58,7 +58,7 @@ const ofSession = (calls: readonly FakeCall[], session: number): FakeCall[] =>
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe('delivery (D4)', () => {
+describe('delivery', () => {
   it('a harness without midTurnInput gets a message as its next turn’s input, through turn(); the child’s finished turn reaches its creator', async () => {
     const { agent, fake, logged, timeline } = fakeSetup({
       harnesses: [
@@ -101,7 +101,7 @@ describe('delivery (D4)', () => {
     );
   });
 
-  it('returns session_create at the child’s acknowledgement, also when that is a vendor built-in tool call; a message follows it (D29 S1)', async () => {
+  it('returns session_create at the child’s acknowledgement, also when that is a vendor built-in tool call; a message follows it', async () => {
     const { agent, fake, logged, timeline } = fakeSetup({
       attempts: [
         {
@@ -258,7 +258,7 @@ describe('delivery (D4)', () => {
     expect(timeline.indexOf('message.delivered')).toBeGreaterThan(topFinished);
   });
 
-  it('with two steps left, a report not accepted after the final turnEnd gives its step back, so the wake’s turn() (2 steps) is made (D27)', async () => {
+  it('with two steps left, a report not accepted after the final turnEnd gives its step back, so the wake’s turn() (2 steps) is made', async () => {
     const { fake, logged, events } = await reportAfterFinalEnd({ maxSteps: 4 });
     expect(final(events)).toMatchObject({ type: 'done' });
     expect(ofSession(fake.callsOf('message'), 0)).toHaveLength(1);
@@ -270,7 +270,7 @@ describe('delivery (D4)', () => {
   });
 });
 
-describe('the wake under the cap (D27)', () => {
+describe('the wake under the cap', () => {
   it('with one step left, the wake’s turn() (2 steps) is not made: no turn(), the run ends max_steps', async () => {
     const setup = fakeSetup({
       attempts: [
@@ -305,8 +305,8 @@ describe('the wake under the cap (D27)', () => {
   });
 });
 
-describe('terminal sessions (D4)', () => {
-  it('a session_message to a session whose turn ended in error after its acknowledgement returns its sentence and queues nothing (D29 S4)', async () => {
+describe('terminal sessions', () => {
+  it('a session_message to a session whose turn ended in error after its acknowledgement returns its sentence and queues nothing', async () => {
     const { agent, fake, logged } = fakeSetup({
       attempts: [
         {
@@ -345,7 +345,7 @@ describe('terminal sessions (D4)', () => {
   });
 });
 
-describe('a session whose events ended while idle (D29)', () => {
+describe('a session whose events ended while idle', () => {
   const ended: FakeStep = { type: 'endEvents' };
   /** The run's stream, or a failure naming the hang. */
   const ending = async (run: ReturnType<FakeSetup['agent']['run']>) => {
@@ -365,7 +365,7 @@ describe('a session whose events ended while idle (D29)', () => {
     return view.sessions[1]!.status;
   };
 
-  /** A transient error after the final `turnEnd`: an app-server exit during a completed turn's clean (D29 S2). */
+  /** A transient error after the final `turnEnd`: an app-server exit during a completed turn's clean. */
   const idleError: FakeStep[] = [
     { type: 'delay', ms: 1 },
     { type: 'error', kind: 'transient', message: 'the app-server exited during the clean' },
@@ -375,7 +375,7 @@ describe('a session whose events ended while idle (D29)', () => {
     ['its events end', [ended]],
     ['a transient error follows its final turnEnd', idleError],
   ])(
-    'after %s, a message to it resumes it on its recorded cell with resumeId its id (D29 S2)',
+    'after %s, a message to it resumes it on its recorded cell with resumeId its id',
     async (_, after) => {
       vi.useFakeTimers();
       const { agent, fake, logged } = fakeSetup({
@@ -407,7 +407,7 @@ describe('a session whose events ended while idle (D29)', () => {
       const events = reader.events;
       expect(final(events)).toMatchObject({ type: 'done', text: 'top two' });
       const [top, child] = sessionIds(logged);
-      // A message would start it again, so it shows idle (D29), and the run went on.
+      // A message would start it again, so it shows idle, and the run went on.
       expect(listedStatus(fake)).toBe('idle');
       expect(ofType(logged, 'run.stopped')).toEqual([expect.objectContaining({ outcome: 'done' })]);
       expect(ofType(logged, 'message.sent').map((m) => m.text)).toEqual([
@@ -415,7 +415,7 @@ describe('a session whose events ended while idle (D29)', () => {
         'more',
         'child again',
       ]);
-      // The ended object is closed once, the restart's at the end (D20).
+      // The ended object is closed once, the restart's at the end.
       expect(ofSession(fake.callsOf('close'), 1)).toHaveLength(1);
       const restart = fake.callsOf('start')[2]!;
       expect(restart.input).toEqual(messageText(top!, 'more'));
@@ -436,7 +436,7 @@ describe('a session whose events ended while idle (D29)', () => {
     },
   );
 
-  it('a steer accepted in a turn that then ends with a transient error is not answered, and the run ends done (D29 S2)', async () => {
+  it('a steer accepted in a turn that then ends with a transient error is not answered, and the run ends done', async () => {
     const { agent, fake, logged } = fakeSetup({
       attempts: [
         {
@@ -491,7 +491,7 @@ describe('a session whose events ended while idle (D29)', () => {
     expect(ofSession(fake.callsOf('turn'), 1)).toEqual([]);
   });
 
-  it('a report pending for it resumes it on its recorded cell with resumeId its id (D29 S2)', async () => {
+  it('a report pending for it resumes it on its recorded cell with resumeId its id', async () => {
     const { agent, fake, logged } = fakeSetup({
       attempts: [
         { turns: [[create({ prompt: 'child', model: 'review' }), ...answer('delegated'), ended]] },
@@ -518,7 +518,7 @@ describe('a session whose events ended while idle (D29)', () => {
     expect(ofType(logged, 'message.delivered')).toHaveLength(1);
   });
 
-  it('a child acknowledged on its second cell is resumed there alone: its resume failing transient moves to no other cell and makes it error (D29 S2)', async () => {
+  it('a child acknowledged on its second cell is resumed there alone: its resume failing transient moves to no other cell and makes it error', async () => {
     const { agent, fakes, logged, timeline } = fakeSetup({
       harnesses: [
         {
@@ -553,7 +553,7 @@ describe('a session whose events ended while idle (D29)', () => {
     const [, restart] = fakes[1]!.callsOf('start');
     expect(restart!.spec).toMatchObject({ resumeId: child, model: 'fake-model-2' });
     expect(fakes[1]!.callsOf('start')).toHaveLength(2);
-    // The first cell's failure came before the acknowledgement: logged by the creator's call (D29 S1).
+    // The first cell's failure came before the acknowledgement: logged by the creator's call.
     expect(ofType(logged, 'model.attempted').filter((e) => e.item === 0)).toEqual([
       expect.objectContaining({ harness: 'fake-a', outcome: 'error' }),
     ]);
@@ -595,9 +595,9 @@ describe('a session whose events ended while idle (D29)', () => {
   });
 });
 
-describe('late answers to message() (D27)', () => {
+describe('late answers to message()', () => {
   // The steer is handed over mid-turn and answered accepted at 100 ms, after the child's turn ended at about 30 ms:
-  // the turn's own end found it unanswered and could not quiet the run, so the answer must (D4).
+  // the turn's own end found it unanswered and could not quiet the run, so the answer must.
   it.each([
     ['its target stays idle', []],
     [
@@ -775,7 +775,7 @@ describe('late answers to message() (D27)', () => {
   });
 });
 
-describe('the step cap on messages (D27)', () => {
+describe('the step cap on messages', () => {
   it('two sessions messaging each other mid-turn reach maxSteps through message() alone; both turns aborted before run.stopped', async () => {
     const accept = [{ accepted: true }, { accepted: true }, { accepted: true }];
     const { agent, fake, logged, timeline } = fakeSetup({

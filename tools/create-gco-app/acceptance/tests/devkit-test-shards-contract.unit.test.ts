@@ -285,6 +285,11 @@ const PARITY_SETUP: readonly Record<string, unknown>[] = [
     },
   },
   { name: 'Install dependencies', run: 'node ci-install.mjs --frozen-lockfile' },
+  {
+    name: 'Setup Docker Compose',
+    if: "${{ matrix.files != '' }}",
+    uses: './.github/actions/setup-docker-compose',
+  },
 ];
 /** A setup step with its Renovate-moved versions blanked, for comparison with its pin. */
 function setupShape(step: Record<string, unknown>): Record<string, unknown> {

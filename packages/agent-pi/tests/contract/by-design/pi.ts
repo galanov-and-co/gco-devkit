@@ -1,4 +1,4 @@
-// Pi's cases refused by design (D3). A spent key's 429 and a content-policy body cannot be provoked on purpose:
+// Pi's cases refused by design. A spent key's 429 and a content-policy body cannot be provoked on purpose:
 // live, each is refused by name, and replay runs its docs frame, built from fal's and OpenRouter's documented error
 // bodies as the pinned pi-ai formats them. A failing structured answer cannot be provoked either, and replays a live
 // capture. Two cases do not arise on Pi at all.

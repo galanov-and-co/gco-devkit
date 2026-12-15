@@ -734,12 +734,18 @@ says to delete it. The lock:
 - `entries`: per language and key, the source hash (message, context, placeholders, `maxLength`, tone), the value
   hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
   reviewer's row, provider and model.
+  `sync` and `translate` drop the entry of a key that neither English nor the language's catalog holds. While the
+  catalog still holds the value, `sync` keeps the entry and `check` reports the key as an orphan: `translate` removes
+  both, or delete the key from the catalog and run `sync`. `sync` keeps every entry of a language whose catalog file
+  is absent when it starts.
 - `files`: the hash of each committed `sync` output, which the preflight compares (a differing file passes when it
   equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a catalog key by key
   against `entries`, never by this hash. A shipped language's catalog with no hash here is checked the same once it
   holds a key `entries` has, and the merge recovery names it: `sync` drops the hash while no component ships the
   language and keeps the entries, and a `translate` that writes the catalog records the hash again.
-- `languages`: each language's qualification signals and verdict, each naming the row that produced it.
+- `languages`: each language's qualification signals and verdict, each naming the row that produced it. `sync`
+  recomputes the signals of a language whose `keys` is not its count of `model` entries, and keeps the verdict. Fewer
+  keys raise the share of those that fail, so `check` can then report a language over the threshold.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 
 Records are open: a reader keeps a field it does not know. Later versions add fields that way and never change a

@@ -1,5 +1,5 @@
-// Continue, and a stop before the first turn, on the real `pi-durable` `Harness` against the mock server (W9, D4,
-// D20): a run storage copied while its requests were in flight is what a killed process leaves; a start on it aborts
+// Continue, and a stop before the first turn, on the real `pi-durable` `Harness` against the mock server:
+// a run storage copied while its requests were in flight is what a killed process leaves; a start on it aborts
 // every stored conversation before anything is submitted, so no placed request is sent a second time.
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createRegistry, Harness } from '@earendil-works/pi-durable';
@@ -98,7 +98,7 @@ async function finish(...sessions: Reading[]): Promise<void> {
   await Promise.all(sessions.map((session) => session.session.close()));
 }
 
-describe('continue on Pi (W9, D4)', () => {
+describe('continue on Pi', () => {
   it('a continued run that wakes one of two killed conversations sends the other nothing', async () => {
     const { context, ids } = await crashed('placed A', 'placed B');
     const server = serve([refusing('placed A')]);
@@ -229,7 +229,7 @@ async function crashedCompacting(): Promise<HarnessContext> {
 
 // Under the adapter's settings, with Pi's retries off, a placed request is never sent again whether or not the pass
 // ran: the stored compaction below is what the pass guards, and its control is the one that fails without it.
-describe('a kill during a background compaction (D4)', () => {
+describe('a kill during a background compaction', () => {
   it('a continued run sends no second compaction request: every abort() passed background: true', async () => {
     const context = await crashedCompacting();
     const server = serve([refusing('another')]);
@@ -325,7 +325,7 @@ describe('a transcript the released package wrote on pi-durable 1.0.3 (gco-devki
   });
 });
 
-describe('a Pi start’s abort pass (D4, D20, D29 S1)', () => {
+describe('a Pi start’s abort pass', () => {
   const started = (wrapped: Wrapped) => {
     const harness = createPiHarness(wrapped.deps)({ runId: 'r1' });
     return { harness, read: reading(harness.start(specOf(), 'hi')) };

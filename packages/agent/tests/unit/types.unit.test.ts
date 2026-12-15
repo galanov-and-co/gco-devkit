@@ -1,5 +1,5 @@
 // Type tests, checked by `lint:tsc` on tsconfig.test.json: each `@ts-expect-error` fails the build if its line
-// compiles (D28). The runtime assertions keep the file a real test.
+// compiles. The runtime assertions keep the file a real test.
 import { describe, expect, it } from 'vitest';
 
 import { createAgentFrom } from '../../src/agent.js';
@@ -62,7 +62,7 @@ describe('types', () => {
   });
 
   it('rejects a harness declaration missing knownGaps', () => {
-    // @ts-expect-error knownGaps is required (D28)
+    // @ts-expect-error knownGaps is required
     const missing: HarnessDeclaration = {
       id: 'x',
       builds: ['server'],
@@ -81,12 +81,12 @@ describe('types', () => {
     expect(missing.id).toBe('x');
   });
 
-  it('has no session.started event and no resume field (D29 S1, S2)', () => {
-    // @ts-expect-error session.started left the event table (D29 S1)
+  it('has no session.started event and no resume field', () => {
+    // @ts-expect-error session.started left the event table
     const removed: LogEvent['type'] = 'session.started';
     const declaration: HarnessDeclaration = {
       ...fakeDeclaration({ id: 'x' }),
-      // @ts-expect-error resume left HarnessDeclaration (D29 S2)
+      // @ts-expect-error resume left HarnessDeclaration
       resume: true,
     };
     expect(removed).toBe('session.started');

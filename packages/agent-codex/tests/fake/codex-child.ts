@@ -1,4 +1,4 @@
-// A child-process double for the Codex transport (phase-4-codex.md step 5): stdio streams, a pid, the spawn call it
+// A child-process double for the Codex transport: stdio streams, a pid, the spawn call it
 // was made by, and a `kill()` that exits it with the signal. Lines the transport writes are read from `written`.
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';

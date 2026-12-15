@@ -1,9 +1,9 @@
-// The D22 check (L2), paid: the adapter's provider registration alone, on a bare `pi-durable` Harness, against
-// fal's OpenRouter endpoint with the owner's key, on one OpenAI and one Anthropic model. Seven items per model:
-// streaming, tool calls, an image in a tool result, images in input, reasoning effort, `json_schema` with an image,
-// and the error shapes (an unknown model id, a wrong key). Each also reads that Pi's `x-session-id` header went out
-// and fal answered with it there. A failure here stops the phase. Every case is registered with
-// `it.skipIf(!live)`: nothing here is sent without `AGENT_LIVE=1`.
+// The provider check (`pi L2`), paid: the adapter's provider registration alone, on a bare `pi-durable` Harness,
+// against fal's OpenRouter endpoint with the owner's key, on one OpenAI and one Anthropic model. Seven items per model:
+// streaming, tool calls, an image in a tool result, images in input, reasoning effort, `json_schema` with an image, and
+// the error shapes (an unknown model id, a wrong key). Each also reads that Pi's `x-session-id` header went out and fal
+// answered with it there. Every case is registered with `it.skipIf(!live)`: nothing here is sent without
+// `AGENT_LIVE=1`.
 
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import {
@@ -182,7 +182,7 @@ const detailOf = (record: SettledSubmissionRecord): string =>
 const bodyOf = (frame: PiFrame): Record<string, unknown> =>
   frame.request.body as Record<string, unknown>;
 
-describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) => {
+describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the provider check on %s', (model) => {
   it.skipIf(!live)(`pi-on-fal streaming on ${model}`, async () => {
     const ran = await run('Write the numbers one to twenty as words, separated by commas.', {
       model,

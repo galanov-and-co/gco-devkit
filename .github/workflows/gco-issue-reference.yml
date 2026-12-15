@@ -28,7 +28,8 @@
 # and body from the API at run time rather than from the frozen event payload, so the
 # `labeled` run — or any re-run of an earlier, red suite — judges the pull request as it is.
 # The label exempts only a head ref with a bot branch prefix (`renovate/`, `dependabot/`,
-# `release-please--`, `render/`, `stale-overrides/`); on any other branch it is ignored (gco-devkit#277).
+# `release-please--`, `render/`, `stale-overrides/`, `release-age-exceptions/`); on any other branch it is ignored
+# (gco-devkit#277).
 #
 # NO RUN IS EVER CANCELLED. Those same `types:` let one commit draw `opened` and `labeled` in
 # the same second, and a required check must never end cancelled in its newest check suite, so

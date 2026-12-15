@@ -1,4 +1,4 @@
-// run.stop() mid-turn (RFC §14): the core interrupts the session, which confirms, so no kill() follows; the turn is
+// run.stop() mid-turn: the core interrupts the session, which confirms, so no kill() follows; the turn is
 // logged aborted, then exactly one run.stopped{stopped}, and the run ends error aborted.
 import { expect } from 'vitest';
 

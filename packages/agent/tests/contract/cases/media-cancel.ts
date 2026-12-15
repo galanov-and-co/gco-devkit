@@ -1,4 +1,4 @@
-// media-cancel (D3): a cancel is one request after the submit, and resolves whatever the vendor answers: a cancel is
+// media-cancel: a cancel is one request after the submit, and resolves whatever the vendor answers: a cancel is
 // a request, which a job already running may outlive.
 import { expect } from 'vitest';
 

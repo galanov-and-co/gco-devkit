@@ -1,4 +1,4 @@
-// The fake as a contract adapter (D2, D3): its scripts stand in for recordings, one per case. Test-only.
+// The fake as a contract adapter: its scripts stand in for recordings, one per case. Test-only.
 import type { HarnessDeclaration } from '../../src/contracts.js';
 import { FakeHarness } from '../../src/testing/harness.js';
 import {
@@ -17,7 +17,7 @@ const create = (...prompts: string[]): FakeStep => ({
   args: { sessions: prompts.map((prompt) => ({ prompt, model: 'contract', tooling: 'none' })) },
 });
 
-/** An attempt cut off `transient` after its acknowledgement, at its built-in shell call (D3, D29 S5). */
+/** An attempt cut off `transient` after its acknowledgement, at its built-in shell call. */
 const cutOff = (): FakeAttempt => ({
   turns: [
     [{ type: 'acknowledged' }, { type: 'builtinToolCall' }, { type: 'error', kind: 'transient' }],
@@ -76,7 +76,7 @@ export const fakeScripts: Readonly<Record<string, readonly FakeAttempt[]>> = {
         [{ type: 'toolCall', name: 'hold', args: {} }, ...answer('both')],
       ],
     },
-    // Each child acknowledges at once, so session_create returns before either works (D29 S1).
+    // Each child acknowledges at once, so session_create returns before either works.
     { turns: [[{ type: 'acknowledged' }, ...answer('one')]] },
     { turns: [[{ type: 'acknowledged' }, ...answer('two')]] },
   ],

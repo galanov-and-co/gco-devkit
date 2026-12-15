@@ -1,4 +1,4 @@
-// Continue waking a session with an undelivered message (RFC §13, D4, D27): run 1 stops at `maxSteps` before the
+// Continue waking a session with an undelivered message: run 1 stops at `maxSteps` before the
 // child's report wakes the top session; the continue resumes the top session with one `start` whose input carries
 // the report, which is then logged delivered.
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -130,19 +130,6 @@ interface PlannedWorkflow {
 }
 
 /**
- * The D1 database the per-type worker `deploy.yml` offers by default: the first one bound by the
- * first worker, in manifest order, that binds one. Undefined when no worker binds a D1 database.
- */
-function deployDatabase(components: Component[], databases: DatabaseResource[]): DatabaseResource | undefined {
-  for (const component of components) {
-    if (component.type !== 'worker') continue;
-    const d1 = resolveBoundDatabases(component, databases).find((db) => db.type === 'd1');
-    if (d1) return d1;
-  }
-  return undefined;
-}
-
-/**
  * Every workflow file create-gco-app writes for `context`'s components and databases, in write order.
  *
  * Layout conventions:
@@ -191,7 +178,6 @@ async function planWorkflows(context: TemplateContext): Promise<PlannedWorkflow[
           context: {
             ...workflowContext,
             workflowFileName: name,
-            ...(type === 'worker' ? { deployDatabase: deployDatabase(components, databases) } : {}),
           },
         });
         continue;

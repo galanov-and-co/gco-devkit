@@ -84,6 +84,11 @@ jobs:
       - name: Install sqlc
         run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0
 
+      # `make quality` runs `go test -race`, which needs cgo, so a C compiler.
+      - name: Install a C compiler (if gcc is absent)
+        run: |
+          if ! command -v gcc; then sudo apt-get update; sudo apt-get install -y --no-install-recommends gcc libc6-dev; fi
+
       - name: Run quality gates
         run: make quality
 

@@ -232,15 +232,13 @@ const EXPECTED_LOCALIZED_ROWS: readonly string[] = [
  * only other root assertion in this file is that *some* scenario exercises the
  * family — which stays true however wrong the list is. That gap is not
  * theoretical: this matrix has already drifted on root once (it claimed
- * `root:commitlint`, which nothing runs), and it had drifted again —
- * `deps:maturity-gate:check` was executed by two rows in `run-root-checks` while
- * the matrix declared neither.
+ * `root:commitlint`, which nothing runs), and once by leaving out a check that
+ * `run-root-checks` ran.
  *
  * Split in two because the root family is scenario-dependent in exactly one way:
  * the openapi pair is gated on a worker or go component.
  */
 const EXPECTED_ROOT_ALWAYS: readonly string[] = [
-  'deps:maturity-gate:check',
   'deps:overrides:check',
   'gco-doctor',
   'scan:osv',

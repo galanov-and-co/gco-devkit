@@ -700,8 +700,7 @@ export function staleExclusions({ run, exclusions }) {
 /**
  * Reads `catalogs.expo` out of `pnpm-workspace.yaml` without a YAML parser.
  *
- * DEPENDENCY-FREE ON PURPOSE, the same call the root maturity-gate guard makes:
- * this gate must be able to report "could not run" in a tree whose install is
+ * DEPENDENCY-FREE ON PURPOSE: this gate must be able to report "could not run" in a tree whose install is
  * broken, and a gate that cannot start until its own parser is installed cannot
  * do that. The block is a fixed two-level shape — `catalogs:` → `expo:` → `key:
  * 'value'` — so it is read by indentation, and anything that does not match that
@@ -760,9 +759,8 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
     if (comment) continue;
     if (!line.startsWith('    ')) break; // the block ended
     // Quoted or bare, with an optional trailing comment. A TRAILING COMMENT IS
-    // NOT COSMETIC HERE: the root maturity-gate guard shipped with exactly this
-    // gap and captured `'@galanov-and-co/*' # first-party` as the entry's value,
-    // failing with a message that read like a security violation. Anything that
+    // NOT COSMETIC HERE: read without that allowance, the comment is captured as part of
+    // the entry's value. Anything that
     // is not one of these shapes RAISES rather than being skipped — an entry a
     // reader cannot resolve is a failure of the run, never a smaller scope.
     //
@@ -783,8 +781,7 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
     // `[^\s#]+`, the bare branch is a silent catch-all for every quoted shape that
     // failed to close: `'~7.11.0` (no closing quote) does not match the quoted branch,
     // falls through to bare, and is captured verbatim WITH the stray quote — a value no
-    // catalog ever held, read without a word of complaint. Same fail-closed reading the
-    // root maturity-gate guard's `stripInlineComment` takes: a row whose quoting cannot
+    // catalog ever held, read without a word of complaint. Fail closed: a row whose quoting cannot
     // be resolved stops the run rather than resolving to something plausible.
     const match =
       /^ {4}(?:'([^']+)'|"([^"]+)"|([^\s:'"#]+))\s*:\s*(?:'([^']*)'|"([^"]*)"|([^\s#'"](?:[^\s#]*[^\s#'"])?))(?:\s+#.*)?\s*$/.exec(

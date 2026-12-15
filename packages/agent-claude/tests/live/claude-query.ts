@@ -1,4 +1,4 @@
-// A recording `query()` for Claude's live cases and record mode (D3): it calls the SDK's own `query()` and keeps, in
+// A recording `query()` for Claude's live cases and record mode: it calls the SDK's own `query()` and keeps, in
 // order, each call's start, every user message the SDK reads from the prompt, every message it yields, the
 // `accountInfo()` answer without its identifying fields, each `interrupt()`, `close()` and abort where it fell, and how
 // the iterator ended.
@@ -60,7 +60,7 @@ export interface QueryRecorder {
   readonly queries: Query[];
   /** Each call's options, in order; never in a recording. */
   readonly options: (Options | undefined)[];
-  /** Sets the listener, replacing any earlier one, called at each call's first assistant message (D3). */
+  /** Sets the listener, replacing any earlier one, called at each call's first assistant message. */
   watchOutput(listener: () => void): void;
   reset(): void;
 }
@@ -101,7 +101,7 @@ export function recordingQuery(base: typeof sdkQuery = sdkQuery): QueryRecorder 
     );
     const inner = base({ ...params, prompt });
     // Every Claude CLI a live case starts is started by a call that passes here: its pid goes to the
-    // `AGENT_LIVE_PIDS` file (Phase 9 E2) at whichever of the three reads first finds it running.
+    // `AGENT_LIVE_PIDS` file at whichever of the three reads first finds it running.
     captureVendor(VENDOR_COMMAND);
     let first = true;
     let outputReported = false;
@@ -119,7 +119,7 @@ export function recordingQuery(base: typeof sdkQuery = sdkQuery): QueryRecorder 
               sessionId: message.session_id,
             });
           frames.push({ q, out: structuredClone(message) });
-          // The call's first output, a built-in tool call included, which no harness event shows (D3).
+          // The call's first output, a built-in tool call included, which no harness event shows.
           if (!outputReported && message.type === 'assistant') {
             outputReported = true;
             outputListener();

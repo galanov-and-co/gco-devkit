@@ -147,7 +147,7 @@ describe('root templates', () => {
     expect(nodeOnly).not.toContain('platforms:');
   });
 
-  it("gates migrate-d1-staging on the project's REAL d1/worker paths, not an 'edge/' prefix", async () => {
+  it("gates migrate-d1-staging on the project's REAL d1 and binding-worker paths, not an 'edge/' prefix", async () => {
     // A project is free to keep its edge code anywhere. The gate must name the paths
     // this project actually has — the hardcoded `contains(paths_released, 'edge/')`
     // was the scaffolder's own convention leaking into the emitted repo, and it never
@@ -157,11 +157,12 @@ describe('root templates', () => {
       ...fixtureContext,
       components: [
         { name: 'main', type: 'website', path: 'website/main' },
-        { name: 'api', type: 'worker', path: 'cloudflare/workers/api' },
+        { name: 'api', type: 'worker', path: 'cloudflare/workers/api', bindings: [{ kind: 'd1', to: 'main' }] },
+        { name: 'tenant', type: 'worker', path: 'cloudflare/workers/tenant' },
         { name: 'svc', type: 'go', path: 'server/svc' },
       ],
       databases: [
-        { type: 'd1', name: 'main', path: 'cloudflare/d1/main', schemas: [] },
+        { type: 'd1', name: 'main', path: 'cloudflare/d1/main', schemas: ['public'] },
         // A postgres DB never triggers a D1 migration job.
         { type: 'postgres', name: 'core', path: 'server/db/core', schemas: [] },
       ],
@@ -175,7 +176,8 @@ describe('root templates', () => {
     expect(output).toContain(
       "contains(fromJSON(needs.release.outputs.paths_released), 'cloudflare/workers/api')",
     );
-    // Tombstone: no scaffolder-convention prefix, and no non-d1/non-worker path.
+    // Tombstone: no scaffolder-convention prefix, and no path that is neither a D1 nor a worker binding one.
+    expect(output).not.toContain('cloudflare/workers/tenant');
     expect(output).not.toMatch(/paths_released\)?, 'edge\/'/);
     expect(output).not.toContain(
       "contains(fromJSON(needs.release.outputs.paths_released), 'server/db/core')",

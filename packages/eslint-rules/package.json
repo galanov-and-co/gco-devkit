@@ -35,7 +35,7 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/eslint": "^9.6.1",
-    "@typescript-eslint/parser": "^8.59.2",
+    "@typescript-eslint/parser": "catalog:",
     "astro-eslint-parser": "^3.0.0",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
