@@ -43,6 +43,8 @@ export function bindPicker(picker: HTMLElement, table: string): void {
     pressed = picker.contains(target as Element) ? undefined : (target as Element);
   };
   document.addEventListener('pointerdown', press, true);
+  // A key ends it: a press released inside the picker closes nothing, and the close after it is the key's.
+  document.addEventListener('keydown', () => (pressed = undefined), true);
 
   // The rows in markup order, and the browser languages: each of the first four matched alone, the distinct hits in
   // that order.
@@ -89,7 +91,9 @@ export function bindPicker(picker: HTMLElement, table: string): void {
     // not moved it yet. Not when the person went to another control, which WebKit does not focus on a click, or
     // selected text, which the focus change clears in WebKit.
     const { activeElement } = document;
-    const control = pressed?.closest('a,button,input,label,select,summary');
+    const control = pressed?.closest(
+      'a[href],button:enabled,input:enabled,label:has(:enabled),label[for],select:enabled,summary',
+    );
     const left = control ? control !== opener : pressed && getSelection()?.isCollapsed === false;
     if (!left && (activeElement === null || activeElement === document.body || picker.contains(activeElement))) {
       opener?.focus({ preventScroll: true });

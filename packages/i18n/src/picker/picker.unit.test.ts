@@ -306,8 +306,13 @@ describe('initLanguagePicker', () => {
     ['text it selected', 'footer', true, 'BODY'],
     ['plain text', 'footer', false, 'BUTTON'],
     ['the trigger that opened it', '[popovertarget="languages"]', false, 'BUTTON'],
+    // Neither takes focus, so the press went nowhere.
+    ['a disabled button', '#off', false, 'BUTTON'],
+    ['a label with no field', '#bare', false, 'BUTTON'],
   ])('after a close by a press on %s, focus is where the person left it', (_, target, selects, focused) => {
-    load();
+    load('en', {}, () =>
+      q('footer').insertAdjacentHTML('beforeend', '<button id="off" disabled>Off</button><label id="bare">Bare</label>'),
+    );
     q(target).dispatchEvent(new Event('pointerdown', { bubbles: true }));
     if (selects) getSelection()?.selectAllChildren(q(target));
     dismiss();
@@ -321,6 +326,13 @@ describe('initLanguagePicker', () => {
     dismiss();
     // The press closed the picker before, not this time.
     q('[popovertarget="languages"]').click();
+    dismiss();
+    expect(document.activeElement).toBe(q('[popovertarget="languages"]'));
+    // A press that closed nothing, as one released inside the picker, is over at the next key.
+    q('[popovertarget="languages"]').click();
+    q('[data-lang-offer-close]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    q('[popovertarget="languages"]').blur();
+    press(document.body, 'Escape');
     dismiss();
     expect(document.activeElement).toBe(q('[popovertarget="languages"]'));
     // Opened by a script, it has no trigger to return to.
