@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Galanov & Co default Renovate preset. ONE WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). Branches open and refresh on Mondays and Tuesdays, UTC, only (`schedule`). TUESDAY IS FOR THE LATE CRON: a repository's Renovate cron is Monday 08:00 UTC, and GitHub starts it 12 to 20 hours late, so on 2026-12-15 every run began on Tuesday and a Monday-only window would have opened nothing for a week. One cron run a week still means one batch; `updateNotScheduled: false` keeps every other run off an open branch, so a PR runs CI once a week plus the runs a merge or rebase asks for. Security fixes (`vulnerabilityAlerts`, which ignores `schedule`) and the rules below that set `schedule: [\"at any time\"]` open at once. Every minor, patch, pin and digest shares one group, which automerges once its required checks pass (GitHub's native auto-merge, `platformAutomerge`, so the merge needs no further Renovate run); every major waits for approval on the Dependency Dashboard. NO PILE-UP: `rebaseWhen: conflicted` never rebases a bot branch because main moved, `prConcurrentLimit: 3` caps the open bot PRs per repository (security fixes come on top, uncapped), and Renovate's default hourly limit stays. A red group stays as it is until the next week's run and costs no CI while it waits; the deps session fixes it. Expected volume: one light-checked PR a week per repository, merged the same day.",
+  "description": "Galanov & Co default Renovate preset. ONE WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). Branches open and refresh on Mondays and Tuesdays, UTC, only (`schedule`). TUESDAY IS FOR THE LATE CRON: a repository's Renovate cron is Monday 08:00 UTC, and GitHub starts it 12 to 20 hours late, so on 2026-12-15 every run began on Tuesday and a Monday-only window would have opened nothing for a week. One cron run a week still means one batch; `updateNotScheduled: false` keeps every other run off an open branch, so a PR runs CI once a week plus the runs a merge or rebase asks for. Security fixes (`vulnerabilityAlerts`, which ignores `schedule`) and the rules below that set `schedule: [\"at any time\"]` open at once. Every minor, patch, pin and digest shares one group, which merges itself once EVERY check has passed, not only the required ones: gco-devkit's `devkit-merge-updates.yml` merges it daily, since GitHub's auto-merge (`platformAutomerge`) waits for the required checks alone; every major waits for approval on the Dependency Dashboard. NO PILE-UP: `rebaseWhen: conflicted` never rebases a bot branch because main moved, `prConcurrentLimit: 3` caps the open bot PRs per repository (security fixes come on top, uncapped), and Renovate's default hourly limit stays. A red group stays as it is until the next week's run and costs no CI while it waits; the deps session fixes it. Expected volume: one light-checked PR a week per repository, merged the same day.",
   "extends": ["config:recommended", ":dependencyDashboard", "group:monorepos"],
   "schedule": ["* * * * 1,2"],
   "updateNotScheduled": false,
@@ -8,7 +8,7 @@
   "minimumReleaseAge": "7 days",
   "rebaseWhen": "conflicted",
   "automerge": false,
-  "platformAutomerge": true,
+  "platformAutomerge": false,
   "prConcurrentLimit": 3,
   "labels": ["dependencies", "bot"],
   "commitMessagePrefix": "chore(deps):",
@@ -35,7 +35,7 @@
       "minimumReleaseAge": "8 days"
     },
     {
-      "description": "One non-major PR a week per repository: every manager's minor, patch, pin and digest moves together, and it automerges once the required checks pass. A later rule that sets its own group takes a package out of it, and sets `automerge: false`, since this rule's `automerge` would otherwise carry over to it: only this group merges itself.",
+      "description": "One non-major PR a week per repository: every manager's minor, patch, pin and digest moves together, and it merges itself once every check has passed. A later rule that sets its own group takes a package out of it, and sets `automerge: false`, since this rule's `automerge` would otherwise carry over to it: only this group merges itself.",
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "groupName": "non-major dependencies",
       "groupSlug": "non-major",
