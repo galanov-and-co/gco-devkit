@@ -32,6 +32,15 @@ on:
         required: false
         type: string
         default: ''
+      d1-migrations:
+        description: >-
+          For a Worker that binds several D1 databases or schemas, in place of `migrations-path` and `database-name`: a
+          JSON list of `{"migrations-path": "...", "database-name": "<database name or binding>"}`, applied in order
+          before the deploy. It is checked whole before the first migration. When one fails, the rest do not run and
+          nothing is deployed; what was applied stays, and a re-run skips it. Empty (default): the pair above decides.
+        required: false
+        type: string
+        default: ''
       smoke-check-urls:
         description: 'Newline-separated URLs to curl after a successful deploy. Empty (default) skips the check.'
         required: false
@@ -216,7 +225,7 @@ jobs:
     # `always()`: a skipped scan would otherwise skip this job, and a cancelled run must not start migrations.
     needs: [validate, pseudo-scan]
     if: >-
-      !cancelled() && needs.validate.result == 'success' && inputs.migrations-path != '' &&
+      !cancelled() && needs.validate.result == 'success' && (inputs.migrations-path != '' || inputs.d1-migrations != '') &&
       (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE__CI__WORKERS_RW_TOKEN` and applies migrations to a production D1
@@ -276,6 +285,7 @@ jobs:
           database-name: ${{ inputs.database-name }}
           environment: ${{ inputs.environment }}
           migrations-path: ${{ inputs.migrations-path }}
+          d1-migrations: ${{ inputs.d1-migrations }}
           cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
           cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 
