@@ -69,14 +69,7 @@ runs:
         # ARM64.)
         #
         # THIS KEY IS HOSTED-ONLY, AND THAT IS WHY THE HOSTED KEY SHAPE IS THE ONLY ONE
-        # THAT MATTERS. `actions/cache` saves under the key it restored by, so the shape of
-        # the hosted keys never mattered to a fleet job in the first place — and the fleet
-        # no longer runs the cache step at all (see its `if:` below). The reason is the
-        # `gco-runner` image: it sets `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`, while
-        # the step below caches `~/.cache/ms-playwright`, a path that on that image is never
-        # written and does not exist. Nothing was ever saved, so nothing could ever be hit —
-        # confirmed against the live cache inventories, which hold zero
-        # `playwright-browsers-*` entries in any consumer repository.
+        # THAT MATTERS: the fleet does not run the cache step (see its `if:` below).
         #
         # `/etc/os-release` is the freedesktop-standardised replacement for `lsb_release`
         # and is present on every image either runner class uses. Measured on this change:
@@ -163,13 +156,19 @@ runs:
     # action exists to avoid. A miss here costs one browser download; a wrong hit costs a
     # red job whose cause is three layers away.
     #
-    # HOSTED ONLY. On the fleet this step saved and restored a path the `gco-runner` image
-    # never writes (see the `PLAYWRIGHT_BROWSERS_PATH` note above), so skipping it removes
-    # a guaranteed-miss restore and its save-time "path does not exist" warning, and nothing
-    # else: `Install Playwright browsers` below is unconditional by design, and this
-    # composite's `cache-hit` output has no consumer in any repository or scaffold template.
-    # The `~/.cache/ms-playwright` bind mount gco-infra keeps as a damage bound is unrelated
-    # to this step and stays.
+    # HOSTED ONLY. The fleet's runners are freerun hosts, and each host has its own Actions
+    # cache server, so this step would work there. It is off because it would almost never
+    # hit: a hit needs an earlier browser job of the same repository on the same host, and a
+    # day of fleet jobs held one job that uses this action. Measured for chromium (a 0.3 GB
+    # entry), restore plus install:
+    #   * quiet host: about 3 s with a hit, 17-19 s with no cache;
+    #   * busy host, jobs side by side: 29-35 s with a hit, 31-36 s with no cache;
+    #   * a miss adds 2-10 s for the save.
+    # Opening the gate pays once about one browser job in five would hit on a quiet host, so
+    # look again when browser jobs become frequent.
+    # Skipping the step skips nothing else: `Install Playwright browsers` below is
+    # unconditional by design, and this composite's `cache-hit` output has no consumer in any
+    # repository or scaffold template.
     #
     # This step is the composite's only `uses:`, so skipping it means NO post step at all on
     # the fleet — unlike `setup-node-pnpm`, whose post step remains and merely no-ops,
