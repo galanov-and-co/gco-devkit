@@ -1101,9 +1101,9 @@ function mobileChecks(
               `mobile ${name} eas-build-pre-install failed:\n${hook.output.slice(-3000)}`,
             ).toBe(0);
             // The hook installed the workspace itself: pnpm's summary of the
-            // packages it added (`<dir> | +<n> +++…`), never `Already up to date`.
+            // packages it added (`Packages: +<n>`), never `Already up to date`.
             const hookOutput = withoutCommandEcho(hook.output);
-            expect(hookOutput).toMatch(/^\S+\s+\|\s+\+\d+ \++/m);
+            expect(hookOutput).toMatch(/^Packages: \+[1-9]/m);
             expect(hookOutput).not.toContain('Already up to date');
             expect(
               await isFile(path.join(copy, 'node_modules', '.modules.yaml')),
