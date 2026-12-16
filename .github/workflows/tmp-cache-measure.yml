@@ -12,82 +12,11 @@ env:
   PW_VERSION: 1.65.2
 
 jobs:
-  within:
-    name: within ${{ matrix.rep }}
-    runs-on: ${{ vars.GCO_RUNNER }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        rep: [1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.14.0
-      - name: host
-        id: host
-        run: |
-          echo "M host $(cat /proc/sys/kernel/random/boot_id) $(hostname) load $(cut -d' ' -f1-3 /proc/loadavg)"
-          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-          df -h "$HOME" | tail -1
-          cat > "$RUNNER_TEMP/t.sh" <<'S'
-          n=$1; shift; s=$(date +%s%N); "$@" > "$RUNNER_TEMP/out.log" 2>&1; rc=$?; e=$(date +%s%N)
-          tail -4 "$RUNNER_TEMP/out.log"; echo "M $n $(( (e-s)/1000000 )) rc $rc"; exit $rc
-          S
-      - run: bash "$RUNNER_TEMP/t.sh" install-cold pnpm install --frozen-lockfile --ignore-scripts
-      - run: |
-          echo "M store-mb $(du -sm '${{ steps.host.outputs.store }}' | cut -f1) files $(find '${{ steps.host.outputs.store }}' -type f | wc -l)"
-          echo "M t0 $(date +%s%N)"
-      - uses: actions/cache/save@v6
-        with:
-          path: ${{ steps.host.outputs.store }}
-          key: tmp-store-${{ github.run_id }}-${{ matrix.rep }}
-      - run: |
-          echo "M t1 $(date +%s%N)"
-          rm -rf '${{ steps.host.outputs.store }}'; find . -name node_modules -type d -prune -exec rm -rf {} +
-          sync; echo "M t2 $(date +%s%N)"
-      - uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.host.outputs.store }}
-          key: tmp-store-${{ github.run_id }}-${{ matrix.rep }}
-          fail-on-cache-miss: true
-      - run: echo "M t3 $(date +%s%N)"
-      - run: bash "$RUNNER_TEMP/t.sh" install-warm pnpm install --frozen-lockfile --ignore-scripts
-      - name: playwright
-        run: |
-          mkdir "$RUNNER_TEMP/pw"; cd "$RUNNER_TEMP/pw"; npm init -y > /dev/null; npm i --silent "@playwright/test@$PW_VERSION"
-          bash "$RUNNER_TEMP/t.sh" pw-cold npx playwright install chromium
-          echo "M pw-mb $(du -sm ~/.cache/ms-playwright | cut -f1)"
-          bash "$RUNNER_TEMP/t.sh" pw-deps npx playwright install-deps chromium
-          echo "M p0 $(date +%s%N)"
-      - uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: tmp-pw-${{ github.run_id }}-${{ matrix.rep }}
-      - run: |
-          echo "M p1 $(date +%s%N)"; rm -rf ~/.cache/ms-playwright; sync; echo "M p2 $(date +%s%N)"
-      - uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: tmp-pw-${{ github.run_id }}-${{ matrix.rep }}
-          fail-on-cache-miss: true
-      - run: |
-          echo "M p3 $(date +%s%N)"; cd "$RUNNER_TEMP/pw"
-          bash "$RUNNER_TEMP/t.sh" pw-warm npx playwright install chromium
-
   seed:
-    name: seed ${{ matrix.rep }}
-    needs: within
-    if: ${{ !cancelled() }}
+    name: seed 1
     runs-on: ${{ vars.GCO_RUNNER }}
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        rep: [1, 2, 3, 4, 5, 6, 7, 8]
-    steps: &shared
+    steps:
       - uses: actions/checkout@v7
       - run: |
           echo "${{ github.run_id }}" > .cache-salt
@@ -117,14 +46,44 @@ jobs:
           s=$(date +%s%N); npx playwright install chromium | tail -2; e=$(date +%s%N)
           echo "M pw-install $(( (e-s)/1000000 ))"
 
-  reuse:
-    name: reuse ${{ matrix.rep }}
+  mixed:
+    name: mixed ${{ matrix.arm }} ${{ matrix.rep }}
     needs: seed
-    if: ${{ !cancelled() }}
     runs-on: ${{ vars.GCO_RUNNER }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    steps: *shared
+        rep: [1, 2, 3, 4, 5]
+        arm: [plain, cached]
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          echo "${{ github.run_id }}" > .cache-salt
+          echo "M host $(cat /proc/sys/kernel/random/boot_id) $(hostname) load $(cut -d' ' -f1-3 /proc/loadavg)"
+      - uses: pnpm/action-setup@v6
+      - run: echo "M s0 $(date +%s%N)"
+      - uses: actions/setup-node@v7
+        id: node
+        with:
+          node-version: 26.14.0
+          cache: ${{ matrix.arm == 'cached' && 'pnpm' || '' }}
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            .cache-salt
+      - run: |
+          echo "M s1 $(date +%s%N)"; echo "M store-hit [${{ steps.node.outputs.cache-hit }}]"
+          s=$(date +%s%N); pnpm install --frozen-lockfile --ignore-scripts | tail -4; e=$(date +%s%N)
+          echo "M install $(( (e-s)/1000000 ))"; echo "M b0 $(date +%s%N)"
+      - uses: actions/cache@v6
+        id: pw
+        if: matrix.arm == 'cached'
+        with:
+          path: ~/.cache/ms-playwright
+          key: tmp-pw-shared-${{ github.run_id }}
+      - run: |
+          echo "M b1 $(date +%s%N)"; echo "M pw-hit [${{ steps.pw.outputs.cache-hit }}]"
+          mkdir "$RUNNER_TEMP/pw"; cd "$RUNNER_TEMP/pw"; npm init -y > /dev/null; npm i --silent "@playwright/test@$PW_VERSION"
+          s=$(date +%s%N); npx playwright install chromium | tail -2; e=$(date +%s%N)
+          echo "M pw-install $(( (e-s)/1000000 ))"
