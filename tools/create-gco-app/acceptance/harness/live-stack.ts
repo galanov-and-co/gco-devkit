@@ -781,9 +781,8 @@ function failure(result: { timedOut: boolean }): string {
  * `rebuilds` names every service the caller builds again after this returns.
  * Those build last and keep their build cache; the builder is emptied after
  * each batch of the others, whose layers nothing reads again once the image is
- * in the daemon's store. Without it the whole stack's cache stays beside its
- * images, the same layers twice: 32 GB beside 19 GB (2026-12-16). Left out,
- * every layer stays.
+ * in the daemon's store. Left out, every layer stays in the cache beside the
+ * images, the same layers twice.
  *
  * No port is fixed: every `${HOST_…PORT:-<default>}` the compose file
  * publishes gets a free host port (`opts.hostPorts`, or chosen here), so two

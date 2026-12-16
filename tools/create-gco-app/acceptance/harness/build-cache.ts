@@ -25,8 +25,8 @@
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
  *   holds one file's layers at most. Within a file every layer stays, unless the file names the
  *   services it builds again (`startLiveStack`'s `rebuilds`): then {@link emptyAcceptanceBuilder}
- *   runs after each batch of the others. The e2e row names its website, which it rebuilds from its
- *   own `pnpm install` layer, asserting the rebuild finds it cached.
+ *   runs after each batch of the others. The e2e row names its website and its API Worker, and
+ *   asserts that the website's rebuild finds its `pnpm install` layer cached.
  * - BuildKit's GC caps the builder at {@link BUILDER_MAX_USED_MB}, above the largest file's cache.
  *   Its free-space floor is off: it counts every session's data on the disk.
  *
