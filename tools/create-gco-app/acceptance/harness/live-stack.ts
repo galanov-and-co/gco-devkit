@@ -39,6 +39,7 @@ import {
 } from './live-stack-timeout.js';
 import { nodeReleaseAgeDeps } from '../../src/release-age/node-deps.js';
 import { installWithReleaseAgeRetry, type ReleaseAgeDeps } from '../../src/release-age/retry.js';
+import { BUILDX_BUILDER_ENV, emptyAcceptanceBuilder } from './build-cache.js';
 import { composeBuildEnv } from './compose-build-env.js';
 import { composeHostPortVars, freeComposeHostPorts } from './free-port.js';
 
@@ -380,6 +381,12 @@ async function enumerateBuildServices(projectDir: string): Promise<ComposeServic
  * step. Returns `undefined` when no pnpm install/fetch step is found
  * (Go/other) — the caller skips that service.
  *
+ * It also has pnpm hard-link packages from its store. Where the store is in
+ * the layer, pnpm's default on a reflink filesystem (XFS) clones each file, and
+ * the layer then stores both: the website image was 6.5 GB, and 3.5 GB linked
+ * (2026-12-16). The links stay inside that layer. A store on a cache mount is
+ * another filesystem, which no link crosses, so there pnpm copies as before.
+ *
  * The insertion point matters TWO ways:
  *  1. It must be AFTER `WORKDIR` so the relative dest `./.devkit-vendored/`
  *     resolves to `/app/.devkit-vendored/` (not `/.devkit-vendored/`). The
@@ -398,7 +405,7 @@ async function enumerateBuildServices(projectDir: string): Promise<ComposeServic
  * The COPY source path is relative to the BUILD CONTEXT, which for the
  * worker/d1/website services is the scaffold root (`context: .`).
  */
-function buildOverlayDockerfile(
+export function buildOverlayDockerfile(
   canonical: string,
   vendoredRelToContext: string,
 ): { text: string; insertedAt: number } | undefined {
@@ -451,6 +458,8 @@ function buildOverlayDockerfile(
     ...lines.slice(0, insertAt),
     '# T3 acceptance overlay — vendored devkit packages for `link:` overrides.',
     copyLine,
+    '# Hard links from the pnpm store, not copies: a layer holds each package once, not twice.',
+    'ENV pnpm_config_package_import_method=hardlink',
     ...lines.slice(insertAt),
   ].join('\n');
   return { text: overlaid, insertedAt: insertAt };
@@ -590,7 +599,8 @@ export interface PreparedLiveStack {
  *  3. Rewrite the workspace `overrides:` to point at the vendored paths.
  *  4. Regenerate the lockfile so `--frozen-lockfile` succeeds in image builds.
  *  5. For each compose service with a Dockerfile, emit `Dockerfile.acceptance`
- *     adding `COPY .devkit-vendored/` before the first `pnpm install`.
+ *     adding `COPY .devkit-vendored/` and pnpm's hard-link setting before the
+ *     first `pnpm install`.
  *  6. Emit `compose.acceptance.yaml` pointing each overlaid service at its
  *     overlay Dockerfile.
  *  7. Pin `.devkit-vendored/` as `!`-listed in `.dockerignore`.
@@ -676,10 +686,12 @@ interface LiveStackBuild {
   readonly env: Record<string, string>;
   /** Each build's duration is appended here, for the setup report. */
   readonly timings: string[];
+  /** The services the caller builds again ({@link startLiveStack}). */
+  readonly rebuilds: readonly string[] | undefined;
 }
 
 async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): Promise<void> {
-  const { compose, deadline, env, timings } = build;
+  const { compose, deadline, env, timings, rebuilds } = build;
   const config = await runCapture(
     'docker',
     [...compose, 'config', '--format', 'json'],
@@ -697,9 +709,24 @@ async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): 
   const built = Object.keys(services).filter(
     (name) => services[name]?.build !== undefined,
   );
+  const unbuilt = rebuilds?.filter((name) => !built.includes(name)) ?? [];
+  if (unbuilt.length > 0) {
+    throw new Error(`live-stack: ${unbuilt.join(', ')} in \`rebuilds\`, but ${projectDir} builds only ${built.join(', ')}`);
+  }
   const concurrency = acceptanceLiveStackBuildConcurrency();
-  for (let i = 0; i < built.length; i += concurrency) {
-    const batch = built.slice(i, i + concurrency);
+  const batches = (names: readonly string[], cacheUnread: boolean): { batch: readonly string[]; cacheUnread: boolean }[] =>
+    Array.from({ length: Math.ceil(names.length / concurrency) }, (_, i) => ({
+      batch: names.slice(i * concurrency, (i + 1) * concurrency),
+      cacheUnread,
+    }));
+  const order =
+    rebuilds === undefined
+      ? batches(built, false)
+      : [
+          ...batches(built.filter((name) => !rebuilds.includes(name)), true),
+          ...batches(built.filter((name) => rebuilds.includes(name)), false),
+        ];
+  for (const { batch, cacheUnread } of order) {
     const started = Date.now();
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
@@ -712,6 +739,11 @@ async function buildLiveStackImages(projectDir: string, build: LiveStackBuild): 
         `live-stack: docker compose build ${batch.join(' ')} ${failure(result)} in ` +
           `${projectDir} (exit ${result.exitCode}; ${timings.join(', ')}):\n${result.output.slice(-3000)}`,
       );
+    }
+    if (cacheUnread) {
+      const emptied = Date.now();
+      await emptyAcceptanceBuilder(process.env[BUILDX_BUILDER_ENV], `after building ${batch.join(' ')}`);
+      timings.push(`prune ${seconds(emptied)}`);
     }
   }
 }
@@ -746,6 +778,12 @@ function failure(result: { timedOut: boolean }): string {
  * routed health path in `compose.yaml` through Traefik until each answers
  * 2xx, and throws naming the paths that did not within `routeTimeoutMs`.
  *
+ * `rebuilds` names every service the caller builds again after this returns.
+ * Those build last and keep their build cache; the builder is emptied after
+ * each batch of the others, whose layers nothing reads again once the image is
+ * in the daemon's store. Left out, every layer stays in the cache beside the
+ * images, the same layers twice.
+ *
  * No port is fixed: every `${HOST_…PORT:-<default>}` the compose file
  * publishes gets a free host port (`opts.hostPorts`, or chosen here), so two
  * stacks on one box never collide. Traefik listens on `HOST_PORT`, as the
@@ -758,6 +796,8 @@ export async function startLiveStack(
     routeTimeoutMs?: number;
     /** Host ports to publish on; default: a free one per variable. */
     hostPorts?: Readonly<Record<string, string>>;
+    /** The services the caller builds again; default: any, so no cache is dropped. */
+    rebuilds?: readonly string[];
   } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
@@ -791,7 +831,7 @@ export async function startLiveStack(
     '-f',
     'compose.acceptance.yaml',
   ];
-  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv, timings });
+  await buildLiveStackImages(projectDir, { compose, deadline, env: buildEnv, timings, rebuilds: opts.rebuilds });
   // `--no-build`: an image the loop above did not build fails here by name,
   // rather than Compose building it alongside the stack's other services.
   const upStarted = Date.now();

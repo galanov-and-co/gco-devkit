@@ -595,7 +595,11 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
     // The caller's route to its host, built into its image with the rest of its source.
     await writeHostProbe(scaffold.projectDir);
     prepared = await prepareLiveStack(scaffold.projectDir);
-    started = await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
+    started = await startLiveStack(scaffold.projectDir, {
+      timeoutMs: liveStackTimeoutMs,
+      // The row without `COPY i18n/` and the broken /health row build these again, from this build's layers.
+      rebuilds: [LIVE_WEBSITE_SERVICE, 'worker-api'],
+    });
     // What the routed-health poll absorbed: a `404` here is a request the
     // smoke run would otherwise have sent before Traefik routed the service.
     console.log(`[live-stack] routes ready: ${JSON.stringify(started.routes)}`);
