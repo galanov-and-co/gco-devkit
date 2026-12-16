@@ -4458,6 +4458,25 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     expect(await treeOf(tmpDir)).toEqual(before);
   });
 
+  it('refuses add mobile on a mobile catalog that lacks a name the app takes from it, leaving the project unchanged', async () => {
+    const { catalogs } = await getDependencySources();
+    const mobile = { ...catalogs['mobile'] };
+    delete mobile['@react-native/metro-config'];
+    await writeCatalog(() => undefined);
+    const wsPath = path.join(tmpDir, WORKSPACE);
+    const workspace = parseYaml(await readFile(wsPath, 'utf-8')) as Record<string, unknown>;
+    await writeFile(wsPath, stringifyYaml({ ...workspace, catalogs: { expo: catalogs['expo'], mobile } }));
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('mobile', 'app', { projectRoot: tmpDir })).rejects.toThrow(
+      `Nothing was changed: ${wsPath} lacks catalog entries the files this add writes need:\n` +
+        "  catalogs.mobile: '@react-native/metro-config'\n" +
+        'Adding one can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
+        `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
   it('writes the names add database needs', async () => {
     const d1 = (await sources())['@galanov-and-co/d1-migrate']!;
     await writeCatalog((catalog) => {

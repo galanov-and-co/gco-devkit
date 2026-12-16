@@ -3540,6 +3540,7 @@
       "scaffolder|src/add.integration.test.ts > add keeps the project's catalog sufficient for the files it writes > raises a first-party entry below its needed floor within its major, and reports the line",
       "scaffolder|src/add.integration.test.ts > add keeps the project's catalog sufficient for the files it writes > refuses add binding on a drizzle-orm a minor line behind below 1.0.0, leaving the project unchanged",
       "scaffolder|src/add.integration.test.ts > add keeps the project's catalog sufficient for the files it writes > refuses add database on a d1-migrate a major behind, leaving the project unchanged",
+      "scaffolder|src/add.integration.test.ts > add keeps the project's catalog sufficient for the files it writes > refuses add mobile on a mobile catalog that lacks a name the app takes from it, leaving the project unchanged",
       "scaffolder|src/add.integration.test.ts > add keeps the project's catalog sufficient for the files it writes > refuses an entry a major behind before writing anything, naming it, the major and the upgrade guide",
       "scaffolder|src/add.integration.test.ts > add keeps the project's catalog sufficient for the files it writes > reports the lines a new host writes into the catalog",
       "scaffolder|src/add.integration.test.ts > add keeps the project's catalog sufficient for the files it writes > writes a name the catalog lacks at the scaffold value, and reports the line",

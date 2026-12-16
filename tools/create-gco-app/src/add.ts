@@ -59,6 +59,7 @@ import {
   applyCatalogPlan,
   postgresMigrateChange,
   ensureNamedCatalogs,
+  assertNamedCatalogsComplete,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
 } from './scaffold/project-files/workspace.js';
@@ -679,6 +680,7 @@ export async function addComponent(
   // The catalog entries the files below name, and the product's languages as they stand, both before the first write:
   // the files below add a component and change no existing one's i18n rows, so a row of the project as it stands that
   // refuses would refuse after them too.
+  await assertNamedCatalogsComplete(projectRoot, component);
   const catalogPlan = await checkedCatalogPlan(projectRoot, [
     ...(await componentCatalogNames(component, context)),
     ...(await rootCatalogNames(projectRoot, component, context)),

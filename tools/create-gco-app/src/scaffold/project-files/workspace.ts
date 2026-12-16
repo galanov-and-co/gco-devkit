@@ -12,6 +12,14 @@ import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
 import { UPGRADE_HOWTO_URL } from '../../dependencies/upgrade-howto.js';
 import { ensureFirstPartyLicenceEntries } from './osv-ledger.js';
 
+/** What a refusal on the project's catalogs tells the user to do. */
+const TAKE_THE_UPGRADE_GUIDE =
+  'take the sections of the upgrade guide in order, from the first one the project does not carry yet, then run the ' +
+  `command again: ${UPGRADE_HOWTO_URL}`;
+
+/** A catalog name as `pnpm-workspace.yaml` spells it: a scoped one quoted. */
+const catalogKey = (name: string): string => (name.startsWith('@') ? `'${name}'` : name);
+
 async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> {
   if (existsSync(wsPath)) {
     const content = await readFile(wsPath, 'utf-8');
@@ -68,6 +76,34 @@ export async function updateWorkspace(
   await appendWorkspacePackage(
     path.join(projectRoot, 'pnpm-workspace.yaml'),
     component.path,
+  );
+}
+
+/**
+ * Refuse, before anything is written, an `add mobile` on a project whose `expo` or `mobile` catalog lacks a name the
+ * app takes from it: `ensureNamedCatalogs` leaves a catalog the project has as it is, so the install would fail on the
+ * missing entry. Refused rather than completed, since the entries move together: the missing one at this release's
+ * version can disagree with the older `react-native` beside it.
+ */
+export async function assertNamedCatalogsComplete(projectRoot: string, component: Component): Promise<void> {
+  if (component.type !== 'mobile') return;
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  const { catalogs } = await getDependencySources();
+  const missing = MOBILE_ONLY_CATALOGS.flatMap((catalog) =>
+    doc.getIn(['catalogs', catalog]) === undefined
+      ? []
+      : Object.keys(catalogs[catalog] ?? {})
+          .filter((name) => doc.getIn(['catalogs', catalog, name]) === undefined)
+          .map((name) => `  catalogs.${catalog}: ${catalogKey(name)}`),
+  );
+  if (missing.length === 0) return;
+  throw new Error(
+    [
+      `Nothing was changed: ${wsPath} lacks catalog entries the files this add writes need:`,
+      ...missing,
+      `Adding one can need changes elsewhere in the project: ${TAKE_THE_UPGRADE_GUIDE}`,
+    ].join('\n'),
   );
 }
 
@@ -366,14 +402,12 @@ export async function planCatalog(projectRoot: string, names: Iterable<string>):
  */
 export function assertCatalogSufficient(projectRoot: string, plan: CatalogPlan): void {
   if (plan.refusals.length === 0) return;
-  const key = (name: string): string => (name.startsWith('@') ? `'${name}'` : name);
   throw new Error(
     [
       `Nothing was changed: the catalog in ${path.join(projectRoot, 'pnpm-workspace.yaml')} is too old for the ` +
         'files this add writes:',
-      ...plan.refusals.map(({ name, current, line }) => `  ${key(name)}: ${current} admits no ${name} ${line}.x`),
-      'Updating it can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
-        `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
+      ...plan.refusals.map(({ name, current, line }) => `  ${catalogKey(name)}: ${current} admits no ${name} ${line}.x`),
+      `Updating it can need changes elsewhere in the project: ${TAKE_THE_UPGRADE_GUIDE}`,
     ].join('\n'),
   );
 }
