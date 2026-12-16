@@ -70,7 +70,7 @@ strictPeerDependencies: true
 # written before any component exists, the same reason `allowBuilds` above lists
 # the React Native native builds unconditionally — so an allowance for a package
 # this project never resolves (the mobile-only one in a project with no mobile
-# app, the OpenTelemetry ones in a project with no website) changes no install.
+# app) changes no install.
 # It is NOT safe from the weekly job, though: the checker grades an allowance
 # nothing resolves as stale, `--apply` strips it, and `add` never re-inserts an
 # allowance, so a later `add` of that component then fails to install. Keep such
