@@ -808,6 +808,15 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
         value: true,
         matchers: { matchPackageNames: ['stylelint-use-logical'], matchUpdateTypes: ['major'] },
       },
+      {
+        file: PRESET,
+        key: 'dependencyDashboardApproval',
+        value: true,
+        matchers: {
+          matchPackageNames: ['@astrojs/cloudflare', '@cloudflare/vite-plugin'],
+          matchUpdateTypes: ['major'],
+        },
+      },
       { file: PRESET, key: 'dependencyDashboardApproval', value: true, matchers: renovateMajor },
       {
         file: 'renovate.json',
