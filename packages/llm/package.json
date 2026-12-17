@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/llm",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "type": "module",
   "description": "Deprecated: every new model call goes through @galanov-and-co/agent. Vendor-neutral prompt() over the Claude Agent SDK and the Codex app-server: the category routing table, the effort scale, error classification and usage normalisation",
   "repository": {
