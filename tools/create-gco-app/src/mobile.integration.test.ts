@@ -109,8 +109,8 @@ function exportTargets(value: unknown): string[] {
  *   (`dedupeDirectDeps: true` with the package also declared at the root);
  * - `root-hoisted`: a real folder in the root's `node_modules` only
  *   (`nodeLinker: hoisted`, registry install).
- * The layouts are the ones measured with pnpm 11.1.2 in gco-devkit#1276's review,
- * and measured the same again with pnpm 11.28.11 (gco-devkit#1400).
+ * The layouts are the ones measured in gco-devkit#1276's review, and
+ * measured the same on pnpm 12.27.0.
  * Returns the fake package's real root.
  */
 async function linkFakeDevkitPackage(
@@ -475,6 +475,7 @@ describe('createProject — mobile component', () => {
     const EXPECTED_MOBILE_CATALOG = [
       '@eslint/js',
       '@react-native/jest-preset',
+      '@react-native/metro-config',
       '@testing-library/react-native',
       '@types/jest',
       'eslint',
@@ -532,7 +533,7 @@ describe('createProject — mobile component', () => {
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
     // Jest 30's jest-haste-map pulls in @parcel/watcher, whose install script
     // is a from-source fallback beside its prebuilt optional binaries. It is
-    // decided (off) so pnpm 11 does not fail the install on an unreviewed build.
+    // decided (off) so pnpm does not fail the install on an unreviewed build.
     expect(ws.allowBuilds?.['@parcel/watcher']).toBe(false);
     // The gluestack bake-in adds react-native-reanimated 4 + its worklets
     // runtime as native builds (they drive gluestack's Overlay/Toast
@@ -628,7 +629,11 @@ describe('createProject — mobile component', () => {
       string,
       { 'release-type': string; component: string }
     >;
-    expect(packages['mobile/app']).toEqual({ 'release-type': 'node', component: 'mobile-app' });
+    expect(packages['mobile/app']).toEqual({
+      'release-type': 'node',
+      component: 'mobile-app',
+      'exclude-paths': ['mobile/app/tests', 'mobile/app/.maestro'],
+    });
 
     const manifest = await readJson(path.join(targetDir, '.release-please-manifest.json'));
     expect(manifest['mobile/app']).toBe('0.0.0');
@@ -724,6 +729,18 @@ describe('createProject — mobile component', () => {
     expect(reactNative).toMatch(/^\d+\.\d+\.\d+$/);
     expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toBe(reactNative);
     expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
+  });
+
+  it("declares @react-native/metro-config at react-native's own version", async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // react-native's community-cli-plugin peers it exactly and react-native-worklets peers it at `*`. Undeclared,
+    // pnpm 12 installs the newest one for worklets and every mobile scaffold's install fails on the exact peer.
+    expect((pkg['devDependencies'] as Record<string, string>)['@react-native/metro-config']).toBe('catalog:mobile');
+    expect(ws.catalogs?.['mobile']?.['@react-native/metro-config']).toBe(ws.catalogs?.['expo']?.['react-native']);
   });
 
   it('declares @sentry/cli, which the release build’s Sentry upload looks for from the app', async () => {
@@ -1190,7 +1207,7 @@ describe('createProject — mobile component', () => {
 // ─── EAS registry credential (gco-devkit#977) ─────────────────────────────────
 //
 // On the EAS builder nothing gives the workspace-root install a credential for
-// npm.pkg.github.com: pnpm 11 reads auth from the root `.npmrc`, its `auth.ini` and
+// npm.pkg.github.com: pnpm reads auth from the root `.npmrc`, its `auth.ini` and
 // `~/.npmrc`, and the scaffold keeps no auth line at the root. The pre-install hook
 // runs `tools/eas-registry-auth.mjs` first, which writes one to the builder's
 // `~/.npmrc` on an EAS cloud build only.

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Env } from '@/env';
 import { createApp } from '@/index';
-import { D1_SESSION_TARGETS } from '@/middleware/d1-session';
+import { D1_SESSION_TARGETS, primarySession } from '@/middleware/d1-session';
 
 /** The Worker's route prefix. */
 const BASE = '/edge/<%= it.componentName %>';
@@ -15,7 +15,7 @@ const realDatabases = Object.fromEntries(
 ) as Partial<Env>;
 
 describe.skipIf(D1_SESSION_TARGETS.length === 0)('D1 sessions integration', () => {
-  it('a route reads each bound D1 database through its own session', async () => {
+  it('a route reads each bound D1 database through its own session and through a primary one', async () => {
     // Each database holds a row naming its binding, written through the raw binding.
     for (const { name } of D1_SESSION_TARGETS) {
       const db = (env as unknown as Record<string, D1Database>)[name]!;
@@ -29,9 +29,13 @@ describe.skipIf(D1_SESSION_TARGETS.length === 0)('D1 sessions integration', () =
     worker.get('/sessions', async (c) => {
       const get = c.get as (variable: string) => D1Database;
       const read = await Promise.all(
-        D1_SESSION_TARGETS.map(async ({ variable }) => [
+        D1_SESSION_TARGETS.map(async ({ name, variable }) => [
           variable,
-          await get(variable).prepare('SELECT binding FROM session_probe').first('binding'),
+          await Promise.all(
+            [get(variable), primarySession(c, name as never)].map((session) =>
+              session.prepare('SELECT binding FROM session_probe').first('binding'),
+            ),
+          ),
         ]),
       );
       return c.json(Object.fromEntries(read));
@@ -41,7 +45,7 @@ describe.skipIf(D1_SESSION_TARGETS.length === 0)('D1 sessions integration', () =
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toStrictEqual(
-      Object.fromEntries(D1_SESSION_TARGETS.map(({ name, variable }) => [variable, name])),
+      Object.fromEntries(D1_SESSION_TARGETS.map(({ name, variable }) => [variable, [name, name]])),
     );
   });
 });

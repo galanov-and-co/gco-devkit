@@ -282,7 +282,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
   });
 
   it("starts every node image on its build's install, never a reinstall", () => {
-    // pnpm 11 defaults `verifyDepsBeforeRun` to `install`: a `pnpm run`/`exec` whose
+    // pnpm defaults `verifyDepsBeforeRun` to `install`: a `pnpm run`/`exec` whose
     // `package.json` is newer than `node_modules` reinstalls, as the image's `node`
     // user, which cannot write /app. The switch sits in the `node` stage every other
     // stage builds on, so no CMD and no build-time RUN can reach that path.
@@ -826,8 +826,6 @@ describe('scanner image pins — Renovate reachability', () => {
       typescript: '<7',
       stylelint: '<18',
       'stylelint-config-standard': '<41',
-      msw: '<3',
-      dotenv: '<18',
     };
 
     interface CapRule {

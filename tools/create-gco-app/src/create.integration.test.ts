@@ -121,13 +121,25 @@ function renderedOverridesBlock(overrides: readonly DependencyOverride[]): strin
   ];
 }
 
-/** The `overrides:` block of a workspace file, heading included, as `entries` lines. */
+/** The floors under a workspace file's `overrides:`, which follow its `catalog:` entries, as `entries` lines. */
 function overridesBlock(content: string, entries: number): string[] {
   const lines = content.split('\n');
   const start = lines.indexOf('overrides:');
   if (start === -1) return [];
-  return lines.slice(start, start + 1 + entries * 3);
+  const lastCatalogEntry = lines.indexOf("  '@galanov-and-co/i18n-cli>@galanov-and-co/i18n': 'catalog:'");
+  const floors = Math.max(start, lastCatalogEntry) + 1;
+  return ['overrides:', ...lines.slice(floors, floors + entries * 3)];
 }
+
+/** The `catalog:` overrides every project carries: one i18n and one of each FormatJS data package (gco-devkit#1829). */
+const CATALOG_OVERRIDES = {
+  '@formatjs/intl-datetimeformat': 'catalog:',
+  '@formatjs/intl-listformat': 'catalog:',
+  '@formatjs/intl-numberformat': 'catalog:',
+  '@formatjs/intl-pluralrules': 'catalog:',
+  '@formatjs/intl-relativetimeformat': 'catalog:',
+  '@galanov-and-co/i18n-cli>@galanov-and-co/i18n': 'catalog:',
+};
 
 /** ESLint's three minimatch floors: every component and every database. */
 const ESLINT_FLOORS = {
@@ -766,6 +778,41 @@ describe('createProject — full create (all component types)', () => {
     expect(config['extra-label']).toBe('bot');
   });
 
+  it('release-please-config.json releases a chore(deps) bump, and no commit to tests alone', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { website: ['main'], go: ['svc'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const config = (await readJson(path.join(targetDir, '.github', 'release-please-config.json'))) as {
+      packages: Record<string, { 'exclude-paths'?: string[] }>;
+      'changelog-sections': { type: string; hidden?: boolean }[];
+    };
+    // release-please's rule: a visible type, and a file of the component outside its excluded folders.
+    const releases = (type: string, file: string): boolean =>
+      config['changelog-sections'].some((section) => section.type === type && section.hidden !== true) &&
+      Object.entries(config.packages).some(
+        ([component, entry]) =>
+          file.startsWith(`${component}/`) &&
+          !(entry['exclude-paths'] ?? []).some((folder) => file.startsWith(`${folder}/`)),
+      );
+
+    // The shared Renovate preset types every Go module and base image bump `chore(deps):`, security fixes included, so
+    // a hidden `chore` would keep them from production.
+    expect(releases('chore', 'server/svc/go.mod')).toBe(true);
+    expect(releases('chore', 'website/main/Dockerfile')).toBe(true);
+    expect(releases('fix', 'website/main/tests/unit/seo.unit.test.ts')).toBe(false);
+  });
+
   it('release-please-manifest.json contains component version', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1250,7 +1297,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(expected);
+      expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...expected });
     },
     FULL_CREATE_TIMEOUT_MS,
   );
@@ -1260,7 +1307,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // `check-overrides.yml --apply` would strip them — after which a later `add`
   // brings the vulnerable parents back with no floor. The floors arrive with the
   // first component or database instead (the `add` rows below).
-  it('emits no overrides block for a root-only project', async () => {
+  it('emits no floor for a root-only project, only the catalog entries', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1278,7 +1325,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const parsed = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       overrides?: unknown;
     };
-    expect(parsed.overrides).toBe(undefined);
+    expect(parsed.overrides).toEqual(CATALOG_OVERRIDES);
   });
 
   it('writes each override with its reason and RETIRE condition directly above it', async () => {
@@ -1327,7 +1374,10 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(type === 'worker' ? ESLINT_FLOORS : WEBSITE_FLOORS);
+      expect(parsed.overrides).toEqual({
+        ...CATALOG_OVERRIDES,
+        ...(type === 'worker' ? ESLINT_FLOORS : WEBSITE_FLOORS),
+      });
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
@@ -1359,7 +1409,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       const parsed = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
         overrides?: Record<string, string>;
       };
-      expect(parsed.overrides).toEqual(expected);
+      expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...expected });
     },
     FULL_CREATE_TIMEOUT_MS,
   );
@@ -1382,7 +1432,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...ESLINT_FLOORS });
     const expected = overridesFor([], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
@@ -1408,7 +1458,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
     const expected = overridesFor([], [{ type: 'postgres' }]);
-    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...ESLINT_FLOORS });
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
 
@@ -1430,7 +1480,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     });
     const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
     const manifestPath = path.join(targetDir, '.gco.spec.json');
-    await writeFile(wsPath, `${await readText(wsPath)}overrides: not-a-mapping\n`, 'utf-8');
+    const rendered = await readText(wsPath);
+    await writeFile(wsPath, rendered.replace(/^overrides:\n(?: {2}.*\n)+/m, 'overrides: not-a-mapping\n'), 'utf-8');
     const wsBefore = await readText(wsPath);
     const manifestBefore = await readText(manifestPath);
 
@@ -1546,7 +1597,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     });
     const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
     const manifestPath = path.join(targetDir, '.gco.spec.json');
-    await writeFile(wsPath, `${await readText(wsPath)}overrides: not-a-mapping\n`, 'utf-8');
+    const rendered = await readText(wsPath);
+    await writeFile(wsPath, rendered.replace(/^overrides:\n(?: {2}.*\n)+/m, 'overrides: not-a-mapping\n'), 'utf-8');
     const wsBefore = await readText(wsPath);
     const manifestBefore = await readText(manifestPath);
 

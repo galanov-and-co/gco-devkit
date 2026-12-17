@@ -107,7 +107,7 @@ jobs:
       # No `version:` input — pnpm/action-setup reads the version from the root
       # package.json's `packageManager` field. Specifying BOTH is a hard error
       # ("Multiple versions of pnpm specified"), which is exactly how this workflow
-      # broke: the pin said 11, packageManager said 11.1.2. Every other workflow in
+      # broke: the pin named a major, packageManager an exact version. Every other workflow in
       # the portfolio auto-detects via setup-node-pnpm; this one is now consistent.
       - name: Setup pnpm
         uses: pnpm/action-setup@v6

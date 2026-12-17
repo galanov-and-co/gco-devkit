@@ -105,9 +105,9 @@ function succeeded(result: CommandResult, what: string): void {
   expect(result.exitCode, `${what} failed:\n${result.output.slice(-4000)}`).toBe(0);
 }
 
-/** The refusal, whole, as the switch prints it to stderr. */
+/** The refusal, whole, as the switch prints it to stderr: without the line pnpm adds there after a failed script. */
 function stderrOf(result: CommandResult): string {
-  return withoutCommandEcho(result.stderr);
+  return withoutCommandEcho(result.stderr).replace(/^\[ELIFECYCLE\] Command failed with exit code \d+\.\n/m, '');
 }
 
 /** Each `[0/7]` line on stdout: the preflight's one-line verdict or notice head. */

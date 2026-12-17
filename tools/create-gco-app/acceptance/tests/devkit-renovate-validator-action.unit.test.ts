@@ -403,6 +403,21 @@ describe('validate-renovate-config: the image and its pin', () => {
           matchDepTypes: ['dependencies'],
         },
       },
+      // pnpm alone: neither the image (ghcr.io/renovatebot/renovate) nor renovate-version (renovate) is in reach.
+      {
+        file: 'renovate.json',
+        key: 'minimumReleaseAge',
+        value: '8 days',
+        matchers: {
+          matchPackageNames: ['pnpm'],
+          matchFileNames: [
+            'package.json',
+            'packages/i18n/probe-engines/package.json',
+            'tools/create-gco-app/dependencies/package-manager/package.json',
+            'packages/vrt-runner/Dockerfile',
+          ],
+        },
+      },
     ]);
     // A preset pulled in by `extends` can set the same keys, so the extends lists are pinned too.
     expect(files.map((f) => readJson<{ extends?: string[] }>(f).extends)).toEqual([

@@ -5,8 +5,10 @@
  * the siblings that package pins exactly, while pnpm's install gate judges every resolved version.
  * So the preset adds an npm rule of 8 days for everything outside `@galanov-and-co/**`, after its
  * first-party 0-day rule, and gco-devkit's own "agent vendor pins" rule, which comes later and wins
- * for its four files, carries the same 8 days. First-party packages keep 0 days: no later rule may
- * give `@galanov-and-co/**` a wait.
+ * for its four files, carries the same 8 days. So does the `pnpm` group: the preset's rule reaches
+ * its npm pins only, and the vrt-runner image's pin, read by a regex manager, would otherwise move a
+ * day earlier than the other three. First-party packages keep 0 days: no later rule may give
+ * `@galanov-and-co/**` a wait.
  *
  * WHEN IT RUNS. devkit's Renovate runs daily, one run at a time; no publish dispatches it
  * (gco-portfolio#236). The `first-party pins` rule opens its PR on any run, a major in the same PR,
@@ -47,6 +49,7 @@
  * DEFAULT config and gates every PR, like the sibling `devkit-*` files.
  */
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -77,6 +80,7 @@ interface Rule {
   schedule?: string[];
   separateMajorMinor?: boolean;
   automerge?: boolean;
+  prBodyNotes?: string[];
   dependencyDashboardApproval?: boolean;
   draftPR?: boolean;
   prConcurrentLimit?: number;
@@ -175,6 +179,18 @@ const laterPrefixChanges = (
     .filter((r) => overlaps(r, files))
     .filter((r) => r.commitMessagePrefix !== prefix || r.additionalBranchPrefix !== branch)
     .map((r) => r.groupName ?? r.description?.slice(0, 60) ?? '(rule)');
+
+/**
+ * Whether rule `r` can name `name`, erring towards yes: a glob through minimatch, `/…/flags` as a regex, a rule naming
+ * nothing names every package, and a negation counts as reaching every name it does not exclude.
+ */
+const canName = (r: Rule, name: string): boolean =>
+  r.matchPackageNames === undefined ||
+  r.matchPackageNames.some((p) => {
+    if (p.startsWith('!')) return !minimatch(name, p.slice(1));
+    const regex = /^\/(.+)\/([a-z]*)$/.exec(p);
+    return regex ? new RegExp(regex[1]!, regex[2]).test(name) : minimatch(name, p);
+  });
 
 /** The packages a rule names that `name` falls under (positive patterns only). */
 const namesMatch = (r: Rule, name: string): boolean =>
@@ -277,6 +293,50 @@ describe('Renovate release age: 8 days on npm outside the first-party scope', ()
       'the agent vendor pins rule',
     );
     expect(DEVKIT_RULES[agent]!.minimumReleaseAge).toBe('8 days');
+  });
+
+  const pnpmGroup = (): number => only(DEVKIT_RULES, (r) => r.groupName === 'pnpm', 'the "pnpm" group');
+
+  it('the "pnpm" group holds every pnpm pin 8 days, the regex-managed one included', () => {
+    const group = DEVKIT_RULES[pnpmGroup()]!;
+    expect(group.matchManagers, 'every manager, the regex one included').toBeUndefined();
+    expect(group.minimumReleaseAge).toBe('8 days');
+    const later = DEVKIT_RULES.slice(pnpmGroup() + 1)
+      .filter(
+        (r) =>
+          r.minimumReleaseAge !== undefined &&
+          canName(r, 'pnpm') &&
+          overlaps(r, group.matchFileNames ?? []),
+      )
+      .map((r) => r.groupName ?? r.description?.slice(0, 60) ?? '(rule)');
+    expect(later).toEqual([]);
+  });
+
+  it('the "pnpm" group names every file that pins pnpm, and they all pin one version', () => {
+    const group = DEVKIT_RULES[pnpmGroup()]!;
+    const git = (...args: string[]): string[] =>
+      execFileSync('git', args, { cwd: DEVKIT_ROOT, encoding: 'utf-8' })
+        .split('\n')
+        .filter((rel) => rel !== '');
+    const packageManagerOf = (rel: string): string =>
+      readJson<{ packageManager?: string }>(rel).packageManager ?? '';
+    const pinning = git('ls-files', '*package.json').filter((rel) =>
+      packageManagerOf(rel).startsWith('pnpm@'),
+    );
+    const baking = git('grep', '-l', '^ARG PNPM_VERSION=');
+    expect(baking).toEqual(['packages/vrt-runner/Dockerfile']);
+    expect([...(group.matchFileNames ?? [])].sort()).toEqual([...pinning, ...baking].sort());
+    const versions = new Set([
+      ...pinning.map((rel) => /^pnpm@([^+]+)/.exec(packageManagerOf(rel))?.[1]),
+      ...baking.map((rel) => /^ARG PNPM_VERSION=(\S+)$/m.exec(readText(rel))?.[1]),
+    ]);
+    expect([...versions]).toHaveLength(1);
+  });
+
+  it("the \"pnpm\" group's PR says what to re-measure on the new pnpm before merging", () => {
+    const notes = (DEVKIT_RULES[pnpmGroup()]!.prBodyNotes ?? []).join('\n');
+    expect(notes).toContain('ERR_PNPM_NO_MATURE_MATCHING_VERSION');
+    expect(notes).toContain('PARSED_PNPM_VERSION');
   });
 
   it('no rule after the first-party rule gives @galanov-and-co/** a wait', () => {
@@ -391,6 +451,17 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       names: ['orval', '@redocly/cli', 'tsx'],
       files: [CATALOG, 'packages/openapi-toolkit/package.json'],
     },
+    {
+      name: 'pnpm',
+      slug: 'pnpm',
+      names: ['pnpm'],
+      files: [
+        'package.json',
+        'packages/i18n/probe-engines/package.json',
+        `${CGA}/dependencies/package-manager/package.json`,
+        'packages/vrt-runner/Dockerfile',
+      ],
+    },
   ];
 
   for (const group of GROUPS) {
@@ -406,6 +477,28 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       expect(laterPrefixChanges(i, group.files, CGA_PREFIX, CGA_BRANCH)).toEqual([]);
     });
   }
+
+  it("a regex manager reads the vrt-runner image's pnpm, at the scaffold's version", () => {
+    // Renovate's dockerfile manager reads image references, not build arguments, so this manager is what lets
+    // the "pnpm" group move the ARG with the scaffold's pin.
+    const dockerfile = 'packages/vrt-runner/Dockerfile';
+    const managers = (devkit.customManagers ?? []).filter((m) =>
+      (m.managerFilePatterns ?? []).some((p) =>
+        new RegExp(p.replace(/^\/|\/$/g, '')).test(dockerfile),
+      ),
+    );
+    expect(managers).toHaveLength(1);
+    const manager = managers[0]!;
+    expect(manager.datasourceTemplate).toBe('npm');
+    expect(manager.depNameTemplate).toBe('pnpm');
+    const captured = (manager.matchStrings ?? []).map(
+      (m) => new RegExp(m).exec(readText(dockerfile))?.groups?.['currentValue'],
+    );
+    const scaffold = readJson<{ packageManager: string }>(
+      `${CGA}/dependencies/package-manager/package.json`,
+    );
+    expect(captured).toEqual([/^pnpm@([^+]+)/.exec(scaffold.packageManager)?.[1]]);
+  });
 
   it('the "renovate" group keeps devkit\'s Renovate pins and the template\'s in one create-gco-app PR', () => {
     // The template's `renovate-version` takes the create-gco-app prefixes from the deps rule; devkit's own two
@@ -463,6 +556,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'cloudflare workers',
     'formatjs',
     'openapi-toolkit pins',
+    'pnpm',
     'postgres-migrate drizzle',
     'go toolchain',
     'golangci-lint',

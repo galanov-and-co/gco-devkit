@@ -1078,7 +1078,7 @@ function mobileChecks(
             // app directory, before its own install (`utils/hooks.ts`,
             // `common/setup.ts`), on a tree with no `node_modules`.
             //
-            // pnpm 11 installs by itself before `pnpm run` when `node_modules`
+            // pnpm installs by itself before `pnpm run` when `node_modules`
             // is missing (`verify-deps-before-run`), before the hook writes the
             // builder's registry credential (gco-devkit#977). The scaffold's
             // `eas.json` turns it off in every profile, and EAS gives a build
@@ -1101,9 +1101,9 @@ function mobileChecks(
               `mobile ${name} eas-build-pre-install failed:\n${hook.output.slice(-3000)}`,
             ).toBe(0);
             // The hook installed the workspace itself: pnpm's summary of the
-            // packages it added (`<dir> | +<n> +++…`), never `Already up to date`.
+            // packages it added (`Packages: +<n>`), never `Already up to date`.
             const hookOutput = withoutCommandEcho(hook.output);
-            expect(hookOutput).toMatch(/^\S+\s+\|\s+\+\d+ \++/m);
+            expect(hookOutput).toMatch(/^Packages: \+[1-9]/m);
             expect(hookOutput).not.toContain('Already up to date');
             expect(
               await isFile(path.join(copy, 'node_modules', '.modules.yaml')),

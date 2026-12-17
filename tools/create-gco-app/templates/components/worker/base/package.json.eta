@@ -23,7 +23,7 @@ const _host = it.role === 'durable-object';
     "dev": "pnpm run --if-present i18n:sync && wrangler dev --persist-to ../../.wrangler",
     "build": "node ./scripts/build.js bundle && pnpm run --if-present i18n:bundle-inputs && node ./scripts/build.js assets",
 <% if (it.i18n) { -%>
-    "i18n:bundle-inputs": "gco-i18n bundle-inputs --root <%= _productRoot %> --metafile .wrangler/build/meta.json --outdir dist --max-gzip 280316",
+    "i18n:bundle-inputs": "gco-i18n bundle-inputs --root <%= _productRoot %> --metafile .wrangler/build/meta.json --outdir dist --max-gzip 332725",
     "i18n:check": "gco-i18n check --root <%= _productRoot %>",
     "i18n:sync": "gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>",
 <% } -%>

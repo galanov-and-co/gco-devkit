@@ -867,7 +867,7 @@ describe('the Sync step, executed', () => {
   it('fails the job when that script fails', async () => {
     const dir = await component({ 'i18n:sync': 'node -e "process.exit(3)"' });
     const run = await runStep(stepNamed(SYNC_STEP), {}, undefined, dir);
-    // pnpm hands back the script's own exit code (read on 11.1.2, 11.27.1 and 11.28.11), so the
+    // pnpm hands back the script's own exit code (read on 12.27.0), so the
     // job fails with what the app's script said, not with a generic 1.
     expect(run.status).toBe(3);
   });

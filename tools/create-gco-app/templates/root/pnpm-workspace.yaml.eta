@@ -20,7 +20,6 @@ allowBuilds:
   # install script only compiles from source when no prebuilt binary matches;
   # the prebuilt ships as an optional dependency, so the build stays off.
   '@parcel/watcher': false
-  msw: true
   protobufjs: true
   sharp: true
   # Native builds for react-native-reanimated 4 + its worklets runtime, baked in
@@ -71,20 +70,21 @@ strictPeerDependencies: true
 # written before any component exists, the same reason `allowBuilds` above lists
 # the React Native native builds unconditionally — so an allowance for a package
 # this project never resolves (the mobile-only one in a project with no mobile
-# app, the OpenTelemetry ones in a project with no website) changes no install.
+# app) changes no install.
 # It is NOT safe from the weekly job, though: the checker grades an allowance
 # nothing resolves as stale, `--apply` strips it, and `add` never re-inserts an
 # allowance, so a later `add` of that component then fails to install. Keep such
 # entries when the weekly PR proposes removing them while you may still add the
 # component that needs them. The `overrides` have the same exposure and are
-# handled differently: each appears with the first component or database that
-# resolves its vulnerable copy — rendered by `create`, inserted by `add` — and a
-# project with none has no `overrides` block.
+# handled differently: each floor appears with the first component or database
+# that resolves its vulnerable copy — rendered by `create`, inserted by `add`.
 #
-# `overrides` holds emergency vulnerability floors
+# `overrides` holds two kinds of entry. The `catalog:` ones keep one release of a
+# package across the tree and suppress nothing: `deps:overrides:check` lists each
+# as SKIPPED with nothing to judge, and they never fail its run. The others are emergency vulnerability floors
 # (portfolio/rules/frontend/security.md §3): each forces a transitive that a
 # parent pins EXACTLY, so no range admits the fix, up to a patched release. This
-# file is the only place pnpm 11 reads overrides from.
+# file is the only place pnpm reads overrides from.
 #
 # `pnpm deps:overrides:check` REACHES THESE, and reports one that suppresses
 # nothing. `check-stale-overrides` reads THIS file — the `overrides` block and
@@ -106,13 +106,22 @@ strictPeerDependencies: true
 # Each RETIRE line stays, because the checker answers "does this still suppress
 # something today", which is a narrower question than "is the upstream constraint
 # the entry names still true".
-<% if (it.dependencies.overrides.length > 0) { -%>
 overrides:
+  # One release of i18n and of each FormatJS package that carries locale data, the
+  # catalog's: i18n-cli and i18n declare them by range, so without these entries
+  # i18n-cli resolves newer copies than the app's. `gco-i18n sync` refuses an i18n
+  # older than its own, and i18n is tested on the catalog's FormatJS releases only.
+  # RETIRE: not a workaround; keep while i18n-cli or i18n declares any of these by range.
+  '@formatjs/intl-datetimeformat': 'catalog:'
+  '@formatjs/intl-listformat': 'catalog:'
+  '@formatjs/intl-numberformat': 'catalog:'
+  '@formatjs/intl-pluralrules': 'catalog:'
+  '@formatjs/intl-relativetimeformat': 'catalog:'
+  '@galanov-and-co/i18n-cli>@galanov-and-co/i18n': 'catalog:'
 <% for (const override of it.dependencies.overrides) { -%>
   # <%= override.reason %>
   # RETIRE: <%= override.expiry %>
   '<%= override.selector %>': <%= override.floor %>
-<% } -%>
 <% } -%>
 
 peerDependencyRules:

@@ -448,6 +448,38 @@ describe('addComponent — a second website rebases the first', () => {
     expect(await readText(smokePath)).toContain("page.goto('/en/')");
   }, 120_000);
 
+  it('gives an added worker its own smoke test, and touches no e2e file the project has', async () => {
+    const projectRoot = path.join(tmpDir, 'app');
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: projectRoot,
+      components: { website: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const e2e = (name: string): string => path.join(projectRoot, 'e2e', name);
+    const userSmoke = await readText(e2e('smoke.e2e.test.ts'));
+    await writeFile(e2e('jobs.smoke.e2e.test.ts'), '// mine\n', 'utf-8');
+
+    const added = await addComponent('worker', 'api', { projectRoot });
+    const kept = await addComponent('worker', 'jobs', { projectRoot });
+    // A host serves no HTTP, so it has no health endpoint to check.
+    await addDurableObject('tenant', { projectRoot });
+
+    expect(added.scaffoldedFiles).toContain('e2e/api.smoke.e2e.test.ts');
+    const smoke = await readText(e2e('api.smoke.e2e.test.ts'));
+    expect(smoke).toContain("test('api worker health endpoint responds @smoke'");
+    expect(smoke).toContain("request.get('/edge/api/health')");
+    expect(kept.scaffoldedFiles).not.toContain('e2e/jobs.smoke.e2e.test.ts');
+    expect(await readText(e2e('jobs.smoke.e2e.test.ts'))).toBe('// mine\n');
+    expect(await fileExists(e2e('tenant.smoke.e2e.test.ts'))).toBe(false);
+    expect(await readText(e2e('smoke.e2e.test.ts'))).toBe(userSmoke);
+  }, 120_000);
+
   it('reports a generated wrangler.toml whose root route becomes stale after rebase', async () => {
     await createProject({
       projectName: 'test-project',
@@ -4039,7 +4071,7 @@ describe('add i18n', () => {
     const own = `${await readText(request)}// the product's own line\n`;
     await writeFile(request, own, 'utf-8');
     const pkgFile = path.join(worker, 'package.json');
-    const ownPkg = (await readText(pkgFile)).replace('--max-gzip 280316', '--max-gzip 400000');
+    const ownPkg = (await readText(pkgFile)).replace('--max-gzip 332725', '--max-gzip 400000');
     expect(ownPkg).toContain('--max-gzip 400000');
     await writeFile(pkgFile, ownPkg, 'utf-8');
     // The hook it holds is the part's own, so it is kept unnamed.
@@ -4422,6 +4454,25 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
     await expect(addDatabase('d1', 'main', { projectRoot: tmpDir })).rejects.toThrow(
       `'@galanov-and-co/d1-migrate': ^${d1 - 1}.0.0 admits no @galanov-and-co/d1-migrate ${d1}.x`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('refuses add mobile on a mobile catalog that lacks a name the app takes from it, leaving the project unchanged', async () => {
+    const { catalogs } = await getDependencySources();
+    const mobile = { ...catalogs['mobile'] };
+    delete mobile['@react-native/metro-config'];
+    await writeCatalog(() => undefined);
+    const wsPath = path.join(tmpDir, WORKSPACE);
+    const workspace = parseYaml(await readFile(wsPath, 'utf-8')) as Record<string, unknown>;
+    await writeFile(wsPath, stringifyYaml({ ...workspace, catalogs: { expo: catalogs['expo'], mobile } }));
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('mobile', 'app', { projectRoot: tmpDir })).rejects.toThrow(
+      `Nothing was changed: ${wsPath} lacks catalog entries the files this add writes need:\n` +
+        "  catalogs.mobile: '@react-native/metro-config'\n" +
+        'Adding one can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
+        `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });

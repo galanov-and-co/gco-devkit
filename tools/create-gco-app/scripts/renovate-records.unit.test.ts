@@ -1259,6 +1259,7 @@ const FIELD_SOURCES: Record<string, string | null> = {
   catalogs: `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`,
   go: `${CGA}/dependencies/go/go.mod`,
   corepackVersion: TOOLCHAIN,
+  packageManager: `${CGA}/dependencies/package-manager/package.json`,
   // No manager reads it: the records workflow moves it with the catalog's wrangler, when the catalog's vitest-plugin
   // pins that same wrangler.
   compatibility: COMPAT_DATE.source,

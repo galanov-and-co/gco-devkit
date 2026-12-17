@@ -58,7 +58,9 @@ describe('updateReleasePlease — extra-label', () => {
   it('creates a missing config with the bot label', async () => {
     expect(await updateReleasePlease(root, WEBSITE)).toBe(null);
     expect(await readConfig()).toEqual({
-      packages: EXISTING_WEBSITE,
+      packages: {
+        'website/main': { ...EXISTING_WEBSITE['website/main'], 'exclude-paths': ['website/main/tests'] },
+      },
       'extra-label': 'bot',
     });
   });
@@ -125,5 +127,20 @@ describe('updateReleasePlease — extra-label', () => {
         'check. Add "bot" to extra-label.',
     );
     expect(await readFile(configPath, 'utf-8')).toBe(text);
+  });
+});
+
+describe('updateReleasePlease — exclude-paths', () => {
+  // Never `src/`, nor any folder a build or deploy reads.
+  it.each([
+    [WEBSITE, ['website/main/tests']],
+    [{ type: 'worker', name: 'api', path: 'edge/workers/api' } as const, ['edge/workers/api/tests']],
+    [{ type: 'mobile', name: 'app', path: 'mobile/app' } as const, ['mobile/app/tests', 'mobile/app/.maestro']],
+    [{ type: 'go', name: 'svc', path: 'server/svc' } as const, undefined],
+  ])('excludes the test folders of %o', async (component, expected) => {
+    await updateReleasePlease(root, component);
+
+    const packages = (await readConfig())['packages'] as Record<string, Record<string, unknown>>;
+    expect(packages[component.path]?.['exclude-paths']).toEqual(expected);
   });
 });

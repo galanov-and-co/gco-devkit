@@ -260,7 +260,10 @@ describe('website component templates', () => {
 
     assertNoUnprocessedTags(output, 'components/website/Dockerfile.eta');
     expect(output).toContain('WORKDIR /app/website/main');
-    expect(output).toContain('pnpm install --frozen-lockfile --filter ./website/main...');
+    // pnpm applies `...` to a directory selector only in braces.
+    expect(output.match(/pnpm install --frozen-lockfile .*/g)).toEqual(
+      Array(3).fill('pnpm install --frozen-lockfile --filter "{./website/main}..."'),
+    );
     expect(output).toContain('COPY website/main/ ./website/main/');
   });
 
@@ -762,6 +765,15 @@ describe('d1 database templates', () => {
     expect(tsconfig.compilerOptions).toEqual({ noEmit: true });
     expect(tsconfig.include).toEqual(['**/schema.ts']);
     expect(tsconfig.exclude).toEqual(['node_modules']);
+  });
+
+  // At the largest `maxTier` the folder holds about 30 MB, and TypeScript's project service turns itself off for a
+  // project listing over 20 MB of JavaScript: ESLint then loses the types of every file but the one it lints.
+  it("leaves the locale data `sync` writes out of the website's TypeScript project", async () => {
+    const tsconfig = JSON.parse(await readFile(path.join(TEMPLATES_DIR, 'components/website/tsconfig.json'), 'utf8')) as {
+      exclude?: string[];
+    };
+    expect(tsconfig.exclude).toContain('src/i18n/intl');
   });
 
   it('renders databases/d1/wrangler.toml.eta with db name', async () => {

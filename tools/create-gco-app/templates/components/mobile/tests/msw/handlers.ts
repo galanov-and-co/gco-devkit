@@ -12,7 +12,7 @@ import { http, HttpResponse } from 'msw';
  * overrides this handler in its first case and asserts THIS payload is back in
  * its last.
  *
- * Absolute URLs: the `msw/native` server has no document origin to resolve an
+ * Absolute URLs: the `@msw/react-native` server has no document origin to resolve an
  * origin-relative path against.
  */
 export const DEFAULT_HEALTH = { status: 'ok', source: 'default' };

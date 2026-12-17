@@ -1,7 +1,7 @@
 {
   "extends": ["astro/tsconfigs/strict", "@galanov-and-co/config-typescript/base.json"],
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "src/config/modes/ssr-workers.ts"],
+  "exclude": ["dist", "src/config/modes/ssr-workers.ts", "src/i18n/intl"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "react",

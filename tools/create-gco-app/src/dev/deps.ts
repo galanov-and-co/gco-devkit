@@ -2,13 +2,10 @@
  * `dev use-local-deps` / `dev use-published-deps` — point a generated project's
  * `@galanov-and-co/*` dependencies at a local `gco-devkit` checkout, and back.
  *
- * THE OVERRIDES GO IN `pnpm-workspace.yaml` (gco-devkit#483). pnpm 11 reads
- * `overrides` from that file alone and silently ignores a `pnpm` block in the
- * root `package.json` — no warning, no diagnostic. Every project this tool
- * serves pins pnpm 11 through `packageManager`
- * (`templates/root/package.json.eta`), so until #483 the tool reported success
- * while linking nothing: `pnpm install` went on resolving `@galanov-and-co/*`
- * from the registry. The same defect class was closed for the override checker
+ * THE OVERRIDES GO IN `pnpm-workspace.yaml` (gco-devkit#483). pnpm reads
+ * `overrides` from that file alone, never from a `pnpm` block in the root
+ * `package.json`, so until #483 the tool reported success while linking nothing:
+ * `pnpm install` went on resolving `@galanov-and-co/*` from the registry. The same defect class was closed for the override checker
  * in gco-devkit#191 / #484 — see `tools/check-stale-overrides/src/workspace-file.ts`.
  *
  * The write half has exactly ONE destination. The removal half reaches BOTH,
@@ -145,7 +142,7 @@ export async function useLocalDeps({
   }
   const doc = await readWorkspaceDocument(workspacePath);
   const overrides = ensureOverridesMap(doc);
-  const existingInternal = overrideKeys(overrides).filter(isInternalPackageName);
+  const existingInternal = overrideKeys(overrides).filter(isLinkOverrideKey);
 
   if (existingInternal.length > 0 && !force) {
     throw new Error(
@@ -192,13 +189,13 @@ export async function usePublishedDeps({
   const resolvedConsumerRoot = path.resolve(consumerRoot);
   const removed = new Set<string>();
 
-  // 1. pnpm-workspace.yaml — the location pnpm 11 actually reads.
+  // 1. pnpm-workspace.yaml — the location pnpm actually reads.
   const workspacePath = path.join(resolvedConsumerRoot, WORKSPACE_FILENAME);
   if (await pathExists(workspacePath)) {
     const doc = await readWorkspaceDocument(workspacePath);
     const overrides = getOverridesMap(doc);
     if (overrides) {
-      const internal = overrideKeys(overrides).filter(isInternalPackageName);
+      const internal = overrideKeys(overrides).filter(isLinkOverrideKey);
       for (const key of internal) {
         overrides.delete(key);
         removed.add(key);
@@ -271,6 +268,14 @@ function ensureOverridesMap(doc: Document): YAMLMap {
   const created = new YAMLMap();
   doc.set('overrides', created);
   return created;
+}
+
+/**
+ * Whether an override key is of the form `useLocalDeps` writes: a first-party package's bare name. A scoped key
+ * (`@galanov-and-co/i18n-cli>@galanov-and-co/i18n`, which the template emits) is the project's own, and stays.
+ */
+function isLinkOverrideKey(key: string): boolean {
+  return isInternalPackageName(key) && !key.includes('>');
 }
 
 /** The mapping's keys, in declaration order. */
