@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/galanov-and-co/gco-devkit/compare/agent-pi-v1.0.2...agent-pi-v1.0.3) (2026-12-17)
+
+
+### Dependencies
+
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
 ## [1.0.2](https://github.com/galanov-and-co/gco-devkit/compare/agent-pi-v1.0.1...agent-pi-v1.0.2) (2026-12-14)
 
 
