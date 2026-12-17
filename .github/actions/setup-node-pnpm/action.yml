@@ -19,20 +19,24 @@ runs:
 
     # THE ACTIONS CACHE IS HOSTED-ONLY, AND THE EXPRESSION'S DIRECTION IS LOAD-BEARING.
     #
-    # WHY IT IS OFF ON THE FLEET. gco-infra binds a persistent per-runner pnpm store onto
-    # the path pnpm actually chooses, `/actions-runner/_work/.pnpm-store`
-    # (`docker/gco-runner/compose.runner-pair.yml`), as a MOUNT POINT so `rm -rf` returns
-    # EBUSY and no reclaimer can destroy warm caching. The store is already warm on disk
-    # before this action runs, so an Actions cache there duplicates it at a cost:
+    # WHY IT IS OFF ON THE FLEET. The fleet's runners are freerun hosts. Each host has its own
+    # Actions cache server, so `cache: pnpm` would work there, and a job starts with an empty
+    # pnpm store. It is off because a hit is not faster than a plain install. Measured with
+    # this repository's own lockfile (a 2.7 GB store of 69,500 files, a 0.87 GB cache entry),
+    # setup-node plus install:
     #
-    #   * MEASURED, same commit, `checks / Project Standards Check` on gco-ci-light:
-    #     setup+install took 5m31s with the cache MISSING and 5m26s with it HITTING. The
-    #     restore spends 2m10s pulling ~900 MB to save 1m59s of install. Net: ~5 seconds.
-    #   * On a MISS the post step tars the 1.2-2.1 GiB / 72-108k-inode store. Measured at
-    #     4m17s and still unfinished when the job's `timeout-minutes` killed it — which
-    #     GitHub reports as a CANCELLED job with every substantive step green.
-    #   * The entries also crowd the repository's 10 GiB Actions cache ceiling, LRU-evicting
-    #     the hosted jobs' caches (Gradle, for one) that have no host-side equivalent.
+    #   * Busy host, jobs side by side: 119-124 s with a hit, 80-90 s with no cache (3 each).
+    #     Unpacking the store writes as many files as the install does, and reads the entry
+    #     from the same disk first.
+    #   * Quiet host: 17 s with a hit (2 jobs), 12-15 s with no cache (3 jobs).
+    #   * A miss also pays for the save in the post step: 6-142 s.
+    #   * A hit won only when five jobs restored an entry just saved on their host: about
+    #     25 s against 68 s.
+    #   * Entries are 0.6-1.4 GB each and share the host's disk budget with its container
+    #     images, so they can push images out.
+    #
+    # Measure again before opening this gate, for example after a change to the hosts' disks
+    # or to their cache server.
     #
     # WRITE THE TERNARY THIS WAY ROUND. `A && 'pnpm' || ''` works; the natural-reading
     # inverse `runner.environment == 'self-hosted' && '' || 'pnpm'` DOES NOT, because `''`

@@ -73,9 +73,9 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -208,9 +208,9 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -438,9 +438,9 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -659,9 +659,9 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -970,9 +970,9 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
