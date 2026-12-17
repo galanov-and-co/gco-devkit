@@ -237,7 +237,7 @@ npx @galanov-and-co/create-gco-app dev use-published-deps
 ```
 
 `use-local-deps` validates the devkit checkout and writes `link:` entries for the `@galanov-and-co/*` packages into the
-`overrides:` block of the consumer's `pnpm-workspace.yaml` — the only place pnpm 11 reads overrides from.
+`overrides:` block of the consumer's `pnpm-workspace.yaml` — the only place pnpm reads overrides from.
 `use-published-deps` removes those internal overrides while preserving unrelated overrides. It cleans both
 `pnpm-workspace.yaml` and the legacy `pnpm.overrides` block in `package.json`, which projects that ran the command
 before gco-devkit#483 still carry.

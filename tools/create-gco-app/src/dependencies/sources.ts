@@ -35,9 +35,7 @@ export interface GoRequire {
  *
  * `strictPeerDependencies: true` turns a peer skew into a failed install, which
  * is the point — but three peer conflicts already exist in the default catalog
- * before any component is chosen, the website component brings four more (the
- * OpenTelemetry 2.x SDK against api 1.10, one per capping package), and one
- * arrives with the mobile component.
+ * before any component is chosen, and one arrives with the mobile component.
  * Without a waiver each is a scaffold that cannot install at all, so these are
  * emitted rather than discovered by whoever runs `pnpm install` first.
  *
@@ -92,17 +90,6 @@ export interface PeerAllowance {
 }
 
 /**
- * The OpenTelemetry 2.x SDK packages whose `@opentelemetry/api` peer stops below
- * 1.10 — each one its own `<consumer>><peer>` allowance below (gco-devkit#1098).
- */
-const OTEL_2X_API_CONSUMERS = [
-  '@opentelemetry/core',
-  '@opentelemetry/resources',
-  '@opentelemetry/sdk-trace',
-  '@opentelemetry/sdk-trace-base',
-] as const;
-
-/**
  * The waivers, in emission order. Measured on a scrubbed resolution with the
  * maturity gate armed; see each entry's `reason`.
  */
@@ -145,21 +132,6 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
       'retire when react-native-css-interop publishes a release whose tailwindcss peer ' +
       'admits 4, or when uniwind stops depending on it.',
   },
-  ...OTEL_2X_API_CONSUMERS.map((consumer): PeerAllowance => ({
-    selector: `${consumer}>@opentelemetry/api`,
-    allowed: '1.10',
-    mobileOnly: false,
-    reason:
-      `${consumer} 2.x caps its @opentelemetry/api peer below 1.10 (only the 3.x line takes ` +
-      'api 1.10), and @sentry/node 10 depends on the 2.x line; the websites reach it ' +
-      'through lighthouse -> @sentry/node, which lighthouse imports only when error reporting ' +
-      'is enabled. api 1.10 adds to the API and SDK 2.x drops the new complex attribute values ' +
-      'with a warning, so the pair runs (gco-devkit#1098).',
-    expiry:
-      `retire when ${consumer} publishes a 2.x release whose api peer admits 1.10, or when ` +
-      'nothing in a fresh scaffold resolves its 2.x line (lighthouse moves to @sentry/node 11, ' +
-      'which no longer depends on the OpenTelemetry SDK).',
-  })),
 ];
 
 /**
@@ -429,6 +401,13 @@ export interface TemplateDependencies {
    * dependency — see `./toolchain.ts` for why it lives here.
    */
   corepackVersion: string;
+  /**
+   * The root `packageManager` every scaffold pins, `pnpm@<version>+sha512.<hash>`.
+   * Read from `dependencies/package-manager/package.json`, a real manifest so
+   * Renovate's npm manager moves it, hash included, in the same pull request as
+   * this repository's root pin (an `.eta` template is parsed by no manager).
+   */
+  packageManager: string;
   go: {
     version: string;
     requires: GoRequire[];
@@ -497,6 +476,30 @@ async function loadGoSource(): Promise<TemplateDependencies['go']> {
   return { version: goVersion, requires };
 }
 
+/**
+ * An exact pnpm with the sha512 corepack verifies. A range, a bare version or
+ * another hash would let a scaffold's CI and images install a pnpm nobody
+ * checked, so anything else is refused rather than rendered.
+ */
+const PACKAGE_MANAGER_PIN =
+  /^pnpm@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\+sha512\.[0-9a-f]{128}$/;
+
+/** The `packageManager` of the manifest `content` read from `sourcePath`, refused unless it is an exact pnpm pin. */
+export function parsePackageManager(content: string, sourcePath: string): string {
+  const value = (JSON.parse(content) as { packageManager?: unknown }).packageManager;
+  if (typeof value !== 'string' || !PACKAGE_MANAGER_PIN.test(value)) {
+    throw new Error(
+      `${sourcePath}: packageManager must be pnpm@<x.y.z>+sha512.<128 hex>, got ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
+}
+
+async function loadPackageManager(): Promise<string> {
+  const manifestPath = path.join(DEPENDENCIES_DIR, 'package-manager', 'package.json');
+  return parsePackageManager(await readFile(manifestPath, 'utf-8'), manifestPath);
+}
+
 function requireCatalogVersion(catalog: Record<string, string>, packageName: string): string {
   const version = catalog[packageName];
   if (!version) {
@@ -506,10 +509,11 @@ function requireCatalogVersion(catalog: Record<string, string>, packageName: str
 }
 
 async function loadDependencySources(): Promise<TemplateDependencies> {
-  const [{ catalog, catalogs }, go, compatibility] = await Promise.all([
+  const [{ catalog, catalogs }, go, compatibility, packageManager] = await Promise.all([
     loadCatalogs(),
     loadGoSource(),
     loadCompatibilityDate(),
+    loadPackageManager(),
   ]);
 
   return {
@@ -518,6 +522,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
     peerAllowances: [...PEER_ALLOWANCES],
     overrides: [...DEPENDENCY_OVERRIDES],
     corepackVersion: COREPACK_VERSION,
+    packageManager,
     go,
     compatibility,
     catalogVersion: (packageName) => requireCatalogVersion(catalog, packageName),

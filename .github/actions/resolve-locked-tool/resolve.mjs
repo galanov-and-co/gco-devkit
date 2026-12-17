@@ -114,7 +114,7 @@ const tool = required('TOOL');
  * on 5.4, 6.0 and 99.0 alike — measured. The catch below only replaces pnpm's
  * generic message with one naming the tool, the importer and the version found.
  *
- * Every GCO consumer is on pnpm 11, which writes `9.0`. Raise this — and re-run
+ * Every GCO consumer is on pnpm 11 or 12, and both write `9.0`. Raise this — and re-run
  * the fixtures in `devkit-locked-tool-resolution.unit.test.ts` — when pnpm's
  * lockfile format moves, rather than letting a converted-by-accident read
  * decide a production deploy.

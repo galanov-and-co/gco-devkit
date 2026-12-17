@@ -1,5 +1,33 @@
 # Changelog
 
+## [10.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.3.1...create-gco-app-v10.4.0) (2026-12-17)
+
+
+### Features
+
+* **create-gco-app:** give workers a D1 session whose first read is the primary ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** migrate every D1 a worker binds in a manual deploy ([#2042](https://github.com/galanov-and-co/gco-devkit/issues/2042)) ([d3ffd2d](https://github.com/galanov-and-co/gco-devkit/commit/d3ffd2d9bb2989bd609dc1229ac928f26312edf5))
+* retire the dated release-age lists and the checks that read them ([#2041](https://github.com/galanov-and-co/gco-devkit/issues/2041)) ([9349192](https://github.com/galanov-and-co/gco-devkit/commit/9349192a31e3587b5ee9f6f8d8443a0a3a6e619b))
+
+
+### Bug Fixes
+
+* **create-gco-app:** drop the four OpenTelemetry peer allowances ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** exclude test folders from a component's releases ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** fail a website integration test that sends an unhandled request ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** give a worker that add brings its smoke test ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** give the template worker's gzip budget its 20% again ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** hold i18n and FormatJS data to the catalog's release ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** install the website image's workspace dependencies ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** keep locale data out of the website's TypeScript project ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** let the mobile language-sheet test pass at max-tier 3 ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** migrate the D1 a deployed worker binds, on every schema ([#2035](https://github.com/galanov-and-co/gco-devkit/issues/2035)) ([c5df884](https://github.com/galanov-and-co/gco-devkit/commit/c5df88413ff20375f478a9d8176f864baeeb1f76))
+* **create-gco-app:** move new mobile projects to Expo 58.1.2 and declare metro-config ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** refuse add mobile on an incomplete mobile catalog ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** scaffold on pnpm 12.27.0 ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** scaffold with msw 3 and dotenv 18 ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **vrt-runner:** bake pnpm 12.27.0 ([#2055](https://github.com/galanov-and-co/gco-devkit/issues/2055)) ([9c8ccce](https://github.com/galanov-and-co/gco-devkit/commit/9c8ccce45d9fce3dc83c1bcda48f27c3603fc552))
+
 ## [10.3.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.3.0...create-gco-app-v10.3.1) (2026-12-15)
 
 

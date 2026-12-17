@@ -7,7 +7,7 @@
  * "could not do its job", and a `pnpm.overrides` block in the root
  * `package.json` is one of the things it refuses on —
  *
- *   package.json carries `pnpm.overrides` — pnpm 11 reads dependency-resolution
+ *   package.json carries `pnpm.overrides` — pnpm reads dependency-resolution
  *   settings from pnpm-workspace.yaml ONLY and ignores this block, so it
  *   suppresses nothing while reading as active mitigation.
  *

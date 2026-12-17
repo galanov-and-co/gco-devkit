@@ -14,7 +14,7 @@
  * development, but it never installs what the catalog pins. A pin can therefore name a version whose contract nothing
  * in this repository has run while every row stays green. That happened: `@galanov-and-co/check-stale-overrides` sat at
  * `^2.0.1` after the workspace package went to 3.0.0. 2.x reads `pnpm.overrides` from the root `package.json`, which
- * pnpm 11 ignores and the template does not emit, so every scaffolded project ran a green override check that had
+ * pnpm ignores and the template does not emit, so every scaffolded project ran a green override check that had
  * inspected nothing, for months (gco-devkit#501). So create-gco-app releases only when each first-party pin equals the
  * version `main` holds and no first-party library has a release pending.
  *

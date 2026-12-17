@@ -6,7 +6,7 @@
  * `git: false`, so it is not a repository. lefthook's npm postinstall runs `lefthook install` wherever an install
  * starts, and lefthook finds its repository through git's walk up from there. A local run whose `$TMPDIR` sits inside a
  * checkout therefore let any install overwrite that checkout's hooks: the explicit `pnpm install` rows, and every
- * `pnpm run` or `pnpm exec` in a copy without `node_modules`, which pnpm 11 precedes with an install
+ * `pnpm run` or `pnpm exec` in a copy without `node_modules`, which pnpm precedes with an install
  * (`verifyDepsBeforeRun`).
  *
  * The guard is set once on the run's own environment, not per command, so no call site can miss it: the acceptance

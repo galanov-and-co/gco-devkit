@@ -2,10 +2,9 @@
  * Unit tests for the `dev use-local-deps` / `dev use-published-deps` helpers.
  *
  * gco-devkit#483: the overrides go into `pnpm-workspace.yaml`, NOT the root
- * `package.json`. pnpm 11 reads `overrides` only from the workspace file and
- * silently ignores a `pnpm` block in `package.json`, and every project this
- * tool serves pins pnpm 11 via `packageManager`. The write half therefore has
- * exactly one destination; the removal half reaches both, so a project that ran
+ * `package.json`. pnpm reads `overrides` only from the workspace file, never
+ * from a `pnpm` block in `package.json`. The write half therefore has exactly
+ * one destination; the removal half reaches both, so a project that ran
  * the old tool is left clean rather than carrying an inert block forever.
  *
  * The workspace file is edited through `yaml`'s `parseDocument`, so the
@@ -13,6 +12,7 @@
  * byte-for-byte, not eyeballed.
  */
 
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -25,6 +25,7 @@ import {
   usePublishedDeps,
 } from './deps.js';
 import { DEPENDENCY_OVERRIDES } from '../dependencies/sources.js';
+import { TEMPLATES_DIR } from '../scaffold/templates-dir.js';
 
 const tempDirs: string[] = [];
 
@@ -107,12 +108,16 @@ describe('dev dependency helpers', () => {
 /**
  * The `overrides` block exactly as `templates/root/pnpm-workspace.yaml.eta`
  * renders it (gco-devkit#593): a quoted `name@range` key under its `# reason`
- * and `# RETIRE:` comment lines. `create.integration.test.ts` pins the rendered
- * lines to this shape; the esbuild fixtures below cover only a bare key with no
- * comments, which is not what a scaffold carries.
+ * and `# RETIRE:` comment lines, after the `catalog:` entries every project
+ * carries, read from the template itself: one of them names a first-party
+ * package. `create.integration.test.ts` pins the rendered lines to this shape;
+ * the esbuild fixtures below cover only a bare key with no comments, which is
+ * not what a scaffold carries.
  */
 const RENDERED_OVERRIDES =
-  'overrides:\n' +
+  /^overrides:\n(?: {2}.*\n)+/m.exec(
+    readFileSync(path.join(TEMPLATES_DIR, 'root/pnpm-workspace.yaml.eta'), 'utf8'),
+  )![0] +
   DEPENDENCY_OVERRIDES.map(
     (entry) =>
       `  # ${entry.reason}\n  # RETIRE: ${entry.expiry}\n  '${entry.selector}': ${entry.floor}\n`,
@@ -400,7 +405,7 @@ describe('usePublishedDeps — cleans both locations (gco-devkit#483)', () => {
 
   /**
    * The migration case: a project that ran the pre-#483 tool carries an inert
-   * `pnpm.overrides` block in package.json that pnpm 11 never reads. Leaving it
+   * `pnpm.overrides` block in package.json that pnpm never reads. Leaving it
    * behind would mean `use-published-deps` reports success over a file that
    * still names the local checkout.
    */

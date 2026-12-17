@@ -108,8 +108,8 @@ describe('every derived member installed under the mobile app resolves to one ve
   });
 
   it('the packages the hazard actually lives in are singletons, not exclusions', () => {
-    // The four exclusions are a web-only colour shim, a build-time upload CLI,
-    // a build-time Flow parser and a test formatter. This pins that none of them
+    // The five exclusions are build-time asset path helpers, a web-only colour shim,
+    // a build-time upload CLI, a build-time Flow parser and a test formatter. This pins that none of them
     // is `react`, a React renderer, or the scheduler behind one — i.e. that the
     // list has not drifted into covering the thing the gate exists for. Asserted against the SUBTREE directly, so it holds even if an
     // exclusion were added for one of them.
@@ -127,10 +127,11 @@ describe('every derived member installed under the mobile app resolves to one ve
 });
 
 describe('the singleton exclusion list is bounded, justified and self-retiring', () => {
-  it('names exactly the four measured on a fresh scaffold, each with a reason and an expiry', () => {
+  it('names exactly the five measured on a fresh scaffold, each with a reason and an expiry', () => {
     // Pinned by NAME, so any entry beyond these is a deliberate act with a review attached
     // rather than a line someone adds to make a red gate green.
     expect(SINGLETON_EXCLUSIONS.map((entry) => entry.name)).toEqual([
+      '@react-native/asset-utils',
       '@react-native/normalize-colors',
       '@sentry/cli',
       'flow-parser',
@@ -147,7 +148,7 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
   it('polices itself — an entry that suppresses nothing fails, naming its expiry', () => {
     // The retirement checker (`security-scanning.md` §6). For each entry the
     // assertion is re-run WITHOUT it; an unchanged result means upstream has
-    // converged and the entry is dead. This is what stops the four surviving the
+    // converged and the entry is dead. This is what stops the five surviving the
     // duplicates they were written for.
     expect(
       staleExclusions({

@@ -88,6 +88,8 @@ const CGA = 'tools/create-gco-app';
 export const RECORDS_MAP = Object.freeze([
   // The npm manager reads the pnpm catalogs; `templates/root/pnpm-workspace.yaml.eta` renders them.
   { source: `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`, generated: ['pnpm-workspace.yaml'] },
+  // The npm manager reads `packageManager`; `templates/root/package.json.eta` renders it.
+  { source: `${CGA}/dependencies/package-manager/package.json`, generated: ['package.json'] },
   // The gomod manager. `go.mod.eta` and `.golangci.yml.eta` both read its `go` line.
   { source: `${CGA}/dependencies/go/go.mod`, generated: ['go.mod', '.golangci.yml'] },
   // The preset's regex managers: the scanner images in the root scripts, `vrt-runner` in the website's.
