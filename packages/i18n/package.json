@@ -3,6 +3,7 @@
   "version": "4.2.1",
   "type": "module",
   "description": "The message runtime and its compiler, locale-aware Intl wrappers, a BCP 47 tag type, an Intl capability probe, and the language registry with its matcher",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

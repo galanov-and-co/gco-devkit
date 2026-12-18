@@ -69,3 +69,13 @@ pnpm install
 
 Releases are automated via Release Please. Merge conventional commits to `main` to trigger release PRs. Each package
 releases independently (`separate-pull-requests: true`).
+
+## Contributing
+
+Contributions from outside Galanov & Co are not open yet.
+
+## Licence
+
+The code is licensed under Apache-2.0; see [LICENSE](LICENSE). The scaffold templates in
+[`tools/create-gco-app/templates/`](tools/create-gco-app/templates/) are licensed under MIT-0, so a generated project
+owes Galanov & Co no notice. [NOTICE](NOTICE) lists the third-party material this repository carries and its licences.

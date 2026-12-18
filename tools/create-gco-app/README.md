@@ -395,3 +395,9 @@ The following variables are available in `.eta` template files:
 - Playwright test scaffold
 - Page object model base class
 - Global setup with wait-for-server helper
+
+## Licence
+
+The tool's code is licensed under Apache-2.0. The templates it copies into a project, everything under `templates/`,
+are licensed under MIT-0 ([`templates/LICENSE`](templates/LICENSE)), so a generated project owes Galanov & Co no notice
+and carries no licence file of ours.

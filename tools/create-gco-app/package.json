@@ -2,6 +2,7 @@
   "name": "@galanov-and-co/create-gco-app",
   "version": "10.4.0",
   "description": "Scaffold generator CLI for gco projects",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

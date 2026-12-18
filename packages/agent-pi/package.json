@@ -3,6 +3,7 @@
   "version": "1.0.3",
   "type": "module",
   "description": "The Pi harness of @galanov-and-co/agent, on Node and at the edge: pi({ auth }), passed to createAgent",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

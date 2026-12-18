@@ -3,6 +3,7 @@
   "version": "1.1.2",
   "type": "module",
   "description": "Agents behind one generic core on Node and at the edge, each harness its own package: createAgent, run(), image(), tools, routing with fallback, the event log",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

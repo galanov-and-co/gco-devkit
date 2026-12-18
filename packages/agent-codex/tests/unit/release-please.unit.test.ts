@@ -64,7 +64,7 @@ describe('release-please registration of packages/agent-codex', () => {
     expect(source).toContain(`export const VERSION = '${declared}'; // x-release-please-version`);
   });
 
-  it('is publishable: not private, restricted to GitHub Packages as the core is, shipping dist/ and its README', () => {
+  it('is publishable: not private, restricted to GitHub Packages as the core is, shipping dist/, its README and its NOTICE', () => {
     const pkg = readJson(PACKAGE_JSON);
     const core = readJson(path.join(REPO_ROOT, 'packages', 'agent', 'package.json'));
     expect(pkg['name']).toBe('@galanov-and-co/agent-codex');
@@ -74,7 +74,7 @@ describe('release-please registration of packages/agent-codex', () => {
       access: 'restricted',
     });
     expect(pkg['publishConfig']).toEqual(core['publishConfig']);
-    expect(pkg['files']).toEqual(['dist', 'README.md']);
+    expect(pkg['files']).toEqual(['dist', 'README.md', 'NOTICE']);
     expect(pkg['repository']).toEqual({
       type: 'git',
       url: 'git+https://github.com/galanov-and-co/gco-devkit.git',

@@ -3,6 +3,7 @@
   "version": "1.1.2",
   "type": "module",
   "description": "The Codex harness of @galanov-and-co/agent, on Node: codex({ auth }), passed to createAgent",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -20,7 +21,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",
