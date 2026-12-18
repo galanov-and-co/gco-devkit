@@ -36,8 +36,9 @@ inputs:
     default: ''
   cloudflare-account-id:
     description: >-
-      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for the version probe. A Build Output release's probe
-      (`cf observability tail`) reads the account from it alone; the wrangler probe does not need it.
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for the version probe (`wrangler tail`, or
+      `cf observability tail`). Empty (the default): the tool looks the account up from the token. Pass it when that
+      lookup fails, such as a token that reaches more than one account.
     required: false
     default: ''
 
