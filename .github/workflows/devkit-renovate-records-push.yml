@@ -23,7 +23,7 @@ on:
   workflow_run:
     workflows: [Renovate records]
     types: [completed]
-    branches: ["renovate/**"]
+    branches: ["renovate/**", "release-age-exceptions/remove"]
 
 # The built-in token reads the repository (the fetch of an absent commit, the re-read of the branch after a failed
 # push) and the triggering run's artifact. The push goes out as the GitHub App, with a token minted below.
@@ -39,14 +39,15 @@ concurrency:
 jobs:
   push:
     name: Push the acceptance records
-    # A successful push run of the write workflow's file in this repository, on a Renovate branch, whose head commit
-    # is not the records bot's own.
+    # A successful push run of the write workflow's file in this repository, on a Renovate branch or the release-age
+    # cleanup's, whose head commit is not the records bot's own.
     if: >-
       ${{
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
-        startsWith(github.event.workflow_run.head_branch, 'renovate/') &&
+        (startsWith(github.event.workflow_run.head_branch, 'renovate/') ||
+          github.event.workflow_run.head_branch == 'release-age-exceptions/remove') &&
         github.event.workflow_run.path == '.github/workflows/devkit-renovate-records.yml' &&
         github.event.workflow_run.head_commit.author.email != '329586839+galanov-and-co-bot[bot]@users.noreply.github.com'
       }}

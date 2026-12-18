@@ -6,7 +6,9 @@
 # - `weekly`: Mondays and on dispatch. Finds the repositories with an expired exception, with a read-only token. It
 #   fails on whatever it cannot read, and the other repositories are cleaned all the same.
 # - `cleanup`: for each of those, a pull request that deletes the lines and merges itself on green. The lockfile records
-#   no exception, so nothing is installed. It fails when that pull request has been open for over a day.
+#   no exception, so nothing is installed. It fails when that pull request has been open for over a day. In gco-devkit,
+#   a removal from create-gco-app's template changes the acceptance records, which `devkit-renovate-records.yml` writes
+#   on that branch as it does on a Renovate one.
 # The form of an exception is checked on every pull request, inside `gco-secret-scan.yml`.
 
 name: Release-age exceptions

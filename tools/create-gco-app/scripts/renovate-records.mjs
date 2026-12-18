@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * The acceptance records of a Renovate branch: which ones may change, and the push of the bot's commit that changes
- * them.
+ * them. The weekly release-age cleanup's branch (`CLEANUP_BRANCH`) gets the same treatment: it deletes expired
+ * exceptions from the scaffold's workspace template, which changes the records just as a catalog move does.
  *
  *   node tools/create-gco-app/scripts/renovate-records.mjs changed
  *   node tools/create-gco-app/scripts/renovate-records.mjs check --sources
@@ -103,6 +104,8 @@ export const RECORDS_MAP = Object.freeze([
   { source: `${CGA}/templates/components/worker/base/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/d1/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/postgres/Dockerfile.eta`, generated: ['Dockerfile'] },
+  // Not a Renovate source: `devkit-release-age-exceptions.yml` deletes the expired exceptions it carries.
+  { source: `${CGA}/templates/root/pnpm-workspace.yaml.eta`, generated: ['pnpm-workspace.yaml'] },
   // The github-actions manager and the preset's `renovate-version` manager: the plain (not `.eta`) workflow templates.
   ...['check-overrides', 'cleanup-storage', 'issue-reference', 'renovate', 'renovate-config'].map((name) => ({
     source: `${CGA}/templates/.github/workflows/common/${name}.yml`,
@@ -246,18 +249,21 @@ function requireSha(name) {
   return value;
 }
 
-/** A `renovate/` branch name git accepts as a ref and a refspec cannot misread. */
+/** The branch `devkit-release-age-exceptions.yml` opens its pull request from. */
+export const CLEANUP_BRANCH = 'release-age-exceptions/remove';
+
+/** A `renovate/` branch name, or `CLEANUP_BRANCH`, that git accepts as a ref and a refspec cannot misread. */
 function requireBranch() {
   const value = process.env['HEAD_BRANCH'] ?? '';
   const valid =
-    value.startsWith('renovate/') &&
+    (value.startsWith('renovate/') || value === CLEANUP_BRANCH) &&
     /^[A-Za-z0-9._/-]+$/.test(value) &&
     !value.includes('..') &&
     !value.includes('//') &&
     !value.endsWith('/') &&
     !value.endsWith('.lock') &&
     !value.split('/').some((part) => part.startsWith('.'));
-  if (!valid) throw new Refusal(`HEAD_BRANCH is not a renovate/ branch name: '${value}'`);
+  if (!valid) throw new Refusal(`HEAD_BRANCH is neither a renovate/ branch name nor ${CLEANUP_BRANCH}: '${value}'`);
   return value;
 }
 

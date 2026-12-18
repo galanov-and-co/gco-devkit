@@ -29,6 +29,7 @@ import { CATALOG_PATH as CATALOG_FILE } from './release-gate.mjs';
 import {
   BOT_EMAIL,
   BOT_NAME,
+  CLEANUP_BRANCH,
   catalogVersion,
   catalogWrangler,
   COMPAT_DATE,
@@ -950,6 +951,17 @@ function expectReachedPush(result: Run): void {
 }
 
 describe('push', () => {
+  it('takes the release-age cleanup branch, and refuses a branch that is neither it nor renovate/', () => {
+    const { ci, env } = approved();
+    const refused = run(ci, ['push'], { ...env, HEAD_BRANCH: 'feature/records' });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(`nor ${CLEANUP_BRANCH}: 'feature/records'`);
+    expect(subcommands(refused)).not.toContain('push');
+    const cleanup = run(ci, ['push'], { ...env, HEAD_BRANCH: CLEANUP_BRANCH });
+    expect(cleanup.stderr).not.toContain('HEAD_BRANCH');
+    expect(subcommands(cleanup)).toContain('push');
+  });
+
   it("pushes check's tree as the bot's child of head_sha, with the lease", () => {
     const { f, ci, tree, env } = approved();
     const result = run(ci, ['push'], env);
@@ -1253,6 +1265,11 @@ const EXCLUDED: Record<string, string> = {
     "a unit test no scaffold renders; the dockerfile manager's name pattern matches it, but it holds no FROM line",
 };
 
+/** Mapped sources no Renovate manager reads, and the workflow that changes each. */
+const NOT_RENOVATE: Record<string, string> = {
+  [`${CGA}/templates/root/pnpm-workspace.yaml.eta`]: 'devkit-release-age-exceptions.yml',
+};
+
 /** Which data source each `it.dependencies.<field>` a template reads comes from; null when no manager tracks it. */
 const FIELD_SOURCES: Record<string, string | null> = {
   catalog: `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`,
@@ -1298,7 +1315,12 @@ describe("the map's contract", () => {
     expect(tracked).toContain(TOOLCHAIN);
     const sources = RECORDS_MAP.map((row) => row.source);
     for (const file of Object.keys(EXCLUDED)) expect(sources, `${file} is excluded and mapped`).not.toContain(file);
-    expect([...sources, ...Object.keys(EXCLUDED)].sort()).toEqual(tracked);
+    for (const file of Object.keys(NOT_RENOVATE)) {
+      expect(sources, `${file} is changed by ${NOT_RENOVATE[file]}`).toContain(file);
+      expect(tracked, `${file} is said to be no Renovate source`).not.toContain(file);
+    }
+    const renovateSources = sources.filter((file) => !(file in NOT_RENOVATE));
+    expect([...renovateSources, ...Object.keys(EXCLUDED)].sort()).toEqual(tracked);
     for (const row of RECORDS_MAP) {
       if (row.source.includes('/templates/')) expect(row.generated, row.source).toContain(renderedName(row.source));
     }
