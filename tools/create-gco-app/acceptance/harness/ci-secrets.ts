@@ -53,10 +53,12 @@ export const SHARED_SECRETS = [
 export const BUILTIN_TOKEN = 'GITHUB_TOKEN';
 
 /**
- * The organization secret that authenticates every read of a private
- * `@galanov-and-co/*` package — npm (`npm.pkg.github.com`) and container
- * (`ghcr.io`) alike. A classic PAT with `read:packages`; the ONLY credential that
- * can reach an unlinked (`repository: null`) package.
+ * The organization secret that authenticates a read of a private `@galanov-and-co/*`
+ * package from any repository other than the one that published it — npm
+ * (`npm.pkg.github.com`) and container (`ghcr.io`) alike. A classic PAT with
+ * `read:packages`. The packages are linked to gco-devkit, so a calling repository's
+ * built-in token cannot read them; gco-devkit's own CI reads them with its built-in
+ * token (`devkitOwnCiReadsWithBuiltinToken`).
  */
 export const PACKAGES_SECRET = 'GH__CI__PACKAGES_R_TOKEN';
 
@@ -72,7 +74,7 @@ export const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
  * The reusables a caller may still declare `packages: read` for: each reads a ghcr.io
  * image the CALLING REPO ITSELF published (the deploy door's digest reads in the
  * staging deploy). That image is repo-linked, so the built-in token legitimately
- * reads it — no org secret needed, and no unlinked package involved. The production
+ * reads it — no org secret needed, and no gco-devkit package involved. The production
  * deploy is not one: its caller declares `packages: write` to move `prod`, a publish
  * scope (b3) exempts on its own.
  */
@@ -191,7 +193,7 @@ function withoutYamlComments(text: string): string {
 
 /**
  * A LITERAL organization-namespaced container image (`ghcr.io/galanov-and-co/vrt-runner`).
- * Unlinked (`repository: null`) exactly like the npm packages, so the built-in
+ * Linked to gco-devkit exactly like the npm packages, so a calling repository's built-in
  * token cannot read it. Contrast `ghcr.io/${{ github.repository }}/…`, which
  * names an image the CALLING REPO itself published — repo-linked, and readable
  * with the built-in token.
@@ -204,7 +206,7 @@ export function declaresPackagesWrite(text: string): boolean {
 }
 
 /**
- * Does this file log in to ghcr.io in order to PULL a private, unlinked
+ * Does this file log in to ghcr.io in order to PULL a private
  * `galanov-and-co/*` image (the vrt-runner)? Three exclusions, each principled:
  *
  *   - no `docker/login-action` → not a credentialed pull at all.
@@ -238,9 +240,9 @@ export function readsPrivatePackages(text: string): boolean {
  * The password a `docker/login-action` against ghcr.io presents. Returns the
  * secret NAME (e.g. `GH__CI__PACKAGES_R_TOKEN`), or `undefined` when there is no such
  * login. Of a `secrets.<FULL> || secrets.<OLD>` pair it returns the full name; the
- * pair itself is held by `devkit-secret-full-names.unit.test.ts`. Kept pure so the negative below can prove it rejects a `GITHUB_TOKEN`
- * login — the shape that will 403 once the last Actions-access grant is
- * removed.
+ * pair itself is held by `devkit-secret-full-names.unit.test.ts`. Kept pure so the negative below can prove it
+ * tells a `GITHUB_TOKEN` login apart — the shape that 403s in a reusable, whose calling repository's token
+ * reaches no package linked to gco-devkit.
  */
 export function ghcrLoginPassword(text: string): string | undefined {
   const m =
@@ -307,7 +309,7 @@ export function declaresPackagesSecret(yamlText: string): boolean {
  * workflow-level `env:`, the only place in a reusable that admits `secrets`
  * (`jobs.<id>.with.<input>` does not, which is why this is not a 30-call-site
  * change). Without this line the composite sees an empty `GH_PACKAGES_TOKEN`,
- * silently falls back to `github.token`, and 403s on an unlinked package.
+ * silently falls back to `github.token`, and 403s on a package linked to gco-devkit.
  */
 export function mapsPackagesEnv(yamlText: string): boolean {
   const env = asRecord(asRecord(parseYaml(yamlText))?.['env']);
@@ -470,36 +472,73 @@ export async function registryAuthIsWired(): Promise<boolean> {
   }
 }
 
+/** gco-devkit's own triggered workflows that install its packages or pull its image. */
+export const DEVKIT_OWN_PACKAGE_READERS = ['devkit-ci.yml', 'devkit-acceptance-nightly.yml'] as const;
+
+const AUTH_STEP = 'Authenticate to GitHub Packages (npm)';
+
 /**
- * The same predicate, applied to devkit's OWN `Build & Test` workflow — which is the one
- * place in the portfolio that actually fetches a `@galanov-and-co/*` tarball from the
- * registry (gco-devkit#304).
+ * How gco-devkit's OWN CI reads the packages it publishes, as a list of problems (empty when it holds).
  *
- * WHY THIS EXISTS SEPARATELY FROM `registryAuthIsWired`. The guard above was written
- * against the composite and pointed only at the composite, and the naive form it forbids
- * — a credential appended to `~/.npmrc` — went on shipping in `devkit-ci.yml`, out of its
- * reach, for as long as the composite was clean. Everywhere else `@galanov-and-co/*`
- * resolves as a workspace link, so this workflow is the only consumer that can fail; the
- * guard covering everything except the only consumer is the gap that let it stand.
+ * Every `@galanov-and-co/*` package and the `vrt-runner` image are published from gco-devkit and linked to it,
+ * so the built-in token reads them in any job that grants `packages: read`. These workflows use no
+ * organization package token at all, which keeps them working on a repository no organization secret reaches.
+ * Each must:
+ *   - name no `GH__CI__PACKAGES_R_TOKEN`;
+ *   - write `${{ github.token }}` in every registry auth step, to the job-owned userconfig with a
+ *     leading-newline printf (`writesCredentialWherePnpmReadsIt`), in a job that grants `packages: read`;
+ *   - log in to ghcr.io with `secrets.GITHUB_TOKEN`, in a job that grants `packages: read`.
  *
- * WHAT `writesCredentialWherePnpmReadsIt` MEANS HERE, since this workflow does not use
- * `actions/setup-node`'s `registry-url` and so has no redirect handed to it: it must
- * CREATE the redirect. `${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}` picks a
- * job-owned file and the step exports it to `$GITHUB_ENV`, so the nested `pnpm install`
- * the e2e spawns four processes down reads the file this job wrote rather than whatever
- * `$HOME/.npmrc` happens to hold on a long-lived self-hosted runner. `$RUNNER_TEMP` is
- * emptied by the job-completed hook and is not on the fleet's periodic
- * credential-reclaim list; `/root/.npmrc` is on it, deliberately, which is why a job may
- * not depend on that path.
+ * The file is the npm userconfig's only writer for the nested `pnpm install` a scaffolder test spawns
+ * four processes down: `${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}` and its export to `$GITHUB_ENV`,
+ * never `$HOME/.npmrc`, which the self-hosted fleet's credential reclaim deletes.
  */
-export async function devkitOwnCiAuthIsWired(): Promise<boolean> {
-  try {
-    return selectsPackagesTokenWithFallback(
-      await readFile(path.join(DEVKIT_ROOT, '.github/workflows/devkit-ci.yml'), 'utf-8'),
-    );
-  } catch {
-    return false;
+export function devkitOwnCiPackageReadProblems(file: string, text: string): string[] {
+  const problems: string[] = [];
+  if (text.includes(PACKAGES_SECRET)) problems.push(`${file} names ${PACKAGES_SECRET}`);
+  if (!writesCredentialWherePnpmReadsIt(text)) {
+    problems.push(`${file} does not write the credential to the userconfig with a leading-newline printf`);
   }
+  const doc = asRecord(parseYaml(text));
+  const jobs = asRecord(doc?.['jobs']) ?? {};
+  let authSteps = 0;
+  for (const [jobKey, job] of Object.entries(jobs)) {
+    const steps = asRecord(job)?.['steps'];
+    if (!Array.isArray(steps)) continue;
+    const readsPackages = grantsPackagesRead(effectivePermissions(doc, jobKey));
+    for (const raw of steps) {
+      const step = asRecord(raw);
+      if (!step) continue;
+      if (step['name'] === AUTH_STEP) {
+        authSteps += 1;
+        const token = asRecord(step['env'])?.['TOKEN'];
+        if (token !== '${{ github.token }}') {
+          problems.push(`${file}#${jobKey}: the auth step's TOKEN is not \${{ github.token }}`);
+        }
+        if (!readsPackages) problems.push(`${file}#${jobKey}: writes the registry credential without packages: read`);
+      }
+      const uses = step['uses'];
+      const withs = asRecord(step['with']);
+      if (typeof uses === 'string' && uses.startsWith('docker/login-action') && withs?.['registry'] === 'ghcr.io') {
+        if (withs['password'] !== '${{ secrets.GITHUB_TOKEN }}') {
+          problems.push(`${file}#${jobKey}: logs in to ghcr.io with something other than secrets.GITHUB_TOKEN`);
+        }
+        if (!readsPackages) problems.push(`${file}#${jobKey}: logs in to ghcr.io without packages: read`);
+      }
+    }
+  }
+  if (authSteps === 0) problems.push(`${file} has no "${AUTH_STEP}" step`);
+  return problems;
+}
+
+/** `devkitOwnCiPackageReadProblems` over every file of `DEVKIT_OWN_PACKAGE_READERS`. */
+export async function devkitOwnCiReadsWithBuiltinToken(): Promise<string[]> {
+  const problems: string[] = [];
+  for (const file of DEVKIT_OWN_PACKAGE_READERS) {
+    const text = await readFile(path.join(DEVKIT_ROOT, '.github/workflows', file), 'utf-8');
+    problems.push(...devkitOwnCiPackageReadProblems(file, text));
+  }
+  return problems;
 }
 
 /**
