@@ -33,6 +33,8 @@ export interface Decision {
   readonly hermes: boolean;
   /** The selected acceptance files, package-relative; empty when the path rule, a release pull request or a green nightly skips the suite. */
   readonly selected: string[];
+  /** The selected files no CI job runs (`LOCAL_FILES`), which a person runs locally; a subset of `selected`. */
+  readonly local: string[];
   readonly parity: boolean;
   readonly files: FileClass[];
   readonly closure: string[];
@@ -78,6 +80,14 @@ export function greenFullRunExists(
 ): { runId: number; url: string } | undefined;
 export function githubApi(apiPath: string, env?: Readonly<Record<string, string | undefined>>): unknown;
 export function decide(root: string, env: Readonly<Record<string, string | undefined>>, deps?: Deps): Decision;
-export function flagsFor(selected: readonly string[]): { run: boolean; visual: boolean; hermes: boolean; selected: string[] };
+export function flagsFor(selected: readonly string[]): {
+  run: boolean;
+  visual: boolean;
+  hermes: boolean;
+  selected: string[];
+  local: string[];
+};
+export function localLines(decision: Decision): string[];
+export function localAnnotation(decision: Decision): string;
 export function summary(decision: Decision): string;
 export function stepLog(decision: Decision): string;

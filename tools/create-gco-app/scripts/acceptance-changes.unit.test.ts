@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
 import { CATALOG_PATH, catalogPins, CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
-import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
+import { fleetFiles, HERMES_FILE, LOCAL_FILES, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
   nonReleaseFiles,
@@ -33,6 +33,7 @@ import {
   NIGHTLY_WORKFLOW,
   githubApi,
   linkedPackageDirs,
+  localAnnotation,
   readWorkspace,
   stepLog,
   summary,
@@ -661,6 +662,44 @@ describe('the selection behind the path rule', () => {
     const mobile = decideFiles(['tools/create-gco-app/templates/components/mobile/app.config.ts.eta']);
     expect(mobile.selected).toContain(HERMES_FILE);
     expect({ visual: mobile.visual, hermes: mobile.hermes }).toEqual({ visual: false, hermes: true });
+  });
+
+  it('a change that selects only a local file sets no run flag and names the file and its command', () => {
+    const e2e = 'acceptance/tests/run-e2e-checks.acceptance.test.ts';
+    const d = decideFiles([`tools/create-gco-app/${e2e}`]);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected, local: d.local }).toEqual({
+      run: false,
+      visual: false,
+      hermes: false,
+      selected: [e2e],
+      local: [e2e],
+    });
+    const command = `GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers pnpm -C tools/create-gco-app test:acceptance:shared ${e2e}`;
+    expect(stepLog(d)).toContain(`run locally, no CI job runs them (1): ${e2e}\n  ${command}\n`);
+    expect(summary(d)).toContain(`run locally, no CI job runs them (1): ${e2e}`);
+    expect(summary(d)).toContain(command);
+    expect(localAnnotation(d)).toBe(
+      `::warning title=Acceptance files to run locally::No CI job runs ${e2e}. Run them locally before merge: ${command}\n`,
+    );
+  });
+
+  it('a change that selects everything names every local file beside the fleet files', () => {
+    const d = decideFiles(['tools/create-gco-app/src/index.ts']);
+    expect(d.selection?.all).toBe(true);
+    expect(d.run).toBe(true);
+    expect([...d.local].sort()).toEqual([...LOCAL_FILES].sort());
+    for (const local of LOCAL_FILES) expect(fleetFiles(d.selected)).not.toContain(local);
+    expect(stepLog(d)).toMatch(/^run locally, no CI job runs them \(4\): /m);
+  });
+
+  it('a selection with no local file names none and annotates nothing', () => {
+    const d = decideFiles([worker, 'tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
+    expect(d.local.filter((f) => !LOCAL_FILES.includes(f))).toEqual([]);
+    const none = decideFiles(['README.md']);
+    expect(none.local).toEqual([]);
+    expect(localAnnotation(none)).toBe('');
+    expect(stepLog(none)).not.toContain('run locally');
+    expect(summary(none)).not.toContain('run locally');
   });
 
   it('a change whose selection holds no fleet file sets no flag: the scaffold list alone', () => {

@@ -23,6 +23,9 @@
  * - `run`: the acceptance suite's fleet shards. True when `selected` holds a file the fleet runs (`fleetFiles`).
  * - `visual`: `run-website-visual`, in `acceptance-hosted`. True when `selected` holds it.
  * - `hermes`: `run-mobile-hermes-export`, in `acceptance-hosted`. True when `selected` holds it.
+ * - The selected files no CI job runs (`LOCAL_FILES` in `acceptance-shards.mjs`) are named, with the commands that run
+ *   them, in the step log, the summary and a warning annotation, so a person runs them locally before merge. They set
+ *   no flag: a selection of them alone leaves `run` false.
  * - `parity`: `acceptance-parity`. False only when every changed file is in the skip set: a file of a workspace package
  *   outside create-gco-app's dependency closure, a Markdown file outside `tools/create-gco-app/`, or
  *   `.release-please-manifest.json`. Any other file runs it, an unlisted root file included.
@@ -56,7 +59,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { CATALOG_PATH, readCommittedScaffoldList, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.ts';
 import { discoverDevkitPackages } from '../src/dev/devkit-packages.ts';
-import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
+import { fleetFiles, HERMES_FILE, localFiles, localRunCommands, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 
 export const CREATE_GCO_APP = 'tools/create-gco-app';
 /** The packages the closure must hold: the scaffolder, and the i18n CLI its scaffolds run. */
@@ -437,7 +440,8 @@ export function decide(root, env, deps = {}) {
 
 /**
  * The job flags of a selection: `run` when it holds a file the fleet runs, `visual` and `hermes` when it holds their
- * hosted file, and `selected` the files themselves.
+ * hosted file, `selected` the files themselves, and `local` the selected files no CI job runs, which a person runs
+ * locally (`LOCAL_FILES` in `acceptance-shards.mjs`).
  */
 export function flagsFor(selected) {
   return {
@@ -445,7 +449,30 @@ export function flagsFor(selected) {
     visual: selected.includes(VISUAL_FILE),
     hermes: selected.includes(HERMES_FILE),
     selected: [...selected],
+    local: localFiles(selected),
   };
+}
+
+/**
+ * The lines that name the selected files no CI job runs, and the commands that run them locally; none when the
+ * selection holds none.
+ */
+export function localLines(decision) {
+  if (decision.local.length === 0) return [];
+  return [
+    `run locally, no CI job runs them (${decision.local.length}): ${decision.local.join(' ')}`,
+    ...localRunCommands(decision.local).map((command) => `  ${command}`),
+  ];
+}
+
+/**
+ * A warning annotation naming the selected files no CI job runs, so the run's page shows them; empty when there are
+ * none. A warning fails no job.
+ */
+export function localAnnotation(decision) {
+  if (decision.local.length === 0) return '';
+  const commands = localRunCommands(decision.local).join('; ');
+  return `::warning title=Acceptance files to run locally::No CI job runs ${decision.local.join(' ')}. Run them locally before merge: ${commands}\n`;
 }
 
 /** What one path's match selects, in words. */
@@ -476,6 +503,16 @@ export function summary(decision) {
     `selected (${decision.selected.length}): ${decision.selected.join(' ') || 'none'}`,
     '',
   ];
+  if (decision.local.length > 0) {
+    lines.push(
+      `run locally, no CI job runs them (${decision.local.length}): ${decision.local.join(' ')}`,
+      '',
+      '```bash',
+      ...localRunCommands(decision.local),
+      '```',
+      '',
+    );
+  }
   if (decision.closure.length > 0) lines.push(`create-gco-app's closure: ${decision.closure.join(', ')}`, '');
   if (decision.linked.length > 0) lines.push(`linked packages: ${decision.linked.join(', ')}`, '');
   if (decision.files.length > 0) {
@@ -513,6 +550,7 @@ export function stepLog(decision) {
   const lines = [
     `run: ${decision.run}, visual: ${decision.visual}, hermes: ${decision.hermes}, parity: ${decision.parity} (${decision.reason})`,
     `selected (${decision.selected.length}): ${decision.selected.join(' ') || 'none'}`,
+    ...localLines(decision),
   ];
   if (decision.closure.length > 0) lines.push(`create-gco-app's closure: ${decision.closure.join(', ')}`);
   if (decision.linked.length > 0) lines.push(`linked packages: ${decision.linked.join(', ')}`);
@@ -546,6 +584,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       `selected=${decision.selected.join(' ')}\n`;
     process.stdout.write(out);
     process.stdout.write(stepLog(decision));
+    process.stdout.write(localAnnotation(decision));
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(decision));
   } catch (err) {

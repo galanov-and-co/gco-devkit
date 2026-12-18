@@ -4,6 +4,7 @@ export const DURATIONS_FILE: string;
 export const VISUAL_FILE: string;
 export const HERMES_FILE: string;
 export const HOSTED_FILES: readonly string[];
+export const LOCAL_FILES: readonly string[];
 
 export type Lane = 'shared' | 'private';
 export type Mode = 'run' | 'structure';
@@ -34,6 +35,8 @@ export function pack(weighted: readonly Weighted[], bound: number): Entry[];
 export function groups(mode: string, files: readonly string[]): { lane: Lane; files: string[] }[];
 export function fullRunFiles(files: readonly string[]): string[];
 export function fleetFiles(files: readonly string[]): string[];
+export function localFiles(files: readonly string[]): string[];
+export function localRunCommands(files: readonly string[]): string[];
 export function parseSelection(value: string, suite: readonly string[]): string[];
 export function matrix(
   mode: string,
