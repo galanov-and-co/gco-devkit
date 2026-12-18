@@ -8,8 +8,9 @@
  *
  * The registry install is the one thing stood in for. The injected `pnpm` runs, for `install`, lefthook's own
  * postinstall script from this workspace, in the target directory and the environment `createProject` hands it,
- * which is what the real install runs there; and for `exec lefthook install`, the same lefthook binary. `git init`,
- * the commit and lefthook's decisions are real.
+ * which is what the real install runs there, and writes a minimal lockfile (`STAND_IN_LOCKFILE`) so step 10.2 pins
+ * the released Worker; and for `exec lefthook install`, the same lefthook binary. `git init`, the commit and
+ * lefthook's decisions are real.
  */
 
 import { execFile } from 'node:child_process';
@@ -96,6 +97,7 @@ function pnpmStandIn(fail?: string): {
         cwd: targetDir,
         env: { ...applyRunEnvironment(environment), INIT_CWD: targetDir },
       });
+      await writeFile(path.join(targetDir, 'pnpm-lock.yaml'), STAND_IN_LOCKFILE, 'utf-8');
     } else if (command === 'exec lefthook install') {
       await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir, env: applyRunEnvironment(environment) });
     }
@@ -103,6 +105,29 @@ function pnpmStandIn(fail?: string): {
   };
   return { run, calls };
 }
+
+/**
+ * The lockfile the stand-in install writes, shaped as pnpm 11 writes one: the package manager's own document, then
+ * the project's, whose importers include the one package release-please releases here, the `api` Worker.
+ */
+const STAND_IN_LOCKFILE = `lockfileVersion: '9.0'
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .: {}
+
+  edge/workers/api:
+    devDependencies:
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.0.0
+
+snapshots:
+
+  wrangler@4.0.0: {}
+`;
 
 const NO_SCHEMA = (): Promise<CommandOutcome> => Promise.resolve({ exitCode: 0, output: '' });
 
@@ -188,6 +213,14 @@ describe('createProject — step 11, the git hooks', () => {
     // The commit the hooks would refuse (it is on `main`) was made before them.
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
     expect(result.gitHooksPending).toBe(false);
+    // Step 10.2 pinned the released Worker from the install's lockfile, before the initial commit took the tree in.
+    const { stdout: committed } = await execFileAsync('git', ['ls-tree', '-r', '--name-only', 'HEAD'], {
+      cwd: targetDir,
+    });
+    expect(committed.split('\n')).toContain('edge/workers/api/release-deps.txt');
+    expect(await readFile(path.join(targetDir, 'edge/workers/api/release-deps.txt'), 'utf-8')).toMatch(
+      /^wrangler@4\.0\.0$/m,
+    );
   }, 180_000);
 
   it('reports a failed hook install instead of aborting the scaffold', async () => {
