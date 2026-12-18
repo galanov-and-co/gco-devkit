@@ -2,8 +2,9 @@ import { Command } from 'commander';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import * as p from '@clack/prompts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createProject } from '../create.js';
+import { createProject, RELEASE_DEPS_PENDING_NOTICE } from '../create.js';
 import { DEFAULT_I18N } from '../manifest/read.js';
 import {
   installOutsideAnyRepositoryNotice,
@@ -166,5 +167,31 @@ describe('create --i18n, as the command parses it', () => {
     ['a bare --i18n outranks a name given before it', ['--i18n', 'edge', '--i18n'], ['api', 'edge']],
   ])('%s', async (_case, flags, expected) => {
     expect(await localizedWorkersFor(...flags)).toEqual(expected);
+  });
+});
+
+describe('create, on a scaffold whose release-deps.txt are not written', () => {
+  it('warns with the release-deps notice', async () => {
+    const project = await mkdtemp(path.join(tmpdir(), 'cga-create-release-deps-'));
+    try {
+      vi.mocked(createProject).mockResolvedValueOnce({
+        unboundComponents: [],
+        openapiCodegenPending: false,
+        gitHooksPending: false,
+        releaseDepsPending: true,
+      });
+      const program = new Command();
+      program.exitOverride();
+      registerCreate(program);
+      await program.parseAsync(
+        ['create', project, '--org', 'o', '--domain', 'd.dev', '--website', 'main', '--no-install', '--no-git'],
+        { from: 'user' },
+      );
+      expect(p.log.warn).toHaveBeenCalledWith(RELEASE_DEPS_PENDING_NOTICE);
+    } finally {
+      vi.mocked(createProject).mockClear();
+      vi.mocked(p.log.warn).mockClear();
+      await rm(project, { recursive: true, force: true });
+    }
   });
 });

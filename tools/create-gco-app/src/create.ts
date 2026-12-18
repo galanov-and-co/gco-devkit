@@ -21,7 +21,7 @@
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
  */
 
-import { readdir, mkdir, writeFile, copyFile, symlink, lstat, readlink } from 'node:fs/promises';
+import { readdir, mkdir, readFile, writeFile, copyFile, symlink, lstat, readlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -496,6 +496,20 @@ function hasOpenapiConsumer(context: TemplateContext): boolean {
 }
 
 /**
+ * Whether release-please releases a node package of the project: one that commits a `release-deps.txt`. The filter
+ * `scripts/release-deps.mjs` applies to `.github/release-please-config.json`.
+ */
+async function releasesNodePackage(targetDir: string): Promise<boolean> {
+  const config = JSON.parse(await readFile(path.join(targetDir, '.github', 'release-please-config.json'), 'utf-8')) as {
+    'release-type'?: string;
+    packages?: Record<string, { 'release-type'?: string }>;
+  };
+  return Object.values(config.packages ?? {}).some(
+    (pkg) => (pkg['release-type'] ?? config['release-type'] ?? 'node') === 'node',
+  );
+}
+
+/**
  * The first path segments the first Go component serves in a new project: those of the `server.yaml`
  * `create` renders from `templates/root/packages/openapi/server.yaml.eta`.
  */
@@ -544,18 +558,19 @@ export interface CreateProjectResult {
    */
   gitHooksPending: boolean;
   /**
-   * True when the install wrote a lockfile but `scripts/release-deps.mjs` could not pin the released node packages
-   * from it (a `file:` dependency, a lockfile shape it does not read): the caller tells the operator to run it,
-   * because `release-deps.yml` fails the first pull request that changes the lockfile until they are committed.
+   * True when the project has a released node package and its `release-deps.txt` were not written: `install` was
+   * off, or `scripts/release-deps.mjs` could not pin from the lockfile the install wrote (a `file:` dependency, a
+   * lockfile shape it does not read). The caller tells the operator to run it, because `release-deps.yml` fails the
+   * first pull request that changes the lockfile until they are committed.
    */
   releaseDepsPending: boolean;
 }
 
 /** Printed when `createProject` returns `releaseDepsPending`. */
 export const RELEASE_DEPS_PENDING_NOTICE =
-  'The released packages\' release-deps.txt are not written: run `node scripts/release-deps.mjs` in the project, ' +
-  'which names what it could not pin, and commit what it writes, or the `Release deps current` check fails the ' +
-  'first pull request that changes the lockfile.';
+  'The released packages\' release-deps.txt are not written: once `pnpm install` has written the lockfile, run ' +
+  '`node scripts/release-deps.mjs` in the project, which names what it could not pin, and commit what it writes, ' +
+  'or the `Release deps current` check fails the first pull request that changes the lockfile.';
 
 /** Printed when `createProject` returns `gitHooksPending`. */
 export const GIT_HOOKS_PENDING_NOTICE =
@@ -818,6 +833,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     }
   } else {
     openapiCodegenPending = hasOpenapiConsumer(rootContext);
+    releaseDepsPending = await releasesNodePackage(targetDir);
   }
 
   // 11. git init, then the hooks. The install above ran lefthook's postinstall where no repository

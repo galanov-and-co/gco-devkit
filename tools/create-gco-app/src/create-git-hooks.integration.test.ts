@@ -257,8 +257,9 @@ describe('createProject — step 11, the git hooks', () => {
     expect(await hook(targetDir, 'pre-commit')).toBeUndefined();
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
     expect(result.gitHooksPending).toBe(false);
-    // No install wrote a lockfile, so there is nothing to pin yet: the release-deps check names the fix later.
-    expect(result.releaseDepsPending).toBe(false);
+    // No install wrote a lockfile, so the released Worker's release-deps.txt is reported as still to write.
+    expect(result.releaseDepsPending).toBe(true);
+    expect(existsSync(path.join(targetDir, 'edge/workers/api/release-deps.txt'))).toBe(false);
   }, 180_000);
 
   it('installs no hooks without git: there is no repository to hold them', async () => {

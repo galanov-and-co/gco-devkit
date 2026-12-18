@@ -3911,6 +3911,7 @@
       "scaffolder|src/commands/create.test.ts > create --i18n, as the command parses it > a bare --i18n before another flag gives every worker the part",
       "scaffolder|src/commands/create.test.ts > create --i18n, as the command parses it > a bare --i18n outranks a name given after it",
       "scaffolder|src/commands/create.test.ts > create --i18n, as the command parses it > a bare --i18n outranks a name given before it",
+      "scaffolder|src/commands/create.test.ts > create, on a scaffold whose release-deps.txt are not written > warns with the release-deps notice",
       "scaffolder|src/commands/create.test.ts > the --no-install --no-git notice > prints none of the config passed to create",
       "scaffolder|src/commands/create.test.ts > the interactive name prompt > refuses two Postgres database names",
       "scaffolder|src/commands/create.test.ts > the interactive name prompt > takes one Postgres database name",
