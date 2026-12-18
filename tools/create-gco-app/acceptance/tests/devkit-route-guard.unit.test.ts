@@ -1089,7 +1089,7 @@ describe('a Build Output release, guarded', () => {
   it('pre prints declared cron schedules', async () => {
     zones['spike.example'] = { id: 'z5', routes: [{ pattern: 'staging.spike.example/*', script: 'spk-web-staging' }] };
     const worker = workerConfig('staging');
-    worker.triggers = [...(worker.triggers as unknown[]), { type: 'scheduled', schedule: '*/5 * * * *' }];
+    worker['triggers'] = [...(worker['triggers'] as unknown[]), { type: 'scheduled', schedule: '*/5 * * * *' }];
     const result = await runBuildOutput('pre', 'staging', worker);
     expect(result.lines).toContain('Cron schedules: */5 * * * *');
   });

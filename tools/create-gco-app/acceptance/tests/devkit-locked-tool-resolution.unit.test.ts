@@ -1038,7 +1038,7 @@ describe('resolve-locked-tool — the closure install', () => {
         private: true,
         devDependencies: { cf: '1.2.0', '@types/node': '26.6.11' },
         packageManager: (JSON.parse(await readFile(path.join(fixtureRoot, 'package.json'), 'utf-8')) as Record<string, unknown>)
-          .packageManager,
+          ['packageManager'],
       });
       expect(parseYaml(await readFile(path.join(outDir, 'pnpm-workspace.yaml'), 'utf-8'))).toEqual({
         minimumReleaseAge: 10080,

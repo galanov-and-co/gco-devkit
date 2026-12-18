@@ -233,8 +233,9 @@ describe('a Build Output release', () => {
   it('a Worker config with no name is refused', () => {
     const dir = release('cf-no-name', [['staging', 'staging']]);
     const file = path.join(dir, 'dist', 'staging', 'workers', 'default', 'worker.config.json');
-    const { name: _name, ...rest } = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>;
-    writeFileSync(file, JSON.stringify(rest));
+    const config = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>;
+    delete config['name'];
+    writeFileSync(file, JSON.stringify(config));
     expect(() => cf.deployTarget(dir, 'staging')).toThrow(/names no Worker/);
   });
 
@@ -308,8 +309,8 @@ describe('a Build Output release', () => {
       const output = path.join(work, `${path.basename(dir)}-output`);
       writeFileSync(output, '');
       const env: NodeJS.ProcessEnv = { ...process.env, ENVIRONMENT: environment, GITHUB_OUTPUT: output, GITHUB_WORKSPACE: dir };
-      delete env.DEPLOY_DIR;
-      if (deployDir !== undefined) env.DEPLOY_DIR = deployDir;
+      delete env['DEPLOY_DIR'];
+      if (deployDir !== undefined) env['DEPLOY_DIR'] = deployDir;
       try {
         const out = execFileSync('node', [SCRIPT], { cwd: dir, env, encoding: 'utf-8' });
         return { status: 0, out, outputs: readFileSync(output, 'utf-8') };

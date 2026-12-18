@@ -741,11 +741,10 @@ describe('the version probe of a Build Output release', () => {
     const service = path.join(work, 'cf-config-assets');
     cpSync(path.join(CF_FIXTURE, 'staging'), path.join(service, 'dist', 'staging'), { recursive: true });
     const file = path.join(service, 'dist', 'staging', 'workers', 'default', 'worker.config.json');
-    const { manifest: _manifest, observability: _observability, ...rest } = JSON.parse(readFileSync(file, 'utf-8')) as Record<
-      string,
-      unknown
-    >;
-    writeFileSync(file, JSON.stringify(rest));
+    const stripped = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>;
+    delete stripped['manifest'];
+    delete stripped['observability'];
+    writeFileSync(file, JSON.stringify(stripped));
     const config = await cfVerify.configFor(service, 'staging', '');
     expect(config.hasMain).toBe(false);
     expect(config.probeBlocker).toMatch(/does not turn observability on/);

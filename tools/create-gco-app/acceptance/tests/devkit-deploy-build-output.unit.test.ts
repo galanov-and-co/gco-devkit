@@ -66,7 +66,7 @@ describe('deploy-build-output', () => {
       command: '${{ steps.guard-pre.outputs.command }}',
     });
     const readBack = outer.find((step) => step.name === 'Read back the deployed version');
-    expect(readBack?.env?.CF_BIN).toBe(`\${{ steps.${call!.id}.outputs.bin }}`);
+    expect(readBack?.env?.['CF_BIN']).toBe(`\${{ steps.${call!.id}.outputs.bin }}`);
     // The wrangler deploy is skipped for a Build Output.
     expect(outer.find((step) => step.name === 'Deploy to ${{ inputs.environment }}')?.if).toContain("!= 'cf'");
   });
