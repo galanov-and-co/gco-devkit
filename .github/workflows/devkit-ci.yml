@@ -151,7 +151,7 @@ jobs:
       # The release gate's contract on this file: the job and step names release-gate.mjs reads (the canary's link
       # step, the cli.e2e evidence step, the release-PR exception to the heavy gate). Its file also lives under
       # scripts/, outside the step above, and otherwise runs only in the heavy shards, so a rename would surface only as
-      # a red release gate on the next release PR. The whole file runs (79 tests, about a second): a `-t` filter
+      # a red release gate on the next release PR. The whole file runs (81 tests, about a second): a `-t` filter
       # reports every other test as skipped, which vitest-no-skips fails under CI.
       - name: Run the release gate's devkit-ci.yml contract
         timeout-minutes: 10
