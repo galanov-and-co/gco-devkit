@@ -563,7 +563,9 @@ command line.
   files a `WRANGLER_LOG=debug` dry run would upload and those it ignored; `listFiles(dir)` lists a directory. Pass the
   ignored files as `scanFiles(dir, files, ignored)`: a path written in a file whose whole quoted string names one of
   them, read from the assets root with one leading `/` dropped, is not a finding (an Astro server manifest lists every
-  `public/` file).
+  `public/` file). For a Vite-built website, whose Build Output `cf deploy --prebuilt` uploads, `buildOutputUpload(root)`
+  lists the entry Worker's assets, the ones its `.assetsignore` keeps back (`assetsIgnoreMatcher`, gitignore patterns;
+  a negation is refused) and the bundle without its source maps: a cf dry run prints only a count of the assets.
 - **Lean matcher parity.** `test/picker-match-parity.integration.test.ts` holds `leanMatch(requested,
   writeMatchTable(set)) ?? 'en'` equal to `match(requested, set, { mode: 'production' })` for tiers 0, 0–1, 0–2 and
   0–3, over every registry tag, a list of browser tags, preference lists, the table's whole grid and seeded random
