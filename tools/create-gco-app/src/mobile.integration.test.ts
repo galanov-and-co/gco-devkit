@@ -39,6 +39,7 @@ import { addComponent, resolveComponentPath } from './add.js';
 import { rescaffoldComponentEta } from './scaffold/component.js';
 import { getDependencySources } from './dependencies/sources.js';
 import { syncProduct } from './i18n/product.js';
+import { EXACT } from '../../../.github/actions/release-age-exceptions/release-age-exceptions.mjs';
 
 const requireFromTest = createRequire(import.meta.url);
 
@@ -570,8 +571,7 @@ describe('createProject — mobile component', () => {
     // Every other entry is a security exemption (tech-stack.md §4) in the one
     // form the release-age reader accepts, an exact `name@x.y.z`, which its
     // weekly cleanup removes, so none is named here.
-    const exact = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
-    expect((ws.minimumReleaseAgeExclude ?? []).filter((entry) => !exact.test(entry))).toEqual([
+    expect((ws.minimumReleaseAgeExclude ?? []).filter((entry) => !EXACT.test(entry))).toEqual([
       '@galanov-and-co/*',
     ]);
 

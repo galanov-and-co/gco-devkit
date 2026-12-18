@@ -86,6 +86,17 @@ describe('the write side, devkit-renovate-records.yml', () => {
     expect(write.on).toEqual({ push: { branches: ['renovate/**', CLEANUP_BRANCH] } });
   });
 
+  it('names the branch the release-age cleanup opens its pull request from', async () => {
+    const cleanup = parseYaml(
+      await readFile(path.join(WORKFLOWS, 'devkit-release-age-exceptions.yml'), 'utf8'),
+    ) as Workflow;
+    const opens = Object.values(cleanup.jobs)
+      .flatMap((job) => job.steps)
+      .filter((step) => step.uses?.startsWith('peter-evans/create-pull-request@'));
+    expect(opens).toHaveLength(1);
+    expect(opens[0]!.with?.['branch']).toBe(CLEANUP_BRANCH);
+  });
+
   it('holds contents: read and no secret', () => {
     expect(write.permissions).toEqual({ contents: 'read' });
     expect(onlyJob(write).permissions).toBeUndefined();

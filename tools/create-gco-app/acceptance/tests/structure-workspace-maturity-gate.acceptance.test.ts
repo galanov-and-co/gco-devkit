@@ -33,6 +33,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { EXACT } from '../../../../.github/actions/release-age-exceptions/release-age-exceptions.mjs';
 import {
   cleanupDir,
   generateViaAdd,
@@ -44,12 +45,6 @@ import {
 
 /** The whole standing exemption set (portfolio/rules/mobile/security.md §5). */
 const STANDING_EXEMPTIONS = ['@galanov-and-co/*'];
-
-/**
- * A security exemption (tech-stack.md §4): one exact `name@x.y.z`, the only other form the template may carry,
- * spelled as `.github/actions/release-age-exceptions` reads it. The weekly cleanup removes it, so none is named here.
- */
-const EXACT = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
 /**
  * Entries the emitted list carried before full gating. Each is named so a
@@ -121,6 +116,8 @@ describe('structure — workspace maturity gate (mobile-only, create + add) [str
 
       it('exempts the first-party scope and NOTHING else but exact security exemptions', async () => {
         const exclude = (await workspace()).minimumReleaseAgeExclude ?? [];
+        // The only other form is a security exemption (tech-stack.md §4), one exact `name@x.y.z`. The weekly
+        // cleanup removes it, so none is named here.
         expect(exclude.filter((entry) => !EXACT.test(entry))).toEqual(STANDING_EXEMPTIONS);
       });
 

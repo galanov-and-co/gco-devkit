@@ -17,7 +17,9 @@ import { fileURLToPath } from 'node:url';
 /** Seven days, in minutes: the only window a workspace file may set. */
 const WINDOW = 10080;
 const FIRST_PARTY = '@galanov-and-co/*';
-const EXACT = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+/** The one form an exception takes: an exact `name@x.y.z`. */
+export const EXACT =
+  /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 const ITEM = /^\s*-\s+(["']?)(.+?)\1\s*(?:\s#.*)?$/;
 
 /** create-gco-app's template for every scaffold's workspace file: its exceptions are checked and expire the same way. */
