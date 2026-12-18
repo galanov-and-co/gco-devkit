@@ -43,7 +43,9 @@ import {
   readsCallerSecrets,
   reusableReadsPackages,
   secretRefs,
-  devkitOwnCiAuthIsWired,
+  DEVKIT_OWN_PACKAGE_READERS,
+  devkitOwnCiPackageReadProblems,
+  devkitOwnCiReadsWithBuiltinToken,
   selectsPackagesTokenWithFallback,
   varRefs,
 } from '../harness/ci-secrets.js';
@@ -52,13 +54,12 @@ import { resolveReusable } from '../harness/workflows.js';
 describe('devkit CI — the secrets convention holds in devkit’s own .github/**', () => {
   // ── (b2) the private GHCR pull rides the SAME organization secret ──────────
 
-  it('(b2) every ghcr.io login that pulls a private galanov-and-co image uses GH__CI__PACKAGES_R_TOKEN', async () => {
-    // `ghcr.io/galanov-and-co/vrt-runner` is a PRIVATE, UNLINKED container
-    // package — the same failure as the npm packages, in the other registry. It
-    // survives on GITHUB_TOKEN today only because an Actions-access grant still
-    // covers each repo, and those grants are being removed. A regression to
-    // `secrets.GITHUB_TOKEN` here would 403 frontend VRT in every repo the day
-    // the last grant goes, so this is a standing guard, not a one-off check.
+  it('(b2) every ghcr.io login that pulls a private galanov-and-co image uses the right credential', async () => {
+    // `ghcr.io/galanov-and-co/vrt-runner` is a PRIVATE container package linked to
+    // gco-devkit. A reusable runs in its CALLER's repository, whose built-in token
+    // cannot read it, so a reusable's login presents GH__CI__PACKAGES_R_TOKEN; a
+    // regression to `secrets.GITHUB_TOKEN` there would 403 frontend VRT in every
+    // repo. gco-devkit's own workflows read it with their built-in token.
     const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
     const files = (await readdir(wfDir)).filter((f) => f.endsWith('.yml'));
 
@@ -81,41 +82,82 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       'gco-website-vrt-baselines.yml',
     ]);
 
+    const own = new Set<string>(DEVKIT_OWN_PACKAGE_READERS);
     const offenders = logins
-      .filter((l) => l.password !== PACKAGES_SECRET)
+      .filter((l) => l.password !== (own.has(l.file) ? BUILTIN_TOKEN : PACKAGES_SECRET))
       .map((l) => `${l.file}: password ← secrets.${l.password ?? '<none>'}`);
     expect(
       offenders,
-      `a private ghcr.io pull authenticates with something other than ${PACKAGES_SECRET}. ` +
-        'The built-in token reaches the vrt-runner image only through a per-package ' +
-        `Actions-access grant, which is being removed: ${offenders.join('; ')}`,
+      `a reusable's private ghcr.io pull must present ${PACKAGES_SECRET}, and gco-devkit's own ` +
+        `workflows' must present ${BUILTIN_TOKEN}: ${offenders.join('; ')}`,
     ).toEqual([]);
   });
 
   // ── devkit's OWN Build & Test is the only real consumer ───────────────────
 
-  it("devkit-ci.yml writes the packages credential where the e2e's nested install reads it", async () => {
-    // THE ONE WORKFLOW IN THE PORTFOLIO THAT ACTUALLY FETCHES THESE TARBALLS.
-    // Everywhere else `@galanov-and-co/*` resolves as a workspace link; only the
-    // create-gco-app e2e scaffolds a project and runs a real `pnpm install` in it.
-    // So this file is where a mis-written credential turns into a 401, and it was
-    // outside `registryAuthIsWired`'s reach for as long as that guard existed —
-    // which is exactly why the `~/.npmrc` form went on shipping here (#304).
-    //
-    // The predicate is the composite's, unchanged: select GH__CI__PACKAGES_R_TOKEN with an
-    // announced github.token backout, write to `${NPM_CONFIG_USERCONFIG:-…}` rather
-    // than to `$HOME/.npmrc`, and append with a LEADING-NEWLINE printf. A workflow
-    // that regresses on any of those fails here, in a second, instead of ten minutes
-    // into a scaffolder e2e with a message that names neither the file nor the token.
+  it("devkit's own CI reads its packages with the built-in token, where the e2e's nested install reads it", async () => {
+    // THE WORKFLOWS IN THE PORTFOLIO THAT ACTUALLY FETCH THESE TARBALLS from gco-devkit.
+    // Everywhere else in this repository `@galanov-and-co/*` resolves as a workspace link;
+    // only the scaffolder tests scaffold a project and run a real `pnpm install` in it,
+    // nested four processes down (#304). Every package they fetch is published from this
+    // repository and linked to it, so the job's built-in token under `packages: read` reads
+    // it, and no organization package token is involved.
     expect(
-      await devkitOwnCiAuthIsWired(),
-      '.github/workflows/devkit-ci.yml no longer selects GH__CI__PACKAGES_R_TOKEN with an ' +
-        'announced fallback, or no longer writes the credential to the userconfig ' +
-        'path with a leading-newline printf. A credential in $HOME/.npmrc is not ' +
-        'durable for the length of a job on the self-hosted fleet: /root/.npmrc is on ' +
-        "the fleet's periodic credential-reclaim list, and the nested `pnpm install` " +
-        'the e2e spawns is what pays for it.',
-    ).toBe(true);
+      await devkitOwnCiReadsWithBuiltinToken(),
+      "gco-devkit's own CI must read its packages with the built-in token: no " +
+        `${PACKAGES_SECRET}, \${{ github.token }} written to the job-owned userconfig with a ` +
+        'leading-newline printf, and packages: read on every job that writes it or logs in to ghcr.io',
+    ).toEqual([]);
+  });
+
+  it("negative — devkitOwnCiPackageReadProblems rejects each way devkit's own CI can regress", () => {
+    const good = [
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  test:',
+      '    permissions:',
+      '      contents: read',
+      '      packages: read',
+      '    steps:',
+      `      - name: Authenticate to GitHub Packages (npm)`,
+      '        env:',
+      '          TOKEN: ${{ github.token }}',
+      '        run: |',
+      '          NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"',
+      `          printf '\\n//npm.pkg.github.com/:_authToken=%s\\n' "$TOKEN" >> "$NPMRC_PATH"`,
+      '      - name: Log in to ghcr.io',
+      '        uses: docker/login-action@v4',
+      '        with:',
+      '          registry: ghcr.io',
+      '          password: ${{ secrets.GITHUB_TOKEN }}',
+      '',
+    ].join('\n');
+    expect(devkitOwnCiPackageReadProblems('good.yml', good)).toEqual([]);
+    expect(
+      devkitOwnCiPackageReadProblems('scope.yml', good.replace('      packages: read\n', '')),
+      'a job that writes the built-in token without packages: read reads nothing',
+    ).toHaveLength(2);
+    expect(
+      devkitOwnCiPackageReadProblems(
+        'secret.yml',
+        good.replace('TOKEN: ${{ github.token }}', `TOKEN: \${{ secrets.${PACKAGES_SECRET} }}`),
+      ),
+      'the organization package token is not for gco-devkit’s own CI',
+    ).toHaveLength(2);
+    expect(
+      devkitOwnCiPackageReadProblems(
+        'ghcr.yml',
+        good.replace('password: ${{ secrets.GITHUB_TOKEN }}', `password: \${{ secrets.${PACKAGES_SECRET} }}`),
+      ),
+    ).toHaveLength(2);
+    expect(
+      devkitOwnCiPackageReadProblems('home.yml', good.replace('>> "$NPMRC_PATH"', '>> ~/.npmrc')),
+      'a credential in $HOME/.npmrc is not durable on the self-hosted fleet',
+    ).toHaveLength(1);
+    expect(
+      devkitOwnCiPackageReadProblems('none.yml', 'jobs:\n  test:\n    steps:\n      - run: true\n'),
+    ).toContain('none.yml has no "Authenticate to GitHub Packages (npm)" step');
   });
 
   // ── Negatives — each predicate rejects the violation it claims to catch ────
@@ -143,7 +185,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     }
 
     // The reusables that legitimately keep `packages: read` need NEITHER —
-    // they never install and never pull an unlinked image.
+    // they never install and never pull a gco-devkit image.
     // `reusableReadsPackages` reads a missing file as `false`, so each entry's file is
     // asserted to exist first: a misspelt or deleted name must fail here, not pass.
     for (const name of REPO_LINKED_GHCR_REUSABLES) {
@@ -241,7 +283,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     // (b1) THE CALLEE HALVES. A reusable that installs but declares no secret —
     // or declares it and never maps it — leaves the composite with an empty
     // GH_PACKAGES_TOKEN, silently on the github.token fallback, and 403s on an
-    // unlinked package. Both shapes must be REJECTED.
+    // package linked to gco-devkit. Both shapes must be REJECTED.
     const calleeBare = [
       'on:',
       '  workflow_call:',
@@ -309,7 +351,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     ).toBe(false);
     expect(
       selectsPackagesTokenWithFallback(compositeOldModel),
-      'the OLD model — auth hardcoded to github.token — cannot read an unlinked package ' +
+      'the OLD model — auth hardcoded to github.token — cannot read a gco-devkit package from a calling repository ' +
         'and must be REJECTED',
     ).toBe(false);
     expect(

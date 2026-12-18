@@ -105,6 +105,9 @@ jobs:
       matrix:
         # The keys of ci-test-shards.json; devkit-test-shards-contract.unit.test.ts holds them equal.
         shard: [create-gco-app-1, create-gco-app-2, create-gco-app-cli-e2e, i18n-1, i18n-2, agent-pi-i18n-cli, d1-migrate, others]
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -125,9 +128,11 @@ jobs:
       # real `pnpm install` there; that project pulls @galanov-and-co/* from GitHub
       # Packages. This step is the only thing that authenticates that install.
       #
-      # The credential is the GH__CI__PACKAGES_R_TOKEN organization secret (a classic PAT
-      # with read:packages). The built-in GITHUB_TOKEN cannot read these packages: they
-      # are `repository: null` (unlinked), so a repo-scoped token has no route to them.
+      # The credential is the job's built-in token. Every @galanov-and-co/* package a
+      # scaffold installs is published from this repository and linked to it, so the
+      # token reads them under the job's `packages: read`; no organization secret is
+      # involved. A package another repository published would need an Actions access
+      # grant to this repository on its settings page, and no scaffold installs one.
       #
       # WHY NOT ~/.npmrc, WHICH IS WHAT THIS USED TO WRITE (#304). On this self-hosted
       # fleet ~/.npmrc is /root/.npmrc inside the runner container, and that path is on
@@ -148,31 +153,17 @@ jobs:
       # (`pnpm -r run test` -> vitest -> tsx -> `create` -> `pnpm install` in a temp
       # dir). Pointing npm's userconfig at the file this job wrote makes every one of
       # them read exactly that file, independent of $HOME and of anything else on the
-      # box. A composite action cannot do this — it cannot read `secrets` — which is why
-      # the credential is written here and not in setup-node-pnpm.
+      # box.
       #
       # THE LEADING NEWLINE IS NOT COSMETIC. `actions/setup-node` writes its npmrc with
       # no trailing newline, so a bare `echo … >>` SPLICES the credential onto the end of
       # its last line and yields a corrupt registry URL and no _authToken at all. Only a
       # printf with a leading \n is safe (acceptance/harness/ci-secrets.ts).
-      #
-      # An absent secret interpolates to the EMPTY STRING, so branch on -z and never
-      # write a bare `_authToken=` line — that turns a clear 403 into an anonymous 401
-      # buried in the pnpm log. The github.token fallback is the backout, and it
-      # announces itself.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          else
-            echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN."
-          fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
           printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
@@ -190,13 +181,11 @@ jobs:
       #   "No authorization header was set"  -> no credential reached pnpm. CI plumbing:
       #                                          this repo's problem, start with the path
       #                                          printed by the step above.
-      #   "An authorization header was used" -> the credential was sent and the registry
-      #                                          rejected it. The secret is expired,
-      #                                          revoked, out of scope, or has been
-      #                                          "modernized" into a fine-grained PAT or
-      #                                          an App token, neither of which GitHub
-      #                                          Packages accepts. Rotate it as a CLASSIC
-      #                                          PAT; nothing in this repo can fix it.
+      #   "An authorization header was used" -> the token was sent and the registry
+      #                                          refused it: the job lacks
+      #                                          `packages: read`, or the package is no
+      #                                          longer linked to this repository (read
+      #                                          its settings page).
       #
       # NOT a gate and deliberately not fatal: `continue-on-error` keeps a registry blip
       # from failing a run whose tests would have passed. Its whole job is to put the
@@ -320,6 +309,9 @@ jobs:
       # Every entry reports, so one red file does not hide another.
       fail-fast: false
       matrix: ${{ fromJSON(needs.planner.outputs.matrix) }}
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -341,15 +333,9 @@ jobs:
       # reasons.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
           printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
@@ -475,6 +461,9 @@ jobs:
     # executions, each with its own set-up, in both workflows, started 2026-11-17 to 18 (UTC): visual n=31, 879 s;
     # Hermes n=26, 654 s. The derived worst case is 1,533 s, 25.6 min, doubled and rounded up to 5, so 55.
     timeout-minutes: 55
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -491,15 +480,9 @@ jobs:
       # Same credential, file and export as this step in `devkit-ci.yml`'s `test` job; the reasons are there.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
           printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
@@ -522,16 +505,15 @@ jobs:
         uses: ./.github/actions/setup-scaffold-browsers
 
       # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image — an UNLINKED (repository: null) container package, so the built-in
-      # GITHUB_TOKEN cannot read it. A classic read:packages PAT authenticates
-      # ghcr.io too, so the pull uses the same organization secret.
+      # image. It is linked to this repository, so the built-in token reads it under the
+      # job's `packages: read`, as it reads the npm packages.
       - name: Log in to ghcr.io
         if: ${{ needs.planner.outputs.visual == 'true' }}
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       # A stock hosted runner has 6-9 GB free. The visual file refuses its image build under 10 GB free
       # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`), and the Hermes file used 5.7 GiB of / at its peak (a

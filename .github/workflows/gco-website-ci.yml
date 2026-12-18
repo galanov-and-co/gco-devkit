@@ -790,7 +790,7 @@ jobs:
           path: ${{ inputs.website-path }}/dist
 
       # The vrt:check script runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image — an UNLINKED (repository: null) container package, so the built-in
+      # image, linked to gco-devkit, so the calling repository's built-in
       # GITHUB_TOKEN cannot read it: same problem as the npm packages, other
       # registry. A classic read:packages PAT authenticates ghcr.io too, so the
       # pull uses the same organization secret. A step's `with:` admits the
