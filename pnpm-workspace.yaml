@@ -22,15 +22,6 @@ minimumReleaseAgeExclude:
   # once it has matured. Do not add a vendor glob or a new third-party version
   # without a separate security review.
   - "@galanov-and-co/*"
-  # Dated owner exemption (owner 2026-12-13, finish pi upgrade without waiting), in
-  # place of an advisory: packages/agent-pi moves to pi 1.10.0 (gco-devkit#1884), and these
-  # six are 1.10.0's own @earendil-works closure.
-  - "@earendil-works/chord@1.10.0"
-  - "@earendil-works/pi-ai@1.10.0"
-  - "@earendil-works/pi-codemode@1.10.0"
-  - "@earendil-works/pi-durable@1.10.0"
-  - "@earendil-works/pi-schema@1.10.0"
-  - "@earendil-works/pi-telemetry@1.10.0"
   # GHSA-4g8q-x826-x59j, GHSA-wc4m-2pcm-27j4, GHSA-35wx-x9pq-979x, GHSA-w7f3-43qv-6mx9
   # (middleware bypasses) and GHSA-j3r2-rrfw-mq2r (validator skip), all fixed in 4.13.27;
   # also clears GHSA-92p4-j3wq-jmqx, GHSA-39q9-qp46-w8xg, GHSA-74fm-fwc7-3fwp,
