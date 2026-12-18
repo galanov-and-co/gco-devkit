@@ -3828,6 +3828,8 @@
       "scaffolder|src/commands/add.test.ts > add — the codegen notice on stderr > a website in a project with a Go service: codegen, for the new caller",
       "scaffolder|src/commands/add.test.ts > add — the codegen notice on stderr > a website in a project with no Go service or Worker: nothing",
       "scaffolder|src/commands/add.test.ts > add — the codegen notice on stderr > the first Go service in a project with a mobile app: the rewritten files, the review sentence, then codegen",
+      "scaffolder|src/commands/add.test.ts > add — the release-deps notice on stderr > a Postgres database",
+      "scaffolder|src/commands/add.test.ts > add — the release-deps notice on stderr > a Worker that changed the OpenAPI config: codegen, then release-deps",
       "scaffolder|src/commands/add.test.ts > add — the root .dockerignore entries > prints nothing for a file that has both",
       "scaffolder|src/commands/add.test.ts > add — the root .dockerignore entries > writes the missing entries into the project the add changed, and prints each",
       "scaffolder|src/commands/complete.test.ts > __complete (CLI end-to-end) > exits 0 and emits all subcommands at top level",

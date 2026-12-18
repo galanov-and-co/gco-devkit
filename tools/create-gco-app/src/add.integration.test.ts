@@ -3870,6 +3870,11 @@ describe('addComponent — openapiConfigChanged', () => {
       const after = existsSync(config) ? readFileSync(config, 'utf-8') : null;
       // The field is what the file did, not a guess from the component type.
       expect(result.openapiConfigChanged).toBe(after !== before);
+      // The release-deps notice's field: what release-please-config.json enrolled the component as.
+      const releaseConfig = (await readJson(path.join(tmpDir, '.github', 'release-please-config.json'))) as {
+        packages: Record<string, { 'release-type': string }>;
+      };
+      expect(result.releaseDepsPending).toBe(releaseConfig.packages[result.component.path]?.['release-type'] === 'node');
       return result.openapiConfigChanged;
     };
 

@@ -27,6 +27,15 @@ const ADD_CODEGEN_PENDING_NOTICE =
   'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
   'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
 
+/**
+ * Printed after every `add` that enrolled a released `node` package (`releaseDepsPending`): `add` runs no install, so
+ * its `release-deps.txt` cannot be written yet, and the `Release deps current` check fails without it.
+ */
+export const ADD_RELEASE_DEPS_PENDING_NOTICE =
+  'This add enrolled a released node package, and its release-deps.txt is not written yet: once `pnpm install` ' +
+  'has updated the lockfile, run `node scripts/release-deps.mjs` and commit what it writes with the lockfile, or ' +
+  'the `Release deps current` check fails the pull request.';
+
 /** Each verb's most positional arguments, and its usage line. */
 const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
   binding: { max: 4, text: ADD_BINDING_USAGE },
@@ -152,6 +161,7 @@ export function registerAdd(program: Command): void {
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
           }
+          if (result.releaseDepsPending) console.warn(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}`);
           await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -228,6 +238,9 @@ export function registerAdd(program: Command): void {
 
           if (result.openapiConfigChanged) {
             console.warn(`\n${ADD_CODEGEN_PENDING_NOTICE}`);
+          }
+          if (result.releaseDepsPending) {
+            console.warn(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}`);
           }
 
           // The project just went from one website to two, so the existing

@@ -4,7 +4,7 @@ import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchem
 import type { AddBindingResult, AddComponentResult, AddDatabaseResult } from '../add.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
-import { registerAdd } from './add.js';
+import { ADD_RELEASE_DEPS_PENDING_NOTICE, registerAdd } from './add.js';
 
 vi.mock('../add.js', () => ({
   ADD_BINDING_USAGE: 'add binding <usage>',
@@ -117,6 +117,7 @@ async function warnedBy(
   name: string,
   rewiredFiles: string[],
   openapiConfigChanged: boolean,
+  releaseDepsPending = false,
 ): Promise<string> {
   vi.mocked(addComponent).mockResolvedValueOnce({
     projectRoot: '/p',
@@ -126,6 +127,7 @@ async function warnedBy(
     rebasedFiles: [],
     rewiredFiles,
     openapiConfigChanged,
+    releaseDepsPending,
     removedBuildOutput: [],
     removedFiles: [],
     staleAfterRebase: [],
@@ -176,6 +178,39 @@ describe('add — the codegen notice on stderr', () => {
 
   it('a website in a project with no Go service or Worker: nothing', async () => {
     expect(await warnedBy('website', 'admin', [], false)).toBe('');
+  });
+});
+
+// Whether the add enrolled a released node package is `addComponent`'s and `addDatabase`'s to say; here the CLI prints
+// the notice exactly when it did.
+describe('add — the release-deps notice on stderr', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('a Worker that changed the OpenAPI config: codegen, then release-deps', async () => {
+    expect(await warnedBy('worker', 'api', [], true, true)).toBe(
+      `\n${CODEGEN_NOTICE}\n\n${ADD_RELEASE_DEPS_PENDING_NOTICE}\n`,
+    );
+  });
+
+  it('a Postgres database', async () => {
+    vi.mocked(addDatabase).mockResolvedValueOnce({
+      projectRoot: '/p',
+      db: { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] },
+      scaffoldedFiles: [],
+      catalogChanges: [],
+      releaseDepsPending: true,
+    } as unknown as AddDatabaseResult);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    let warned = '';
+    vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => {
+      warned += `${parts.join(' ')}\n`;
+    });
+
+    expect((await runAdd('database', 'postgres', 'main')).exitCode).toBe(0);
+
+    expect(warned).toBe(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}\n`);
   });
 });
 
