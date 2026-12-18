@@ -107,7 +107,7 @@ export const RECORDS_MAP = Object.freeze([
   // Not a Renovate source: `devkit-release-age-exceptions.yml` deletes the expired exceptions it carries.
   { source: `${CGA}/templates/root/pnpm-workspace.yaml.eta`, generated: ['pnpm-workspace.yaml'] },
   // The github-actions manager and the preset's `renovate-version` manager: the plain (not `.eta`) workflow templates.
-  ...['check-overrides', 'cleanup-storage', 'issue-reference', 'renovate', 'renovate-config'].map((name) => ({
+  ...['check-overrides', 'cleanup-storage', 'issue-reference', 'release-deps', 'renovate', 'renovate-config'].map((name) => ({
     source: `${CGA}/templates/.github/workflows/common/${name}.yml`,
     generated: [`.github/workflows/${name}.yml`],
   })),

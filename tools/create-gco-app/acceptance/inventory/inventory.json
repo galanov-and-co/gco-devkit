@@ -3338,6 +3338,7 @@
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/.github/workflows/common/check-overrides.yml",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/.github/workflows/common/cleanup-storage.yml",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/.github/workflows/common/issue-reference.yml",
+      "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/.github/workflows/common/release-deps.yml",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/.github/workflows/common/renovate-config.yml",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/.github/workflows/common/renovate.yml",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/components/go/Dockerfile.eta",
