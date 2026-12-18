@@ -3,6 +3,7 @@
   "version": "1.0.3",
   "type": "module",
   "description": "Shared Stylelint configuration for GCO web frontends",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

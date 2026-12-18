@@ -3,6 +3,7 @@
   "version": "8.0.3",
   "type": "module",
   "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

@@ -126,3 +126,5 @@ frames; how they are written and scrubbed is the core's [Recordings](../agent/RE
 
 `pnpm gen:codex-protocol` writes `src/protocol/` anew from the pinned binary;
 `tests/integration/codex-protocol.integration.test.ts` holds the committed files to it byte for byte.
+The generated types come from OpenAI Codex, under Apache-2.0; its notice is in [NOTICE](NOTICE), which the package
+ships.
