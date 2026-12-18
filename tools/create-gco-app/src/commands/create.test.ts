@@ -16,7 +16,12 @@ import {
 vi.mock('../create.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../create.js')>()),
   createProject: vi.fn(() =>
-    Promise.resolve({ unboundComponents: [], openapiCodegenPending: false, gitHooksPending: false }),
+    Promise.resolve({
+      unboundComponents: [],
+      openapiCodegenPending: false,
+      gitHooksPending: false,
+      releaseDepsPending: false,
+    }),
   ),
 }));
 

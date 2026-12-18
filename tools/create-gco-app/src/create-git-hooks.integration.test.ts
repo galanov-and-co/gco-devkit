@@ -82,8 +82,11 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 });
 
-/** The `pnpm` stand-in. `fail` names a command that exits non-zero. */
-function pnpmStandIn(fail?: string): {
+/** The `pnpm` stand-in. `fail` names a command that exits non-zero; `lockfile` is what `install` writes. */
+function pnpmStandIn(
+  fail?: string,
+  lockfile = STAND_IN_LOCKFILE,
+): {
   run: (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void>;
   calls: string[];
 } {
@@ -97,7 +100,7 @@ function pnpmStandIn(fail?: string): {
         cwd: targetDir,
         env: { ...applyRunEnvironment(environment), INIT_CWD: targetDir },
       });
-      await writeFile(path.join(targetDir, 'pnpm-lock.yaml'), STAND_IN_LOCKFILE, 'utf-8');
+      await writeFile(path.join(targetDir, 'pnpm-lock.yaml'), lockfile, 'utf-8');
     } else if (command === 'exec lefthook install') {
       await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir, env: applyRunEnvironment(environment) });
     }
@@ -128,6 +131,9 @@ snapshots:
 
   wrangler@4.0.0: {}
 `;
+
+/** A lockfile `release-deps.mjs` refuses: the Worker's dependency is a `file:` one, whose code no line pins. */
+const FILE_DEPENDENCY_LOCKFILE = STAND_IN_LOCKFILE.replace('version: 4.0.0', 'version: file:../wrangler');
 
 const NO_SCHEMA = (): Promise<CommandOutcome> => Promise.resolve({ exitCode: 0, output: '' });
 
@@ -167,13 +173,14 @@ async function scaffold(options: {
   install: boolean;
   git: boolean;
   fail?: string;
+  lockfile?: string;
   parent?: string;
   runIssueSchemaCommand?: CommandRunner;
 }) {
   const name = `cga-hooks-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const targetDir = path.join(options.parent ?? tmpdir(), name);
   tempDirs.push(options.parent ?? targetDir);
-  const pnpm = pnpmStandIn(options.fail);
+  const pnpm = pnpmStandIn(options.fail, options.lockfile);
   const result = await createProject({
     projectName: 'hooks-probe',
     org: 'test-org',
@@ -213,6 +220,7 @@ describe('createProject — step 11, the git hooks', () => {
     // The commit the hooks would refuse (it is on `main`) was made before them.
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
     expect(result.gitHooksPending).toBe(false);
+    expect(result.releaseDepsPending).toBe(false);
     // Step 10.2 pinned the released Worker from the install's lockfile, before the initial commit took the tree in.
     const { stdout: committed } = await execFileAsync('git', ['ls-tree', '-r', '--name-only', 'HEAD'], {
       cwd: targetDir,
@@ -231,6 +239,17 @@ describe('createProject — step 11, the git hooks', () => {
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
   }, 180_000);
 
+  it('reports release-deps.txt as pending instead of aborting when release-deps.mjs refuses the lockfile', async () => {
+    const { targetDir, result } = await scaffold({ install: true, git: true, lockfile: FILE_DEPENDENCY_LOCKFILE });
+
+    expect(result.releaseDepsPending).toBe(true);
+    expect(existsSync(path.join(targetDir, 'edge/workers/api/release-deps.txt'))).toBe(false);
+    // The steps after it still ran: the initial commit, then the hooks.
+    expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
+    expect(await hook(targetDir, 'pre-commit')).toMatch(/lefthook/);
+    expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+
   it('installs no hooks without an install: lefthook is not there yet', async () => {
     const { targetDir, result, calls } = await scaffold({ install: false, git: true });
 
@@ -238,6 +257,8 @@ describe('createProject — step 11, the git hooks', () => {
     expect(await hook(targetDir, 'pre-commit')).toBeUndefined();
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
     expect(result.gitHooksPending).toBe(false);
+    // No install wrote a lockfile, so there is nothing to pin yet: the release-deps check names the fix later.
+    expect(result.releaseDepsPending).toBe(false);
   }, 180_000);
 
   it('installs no hooks without git: there is no repository to hold them', async () => {

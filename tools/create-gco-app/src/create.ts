@@ -543,7 +543,19 @@ export interface CreateProjectResult {
    * operator to run it, because until then no hook refuses a commit.
    */
   gitHooksPending: boolean;
+  /**
+   * True when the install wrote a lockfile but `scripts/release-deps.mjs` could not pin the released node packages
+   * from it (a `file:` dependency, a lockfile shape it does not read): the caller tells the operator to run it,
+   * because `release-deps.yml` fails the first pull request that changes the lockfile until they are committed.
+   */
+  releaseDepsPending: boolean;
 }
+
+/** Printed when `createProject` returns `releaseDepsPending`. */
+export const RELEASE_DEPS_PENDING_NOTICE =
+  'The released packages\' release-deps.txt are not written: run `node scripts/release-deps.mjs` in the project, ' +
+  'which names what it could not pin, and commit what it writes, or the `Release deps current` check fails the ' +
+  'first pull request that changes the lockfile.';
 
 /** Printed when `createProject` returns `gitHooksPending`. */
 export const GIT_HOOKS_PENDING_NOTICE =
@@ -772,6 +784,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // pnpm installs again before a run whenever it finds the dependencies out of date, and steps 11 and 12.
   const noRepository = outsideAnyRepository(targetDir);
   let openapiCodegenPending = false;
+  let releaseDepsPending = false;
   if (install) {
     await pnpm(targetDir, ['install'], noRepository);
     // 10.1 The generated OpenAPI artifacts (the Worker's `src/generated/orval`, each caller's
@@ -790,12 +803,18 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     }
     // 10.2 Each released node package's `release-deps.txt`, from the lockfile the install wrote, for the initial
     // commit to take in: `release-deps.yml` fails a pull request whose lockfile moves without it. With no lockfile
-    // (a stand-in install) there is nothing to pin yet; the check names the fix once the project installs.
+    // (a stand-in install) there is nothing to pin yet; the check names the fix once the project installs. A failure
+    // (a `file:` dependency, a lockfile shape the script does not read) does not abort the scaffold, for 10.1's
+    // reason: the tree is already written. It is reported instead.
     if (existsSync(path.join(targetDir, 'pnpm-lock.yaml'))) {
-      await execFileAsync(process.execPath, [RELEASE_DEPS_SCRIPT], {
-        cwd: targetDir,
-        env: applyRunEnvironment(noRepository),
-      });
+      try {
+        await execFileAsync(process.execPath, [RELEASE_DEPS_SCRIPT], {
+          cwd: targetDir,
+          env: applyRunEnvironment(noRepository),
+        });
+      } catch {
+        releaseDepsPending = true;
+      }
     }
   } else {
     openapiCodegenPending = hasOpenapiConsumer(rootContext);
@@ -840,6 +859,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     unboundComponents,
     openapiCodegenPending,
     gitHooksPending,
+    releaseDepsPending,
     ...(issueSchema === undefined ? {} : { issueSchema }),
   };
 }
