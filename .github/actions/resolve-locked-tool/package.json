@@ -8,6 +8,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "@pnpm/lockfile.fs": "1100.2.20"
+    "@pnpm/lockfile.fs": "1100.2.20",
+    "yaml": "2.9.1"
   }
 }
