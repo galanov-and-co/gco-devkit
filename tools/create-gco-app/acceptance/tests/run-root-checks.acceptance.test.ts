@@ -5,6 +5,10 @@
  * carries the relevant component shape:
  *
  *  - the maturity gate    — pnpm applies the shipped window and exemption list.
+ *  - `runtime-deps`        — writes every released node package's `runtime-deps.txt`
+ *                             (as `create` does), each a non-empty closure, and
+ *                             `--check` then passes, counting each package.
+ *                             Negative: a missing pin, named, with the fix command.
  *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
  *                             it read; never exit 2; the overrides half of the
  *                             fresh multi-stack scaffold holds exactly the
@@ -56,7 +60,7 @@
  * images. This is a slow nightly file by design.
  */
 
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import semver from 'semver';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -381,6 +385,75 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       ).toEqual(['@galanov-and-co/*']);
     },
     6 * 60_000,
+  );
+
+  // ── runtime-deps ───────────────────────────────────────────────────────
+  //
+  // `create` writes each released node package's `runtime-deps.txt` after its install; the shared scaffold is
+  // built without one, so each row writes the pins in its own copy, from the scaffold's real lockfile. The positive
+  // proves the write read every node package release-please releases (one line each, and a non-empty closure in
+  // each pin) and that `--check`, the workflow's command, then passes.
+  const releasedNodePackages = async (dir: string): Promise<string[]> => {
+    const config = JSON.parse(
+      await readFile(path.join(dir, '.github/release-please-config.json'), 'utf8'),
+    ) as { packages: Record<string, { 'release-type': string }> };
+    return Object.entries(config.packages)
+      .filter(([, entry]) => entry['release-type'] === 'node')
+      .map(([pkg]) => pkg);
+  };
+  const runtimeDeps = (cwd: string, ...args: string[]) =>
+    runCommand('node', ['scripts/runtime-deps.mjs', ...args], { cwd, timeout: 60_000 });
+
+  it.skipIf(gate.skip)(
+    `runtime-deps — writes every released node package's runtime-deps.txt, then --check passes (${gate.reason})`,
+    async () => {
+      const packages = await releasedNodePackages(scaffold.projectDir);
+      expect(packages.length, 'the scaffold releases node packages').toBeGreaterThan(0);
+      const { write, pins, check } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const write = await runtimeDeps(copy);
+          const pins = await Promise.all(
+            packages.map(async (pkg) =>
+              (await readFile(path.join(copy, pkg, 'runtime-deps.txt'), 'utf8').catch(() => ''))
+                .split('\n')
+                .filter((line) => line !== '' && !line.startsWith('#')),
+            ),
+          );
+          return { write, pins, check: await runtimeDeps(copy, '--check') };
+        },
+        { label: 'runtime-deps-pos', reads: WITHOUT_NODE_MODULES },
+      );
+      expect(write.exitCode, write.output.slice(-2000)).toBe(0);
+      expect(write.stdout.trim().split('\n').sort()).toEqual(
+        packages.map((pkg) => `runtime-deps: wrote ${pkg}/runtime-deps.txt`).sort(),
+      );
+      pins.forEach((lines, i) => expect(lines.length, `${packages[i]}'s closure`).toBeGreaterThan(0));
+      expect(check.exitCode, check.output.slice(-2000)).toBe(0);
+      expect(check.stdout.trim()).toBe(`runtime-deps: ${packages.length} runtime-deps.txt current`);
+    },
+    SCAFFOLD_COPY_ALLOWANCE_MS + 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'runtime-deps — fails naming a package whose runtime-deps.txt is missing [negative]',
+    async () => {
+      const [pkg] = await releasedNodePackages(scaffold.projectDir);
+      const { write, check } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const write = await runtimeDeps(copy);
+          if (write.exitCode === 0) await rm(path.join(copy, pkg!, 'runtime-deps.txt'));
+          return { write, check: await runtimeDeps(copy, '--check') };
+        },
+        { label: 'runtime-deps-neg', reads: WITHOUT_NODE_MODULES },
+      );
+      expect(write.exitCode, write.output.slice(-2000)).toBe(0);
+      expect(check.exitCode, check.output.slice(-2000)).toBe(1);
+      expect(check.output).toContain(`runtime-deps: ${pkg}/runtime-deps.txt is missing`);
+      expect(check.output).toContain('runtime-deps: run `node scripts/runtime-deps.mjs` and commit what it writes');
+    },
+    SCAFFOLD_COPY_ALLOWANCE_MS + 60_000,
   );
 
   // ── deps:overrides:check ───────────────────────────────────────────────

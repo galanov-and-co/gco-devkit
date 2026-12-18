@@ -300,5 +300,19 @@ export async function renderWorkflows(
   for (const file of files) {
     await writeFile(file.dest, file.text, 'utf-8');
   }
+  await writeRuntimeDepsScript(projectRoot);
   return files.map((file) => path.join('.github', 'workflows', path.basename(file.rel)));
+}
+
+/** The script `runtime-deps.yml` runs, relative to the project root and to `templates/root/`. */
+export const RUNTIME_DEPS_SCRIPT = 'scripts/runtime-deps.mjs';
+
+/**
+ * Write the script `runtime-deps.yml` runs, whole, as `renderWorkflows` writes that workflow: so an `add` in a project
+ * scaffolded before the script existed gets the script with the workflow that would otherwise fail on its absence.
+ */
+async function writeRuntimeDepsScript(projectRoot: string): Promise<void> {
+  const dest = path.join(projectRoot, RUNTIME_DEPS_SCRIPT);
+  await mkdir(path.dirname(dest), { recursive: true });
+  await writeFile(dest, await readFile(path.join(TEMPLATES_DIR, 'root', RUNTIME_DEPS_SCRIPT), 'utf-8'), 'utf-8');
 }

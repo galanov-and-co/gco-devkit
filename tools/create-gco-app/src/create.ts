@@ -13,7 +13,8 @@
  *    `go mod tidy` internally so `go.sum` is in place by the end.
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
- * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present. From here on
+ * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present, then each released
+ *     node package's `runtime-deps.txt` (`scripts/runtime-deps.mjs`). From here on
  *     every command runs where no repository but the tree itself is discoverable, so none reaches an enclosing one
  * 11. git init + initial commit (if options.git), then the git hooks (if options.install too)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
@@ -61,7 +62,7 @@ import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
-import { renderWorkflows } from './scaffold/project-files/workflows.js';
+import { RUNTIME_DEPS_SCRIPT, renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
 import { assertDatabaseName, firstSchemaFor } from './scaffold/postgres-schemas.js';
@@ -195,6 +196,8 @@ const ROOT_SKIP_ALWAYS = new Set([
   'compose.yaml.eta',
   // package.json written manually by writeRootManifest
   'package.json.eta',
+  // written by renderWorkflows, beside the workflow that runs it
+  RUNTIME_DEPS_SCRIPT,
 ]);
 
 // ─── Pre-flight ───────────────────────────────────────────────────────────────
@@ -823,6 +826,15 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       } catch {
         openapiCodegenPending = true;
       }
+    }
+    // 10.2 Each released node package's `runtime-deps.txt`, from the lockfile the install wrote, for the initial
+    // commit to take in: `runtime-deps.yml` fails a pull request whose lockfile moves without it. With no lockfile
+    // (a stand-in install) there is nothing to pin yet; the check names the fix once the project installs.
+    if (existsSync(path.join(targetDir, 'pnpm-lock.yaml'))) {
+      await execFileAsync(process.execPath, [RUNTIME_DEPS_SCRIPT], {
+        cwd: targetDir,
+        env: applyRunEnvironment(noRepository),
+      });
     }
   } else {
     openapiCodegenPending = hasOpenapiConsumer(rootContext);
