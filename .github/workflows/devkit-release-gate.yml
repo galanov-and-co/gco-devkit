@@ -14,6 +14,10 @@ name: Release gate
 # head pushed to the release branch outside a Release run gets its verdict when its CI run ends; the daily cron decides
 # again whatever happened in between. The branch filter and the `if:` read the triggering run's branch, since a
 # `workflow_run` job's own ref is always `main`, and the `if:` keeps a CI run on `main` from starting a runner.
+# A `workflow_run` job holds this repository's write token whatever started the run it follows, and the branch filter
+# matches a fork's branch of the same name too, so the `if:` also refuses a run whose head is not in this repository:
+# a fork's pull request named like the release branch decides nothing. The script skips fork pull requests and fork
+# runs again on its own reads.
 
 on:
   workflow_run:
@@ -31,9 +35,10 @@ jobs:
     name: Decide create-gco-app's release gate
     if: >-
       ${{ github.event_name == 'schedule'
-      || (github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_branch == 'main')
+      || (github.event.workflow_run.head_repository.full_name == github.repository
+      && ((github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_branch == 'main')
       || (github.event.workflow_run.name == 'CI'
-      && github.event.workflow_run.head_branch == 'release-please--branches--main--components--create-gco-app') }}
+      && github.event.workflow_run.head_branch == 'release-please--branches--main--components--create-gco-app'))) }}
     # runner-class: otherwise excluded — a verdict must not queue behind a busy fleet; the hosted image carries gh.
     #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
     #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).

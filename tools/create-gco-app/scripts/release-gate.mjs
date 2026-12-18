@@ -19,7 +19,9 @@
  * version `main` holds and no first-party library has a release pending.
  *
  * One `gh pr list` of every open pull request, read live (`--label` goes through the search index, which lags), gives
- * the release pull requests by head-ref prefix: create-gco-app's, with its head SHA, and every library's. It fetches
+ * the release pull requests by head-ref prefix: create-gco-app's, with its head SHA, and every library's. A pull
+ * request from a fork is dropped first: its author chose its branch name, so a fork branch named like a release branch
+ * is neither the release nor a pending library release. It fetches
  * `origin/main` and that head, with full history in a shallow checkout, and reads the catalog from the tree merging the
  * head into `origin/main` would produce (`git merge-tree --write-tree`). That tree is what the release publishes: the
  * release PR's squash applies only its own diff to `main`. A pin PR changes no release note; gco-wiki's
@@ -33,7 +35,8 @@
  * - an open library release pull request for a component the catalog names, the component mapped through
  *   `.github/release-please-config.json`;
  * - a first-party catalog package with no component in `.github/release-please-config.json`;
- * - the release PR's latest `CI` run, read once the tree is: missing, on another head, in progress, or
+ * - the release PR's latest `CI` run from this repository (a fork's run on a branch of the same name is skipped), read
+ *   once the tree is: missing, on another head, in progress, or
  *   unreadable; stale, its merge commit (`github.sha`, from its checkout step's `HEAD is now at` line) on a first parent
  *   whose `tools/create-gco-app/` differs from `origin/main`'s, or not readable; its `expo-doctor semantics canary`
  *   missing, not `success`, or with its link step not `skipped`; its cli-e2e shard missing, not `success`, or with
@@ -225,6 +228,15 @@ function readTree(git, head) {
   return { catalog, workspace, components };
 }
 
+/** How many of the release branch's newest `CI` runs are read to find the newest one from this repository. */
+export const RUNS_PAGE = 100;
+
+/** A workflow run whose head branch lives in the repository the run belongs to, never in a fork. */
+function fromThisRepository(run) {
+  const own = run.repository?.full_name;
+  return typeof own === 'string' && run.head_repository?.full_name === own;
+}
+
 /**
  * The reasons the release PR's latest `CI` run gives against the release, empty when it is fresh and
  * green. Every other run installs the checkout, and a private repository's other PRs run neither job off the heavy
@@ -241,11 +253,12 @@ function ciRunReasons(gh, git, head) {
     const listed = JSON.parse(
       gh([
         'api',
-        `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=1`,
+        `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=${RUNS_PAGE}`,
       ]),
     );
     if (!Array.isArray(listed?.workflow_runs)) throw new Error('the runs API returned no list');
-    run = listed.workflow_runs[0];
+    // The branch filter matches a fork's branch of the same name too; only a run whose head is this repository's counts.
+    run = listed.workflow_runs.find((r) => r != null && fromThisRepository(r));
   } catch (error) {
     return unread(error);
   }
@@ -353,10 +366,11 @@ export function decide(args, deps) {
         '--limit',
         '1000',
         '--json',
-        'number,headRefName,headRefOid',
+        'number,headRefName,headRefOid,isCrossRepository',
       ]),
     );
     if (!Array.isArray(open)) throw new Error('gh pr list returned no list');
+    open = open.filter((pr) => pr?.isCrossRepository !== true);
   } catch (error) {
     return fail(`listing the open pull requests failed, nothing posted: ${firstLine(error)}`);
   }

@@ -37,6 +37,7 @@ import {
   RELEASE_BRANCH,
   RELEASE_CONFIG_PATH,
   RELEASE_PREFIX,
+  RUNS_PAGE,
   SCAFFOLDER_DIR,
 } from './release-gate.mjs';
 
@@ -54,6 +55,8 @@ const RUN_MERGE_SHORT = 'abcdef0';
 const SCAFFOLDER_TREE = '6666666666666666666666666666666666666666';
 const OTHER_TREE = '7777777777777777777777777777777777777777';
 const RUN_ID = 77;
+const REPOSITORY = 'galanov-and-co/gco-devkit';
+const FORK = 'someone/gco-devkit';
 const TOOLKIT = '@galanov-and-co/openapi-toolkit';
 const I18N = '@galanov-and-co/i18n';
 
@@ -156,7 +159,7 @@ interface Call {
   readonly stdin: string;
 }
 interface Scenario {
-  open?: { number: number; headRefName: string; headRefOid: string }[];
+  open?: { number: number; headRefName: string; headRefOid: string; isCrossRepository?: boolean }[];
   listFails?: boolean;
   postFails?: boolean;
   gitFails?: string;
@@ -171,7 +174,14 @@ interface Scenario {
   pulls?: unknown;
   pullsFails?: boolean;
   /** The release branch's `CI` runs on `pull_request`, newest first, as the runs API lists them. */
-  runs?: { id: number; head_sha: string; status: string; conclusion: string | null }[];
+  runs?: {
+    id: number;
+    head_sha: string;
+    status: string;
+    conclusion: string | null;
+    repository?: { full_name: string };
+    head_repository?: { full_name: string };
+  }[];
   runFails?: boolean;
   /** The jobs of the newest run. */
   jobs?: RunJob[];
@@ -212,7 +222,16 @@ const catalogFile = (lines: string[], mobile: string[] = [`'${I18N}': 3.5.0`]): 
 /** The release PR's latest `CI` run, green: its canary graded the registry install and its cli.e2e took the registry path. */
 function greenRun(): Required<Pick<Scenario, 'runs' | 'jobs' | 'log' | 'parents' | 'trees'>> {
   return {
-    runs: [{ id: RUN_ID, head_sha: HEAD_SHA, status: 'completed', conclusion: 'success' }],
+    runs: [
+      {
+        id: RUN_ID,
+        head_sha: HEAD_SHA,
+        status: 'completed',
+        conclusion: 'success',
+        repository: { full_name: REPOSITORY },
+        head_repository: { full_name: REPOSITORY },
+      },
+    ],
     jobs: [
       { id: 100, name: 'Build & Test', status: 'completed', conclusion: 'success', steps: [] },
       {
@@ -255,9 +274,14 @@ function green(): Scenario &
   return {
     ...greenRun(),
     open: [
-      { number: 5, headRefName: 'renovate/zod', headRefOid: OTHER_SHA },
-      { number: 7, headRefName: RELEASE_BRANCH, headRefOid: HEAD_SHA },
-      { number: 9, headRefName: `${RELEASE_PREFIX}vrt-runner`, headRefOid: LIBRARY_SHA },
+      { number: 5, headRefName: 'renovate/zod', headRefOid: OTHER_SHA, isCrossRepository: false },
+      { number: 7, headRefName: RELEASE_BRANCH, headRefOid: HEAD_SHA, isCrossRepository: false },
+      {
+        number: 9,
+        headRefName: `${RELEASE_PREFIX}vrt-runner`,
+        headRefOid: LIBRARY_SHA,
+        isCrossRepository: false,
+      },
     ],
     headSha: HEAD_SHA,
     main: {
@@ -302,7 +326,7 @@ function decide(
       FAKE_LOG: log,
       FAKE_SCENARIO: path.join(dir, 'scenario.json'),
       GITHUB_SERVER_URL: 'https://github.com',
-      GITHUB_REPOSITORY: 'galanov-and-co/gco-devkit',
+      GITHUB_REPOSITORY: REPOSITORY,
       GITHUB_RUN_ID: '42',
       ...env,
     },
@@ -659,6 +683,32 @@ describe('release-gate.mjs decide', () => {
     expect(decide({ ...green(), postFails: true }).code).toBe(1);
   });
 
+  it("drops a fork's pull requests: one named like the release branch is not the release, one named like a library release is not pending", () => {
+    const s = green();
+    s.open.unshift(
+      { number: 20, headRefName: RELEASE_BRANCH, headRefOid: OTHER_SHA, isCrossRepository: true },
+      {
+        number: 21,
+        headRefName: `${RELEASE_PREFIX}openapi-toolkit`,
+        headRefOid: LIBRARY_SHA,
+        isCrossRepository: true,
+      },
+    );
+    const { code, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => [p.sha, p.state])).toEqual([[HEAD_SHA, 'success']]);
+    expect(ghCalls(calls)[0]?.args).toContain('number,headRefName,headRefOid,isCrossRepository');
+
+    const forkOnly = green();
+    forkOnly.open = forkOnly.open.map((pr) =>
+      pr.headRefName === RELEASE_BRANCH ? { ...pr, isCrossRepository: true } : pr,
+    );
+    const none = decide(forkOnly);
+    expect(none.code).toBe(0);
+    expect(none.out).toContain('no create-gco-app release pull request is open');
+    expect(posts(none.calls)).toEqual([]);
+  });
+
   describe('--before-merge', () => {
     it('exits 0 on success', () => {
       const { code, calls } = decide(green(), ['--before-merge']);
@@ -745,7 +795,7 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
       .filter((c) => c.args[0] === 'api')
       .map((c) => c.args.find((a) => a.startsWith('repos/')));
     expect(api).toEqual([
-      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=1`,
+      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=${String(RUNS_PAGE)}`,
       `repos/{owner}/{repo}/actions/runs/${String(RUN_ID)}/jobs?per_page=100`,
       'repos/{owner}/{repo}/actions/jobs/102/logs',
       `repos/{owner}/{repo}/commits/${RUN_MERGE_SHORT}`,
@@ -860,6 +910,23 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
       expect(state).toBe('failure');
       expect(out).toContain('has no CI run');
       expect(out).toContain(STALE);
+    }
+  });
+
+  it("skips a fork's CI run on a branch named like the release branch, reading the newest run from this repository", () => {
+    const s = green();
+    const own = s.runs[0]!;
+    s.runs = [
+      { ...own, id: 90, head_sha: OTHER_SHA, head_repository: { full_name: FORK } },
+      { ...own, id: 91, head_sha: OTHER_SHA, head_repository: undefined },
+      own,
+    ];
+    expect(verdict(s).state).toBe('success');
+
+    for (const runs of [[s.runs[0]!, s.runs[1]!], [{ ...own, repository: undefined, head_repository: undefined }]]) {
+      const { state, out } = verdict({ ...green(), runs });
+      expect(state).toBe('failure');
+      expect(out).toContain('has no CI run');
     }
   });
 
@@ -1350,9 +1417,9 @@ describe('devkit-release-gate.yml', () => {
     });
   });
 
-  it('admits the cron, a Release run on main and a CI run on the release branch', () => {
+  it("admits the cron, a Release run on main and a CI run on the release branch, each only from this repository's own head, never a fork's", () => {
     expect((job.if ?? '').replace(/\s+/g, ' ').trim()).toBe(
-      `\${{ github.event_name == 'schedule' || (github.event.workflow_run.name == '${releaseName}' && github.event.workflow_run.head_branch == 'main') || (github.event.workflow_run.name == '${ciName}' && github.event.workflow_run.head_branch == '${branch()}') }}`,
+      `\${{ github.event_name == 'schedule' || (github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == '${releaseName}' && github.event.workflow_run.head_branch == 'main') || (github.event.workflow_run.name == '${ciName}' && github.event.workflow_run.head_branch == '${branch()}'))) }}`,
     );
   });
 
