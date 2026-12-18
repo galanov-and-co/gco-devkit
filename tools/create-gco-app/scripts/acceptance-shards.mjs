@@ -13,10 +13,11 @@
  * that a file heavier than the bound gets an entry of its own; the entry count is the smallest first-fit-decreasing
  * finds.
  *
- * - `run` packs every acceptance file except the `structure-*` files, which `acceptance-parity` runs, and the hosted
+ * - `run` packs every acceptance file except the `structure-*` files, which `acceptance-parity` runs, the hosted
  *   files (`HOSTED_FILES`): `run-website-visual` and `run-mobile-hermes-export`, which
- *   `acceptance-hosted` runs. The lanes never share an entry: a private-lane entry runs
- *   with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the shared scaffolds.
+ *   `acceptance-hosted` runs, and the local files (`LOCAL_FILES`), which no CI job runs. The lanes never share an
+ *   entry: a private-lane entry runs with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the
+ *   shared scaffolds.
  * - `structure` packs the `structure-*` files, all in the shared lane.
  * - `parity` is `acceptance-parity`'s matrix. Its bound is an entry's whole wall time, and every entry pays `--install`
  *   seconds of setup and install before its own work, so a second entry only buys wall time and always costs an
@@ -46,6 +47,17 @@ export const VISUAL_FILE = `${TESTS_DIR}/run-website-visual.acceptance.test.ts`;
 export const HERMES_FILE = `${TESTS_DIR}/run-mobile-hermes-export.acceptance.test.ts`;
 /** The files the hosted amd64 job runs; the fleet shards leave them out. */
 export const HOSTED_FILES = [VISUAL_FILE, HERMES_FILE];
+/**
+ * The files no CI job runs: each builds images that reserve 30 GB or more of free disk (`reserveImageFile`), more than
+ * a GitHub-hosted runner has free, so a person runs them locally when a change selects them. The planner names them
+ * (`acceptance-changes.mjs`). A file leaves this list once it passes on a hosted runner.
+ */
+export const LOCAL_FILES = [
+  `${TESTS_DIR}/run-d1-schema-from-source.acceptance.test.ts`,
+  `${TESTS_DIR}/run-dev-image-start.acceptance.test.ts`,
+  `${TESTS_DIR}/run-e2e-checks.acceptance.test.ts`,
+  `${TESTS_DIR}/run-postgres-database.acceptance.test.ts`,
+];
 const STRUCTURE_PREFIX = `${TESTS_DIR}/structure-`;
 
 /** Every acceptance file in the package, relative to it, sorted. */
@@ -130,7 +142,9 @@ export function groups(mode, files) {
     return [{ lane: 'shared', files: files.filter((f) => f.startsWith(STRUCTURE_PREFIX)) }];
   }
   if (mode === 'run') {
-    const runFiles = files.filter((f) => !f.startsWith(STRUCTURE_PREFIX) && !HOSTED_FILES.includes(f));
+    const runFiles = files.filter(
+      (f) => !f.startsWith(STRUCTURE_PREFIX) && !HOSTED_FILES.includes(f) && !LOCAL_FILES.includes(f),
+    );
     return [
       { lane: 'shared', files: runFiles.filter((f) => !isPrivate(f)) },
       { lane: 'private', files: runFiles.filter(isPrivate) },
@@ -140,11 +154,33 @@ export function groups(mode, files) {
 }
 
 /**
- * The files a full run holds: the run mode's groups and the hosted files, sorted. The structure files run in
- * `acceptance-parity`, so a full run is the fleet shards plus `acceptance-hosted`.
+ * The files a full CI run holds: the run mode's groups and the hosted files, sorted. The structure files run in
+ * `acceptance-parity`, so a full run is the fleet shards plus `acceptance-hosted`. The local files are not in it: no
+ * CI run holds them.
  */
 export function fullRunFiles(files) {
   return [...groups('run', files).flatMap((group) => group.files), ...HOSTED_FILES].sort();
+}
+
+/** The local files (`LOCAL_FILES`) among `files`, in `files`' order: what a person must run for a selection. */
+export function localFiles(files) {
+  return files.filter((f) => LOCAL_FILES.includes(f));
+}
+
+/**
+ * The commands that run the local files among `files` from the repository root, one per lane that holds any, with
+ * every capability declared and the live-stack setup timeout CI's acceptance entries set: the e2e file's setup runs
+ * past the twenty-minute default on a Docker VM another checkout shares.
+ */
+export function localRunCommands(files) {
+  const local = localFiles(files);
+  return ['shared', 'private']
+    .map((lane) => [lane, local.filter((f) => PRIVATE_LANE_FILES.includes(f) === (lane === 'private'))])
+    .filter(([, laneFiles]) => laneFiles.length > 0)
+    .map(
+      ([lane, laneFiles]) =>
+        `GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES=55 GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers pnpm -C tools/create-gco-app test:acceptance:${lane} ${laneFiles.join(' ')}`,
+    );
 }
 
 /** The files the fleet's `acceptance` matrix runs out of `files`: the run mode's groups, both lanes. */
