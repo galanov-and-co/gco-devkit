@@ -674,7 +674,7 @@ describe('the selection behind the path rule', () => {
       selected: [e2e],
       local: [e2e],
     });
-    const command = `GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers pnpm -C tools/create-gco-app test:acceptance:shared ${e2e}`;
+    const command = `GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES=55 GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers pnpm -C tools/create-gco-app test:acceptance:shared ${e2e}`;
     expect(stepLog(d)).toContain(`run locally, no CI job runs them (1): ${e2e}\n  ${command}\n`);
     expect(summary(d)).toContain(`run locally, no CI job runs them (1): ${e2e}`);
     expect(summary(d)).toContain(command);

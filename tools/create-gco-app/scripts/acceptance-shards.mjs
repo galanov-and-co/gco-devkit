@@ -169,7 +169,8 @@ export function localFiles(files) {
 
 /**
  * The commands that run the local files among `files` from the repository root, one per lane that holds any, with
- * every capability declared, as CI would.
+ * every capability declared and the live-stack setup timeout CI's acceptance entries set: the e2e file's setup runs
+ * past the twenty-minute default on a Docker VM another checkout shares.
  */
 export function localRunCommands(files) {
   const local = localFiles(files);
@@ -178,7 +179,7 @@ export function localRunCommands(files) {
     .filter(([, laneFiles]) => laneFiles.length > 0)
     .map(
       ([lane, laneFiles]) =>
-        `GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers pnpm -C tools/create-gco-app test:acceptance:${lane} ${laneFiles.join(' ')}`,
+        `GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES=55 GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers pnpm -C tools/create-gco-app test:acceptance:${lane} ${laneFiles.join(' ')}`,
     );
 }
 

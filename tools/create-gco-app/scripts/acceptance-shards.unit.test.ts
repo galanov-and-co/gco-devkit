@@ -276,8 +276,8 @@ describe('the local files', () => {
     expect(localFiles([t('run-root-checks')])).toEqual([]);
   });
 
-  it("names one command per lane, each running that lane's local files with every capability declared", () => {
-    const caps = 'GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers';
+  it("names one command per lane, each running that lane's local files with CI's capabilities and setup timeout", () => {
+    const caps = 'GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES=55 GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers';
     expect(localRunCommands([t('run-root-checks'), ...IMAGE_FILES])).toEqual([
       `${caps} pnpm -C tools/create-gco-app test:acceptance:shared ${t('run-dev-image-start')} ${t('run-e2e-checks')}`,
       `${caps} pnpm -C tools/create-gco-app test:acceptance:private ${t('run-d1-schema-from-source')} ${t('run-postgres-database')}`,
