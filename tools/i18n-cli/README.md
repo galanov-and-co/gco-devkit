@@ -21,6 +21,7 @@ gco-i18n lock import --from <lock> [--into <lock>]
 gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
                                  what a Worker script was built from, and its gzip size
 gco-i18n pseudo-scan [--wrangler-log <f> [--no-assets]] [--upload-form <f>] [--dir <dir>]…
+gco-i18n pseudo-scan --build-output <dir> [--dir <dir>]…
                                  (--no-assets requires --wrangler-log and --upload-form)
                                  a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
@@ -883,7 +884,11 @@ leaves no upload list, so its log is read with `--no-assets`: the log must be at
 directory read, the script is read from `--upload-form` alone (which must hold the part `metadata` names as its main
 module), and the upload counts 0 files. `--upload-form` reads the script wrangler would
 upload from the form the dry run writes to `--outfile`, the body a deploy sends: each part is scanned under its name,
-the `metadata` part included. Each `--dir` scans every file under it.
+the `metadata` part included. Each `--dir` scans every file under it. `--build-output` scans what
+`cf deploy --prebuilt` uploads from a Vite-built website's Build Output root (`.cloudflare/output/v1/`, or a release's
+`dist/<env>/`): the entry Worker's assets minus what its `.assetsignore` keeps back, and its bundle, source maps left
+out. A cf dry run prints only a count of the assets, so the tree is walked; the files `.assetsignore` keeps back are
+the ignored ones below. It takes no `--wrangler-log` or `--upload-form`.
 
 A source-map part of the form (`application/source-map`, uploaded under `upload_source_maps`) is not read. A map's
 `sourcesContent` is source text, comments included, that is never executed and never served to a person; every string
@@ -918,6 +923,12 @@ when all three hold: the product's wrangler, through its unstable `unstable_read
 `.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a Workers Sites
 bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
 passed, and a log without an upload list exits 2.
+
+A website with `cloudflare.config.ts`, built by the Cloudflare Vite plugin, is scanned with `--build-output` and no
+wrangler run: in a release, the Build Output for the environment (`dist/<env>/[<name>/]`, which must have been built in
+that mode); in a pull-request build, `.cloudflare/output/v1/`. `gco-website-ci` scans it in its build job, where the
+build left the tree, and its lint job's scan skips such a website. `--build-output` needs this package at 8.1.0 or
+later.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
 maps included: when the dry run wrote no form, and when the product's `gco-i18n` predates `--upload-form` (the action

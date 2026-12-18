@@ -6,6 +6,7 @@
  */
 import {
   BUNDLE_INPUT_REASONS,
+  buildOutputUpload,
   bundleInputProblems,
   inputsFromMetafile,
   inputsFromRecord,
@@ -35,6 +36,7 @@ export const BUNDLE_INPUTS_USAGE =
   'usage: gco-i18n bundle-inputs (--metafile <esbuild metafile> | --record <bundleInputsPlugin record>) [--base-dir <dir>] [--outdir <dry-run outdir> [--max-gzip <bytes>]] [--root <product>]\n';
 export const PSEUDO_SCAN_USAGE =
   'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log> [--no-assets]] [--upload-form <dry-run --outfile>] [--dir <dir>]…\n' +
+  '       gco-i18n pseudo-scan --build-output <Build Output root> [--dir <dir>]…\n' +
   '       --no-assets requires --wrangler-log and --upload-form\n';
 
 /** The line wrangler writes at debug level alone, first: a log without it was not written with WRANGLER_LOG=debug. */
@@ -137,7 +139,9 @@ function assertScriptPart(file: string, parts: readonly UploadFormPart[]): void 
  * form to hold the script; `--upload-form` scans the script it uploads, the parts of the dry run's `--outfile`; each
  * `--dir` scans every file under it (an `expo export` directory, a Worker's dry-run outdir). A path written in a file
  * whose whole quoted string names a file the same dry run ignored is not a finding: with `--wrangler-log`, in the
- * upload, in the form and in each `--dir`.
+ * upload, in the form and in each `--dir`. `--build-output` scans what `cf deploy --prebuilt` uploads from a Build
+ * Output root (a Vite-built website's): the entry Worker's assets minus what its `.assetsignore` keeps back, and its
+ * bundle without source maps; the files `.assetsignore` keeps back are the ignored ones.
  *
  * A source-map part of the form is not read. A map's `sourcesContent` is source text, comments included, that is
  * never executed and never served to a person; every string of the script it describes is in the script's own part,
@@ -151,6 +155,7 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
         'wrangler-log': { type: 'string' },
         'no-assets': { type: 'boolean', default: false },
         'upload-form': { type: 'string' },
+        'build-output': { type: 'string' },
         dir: { type: 'string', multiple: true },
         help: HELP,
       },
@@ -164,7 +169,12 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   const form = values['upload-form'];
   const log = values['wrangler-log'];
   const noAssets = values['no-assets'];
-  if ((log === undefined && form === undefined && dirs.length === 0) || (noAssets && (log === undefined || form === undefined))) {
+  const buildOutput = values['build-output'];
+  if (
+    (log === undefined && form === undefined && buildOutput === undefined && dirs.length === 0) ||
+    (noAssets && (log === undefined || form === undefined)) ||
+    (buildOutput !== undefined && (log !== undefined || form !== undefined))
+  ) {
     io.err(PSEUDO_SCAN_USAGE);
     return 2;
   }
@@ -176,7 +186,8 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   const parts = form === undefined ? undefined : uploadFormParts(form);
   if (noAssets) assertScriptPart(form!, parts as readonly UploadFormPart[]);
   const upload = logText === undefined || noAssets ? undefined : uploadListFromWranglerLog(logText);
-  const ignored = new Set(upload?.ignored ?? []);
+  const built = buildOutput === undefined ? undefined : buildOutputUpload(buildOutput);
+  const ignored = new Set(upload?.ignored ?? built?.ignored ?? []);
   const record = (source: string, result: ScanResult, unit = 'files'): void => {
     files += result.files;
     bytes += result.bytes;
@@ -186,6 +197,10 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   if (noAssets) io.out('pseudo-scan: upload: the Worker declares no assets: 0 files\n');
   if (upload !== undefined) {
     record(`upload from ${upload.assetsDir} (${upload.ignored.length} ignored)`, scanFiles(upload.assetsDir, upload.files, ignored));
+  }
+  if (built !== undefined) {
+    record(`upload from ${built.assetsDir} (${built.ignored.length} ignored)`, scanFiles(built.assetsDir, built.files, ignored));
+    record(`bundle ${built.bundleDir} (${built.sourceMaps} source maps not read)`, scanFiles(built.bundleDir, built.bundleFiles, ignored));
   }
   if (form !== undefined && parts !== undefined) {
     const read = parts.filter((part) => part.type !== SOURCE_MAP_TYPE);

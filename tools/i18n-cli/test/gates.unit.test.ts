@@ -361,3 +361,66 @@ describe('gco-i18n pseudo-scan', () => {
     expect(noList.stderr).toMatch(/WRANGLER_LOG=debug/);
   });
 });
+
+/**
+ * A Vite-built website's Build Output (`.cloudflare/output/v1/`, or a release's `dist/<env>/`): `cf deploy --prebuilt`
+ * uploads the entry Worker's assets minus what `.assetsignore` keeps back, and its bundle. A cf dry run prints only a
+ * count, so `--build-output` walks the tree itself.
+ */
+describe('gco-i18n pseudo-scan --build-output', () => {
+  function buildOutput(name: string, options: { ignore?: boolean; pseudoInBundle?: boolean } = {}): string {
+    const root = path.join(scratch, name);
+    const worker = path.join(root, 'workers/default');
+    mkdirSync(path.join(worker, 'assets/en-XA'), { recursive: true });
+    mkdirSync(path.join(worker, 'assets/_i18n'), { recursive: true });
+    mkdirSync(path.join(worker, 'bundle'), { recursive: true });
+    writeFileSync(path.join(root, 'config.json'), '{"buildContext":{"mode":"production"}}');
+    writeFileSync(path.join(worker, 'worker.config.json'), '{"name":"w"}');
+    writeFileSync(path.join(worker, 'assets/index.html'), '<p>home</p>');
+    writeFileSync(path.join(worker, 'assets/en-XA/index.html'), `<p>${pseudoLocalize('Welcome', 'en-XA')}</p>`);
+    writeFileSync(path.join(worker, 'assets/_i18n/en-XA.json'), '{}');
+    if (options.ignore !== false) writeFileSync(path.join(worker, 'assets/.assetsignore'), '**/en-XA/\n**/_i18n/en-XA.json\n');
+    // The server manifest names the pseudo catalog `.assetsignore` keeps back: not a finding.
+    writeFileSync(
+      path.join(worker, 'bundle/entry.mjs'),
+      `const files = ["/_i18n/en-XA.json"];${options.pseudoInBundle === true ? `const m = "${pseudoLocalize('Hi', 'en-XA')}";` : ''}`,
+    );
+    writeFileSync(path.join(worker, 'bundle/entry.mjs.map'), '{"sourcesContent":["/en-XA/"]}');
+    return root;
+  }
+
+  it('exits 0 when .assetsignore keeps the pseudo pages back, reading the bundle without its source maps', () => {
+    const root = buildOutput('bo-clean');
+    const result = run('pseudo-scan', '--build-output', root);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      `pseudo-scan: upload from ${root}/workers/default/assets (2 ignored): 1 files, 11 bytes, 0 findings\n` +
+        `pseudo-scan: bundle ${root}/workers/default/bundle (1 source maps not read): 1 files, 36 bytes, 0 findings\n` +
+        'pseudo-scan: 2 files, 47 bytes, 0 findings\n',
+    );
+  });
+
+  it('exits 1 naming the pseudo pages a Build Output with no .assetsignore uploads, and a sentinel in the bundle', () => {
+    const root = buildOutput('bo-open', { ignore: false, pseudoInBundle: true });
+    const result = run('pseudo-scan', '--build-output', root);
+    expect(result.status).toBe(1);
+    const assets = `upload from ${root}/workers/default/assets (0 ignored)`;
+    const bundle = `bundle ${root}/workers/default/bundle (1 source maps not read)`;
+    expect(result.stderr).toBe(
+      `  ${assets}: _i18n/en-XA.json: path "en-XA.json"\n` +
+        `  ${assets}: en-XA/index.html: path "en-XA"\n` +
+        `  ${assets}: en-XA/index.html: sentinel "UTF-8"\n` +
+        `  ${bundle}: entry.mjs: sentinel "UTF-8"\n` +
+        `  ${bundle}: entry.mjs: path-in-text "en-XA.json"\n`,
+    );
+  });
+
+  it('exits 2 on a directory that is not a Build Output root, and refuses mixing it with a wrangler log', () => {
+    const missing = run('pseudo-scan', '--build-output', path.join(scratch, 'absent'));
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toMatch(/is not a Build Output root/);
+    const root = buildOutput('bo-mixed');
+    expect(run('pseudo-scan', '--build-output', root, '--wrangler-log', 'x.log')).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
+  });
+});
