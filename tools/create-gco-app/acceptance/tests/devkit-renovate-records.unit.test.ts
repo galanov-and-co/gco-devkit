@@ -3,7 +3,7 @@
  *
  * `renovate-records.unit.test.ts` holds every git command the push side runs, since they are all in
  * `renovate-records.mjs`. This file is the second layer, for what a workflow step could add around it: a trigger
- * that admits more than Renovate pushes, a secret beside the branch's code, a persisted credential, a branch file
+ * that admits more than Renovate and release-age cleanup pushes, a secret beside the branch's code, a persisted credential, a branch file
  * written into the privileged job, a git command or an event field written into a `run:`.
  *
  * Leaf imports only: no harness barrel.
@@ -14,7 +14,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
-import { BOT_EMAIL } from '../../scripts/renovate-records.mjs';
+import { BOT_EMAIL, CLEANUP_BRANCH } from '../../scripts/renovate-records.mjs';
 
 const WORKFLOWS = path.join(DEVKIT_ROOT, '.github', 'workflows');
 const WRITE_FILE = 'devkit-renovate-records.yml';
@@ -81,9 +81,20 @@ function expectCheckout(job: Job): void {
 }
 
 describe('the write side, devkit-renovate-records.yml', () => {
-  it('runs on pushes to renovate/** branches only', () => {
+  it('runs on pushes to renovate/** branches and the release-age cleanup branch only', () => {
     expect(write.name).toBe('Renovate records');
-    expect(write.on).toEqual({ push: { branches: ['renovate/**'] } });
+    expect(write.on).toEqual({ push: { branches: ['renovate/**', CLEANUP_BRANCH] } });
+  });
+
+  it('names the branch the release-age cleanup opens its pull request from', async () => {
+    const cleanup = parseYaml(
+      await readFile(path.join(WORKFLOWS, 'devkit-release-age-exceptions.yml'), 'utf8'),
+    ) as Workflow;
+    const opens = Object.values(cleanup.jobs)
+      .flatMap((job) => job.steps)
+      .filter((step) => step.uses?.startsWith('peter-evans/create-pull-request@'));
+    expect(opens).toHaveLength(1);
+    expect(opens[0]!.with?.['branch']).toBe(CLEANUP_BRANCH);
   });
 
   it('holds contents: read and no secret', () => {
@@ -127,9 +138,9 @@ const pushJob = () => onlyJob(push);
 const runs = () => pushJob().steps.flatMap((step) => (step.run === undefined ? [] : [step.run]));
 
 describe('the push side, devkit-renovate-records-push.yml', () => {
-  it('runs on a completed Renovate records run on a renovate/** branch only', () => {
+  it('runs on a completed Renovate records run on a renovate/** branch or the release-age cleanup branch only', () => {
     expect(push.on).toEqual({
-      workflow_run: { workflows: [write.name], types: ['completed'], branches: ['renovate/**'] },
+      workflow_run: { workflows: [write.name], types: ['completed'], branches: ['renovate/**', CLEANUP_BRANCH] },
     });
   });
 
@@ -137,7 +148,10 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
     ["the run's conclusion", "github.event.workflow_run.conclusion == 'success'"],
     ["the run's event", "github.event.workflow_run.event == 'push'"],
     ['the head repository', 'github.event.workflow_run.head_repository.full_name == github.repository'],
-    ['the branch prefix', "startsWith(github.event.workflow_run.head_branch, 'renovate/')"],
+    [
+      'the branch',
+      `(startsWith(github.event.workflow_run.head_branch, 'renovate/') || github.event.workflow_run.head_branch == '${CLEANUP_BRANCH}')`,
+    ],
     ['the workflow path', `github.event.workflow_run.path == '.github/workflows/${WRITE_FILE}'`],
     ["the bot's own commit", `github.event.workflow_run.head_commit.author.email != '${BOT_EMAIL}'`],
   ])('guards %s', (_name, clause) => {

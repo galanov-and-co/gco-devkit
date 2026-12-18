@@ -96,6 +96,7 @@ import {
 } from '../../src/dependencies/sources.js';
 import { readManifest } from '../../src/manifest/read.js';
 import { isHttpWorker } from '../../src/engine/template.js';
+import { EXACT } from '../../../../.github/actions/release-age-exceptions/release-age-exceptions.mjs';
 import type { ScenarioComponent } from '../scenarios.js';
 
 const gate = requireTier(Tier.Run);
@@ -367,8 +368,15 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       } catch {
         // not JSON: compared as the raw string, which never equals the list
       }
+      // The first-party scope, and any security exemption (tech-stack.md §4) in the one
+      // form the release-age reader accepts, an exact `name@x.y.z`. The weekly cleanup
+      // removes those, so none is named here.
       expect(
-        effectiveExclude,
+        Array.isArray(effectiveExclude)
+          ? (effectiveExclude as unknown[]).filter(
+              (entry) => typeof entry !== 'string' || !EXACT.test(entry),
+            )
+          : effectiveExclude,
         'the effective exclude list in the scaffold is the shipped one',
       ).toEqual(['@galanov-and-co/*']);
     },

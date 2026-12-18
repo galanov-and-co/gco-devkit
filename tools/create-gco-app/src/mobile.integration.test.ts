@@ -39,6 +39,7 @@ import { addComponent, resolveComponentPath } from './add.js';
 import { rescaffoldComponentEta } from './scaffold/component.js';
 import { getDependencySources } from './dependencies/sources.js';
 import { syncProduct } from './i18n/product.js';
+import { EXACT } from '../../../.github/actions/release-age-exceptions/release-age-exceptions.mjs';
 
 const requireFromTest = createRequire(import.meta.url);
 
@@ -548,7 +549,7 @@ describe('createProject — mobile component', () => {
     expect(ws.catalogs?.['expo']?.['react-native-svg']).toBeTruthy();
   });
 
-  it('gates the WHOLE tree — the exemption list is the first-party scope alone', async () => {
+  it('gates the WHOLE tree — the exemption list is the first-party scope and exact security exemptions', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       minimumReleaseAge?: number;
@@ -567,7 +568,12 @@ describe('createProject — mobile component', () => {
     // instead of judging it, and would have stayed green through any change to
     // what the derivation emits. The list is one line now, which is precisely
     // when a literal is affordable and a derived expectation is indefensible.
-    expect(ws.minimumReleaseAgeExclude).toEqual(['@galanov-and-co/*']);
+    // Every other entry is a security exemption (tech-stack.md §4) in the one
+    // form the release-age reader accepts, an exact `name@x.y.z`, which its
+    // weekly cleanup removes, so none is named here.
+    expect((ws.minimumReleaseAgeExclude ?? []).filter((entry) => !EXACT.test(entry))).toEqual([
+      '@galanov-and-co/*',
+    ]);
 
     // The Expo family is GATED, not exempt. This is the whole change: the
     // publisher globs and exact names that used to sit here are gone, and an SDK
