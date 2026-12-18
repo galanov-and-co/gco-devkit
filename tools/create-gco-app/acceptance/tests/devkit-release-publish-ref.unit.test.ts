@@ -581,8 +581,9 @@ describe('Release runs — serialized, re-triggerable, and only ever from main',
     });
   });
 
-  // gco-devkit holds no stored key. A release PR written with the built-in token would start no checks, so the release
-  // PRs are opened and refreshed from outside this repository, and every run here only cuts and publishes.
+  // Every job here runs on the built-in token, since a public repository holds no stored key. A release PR written with
+  // that token would start no checks, so the release PRs are opened and refreshed from outside this repository, and
+  // every run here only cuts and publishes.
   it('never opens or updates a release PR, on any event', () => {
     const step = (job(release, RELEASE, 'release-please').steps ?? []).find((s) => s.id === 'release');
     expect(step?.with?.['skip-github-pull-request']).toBe(true);
