@@ -51,7 +51,7 @@ permissions:
 
 jobs:
   semgrep:
-    uses: galanov-and-co/gco-devkit/.github/workflows/gco-semgrep.yml@v1
+    uses: ./.github/workflows/gco-semgrep.yml
     with:
       # The whole repository. `gco-semgrep.yml` passes this straight through as
       # semgrep's positional targets (`pnpm scan:semgrep $SCAN_PATHS`), and the local

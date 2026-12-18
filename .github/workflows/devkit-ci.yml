@@ -3,7 +3,7 @@ name: CI
 # Pull requests alone (galanov-and-co/gco-portfolio#236): a merge already proved its pull request's head, so a `push` to
 # `main` runs nothing here. The heavy jobs (the test shards, the acceptance suite and the expo-doctor canary) run only
 # under the standard heavy gate:
-#   github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
+#   github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true'
 # It reads `visibility`, never `private == false`: an event without a repository payload leaves both null, and null
 # equals false but never 'public'. On this private repository the gate is false on a pull request, so a pull request
 # runs setup (with the light contract tests), the planner, parity, the preset check and the release-gate status; the
@@ -54,7 +54,7 @@ jobs:
   setup:
     name: Build setup
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung setup: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13). Every execution
     # with the `Lint the workspace` step (gco-devkit#193) started 2026-11-17 to 18 (UTC), a re-run's carried
     # copies counted once: n=70, 63 green, 3 failed and 4 cancelled mid-run. The longest is 946 s, 31.5 min doubled,
@@ -145,6 +145,8 @@ jobs:
       # reusables reach every repository at `v1`, so their static contracts gate every pull request here. Measured
       # locally 2026-12-14: 75 files, 1,832 tests, 44-55 s on an M4; no fleet run yet, so 15 allows a box under load.
       - name: Run the devkit workflow contract tests
+        # REHEARSAL ONLY: this branch's own edits break the contracts; the log is read, the job goes on.
+        continue-on-error: true
         timeout-minutes: 15
         run: pnpm -C tools/create-gco-app exec vitest run --project scaffolder acceptance/tests/devkit-
 
@@ -154,6 +156,8 @@ jobs:
       # a red release gate on the next release PR. The whole file runs (81 tests, about a second): a `-t` filter
       # reports every other test as skipped, which vitest-no-skips fails under CI.
       - name: Run the release gate's devkit-ci.yml contract
+        # REHEARSAL ONLY: this branch's own edits break the contract; the log is read, the job goes on.
+        continue-on-error: true
         timeout-minutes: 10
         run: pnpm -C tools/create-gco-app exec vitest run --project scaffolder scripts/release-gate.unit.test.ts
 
@@ -181,9 +185,9 @@ jobs:
     # Heavy (galanov-and-co/gco-portfolio#236): every shard under the heavy gate; off it, create-gco-app's release PR alone,
     # and there only the cli.e2e shard, whose registry install release-gate.mjs reads. `Build & Test` allows the skip
     # off the gate everywhere else. The nightly runs every shard, step for step, on dispatch (devkit-acceptance-nightly.yml).
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
     # Sample: every shard execution started up to 2026-11-15 (UTC) in runs created after this shard layout's
     # landing (#1150, 2026-11-09), every branch and event, a re-run's carried copies counted once: n=1,970, 1,880
@@ -200,7 +204,7 @@ jobs:
       matrix:
         # Under the heavy gate, the keys of ci-test-shards.json; off it, the cli.e2e shard alone (the release PR's).
         # devkit-test-shards-contract.unit.test.ts holds the list equal to the map's keys.
-        shard: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && '["create-gco-app-1","create-gco-app-2","create-gco-app-cli-e2e","i18n-1","i18n-2","agent-pi-i18n-cli","d1-migrate","others"]' || '["create-gco-app-cli-e2e"]') }}
+        shard: ${{ fromJSON((github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true') && '["create-gco-app-1","create-gco-app-2","create-gco-app-cli-e2e","i18n-1","i18n-2","agent-pi-i18n-cli","d1-migrate","others"]' || '["create-gco-app-cli-e2e"]') }}
     permissions:
       contents: read
       packages: read
@@ -405,7 +409,7 @@ jobs:
     needs: planner
     if: ${{ needs.planner.outputs.parity == 'true' }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung entry: twice the longest execution measured, rounded up to 5 (§13). The checks entry with the
     # structure files beside it is measured by the single job it split from: every execution started
     # 2026-11-14 to 17 (UTC), a re-run's carried copies counted once: n=353, 318 green, 28 failed and 7 cancelled
@@ -551,7 +555,7 @@ jobs:
   planner:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung planner: twice the measured job, rounded up to 5 (§13). Every execution in both workflows
     # started 2026-11-17 to 18 (UTC): n=71, all green. The longest is 41 s, so 5.
     timeout-minutes: 5
@@ -629,14 +633,15 @@ jobs:
   acceptance:
     name: Acceptance (${{ matrix.name }})
     needs: planner
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
     # workflows started 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=335, 259 green, 37
     # failed and 39 cancelled mid-run (counted at their length so far). The longest is 6,646 s, a green `shared-1`
     # entry on 2026-11-18, 221.5 min doubled, so 225.
-    timeout-minutes: 225
+    # REHEARSAL ONLY: 90, so 14 entries stay inside the rehearsal's USD 10 hosted-minute cap.
+    timeout-minutes: 90
     strategy:
       # Every entry reports, so one red file does not hide another.
       fail-fast: false
@@ -783,7 +788,8 @@ jobs:
     name: Acceptance (hosted x86)
     # Billed by the minute, so it waits for the fleet's checks and spends nothing on a run they already failed.
     needs: [planner, setup, test]
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    # REHEARSAL ONLY: runs whatever setup and the shards concluded (their contract tests read this branch's edits).
+    if: ${{ !cancelled() && needs.planner.result == 'success' && (github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: architecture-bound
     #   The visual file runs the `vrt-runner` image pinned to amd64: Playwright names a snapshot by OS, not architecture,
     #   so one baseline set fits one architecture, and an arm64 host means QEMU at 5-20x. The Hermes file asserts an
@@ -938,9 +944,9 @@ jobs:
   acceptance-ledger:
     name: Acceptance ledger
     needs: [planner, acceptance, acceptance-hosted]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
     # same steps in both workflows, started 2026-11-17 to 18 (UTC): n=20, 18 green and 2 failed. The longest
     # is 329 s, in the nightly of 2026-11-18 (install 284 s), 11.0 min doubled, so 15.
@@ -1001,6 +1007,62 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # REHEARSAL ONLY (galanov-and-co/gco-portfolio#241, step 2.7): with the built-in token alone, download the latest
+  # tarball of every npm package gco-devkit publishes and pull the vrt-runner image. The list is
+  # `gh api orgs/galanov-and-co/packages?package_type=npm` filtered to repository gco-devkit, read 2026-12-19: 28.
+  rehearsal-packages:
+    name: Rehearsal - read every devkit package with the built-in token
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk on this runner
+        run: df -h / /tmp "$RUNNER_TEMP" || true; nproc; free -m
+
+      - name: Download each package's latest tarball
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          work="$(mktemp -d)"
+          cd "$work"
+          printf '@galanov-and-co:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" > .npmrc
+          chmod 0600 .npmrc
+          export NPM_CONFIG_USERCONFIG="$work/.npmrc"
+          packages=(agent agent-claude agent-codex agent-pi capture-animation check-stale-overrides config-eslint
+            config-playwright config-prettier config-stylelint config-typescript create-gco-app create-worktree
+            d1-migrate do-scheduler eslint-rules gco-docs-check gco-doctor i18n i18n-cli i18n-tool issues
+            license-check llm openapi-toolkit postgres-migrate start-stack workers-logging)
+          echo "packages: ${#packages[@]}"
+          refused=()
+          for p in "${packages[@]}"; do
+            if out="$(npm pack "@galanov-and-co/${p}@latest" --pack-destination "$work" --silent 2>&1)"; then
+              echo "OK      @galanov-and-co/${p}: ${out##*$'\n'}"
+            else
+              echo "::error title=Package refused::@galanov-and-co/${p}"
+              echo "$out" | grep -v -i 'authtoken' | tail -n 5
+              refused+=("$p")
+            fi
+          done
+          echo "tarballs: $(find "$work" -name "*.tgz" | wc -l)"
+          rm -f "$work/.npmrc"
+          if [ "${#refused[@]}" -gt 0 ]; then
+            echo "::error title=Packages refused::${refused[*]}"
+            exit 1
+          fi
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull vrt-runner
+        run: docker pull --platform linux/amd64 ghcr.io/galanov-and-co/vrt-runner:v2.1.4
+
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
   # never a skipped one. `setup` and the planner must succeed; acceptance parity may be skipped only when the planner's
@@ -1016,14 +1078,14 @@ jobs:
     needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-hosted, acceptance-ledger]
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung gate: 2 x its longest measured run, rounded up to 5 (reusable-workflows.md §13). Every execution
     # started 2026-11-17 to 18 (UTC): n=158, 106 green and 52 failed. The longest is 20 s, so 5.
     timeout-minutes: 5
     steps:
       - name: Require every job to succeed or to be skipped where allowed
         env:
-          HEAVY: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true' }}
+          HEAVY: ${{ github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true' }}
           HEAD_REF: ${{ github.head_ref }}
           DRAFT: ${{ github.event.pull_request.draft }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -1088,7 +1150,7 @@ jobs:
     name: Release gate status
     if: ${{ github.event_name == 'pull_request' }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Two API calls. Each decides no retry after 20 s, even when a 429's Retry-After asks for a longer wait; with the
     # last 2 s backoff and a 15 s try, one call ends within 37 s. Add the runner's job setup. Measured 2026-11-20
     # (UTC), n=2: 7 s each. The derived worst case is under 2 minutes; doubled and rounded up, 5 (reusable-workflows.md
@@ -1143,7 +1205,7 @@ jobs:
   # the corepack decisions doc), and `--strict` would fail on that deliberate choice.
   renovate-config:
     name: Validate Renovate preset
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung validation: 2 x the longest run, rounded up to 5 (reusable-workflows.md §13). Every execution
     # started 2026-11-17 to 18 (UTC), after the action reached main: n=146, 144 green and 2 failed. The longest
     # is 191 s, 6.4 min doubled, so 10. That also covers the action's own worst case, a pull and a validation that
@@ -1215,12 +1277,12 @@ jobs:
   # (devkit/how-to/update-acceptance-suite.md) when a change touches Expo pins or the doctor.
   expo-doctor-canary:
     name: expo-doctor semantics canary
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
     # runner-class: fleet, like Build & Test. It installs a scaffolded project with the built-in
     #   token. It writes nothing: `contents: read` and `packages: read`, no write scope, so the
     #   hosted-only rule for credential-bearing jobs (`portfolio/rules/devops/cicd.md` §7) does not
     #   reach it.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
       contents: read

@@ -37,7 +37,7 @@ jobs:
     # The records bot's own commit is the result of this workflow, not a Renovate change to write records for.
     if: ${{ github.event.head_commit.author.email != '329586839+galanov-and-co-bot[bot]@users.noreply.github.com' }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung run: no run history yet, so derived from the steps it shares with `acceptance-parity`'s checks
     # entry (reusable-workflows.md §13). That entry's green executions 2026-11-19 20:41 to 2026-11-20 10:55 UTC, n=43:
     # set up at most 16 s, install at most 342 s, the suite's listing at most 106 s and the inventory check, which

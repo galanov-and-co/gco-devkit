@@ -90,7 +90,7 @@ jobs:
     # groups refuse public repositories. Those organisation settings are what this placement
     # rests on. Hosted, it was the one required check GitHub billing could stop
     # (gco-devkit#631); it shares Secret Scan's route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # A required check that HANGS blocks the merge as effectively as a failing one, with
     # none of the signal. This job installs Node and runs one dependency-free script
     # that makes one API read; five minutes is already generous.

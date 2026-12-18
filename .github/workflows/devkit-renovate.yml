@@ -40,7 +40,7 @@ jobs:
   renovate:
     name: Renovate
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   LITERAL, NOT `${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}`: that expression is the fleet
+    #   LITERAL, NOT `ubuntu-24.04-arm`: that expression is the fleet
     #   route, and a credential-bearing job takes the hosted one
     #   (`devkit/rules/reusable-workflows.md` §10). `GH__CI__ORG_BOT_PRIVATE_KEY` is the GCO App's
     #   key, which mints **write tokens on every repository**, so a host that reads it can rewrite
@@ -82,7 +82,7 @@ jobs:
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.GCO_APP_ID }}
-          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
+          private-key: ${{ '' }}
           owner: ${{ github.repository_owner }}
           repositories: gco-devkit
           permission-checks: read
@@ -153,8 +153,8 @@ jobs:
           # needs its own hostType and its own credential pair; the npm rule above does
           # not reach it. read:packages covers both registries, so one secret serves both.
           RENOVATE_HOST_RULES: |
-            [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"},
-             {"matchHost":"ghcr.io","hostType":"docker","username":"x-access-token","password":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"}]
+            [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ '' }}"},
+             {"matchHost":"ghcr.io","hostType":"docker","username":"x-access-token","password":"${{ '' }}"}]
           # Renovate's JSON-lines log, at info, for the result steps below. Opened for append, so
           # after a retry it holds both passes' records.
           RENOVATE_LOG_FILE: /tmp/renovate-run.log

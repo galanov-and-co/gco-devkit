@@ -43,6 +43,6 @@ permissions:
 jobs:
   # Contract — see the header. `issue-reference` + `Issue Reference`.
   issue-reference:
-    uses: galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1
+    uses: ./.github/workflows/gco-issue-reference.yml
     # No `secrets: inherit` — the reusable consumes no secret
     # (`portfolio/rules/secrets.md` §4).

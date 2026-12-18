@@ -36,7 +36,7 @@ jobs:
   planner:
     name: Acceptance planner
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung planner, as `devkit-ci.yml`'s planner: twice the measured job, rounded up to 5 (§13). Every
     # execution in both workflows started 2026-11-17 to 18 (UTC): n=71, all green. The longest is 41 s, so 5.
     timeout-minutes: 5
@@ -88,7 +88,7 @@ jobs:
     needs: planner
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung shard: 2 x the longest measured shard run, rounded up to 5 (reusable-workflows.md §13).
     # Sample: every shard execution started up to 2026-11-15 (UTC) in runs created after this shard layout's
     # landing (#1150, 2026-11-09), every branch and event, a re-run's carried copies counted once: n=1,970, 1,880
@@ -299,7 +299,7 @@ jobs:
     needs: planner
     if: ${{ needs.planner.outputs.run == 'true' }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung entry: twice the longest entry measured, rounded up to 5 (§13). Every fleet entry in both
     # workflows started 2026-11-17 to 18 (UTC), a re-run's carried copies counted once: n=335, 259 green, 37
     # failed and 39 cancelled mid-run (counted at their length so far). The longest is 6,646 s, a green `shared-1`
@@ -600,7 +600,7 @@ jobs:
     needs: [planner, acceptance, acceptance-hosted]
     if: ${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
     # same steps in both workflows, started 2026-11-17 to 18 (UTC): n=20, 18 green and 2 failed. The longest
     # is 329 s, in the nightly of 2026-11-18 (install 284 s), 11.0 min doubled, so 15.

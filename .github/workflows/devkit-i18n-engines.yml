@@ -56,7 +56,7 @@ env:
 jobs:
   registry-engines:
     name: i18n registry engines
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || true || vars.GCO_HEAVY_CI == 'true' }}
     # runner-class: otherwise excluded (browser downloads)
     #   The fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`, and routes every
     #   other Playwright download to a `.invalid` host (infra/how-to/operate-runner-fleet.md,

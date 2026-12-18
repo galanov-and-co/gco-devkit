@@ -124,7 +124,7 @@ jobs:
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.GCO_APP_ID }}
-          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
+          private-key: ${{ '' }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.repo.outputs.name }}
           permission-contents: write

@@ -50,7 +50,7 @@ jobs:
   osv-scan:
     name: OSV Vulnerability Scan
     # runner-class: fleet — the job owns its route; callers pass no runner argument.
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     # Budget: 2 × measured max 4m02s (n=912, 2026-08-13..09-26), rounded up to the next 5 (reusable-workflows §13).
     timeout-minutes: 10
 
