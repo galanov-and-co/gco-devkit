@@ -22,7 +22,7 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -46,6 +46,9 @@ interface Options {
   hasMain?: boolean;
   /** The config arguments the tail ran with; absent, `--env <environment>`. */
   tailTarget?: string[];
+  /** A Build Output release's Worker, probed by `cf observability tail`, and why it cannot be. */
+  cfWorker?: string;
+  probeBlocker?: string;
   marker: string;
 }
 interface VerifyModule {
@@ -680,6 +683,199 @@ describe('configFor: the config the tail reads', () => {
     expect(await verify.configFor(service, 'production', readerDir)).toEqual({
       hasMain: true,
       target: ['--config', path.join('dist', 'production', 'server', 'wrangler.json')],
+    });
+  });
+});
+
+// ---- a Build Output release (deployed by cf) -------------------------------------------------
+
+interface CfVerifyModule {
+  cfTailArgs: (worker: string, versionId: string) => string[];
+  cfProbeBlocker: (worker: unknown) => string | undefined;
+  configFor: (
+    servicePath: string,
+    environment: string,
+    readerDir: string,
+  ) => Promise<{ hasMain: boolean; target: string[]; cfWorker?: string; probeBlocker?: string }>;
+}
+const cfVerify = verify as unknown as CfVerifyModule;
+const CF_FIXTURE = path.join(DEVKIT_ROOT, 'tools/create-gco-app/acceptance/fixtures/cf-build-output');
+
+describe('the version probe of a Build Output release', () => {
+  it('cfTailArgs: cf observability tail of the Worker, filtered to the version', () => {
+    const args = cfVerify.cfTailArgs('spk-web-staging', 'v1');
+    expect(args.slice(0, 5)).toEqual(['observability', 'tail', '--worker', 'spk-web-staging', '--filters']);
+    expect(JSON.parse(args[5] ?? '')).toEqual({
+      filterCombination: 'and',
+      filters: [{ key: '$workers.scriptVersion.id', type: 'string', operation: 'eq', value: 'v1' }],
+    });
+    expect(args).toHaveLength(6);
+  });
+
+  it.each([
+    [undefined, /does not turn observability on/],
+    [{ enabled: false }, /does not turn observability on/],
+    [{ enabled: true, logs: { invocationLogs: false } }, /invocation logs off/],
+    [{ enabled: true, logs: { enabled: false } }, /invocation logs off/],
+  ])('cfProbeBlocker: observability %j cannot show the probe', (observability, reason) => {
+    expect(cfVerify.cfProbeBlocker({ name: 'w', observability })).toMatch(reason);
+  });
+
+  it('cfProbeBlocker: observability on, invocation logs not turned off, is no blocker', () => {
+    expect(cfVerify.cfProbeBlocker({ observability: { enabled: true } })).toBeUndefined();
+    expect(cfVerify.cfProbeBlocker({ observability: { enabled: true, logs: { invocationLogs: true } } })).toBeUndefined();
+  });
+
+  it('configFor: the Worker by name, its bundle as main, with no wrangler reader', async () => {
+    const service = path.join(work, 'cf-config');
+    cpSync(path.join(CF_FIXTURE, 'staging'), path.join(service, 'dist', 'staging'), { recursive: true });
+    expect(await cfVerify.configFor(service, 'staging', '')).toEqual({
+      hasMain: true,
+      target: ['--worker', 'spk-web-staging'],
+      cfWorker: 'spk-web-staging',
+      probeBlocker: undefined,
+    });
+  });
+
+  it('configFor: an assets-only Build Output has no main, and a config with Workers Logs off a blocker', async () => {
+    const service = path.join(work, 'cf-config-assets');
+    cpSync(path.join(CF_FIXTURE, 'staging'), path.join(service, 'dist', 'staging'), { recursive: true });
+    const file = path.join(service, 'dist', 'staging', 'workers', 'default', 'worker.config.json');
+    const stripped = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>;
+    delete stripped['manifest'];
+    delete stripped['observability'];
+    writeFileSync(file, JSON.stringify(stripped));
+    const config = await cfVerify.configFor(service, 'staging', '');
+    expect(config.hasMain).toBe(false);
+    expect(config.probeBlocker).toMatch(/does not turn observability on/);
+  });
+
+  it('a tail that sees the marker passes', async () => {
+    const row = await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true, cfWorker: 'spk-web-staging', marker: 'run-cf-1' },
+      { spawnTail: stubTail('events') },
+    );
+    expect(row.result, row.detail).toBe('pass');
+  });
+
+  it('a tail that exits names the cf command that ran and what it needs', async () => {
+    const row = await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true, cfWorker: 'spk-web-staging' },
+      { spawnTail: stubTail('auth-fail') },
+    );
+    expect(row.result).toBe('fail');
+    expect(row.detail).toMatch(/^cf observability tail exited 1/);
+    expect(row.detail).toContain('`cf observability tail --worker spk-web-staging --filters {"filterCombination":"and"');
+    expect(row.detail).toMatch(/Worker metadata access[\s\S]*Workers Logs on/);
+    expect(row.detail).not.toContain('wrangler');
+  });
+
+  it('a blocker fails the row with its reason, and no tail is started', async () => {
+    let spawned = false;
+    const row = await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true, cfWorker: 'w', probeBlocker: 'Workers Logs off' },
+      {
+        spawnTail: () => {
+          spawned = true;
+          return stubTail('events')();
+        },
+      },
+    );
+    expect(row).toEqual({ check: 'Version probe', result: 'fail', detail: 'version probe impossible: Workers Logs off' });
+    expect(spawned).toBe(false);
+  });
+
+  describe('verify.mjs on a Build Output release', () => {
+    async function cli(args: string[], env: Record<string, string>) {
+      try {
+        const { stdout } = await promisify(execFile)('node', [SCRIPT, ...args], {
+          env: { ...process.env, ...env },
+          encoding: 'utf-8',
+        });
+        return { code: 0, out: stdout };
+      } catch (error) {
+        const e = error as { code?: unknown; stdout?: string };
+        if (typeof e.code !== 'number') throw error;
+        return { code: e.code, out: e.stdout ?? '' };
+      }
+    }
+
+    function release(name: string): string {
+      const service = path.join(work, name);
+      cpSync(path.join(CF_FIXTURE, 'staging'), path.join(service, 'dist', 'staging'), { recursive: true });
+      return service;
+    }
+
+    it('target writes the layout the deploy chose', async () => {
+      const output = path.join(work, 'cf-target-output');
+      writeFileSync(output, '');
+      const r = await cli(['target'], { SERVICE_PATH: release('cf-target'), ENVIRONMENT: 'staging', GITHUB_OUTPUT: output });
+      expect(r.code, r.out).toBe(0);
+      expect(readFileSync(output, 'utf-8')).toBe('layout=cf\n');
+    });
+
+    it('the probe runs the locked cf in an empty directory outside the checkout, telemetry off', async () => {
+      site.headers = { 'x-robots-tag': 'noindex' };
+      const service = release('cf-cli');
+      const record = path.join(work, 'cf-cli-record.json');
+      // A stub cf: records where and how it ran, then prints an event for every marked request.
+      const cf = path.join(work, 'cf-cli-bin');
+      writeFileSync(
+        cf,
+        `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(record)}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2), telemetry: process.env.CF_SEND_TELEMETRY, instrumentation: process.env.CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION, files: require('node:fs').readdirSync(process.cwd()) }));\n${stubTailCode('events')}`,
+      );
+      chmodSync(cf, 0o755);
+      const runnerTemp = path.join(work, 'cf-cli-runner-temp');
+      mkdirSync(runnerTemp, { recursive: true });
+      const r = await cli([], {
+        SITE_URL: `${origin}/`,
+        ENVIRONMENT: 'staging',
+        VERSION_ID: 'v1',
+        SERVICE_PATH: service,
+        CF_BIN: cf,
+        RUNNER_TEMP: runnerTemp,
+        GITHUB_WORKSPACE: service,
+      });
+      expect(r.out).toMatch(/\| Version probe \| pass \|/);
+      expect(r.code, r.out).toBe(0);
+      const ran = JSON.parse(readFileSync(record, 'utf-8')) as Record<string, unknown>;
+      expect(ran).toMatchObject({
+        cwd: realpathSync(path.join(runnerTemp, 'gco-cf-probe')),
+        telemetry: 'false',
+        instrumentation: 'false',
+        files: [],
+      });
+      expect(ran['args']).toEqual(cfVerify.cfTailArgs('spk-web-staging', 'v1'));
+    });
+
+    it('a probe directory inside the checkout is refused', async () => {
+      const service = release('cf-cli-inside');
+      const r = await cli([], {
+        SITE_URL: `${origin}/`,
+        ENVIRONMENT: 'staging',
+        VERSION_ID: 'v1',
+        SERVICE_PATH: service,
+        CF_BIN: '/bin/false',
+        PROBE_DIR: path.join(service, 'probe'),
+        GITHUB_WORKSPACE: service,
+      });
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(/::error::Verify: .*is inside the checkout/);
+    });
+
+    it('a Build Output release with no CF_BIN fails before any check', async () => {
+      const r = await cli([], {
+        SITE_URL: `${origin}/`,
+        ENVIRONMENT: 'staging',
+        VERSION_ID: 'v1',
+        SERVICE_PATH: release('cf-cli-no-bin'),
+        CF_BIN: '',
+      });
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(/::error::Verify: CF_BIN is not set/);
     });
   });
 });

@@ -34,7 +34,7 @@ on:
       # Off by default: every caller that passes nothing runs the job as before.
       # devkit-e2e-production-server.unit.test.ts checks the three steps this input turns on.
       production-port:
-        description: 'Port on which the job serves the production build in `website-path` (its `dist/`) with `pnpm exec wrangler dev --local`, and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. The port must be free: the job fails if something already answers on it. Empty: no server, no variable.'
+        description: 'Port on which the job serves the production build in `website-path` (its `dist/`) with `pnpm exec wrangler dev --local` (with `pnpm exec astro preview` for a website with `cloudflare.config.ts`), and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. The port must be free: the job fails if something already answers on it. Empty: no server, no variable.'
         required: false
         type: string
         default: ''
@@ -358,7 +358,8 @@ jobs:
           done
 
       # The Worker is the top-level environment of the frontend's wrangler config, with the wrangler
-      # the lockfile pins. `dist/` is the one "Build frontend" wrote.
+      # the lockfile pins, or for a cf website the build `astro preview` serves. `dist/` is the one
+      # "Build frontend" wrote.
       # PRODUCTION_URL goes through $GITHUB_ENV, written only once the server answers. An `env:`
       # mapping on "Run E2E Tests" would exist with the input unset too, as an empty string.
       - name: Serve production build
@@ -393,8 +394,18 @@ jobs:
           # this PID: pnpm, wrangler and workerd are then stopped together, by that one number.
           # WRANGLER_LOG=debug: wrangler logs a generic error's stack, and the error it inspects
           # with its cause, at debug level.
+          #
+          # A website with cloudflare.config.ts (built by the Cloudflare Vite plugin) is served by `astro preview`,
+          # which runs the build's Worker in workerd as the plugin built it: its `dist/` holds no Wrangler config to
+          # serve. Every other website keeps wrangler, whose start line stays at the left margin, where the contract
+          # test reads it.
           set -m
+          if [ -f cloudflare.config.ts ]; then
+            echo "cloudflare.config.ts: serving the build with astro preview"
+            nohup pnpm exec astro preview --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
+          else
           WRANGLER_LOG=debug nohup pnpm exec wrangler dev --local --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
+          fi
           SERVER_PID=$!
           set +m
           echo "$SERVER_PID" > "$RUNNER_TEMP/production-server.pid"

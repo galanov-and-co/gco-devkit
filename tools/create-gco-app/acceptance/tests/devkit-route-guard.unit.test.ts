@@ -959,3 +959,176 @@ describe('an SSR release config, read with no environment', () => {
     expect(result.routes).toEqual([R(pattern, 'ssr.example')]);
   });
 });
+
+// ---- a Build Output release (a Vite-built website deployed by cf) -----------------------------
+
+/** The entry Worker config of `fixtures/cf-build-output/<env>/`: one fetch trigger on spike.example. */
+const FIXTURE = path.join(DEVKIT_ROOT, 'tools/create-gco-app/acceptance/fixtures/cf-build-output');
+function workerConfig(env: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(path.join(FIXTURE, env, 'workers/default/worker.config.json'), 'utf-8')) as Record<
+    string,
+    unknown
+  >;
+}
+
+interface CfGuardModule {
+  buildOutputConfig: (worker: unknown) => {
+    name?: string;
+    routes: unknown[];
+    crons: string[];
+    workersDev?: boolean;
+    previewUrls?: boolean;
+    deployOnly: string[];
+  };
+  CF_DEPLOY: string;
+  runGuard: (options: Record<string, unknown>) => Promise<{ lines: string[]; routes: Route[]; command?: string }>;
+}
+const cfGuard = guard as unknown as CfGuardModule;
+
+function runBuildOutput(mode: 'pre' | 'post', environment: string, worker: unknown, routeChange = false) {
+  return cfGuard.runGuard({ mode, environment, routeChange, buildOutput: worker, fetch, token: 'test-token', base });
+}
+
+describe('buildOutputConfig', () => {
+  it('fetch triggers are routes with their zone; schedules are crons; the URL flags as declared', () => {
+    expect(
+      cfGuard.buildOutputConfig({
+        name: 'w-staging',
+        workersDev: false,
+        previewUrls: false,
+        triggers: [
+          { type: 'fetch', pattern: 'staging.example.com/*', zone: 'example.com' },
+          { type: 'scheduled', schedule: '0 3 * * *' },
+          { type: 'queue', name: 'q' },
+        ],
+      }),
+    ).toEqual({
+      name: 'w-staging',
+      routes: [R('staging.example.com/*')],
+      crons: ['0 3 * * *'],
+      workersDev: false,
+      previewUrls: false,
+      deployOnly: [],
+    });
+  });
+
+  it('a fetch trigger with no zone keeps no zone_name, and a domain is a custom domain, so checkForms refuses both', () => {
+    const config = cfGuard.buildOutputConfig({
+      name: 'w',
+      triggers: [{ type: 'fetch', pattern: 'example.com/*' }],
+      domains: ['app.example.com', { hostname: 'www.example.com', production: true }],
+    });
+    expect(config.routes).toEqual([
+      { pattern: 'example.com/*' },
+      { pattern: 'app.example.com', custom_domain: true },
+      { pattern: 'www.example.com', custom_domain: true },
+    ]);
+    expect(guard.checkForms(config.routes).errors).toHaveLength(3);
+  });
+
+  it('no triggers: no route, no cron, the URL flags undefined', () => {
+    expect(cfGuard.buildOutputConfig({ name: 'w' })).toEqual({
+      name: 'w',
+      routes: [],
+      crons: [],
+      workersDev: undefined,
+      previewUrls: undefined,
+      deployOnly: [],
+    });
+  });
+});
+
+describe('a Build Output release, guarded', () => {
+  it('the deploy command is cf deploy --prebuilt --no-provision --force, never a versions upload', () => {
+    expect(cfGuard.CF_DEPLOY).toBe('cf deploy --prebuilt --no-provision --force');
+    expect(cfGuard.CF_DEPLOY).not.toMatch(/versions/);
+  });
+
+  it('pre, routes unchanged: command cf, with no trigger read', async () => {
+    zones['spike.example'] = { id: 'z5', routes: [{ pattern: 'staging.spike.example/*', script: 'spk-web-staging' }] };
+    const result = await runBuildOutput('pre', 'staging', workerConfig('staging'));
+    expect(result.command).toBe('cf');
+    expect(result.routes).toEqual([R('staging.spike.example/*', 'spike.example')]);
+    expect(result.lines).toEqual([
+      'Worker: spk-web-staging (Build Output)',
+      'Declared: staging.spike.example/* (spike.example)',
+      'Live routes already match.',
+      'workers.dev: false, preview URLs: false',
+      'Deploy: cf deploy --prebuilt --no-provision --force (writes every trigger the Build Output declares).',
+    ]);
+    expect(requests.map((r) => r.url)).toEqual(['/zones?name=spike.example', '/zones/z5/workers/routes']);
+  });
+
+  it('pre, a staging route difference: printed, command cf', async () => {
+    zones['spike.example'] = { id: 'z5', routes: [] };
+    const result = await runBuildOutput('pre', 'staging', workerConfig('staging'));
+    expect(result.command).toBe('cf');
+    expect(result.lines.join('\n')).toMatch(/To add: staging\.spike\.example\/\*[\s\S]*The deploy applies this difference/);
+  });
+
+  it('pre, a production route difference is refused without route-change, before any deploy', async () => {
+    zones['spike.example'] = { id: 'z5', routes: [] };
+    await expect(runBuildOutput('pre', 'production', workerConfig('production'))).rejects.toThrow(
+      /To add: spike\.example\/\* \(spike\.example\)[\s\S]*Nothing has been uploaded[\s\S]*route-change: true/,
+    );
+    const allowed = await runBuildOutput('pre', 'production', workerConfig('production'), true);
+    expect(allowed.command).toBe('cf');
+  });
+
+  it('pre, a pattern another Worker holds is refused', async () => {
+    zones['spike.example'] = { id: 'z5', routes: [{ pattern: 'staging.spike.example/*', script: 'other' }] };
+    await expect(runBuildOutput('pre', 'staging', workerConfig('staging'))).rejects.toThrow(/other/);
+  });
+
+  it('pre, a custom domain is refused before any Cloudflare read', async () => {
+    const worker = { ...workerConfig('staging'), domains: ['app.spike.example'] };
+    await expect(runBuildOutput('pre', 'staging', worker)).rejects.toThrow(/app\.spike\.example/);
+    expect(requests).toEqual([]);
+  });
+
+  it('pre prints declared cron schedules', async () => {
+    zones['spike.example'] = { id: 'z5', routes: [{ pattern: 'staging.spike.example/*', script: 'spk-web-staging' }] };
+    const worker = workerConfig('staging');
+    worker['triggers'] = [...(worker['triggers'] as unknown[]), { type: 'scheduled', schedule: '*/5 * * * *' }];
+    const result = await runBuildOutput('pre', 'staging', worker);
+    expect(result.lines).toContain('Cron schedules: */5 * * * *');
+  });
+
+  it('post: live equal to declared passes; a declared route not live fails', async () => {
+    zones['spike.example'] = { id: 'z5', routes: [{ pattern: 'staging.spike.example/*', script: 'spk-web-staging' }] };
+    const result = await runBuildOutput('post', 'staging', workerConfig('staging'));
+    expect(result.command).toBeUndefined();
+    zones['spike.example'] = { id: 'z5', routes: [] };
+    await expect(runBuildOutput('post', 'staging', workerConfig('staging'))).rejects.toThrow(/staging\.spike\.example/);
+  });
+
+  it('a Worker config with no name fails', async () => {
+    await expect(runBuildOutput('pre', 'staging', { triggers: [] })).rejects.toThrow(/Build Output resolves to no Worker name/);
+  });
+
+  it('the command line: BUILD_OUTPUT is read with no wrangler reader, writing routes and command cf', async () => {
+    const deployDir = path.join(work, 'cli-cf', 'gco-cf-deploy');
+    const buildOutput = path.join(deployDir, '.cloudflare', 'output', 'v1');
+    mkdirSync(path.join(buildOutput, 'workers', 'default'), { recursive: true });
+    writeFileSync(path.join(buildOutput, 'workers', 'default', 'worker.config.json'), JSON.stringify(workerConfig('staging')));
+    zones['spike.example'] = { id: 'z5', routes: [{ pattern: 'staging.spike.example/*', script: 'spk-web-staging' }] };
+    const outFile = path.join(deployDir, '..', 'github-output');
+    writeFileSync(outFile, '');
+    const { stdout } = await promisify(execFile)('node', [GUARD, 'pre'], {
+      cwd: deployDir,
+      env: {
+        ...process.env,
+        READER_DIR: '',
+        ENVIRONMENT: 'staging',
+        ROUTE_CHANGE: 'false',
+        CLOUDFLARE_API_TOKEN: 'test-token',
+        CLOUDFLARE_API_BASE_URL: base,
+        GITHUB_OUTPUT: outFile,
+        BUILD_OUTPUT: buildOutput,
+      },
+      encoding: 'utf-8',
+    });
+    expect(stdout).toContain('Route guard (pre), config read from');
+    expect(readFileSync(outFile, 'utf-8')).toBe('routes=staging.spike.example/*\ncommand=cf\n');
+  });
+});

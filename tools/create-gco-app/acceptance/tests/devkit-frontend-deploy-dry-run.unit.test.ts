@@ -13,7 +13,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -149,5 +149,100 @@ describe('deploy_dry_run config step', () => {
     const { output, stdout } = run('ssr');
     expect(output).toBe('dry-run=false\n');
     expect(stdout).toMatch(/^::notice::apps\/frontend is in SSR mode: its release deploys a build made for each environment.*gco-devkit#739/);
+  });
+});
+
+/**
+ * A website with cloudflare.config.ts: its build writes a Build Output to `.cloudflare/output/v1/`, outside the dist/
+ * artifact, so Build Website dry-runs it with the workspace's cf, and deploy_dry_run skips it. The config step tests
+ * cloudflare.config.ts first: such a website has no wrangler.toml, which would otherwise read as "no mode chosen".
+ */
+describe('a cf website', () => {
+  const FIXTURE = path.join(DEVKIT_ROOT, 'tools/create-gco-app/acceptance/fixtures/cf-build-output/staging');
+  let work = '';
+  beforeAll(() => {
+    work = mkdtempSync(path.join(tmpdir(), 'gco-cf-dry-run-'));
+  });
+  afterAll(() => {
+    if (work) rmSync(work, { recursive: true, force: true });
+  });
+
+  function website(name: string, options: { build?: boolean; cf?: boolean; config?: boolean } = {}): string {
+    const dir = path.join(work, name, 'apps/frontend');
+    mkdirSync(dir, { recursive: true });
+    if (options.config !== false) writeFileSync(path.join(dir, 'cloudflare.config.ts'), 'export default {};\n');
+    if (options.build !== false) cpSync(FIXTURE, path.join(dir, '.cloudflare/output/v1'), { recursive: true });
+    if (options.cf !== false) {
+      mkdirSync(path.join(dir, 'node_modules/.bin'), { recursive: true });
+      writeFileSync(
+        path.join(dir, 'node_modules/.bin/cf'),
+        `#!/usr/bin/env bash\necho "CF $PWD|$*|$CF_SEND_TELEMETRY|$CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION|$(ls -A)"\n`,
+        { mode: 0o755 },
+      );
+    }
+    return dir;
+  }
+
+  function buildStep(dir: string): { status: number; out: string; runnerTemp: string } {
+    const workflow = parseYaml(readFileSync(WORKFLOW, 'utf-8')) as {
+      jobs: Record<string, { steps: (Step & { env?: Record<string, string> })[] }>;
+    };
+    const step = workflow.jobs['build_website']!.steps.find((s) => s.name === 'Dry-run the cf deploy of the Build Output');
+    if (step?.run === undefined) throw new Error(`${WORKFLOW}: build_website has no cf dry-run step`);
+    const runnerTemp = mkdtempSync(path.join(work, 'runner-temp-'));
+    try {
+      const out = execFileSync('bash', ['-e', '-c', step.run], {
+        cwd: dir,
+        env: { PATH: process.env['PATH'], RUNNER_TEMP: runnerTemp, ...step.env },
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      return { status: 0, out, runnerTemp };
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string };
+      if (typeof e.status !== 'number') throw error;
+      return { status: e.status, out: e.stdout ?? '', runnerTemp };
+    }
+  }
+
+  it('Build Website dry-runs the Build Output with the installed cf, from a copy outside the checkout', () => {
+    const r = buildStep(website('ok'));
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('Dry-running the Build Output built in mode staging: cf deploy --prebuilt --dry-run');
+    const line = r.out.split('\n').find((l) => l.startsWith('CF '))!;
+    const [cwd, args, telemetry, instrumentation, listing] = line.slice(3).split('|');
+    expect(realpathSync(path.dirname(cwd!))).toBe(realpathSync(r.runnerTemp));
+    expect(args).toBe('deploy --prebuilt --dry-run');
+    expect([telemetry, instrumentation]).toEqual(['false', 'false']);
+    expect(listing).toBe('.cloudflare');
+  });
+
+  it('Build Website fails when the build wrote no Build Output, or the website installs no cf', () => {
+    expect(buildStep(website('no-build', { build: false })).out).toContain('wrote no Build Output');
+    expect(buildStep(website('no-build', { build: false })).status).toBe(1);
+    const noCf = buildStep(website('no-cf', { cf: false }));
+    expect(noCf.status).toBe(1);
+    expect(noCf.out).toContain('installs no cf');
+  });
+
+  it('Build Website skips a website without cloudflare.config.ts', () => {
+    const r = buildStep(website('wrangler', { config: false, build: false, cf: false }));
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('no cf dry run');
+  });
+
+  it('deploy_dry_run skips it, naming where it was dry-run, though it has no wrangler.toml', () => {
+    const dir = path.join(work, 'config-step');
+    mkdirSync(path.join(dir, 'apps/frontend'), { recursive: true });
+    writeFileSync(path.join(dir, 'apps/frontend/cloudflare.config.ts'), 'export default {};\n');
+    const outputFile = path.join(dir, 'output');
+    writeFileSync(outputFile, '');
+    const stdout = execFileSync('bash', ['-e', '-c', job().steps.find((step) => step.id === 'config')!.run!], {
+      cwd: dir,
+      env: { PATH: process.env['PATH'], WEBSITE_PATH: 'apps/frontend', GITHUB_OUTPUT: outputFile },
+      encoding: 'utf-8',
+    });
+    expect(readFileSync(outputFile, 'utf-8')).toBe('dry-run=false\n');
+    expect(stdout).toMatch(/^::notice::apps\/frontend deploys a Build Output with cf: Build Website dry-ran it/);
   });
 });

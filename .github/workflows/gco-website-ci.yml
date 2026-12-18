@@ -177,6 +177,53 @@ jobs:
           fi
           pnpm run test:build
 
+      # A website with cloudflare.config.ts is built by the Cloudflare Vite plugin, which writes a Build Output to
+      # `.cloudflare/output/v1/`, outside the dist/ artifact. Its deploy dry run runs here, where that tree and the
+      # workspace install (and so the lockfile's cf) both are: a copy of the tree in a directory of its own, as
+      # deploy-workers deploys it, and `cf deploy --prebuilt --dry-run`. The pull-request build is the build script's
+      # mode, `development`, with no routes: this proves the locked cf reads the Build Output the locked plugin wrote
+      # (a schema it rejects, a binding it cannot resolve, an unreadable assets directory). The routes and the mode of
+      # each environment's tree are proved by the release's own check of each tree before it is archived
+      # (gco-release-upload-artifacts) and by deploy-workers before it deploys. Every other website skips this step.
+      - name: Dry-run the cf deploy of the Build Output
+        working-directory: ${{ inputs.website-path }}
+        env:
+          CF_SEND_TELEMETRY: 'false'
+          CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false'
+        run: |
+          if [ ! -f cloudflare.config.ts ]; then
+            echo "No cloudflare.config.ts: this website deploys with wrangler, so no cf dry run"
+            exit 0
+          fi
+          set -euo pipefail
+          if [ ! -f .cloudflare/output/v1/config.json ]; then
+            echo "::error::$PWD has cloudflare.config.ts but its build wrote no Build Output (.cloudflare/output/v1/config.json)"
+            exit 1
+          fi
+          if [ ! -x node_modules/.bin/cf ]; then
+            echo "::error::$PWD has cloudflare.config.ts but installs no cf: add cf to its devDependencies, which deploys it."
+            exit 1
+          fi
+          mode="$(node -p "require('./.cloudflare/output/v1/config.json').buildContext?.mode ?? '(none recorded)'")"
+          deploy_dir="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is unset}/gco-cf-dry-run-XXXXXX")"
+          mkdir -p "$deploy_dir/.cloudflare/output"
+          cp -R .cloudflare/output/v1 "$deploy_dir/.cloudflare/output/v1"
+          cf="$PWD/node_modules/.bin/cf"
+          echo "Dry-running the Build Output built in mode $mode: cf deploy --prebuilt --dry-run"
+          cd "$deploy_dir"
+          "$cf" deploy --prebuilt --dry-run
+
+      # A cf website's Build Output is outside the dist/ artifact, so its pseudo scan runs here, where the build left
+      # it; Lint Checks' scan then skips such a website (`build-output-scanned`). Every other website is scanned there.
+      - name: Scan the cf Build Output for a pseudo-locale
+        if: >-
+          inputs.enable-pseudo-scan &&
+          hashFiles(format('{0}/cloudflare.config.ts', inputs.website-path)) != ''
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.website-path }}
+          target: wrangler
+
       # In SSR mode `test:build` rendered every page through the built Worker into `.astro/served-pages/`, and
       # `.astro/served-pages.key.json` names the build (`scripts/served-pages.ts`). Page Weight Budgets and SEO
       # Validation download them and read them instead of rendering every page again; the key keeps them from reading
@@ -421,6 +468,7 @@ jobs:
         with:
           working-directory: ${{ inputs.website-path }}
           target: wrangler
+          build-output-scanned: 'true'
 
   page_weight_budgets:
     name: Page Weight Budgets
@@ -965,8 +1013,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # Two websites have nothing this job can dry-run. One with no `wrangler.toml` has not chosen
-      # a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode deploys a build made
+      # A website with cloudflare.config.ts deploys a Build Output with cf, which Build Website dry-runs; it is
+      # tested first, as it has no `wrangler.toml`. Two more websites have nothing this job can dry-run. One with no
+      # `wrangler.toml` has not chosen a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode
+      # deploys a build made
       # for each environment (`build:release`, gco-devkit#739), which this job does not hold: the build it
       # downloads is the pull-request one, made without CLOUDFLARE_ENV, and `deploy-workers` refuses that.
       # The mode is read the way the template's own scripts read it (`scripts/frontend-mode.ts`):
@@ -977,7 +1027,10 @@ jobs:
         env:
           WEBSITE_PATH: ${{ inputs.website-path }}
         run: |
-          if [ ! -f "$WEBSITE_PATH/wrangler.toml" ]; then
+          if [ -f "$WEBSITE_PATH/cloudflare.config.ts" ]; then
+            echo "dry-run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$WEBSITE_PATH deploys a Build Output with cf: Build Website dry-ran it, where the Build Output and cf are"
+          elif [ ! -f "$WEBSITE_PATH/wrangler.toml" ]; then
             echo "dry-run=false" >> "$GITHUB_OUTPUT"
             echo "::notice::$WEBSITE_PATH has no wrangler.toml: the website has not chosen a mode, so nothing deploys"
           elif grep -qF "./modes/ssr-workers.ts" "$WEBSITE_PATH/src/config/frontend-mode.ts" 2>/dev/null; then

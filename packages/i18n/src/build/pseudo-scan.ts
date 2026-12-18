@@ -13,7 +13,7 @@
  * ignored: an Astro SSR build lists every `public/` file in its server manifest, the pseudo catalogs `.assetsignore`
  * keeps out of the upload among them, and a request for one is a 404.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { PSEUDO_LOCALES } from '../registry/languages.js';
@@ -203,4 +203,110 @@ export function uploadListFromWranglerLog(log: string): UploadList {
     if (!ignoredSet.has(entry)) files.push(entry);
   }
   return { assetsDir, files: files.sort(), ignored: ignored.filter((entry) => listedFiles.has(entry)) };
+}
+
+/** One `.assetsignore` pattern as a regular expression over a `/`-separated path, and whether it names directories only. */
+function ignorePattern(line: string): { re: RegExp; dirOnly: boolean } {
+  let pattern = line;
+  const dirOnly = pattern.endsWith('/');
+  if (dirOnly) pattern = pattern.slice(0, -1);
+  const anchored = pattern.includes('/');
+  if (pattern.startsWith('/')) pattern = pattern.slice(1);
+  let re = '';
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (pattern.startsWith('**/', i)) {
+      re += '(?:.*/)?';
+      i += 2;
+    } else if (pattern.startsWith('**', i)) {
+      re += '.*';
+      i += 1;
+    } else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else if (ch === '[') {
+      const close = pattern.indexOf(']', i + 2);
+      if (close === -1) re += '\\[';
+      else {
+        const body = pattern.slice(i + 1, close);
+        re += `[${body.startsWith('!') ? `^${body.slice(1)}` : body}]`;
+        i = close;
+      }
+    } else re += ch.replace(/[.+^${}()|\\]/g, '\\$&');
+  }
+  return { re: new RegExp(`^${anchored ? '' : '(?:.*/)?'}${re}$`), dirOnly };
+}
+
+/**
+ * Whether a path relative to the assets root is kept out of the upload by an `.assetsignore` of `text`, read as
+ * gitignore patterns are: a pattern holding no `/` but a trailing one matches at any depth, a trailing `/` names
+ * directories only, and a matched directory keeps back everything under it. A negation (`!`) is refused: a scan that
+ * guessed what it brings back could miss a file the deploy uploads.
+ */
+export function assetsIgnoreMatcher(text: string): (relative: string) => boolean {
+  const patterns: { re: RegExp; dirOnly: boolean }[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\s+$/, '');
+    if (line === '' || line.startsWith('#')) continue;
+    if (line.startsWith('!')) {
+      throw new I18nError(`pseudo scan: .assetsignore holds the negation ${line}, which the scan does not read; list what to ignore instead.`);
+    }
+    patterns.push(ignorePattern(line));
+  }
+  return (relative) => {
+    const parts = relative.split('/');
+    for (let end = 1; end <= parts.length; end += 1) {
+      const prefix = parts.slice(0, end).join('/');
+      const isDir = end < parts.length;
+      if (patterns.some((p) => (isDir || !p.dirOnly) && p.re.test(prefix))) return true;
+    }
+    return false;
+  };
+}
+
+export interface BuildOutputUpload {
+  /** The entry Worker's assets directory. */
+  readonly assetsDir: string;
+  /** The assets the deploy uploads, relative to `assetsDir`. */
+  readonly files: readonly string[];
+  /** The assets `.assetsignore` keeps back. */
+  readonly ignored: readonly string[];
+  /** The entry Worker's bundle directory: the script and its chunks. */
+  readonly bundleDir: string;
+  /** The bundle's files, relative to `bundleDir`, source maps left out. */
+  readonly bundleFiles: readonly string[];
+  /** How many source maps the bundle holds, not read. */
+  readonly sourceMaps: number;
+}
+
+/**
+ * What a `cf deploy --prebuilt` of the Build Output rooted at `root` (`.cloudflare/output/v1/`, or a release's
+ * `dist/<env>/[<base>/]`) uploads: the entry Worker's `assets/` minus what its `.assetsignore` keeps back (and the
+ * `.assetsignore` itself), and its `bundle/`. A dry run of cf prints only a count of the assets, so the list is walked
+ * here. A bundle's source maps are not read: a map's `sourcesContent` is source text that is never executed and never
+ * served to a person, and every string of the script it describes is in the script itself.
+ */
+export function buildOutputUpload(root: string): BuildOutputUpload {
+  const worker = path.join(root, 'workers', 'default');
+  try {
+    statSync(path.join(root, 'config.json'));
+    statSync(path.join(worker, 'worker.config.json'));
+  } catch {
+    throw new I18nError(`pseudo scan: ${root} is not a Build Output root: it needs config.json and workers/default/worker.config.json.`);
+  }
+  // A Worker that declares no assets has no assets directory, and one with assets need not ignore any.
+  const assetsDir = path.join(worker, 'assets');
+  const assets = existsSync(assetsDir) ? listFiles(assetsDir).filter((file) => file !== '.assetsignore') : [];
+  const ignoreFile = path.join(assetsDir, '.assetsignore');
+  const ignore = assetsIgnoreMatcher(existsSync(ignoreFile) ? readFileSync(ignoreFile, 'utf8') : '');
+  const bundleDir = path.join(worker, 'bundle');
+  const bundle = listFiles(bundleDir);
+  const bundleFiles = bundle.filter((file) => !file.endsWith('.map'));
+  return {
+    assetsDir,
+    files: assets.filter((file) => !ignore(file)),
+    ignored: assets.filter((file) => ignore(file)),
+    bundleDir,
+    bundleFiles,
+    sourceMaps: bundle.length - bundleFiles.length,
+  };
 }

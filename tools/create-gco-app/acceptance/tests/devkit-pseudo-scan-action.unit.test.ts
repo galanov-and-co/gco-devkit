@@ -31,7 +31,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -498,5 +498,112 @@ describe('pseudo-scan action: an Expo export is JavaScript, not Hermes bytecode'
     expect(result.code).toBe(1);
     expect(result.stdout).toContain("::error::expo-platform must be ios or android, got 'web'");
     expect(result.calls).toEqual([]);
+  });
+});
+
+/**
+ * A Vite-built website deploys a Build Output with `cf deploy --prebuilt`, whose dry run prints only an asset count, so
+ * the build body picks the Build Output and runs nothing, and the scan runs `gco-i18n pseudo-scan --build-output`. The
+ * tree is the cf-build-output fixture (`astro build --mode <env>`'s shape, with gco-i18n sync's `.assetsignore`).
+ */
+describe('pseudo-scan action: a Build Output', () => {
+  const FIXTURE = path.join(DEVKIT_ROOT, 'tools/create-gco-app/acceptance/fixtures/cf-build-output');
+
+  /** A component holding `trees` (destination → fixture environment), the build body run in it. */
+  async function buildWith(trees: Readonly<Record<string, string>>, extra: Readonly<Record<string, string>> = {}): Promise<RunResult & { cwd: string }> {
+    // Real: bash's $PWD is the resolved directory (macOS's temp directory sits behind /var → /private/var).
+    const cwd = await realpath(await mkdtemp(path.join(scratch, 'cf-component-')));
+    for (const [to, env] of Object.entries(trees)) await cp(path.join(FIXTURE, env), path.join(cwd, to), { recursive: true });
+    const runnerTemp = await mkdtemp(path.join(scratch, 'runner-temp-'));
+    const calls = path.join(runnerTemp, 'pnpm-calls');
+    await writeFile(calls, '', 'utf8');
+    const env = { RUNNER_TEMP: runnerTemp, GITHUB_OUTPUT: path.join(runnerTemp, 'github-output'), WRANGLER_ENV: 'production', EXPO_PLATFORM: '', PNPM_CALLS: calls, ...extra };
+    const result = await runBody(body, cwd, env);
+    const out = /^dir=(.+)$/m.exec(await readFile(env.GITHUB_OUTPUT, 'utf8').catch(() => ''))?.[1] ?? '';
+    return { ...result, calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== ''), out, cwd };
+  }
+
+  async function scanOf(built: RunResult): Promise<RunResult> {
+    const calls = path.join(built.out, 'scan-pnpm-calls');
+    await writeFile(calls, '', 'utf8');
+    const result = await runBody(scan, path.dirname(built.out), { OUT: built.out, PNPM_CALLS: calls });
+    return { ...result, calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== ''), out: built.out };
+  }
+
+  it("a release: dist/<WRANGLER_ENV>/ beside the other environment's, scanned clean with no wrangler run", async () => {
+    const built = await buildWith({ 'dist/staging': 'staging', 'dist/production': 'production' });
+    expect(built.code, built.stdout + built.stderr).toBe(0);
+    expect(built.calls).toEqual([]);
+    expect(await readFile(path.join(built.out, 'build-output'), 'utf8')).toBe(`${built.cwd}/dist/production\n`);
+    const scanned = await scanOf(built);
+    expect(scanned.code, scanned.stdout + scanned.stderr).toBe(0);
+    expect(scanned.calls.at(-1)).toBe(`exec gco-i18n pseudo-scan --build-output ${built.cwd}/dist/production`);
+    expect(scanned.stdout).toContain('(1 ignored)');
+  });
+
+  it('a release under a base: dist/<WRANGLER_ENV>/<name>/', async () => {
+    const built = await buildWith({ 'dist/production/main': 'production' });
+    expect(built.code).toBe(0);
+    expect(await readFile(path.join(built.out, 'build-output'), 'utf8')).toBe(`${built.cwd}/dist/production/main\n`);
+  });
+
+  it('a pull-request build: .cloudflare/output/v1/, whatever mode built it', async () => {
+    const built = await buildWith({ '.cloudflare/output/v1': 'staging' });
+    expect(built.code).toBe(0);
+    expect(await readFile(path.join(built.out, 'build-output'), 'utf8')).toBe(`${built.cwd}/.cloudflare/output/v1\n`);
+  });
+
+  it('a release tree built in another mode, or two in one environment, is refused before anything runs', async () => {
+    const crossed = await buildWith({ 'dist/production': 'staging' });
+    expect(crossed.code).toBe(1);
+    expect(crossed.stdout).toContain('::error::dist/production was built in mode staging, not production');
+    const two = await buildWith({ 'dist/production/a': 'production', 'dist/production/b': 'production' });
+    expect(two.code).toBe(1);
+    expect(two.stdout).toContain('holds more than one Build Output');
+    expect([...crossed.calls, ...two.calls]).toEqual([]);
+  });
+
+  it('skips a cf website another job of the run scanned, and nothing else', async () => {
+    const skipped = await buildWith({}, { BUILD_OUTPUT_SCANNED: 'true' });
+    await writeFile(path.join(skipped.cwd, 'cloudflare.config.ts'), 'export default {};\n');
+    const again = await runBody(body, skipped.cwd, {
+      RUNNER_TEMP: path.dirname(skipped.out),
+      GITHUB_OUTPUT: path.join(path.dirname(skipped.out), 'github-output-2'),
+      WRANGLER_ENV: 'production',
+      EXPO_PLATFORM: '',
+      PNPM_CALLS: path.join(path.dirname(skipped.out), 'pnpm-calls'),
+      BUILD_OUTPUT_SCANNED: 'true',
+    });
+    expect(again.code, again.stdout + again.stderr).toBe(0);
+    expect(again.stdout).toContain('scanned in the job whose build left it: not scanned again');
+    const out = /^dir=(.+)$/m.exec(await readFile(path.join(path.dirname(skipped.out), 'github-output-2'), 'utf8'))![1]!;
+    const scanned = await scanOf({ ...skipped, out });
+    expect(scanned.code).toBe(0);
+    expect(scanned.calls).toEqual([]);
+    expect(scanned.stdout).toContain('Skipped');
+    // Without cloudflare.config.ts the input changes nothing: a release Build Output is still scanned.
+    const release = await buildWith({ 'dist/production': 'production' }, { BUILD_OUTPUT_SCANNED: 'true' });
+    expect(await readFile(path.join(release.out, 'build-output'), 'utf8')).toBe(`${release.cwd}/dist/production\n`);
+  });
+
+  it('gco-website-ci scans a cf website in Build Website, where its Build Output is, and Lint Checks skips it', async () => {
+    const workflow = parseYaml(await readFile(path.join(DEVKIT_ROOT, '.github/workflows/gco-website-ci.yml'), 'utf8')) as {
+      jobs: Record<string, { steps?: { name?: string; if?: string; uses?: string; with?: Record<string, string> }[] }>;
+    };
+    const build = (workflow.jobs['build_website']?.steps ?? []).find((step) => step.uses?.includes('/.github/actions/pseudo-scan@'));
+    expect(build?.if?.replace(/\s+/g, ' ').trim()).toBe(
+      "inputs.enable-pseudo-scan && hashFiles(format('{0}/cloudflare.config.ts', inputs.website-path)) != ''",
+    );
+    expect(build?.with).toEqual({ 'working-directory': '${{ inputs.website-path }}', target: 'wrangler' });
+    const lint = (workflow.jobs['lint_checks']?.steps ?? []).find((step) => step.uses?.includes('/.github/actions/pseudo-scan@'));
+    expect(lint?.with?.['build-output-scanned']).toBe('true');
+  });
+
+  it('fails naming the pseudo page a Build Output without .assetsignore would upload', async () => {
+    const built = await buildWith({ 'dist/production': 'production' });
+    await rm(path.join(built.cwd, 'dist/production/workers/default/assets/.assetsignore'));
+    const scanned = await scanOf(built);
+    expect(scanned.code).toBe(1);
+    expect(scanned.stderr).toContain('en-XA/index.html: path "en-XA"');
   });
 });

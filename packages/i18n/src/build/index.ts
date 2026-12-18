@@ -63,5 +63,14 @@ export type {
   BundleInputsRecord,
   ScriptSize,
 } from './bundle-inputs.js';
-export { SENTINEL_FORMS, listFiles, pseudoPathSegment, scanContent, scanFiles, uploadListFromWranglerLog } from './pseudo-scan.js';
-export type { PseudoFinding, PseudoFindingKind, ScanResult, UploadList } from './pseudo-scan.js';
+export {
+  SENTINEL_FORMS,
+  assetsIgnoreMatcher,
+  buildOutputUpload,
+  listFiles,
+  pseudoPathSegment,
+  scanContent,
+  scanFiles,
+  uploadListFromWranglerLog,
+} from './pseudo-scan.js';
+export type { BuildOutputUpload, PseudoFinding, PseudoFindingKind, ScanResult, UploadList } from './pseudo-scan.js';

@@ -7,6 +7,13 @@
  *   node route-guard.mjs pre    before the deploy
  *   node route-guard.mjs post   after it
  *
+ * A Build Output release (BUILD_OUTPUT set: the restored `.cloudflare/output/v1/`, from
+ * deploy-target.mjs) is read from its entry Worker's `worker.config.json` instead
+ * (`buildOutputConfig`): its `fetch` triggers are the routes (`zone` is the zone name), its
+ * `domains` are custom domains and refused, and its `scheduled` triggers, `workersDev` and
+ * `previewUrls` are printed. The same route checks apply; `pre` then always chooses `cf`, the one
+ * `cf deploy --prebuilt --no-provision --force` that writes every trigger the Build Output declares.
+ *
  * Runs in the service directory. Environment: READER_DIR (from install-wrangler-reader.sh),
  * ENVIRONMENT, ROUTE_CHANGE ('true' or anything else), CLOUDFLARE_API_TOKEN, and optionally
  * CLOUDFLARE_API_BASE_URL (tests point it at a local server) and WRANGLER_CONFIG, the SSR
@@ -50,7 +57,7 @@
  * routes bound: both modes then say the routes were not compared, never that they match.
  */
 
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -82,6 +89,35 @@ export function readRoutes(read, configPath, env) {
   const { name, routes } = effectiveConfig(read, configPath, env);
   return { script: name, routes };
 }
+
+/**
+ * A Build Output Worker config (`workers/default/worker.config.json`) in the shape
+ * `effectiveConfig` gives: routes in the `{ pattern, zone_name }` form `checkForms` reads, a
+ * `custom_domain` entry per declared domain (refused there), the cron schedules, and the
+ * workers.dev and preview URL flags as declared (undefined when the config leaves them out).
+ */
+export function buildOutputConfig(worker) {
+  const triggers = Array.isArray(worker?.triggers) ? worker.triggers : [];
+  const routes = [];
+  for (const trigger of triggers) {
+    if (trigger?.type !== 'fetch') continue;
+    routes.push(trigger.zone === undefined ? { pattern: trigger.pattern } : { pattern: trigger.pattern, zone_name: trigger.zone });
+  }
+  for (const domain of Array.isArray(worker?.domains) ? worker.domains : []) {
+    routes.push({ pattern: typeof domain === 'string' ? domain : domain?.hostname, custom_domain: true });
+  }
+  return {
+    name: typeof worker?.name === 'string' && worker.name !== '' ? worker.name : undefined,
+    routes,
+    crons: triggers.filter((t) => t?.type === 'scheduled').map((t) => t.schedule),
+    workersDev: worker?.workersDev,
+    previewUrls: worker?.previewUrls,
+    deployOnly: [],
+  };
+}
+
+/** The `cf` deploy every Build Output release runs (`dry-run` aside): no provisioning, no prompt. */
+export const CF_DEPLOY = 'cf deploy --prebuilt --no-provision --force';
 
 /**
  * Live routes are read only in declared zones, so a config with no route reads none and its
@@ -278,6 +314,7 @@ export async function runGuard({
   routeChange,
   configPath,
   flattened = false,
+  buildOutput,
   read,
   fetch,
   token,
@@ -285,10 +322,19 @@ export async function runGuard({
 }) {
   const environmentKind = environmentClass(environment);
   if (environmentKind === undefined) throw new GuardError(`${unknownEnvironment(environment)}.`);
-  // An SSR release's config is flattened for its environment: read with no environment, as the deploy is.
-  const config = effectiveConfig(read, configPath, flattened ? undefined : environment);
+  // A Build Output release's Worker config is final for its mode. An SSR release's config is flattened
+  // for its environment: read with no environment, as the deploy is.
+  const config =
+    buildOutput !== undefined
+      ? buildOutputConfig(buildOutput)
+      : effectiveConfig(read, configPath, flattened ? undefined : environment);
   const { name: script, routes } = config;
-  const source = flattened ? `--config ${path.relative(process.cwd(), configPath)}` : `--env ${environment}`;
+  const source =
+    buildOutput !== undefined
+      ? 'Build Output'
+      : flattened
+        ? `--config ${path.relative(process.cwd(), configPath)}`
+        : `--env ${environment}`;
   if (script === undefined) throw new GuardError(`${source} resolves to no Worker name.`);
 
   const { ok: declared, errors } = checkForms(routes);
@@ -327,6 +373,12 @@ export async function runGuard({
     }
     if (declared.length === 0) lines.push(NOT_COMPARED);
     else lines.push(changed ? 'The deploy applies this difference.' : 'Live routes already match.');
+    if (buildOutput !== undefined) {
+      if (config.crons.length > 0) lines.push(`Cron schedules: ${config.crons.join(', ')}`);
+      lines.push(`workers.dev: ${config.workersDev ?? '(default)'}, preview URLs: ${config.previewUrls ?? '(default)'}`);
+      lines.push(`Deploy: ${CF_DEPLOY} (writes every trigger the Build Output declares).`);
+      return { lines, routes: declared, command: 'cf' };
+    }
     let reason = deployReason({ changed, config });
     if (reason === undefined && declared.length === 0) {
       // `wrangler deploy` with no route publishes none, so it needs no Workers Routes Edit.
@@ -378,23 +430,28 @@ async function main() {
   const token = process.env.CLOUDFLARE_API_TOKEN ?? '';
   if (environment === '') throw new GuardError('ENVIRONMENT is not set.');
   if (token === '') throw new GuardError('CLOUDFLARE_API_TOKEN is not set.');
-  const ssrConfig = process.env.WRANGLER_CONFIG ?? '';
-  const configPath = ssrConfig === '' ? findConfigFile(process.cwd()) : path.resolve(ssrConfig);
-  if (configPath === undefined) throw new GuardError(`no wrangler config in ${process.cwd()}.`);
-
-  const { version, read } = await loadReader(process.env.READER_DIR ?? '');
-  const result = await runGuard({
+  const common = {
     mode,
     environment,
     routeChange: process.env.ROUTE_CHANGE === 'true',
-    configPath,
-    flattened: ssrConfig !== '',
-    read,
     fetch: globalThis.fetch,
     token,
     base: process.env.CLOUDFLARE_API_BASE_URL || DEFAULT_API_BASE,
-  });
-  console.log(`Route guard (${mode}), config read by wrangler ${version}`);
+  };
+  const buildOutputDir = process.env.BUILD_OUTPUT ?? '';
+  let result;
+  if (buildOutputDir !== '') {
+    const file = path.join(buildOutputDir, 'workers', 'default', 'worker.config.json');
+    result = await runGuard({ ...common, buildOutput: JSON.parse(readFileSync(file, 'utf8')) });
+    console.log(`Route guard (${mode}), config read from ${file}`);
+  } else {
+    const ssrConfig = process.env.WRANGLER_CONFIG ?? '';
+    const configPath = ssrConfig === '' ? findConfigFile(process.cwd()) : path.resolve(ssrConfig);
+    if (configPath === undefined) throw new GuardError(`no wrangler config in ${process.cwd()}.`);
+    const { version, read } = await loadReader(process.env.READER_DIR ?? '');
+    result = await runGuard({ ...common, configPath, flattened: ssrConfig !== '', read });
+    console.log(`Route guard (${mode}), config read by wrangler ${version}`);
+  }
   for (const line of result.lines) console.log(line);
   writeOutput('routes', result.routes.map((r) => r.pattern).join(', '));
   if (result.command !== undefined) writeOutput('command', result.command);

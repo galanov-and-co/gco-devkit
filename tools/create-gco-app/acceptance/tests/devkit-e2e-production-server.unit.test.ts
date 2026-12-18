@@ -385,6 +385,23 @@ describe('gco-e2e-ci — the serve and stop steps, executed', () => {
     expect(answers(port)).toBe(false);
   }, 60_000);
 
+  it('serves a website with cloudflare.config.ts by astro preview, and stops it the same way', async () => {
+    const { dir, port } = await makeJob();
+    await writeFile(path.join(dir, 'frontend/cloudflare.config.ts'), 'export default {};\n');
+
+    const served = await runStep(SERVE, dir, port);
+    expect(served.status, served.out).toBe(0);
+    expect(served.out).toContain('serving the build with astro preview');
+    expect(answers(port)).toBe(true);
+    const log = await readFile(path.join(dir, 'runner-temp/production-server.log'), 'utf-8');
+    expect(log).toContain(`PNPM-ARGS exec astro preview --port ${port}\n`);
+    expect(log).not.toContain('wrangler');
+    expect(await readFile(path.join(dir, 'github-env'), 'utf-8')).toBe(`PRODUCTION_URL=http://localhost:${port}\n`);
+
+    expect((await runStep(STOP, dir, port)).status).toBe(0);
+    expect(answers(port)).toBe(false);
+  }, 60_000);
+
   it('stops cleanly when the serve step never wrote a PID', async () => {
     const { dir, port } = await makeJob();
 
