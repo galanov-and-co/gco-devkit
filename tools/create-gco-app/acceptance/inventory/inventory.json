@@ -3176,6 +3176,7 @@
       "scaffolder|scripts/deferred-updates.unit.test.ts > branchPatterns > matches a package branch under a configured prefix only, never a longer package name",
       "scaffolder|scripts/deferred-updates.unit.test.ts > branchPatterns > uses groupSlug over groupName, and requires major- when the rule holds majors alone",
       "scaffolder|scripts/deferred-updates.unit.test.ts > check > fails on an unreadable issue in the weekly run",
+      "scaffolder|scripts/deferred-updates.unit.test.ts > check > leaves out an open pull request from a fork, or one whose head repository is gone, on a held branch",
       "scaffolder|scripts/deferred-updates.unit.test.ts > check > names the rule and what is missing: no blocker, closed, unlabelled, a pull request, an open PR",
       "scaffolder|scripts/deferred-updates.unit.test.ts > check > on a pull request run, warns rather than fails on an issue in a repository the token cannot read",
       "scaffolder|scripts/deferred-updates.unit.test.ts > check > passes a hold whose blocker is open and labelled, with no open pull request on its branch",
