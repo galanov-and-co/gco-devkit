@@ -1260,6 +1260,14 @@ const TOOLCHAIN = `${CGA}/src/dependencies/toolchain.ts`;
 const EXCLUDED: Record<string, string> = {
   [`${CGA}/acceptance/harness/go-tools.ts`]: "the acceptance harness's golangci-lint pin, which no template renders",
   [`${CGA}/package.json`]: "the CLI's own manifest: only `--version` reads it, and no template renders it",
+  ...Object.fromEntries(
+    ['production', 'staging'].flatMap((env) =>
+      ['assets/index.html', 'assets/en-XA/index.html'].map((page) => [
+        `${CGA}/acceptance/fixtures/cf-build-output/${env}/workers/default/${page}`,
+        "a Build Output fixture's page, which only the cf deploy-path unit tests read; the html manager matches it, but it loads no script",
+      ]),
+    ),
+  ),
   [`${CGA}/scripts/expo-doctor-canary.mjs`]: "the expo-doctor canary's own pin, which only the canary's run reads",
   [`${CGA}/src/engine/dockerfile-ffmpeg-deny.test.ts`]:
     "a unit test no scaffold renders; the dockerfile manager's name pattern matches it, but it holds no FROM line",

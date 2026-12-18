@@ -597,6 +597,16 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     reason: 'the object post-step unit tests read it; no acceptance file does',
   },
   {
+    match: pkg('acceptance/fixtures/cf-build-output/'),
+    select: [],
+    reason: 'the cf deploy-path unit tests read it; no acceptance file does',
+  },
+  {
+    match: pkg('acceptance/fixtures/cf-lockfile-slice/'),
+    select: [],
+    reason: 'the closure-install unit tests read it; no acceptance file does',
+  },
+  {
     match: pkg('scripts/sync-issues-scripts.ts'),
     select: ['build-issues-scripts'],
     reason: "the generator of the scaffold's issues:* block",

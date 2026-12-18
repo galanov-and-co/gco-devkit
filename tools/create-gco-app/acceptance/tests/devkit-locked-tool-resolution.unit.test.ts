@@ -913,10 +913,10 @@ describe('resolve-locked-tool — the closure install', () => {
     fixtureRoot = await mkdtemp(path.join(tmpdir(), 'gco-closure-fixture-'));
     await mkdir(path.join(fixtureRoot, 'website', 'web'), { recursive: true });
     for (const [from, to] of [
-      ['root.package.json', 'package.json'],
+      ['root-manifest.json', 'package.json'],
       ['workspace.pnpm-lock.yaml', 'pnpm-lock.yaml'],
       ['workspace.pnpm-workspace.yaml', 'pnpm-workspace.yaml'],
-      ['web.package.json', 'website/web/package.json'],
+      ['web-manifest.json', 'website/web/package.json'],
     ] as const) {
       await copyFile(path.join(SLICE_FIXTURE, from), path.join(fixtureRoot, to));
     }
