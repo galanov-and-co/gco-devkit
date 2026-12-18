@@ -26,13 +26,16 @@ interface Reader {
     problems: { line: number; message: string }[];
   };
   readonly main: (argv: string[], cwd: string, published: Published) => Promise<number>;
+  readonly remove: (source: string, expired: Entry[]) => string;
 }
 
 const READER = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../../.github/actions/release-age-exceptions/release-age-exceptions.mjs',
 );
-const { isWorkspaceFile, main, read } = (await import(pathToFileURL(READER).href)) as Reader;
+const { isWorkspaceFile, main, read, remove } = (await import(
+  pathToFileURL(READER).href
+)) as Reader;
 
 const DAY = 86_400_000;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -113,11 +116,34 @@ describe('read', () => {
   });
 });
 
-it('leaves test fixtures out of the workspace files', () => {
-  expect(['pnpm-workspace.yaml', 'a/pnpm-workspace.yaml'].every(isWorkspaceFile)).toBe(true);
+const TEMPLATE = 'tools/create-gco-app/templates/root/pnpm-workspace.yaml.eta';
+
+it('reads the scaffold template with the workspace files, and leaves test fixtures out', () => {
+  expect(['pnpm-workspace.yaml', 'a/pnpm-workspace.yaml', TEMPLATE].every(isWorkspaceFile)).toBe(
+    true,
+  );
   expect(
-    ['a/fixtures/b/pnpm-workspace.yaml', 'pnpm-workspace.yaml.eta'].some(isWorkspaceFile),
+    [
+      'a/fixtures/b/pnpm-workspace.yaml',
+      'pnpm-workspace.yaml.eta',
+      'templates/root/pnpm-workspace.yaml.eta',
+    ].some(isWorkspaceFile),
   ).toBe(false);
+});
+
+it('reads the shipped scaffold template, and leaves it a template with no exception once each one expires', () => {
+  const source = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..', TEMPLATE),
+    'utf8',
+  );
+  const { entries, problems } = read(source);
+  expect(problems).toEqual([]);
+  const after = remove(source, entries);
+  expect(read(after)).toEqual({ entries: [], problems: [] });
+  // Only the entries and the comments above them go: every other line, eta tags included, stays as it was.
+  const removed = source.split('\n').filter((line) => !after.split('\n').includes(line));
+  expect(removed.every((line) => /^ {2}(#|- )/.test(line))).toBe(true);
+  expect(after.trimEnd().endsWith("  - '@galanov-and-co/*'")).toBe(true);
 });
 
 describe('the action script', () => {

@@ -20,9 +20,13 @@ const FIRST_PARTY = '@galanov-and-co/*';
 const EXACT = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 const ITEM = /^\s*-\s+(["']?)(.+?)\1\s*(?:\s#.*)?$/;
 
-/** Workspace files that configure a real install: fixtures are test data. */
+/** create-gco-app's template for every scaffold's workspace file: its exceptions are checked and expire the same way. */
+const SCAFFOLD_TEMPLATE = 'tools/create-gco-app/templates/root/pnpm-workspace.yaml.eta';
+
+/** Workspace files that configure a real install, and the scaffold template: fixtures are test data. */
 export const isWorkspaceFile = (file) =>
-  path.posix.basename(file) === 'pnpm-workspace.yaml' && !file.split('/').includes('fixtures');
+  file === SCAFFOLD_TEMPLATE ||
+  (path.posix.basename(file) === 'pnpm-workspace.yaml' && !file.split('/').includes('fixtures'));
 
 /** `{ entries: [{ entry, name, version, line }], problems: [{ line, message }] }`, with 0-based lines. */
 export function read(source) {

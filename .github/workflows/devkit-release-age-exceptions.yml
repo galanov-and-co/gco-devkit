@@ -1,6 +1,6 @@
 # Expired release-age exceptions, removed from every repository. An exception is a `- name@x.y.z` line under
-# `minimumReleaseAgeExclude` in a pnpm workspace file; it expires at that version's npm publish time plus the seven-day
-# window, when the gate admits the version unaided. No date is stored.
+# `minimumReleaseAgeExclude` in a pnpm workspace file, or in create-gco-app's template for one; it expires at that
+# version's npm publish time plus the seven-day window, when the gate admits the version unaided. No date is stored.
 # `.github/actions/release-age-exceptions/release-age-exceptions.mjs` is the one reader, for every job here.
 #
 # - `weekly`: Mondays and on dispatch. Finds the repositories with an expired exception, with a read-only token. It
