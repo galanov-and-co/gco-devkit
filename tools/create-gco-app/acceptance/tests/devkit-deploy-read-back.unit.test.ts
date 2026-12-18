@@ -11,7 +11,7 @@
  */
 
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -252,6 +252,160 @@ describe('read-back.mjs as the composite runs it', () => {
     const r = run(status([OTHER, 100]));
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/^::error::Version read-back: the active deployment routes/m);
+    expect(r.outputs).toBe('');
+  });
+});
+
+// ---- a Build Output release (deployed by cf) -------------------------------------------------
+
+interface CfReadBackModule {
+  parseCfDeployLog: (text: string) => string;
+  cfLatestDeployment: (stdout: string) => unknown;
+  readBack: (options: {
+    versionId: string;
+    runStatus: () => string;
+    parse?: (stdout: string) => unknown;
+    attempts?: number;
+    delayMs?: number;
+  }) => Promise<void>;
+}
+const cfm = m as unknown as CfReadBackModule;
+
+/** `cf deploy`'s log as it prints it: the upload, then the version lines. */
+const CF_LOG = [
+  'Read 4 files from the assets directory /tmp/gco-cf-deploy/.cloudflare/output/v1/workers/default/assets',
+  'Total Upload: 12.40 KiB / gzip: 4.10 KiB',
+  'Uploaded spk-web-staging (2.31 sec)',
+  'Deployed spk-web-staging triggers (0.84 sec)',
+  '  staging.spike.example/* (zone name: spike.example)',
+  `Current Version ID: ${V}`,
+  '',
+].join('\n');
+
+const deployments = (...latest: [string, number][]) => ({
+  deployments: [status(...latest), status([OTHER, 100])],
+});
+
+describe('parseCfDeployLog', () => {
+  it('reads the version id from the Current Version ID line', () => {
+    expect(cfm.parseCfDeployLog(CF_LOG)).toBe(V);
+  });
+
+  it('takes the last such line', () => {
+    expect(cfm.parseCfDeployLog(`Current Version ID: ${OTHER}\n${CF_LOG}`)).toBe(V);
+  });
+
+  it('a log with no version line fails', () => {
+    expect(() => cfm.parseCfDeployLog('Uploaded spk-web-staging\n')).toThrow(/no "Current Version ID" line/);
+  });
+
+  it('a value that is no version id fails', () => {
+    expect(() => cfm.parseCfDeployLog('Current Version ID: (none)\n')).toThrow(/is not a version id/);
+  });
+});
+
+describe('cfLatestDeployment', () => {
+  it('the first of { deployments }, after any leading text', () => {
+    expect(cfm.cfLatestDeployment(`note\n${JSON.stringify(deployments([V, 100]))}`)).toEqual(status([V, 100]));
+  });
+
+  it('also inside { result } or as the bare list', () => {
+    expect(cfm.cfLatestDeployment(JSON.stringify({ result: deployments([V, 100]) }))).toEqual(status([V, 100]));
+    expect(cfm.cfLatestDeployment(JSON.stringify(deployments([V, 100]).deployments))).toEqual(status([V, 100]));
+  });
+
+  it.each([
+    ['no JSON', 'nothing here', /no JSON/],
+    ['broken JSON', '{"deployments": [', /not JSON/],
+    ['an empty list', '{"deployments": []}', /is empty/],
+  ])('%s fails', (_label, stdout, error) => {
+    expect(() => cfm.cfLatestDeployment(stdout)).toThrow(error);
+  });
+
+  it('read back: a latest deployment that splits traffic is refused', async () => {
+    await expect(
+      cfm.readBack({
+        versionId: V,
+        runStatus: () => JSON.stringify(deployments([V, 50], [OTHER, 50])),
+        parse: cfm.cfLatestDeployment,
+        attempts: 1,
+        delayMs: 0,
+      }),
+    ).rejects.toThrow();
+    await cfm.readBack({
+      versionId: V,
+      runStatus: () => JSON.stringify(deployments([V, 100])),
+      parse: cfm.cfLatestDeployment,
+      attempts: 1,
+      delayMs: 0,
+    });
+  });
+});
+
+describe('read-back.mjs on a Build Output release', () => {
+  let work = '';
+  beforeAll(() => {
+    work = mkdtempSync(path.join(tmpdir(), 'gco-read-back-cf-'));
+  });
+  afterAll(() => {
+    if (work) rmSync(work, { recursive: true, force: true });
+  });
+
+  function run(listJson: unknown, log = CF_LOG) {
+    const dir = mkdtempSync(path.join(work, 'run-'));
+    const deployDir = path.join(dir, 'gco-cf-deploy');
+    execFileSync('mkdir', ['-p', deployDir]);
+    const record = path.join(dir, 'record');
+    // A stub cf: records its arguments and working directory, prints the deployments list.
+    const cf = path.join(dir, 'cf');
+    writeFileSync(
+      cf,
+      `#!/usr/bin/env bash\n{ pwd; printf '%s\\n' "$@"; } > '${record}'\ncat <<'JSON'\n${JSON.stringify(listJson)}\nJSON\n`,
+    );
+    chmodSync(cf, 0o755);
+    const deployLog = path.join(dir, 'gco-cf-deploy.log');
+    writeFileSync(deployLog, log);
+    const githubOutput = path.join(dir, 'github-output');
+    writeFileSync(githubOutput, '');
+    const env = {
+      ...process.env,
+      CF_BIN: cf,
+      DEPLOY_LOG: deployLog,
+      DEPLOY_DIR: deployDir,
+      WORKER: 'spk-web-staging',
+      GITHUB_OUTPUT: githubOutput,
+    };
+    let code = 0;
+    let out = '';
+    try {
+      out = execFileSync('node', [SCRIPT], { cwd: dir, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string };
+      if (typeof e.status !== 'number') throw error;
+      code = e.status;
+      out = e.stdout ?? '';
+    }
+    let recorded: string[] = [];
+    try {
+      recorded = readFileSync(record, 'utf-8').trim().split('\n');
+    } catch {
+      // cf was never called.
+    }
+    return { code, out, outputs: readFileSync(githubOutput, 'utf-8'), recorded, deployDir };
+  }
+
+  it('runs cf workers deployments list in the deploy directory and writes version-id', () => {
+    const r = run(deployments([V, 100]));
+    expect(r.code, r.out).toBe(0);
+    expect(r.recorded).toEqual([realpathSync(r.deployDir), 'workers', 'deployments', 'list', '--worker', 'spk-web-staging']);
+    expect(r.outputs).toBe(`version-id=${V}\ntargets=\n`);
+  });
+
+  it('a log with no version fails before any cf call', () => {
+    const r = run(deployments([V, 100]), 'Uploaded spk-web-staging\n');
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/^::error::Version read-back: the cf deploy log has no "Current Version ID" line/m);
+    expect(r.recorded).toEqual([]);
     expect(r.outputs).toBe('');
   });
 });

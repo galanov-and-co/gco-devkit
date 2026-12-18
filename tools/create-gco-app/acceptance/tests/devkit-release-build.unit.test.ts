@@ -9,7 +9,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -123,5 +123,107 @@ describe('Verify build artifacts', () => {
     const r = run('Verify build artifacts', {});
     expect(r.code).toBe(1);
     expect(r.out).toContain('::error::No build artifacts found in dist/');
+  });
+});
+
+/**
+ * A Vite-built website's release: one Build Output per environment (the cf-build-output fixture, the
+ * shape `astro build --mode <env>` writes). Each must record its environment as its mode and pass
+ * `cf deploy --prebuilt --dry-run`, run from a copy outside the checkout; a stub cf records where and how.
+ */
+describe('Check each Build Output', () => {
+  const FIXTURE = path.join(DEVKIT_ROOT, 'tools/create-gco-app/acceptance/fixtures/cf-build-output');
+
+  function check(layout: Record<string, string>, options: { cf?: boolean; mode?: Record<string, string> } = {}) {
+    const dir = mkdtempSync(path.join(work, 'cf-service-'));
+    const runnerTemp = mkdtempSync(path.join(work, 'runner-temp-'));
+    for (const [env, rel] of Object.entries(layout)) {
+      cpSync(path.join(FIXTURE, env), path.join(dir, 'dist', rel), { recursive: true });
+      const mode = options.mode?.[env];
+      if (mode !== undefined) {
+        const file = path.join(dir, 'dist', rel, 'config.json');
+        const config = JSON.parse(readFileSync(file, 'utf-8')) as { buildContext: { mode: string } };
+        config.buildContext.mode = mode;
+        writeFileSync(file, JSON.stringify(config));
+      }
+    }
+    const calls = path.join(work, `cf-calls-${path.basename(dir)}`);
+    if (options.cf !== false) {
+      mkdirSync(path.join(dir, 'node_modules', '.bin'), { recursive: true });
+      const cf = path.join(dir, 'node_modules', '.bin', 'cf');
+      writeFileSync(
+        cf,
+        `#!/usr/bin/env bash\necho "$PWD|$*|$CF_SEND_TELEMETRY $CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION|$(ls -A "$PWD")|$(ls -A .cloudflare/output/v1 | tr '\\n' ' ')" >> '${calls}'\n`,
+      );
+      chmodSync(cf, 0o755);
+    }
+    const workflow = parseYaml(readFileSync(WORKFLOW, 'utf-8')) as {
+      jobs: { upload: { steps: (Step & { env?: Record<string, string> })[] } };
+    };
+    const found = workflow.jobs.upload.steps.find((s) => s.name === 'Check each Build Output');
+    let code = 0;
+    let out = '';
+    try {
+      out = execFileSync('bash', ['--noprofile', '--norc', '-e', '-c', found!.run!], {
+        cwd: dir,
+        env: { PATH: process.env['PATH'] ?? '', RUNNER_TEMP: runnerTemp, ...found!.env },
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string };
+      if (typeof e.status !== 'number') throw error;
+      code = e.status;
+      out = e.stdout ?? '';
+    }
+    let recorded: string[] = [];
+    try {
+      recorded = readFileSync(calls, 'utf-8').trim().split('\n');
+    } catch {
+      // no cf call
+    }
+    return { code, out, recorded, runnerTemp };
+  }
+
+  it('dry-runs each environment with the installed cf, from a copy under $RUNNER_TEMP, telemetry off', () => {
+    const r = check({ staging: 'staging', production: 'production' });
+    expect(r.code, r.out).toBe(0);
+    expect(r.recorded).toHaveLength(2);
+    for (const line of r.recorded) {
+      const [cwd, args, telemetry, top, tree] = line.split('|');
+      expect(realpathSync(path.dirname(cwd!))).toBe(realpathSync(r.runnerTemp));
+      expect(args).toBe('deploy --prebuilt --dry-run');
+      expect(telemetry).toBe('false false');
+      expect(top).toBe('.cloudflare');
+      expect(tree!.trim().split(' ').sort()).toEqual(['config.json', 'workers']);
+    }
+    expect(r.out).toContain('Build Outputs checked: 2');
+  });
+
+  it('finds a Build Output under a base directory', () => {
+    const r = check({ staging: 'staging/main' });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('Checking dist/staging/main (mode staging)');
+  });
+
+  it('refuses a tree built in another mode before any cf call', () => {
+    const r = check({ staging: 'staging', production: 'production' }, { mode: { production: 'staging' } });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      '::error::dist/production/config.json was built in mode staging, not production: build each environment with `astro build --mode production` into dist/production/.',
+    );
+  });
+
+  it('refuses a Build Output when the package installs no cf', () => {
+    const r = check({ staging: 'staging' }, { cf: false });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('installs no cf');
+  });
+
+  it('a release with no Build Output checks nothing', () => {
+    const r = check({});
+    expect(r.code, r.out).toBe(0);
+    expect(r.recorded).toEqual([]);
+    expect(r.out).toContain('Build Outputs checked: 0');
   });
 });

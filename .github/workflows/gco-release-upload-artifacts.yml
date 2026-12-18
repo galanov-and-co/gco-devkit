@@ -214,6 +214,45 @@ jobs:
           echo "Build artifacts verified:"
           ls -la dist/
 
+      # A Vite-built website's release holds one Build Output per environment, dist/<env>/[<base>/], each built with
+      # `astro build --mode <env>`. Each is checked before it is archived: its recorded mode must be <env>, and
+      # `cf deploy --prebuilt --dry-run` must accept it. cf is the one this job installed from the lockfile; it runs
+      # from a copy of the tree in a directory of its own, as deploy-workers runs it, so no cloudflare.config.ts or
+      # .env of the project changes what it reads. A dry run needs no credential. A release with no Build Output
+      # skips this step's checks.
+      - name: Check each Build Output
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ inputs.service-path }}
+        env:
+          CF_SEND_TELEMETRY: 'false'
+          CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checked=0
+          for config in dist/*/config.json dist/*/*/config.json; do
+            root="$(dirname "$config")"
+            [[ -f "$root/workers/default/worker.config.json" ]] || continue
+            env_name="$(cut -d/ -f2 <<<"$root")"
+            mode="$(CONFIG="$config" node -p "const m = require(require('path').resolve(process.env.CONFIG)).buildContext?.mode; typeof m === 'string' ? m : '(none recorded)'")"
+            if [[ "$mode" != "$env_name" ]]; then
+              echo "::error::$config was built in mode $mode, not $env_name: build each environment with \`astro build --mode $env_name\` into dist/$env_name/."
+              exit 1
+            fi
+            if [[ ! -x node_modules/.bin/cf ]]; then
+              echo "::error::$root is a Build Output, but this package installs no cf: add cf to its devDependencies, which deploys it."
+              exit 1
+            fi
+            deploy_dir="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is unset}/gco-cf-check-XXXXXX")"
+            mkdir -p "$deploy_dir/.cloudflare/output"
+            cp -R "$root" "$deploy_dir/.cloudflare/output/v1"
+            cf="$PWD/node_modules/.bin/cf"
+            echo "Checking $root (mode $mode): cf deploy --prebuilt --dry-run"
+            (cd "$deploy_dir" && "$cf" deploy --prebuilt --dry-run)
+            checked=$((checked + 1))
+          done
+          echo "Build Outputs checked: $checked"
+
       - name: Create distribution archive
         if: steps.type.outputs.type == 'node'
         uses: galanov-and-co/gco-devkit/.github/actions/create-release-archives@v1
