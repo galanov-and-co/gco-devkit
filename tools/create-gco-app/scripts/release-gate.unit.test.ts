@@ -1406,21 +1406,29 @@ describe('devkit-release-gate.yml', () => {
   const ciName = workflow('devkit-ci.yml').name ?? '';
   const branch = (): string => releaseBranchFrom(realConfig);
 
-  it('runs when a Release or CI run on main or the release branch completes, and daily', () => {
+  it('runs when a Release or CI run on main or any release branch is requested or completes, and daily', () => {
     expect(gate.on).toEqual({
       workflow_run: {
         workflows: [releaseName, ciName],
-        types: ['completed'],
-        branches: ['main', branch()],
+        types: ['requested', 'completed'],
+        branches: ['main', `${RELEASE_PREFIX}*`],
       },
       schedule: [{ cron: '0 9 * * *' }],
     });
   });
 
-  it("admits the cron, a Release run on main and a CI run on the release branch, each only from this repository's own head, never a fork's", () => {
+  it("admits the cron, a completed Release run on main and a CI run on any release branch, each only from this repository's own head, never a fork's", () => {
     expect((job.if ?? '').replace(/\s+/g, ' ').trim()).toBe(
-      `\${{ github.event_name == 'schedule' || (github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == '${releaseName}' && github.event.workflow_run.head_branch == 'main') || (github.event.workflow_run.name == '${ciName}' && github.event.workflow_run.head_branch == '${branch()}'))) }}`,
+      `\${{ github.event_name == 'schedule' || (github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == '${releaseName}' && github.event.workflow_run.head_branch == 'main' && github.event.action == 'completed') || (github.event.workflow_run.name == '${ciName}' && startsWith(github.event.workflow_run.head_branch, '${RELEASE_PREFIX}')))) }}`,
     );
+  });
+
+  it("the branch filter's glob matches every release branch release-please opens: no component name holds a slash", () => {
+    const config = JSON.parse(realConfig) as { packages: Record<string, { component?: string }> };
+    const components = Object.values(config.packages).map((entry) => entry.component);
+    expect(components.length).toBeGreaterThan(1);
+    for (const component of components) expect(component, String(component)).toMatch(/^[^/]+$/);
+    expect(branch().startsWith(RELEASE_PREFIX)).toBe(true);
   });
 
   it('holds contents: read, pull-requests: read, actions: read and statuses: write and nothing else', () => {

@@ -242,15 +242,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The `@galanov-and-co/issues` version the daily schema-verify gate runs, pinned in `devkit-issues-schema-verify.yml`'s `with.version`. Renovate's built-in `github-actions` manager reads `uses:` refs and NOT a reusable workflow's `with:` inputs, so without this manager the literal is a pin nothing tracks — and `portfolio/rules/devops/cicd.md` §5 wants the literal visible precisely so it can be bumped deliberately rather than rot. The registry is GitHub Packages: the name does not exist on the public npm registry, and a manager pointed at the default would report nothing rather than fail. `devkit-issues-schema-verify-contract.unit.test.ts` asserts this manager still sees the pin — if you edit `fileMatch` or `matchStrings`, that guard is what tells you whether Renovate can.",
-      "fileMatch": ["^\\.github/workflows/devkit-issues-schema-verify\\.yml$"],
-      "matchStrings": ["version: \"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""],
-      "datasourceTemplate": "npm",
-      "depNameTemplate": "@galanov-and-co/issues",
-      "registryUrlTemplate": "https://npm.pkg.github.com"
-    },
-    {
-      "customType": "regex",
       "description": "expo-doctor pin, tracked in every place the literal can appear. (1) `expo-doctor-canary.mjs` — the semantics canary, which MUST pin: `pnpm dlx expo-doctor` floats to whatever is newest, so a canary for release-to-release drift would itself drift release to release and change what it measures on an unchanged commit. (2) `gco-mobile-ci.yml` — the CI invocation, a SECOND literal rather than an import, because a reusable workflow cannot import from create-gco-app at all. Both are matched here so neither is a pin Renovate cannot see (`portfolio/rules/devops/security-scanning.md` §2), and so a bump arrives as one PR moving both rather than as a silent skew between the canary and the check it is a canary for.",
       "fileMatch": [
         "^tools/create-gco-app/scripts/expo-doctor-canary\\.mjs$",

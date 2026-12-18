@@ -28,7 +28,6 @@ const MOVING = [
 /** Each reusable's `github-environment` default: the GitHub environment its reading jobs bound before the input. */
 const DEFAULTS: Record<string, string> = {
   'gco-check-overrides.yml': '',
-  'gco-issues-schema-verify.yml': '',
   'gco-mobile-deploy.yml': '',
   'gco-release.yml': '',
   'gco-website-deploy-production.yml': 'production',
