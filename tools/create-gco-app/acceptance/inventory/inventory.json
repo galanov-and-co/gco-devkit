@@ -5210,6 +5210,7 @@
       "scaffolder|src/scaffold/project-files/wrangler-version-metadata.unit.test.ts > version metadata in wrangler.toml > binds CF_VERSION_METADATA at the top level, in staging and in production for a host",
       "scaffolder|src/scaffold/project-files/wrangler-version-metadata.unit.test.ts > version metadata in wrangler.toml > binds no version metadata in a worker that hosts no class",
       "scaffolder|src/scaffold/release-deps.unit.test.ts > scripts/release-deps.mjs > fails --check, naming the file and the fix, once a catalog update moves a package's closure",
+      "scaffolder|src/scaffold/release-deps.unit.test.ts > scripts/release-deps.mjs > is a postUpgradeTasks command the scaffold's Renovate workflow allows",
       "scaffolder|src/scaffold/release-deps.unit.test.ts > scripts/release-deps.mjs > moves with a devDependency the bundle takes in, and with a workspace package's dependency, alone",
       "scaffolder|src/scaffold/release-deps.unit.test.ts > scripts/release-deps.mjs > names a missing pin",
       "scaffolder|src/scaffold/release-deps.unit.test.ts > scripts/release-deps.mjs > pins a checkout outside the repository, linked in place of a published package, without following it",

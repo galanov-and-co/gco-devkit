@@ -8,11 +8,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 
-const SCRIPT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../templates/root/scripts/release-deps.mjs',
-);
+const TEMPLATES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../templates');
+const SCRIPT = path.join(TEMPLATES, 'root/scripts/release-deps.mjs');
 
 const CONFIG = {
   packages: {
@@ -321,5 +320,28 @@ describe('scripts/release-deps.mjs', () => {
       status: 0,
       stdout: 'release-deps: 0 release-deps.txt current\n',
     });
+  });
+
+  it("is a postUpgradeTasks command the scaffold's Renovate workflow allows", () => {
+    const config = JSON.parse(readFileSync(path.join(TEMPLATES, 'root/renovate.json'), 'utf8')) as {
+      postUpgradeTasks: { commands: string[] };
+    };
+    const workflow = parseYaml(
+      readFileSync(path.join(TEMPLATES, '.github/workflows/common/renovate.yml'), 'utf8'),
+    ) as { jobs: Record<string, { steps: { env?: { RENOVATE_ALLOWED_COMMANDS?: string } }[] }> };
+    const allowed = Object.values(workflow.jobs)
+      .flatMap((job) => job.steps)
+      .flatMap((step) => {
+        const value = step.env?.RENOVATE_ALLOWED_COMMANDS;
+        return value === undefined ? [] : (JSON.parse(value) as string[]);
+      })
+      .map((pattern) => new RegExp(pattern));
+    expect(config.postUpgradeTasks.commands).not.toHaveLength(0);
+    for (const command of config.postUpgradeTasks.commands) {
+      expect(
+        allowed.some((pattern) => pattern.test(command)),
+        `${command} matches a RENOVATE_ALLOWED_COMMANDS pattern`,
+      ).toBe(true);
+    }
   });
 });
