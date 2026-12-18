@@ -14,22 +14,14 @@
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
  * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present, then each released
- *     node package's `runtime-deps.txt` (`scripts/runtime-deps.mjs`). From here on
+ *     node package's `release-deps.txt` (`scripts/release-deps.mjs`). From here on
  *     every command runs where no repository but the tree itself is discoverable, so none reaches an enclosing one
  * 11. git init + initial commit (if options.git), then the git hooks (if options.install too)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
  */
 
-import {
-  readdir,
-  mkdir,
-  writeFile,
-  copyFile,
-  symlink,
-  lstat,
-  readlink,
-} from 'node:fs/promises';
+import { readdir, mkdir, writeFile, copyFile, symlink, lstat, readlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -44,7 +36,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { componentTypesPresent, renderTemplate } from './engine/template.js';
 import { nodeReleaseAgeDeps } from './release-age/node-deps.js';
-import { installWithReleaseAgeRetry, type InstallResult, type ReleaseAgeDeps } from './release-age/retry.js';
+import {
+  installWithReleaseAgeRetry,
+  type InstallResult,
+  type ReleaseAgeDeps,
+} from './release-age/retry.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import {
   addComponent,
@@ -62,7 +58,7 @@ import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
-import { RUNTIME_DEPS_SCRIPT, renderWorkflows } from './scaffold/project-files/workflows.js';
+import { RELEASE_DEPS_SCRIPT, renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
 import { assertDatabaseName, firstSchemaFor } from './scaffold/postgres-schemas.js';
@@ -144,7 +140,11 @@ export interface CreateOptions {
    * which stand in for the registry install; production passes nothing and spawns `pnpm`. `environment` is applied
    * over the inherited environment: every call passes `outsideAnyRepository`.
    */
-  runPnpmCommand?: (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void>;
+  runPnpmCommand?: (
+    targetDir: string,
+    args: string[],
+    environment: RunEnvironment,
+  ) => Promise<void>;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -197,7 +197,7 @@ const ROOT_SKIP_ALWAYS = new Set([
   // package.json written manually by writeRootManifest
   'package.json.eta',
   // written by renderWorkflows, beside the workflow that runs it
-  RUNTIME_DEPS_SCRIPT,
+  RELEASE_DEPS_SCRIPT,
 ]);
 
 // ─── Pre-flight ───────────────────────────────────────────────────────────────
@@ -211,9 +211,7 @@ async function preflight(targetDir: string): Promise<void> {
       entries = [];
     }
     if (entries.length > 0) {
-      throw new Error(
-        `Target directory "${targetDir}" already exists and is not empty.`,
-      );
+      throw new Error(`Target directory "${targetDir}" already exists and is not empty.`);
     }
   }
 }
@@ -255,10 +253,7 @@ async function writeRootManifest(
 
 // ─── Root scaffold ────────────────────────────────────────────────────────────
 
-async function scaffoldRoot(
-  targetDir: string,
-  context: TemplateContext,
-): Promise<void> {
+async function scaffoldRoot(targetDir: string, context: TemplateContext): Promise<void> {
   const rootTemplateDir = path.join(TEMPLATES_DIR, 'root');
   const allFiles = await collectFiles(rootTemplateDir);
 
@@ -299,16 +294,9 @@ async function scaffoldRoot(
 
 // ─── Initial config files (assembled, not from templates) ────────────────────
 
-async function writeInitialConfigs(
-  targetDir: string,
-  context: TemplateContext,
-): Promise<void> {
+async function writeInitialConfigs(targetDir: string, context: TemplateContext): Promise<void> {
   // pnpm-workspace.yaml — start with empty packages + full catalog from template
-  const workspaceTemplatePath = path.join(
-    TEMPLATES_DIR,
-    'root',
-    'pnpm-workspace.yaml.eta',
-  );
+  const workspaceTemplatePath = path.join(TEMPLATES_DIR, 'root', 'pnpm-workspace.yaml.eta');
   // Render with an empty components list so we get just the catalog + e2e.
   // `packages/openapi` is a static root package (like e2e), emitted whenever
   // an OpenAPI consumer (worker → orval, go → oapi-codegen) is present.
@@ -348,18 +336,10 @@ async function writeInitialConfigs(
     },
     hasOpenapiPackage: hasOpenapiConsumer,
   });
-  await writeFile(
-    path.join(targetDir, 'pnpm-workspace.yaml'),
-    workspaceContent,
-    'utf-8',
-  );
+  await writeFile(path.join(targetDir, 'pnpm-workspace.yaml'), workspaceContent, 'utf-8');
 
   // compose.yaml — base structure (traefik only, no includes, no website services)
-  const composeTemplatePath = path.join(
-    TEMPLATES_DIR,
-    'root',
-    'compose.yaml.eta',
-  );
+  const composeTemplatePath = path.join(TEMPLATES_DIR, 'root', 'compose.yaml.eta');
   const composeContent = await renderTemplate(composeTemplatePath, {
     ...context,
     components: [],
@@ -374,11 +354,7 @@ async function writeInitialConfigs(
   // lefthook.yml — render from template so the per-template defaults
   // (notably the gco-doctor pre-push hook) survive. `updateLefthook` then
   // amends per-component hooks during addComponent.
-  const lefthookTemplatePath = path.join(
-    TEMPLATES_DIR,
-    'root',
-    'lefthook.yml.eta',
-  );
+  const lefthookTemplatePath = path.join(TEMPLATES_DIR, 'root', 'lefthook.yml.eta');
   const lefthookContent = await renderTemplate(lefthookTemplatePath, {
     ...context,
     components: [],
@@ -388,19 +364,14 @@ async function writeInitialConfigs(
       go: false,
     },
   });
-  await writeFile(
-    path.join(targetDir, 'lefthook.yml'),
-    lefthookContent,
-    'utf-8',
-  );
+  await writeFile(path.join(targetDir, 'lefthook.yml'), lefthookContent, 'utf-8');
 
   const githubDir = path.join(targetDir, '.github');
   await mkdir(githubDir, { recursive: true });
 
   // .github/release-please-config.json — initial structure with separator/tag settings
   const releasePleaseConfig = {
-    $schema:
-      'https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json',
+    $schema: 'https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json',
     packages: {},
     // Release-please applies this label as it opens each release pull request, which is
     // how that pull request passes the scaffolded `Issue Reference` check
@@ -435,11 +406,7 @@ async function writeInitialConfigs(
   );
 
   // .release-please-manifest.json — empty manifest at project root (dot-prefixed)
-  await writeFile(
-    path.join(targetDir, '.release-please-manifest.json'),
-    '{}\n',
-    'utf-8',
-  );
+  await writeFile(path.join(targetDir, '.release-please-manifest.json'), '{}\n', 'utf-8');
 }
 
 // ─── pnpm install ─────────────────────────────────────────────────────────────
@@ -518,11 +485,7 @@ async function runGitInit(targetDir: string, environment: RunEnvironment): Promi
   const env = applyRunEnvironment(environment);
   await execFileAsync('git', ['init'], { cwd: targetDir, env });
   await execFileAsync('git', ['add', '-A'], { cwd: targetDir, env });
-  await execFileAsync(
-    'git',
-    ['commit', '-m', 'chore: initial scaffold'],
-    { cwd: targetDir, env },
-  );
+  await execFileAsync('git', ['commit', '-m', 'chore: initial scaffold'], { cwd: targetDir, env });
 }
 
 // ─── Main orchestrator ────────────────────────────────────────────────────────
@@ -598,10 +561,10 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // refuses a duplicate), and `add --binding` looks a component up by name alone.
   const seenAt = new Map<string, ComponentType>();
   const hosts = options.durableObjects ?? [];
-  const named = [...(Object.entries(components) as [ComponentType, string[]][]), ['worker', hosts]] as [
-    ComponentType,
-    string[] | undefined,
-  ][];
+  const named = [
+    ...(Object.entries(components) as [ComponentType, string[]][]),
+    ['worker', hosts],
+  ] as [ComponentType, string[] | undefined][];
   for (const [type, names] of named) {
     if (!names) continue;
     for (const name of names) {
@@ -621,7 +584,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // A host's class takes its name: refuse one that cannot be a class before anything is written.
   for (const host of hosts) {
     const problem = classNameProblem(hostClassName(host));
-    if (problem !== undefined) throw new Error(`--durable-object ${host}: its class would be ${problem}.`);
+    if (problem !== undefined)
+      throw new Error(`--durable-object ${host}: its class would be ${problem}.`);
   }
   // A later Go component's `/server/<name>` must not take a route the first serves.
   assertGoRouteNames(
@@ -653,18 +617,20 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   );
 
   const componentEntries: [ComponentType, string][] = [
-    ...((components.website ?? []).map((name) => ['website', name] as [ComponentType, string])),
-    ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
+    ...(components.website ?? []).map((name) => ['website', name] as [ComponentType, string]),
+    ...(components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string]),
     ...hosts.map((name) => ['worker', name] as [ComponentType, string]),
-    ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
-    ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
+    ...(components.go ?? []).map((name) => ['go', name] as [ComponentType, string]),
+    ...(components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string]),
   ];
 
   // The workers that take the i18n part: each must be one this project creates.
   const localized = new Set(options.localizedWorkers ?? []);
   for (const name of localized) {
     if (!(components.worker ?? []).includes(name) && !hosts.includes(name)) {
-      throw new Error(`localizedWorkers names "${name}", which is not among the workers this project creates.`);
+      throw new Error(
+        `localizedWorkers names "${name}", which is not among the workers this project creates.`,
+      );
     }
   }
 
@@ -676,8 +642,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   );
 
   const databaseEntries: [DatabaseType, string][] = [
-    ...((databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string])),
-    ...((databases.postgres ?? []).map((name) => ['postgres', name] as [DatabaseType, string])),
+    ...(databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string]),
+    ...(databases.postgres ?? []).map((name) => ['postgres', name] as [DatabaseType, string]),
   ];
 
   const requestedDatabases: DatabaseResource[] = databaseEntries.map(([type, name]) => ({
@@ -704,10 +670,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // Worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
   // the type they would bind, so no auto-pick). Drives the README section and
   // the post-scaffold CLI notice.
-  const unboundComponents = findAmbiguouslyUnbound(
-    requestedComponents,
-    requestedDatabases,
-  );
+  const unboundComponents = findAmbiguouslyUnbound(requestedComponents, requestedDatabases);
 
   // 1. Pre-flight
   await preflight(targetDir);
@@ -799,9 +762,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   } else {
     // Say so. A silent skip is indistinguishable from a silent write, and the
     // whole of gco-devkit#227 was the tool being quiet about which it did.
-    console.log(
-      'Wiki seeding skipped (--no-seed-wiki): no gco-wiki checkout was written to.',
-    );
+    console.log('Wiki seeding skipped (--no-seed-wiki): no gco-wiki checkout was written to.');
   }
 
   // 10. pnpm install. The tree is not a repository yet, so lefthook's postinstall would walk up to the repository
@@ -827,11 +788,11 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
         openapiCodegenPending = true;
       }
     }
-    // 10.2 Each released node package's `runtime-deps.txt`, from the lockfile the install wrote, for the initial
-    // commit to take in: `runtime-deps.yml` fails a pull request whose lockfile moves without it. With no lockfile
+    // 10.2 Each released node package's `release-deps.txt`, from the lockfile the install wrote, for the initial
+    // commit to take in: `release-deps.yml` fails a pull request whose lockfile moves without it. With no lockfile
     // (a stand-in install) there is nothing to pin yet; the check names the fix once the project installs.
     if (existsSync(path.join(targetDir, 'pnpm-lock.yaml'))) {
-      await execFileAsync(process.execPath, [RUNTIME_DEPS_SCRIPT], {
+      await execFileAsync(process.execPath, [RELEASE_DEPS_SCRIPT], {
         cwd: targetDir,
         env: applyRunEnvironment(noRepository),
       });

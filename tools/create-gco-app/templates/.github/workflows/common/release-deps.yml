@@ -1,32 +1,32 @@
-# Runtime Deps
+# Release Deps
 #
-# Fails a pull request whose `pnpm-lock.yaml` moves a released node package's runtime dependencies without the
-# package's `runtime-deps.txt` moving with it. release-please releases a package only when a commit changes a file
+# Fails a pull request whose `pnpm-lock.yaml` moves anything a released node package is built from without the
+# package's `release-deps.txt` moving with it. release-please releases a package only when a commit changes a file
 # under its path, so that file is what makes a catalog or lockfile update (a security fix among them) release the
-# packages that ship it (`scripts/runtime-deps.mjs` has the whole scheme). Renovate writes it on its own branches
-# (`postUpgradeTasks` in renovate.json); after any other such change, run `node scripts/runtime-deps.mjs` and commit
+# packages that ship it (`scripts/release-deps.mjs` has the whole scheme). Renovate writes it on its own branches
+# (`postUpgradeTasks` in renovate.json); after any other such change, run `node scripts/release-deps.mjs` and commit
 # what it writes.
 #
 # FILTERED to the files the check reads or writes. It is not a required check, so a pull request touching none of
 # them skips it rather than waiting on it.
 
-name: Common - Runtime Deps
+name: Common - Release Deps
 
 on:
   pull_request:
     paths:
       - pnpm-lock.yaml
       - .github/release-please-config.json
-      - scripts/runtime-deps.mjs
-      - '**/runtime-deps.txt'
-      - .github/workflows/runtime-deps.yml
+      - scripts/release-deps.mjs
+      - '**/release-deps.txt'
+      - .github/workflows/release-deps.yml
 
 permissions:
   contents: read
 
 jobs:
-  runtime-deps:
-    name: Runtime deps current
+  release-deps:
+    name: Release deps current
     # runner-class: fleet -- checkout plus node over this checkout; read-only token, no secrets.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # The check reads two files and installs nothing: seconds once node is set up.
@@ -41,5 +41,5 @@ jobs:
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
 
-      - name: Check each released node package's runtime-deps.txt
-        run: node scripts/runtime-deps.mjs --check
+      - name: Check each released node package's release-deps.txt
+        run: node scripts/release-deps.mjs --check

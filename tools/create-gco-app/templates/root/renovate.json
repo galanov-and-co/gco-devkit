@@ -2,8 +2,8 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"],
   "postUpgradeTasks": {
-    "commands": ["node scripts/runtime-deps.mjs"],
-    "fileFilters": ["**/runtime-deps.txt"],
+    "commands": ["node scripts/release-deps.mjs"],
+    "fileFilters": ["**/release-deps.txt"],
     "executionMode": "branch"
   },
   "packageRules": [

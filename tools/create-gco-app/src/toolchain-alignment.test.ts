@@ -142,7 +142,7 @@ const CHECKOUT_TEMPLATES = [
   '.github/workflows/common/release.yml.eta',
   '.github/workflows/common/renovate-config.yml',
   '.github/workflows/common/renovate.yml',
-  '.github/workflows/common/runtime-deps.yml',
+  '.github/workflows/common/release-deps.yml',
   '.github/workflows/worker/deploy.yml.eta',
 ] as const;
 

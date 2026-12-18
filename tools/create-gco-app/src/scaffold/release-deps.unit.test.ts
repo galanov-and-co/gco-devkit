@@ -1,5 +1,5 @@
 /**
- * `scripts/runtime-deps.mjs`, the scaffold's per-package runtime dependency pin, run as a project runs it: copied
+ * `scripts/release-deps.mjs`, the scaffold's per-package dependency pin, run as a project runs it: copied
  * into a project's `scripts/` and started with node, against a lockfile written here.
  */
 import { spawnSync } from 'node:child_process';
@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const SCRIPT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../templates/root/scripts/runtime-deps.mjs',
+  '../../templates/root/scripts/release-deps.mjs',
 );
 
 const CONFIG = {
@@ -27,13 +27,20 @@ interface Versions {
   drizzle: string;
   astro: string;
   vitest: string;
+  svelte: string;
 }
 
-const BASE: Versions = { hono: '5.0.3', drizzle: '0.45.4', astro: '6.1.0', vitest: '5.1.2' };
+const BASE: Versions = {
+  hono: '5.0.3',
+  drizzle: '0.45.4',
+  astro: '6.1.0',
+  vitest: '5.1.2',
+  svelte: '5.59.2',
+};
 
 /** A pnpm 11+ lockfile: the package manager's document, then the project's, in the block style pnpm writes. */
 function lockfile(v: Partial<Versions> = {}): string {
-  const { hono, drizzle, astro, vitest } = { ...BASE, ...v };
+  const { hono, drizzle, astro, vitest, svelte } = { ...BASE, ...v };
   return `---
 lockfileVersion: '9.0'
 
@@ -93,6 +100,10 @@ importers:
       sharp:
         specifier: 'catalog:'
         version: 0.34.5
+    devDependencies:
+      svelte:
+        specifier: 'catalog:'
+        version: ${svelte}
 
 packages:
 
@@ -122,6 +133,8 @@ snapshots:
 
   string-width@4.2.3: {}
 
+  svelte@${svelte}: {}
+
   vitest@${vitest}:
     dependencies:
       tinypool: 2.0.0
@@ -142,10 +155,10 @@ afterEach(() => {
 
 /** A project holding the script, the release config and `lock` as its lockfile. */
 function project(lock: string | undefined, config: object = CONFIG): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'runtime-deps-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'release-deps-'));
   dirs.push(root);
   mkdirSync(path.join(root, 'scripts'));
-  cpSync(SCRIPT, path.join(root, 'scripts', 'runtime-deps.mjs'));
+  cpSync(SCRIPT, path.join(root, 'scripts', 'release-deps.mjs'));
   mkdirSync(path.join(root, '.github'));
   writeFileSync(path.join(root, '.github', 'release-please-config.json'), JSON.stringify(config));
   for (const dir of Object.keys((config as typeof CONFIG).packages))
@@ -158,7 +171,7 @@ function run(
   root: string,
   ...args: string[]
 ): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ['scripts/runtime-deps.mjs', ...args], {
+  const result = spawnSync(process.execPath, ['scripts/release-deps.mjs', ...args], {
     cwd: root,
     encoding: 'utf8',
   });
@@ -167,13 +180,13 @@ function run(
 
 /** The pin's dependency lines, without its comment header. */
 function pinLines(root: string, dir: string): string[] {
-  return readFileSync(path.join(root, dir, 'runtime-deps.txt'), 'utf8')
+  return readFileSync(path.join(root, dir, 'release-deps.txt'), 'utf8')
     .split('\n')
     .filter((line) => line !== '' && !line.startsWith('#'));
 }
 
-describe('scripts/runtime-deps.mjs', () => {
-  it("writes each released node package's runtime closure, following workspace packages and aliases", () => {
+describe('scripts/release-deps.mjs', () => {
+  it("writes each released node package's closure from every section, following workspace packages and aliases", () => {
     const root = project(lockfile());
     expect(run(root).status).toBe(0);
     expect(pinLines(root, 'edge/workers/api')).toEqual([
@@ -182,14 +195,22 @@ describe('scripts/runtime-deps.mjs', () => {
       'drizzle-orm@0.45.4',
       'hono@5.0.3',
       'string-width@4.2.3',
+      'tinypool@2.0.0',
+      'vitest@5.1.2',
+      'wrangler@4.171.0',
       'zod@4.6.7',
     ]);
-    expect(pinLines(root, 'website/web')).toEqual(['astro@6.1.0', 'kleur@4.1.5', 'sharp@0.34.5']);
+    expect(pinLines(root, 'website/web')).toEqual([
+      'astro@6.1.0',
+      'kleur@4.1.5',
+      'sharp@0.34.5',
+      'svelte@5.59.2',
+    ]);
     // A go package gets no pin.
-    expect(() => readFileSync(path.join(root, 'server/api/runtime-deps.txt'))).toThrow();
+    expect(() => readFileSync(path.join(root, 'server/api/release-deps.txt'))).toThrow();
     expect(run(root, '--check')).toMatchObject({
       status: 0,
-      stdout: 'runtime-deps: 2 runtime-deps.txt current\n',
+      stdout: 'release-deps: 2 release-deps.txt current\n',
     });
   });
 
@@ -200,25 +221,32 @@ describe('scripts/runtime-deps.mjs', () => {
     const check = run(root, '--check');
     expect(check.status).toBe(1);
     expect(check.stderr).toBe(
-      'runtime-deps: edge/workers/api/runtime-deps.txt is stale\n' +
-        'runtime-deps: run `node scripts/runtime-deps.mjs` and commit what it writes\n',
+      'release-deps: edge/workers/api/release-deps.txt is stale\n' +
+        'release-deps: run `node scripts/release-deps.mjs` and commit what it writes\n',
     );
-    expect(run(root).stdout).toBe('runtime-deps: wrote edge/workers/api/runtime-deps.txt\n');
+    expect(run(root).stdout).toBe('release-deps: wrote edge/workers/api/release-deps.txt\n');
     expect(pinLines(root, 'edge/workers/api')).toContain('hono@5.0.4');
     expect(run(root, '--check').status).toBe(0);
   });
 
-  it("moves with a workspace package's runtime dependency, and not with build and test tools", () => {
+  it("moves with a devDependency the bundle takes in, and with a workspace package's dependency, alone", () => {
     const root = project(lockfile());
     run(root);
-    writeFileSync(path.join(root, 'pnpm-lock.yaml'), lockfile({ drizzle: '0.45.5' }));
-    expect(run(root, '--check').stderr).toContain('edge/workers/api/runtime-deps.txt is stale');
+    // Svelte, declared as a devDependency, is compiled into the website's bundle.
+    writeFileSync(path.join(root, 'pnpm-lock.yaml'), lockfile({ svelte: '5.59.3' }));
+    expect(run(root, '--check').stderr).toBe(
+      'release-deps: website/web/release-deps.txt is stale\n' +
+        'release-deps: run `node scripts/release-deps.mjs` and commit what it writes\n',
+    );
     run(root);
     writeFileSync(
       path.join(root, 'pnpm-lock.yaml'),
-      lockfile({ drizzle: '0.45.5', vitest: '5.2.0' }),
+      lockfile({ svelte: '5.59.3', drizzle: '0.45.5' }),
     );
-    expect(run(root, '--check').status).toBe(0);
+    expect(run(root, '--check').stderr).toBe(
+      'release-deps: edge/workers/api/release-deps.txt is stale\n' +
+        'release-deps: run `node scripts/release-deps.mjs` and commit what it writes\n',
+    );
   });
 
   it('pins a checkout outside the repository, linked in place of a published package, without following it', () => {
@@ -236,10 +264,14 @@ describe('scripts/runtime-deps.mjs', () => {
     expect(run(root).status).toBe(0);
     expect(pinLines(root, 'edge/workers/api')).toEqual([
       '@d1/main@link:database/d1/main',
+      '@galanov-and-co/eslint-config@link:../gco-devkit/configs/eslint',
       '@galanov-and-co/iam@link:../gco-devkit/packages/iam',
       'drizzle-orm@0.45.4',
       'hono@5.0.3',
       'string-width@4.2.3',
+      'tinypool@2.0.0',
+      'vitest@5.1.2',
+      'wrangler@4.171.0',
     ]);
   });
 
@@ -247,31 +279,31 @@ describe('scripts/runtime-deps.mjs', () => {
     const root = project(lockfile());
     const check = run(root, '--check');
     expect(check.status).toBe(1);
-    expect(check.stderr).toContain('edge/workers/api/runtime-deps.txt is missing');
-    expect(check.stderr).toContain('website/web/runtime-deps.txt is missing');
+    expect(check.stderr).toContain('edge/workers/api/release-deps.txt is missing');
+    expect(check.stderr).toContain('website/web/release-deps.txt is missing');
   });
 
   it('refuses what it cannot pin, writing nothing', () => {
     const cases: [string | undefined, string][] = [
-      [undefined, 'runtime-deps: pnpm-lock.yaml is missing: run pnpm install\n'],
+      [undefined, 'release-deps: pnpm-lock.yaml is missing: run pnpm install\n'],
       [
         lockfile().replace('\n  website/web:\n', '\n  website/other:\n'),
-        'runtime-deps: pnpm-lock.yaml has no importer website/web: run pnpm install\n',
+        'release-deps: pnpm-lock.yaml has no importer website/web: run pnpm install\n',
       ],
       [
         lockfile().replace(
           'version: link:../../../database/d1/main',
           'version: link:../../../database/d1/gone',
         ),
-        "runtime-deps: edge/workers/api's @d1/main links to database/d1/gone, which pnpm-lock.yaml has no importer for\n",
+        "release-deps: edge/workers/api's @d1/main links to database/d1/gone, which pnpm-lock.yaml has no importer for\n",
       ],
       [
         lockfile().replace('version: 0.34.5\n', 'version: file:vendor/sharp\n'),
-        'runtime-deps: sharp resolves to file:vendor/sharp: no lockfile line pins its code\n',
+        'release-deps: sharp resolves to file:vendor/sharp: no lockfile line pins its code\n',
       ],
       [
         lockfile().replace('\n  kleur@4.1.5: {}\n', '\n'),
-        'runtime-deps: pnpm-lock.yaml has no snapshot kleur@4.1.5\n',
+        'release-deps: pnpm-lock.yaml has no snapshot kleur@4.1.5\n',
       ],
     ];
     for (const [lock, message] of cases) {
@@ -287,7 +319,7 @@ describe('scripts/runtime-deps.mjs', () => {
     });
     expect(run(root, '--check')).toMatchObject({
       status: 0,
-      stdout: 'runtime-deps: 0 runtime-deps.txt current\n',
+      stdout: 'release-deps: 0 release-deps.txt current\n',
     });
   });
 });

@@ -5,7 +5,7 @@
  * carries the relevant component shape:
  *
  *  - the maturity gate    — pnpm applies the shipped window and exemption list.
- *  - `runtime-deps`        — writes every released node package's `runtime-deps.txt`
+ *  - `release-deps`        — writes every released node package's `release-deps.txt`
  *                             (as `create` does), each a non-empty closure, and
  *                             `--check` then passes, counting each package.
  *                             Negative: a missing pin, named, with the fix command.
@@ -245,7 +245,10 @@ function expectNeeded(o: DependencyOverride, verdictLine: string): void {
     `^NEEDED — without the override ${escapeRegExp(name)} resolves (.+) ` +
       `inside the key range ${escapeRegExp(range)} < ${escapeRegExp(min)} \\(all: .+\\)$`,
   ).exec(verdictLine);
-  expect(needed, `the NEEDED line is not in the shape this row parses:\n${verdictLine}`).not.toBeNull();
+  expect(
+    needed,
+    `the NEEDED line is not in the shape this row parses:\n${verdictLine}`,
+  ).not.toBeNull();
   const below = needed![1]!.split(', ');
   // `''.split(', ')` is `['']`, so a length check can never fail; every cited
   // version must be a non-empty string.
@@ -387,9 +390,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
     6 * 60_000,
   );
 
-  // ── runtime-deps ───────────────────────────────────────────────────────
+  // ── release-deps ───────────────────────────────────────────────────────
   //
-  // `create` writes each released node package's `runtime-deps.txt` after its install; the shared scaffold is
+  // `create` writes each released node package's `release-deps.txt` after its install; the shared scaffold is
   // built without one, so each row writes the pins in its own copy, from the scaffold's real lockfile. The positive
   // proves the write read every node package release-please releases (one line each, and a non-empty closure in
   // each pin) and that `--check`, the workflow's command, then passes.
@@ -401,57 +404,61 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       .filter(([, entry]) => entry['release-type'] === 'node')
       .map(([pkg]) => pkg);
   };
-  const runtimeDeps = (cwd: string, ...args: string[]) =>
-    runCommand('node', ['scripts/runtime-deps.mjs', ...args], { cwd, timeout: 60_000 });
+  const releaseDeps = (cwd: string, ...args: string[]) =>
+    runCommand('node', ['scripts/release-deps.mjs', ...args], { cwd, timeout: 60_000 });
 
   it.skipIf(gate.skip)(
-    `runtime-deps — writes every released node package's runtime-deps.txt, then --check passes (${gate.reason})`,
+    `release-deps — writes every released node package's release-deps.txt, then --check passes (${gate.reason})`,
     async () => {
       const packages = await releasedNodePackages(scaffold.projectDir);
       expect(packages.length, 'the scaffold releases node packages').toBeGreaterThan(0);
       const { write, pins, check } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
-          const write = await runtimeDeps(copy);
+          const write = await releaseDeps(copy);
           const pins = await Promise.all(
             packages.map(async (pkg) =>
-              (await readFile(path.join(copy, pkg, 'runtime-deps.txt'), 'utf8').catch(() => ''))
+              (await readFile(path.join(copy, pkg, 'release-deps.txt'), 'utf8').catch(() => ''))
                 .split('\n')
                 .filter((line) => line !== '' && !line.startsWith('#')),
             ),
           );
-          return { write, pins, check: await runtimeDeps(copy, '--check') };
+          return { write, pins, check: await releaseDeps(copy, '--check') };
         },
-        { label: 'runtime-deps-pos', reads: WITHOUT_NODE_MODULES },
+        { label: 'release-deps-pos', reads: WITHOUT_NODE_MODULES },
       );
       expect(write.exitCode, write.output.slice(-2000)).toBe(0);
       expect(write.stdout.trim().split('\n').sort()).toEqual(
-        packages.map((pkg) => `runtime-deps: wrote ${pkg}/runtime-deps.txt`).sort(),
+        packages.map((pkg) => `release-deps: wrote ${pkg}/release-deps.txt`).sort(),
       );
-      pins.forEach((lines, i) => expect(lines.length, `${packages[i]}'s closure`).toBeGreaterThan(0));
+      pins.forEach((lines, i) =>
+        expect(lines.length, `${packages[i]}'s closure`).toBeGreaterThan(0),
+      );
       expect(check.exitCode, check.output.slice(-2000)).toBe(0);
-      expect(check.stdout.trim()).toBe(`runtime-deps: ${packages.length} runtime-deps.txt current`);
+      expect(check.stdout.trim()).toBe(`release-deps: ${packages.length} release-deps.txt current`);
     },
     SCAFFOLD_COPY_ALLOWANCE_MS + 60_000,
   );
 
   it.skipIf(gate.skip)(
-    'runtime-deps — fails naming a package whose runtime-deps.txt is missing [negative]',
+    'release-deps — fails naming a package whose release-deps.txt is missing [negative]',
     async () => {
       const [pkg] = await releasedNodePackages(scaffold.projectDir);
       const { write, check } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
-          const write = await runtimeDeps(copy);
-          if (write.exitCode === 0) await rm(path.join(copy, pkg!, 'runtime-deps.txt'));
-          return { write, check: await runtimeDeps(copy, '--check') };
+          const write = await releaseDeps(copy);
+          if (write.exitCode === 0) await rm(path.join(copy, pkg!, 'release-deps.txt'));
+          return { write, check: await releaseDeps(copy, '--check') };
         },
-        { label: 'runtime-deps-neg', reads: WITHOUT_NODE_MODULES },
+        { label: 'release-deps-neg', reads: WITHOUT_NODE_MODULES },
       );
       expect(write.exitCode, write.output.slice(-2000)).toBe(0);
       expect(check.exitCode, check.output.slice(-2000)).toBe(1);
-      expect(check.output).toContain(`runtime-deps: ${pkg}/runtime-deps.txt is missing`);
-      expect(check.output).toContain('runtime-deps: run `node scripts/runtime-deps.mjs` and commit what it writes');
+      expect(check.output).toContain(`release-deps: ${pkg}/release-deps.txt is missing`);
+      expect(check.output).toContain(
+        'release-deps: run `node scripts/release-deps.mjs` and commit what it writes',
+      );
     },
     SCAFFOLD_COPY_ALLOWANCE_MS + 60_000,
   );
@@ -603,7 +610,10 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         { label: 'deps-overrides-neg', reads: WITHOUT_NODE_MODULES },
       );
       const emitted = await emittedOverrides(scaffold);
-      expect(overrideKeys).toEqual([...emitted.map((o) => o.selector), mutations.STALE_OVERRIDE_NAME]);
+      expect(overrideKeys).toEqual([
+        ...emitted.map((o) => o.selector),
+        mutations.STALE_OVERRIDE_NAME,
+      ]);
       // EXACT CODE, NOT `not.toBe(0)`. The check has a three-way contract and
       // reserves 2 for "could not run", so a bare non-zero is satisfied by a
       // checker that never graded the mutation — which is precisely what the
@@ -668,7 +678,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           });
           // Read the report INSIDE the copy's lifetime — `withMutatedCopy`
           // deletes the copy the moment the body returns.
-          const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(() => undefined);
+          const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(
+            () => undefined,
+          );
           return { result: run, report: raw };
         },
         // semgrep runs in a container and its `.semgrepignore` skips every
@@ -733,8 +745,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // vuln-free and the exit code is not assertable.
       expect(
         /osv-scanner|scanned|no issues|vulnerab/i.test(result.output),
-        `scan:osv produced no scanner output — it may not have run:\n` +
-          result.output.slice(-2000),
+        `scan:osv produced no scanner output — it may not have run:\n` + result.output.slice(-2000),
       ).toBe(true);
 
       // No-op proof for the LICENCE half: osv-scanner prints a licence
@@ -775,7 +786,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // region from the RENDERED workflow, the log from this run, written outside the
       // scaffold. The action's `run:` bodies execute verbatim (`harness/ledger-firing.ts`).
       const region = await renderedOverrideRegion(scaffold.projectDir);
-      expect(region, 'the rendered osv-scan caller must pass a generated ledger\'s region').toBe(
+      expect(region, "the rendered osv-scan caller must pass a generated ledger's region").toBe(
         'hand-authored',
       );
       const firing = await ledgerFiring();
@@ -784,7 +795,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // A fresh scaffold's hand-authored region is empty by design, so the check passes
       // with its notice. Pinned whole: the vacuous line on stderr is the tool's proof that
       // it parsed THIS ledger's markers and found the region empty.
-      expect(await firing.check({ cwd: scaffold.projectDir, log, region: 'hand-authored' })).toEqual({
+      expect(
+        await firing.check({ cwd: scaffold.projectDir, log, region: 'hand-authored' }),
+      ).toEqual({
         code: 0,
         stdout: LEDGER_NOTICE_HAND_AUTHORED,
         stderr: LEDGER_VACUOUS_HAND_AUTHORED,
@@ -909,17 +922,15 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         scaffold.projectDir,
         async (copy) => {
           await initGitHistory(copy);
-          const run = await runCommand(
-            'pnpm',
-            ['run', 'scan:secrets:history'],
-            { cwd: copy, timeout: 6 * 60_000 },
-          );
+          const run = await runCommand('pnpm', ['run', 'scan:secrets:history'], {
+            cwd: copy,
+            timeout: 6 * 60_000,
+          });
           // Read the report INSIDE the copy's lifetime — `withMutatedCopy`
           // deletes the copy the moment the body returns.
-          const raw = await readFile(
-            path.join(copy, 'gitleaks.json'),
-            'utf-8',
-          ).catch(() => undefined);
+          const raw = await readFile(path.join(copy, 'gitleaks.json'), 'utf-8').catch(
+            () => undefined,
+          );
           return { result: run, report: raw };
         },
         { label: 'secret-scan-history-pos', reads: WITHOUT_NODE_MODULES },
@@ -962,16 +973,14 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         async (copy) => {
           await initGitHistory(copy);
           const planted = await mutations.mutateCommittedSecret(copy);
-          const run = await runCommand(
-            'pnpm',
-            ['run', 'scan:secrets:history'],
-            { cwd: copy, timeout: 6 * 60_000 },
-          );
+          const run = await runCommand('pnpm', ['run', 'scan:secrets:history'], {
+            cwd: copy,
+            timeout: 6 * 60_000,
+          });
           // Read the report INSIDE the copy's lifetime, as the positive does.
-          const raw = await readFile(
-            path.join(copy, 'gitleaks.json'),
-            'utf-8',
-          ).catch(() => undefined);
+          const raw = await readFile(path.join(copy, 'gitleaks.json'), 'utf-8').catch(
+            () => undefined,
+          );
           return { result: run, secret: planted, report: raw };
         },
         // The finding is the planted commit, so the history needs only what
@@ -982,7 +991,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         result.exitCode,
         `scan:secrets:history must FAIL on a credential committed into the ` +
-          `history:\n` + result.output.slice(-2000),
+          `history:\n` +
+          result.output.slice(-2000),
       ).not.toBe(0);
 
       // ANTI-VACUITY. A bare non-zero is not enough here — this script is
@@ -999,7 +1009,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         emitted,
         `the failure must be a DETECTION (gitleaks reporting leaks), not the ` +
-          `fail-closed pre-flight aborting:\n` + emitted.slice(-2000),
+          `fail-closed pre-flight aborting:\n` +
+          emitted.slice(-2000),
       ).toMatch(/leaks found: [1-9]/);
       expect(
         emitted,
@@ -1015,18 +1026,16 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         report,
         `scan:secrets:history wrote no gitleaks.json:\n` + emitted.slice(-2000),
       ).toBeDefined();
-      const findings = (
-        JSON.parse(report!) as { File: string; RuleID: string }[]
-      ).map(({ File, RuleID }) => ({ File, RuleID }));
+      const findings = (JSON.parse(report!) as { File: string; RuleID: string }[]).map(
+        ({ File, RuleID }) => ({ File, RuleID }),
+      );
       expect(
         findings,
         `gitleaks must report exactly the planted probe under ` +
           `${mutations.SECRET_PROBE_RULE}; a finding in ` +
           `${mutations.SECRET_ALLOWLISTED_PROBE_FILE} means the scaffold's ` +
           `allowlist was not applied`,
-      ).toEqual([
-        { File: mutations.SECRET_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE },
-      ]);
+      ).toEqual([{ File: mutations.SECRET_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE }]);
 
       // The `--redact` half of the contract: for a secret
       // scanner the finding IS the credential, so the scan must never echo it.
@@ -1123,14 +1132,25 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // placeholders would satisfy the assertion above without it.
       // The one line the doctor prints for it (`output.ts`: icon, `file:line`, message), found whole: the token
       // is the message of `seo.home.description`, so the line is that message's line in the catalog.
-      const catalog = (await readFile(path.join(scaffold.projectDir, 'i18n/en.json'), 'utf-8')).split('\n');
-      const line = catalog.findIndex((text) => text.trim() === '"message": "__PLACEHOLDER_SITE_DESCRIPTION__",') + 1;
-      expect(line, 'the scaffold holds the description token as a message in i18n/en.json').toBeGreaterThan(0);
+      const catalog = (
+        await readFile(path.join(scaffold.projectDir, 'i18n/en.json'), 'utf-8')
+      ).split('\n');
+      const line =
+        catalog.findIndex(
+          (text) => text.trim() === '"message": "__PLACEHOLDER_SITE_DESCRIPTION__",',
+        ) + 1;
+      expect(
+        line,
+        'the scaffold holds the description token as a message in i18n/en.json',
+      ).toBeGreaterThan(0);
       const printed = result.output.split('\n');
-      expect(printed, 'gco-doctor should report the placeholder meta description by file and line').toContain(
-        `  ✗ i18n/en.json:${line} — Meta description is placeholder`,
-      );
-      expect(printed.filter((text) => text.includes('Meta description is placeholder'))).toHaveLength(1);
+      expect(
+        printed,
+        'gco-doctor should report the placeholder meta description by file and line',
+      ).toContain(`  ✗ i18n/en.json:${line} — Meta description is placeholder`);
+      expect(
+        printed.filter((text) => text.includes('Meta description is placeholder')),
+      ).toHaveLength(1);
     },
     6 * 60_000,
   );
@@ -1148,22 +1168,31 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           console.log(`[run-root-checks] gco-doctor-pos re-filled: ${JSON.stringify(fill)}`);
           // The description was translated, not copied: the flag went with the token, so the fake client was
           // called, and the pseudo-locale holds its own form of the new copy.
-          const english = JSON.parse(await readFile(path.join(copy, 'i18n/en.json'), 'utf-8')) as Record<
-            string,
-            { message: string; translate?: boolean }
-          >;
-          const pseudo = JSON.parse(await readFile(path.join(copy, 'i18n/en-XA.json'), 'utf-8')) as Record<string, string>;
-          expect(english['seo.home.description']?.translate, 'the flag is removed with the token').toBeUndefined();
+          const english = JSON.parse(
+            await readFile(path.join(copy, 'i18n/en.json'), 'utf-8'),
+          ) as Record<string, { message: string; translate?: boolean }>;
+          const pseudo = JSON.parse(
+            await readFile(path.join(copy, 'i18n/en-XA.json'), 'utf-8'),
+          ) as Record<string, string>;
+          expect(
+            english['seo.home.description']?.translate,
+            'the flag is removed with the token',
+          ).toBeUndefined();
           expect(fill.calls, 'the fake translate run called no model').toBeGreaterThan(0);
           expect(pseudo['seo.home.description']).not.toBe(english['seo.home.description']?.message);
           expect(pseudo['seo.home.description']).toMatch(/^\u2063\u2063\[/);
           // And in a real language the lock records a model's translation of it, where the scaffold recorded a copy.
-          const lock = JSON.parse(await readFile(path.join(copy, 'i18n/translate.lock'), 'utf-8')) as {
+          const lock = JSON.parse(
+            await readFile(path.join(copy, 'i18n/translate.lock'), 'utf-8'),
+          ) as {
             entries: Record<string, Record<string, { kind: string }>>;
           };
           const real = Object.keys(lock.entries).find((tag) => tag !== 'en-XA' && tag !== 'ar-XB');
           expect(real, 'the scaffold ships a real language').toBeDefined();
-          expect(lock.entries[real ?? '']?.['seo.home.description']?.kind, `${real}: seo.home.description`).toBe('model');
+          expect(
+            lock.entries[real ?? '']?.['seo.home.description']?.kind,
+            `${real}: seo.home.description`,
+          ).toBe('model');
           return runCommand('pnpm', ['exec', 'gco-doctor'], {
             cwd: copy,
             timeout: 4 * 60_000,
@@ -1195,16 +1224,12 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       });
       expect(
         gen.exitCode,
-        `root openapi:codegen failed — cannot test the check:\n` +
-          gen.output.slice(-2500),
+        `root openapi:codegen failed — cannot test the check:\n` + gen.output.slice(-2500),
       ).toBe(0);
       // The worker's generated dir must now be non-empty (the no-op proof).
       const { countFilesRecursive } = await import('../harness/run.js');
       const generatedCount = await countFilesRecursive(
-        path.join(
-          scaffold.projectDir,
-          'edge/workers/api/src/generated',
-        ),
+        path.join(scaffold.projectDir, 'edge/workers/api/src/generated'),
       );
       expect(
         generatedCount,
@@ -1212,11 +1237,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `check over an empty dir is a false pass`,
       ).toBeGreaterThan(0);
 
-      const check = await runCommand(
-        'pnpm',
-        ['run', 'openapi:codegen:check'],
-        { cwd: scaffold.projectDir, env: goEnv(), timeout: 10 * 60_000 },
-      );
+      const check = await runCommand('pnpm', ['run', 'openapi:codegen:check'], {
+        cwd: scaffold.projectDir,
+        env: goEnv(),
+        timeout: 10 * 60_000,
+      });
       expect(
         check.exitCode,
         `openapi:codegen:check should pass with up-to-date artifacts:\n` +
@@ -1263,10 +1288,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         report = undefined;
       }
       const scannedPaths = semgrepScannedPaths(report);
-      expect(
-        scannedPaths.length,
-        `semgrep scanned 0 files — the scan was a no-op`,
-      ).toBeGreaterThan(0);
+      expect(scannedPaths.length, `semgrep scanned 0 files — the scan was a no-op`).toBeGreaterThan(
+        0,
+      );
       // A substring, not a prefix: whether semgrep reports `./edge/…` or
       // `edge/…` for a `.` target is its own business.
       const dirs = generatedDirs(scaffold.scenario.components);
@@ -1303,9 +1327,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 10 * 60_000,
           });
           if (gen.exitCode !== 0) {
-            throw new Error(
-              `openapi:codegen setup failed in copy:\n` + gen.output,
-            );
+            throw new Error(`openapi:codegen setup failed in copy:\n` + gen.output);
           }
           await mutations.mutateWorkerCodegenDrift(copy, 'api');
           return runCommand('pnpm', ['run', 'openapi:codegen:check'], {
@@ -1319,7 +1341,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         result.exitCode,
         `openapi:codegen:check must FAIL when a generated consumer artifact ` +
-          `was hand-edited:\n` + result.output.slice(-2500),
+          `was hand-edited:\n` +
+          result.output.slice(-2500),
       ).not.toBe(0);
     },
     24 * 60_000,
@@ -1329,11 +1352,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     'openapi:manifest:check — runs over the scaffold [positive]',
     async () => {
-      const result = await runCommand(
-        'pnpm',
-        ['run', 'openapi:manifest:check'],
-        { cwd: scaffold.projectDir, env: goEnv(), timeout: 6 * 60_000 },
-      );
+      const result = await runCommand('pnpm', ['run', 'openapi:manifest:check'], {
+        cwd: scaffold.projectDir,
+        env: goEnv(),
+        timeout: 6 * 60_000,
+      });
       expect(
         result.exitCode,
         `openapi:manifest:check should pass on a consistent scaffold:\n` +
@@ -1432,7 +1455,8 @@ async function writeSourceCatalogCopy(file: string): Promise<void> {
     delete entry.translate;
     written += 1;
   }
-  if (written === 0) throw new Error(`${file} holds no __PLACEHOLDER_*__ message: the edit this models is gone`);
+  if (written === 0)
+    throw new Error(`${file} holds no __PLACEHOLDER_*__ message: the edit this models is gone`);
   await writeFile(file, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
 }
 
@@ -1480,9 +1504,7 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
         continue;
       }
       // (1) Text-token placeholders.
-      if (
-        /\.(astro|ts|tsx|toml|json|md|yaml|yml|webmanifest)$/.test(entry.name)
-      ) {
+      if (/\.(astro|ts|tsx|toml|json|md|yaml|yml|webmanifest)$/.test(entry.name)) {
         let content: string;
         try {
           content = await readFile(abs, 'utf-8');
@@ -1499,16 +1521,10 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
           // D1 database IDs: `placeholder-replace-with-<db>-actual-id`
           // locally, `placeholder-replace-with-{staging,production}-id` per
           // env; a D1 name may hold digits and `_`.
-          .replace(
-            /placeholder-replace-with-[a-z0-9_-]*id/g,
-            't3-acceptance-real-d1-database-id',
-          )
+          .replace(/placeholder-replace-with-[a-z0-9_-]*id/g, 't3-acceptance-real-d1-database-id')
           // Mobile `app.config.ts` REPLACE_WITH_* markers (EAS project id in
           // extra.eas.projectId + updates.url; Sentry org/project).
-          .replace(
-            /REPLACE_WITH_EAS_PROJECT_ID/g,
-            '00000000-0000-4000-8000-000000000000',
-          )
+          .replace(/REPLACE_WITH_EAS_PROJECT_ID/g, '00000000-0000-4000-8000-000000000000')
           .replace(/REPLACE_WITH_SENTRY_ORG/g, 't3-acceptance-org')
           .replace(/REPLACE_WITH_SENTRY_PROJECT/g, 't3-acceptance-project');
         if (replaced !== content) await writeFile(abs, replaced, 'utf-8');
