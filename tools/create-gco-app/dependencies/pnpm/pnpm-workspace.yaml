@@ -101,7 +101,7 @@ catalog:
   eslint-plugin-svelte: 3.24.1
   execa: 10.2.1
   globals: 17.15.0
-  hono: 4.13.23
+  hono: 5.0.3
   jsdom: 31.0.1
   lefthook: 2.3.1
   lighthouse: 13.7.0
