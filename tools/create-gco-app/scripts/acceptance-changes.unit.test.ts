@@ -692,14 +692,14 @@ describe('the selection behind the path rule', () => {
     expect(stepLog(d)).toMatch(/^run locally, no CI job runs them \(4\): /m);
   });
 
-  it('a selection with no local file names none and annotates nothing', () => {
-    const d = decideFiles([worker, 'tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
-    expect(d.local.filter((f) => !LOCAL_FILES.includes(f))).toEqual([]);
-    const none = decideFiles(['README.md']);
-    expect(none.local).toEqual([]);
-    expect(localAnnotation(none)).toBe('');
-    expect(stepLog(none)).not.toContain('run locally');
-    expect(summary(none)).not.toContain('run locally');
+  it('a selection with no local file names none and annotates nothing: the hy-e2e fixture', () => {
+    const d = decideFiles(['tools/create-gco-app/acceptance/fixtures/hy-e2e/values.ts']);
+    expect(d.selected).toEqual(['acceptance/tests/run-i18n-hy-e2e.acceptance.test.ts']);
+    expect(d.run).toBe(true);
+    expect(d.local).toEqual([]);
+    expect(localAnnotation(d)).toBe('');
+    expect(stepLog(d)).not.toContain('run locally');
+    expect(summary(d)).not.toContain('run locally');
   });
 
   it('a change whose selection holds no fleet file sets no flag: the scaffold list alone', () => {

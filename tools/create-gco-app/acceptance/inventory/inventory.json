@@ -3077,7 +3077,7 @@
       "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a change the path rule skips is never selected: a root README",
       "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a change whose selection holds no fleet file sets no flag: the scaffold list alone",
       "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a file neither in the skip set nor setting run still reaches the map: ci-install.mjs beside a template change",
-      "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a selection with no local file names none and annotates nothing",
+      "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a selection with no local file names none and annotates nothing: the hy-e2e fixture",
       "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a skip-set file beside a template change does not widen the selection: a root README",
       "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a website change selects the visual file, a mobile change the Hermes file",
       "scaffolder|scripts/acceptance-changes.unit.test.ts > the selection behind the path rule > a worker-only change selects the worker set: run, no visual, no Hermes",
