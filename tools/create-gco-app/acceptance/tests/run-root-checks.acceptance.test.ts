@@ -367,8 +367,17 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       } catch {
         // not JSON: compared as the raw string, which never equals the list
       }
+      // The first-party scope, and any security exemption (tech-stack.md §4) in the one
+      // form the release-age reader accepts, an exact `name@x.y.z`. The weekly cleanup
+      // removes those, so none is named here.
+      const exact =
+        /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
       expect(
-        effectiveExclude,
+        Array.isArray(effectiveExclude)
+          ? (effectiveExclude as unknown[]).filter(
+              (entry) => typeof entry !== 'string' || !exact.test(entry),
+            )
+          : effectiveExclude,
         'the effective exclude list in the scaffold is the shipped one',
       ).toEqual(['@galanov-and-co/*']);
     },

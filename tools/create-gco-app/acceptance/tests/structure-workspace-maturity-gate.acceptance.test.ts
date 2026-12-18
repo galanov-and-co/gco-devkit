@@ -2,7 +2,8 @@
  * structure — the scaffolded workspace's supply-chain maturity gate.
  *
  * The generated workspace ships a 7-day `minimumReleaseAge` and exempts the
- * FIRST-PARTY SCOPE AND NOTHING ELSE. That is the change this file now guards:
+ * FIRST-PARTY SCOPE AND NOTHING ELSE, bar a security exemption of one exact
+ * version while it is younger than the window. That is what this file guards:
  * the Expo/React-Native family used to be exempted wholesale, which is what let
  * the tree float to Expo's newest release and drag in packages published hours
  * earlier — including bare-named packages pinned at exact versions the gate then
@@ -41,8 +42,14 @@ import {
   type GeneratedScaffold,
 } from '../harness/index.js';
 
-/** The whole permitted exemption set (portfolio/rules/mobile/security.md §5). */
-const PERMITTED_EXEMPTIONS = ['@galanov-and-co/*'];
+/** The whole standing exemption set (portfolio/rules/mobile/security.md §5). */
+const STANDING_EXEMPTIONS = ['@galanov-and-co/*'];
+
+/**
+ * A security exemption (tech-stack.md §4): one exact `name@x.y.z`, the only other form the template may carry,
+ * spelled as `.github/actions/release-age-exceptions` reads it. The weekly cleanup removes it, so none is named here.
+ */
+const EXACT = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
 /**
  * Entries the emitted list carried before full gating. Each is named so a
@@ -112,8 +119,9 @@ describe('structure — workspace maturity gate (mobile-only, create + add) [str
         );
       });
 
-      it('exempts the first-party scope and NOTHING else', async () => {
-        expect((await workspace()).minimumReleaseAgeExclude).toEqual(PERMITTED_EXEMPTIONS);
+      it('exempts the first-party scope and NOTHING else but exact security exemptions', async () => {
+        const exclude = (await workspace()).minimumReleaseAgeExclude ?? [];
+        expect(exclude.filter((entry) => !EXACT.test(entry))).toEqual(STANDING_EXEMPTIONS);
       });
 
       it('has withdrawn every Expo / React-Native exemption, by name', async () => {
