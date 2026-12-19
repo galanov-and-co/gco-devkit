@@ -127,6 +127,7 @@ jobs:
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
       served-pages-uploaded: ${{ steps.served-pages.outputs.artifact-id }}
+      build-output-uploaded: ${{ steps.build-output.outputs.artifact-id }}
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -257,6 +258,21 @@ jobs:
           path: |
             ${{ inputs.website-path }}/.astro/served-pages.key.json
             ${{ inputs.website-path }}/.astro/served-pages/**/*.html
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+      # A cf website's Build Output (`.cloudflare/output/v1/`): the Worker's bundle and its assets, which the dist/
+      # artifact does not hold. The jobs that serve the build (`astro preview`, the served pages' `wrangler dev`) or
+      # read its assets download it beside the dist/, so they serve this build and the served pages' key matches it.
+      # Hidden files included: `.assetsignore` sits at the assets' root. Retention 1: only later jobs of this run read it.
+      - name: Upload the Build Output
+        id: build-output
+        if: hashFiles(format('{0}/.cloudflare/output/v1/config.json', inputs.website-path)) != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-build-output-${{ steps.suffix.outputs.value }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -527,6 +543,14 @@ jobs:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
 
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
+
       # The pages Build Website rendered from this build (see its Upload served pages step).
       - name: Download served pages
         if: needs.build_website.outputs.served-pages-uploaded != ''
@@ -605,6 +629,14 @@ jobs:
         with:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
+
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
 
       - name: Run Lighthouse CI
         id: lighthouse
@@ -756,6 +788,14 @@ jobs:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
 
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
+
       - name: Setup Browser Cache
         uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
         with:
@@ -836,6 +876,14 @@ jobs:
         with:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
+
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
 
       # The vrt:check script runs the private ghcr.io/galanov-and-co/vrt-runner
       # image, linked to gco-devkit, so the calling repository's built-in
@@ -939,6 +987,14 @@ jobs:
         with:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
+
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
 
       # The pages Build Website rendered from this build (see its Upload served pages step).
       - name: Download served pages
