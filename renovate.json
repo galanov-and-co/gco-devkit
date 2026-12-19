@@ -235,7 +235,7 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "One PR for the packages create-gco-app's catalog pins for a website's SSR mode: `@astrojs/cloudflare` and `cf`. The adapter depends on `@cloudflare/vite-plugin`, which no website declares; `cf` deploys the Build Output the plugin writes and reads `cloudflare.config.ts` with the `@cloudflare/config` both pin. All update types; a major waits for Dashboard approval under the preset's general rule. The acceptance rows `run-frontend-modes`, `run-frontend-mode-switch` and `build-website-ssr-release-deploy` run on every catalog move and must be green before a person merges it, so it does not automerge. The `deps(create-gco-app):` prefix and branch prefix, so the PR releases create-gco-app.",
+      "description": "One PR for the packages create-gco-app's catalog pins for a website's SSR mode: `@astrojs/cloudflare` and `cf`. The adapter depends on `@cloudflare/vite-plugin`, which no website declares; `cf` deploys the Build Output the plugin writes and reads `cloudflare.config.ts` with `@cloudflare/config`, which the plugin pins exactly and `cf` takes by caret. All update types; a major waits for Dashboard approval under the preset's general rule. The acceptance rows `run-frontend-modes`, `run-frontend-mode-switch` and `build-website-ssr-release-deploy` run on every catalog move and must be green before a person merges it, so it does not automerge. The `deps(create-gco-app):` prefix and branch prefix, so the PR releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@astrojs/cloudflare", "cf"],
       "groupName": "cloudflare website",

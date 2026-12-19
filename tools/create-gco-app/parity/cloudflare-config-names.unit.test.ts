@@ -31,16 +31,23 @@ const MAIN = { type: 'website', name: 'main', path: 'website/main' } as const;
 const DOCS = { type: 'website', name: 'docs', path: 'website/docs' } as const;
 
 function context(
-  options: { domain?: string; components?: TemplateContext['components'] } = {},
+  options: {
+    projectName?: string;
+    domain?: string;
+    components?: TemplateContext['components'];
+  } = {},
 ): TemplateContext {
+  const projectName = options.projectName ?? 'acme';
+  const components = options.components ?? [MAIN];
+  const [first] = components;
   return {
-    projectName: 'acme',
+    projectName,
     org: 'galanov-and-co',
-    orgRepo: 'galanov-and-co/acme',
+    orgRepo: `galanov-and-co/${projectName}`,
     domain: options.domain ?? 'example.com',
-    componentName: MAIN.name,
-    componentPath: MAIN.path,
-    components: options.components ?? [MAIN],
+    componentName: first?.name ?? MAIN.name,
+    componentPath: first?.path ?? MAIN.path,
+    components,
     databases: [],
     componentDatabases: [],
     hasComponentType: { website: true, worker: false, go: false },
@@ -48,9 +55,9 @@ function context(
 }
 
 /** The template as `pnpm mode:ssr` fills it in. */
-async function filled(ctx: TemplateContext = context()): Promise<string> {
+async function filled(ctx: TemplateContext = context(), workerName = 'main'): Promise<string> {
   return (await renderTemplate(TEMPLATE, ctx))
-    .replaceAll('{{WORKER_NAME}}', 'main')
+    .replaceAll('{{WORKER_NAME}}', workerName)
     .replaceAll('{{COMPATIBILITY_DATE}}', '2026-12-01');
 }
 
@@ -107,19 +114,40 @@ describe('the stand-in cf/config reader', () => {
 describe('cloudflare.config.ts as the scaffold formats it', () => {
   // The scaffold's own `format:check` reads `src/config/templates/cloudflare.config.ts` and the file the switch writes
   // at the website root, and devkit's format gate cannot see an `.eta`. Its layout must not depend on what is filled in.
-  const cases = [
-    ['one website', context()],
-    ['two websites', context({ components: [MAIN, DOCS] })],
+  // Every name below is one a scaffold accepts: the longest Worker name each produces stays within
+  // WORKER_NAME_MAX_LENGTH (63).
+  const longProject = 'p'.repeat(40);
+  const longComponent = { type: 'website', name: 'c'.repeat(32), path: 'website/c' } as const;
+  const cases: readonly (readonly [string, TemplateContext, string | undefined])[] = [
+    ['one website', context(), 'main'],
+    ['two websites', context({ components: [MAIN, DOCS] }), 'main'],
     [
       'a long domain',
       context({ domain: 'a-rather-long-product-domain-name-for-a-website.example-registry.dev' }),
+      'main',
     ],
-  ] as const;
+    ['a long project name, unfilled', context({ projectName: longProject }), undefined],
+    ['a long project name', context({ projectName: longProject }), 'main'],
+    ['a long Worker name', context(), 'w'.repeat(52)],
+    ['two websites, unfilled', context({ components: [MAIN, DOCS] }), undefined],
+    [
+      'two websites with a long component name, unfilled',
+      context({ components: [longComponent, DOCS] }),
+      undefined,
+    ],
+    [
+      'two websites with a long component name',
+      context({ components: [longComponent, DOCS] }),
+      longComponent.name,
+    ],
+  ];
 
-  it.each(cases)('is prettier-clean for %s', async (_, ctx) => {
+  it.each(cases)('is prettier-clean for %s', async (_, ctx, workerName) => {
     const filepath = path.join(path.dirname(TEMPLATE), 'cloudflare.config.ts');
     const options = await prettier.resolveConfig(filepath, { editorconfig: true });
-    const text = await filled(ctx);
+    // Unfilled is the copy every website scaffold carries at src/config/templates/cloudflare.config.ts.
+    const text =
+      workerName === undefined ? await renderTemplate(TEMPLATE, ctx) : await filled(ctx, workerName);
     expect(await prettier.format(text, { ...options, filepath })).toBe(text);
   });
 
@@ -135,6 +163,27 @@ describe('cloudflare.config.ts as the scaffold formats it', () => {
     expect(await routes('production')).toEqual([
       { type: 'fetch', pattern: 'example.com/main', zone: 'example.com' },
       { type: 'fetch', pattern: 'example.com/main/*', zone: 'example.com' },
+    ]);
+  });
+
+  it('runs the Worker first on the website root, or on its base path beside other websites', async () => {
+    const assets = async (ctx: TemplateContext) =>
+      (await standInLoader().worker(await written(undefined, ctx), 'production'))['assets'];
+    expect(await assets(context())).toEqual({ runWorkerFirst: ['/'] });
+    expect(await assets(context({ components: [MAIN, DOCS] }))).toEqual({
+      runWorkerFirst: ['/main', '/main/'],
+    });
+  });
+
+  it('routes every path of the only website on each deploy host', async () => {
+    const file = await written();
+    const routes = async (mode: string) =>
+      ((await standInLoader().worker(file, mode))['triggers'] as unknown[] | undefined) ?? [];
+    expect(await routes('staging')).toEqual([
+      { type: 'fetch', pattern: 'staging.example.com/*', zone: 'example.com' },
+    ]);
+    expect(await routes('production')).toEqual([
+      { type: 'fetch', pattern: 'example.com/*', zone: 'example.com' },
     ]);
   });
 });

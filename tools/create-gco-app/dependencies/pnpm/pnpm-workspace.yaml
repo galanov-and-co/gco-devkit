@@ -6,7 +6,9 @@ catalog:
   # and the plugin pins `@cloudflare/config` and `miniflare` exactly; `cf`, below, takes both by caret, so the lockfile
   # gives it the plugin's copies while the release-age gate allows no newer one. No website declares the plugin: the
   # adapter's range picks the newest gated release. Renovate moves the adapter and `cf` together in its
-  # `cloudflare website` group, which refreshes `cf`'s closure when the adapter moves.
+  # `cloudflare website` group. A long-lived lockfile does not re-resolve `cf`'s caret ranges when only the adapter
+  # moves, so `cf`'s copies can lag the plugin's; `cf deploy --prebuilt --dry-run` in website CI and before a release
+  # upload fails on a Build Output that `cf` cannot read.
   '@astrojs/cloudflare': 15.0.0
   '@astrojs/react': 7.1.9
   '@astrojs/sitemap': 3.7.7
