@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.4.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.3.0...gco-doctor-v7.4.0) (2026-12-19)
+
+
+### Features
+
+* **create-gco-app:** build SSR websites with the Cloudflare Vite plugin 2 and deploy them with cf ([#2089](https://github.com/galanov-and-co/gco-devkit/issues/2089)) ([6e83741](https://github.com/galanov-and-co/gco-devkit/commit/6e83741c685e12883f865abeddae4715e7c30afa))
+
 ## [7.3.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.2.1...gco-doctor-v7.3.0) (2026-12-15)
 
 

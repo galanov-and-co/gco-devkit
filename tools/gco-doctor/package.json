@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/gco-doctor",
-  "version": "7.3.0",
+  "version": "7.4.0",
   "type": "module",
   "description": "GCO project compliance and production-readiness checker.",
   "license": "Apache-2.0",
