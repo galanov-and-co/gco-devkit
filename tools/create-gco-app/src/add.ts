@@ -1819,6 +1819,8 @@ export interface AddDurableObjectResult {
   keptFiles: string[];
   /** Every line a new host wrote into the project's default catalog; the `add` CLI prints each. Empty otherwise. */
   catalogChanges: CatalogChange[];
+  /** A new host: enrolled as a released `node` package, as `AddComponentResult.releaseDepsPending`. False otherwise. */
+  releaseDepsPending: boolean;
 }
 
 /**
@@ -1856,6 +1858,7 @@ export async function addDurableObject(
       writtenFiles: result.scaffoldedFiles,
       keptFiles: [],
       catalogChanges: result.catalogChanges,
+      releaseDepsPending: result.releaseDepsPending,
     };
   }
   if (!isHost(existing)) {
@@ -1900,5 +1903,6 @@ export async function addDurableObject(
     writtenFiles: [...modules.keys(), ...files.keys()].map((rel) => path.join(host.path, rel)),
     keptFiles: adding && !writesClassModule(modules, className) ? [path.join(host.path, classModuleFile(className))] : [],
     catalogChanges: [],
+    releaseDepsPending: false,
   };
 }

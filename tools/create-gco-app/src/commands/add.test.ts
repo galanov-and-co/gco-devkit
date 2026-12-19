@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBinding, addComponent, addDatabase, addI18n, addI18nNotice, addSchema, ensureDockerIgnoreEntries } from '../add.js';
-import type { AddBindingResult, AddComponentResult, AddDatabaseResult } from '../add.js';
+import { addBinding, addComponent, addDatabase, addDurableObject, addI18n, addI18nNotice, addSchema, ensureDockerIgnoreEntries } from '../add.js';
+import type { AddBindingResult, AddComponentResult, AddDatabaseResult, AddDurableObjectResult } from '../add.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
 import { ADD_RELEASE_DEPS_PENDING_NOTICE, registerAdd } from './add.js';
@@ -11,6 +11,7 @@ vi.mock('../add.js', () => ({
   addBinding: vi.fn(),
   addComponent: vi.fn(),
   addDatabase: vi.fn(),
+  addDurableObject: vi.fn(),
   addI18n: vi.fn(() =>
     Promise.resolve({
       projectRoot: '/p',
@@ -211,6 +212,30 @@ describe('add — the release-deps notice on stderr', () => {
     expect((await runAdd('database', 'postgres', 'main')).exitCode).toBe(0);
 
     expect(warned).toBe(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}\n`);
+  });
+
+  it.each([
+    ['a new Durable Object host', true, `\n${ADD_RELEASE_DEPS_PENDING_NOTICE}\n`],
+    ['an existing Durable Object host', false, ''],
+  ])('%s', async (_name, created, expected) => {
+    vi.mocked(addDurableObject).mockResolvedValueOnce({
+      projectRoot: '/p',
+      host: { type: 'worker', name: 'tenant', path: 'edge/workers/tenant', role: 'durable-object', classes: ['Tenant'] },
+      created,
+      writtenFiles: [],
+      keptFiles: [],
+      catalogChanges: [],
+      releaseDepsPending: created,
+    } as unknown as AddDurableObjectResult);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    let warned = '';
+    vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => {
+      warned += `${parts.join(' ')}\n`;
+    });
+
+    expect((await runAdd('durable-object', 'tenant')).exitCode).toBe(0);
+
+    expect(warned).toBe(expected);
   });
 });
 

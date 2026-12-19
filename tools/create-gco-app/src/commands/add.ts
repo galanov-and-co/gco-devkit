@@ -127,6 +127,7 @@ export function registerAdd(program: Command): void {
           if (!result.created) for (const file of result.writtenFiles) console.log(`  ${file}`);
           for (const file of result.keptFiles) console.log(`  kept ${file}: already on disk, now the class's module`);
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          if (result.releaseDepsPending) console.warn(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}`);
           await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

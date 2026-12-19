@@ -1003,6 +1003,8 @@ describe('add durable-object', () => {
     const result = await addDurableObject('tenant', { projectRoot: tmpDir });
 
     expect(result.created).toBe(true);
+    // The new host is a released `node` package: the `add` CLI tells the user to write its release-deps.txt.
+    expect(result.releaseDepsPending).toBe(true);
     expect(result.host).toEqual({
       type: 'worker',
       name: 'tenant',
@@ -1138,6 +1140,8 @@ describe('add durable-object', () => {
     const result = await addDurableObject('tenant', { projectRoot: tmpDir });
 
     expect(result.addedClass).toBeUndefined();
+    // An existing host was enrolled when it was created: nothing new to pin.
+    expect(result.releaseDepsPending).toBe(false);
     expect(result.host.classes).toEqual(['Room']);
     expect(await exportedClasses()).toEqual(['Room']);
     expect(await hostFile('src/classes.generated.ts')).not.toContain('Tenant');
