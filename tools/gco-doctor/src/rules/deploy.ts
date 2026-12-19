@@ -669,9 +669,9 @@ function asEnvTable(worker: Worker): Table {
       .filter((trigger) => isTable(trigger) && trigger['type'] === 'fetch')
       .map((trigger) => {
         const { pattern, zone } = trigger as Table;
-        return { pattern, ...(zone === undefined ? {} : { zone_name: zone }) } as Table;
+        return { pattern, ...(zone === undefined ? {} : { zone_name: zone }) };
       }),
-  } as Table;
+  };
 }
 
 async function checkCloudflareConfig(

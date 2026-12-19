@@ -89,10 +89,10 @@ export async function resolverFor(componentDir: string): Promise<ResolveWorker> 
   const load = loaded['loadAndParseConfig'];
   if (typeof load !== 'function') throw new Error('@cloudflare/config has no function export "loadAndParseConfig"');
   return async (configPath, mode) => {
-    const { config } = (await (load as (p: string, c: unknown) => Promise<{ config: unknown }>)(configPath, {
+    const { config } = await (load as (p: string, c: unknown) => Promise<{ config: unknown }>)(configPath, {
       mode,
       isPreview: false,
-    })) as { config: unknown };
+    });
     return workerOf(config, configPath, mode);
   };
 }
