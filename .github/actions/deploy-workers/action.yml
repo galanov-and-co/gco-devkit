@@ -17,8 +17,10 @@ inputs:
     default: ''
   cloudflare-account-id:
     description: >-
-      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler only. Empty (the default): wrangler otherwise has
-      to look the account up; Cloudflare documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens.
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for the deploy and the read-back: wrangler's, or for a Build
+      Output release `cf deploy` and `cf workers deployments list`. Empty (the default): each tool
+      looks the account up from the token; Cloudflare documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens. Pass
+      it when that lookup fails, such as a token that reaches more than one account.
     required: false
     default: ''
   route-change:
