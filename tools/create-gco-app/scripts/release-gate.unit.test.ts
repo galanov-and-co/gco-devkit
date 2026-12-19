@@ -74,7 +74,14 @@ const args = process.argv.slice(2);
 const stdin = args.includes('@-') ? readFileSync(0, 'utf8') : '';
 appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cmd: ${JSON.stringify(name)}, args, stdin }) + '\\n');
 const sc = JSON.parse(readFileSync(process.env.FAKE_SCENARIO, 'utf8'));
-const out = (text) => { process.stdout.write(text); process.exit(0); };
+// Written synchronously: process.exit right after an async write truncates output past the pipe's buffer.
+const out = (text) => {
+  let rest = Buffer.from(text);
+  while (rest.length > 0) {
+    try { rest = rest.subarray(require('node:fs').writeSync(1, rest)); } catch (e) { if (e.code !== 'EAGAIN') throw e; }
+  }
+  process.exit(0);
+};
 const die = (code, text) => { process.stderr.write(text + '\\n'); process.exit(code); };
 ${body}
 die(1, 'unexpected ${name} call: ' + args.join(' '));
@@ -95,7 +102,14 @@ if (args[0] === 'api') {
   if (url.includes('/statuses/')) { if (sc.postFails) die(1, 'HTTP 422'); out('{}'); }
   if (url.includes('/actions/workflows/')) {
     if (sc.runFails) die(1, 'HTTP 502: runs');
-    out(JSON.stringify({ total_count: sc.runs.length, workflow_runs: sc.runs }));
+    // The runs API: the head_sha filter (unless the scenario's API ignores it), then one page of per_page unless gh
+    // pages through all of them.
+    const query = new URLSearchParams(url.split('?')[1] ?? '');
+    const sha = query.get('head_sha');
+    const listed = sha === null || sc.unfiltered ? sc.runs : sc.runs.filter((r) => r == null || r.head_sha === sha);
+    const page = args.includes('--paginate') ? listed : listed.slice(0, Number(query.get('per_page') ?? 30));
+    if (args.includes('--jq')) out(page.map((r) => JSON.stringify(r) + '\\n').join(''));
+    out(JSON.stringify({ total_count: listed.length, workflow_runs: page }));
   }
   if (url.endsWith('/logs')) {
     if (sc.logFails) die(1, 'HTTP 410: logs');
@@ -183,6 +197,8 @@ interface Scenario {
     head_repository?: { full_name: string };
   }[];
   runFails?: boolean;
+  /** The runs API ignores the head_sha filter and lists every run. */
+  unfiltered?: boolean;
   /** The jobs of the newest run. */
   jobs?: RunJob[];
   jobsFails?: boolean;
@@ -789,18 +805,20 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
     return found;
   };
 
-  it("reads the release branch's newest CI run on pull_request, its jobs, the canary's log and the merge commit it checked out", () => {
+  it("reads the release head's newest CI run on pull_request through every page, its jobs, the canary's log and the merge commit it checked out", () => {
     const { calls } = decide(green());
     const api = ghCalls(calls)
       .filter((c) => c.args[0] === 'api')
       .map((c) => c.args.find((a) => a.startsWith('repos/')));
     expect(api).toEqual([
-      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=${String(RUNS_PAGE)}`,
+      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&head_sha=${HEAD_SHA}&per_page=${String(RUNS_PAGE)}`,
       `repos/{owner}/{repo}/actions/runs/${String(RUN_ID)}/jobs?per_page=100`,
       'repos/{owner}/{repo}/actions/jobs/102/logs',
       `repos/{owner}/{repo}/commits/${RUN_MERGE_SHORT}`,
       `repos/{owner}/{repo}/statuses/${HEAD_SHA}`,
     ]);
+    const runsRead = ghCalls(calls).find((c) => c.args.some((a) => a.includes('/runs?')));
+    expect(runsRead?.args).toContain('--paginate');
     const git = calls.filter((c) => c.cmd === 'git' && c.args[0] === 'rev-parse').map((c) => c.args[1]);
     expect(git).toContain(`${RUN_BASE_SHA}:${SCAFFOLDER_DIR}`);
     expect(git).toContain(`${MAIN}:${SCAFFOLDER_DIR}`);
@@ -930,13 +948,39 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
     }
   });
 
-  it('refuses a run on another head than the one it read, naming wait', () => {
+  it('finds the release head\'s run under a flood of fork runs, on other heads or on the head SHA itself', () => {
+    const s = green();
+    const own = s.runs[0]!;
+    const flood = (sha: string): NonNullable<Scenario['runs']> =>
+      Array.from({ length: 3 * RUNS_PAGE }, (_, i) => ({
+        ...own,
+        id: 1000 + i,
+        head_sha: sha,
+        status: 'completed',
+        conclusion: 'action_required',
+        head_repository: { full_name: FORK },
+      }));
+    // Newer than the release's run, so a branch-only first page would hold forks alone.
+    const floods: [string, NonNullable<Scenario['runs']>][] = [
+      ['other heads', [...flood(OTHER_SHA), own]],
+      ['the head SHA', [...flood(HEAD_SHA), own]],
+    ];
+    for (const [label, runs] of floods) {
+      const { state, out } = verdict({ ...s, runs });
+      expect(state, `${label}: ${out}`).toBe('success');
+    }
+  });
+
+  it('refuses a release head with no run yet, naming wait: a listed run on another head is skipped', () => {
     const s = green();
     s.runs = [{ ...s.runs[0]!, head_sha: OTHER_SHA }];
-    const { state, description } = verdict(s);
-    expect(state).toBe('failure');
-    expect(description).toContain(`is on ${OTHER_SHA.slice(0, 7)}, not the head ${HEAD_SHA.slice(0, 7)}`);
-    expect(description).toContain(WAIT);
+    for (const scenario of [s, { ...s, unfiltered: true }]) {
+      const { state, description } = verdict(scenario);
+      expect(state).toBe('failure');
+      expect(description).toContain(`has no CI run on its head ${HEAD_SHA.slice(0, 7)}`);
+      expect(description).toContain(WAIT);
+      expect(description).toContain(STALE);
+    }
   });
 
   it('refuses a run in progress, naming wait, and reads none of its jobs', () => {
@@ -956,7 +1000,7 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
       s.runs = [{ ...s.runs[0]!, id: 45964992766 }];
       return s;
     };
-    const WAIT_HEAD = "wait for the head's CI run";
+    const WAIT_HEAD = 'wait for one';
     const WAIT_END = 'wait for it to end';
     const LONGEST = 'action_required';
     const scenarios: [string, Scenario, string][] = [];
@@ -967,7 +1011,7 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
     add('run unread', (s) => ({ ...s, runFails: true }), STALE);
     add('jobs unread', (s) => ({ ...s, jobsFails: true }), STALE);
     add('no run', (s) => ({ ...s, runs: [] }), STALE);
-    add('another head', (s) => void (s.runs = [{ ...s.runs[0]!, head_sha: OTHER_SHA }]), WAIT_HEAD);
+    add('no run on the head', (s) => void (s.runs = [{ ...s.runs[0]!, head_sha: OTHER_SHA }]), WAIT_HEAD);
     add('in progress', (s) => void (s.runs = [{ ...s.runs[0]!, status: 'in_progress', conclusion: null }]), WAIT_END);
     for (const name of [CANARY_JOB, CLI_E2E_JOB]) {
       add(`${name} ${LONGEST}`, (s) => void (job(s, name).conclusion = LONGEST), RED);

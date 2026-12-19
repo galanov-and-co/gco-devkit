@@ -20,7 +20,8 @@ name: Release gate
 # A `workflow_run` job holds this repository's write token whatever started the run it follows, and the branch filter
 # matches a fork's branch of the same name too, so the `if:` also refuses a run whose head is not in this repository:
 # a fork's pull request named like a release branch decides nothing. The script skips fork pull requests and fork
-# runs again on its own reads.
+# runs again on its own reads, and lists the release PR's `CI` runs by its head SHA, so a fork's runs on a branch of
+# the same name cannot push the release's own run off the list.
 
 on:
   workflow_run:
@@ -52,9 +53,10 @@ jobs:
     # longest 16 s, its checkout 8 s. This job adds one fetch that unshallows the checkout, since the merge result needs
     # the base (9.2 s on 2026-11-24 from a laptop: 982 commits, 21 MB), one `git merge-tree`, about thirty-five
     # `git show` reads, two `git rev-parse` reads and six `gh` calls: the pull request list, the four reads of the
-    # release PR's latest `CI` run (the run, its jobs, the canary job's log and the merge commit it checked out) and
-    # the status, under a minute together. The derived worst case is under 2 minutes; doubled and
-    # rounded up, 5 (reusable-workflows.md §13).
+    # release PR's latest `CI` run (the runs on its head SHA, the run's jobs, the canary job's log and the merge commit
+    # it checked out) and the status, under a minute together. The runs read is one page unless forks flood the head
+    # SHA, and the runs API lists at most 1,000 runs, so ten pages. The derived worst case is under 2 minutes; doubled
+    # and rounded up, 5 (reusable-workflows.md §13).
     timeout-minutes: 5
     # On the job, never the workflow: a skipped run joins no group, and a newer trigger replaces a pending one.
     concurrency:

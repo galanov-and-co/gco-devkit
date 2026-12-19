@@ -36,13 +36,12 @@
  * - an open library release pull request for a component the catalog names, the component mapped through
  *   `.github/release-please-config.json`;
  * - a first-party catalog package with no component in `.github/release-please-config.json`;
- * - the release PR's latest `CI` run from this repository (a fork's run on a branch of the same name is skipped), read
- *   once the tree is: missing, on another head, in progress, or
- *   unreadable; stale, its merge commit (`github.sha`, from its checkout step's `HEAD is now at` line) on a first parent
- *   whose `tools/create-gco-app/` differs from `origin/main`'s, or not readable; its `expo-doctor semantics canary`
- *   missing, not `success`, or with its link step not `skipped`; its cli-e2e shard missing, not `success`, or with
- *   its registry-path evidence step not `success`. A job or step is found by its display name, and one not found is a
- *   reason, never `skipped`.
+ * - the release PR's latest `CI` run on its head SHA from this repository (a fork's run on a branch of the same name
+ *   is skipped), read once the tree is: missing, in progress, or unreadable; stale, its merge commit (`github.sha`,
+ *   from its checkout step's `HEAD is now at` line) on a first parent whose `tools/create-gco-app/` differs from
+ *   `origin/main`'s, or not readable; its `expo-doctor semantics canary` missing, not `success`, or with its link step
+ *   not `skipped`; its cli-e2e shard missing, not `success`, or with its registry-path evidence step not `success`.
+ *   A job or step is found by its display name, and one not found is a reason, never `skipped`.
  *
  * WHY THE RUN. Every other run of cli.e2e and the expo-doctor canary installs the checkout, as the acceptance tiers
  * do, and on this private repository a pull request runs them only under the heavy gate (galanov-and-co/gco-portfolio#236),
@@ -229,7 +228,7 @@ function readTree(git, head) {
   return { catalog, workspace, components };
 }
 
-/** How many of the release branch's newest `CI` runs are read to find the newest one from this repository. */
+/** The page size of the read of the release head's `CI` runs, which pages through every one. */
 export const RUNS_PAGE = 100;
 
 /** A workflow run whose head branch lives in the repository the run belongs to, never in a fork. */
@@ -251,23 +250,28 @@ function ciRunReasons(gh, git, head) {
   ];
   let run;
   try {
-    const listed = JSON.parse(
-      gh([
-        'api',
-        `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=${RUNS_PAGE}`,
-      ]),
-    );
-    if (!Array.isArray(listed?.workflow_runs)) throw new Error('the runs API returned no list');
-    // The branch filter matches a fork's branch of the same name too; only a run whose head is this repository's counts.
-    run = listed.workflow_runs.find((r) => r != null && fromThisRepository(r));
+    // Filtered by the head SHA and read through every page, newest first: runs on other heads, a fork's flood of runs
+    // on a branch of the same name included, are never listed, so none can push the release's own run off a page. A
+    // fork's run at the same SHA is listed, and skipped below. A response with no `workflow_runs` list fails `--jq`.
+    run = gh([
+      'api',
+      '--paginate',
+      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&head_sha=${head}&per_page=${RUNS_PAGE}`,
+      '--jq',
+      '.workflow_runs[] | tojson',
+    ])
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line))
+      .find((r) => r != null && r.head_sha === head && fromThisRepository(r));
   } catch (error) {
     return unread(error);
   }
-  if (run == null) return [`the release PR has no CI run; ${STALE_REMEDY}`];
-  const name = `CI run ${run.id}`;
-  if (run.head_sha !== head) {
-    return [`${name} is on ${String(run.head_sha).slice(0, 7)}, not the head ${head.slice(0, 7)}; wait for the head's CI run`];
+  // No run yet: the head was just pushed and its run is not requested, or no run was ever made on it.
+  if (run == null) {
+    return [`the release PR has no CI run on its head ${head.slice(0, 7)}; wait for one, or ${STALE_REMEDY}`];
   }
+  const name = `CI run ${run.id}`;
   if (run.status !== 'completed') return [`${name} is ${run.status}; wait for it to end`];
 
   let jobs;
