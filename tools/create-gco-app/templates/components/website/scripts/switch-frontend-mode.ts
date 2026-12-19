@@ -9,11 +9,9 @@
  *
  * Preflight, before anything is written:
  *  0. Render the next config file from the mode template: `wrangler.toml` (static) or `cloudflare.config.ts` (SSR).
- *     For each of the two that already exists, read the Worker names of it and of the next file, a `wrangler.toml`
- *     with wrangler's own config reader (`./wrangler-worker-names.ts`) and a `cloudflare.config.ts` with
- *     `@cloudflare/config`'s loader (`./cloudflare-config-names.ts`), and refuse — exit 1, nothing changed — if any
- *     top-level or environment name would change, unless `--retarget-workers` is passed (`./worker-names.ts` has
- *     every message). A website with neither file (a fresh scaffold) has nothing to compare.
+ *     For each of the two that already exists, read the Worker names of it and of the next file, and refuse — exit
+ *     1, nothing changed — if any top-level or environment name would change, unless `--retarget-workers` is passed
+ *     (`./config-switch.ts`). A website with neither file (a fresh scaffold) has nothing to compare.
  *
  * Switch sequence (safe even if interrupted between steps):
  *  1. Install new dependencies
@@ -22,7 +20,7 @@
  *     check fails the switch on it
  *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
- *  5. Write the config file rendered in the preflight and delete the other mode's
+ *  5. Write the config file rendered in the preflight and delete the other mode's (`./config-switch.ts`)
  *  6. Drop the previous build's mode artifacts, the SSR Build Output among them
  *  7. Update package.json preview/deploy scripts, have an SSR build run the bundle-input gate
  *     (`./bundle-input-gate.ts`), and add `build:release` in SSR mode only (`./build-release.ts`)
@@ -31,22 +29,13 @@
  */
 
 import { execa } from 'execa';
-import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { withReleaseBuild } from './build-release.ts';
 import { withBundleInputGate } from './bundle-input-gate.ts';
-import {
-  CLOUDFLARE_CONFIG,
-  ConfigLoaderUnavailableError,
-  loadCloudflareConfigLoader,
-  readCloudflareConfigNames,
-  readCloudflareConfigVarKeys,
-  type CloudflareConfigLoader,
-} from './cloudflare-config-names.ts';
+import { preflightWorkerNames, removeFileSilent, switchConfigFile } from './config-switch.ts';
 import {
   applyDependencyChange,
   installDependencyChange,
@@ -58,28 +47,13 @@ import { buildFrontendModeContent } from './frontend-mode.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import {
-  compareConfigNames,
-  configFilename,
-  decidePreflight,
-  diffVarKeys,
-  formatLostVars,
-  formatReaderFault,
-  formatReaderUnavailable,
   modeTemplateFilename,
   parseSwitchArgs,
   SwitchRefusedError,
-  type ConfigSide,
   type Mode,
 } from './worker-names.ts';
 import { compatibilityDateFor, renderModeTemplate } from './wrangler-template.ts';
-import {
-  checkReaderCanary,
-  installedRuntimeCompatibilityDate,
-  loadWorkerNameReader,
-  ReaderUnavailableError,
-  wranglerSide,
-  type WorkerNameReader,
-} from './wrangler-worker-names.ts';
+import { installedRuntimeCompatibilityDate } from './wrangler-worker-names.ts';
 
 export { configFilename, modeTemplateFilename, parseMode, type Mode } from './worker-names.ts';
 
@@ -179,17 +153,6 @@ async function writePackageJson(pkg: PackageJson): Promise<void> {
   await fs.writeFile(path.join(WEBSITE_ROOT, 'package.json'), content, 'utf8');
 }
 
-/** Removes a file, silently ignoring ENOENT. */
-async function removeFileSilent(filePath: string): Promise<void> {
-  try {
-    await fs.unlink(filePath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw error;
-    }
-  }
-}
-
 /** Step 1 & 2: Install new deps, remove old deps. */
 async function switchDependencies(mode: Mode): Promise<void> {
   const pkg = await readPackageJson();
@@ -267,134 +230,6 @@ async function renderNextConfig(mode: Mode): Promise<{ text: string; packageName
   };
 }
 
-/** The readers a preflight loads, each once and only when a file of its kind is read. */
-class Readers {
-  #wrangler: Promise<WorkerNameReader> | undefined;
-  #cloudflare: Promise<CloudflareConfigLoader> | undefined;
-
-  /** wrangler's reader, proved on its canary first: a fault refuses the switch. */
-  wrangler(tmpDir: string): Promise<WorkerNameReader> {
-    this.#wrangler ??= (async () => {
-      let reader: WorkerNameReader;
-      try {
-        reader = await loadWorkerNameReader(WEBSITE_ROOT);
-      } catch (error) {
-        if (error instanceof ReaderUnavailableError) {
-          throw new SwitchRefusedError(formatReaderUnavailable(WEBSITE_ROOT, error.message));
-        }
-        throw error;
-      }
-      const fault = await checkReaderCanary(reader, path.join(tmpDir, 'canary'));
-      if (fault !== undefined) throw new SwitchRefusedError(formatReaderFault(fault));
-      return reader;
-    })();
-    return this.#wrangler;
-  }
-
-  cloudflare(): Promise<CloudflareConfigLoader> {
-    this.#cloudflare ??= loadCloudflareConfigLoader(WEBSITE_ROOT).catch((error: unknown) => {
-      if (error instanceof ConfigLoaderUnavailableError) {
-        throw new SwitchRefusedError(
-          formatReaderUnavailable(WEBSITE_ROOT, error.message, '@cloudflare/config'),
-        );
-      }
-      throw error;
-    });
-    return this.#cloudflare;
-  }
-}
-
-/** One config file as a side of the comparison, read by its kind's reader, its rejections naming `label`. */
-async function sideOf(
-  readers: Readers,
-  file: string,
-  configPath: string,
-  label: string,
-  tmpDir: string,
-): Promise<ConfigSide> {
-  if (file === 'wrangler.toml')
-    return wranglerSide(await readers.wrangler(tmpDir), configPath, label);
-  const loader = await readers.cloudflare();
-  return {
-    names: () => readCloudflareConfigNames(loader, configPath, label),
-    varKeys: () => readCloudflareConfigVarKeys(loader, configPath, label),
-  };
-}
-
-/**
- * Preflight: refuse a switch that would change a Worker name an existing config file deploys to, unless
- * `--retarget-workers` is passed. Throws `SwitchRefusedError` (exit 1, nothing written) or prints the notice.
- *
- * The next file is written where it is read: a `cloudflare.config.ts` imports `cf/config`, which resolves only from
- * inside the website, so it goes under `.cloudflare/` (gitignored), and is removed with the rest of the preflight's
- * files.
- */
-async function preflightWorkerNames(
-  mode: Mode,
-  retargetWorkers: boolean,
-  next: { text: string; packageName: unknown },
-): Promise<void> {
-  const currentFiles = ['wrangler.toml', CLOUDFLARE_CONFIG].filter((file) =>
-    existsSync(path.join(WEBSITE_ROOT, file)),
-  );
-  if (currentFiles.length === 0) {
-    return;
-  }
-  const nextFile = configFilename(mode);
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gco-mode-switch-'));
-  await fs.mkdir(path.join(WEBSITE_ROOT, '.cloudflare'), { recursive: true });
-  const nextDir = await fs.mkdtemp(path.join(WEBSITE_ROOT, '.cloudflare', 'mode-switch-'));
-  try {
-    const nextPath = path.join(nextDir, nextFile);
-    await fs.writeFile(nextPath, next.text, 'utf8');
-    const readers = new Readers();
-    for (const currentFile of currentFiles) {
-      const result = await compareConfigNames({
-        next: await sideOf(
-          readers,
-          nextFile,
-          nextPath,
-          `src/config/templates/${modeTemplateFilename(mode)} (rendered)`,
-          tmpDir,
-        ),
-        current: await sideOf(
-          readers,
-          currentFile,
-          path.join(WEBSITE_ROOT, currentFile),
-          currentFile,
-          tmpDir,
-        ),
-      });
-      const decision = decidePreflight(result, {
-        retargetWorkers,
-        mode,
-        packageName: next.packageName,
-        currentFile,
-      });
-      if ('refusal' in decision) {
-        throw new SwitchRefusedError(decision.refusal);
-      }
-      console.log(decision.notice);
-      if (result.kind === 'compared') {
-        const lost = diffVarKeys(result.currentVars ?? {}, result.nextVars ?? {});
-        for (const warning of formatLostVars(mode, lost)) console.warn(warning);
-      }
-    }
-  } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true });
-    await fs.rm(nextDir, { recursive: true, force: true });
-  }
-}
-
-/** Step 5: Write the config file the preflight rendered, and delete the other mode's. */
-async function switchConfigFile(mode: Mode, text: string): Promise<void> {
-  const file = configFilename(mode);
-  const other = configFilename(mode === 'static' ? 'ssr' : 'static');
-  console.log(`[5/7] Creating ${file} from template, removing ${other}`);
-  await fs.writeFile(path.join(WEBSITE_ROOT, file), text, 'utf8');
-  await removeFileSilent(path.join(WEBSITE_ROOT, other));
-}
-
 /**
  * Step 6: Drop the outgoing mode's build artifacts, in both directions: a switch invalidates the previous build. See
  * `./mode-artifacts.ts`.
@@ -427,12 +262,12 @@ async function main(): Promise<void> {
   console.log(`Switching website to ${mode.toUpperCase()} mode...`);
 
   const nextConfig = await renderNextConfig(mode);
-  await preflightWorkerNames(mode, retargetWorkers, nextConfig);
+  await preflightWorkerNames(WEBSITE_ROOT, mode, retargetWorkers, nextConfig);
 
   await switchDependencies(mode);
   await switchFrontendMode(mode);
   await switchOgEndpoint(mode);
-  await switchConfigFile(mode, nextConfig.text);
+  await switchConfigFile(WEBSITE_ROOT, mode, nextConfig.text);
   await dropModeArtifacts();
   await switchPackageJsonScripts(mode);
 
