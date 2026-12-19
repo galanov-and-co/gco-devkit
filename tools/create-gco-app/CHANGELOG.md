@@ -1,5 +1,19 @@
 # Changelog
 
+## [10.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.4.0...create-gco-app-v10.5.0) (2026-12-19)
+
+
+### Features
+
+* **deploy:** deploy a Vite-built website's Build Output with cf ([#2083](https://github.com/galanov-and-co/gco-devkit/issues/2083)) ([2203448](https://github.com/galanov-and-co/gco-devkit/commit/2203448b14c6046eb1eede1f1b9345dd9aa01276))
+
+
+### Bug Fixes
+
+* **ci:** keep fork pull requests and runs out of the release gate ([#2069](https://github.com/galanov-and-co/gco-devkit/issues/2069)) ([f72e12e](https://github.com/galanov-and-co/gco-devkit/commit/f72e12ed2e7f5c965244340f0fd2014c0f81e6d8))
+* **create-gco-app:** release each node package whose dependencies change ([#2072](https://github.com/galanov-and-co/gco-devkit/issues/2072)) ([e5a899a](https://github.com/galanov-and-co/gco-devkit/commit/e5a899a15b424c8371775296fcaaf5ffdb69599d))
+* **deps:** take hono 5.0.3 in the create-gco-app template ([#2074](https://github.com/galanov-and-co/gco-devkit/issues/2074)) ([2520168](https://github.com/galanov-and-co/gco-devkit/commit/25201684ab19a3a7c2aaffeff9285c2581934a40))
+
 ## [10.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.3.1...create-gco-app-v10.4.0) (2026-12-17)
 
 
