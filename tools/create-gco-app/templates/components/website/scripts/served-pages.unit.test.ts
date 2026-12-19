@@ -132,7 +132,9 @@ describe('servedPages', () => {
   it('deletes the pages rendered from another build and renders again, saying so', async () => {
     const componentDir = served(() => 'another build');
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    await expect(servedPages(componentDir)).rejects.toThrow(/server\/wrangler\.json is missing/);
+    await expect(servedPages(componentDir)).rejects.toThrow(
+      /\.cloudflare\/output\/v1\/config\.json is missing/,
+    );
     expect(existsSync(path.join(componentDir, SERVED_PAGES_DIR, 'en', 'index.html'))).toBe(false);
     expect(existsSync(path.join(componentDir, SERVED_PAGES_KEY))).toBe(false);
     expect(log).toHaveBeenCalledWith(
@@ -228,7 +230,7 @@ describe('fetchPages', () => {
 describe('startBuiltWorker', () => {
   it('refuses a website with no SSR build, naming the config it looked for', async () => {
     await expect(startBuiltWorker(website({}))).rejects.toThrow(
-      /server\/wrangler\.json is missing\. Run `pnpm build`/,
+      /\.cloudflare\/output\/v1\/config\.json is missing\. Run `pnpm build`/,
     );
   });
 });

@@ -138,7 +138,8 @@ async function sourceFiles(dir = ''): Promise<string[]> {
 async function importedPackages(mode: 'static' | 'ssr'): Promise<Map<string, string[]>> {
   const imported = new Map<string, string[]>();
   for (const file of await sourceFiles()) {
-    if (mode === 'static' && file === SSR_FRAGMENT) continue;
+    // An SSR website's `cloudflare.config.ts` is SSR mode's alone: the switch to static deletes it.
+    if (mode === 'static' && (file === SSR_FRAGMENT || file === 'cloudflare.config.ts')) continue;
     if (file.startsWith(MODE_TEMPLATES)) continue;
     const text = await fs.readFile(path.join(WEBSITE_ROOT, file), 'utf8');
     for (const match of text.matchAll(IMPORT_SPECIFIER)) {
