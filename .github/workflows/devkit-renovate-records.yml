@@ -4,9 +4,9 @@
 # changes `scaffold-list.json`'s hashes, and Renovate cannot run `acceptance:inventory:write`. This workflow runs it
 # on each push to a `renovate/**` branch and uploads the records' `git diff`; `devkit-renovate-records-push.yml`,
 # which GitHub runs only from `main`'s file, decides with `main`'s `renovate-records.mjs check` whether that diff may
-# be pushed, and pushes it as the organisation's GitHub App. The release-age cleanup's branch gets the same: deleting
-# an expired exception from the scaffold's workspace template changes the records too
-# (`devkit-release-age-exceptions.yml`).
+# be pushed, and pushes it with the built-in token, as the records bot. The release-age cleanup's branch gets the same:
+# deleting an expired exception from the scaffold's workspace template changes the records too (gco-portfolio's
+# `release-age-exceptions.yml`).
 #
 # A RENOVATE BRANCH IS UNTRUSTED CODE: the install runs every install script of the bumped packages, and writing the
 # records loads them again. So this job holds no secret (`contents: read`, nothing else), persists no credential in

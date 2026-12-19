@@ -1134,10 +1134,10 @@ jobs:
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.
   # Deliberately isolated: no pnpm/Node-deps/Go/packages-auth — just checkout + the
-  # validator, from the Renovate image the action pins. It MUST be
-  # `devkit-renovate.yml`'s exact `renovate-version` (the source of truth for the
-  # Renovate version that processes this config in production): the action reads it
-  # (`renovate-workflow`) and fails while the majors differ, and
+  # validator, from the Renovate image the action pins. It MUST be the exact
+  # `renovate-version` of create-gco-app's template `renovate.yml` (the Renovate version
+  # every scaffold runs in production; gco-devkit's own runs from gco-portfolio): the
+  # action reads it (`renovate-workflow`) and fails while the majors differ, and
   # devkit-renovate-validator-action.unit.test.ts fails while the versions differ. No `--strict`:
   # the preset deliberately keeps `fileMatch` (Renovate 43 auto-migrates it correctly — see
   # the corepack decisions doc), and `--strict` would fail on that deliberate choice.
@@ -1176,7 +1176,7 @@ jobs:
         uses: ./.github/actions/validate-renovate-config
         with:
           files: configs/renovate/default.json renovate.json tools/create-gco-app/templates/root/renovate.json
-          renovate-workflow: .github/workflows/devkit-renovate.yml
+          renovate-workflow: tools/create-gco-app/templates/.github/workflows/common/renovate.yml
 
   # The expo-doctor SEMANTICS CANARY (`tools/create-gco-app/scripts/expo-doctor-canary.mjs`).
   #
