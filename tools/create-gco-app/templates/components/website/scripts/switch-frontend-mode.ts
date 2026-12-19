@@ -12,6 +12,8 @@
  *     For each of the two that already exists, read the Worker names of it and of the next file, and refuse — exit
  *     1, nothing changed — if any top-level or environment name would change, unless `--retarget-workers` is passed
  *     (`./config-switch.ts`). A website with neither file (a fresh scaffold) has nothing to compare.
+ *  A switch to static also refuses when a file under `src/` imports what only SSR mode provides, such as
+ *     `cloudflare:workers`; `--retarget-workers` does not bypass it (`./adapter-imports.ts`).
  *
  * Switch sequence (safe even if interrupted between steps):
  *  1. Install new dependencies
@@ -33,6 +35,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { preflightAdapterImports } from './adapter-imports.ts';
 import { withReleaseBuild } from './build-release.ts';
 import { withBundleInputGate } from './bundle-input-gate.ts';
 import { preflightWorkerNames, removeFileSilent, switchConfigFile } from './config-switch.ts';
@@ -261,6 +264,7 @@ async function main(): Promise<void> {
 
   console.log(`Switching website to ${mode.toUpperCase()} mode...`);
 
+  if (mode === 'static') await preflightAdapterImports(WEBSITE_ROOT);
   const nextConfig = await renderNextConfig(mode);
   await preflightWorkerNames(WEBSITE_ROOT, mode, retargetWorkers, nextConfig);
 
