@@ -25,7 +25,7 @@
 # a pull request that changes nothing under the filter does not run it, and one that does may
 # merge while it is red.
 #
-# HEAVY (galanov-and-co/gco-portfolio#236): about USD 10 a month of hosted minutes on this private repository, so the job
+# HEAVY (galanov-and-co/gco-portfolio#236): billed hosted minutes on this private repository, so the job
 # runs only under the standard heavy gate. A pull request or push here skips it; run `pnpm -C packages/i18n test:engines`
 # locally, or dispatch this workflow (`gh workflow run devkit-i18n-engines.yml --repo galanov-and-co/gco-devkit --ref
 # <branch>`), before merging a change under `packages/i18n/`. A public gco-devkit runs it on every matching pull request
