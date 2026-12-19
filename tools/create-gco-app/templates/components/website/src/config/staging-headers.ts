@@ -1,5 +1,7 @@
 import type { AstroIntegration } from 'astro';
 import { readFile, writeFile } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /**
  * Keeps a website's staging pages out of search indexes when the project has several websites.
@@ -17,9 +19,31 @@ export function stagingNoindexHeaders(stagingSiteUrl: string | undefined): Astro
   return {
     name: 'staging-noindex-headers',
     hooks: {
+      // In SSR mode the Vite client environment writes the assets into the Build Output, which Astro's
+      // `build.client` does not follow: read its output directory once the adapter has set it.
+      'astro:config:setup': ({ config, updateConfig }) => {
+        if (config.output !== 'server') return;
+        updateConfig({
+          vite: {
+            plugins: [
+              {
+                name: 'staging-noindex-headers:client-dir',
+                apply: 'build',
+                enforce: 'post',
+                configResolved(viteConfig) {
+                  const outDir = viteConfig.environments['client']?.build.outDir;
+                  if (outDir !== undefined)
+                    client = pathToFileURL(`${resolve(viteConfig.root, outDir)}${sep}`);
+                },
+              },
+            ],
+          },
+        });
+      },
       'astro:config:done': ({ config }) => {
         base = config.base;
-        client = config.output === 'server' ? config.build.client : undefined;
+        if (config.output !== 'server') client = undefined;
+        else client ??= config.build.client;
       },
       'astro:build:done': async ({ dir }) => {
         const rule = stagingNoindexRule(stagingSiteUrl, base);
@@ -38,8 +62,8 @@ export function stagingNoindexHeaders(stagingSiteUrl: string | undefined): Astro
 }
 
 /**
- * The SSR assets root: `build.client` already ends in the base (`dist/main/client/main/`),
- * while the Worker's assets directory is the client directory above it.
+ * The SSR assets root: the adapter moves the client output under the base
+ * (`.cloudflare/output/v1/workers/default/assets/main/`), while the Worker's assets directory is the one above it.
  */
 export function assetsRoot(client: URL, base: string): URL {
   const segments = base.split('/').filter((segment) => segment !== '');

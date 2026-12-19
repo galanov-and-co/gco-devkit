@@ -5915,6 +5915,7 @@
       "templates|templates/components/website/src/architecture.unit.test.ts > architectural fitness: shared infrastructure isolation > should not import from @/modules/ in shared files",
       "templates|templates/components/website/src/config/staging-headers.unit.test.ts > assetsRoot > keeps a client directory that does not end in the base",
       "templates|templates/components/website/src/config/staging-headers.unit.test.ts > assetsRoot > strips the base from the adapter's client directory",
+      "templates|templates/components/website/src/config/staging-headers.unit.test.ts > stagingNoindexHeaders > writes the rule to the Vite client environment's output, not Astro's build.client, in SSR mode",
       "templates|templates/components/website/src/config/staging-headers.unit.test.ts > stagingNoindexRule > covers the whole host at the root base",
       "templates|templates/components/website/src/config/staging-headers.unit.test.ts > stagingNoindexRule > scopes the rule to the staging host under the base",
       "templates|templates/components/website/src/config/staging-headers.unit.test.ts > stagingNoindexRule > writes nothing without a valid staging URL",

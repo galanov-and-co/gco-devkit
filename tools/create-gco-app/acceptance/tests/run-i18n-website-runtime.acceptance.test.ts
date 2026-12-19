@@ -116,8 +116,9 @@ async function runOrThrow(
   return result.stdout;
 }
 
-/** The Worker an SSR build writes to its Build Output, whatever Astro's `outDir`. */
-const BUILD_OUTPUT_WORKER = ".cloudflare/output/v1/workers/default";
+/** Where an SSR build writes its Build Output, whatever Astro's `outDir`, and the Worker in it. */
+const BUILD_OUTPUT_ROOT = ".cloudflare/output/v1";
+const BUILD_OUTPUT_WORKER = `${BUILD_OUTPUT_ROOT}/workers/default`;
 
 /** What an SSR build's bundle-input gate prints once it read the inputs. */
 const GATE_READ = /bundle-inputs: (\d+) inputs read from \.astro\/bundle-inputs\.json, (\d+) refused/;
@@ -212,12 +213,22 @@ interface ScanResult {
 }
 
 /**
- * What `.github/actions/pseudo-scan` runs for a website: a production-env
+ * What `.github/actions/pseudo-scan` runs for a website. A static one: a production-env
  * `wrangler deploy --dry-run` at debug level into a fresh directory, then
- * `gco-i18n pseudo-scan` over its log and its upload form (`--outfile`).
- * The dry run must succeed; the scan's exit is the result.
+ * `gco-i18n pseudo-scan` over its log and its upload form (`--outfile`); the dry run must succeed.
+ * An SSR one: `gco-i18n pseudo-scan --build-output` over the Build Output its build left, what
+ * `cf deploy --prebuilt` uploads. The scan's exit is the result.
  */
 async function pseudoScan(cwd: string, scratch: string): Promise<ScanResult> {
+  if (existsSync(path.join(cwd, "cloudflare.config.ts"))) {
+    const scan = await runCommand(
+      "pnpm",
+      ["exec", "gco-i18n", "pseudo-scan", "--build-output", path.join(cwd, BUILD_OUTPUT_ROOT)],
+      { cwd, timeout: 5 * 60_000 },
+    );
+    const files = /pseudo-scan: .*?: (\d+) files/.exec(scan.output);
+    return { exitCode: scan.exitCode, output: scan.output, files: files ? Number(files[1]) : 0 };
+  }
   const out = await mkdtemp(path.join(scratch, "pseudo-scan-"));
   const log = path.join(out, "wrangler.log");
   const dry = await runCommand(
@@ -247,6 +258,7 @@ async function pseudoScan(cwd: string, scratch: string): Promise<ScanResult> {
 /** `build:production` without vitest's variables, which Astro would read as its own (`isTestRunnerEnv`). */
 async function buildProduction(cwd: string): Promise<void> {
   await rm(path.join(cwd, "dist"), { recursive: true, force: true });
+  await rm(path.join(cwd, BUILD_OUTPUT_ROOT), { recursive: true, force: true });
   const timeout = 12 * 60_000;
   const result = await runCommand("pnpm", ["run", "build:production"], { cwd, timeout, unsetEnv: isTestRunnerEnv });
   if (result.exitCode !== 0) throw new Error(commandFailureMessage(`${cwd} build:production`, result, timeout));
@@ -606,10 +618,11 @@ describe("run — two-website i18n build artifacts [run]", () => {
           await runOrThrow(cwd, "pnpm", ["run", `mode:${mode}`], `${website} mode:${mode}`);
           await buildProduction(cwd);
           // The pseudo-locale catalog is in the build, so the scan has something to leave out.
-          const built = await readdir(path.join(cwd, "dist"), { recursive: true });
+          const output = mode === "ssr" ? BUILD_OUTPUT_ROOT : "dist";
+          const built = await readdir(path.join(cwd, output), { recursive: true });
           expect(
             built.filter((file) => file.endsWith(path.join("_i18n", "en-XA.json"))),
-            `${website} ${mode}: no pseudo-locale catalog under dist/`,
+            `${website} ${mode}: no pseudo-locale catalog under ${output}/`,
           ).toHaveLength(1);
           const scan = await pseudoScan(cwd, scaffold.scenarioDir);
           expect(scan.exitCode, `${website} ${mode} pseudo-scan:\n${scan.output.slice(-3000)}`).toBe(0);
