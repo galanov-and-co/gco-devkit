@@ -764,6 +764,7 @@
       "scaffolder|acceptance/harness/website-serve.unit.test.ts > the test runner environment is not the servers’ environment > names vitest’s variables and nothing a user shell sets",
       "scaffolder|acceptance/harness/website-serve.unit.test.ts > the test runner environment is not the servers’ environment > runCommand drops what unsetEnv names and keeps the rest",
       "scaffolder|acceptance/harness/worker-boot.unit.test.ts > bootWorker gives wrangler no stdin > a wrangler that prompts exits at once with its own message",
+      "scaffolder|acceptance/harness/worker-boot.unit.test.ts > bootWorker reads a coloured astro preview > a Local line with escape codes in it marks the preview started",
       "scaffolder|acceptance/harness/workflows.unit.test.ts > classifyRunStep > marks `pnpm run --if-present <name>` optional: an absent script is a no-op there",
       "scaffolder|acceptance/harness/workflows.unit.test.ts > classifyRunStep > reads `pnpm <name>` and `pnpm run <name>` as the project script <name>",
       "scaffolder|acceptance/harness/workflows.unit.test.ts > classifyRunStep > reads the pnpm built-in `pnpm dlx some-tool` as infra, not as a script",

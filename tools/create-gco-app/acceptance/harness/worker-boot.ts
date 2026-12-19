@@ -28,6 +28,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 
 import { killProcessGroup, trackProcessGroup, untrackProcessGroup } from './exec.js';
 import { freeLoopbackPort } from './free-port.js';
@@ -82,7 +83,8 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
   const readyTimeoutMs = options.readyTimeoutMs ?? 120_000;
   const port = await freeLoopbackPort();
   const preview = options.server === 'astro-preview';
-  // `astro preview` prints its `Local` line plain, or inside a JSON log line under a detected agent.
+  // `astro preview` prints its `Local` line plain, or inside a JSON log line under a detected agent. Where
+  // `FORCE_COLOR` is set it colours the line, so the patterns read the output with escape codes stripped.
   const ready = preview
     ? new RegExp(`Local\\s+http://127\\.0\\.0\\.1:${port}/`)
     : new RegExp(`Ready on http://127\\.0\\.0\\.1:${port}\\b`);
@@ -128,7 +130,7 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
 
       const absorb = (chunk: Buffer): void => {
         output += chunk.toString('utf-8');
-        if (ready.test(output)) settle(true);
+        if (ready.test(stripVTControlCharacters(output))) settle(true);
         else if (output.includes(FAILED_TO_START)) settle(false);
       };
 
@@ -145,7 +147,7 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
       // A server that exits before either marker appears is a failure to
       // start too — and without this the probe would sit until the timeout.
       child.on('close', () => {
-        settle(ready.test(output));
+        settle(ready.test(stripVTControlCharacters(output)));
       });
     });
 
