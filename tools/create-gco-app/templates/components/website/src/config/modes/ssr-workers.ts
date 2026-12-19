@@ -18,11 +18,16 @@ import type { ModeConfig } from './types.ts';
  * as a static asset. The Worker cannot render it itself: satori's font engine
  * fails in workerd (vercel/satori#878), and `workers-og`, which renders there,
  * bundles a satori older than its security fix (gco-devkit#1858).
+ *
+ * `session: false`: the adapter otherwise turns on Astro sessions backed by a KV namespace binding named `SESSION`,
+ * which the Cloudflare Vite plugin would provision on deploy. The website keeps no session; a website that needs one
+ * declares its KV namespace in `cloudflare.config.ts` and removes this line.
  */
 export const modeConfig: ModeConfig = {
   astro: {
     adapter: cloudflare({ imageService: 'compile', prerenderEnvironment: 'node' }),
     output: 'server',
+    session: false,
   },
   vite: {
     // The server script's inputs, recorded for the gate `pnpm build` runs

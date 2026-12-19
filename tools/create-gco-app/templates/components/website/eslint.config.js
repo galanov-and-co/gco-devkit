@@ -59,6 +59,11 @@ export default defineConfig([
       '.lighthouseci',
       '.seo',
       '.wrangler',
+      // An SSR build's Build Output and generated types.
+      '.cloudflare',
+      // The mode templates `pnpm mode:*` renders: `cloudflare.config.ts` imports `cf/config`, which static mode
+      // does not install. The file the switch writes from it is linted at the website root.
+      'src/config/templates',
       'src/generated/**/*',
       // What `gco-i18n sync` builds: the format-data modules, regenerated on every sync.
       'src/i18n/intl',

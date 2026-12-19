@@ -4869,26 +4869,38 @@ describe('ensureDockerIgnoreEntries — the root .dockerignore entries a worker 
     const before = '# Dependencies (installed inside container)\nnode_modules/\n\ndist/\n.wrangler/';
     await writeFile(file(), before, 'utf-8');
 
-    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/node_modules/', '**/.wrangler/']);
-    expect(await readText(file())).toBe(`${before}\n**/node_modules/\n**/.wrangler/\n`);
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([
+      '**/node_modules/',
+      '**/.wrangler/',
+      '**/.cloudflare/',
+    ]);
+    expect(await readText(file())).toBe(
+      `${before}\n**/node_modules/\n**/.wrangler/\n**/.cloudflare/\n`,
+    );
   });
 
-  it('creates the file with both entries when the project has none', async () => {
+  it('creates the file with every entry when the project has none', async () => {
     expect(existsSync(file())).toBe(false);
 
-    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/node_modules/', '**/.wrangler/']);
-    expect(await readText(file())).toBe('**/node_modules/\n**/.wrangler/\n');
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([
+      '**/node_modules/',
+      '**/.wrangler/',
+      '**/.cloudflare/',
+    ]);
+    expect(await readText(file())).toBe('**/node_modules/\n**/.wrangler/\n**/.cloudflare/\n');
   });
 
   it('writes only the entry that is missing', async () => {
-    await writeFile(file(), '**/node_modules/\n.wrangler/\n', 'utf-8');
+    await writeFile(file(), '**/node_modules/\n**/.cloudflare/\n.wrangler/\n', 'utf-8');
 
     expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/.wrangler/']);
-    expect(await readText(file())).toBe('**/node_modules/\n.wrangler/\n**/.wrangler/\n');
+    expect(await readText(file())).toBe(
+      '**/node_modules/\n**/.cloudflare/\n.wrangler/\n**/.wrangler/\n',
+    );
   });
 
-  it('leaves a file that has both unchanged', async () => {
-    const before = 'dist/\n**/node_modules/\n  **/.wrangler/  \n';
+  it('leaves a file that has them all unchanged', async () => {
+    const before = 'dist/\n**/node_modules/\n  **/.wrangler/  \n**/.cloudflare/\n';
     await writeFile(file(), before, 'utf-8');
 
     expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([]);

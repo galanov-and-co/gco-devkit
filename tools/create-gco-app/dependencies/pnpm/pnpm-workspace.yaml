@@ -2,17 +2,16 @@ minimumReleaseAge: 10080
 
 catalog:
   '@astrojs/check': 0.9.12
-  '@astrojs/cloudflare': 14.4.10
+  # SSR mode's Cloudflare chain (gco-devkit#2067). `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin` by caret,
+  # and the plugin pins `@cloudflare/config` and `miniflare` exactly; `cf`, below, takes both by caret, so the lockfile
+  # gives it the plugin's copies while the release-age gate allows no newer one. No website declares the plugin: the
+  # adapter's range picks the newest gated release. Renovate moves the adapter and `cf` together in its
+  # `cloudflare website` group, which refreshes `cf`'s closure when the adapter moves.
+  '@astrojs/cloudflare': 15.0.0
   '@astrojs/react': 7.1.9
   '@astrojs/sitemap': 3.7.7
   '@astrojs/svelte': 9.1.6
   '@axe-core/playwright': 4.14.1
-  # One chain, pinned and moved as one: `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin`, which peers the
-  # `wrangler` it was built with, which peers `@cloudflare/workers-types`. The website declares the plugin, though only
-  # the adapter (SSR mode) imports it, so the adapter's `^1` range takes this pin rather than the newest gated release,
-  # whose `wrangler` peer the pin below may not meet yet (gco-devkit#1863). Renovate moves the four in its
-  # `cloudflare workers` group, and the acceptance row `run-frontend-modes` holds each link.
-  '@cloudflare/vite-plugin': 1.72.1
   '@cloudflare/vitest-plugin': 1.10.3
   '@cloudflare/workers-types': 5.20261203.1
   '@commitlint/cli': 21.3.0
@@ -80,10 +79,13 @@ catalog:
   '@types/node': 26.6.11
   '@types/react': 19.3.3
   '@vitest/coverage-istanbul': 5.1.2
-  astro: 7.4.14
+  astro: 7.5.1
   astro-seo: 1.2.0
   browserslist: 4.29.6
   browserslist-config-baseline: 0.5.0
+  # Validates and deploys an SSR website's Build Output (`cf deploy --prebuilt --no-provision`); moves with
+  # `@astrojs/cloudflare`, above.
+  cf: 1.2.0
   daisyui: 5.8.3
   dotenv: 18.0.10
   dotenv-cli: 11.1.0
@@ -147,7 +149,7 @@ catalog:
   typescript: 6.0.3
   typescript-eslint: 8.74.0
   uniwind: 1.14.0
-  vite: 8.4.1
+  vite: 8.4.2
   vitest: 5.1.2
   wrangler: 4.171.0
   zod: 4.6.7

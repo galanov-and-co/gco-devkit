@@ -11,6 +11,10 @@ const ASTRO_CLOUDFLARE_PACKAGE = '@astrojs/cloudflare';
 const ASTRO_CLOUDFLARE_SSR_SPEC = '@astrojs/cloudflare@catalog:';
 const CLOUDFLARE_WORKERS_TYPES_PACKAGE = '@cloudflare/workers-types';
 const CLOUDFLARE_WORKERS_TYPES_SSR_SPEC = '@cloudflare/workers-types@catalog:';
+const CF_PACKAGE = 'cf';
+const CF_SSR_SPEC = 'cf@catalog:';
+/** No website declares the Vite plugin: the adapter brings it. A website scaffolded before adapter 15 declares it. */
+const CLOUDFLARE_VITE_PLUGIN_PACKAGE = '@cloudflare/vite-plugin';
 /** The build-time OG renderer (`src/og/endpoints/static.ts`), which both modes run. */
 const OG_RENDERER_SPECS = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
 
@@ -21,6 +25,10 @@ const OG_RENDERER_SPECS = ['satori@catalog:', 'satori-html@catalog:', '@resvg/re
  * catalog the scaffold's security floors and Renovate manage. wrangler is retained as a workspace devDependency in
  * both modes (other workspaces use it through `catalog:`), so neither mode removes it.
  *
+ * SSR mode installs `cf` beside the adapter: `pnpm deploy:<env>` and the shared deploy run `cf deploy --prebuilt`, and
+ * the mode switch reads `cloudflare.config.ts` with its `@cloudflare/config`. Static mode deploys with wrangler and
+ * removes both. Neither mode declares `@cloudflare/vite-plugin`, which the adapter depends on.
+ *
  * Both modes render the OG image at build time (`src/og/endpoints/static.ts`), so both install satori, satori-html
  * and resvg. A fresh project already declares them, so the install filters them out; a project switched to SSR before
  * SSR prerendered the image has none of them and has `workers-og`, which both modes remove.
@@ -29,13 +37,24 @@ export function getDependencyChanges(mode: Mode): { install: string[]; remove: s
   if (mode === 'ssr') {
     return {
       // workers-types is installed beside the adapter, from the catalog, so its peer range matches wrangler's.
-      install: [ASTRO_CLOUDFLARE_SSR_SPEC, CLOUDFLARE_WORKERS_TYPES_SSR_SPEC, ...OG_RENDERER_SPECS],
-      remove: ['workers-og'],
+      install: [
+        ASTRO_CLOUDFLARE_SSR_SPEC,
+        CF_SSR_SPEC,
+        CLOUDFLARE_WORKERS_TYPES_SSR_SPEC,
+        ...OG_RENDERER_SPECS,
+      ],
+      remove: ['workers-og', CLOUDFLARE_VITE_PLUGIN_PACKAGE],
     };
   }
   return {
     install: [...OG_RENDERER_SPECS],
-    remove: ['workers-og', ASTRO_CLOUDFLARE_PACKAGE, CLOUDFLARE_WORKERS_TYPES_PACKAGE],
+    remove: [
+      'workers-og',
+      CLOUDFLARE_VITE_PLUGIN_PACKAGE,
+      ASTRO_CLOUDFLARE_PACKAGE,
+      CF_PACKAGE,
+      CLOUDFLARE_WORKERS_TYPES_PACKAGE,
+    ],
   };
 }
 

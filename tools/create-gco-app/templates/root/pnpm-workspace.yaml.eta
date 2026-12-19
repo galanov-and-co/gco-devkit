@@ -140,12 +140,14 @@ minimumReleaseAgeExclude:
   # like everything else, and an SDK is adopted only once it is >= 8 days old, at
   # which point its whole blessed closure is mature and needs no exemption.
   #
-  # The one other form is a security exemption (tech-stack.md §4): an
-  # exact `name@version` that fixes an advisory the scan reports, commented
-  # with that advisory. The weekly release-age cleanup opens the PR that
-  # deletes the entry and its comment once the version has cleared the window.
+  # Every other entry is an exact `name@version` (tech-stack.md §4), in one of
+  # two forms: a security exemption, which fixes an advisory the scan reports and
+  # is commented with that advisory; or an exception so that finishing a piece of
+  # work does not wait on a release younger than the window, commented with the
+  # work it serves. The weekly release-age cleanup opens the PR that deletes the
+  # entry and its comment once the version has cleared the window.
   #
-  # Widening this list is a security waiver governed by
+  # Widening this list is governed by tech-stack.md §4 and
   # portfolio/rules/mobile/security.md §5. The Secret Scan check refuses an entry
   # in any other form.
   #
@@ -160,3 +162,7 @@ minimumReleaseAgeExclude:
   # GHSA-4g8q-x826-x59j, GHSA-j3r2-rrfw-mq2r, GHSA-35wx-x9pq-979x, GHSA-w7f3-43qv-6mx9,
   # GHSA-wc4m-2pcm-27j4: middleware bypass and path confusion in hono 4.13.23.
   - 'hono@5.0.3'
+  # The website template's move of SSR mode to `cloudflare.config.ts` and `cf`
+  # (gco-devkit#2067): `cf` 1.2.0 is the first release whose `engines` admit the
+  # Node the shared CI setup installs.
+  - 'cf@1.2.0'

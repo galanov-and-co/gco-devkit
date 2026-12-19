@@ -8,7 +8,7 @@ import { readFile, writeFile } from 'node:fs/promises';
  * `public/_headers` lands there, but with several websites each build emits under
  * `dist/<name>/`, where Cloudflare ignores the file and serves it as a public asset instead.
  * This integration writes the rule to the assets root after the build: `dist/` in static mode,
- * `dist/<name>/client/` in SSR mode. There the Cloudflare adapter writes its own `_headers`
+ * the Build Output's assets directory in SSR mode. There the Cloudflare adapter writes its own `_headers`
  * first, so the rule is added to that file rather than replacing it.
  */
 export function stagingNoindexHeaders(stagingSiteUrl: string | undefined): AstroIntegration {

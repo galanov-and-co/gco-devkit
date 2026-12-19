@@ -8,12 +8,12 @@
  * Runs from the `website/` directory. All file paths are relative to `website/`.
  *
  * Preflight, before anything is written:
- *  0. Render the next wrangler.toml from the mode template. When a wrangler.toml
- *     already exists, read the Worker names of both files with wrangler's own
- *     config reader (`./wrangler-worker-names.ts`) and refuse — exit 1, nothing
- *     changed — if any top-level or `[env.<name>]` name would change, unless
- *     `--retarget-workers` is passed (`./worker-names.ts` has every message).
- *     A missing wrangler.toml (a fresh scaffold) has nothing to compare.
+ *  0. Render the next config file from the mode template: `wrangler.toml` (static) or `cloudflare.config.ts` (SSR).
+ *     For each of the two that already exists, read the Worker names of it and of the next file, a `wrangler.toml`
+ *     with wrangler's own config reader (`./wrangler-worker-names.ts`) and a `cloudflare.config.ts` with
+ *     `@cloudflare/config`'s loader (`./cloudflare-config-names.ts`), and refuse — exit 1, nothing changed — if any
+ *     top-level or environment name would change, unless `--retarget-workers` is passed (`./worker-names.ts` has
+ *     every message). A website with neither file (a fresh scaffold) has nothing to compare.
  *
  * Switch sequence (safe even if interrupted between steps):
  *  1. Install new dependencies
@@ -22,8 +22,8 @@
  *     check fails the switch on it
  *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
- *  5. Write the wrangler.toml rendered in the preflight
- *  6. Drop the previous build's mode artifacts
+ *  5. Write the config file rendered in the preflight and delete the other mode's
+ *  6. Drop the previous build's mode artifacts, the SSR Build Output among them
  *  7. Update package.json preview/deploy scripts, have an SSR build run the bundle-input gate
  *     (`./bundle-input-gate.ts`), and add `build:release` in SSR mode only (`./build-release.ts`)
  *
@@ -37,7 +37,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
 import { withReleaseBuild } from './build-release.ts';
 import { withBundleInputGate } from './bundle-input-gate.ts';
 import {
@@ -46,29 +45,43 @@ import {
   type PackageJson,
   resolveDependencyOperations,
 } from './dependency-install.ts';
-import { deployScripts } from './deploy-scripts.ts';
+import { deployScripts, withBuildMode } from './deploy-scripts.ts';
 import { buildFrontendModeContent } from './frontend-mode.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import {
+  CLOUDFLARE_CONFIG,
+  ConfigLoaderUnavailableError,
+  loadCloudflareConfigLoader,
+  readCloudflareConfigNames,
+  readCloudflareConfigVarKeys,
+  type CloudflareConfigLoader,
+} from './cloudflare-config-names.ts';
+import {
+  compareConfigNames,
+  configFilename,
   decidePreflight,
   diffVarKeys,
   formatLostVars,
+  formatReaderFault,
   formatReaderUnavailable,
+  modeTemplateFilename,
   parseSwitchArgs,
   SwitchRefusedError,
-  wranglerTemplateFilename,
+  type ConfigSide,
   type Mode,
 } from './worker-names.ts';
-import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
+import { compatibilityDateFor, renderModeTemplate } from './wrangler-template.ts';
 import {
-  compareWorkerNames,
+  checkReaderCanary,
   installedRuntimeCompatibilityDate,
   loadWorkerNameReader,
   ReaderUnavailableError,
+  wranglerSide,
+  type WorkerNameReader,
 } from './wrangler-worker-names.ts';
 
-export { parseMode, wranglerTemplateFilename, type Mode } from './worker-names.ts';
+export { configFilename, modeTemplateFilename, parseMode, type Mode } from './worker-names.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -119,43 +132,27 @@ export function sanitizeWorkerName(name: string | undefined): string {
 }
 
 /**
- * Returns the updated scripts object for the given mode.
- * Both modes deploy via `wrangler deploy` (static serves assets-only, ssr runs the
- * Worker), so both get `deploy:staging` / `deploy:production`. `preview` differs:
- * static uses `astro preview`, ssr uses `wrangler dev`. And only an SSR build makes a
- * Worker script, so only its build scripts run the bundle-input gate (`bundle-input-gate.ts`),
- * and only SSR mode has `build:release`, its one build per environment (`build-release.ts`).
+ * Returns the updated scripts object for the given mode. Both modes get `deploy:staging` / `deploy:production`
+ * (`./deploy-scripts.ts`): static deploys `wrangler.toml` with `wrangler deploy`, SSR the mode's Build Output with
+ * `cf deploy --prebuilt`. Both preview with `astro preview`: in SSR mode it serves the last build's Worker, which the
+ * plain `build` makes in the `development` mode. Only an SSR build makes a Worker script, so only its build scripts
+ * run the bundle-input gate (`bundle-input-gate.ts`), and only SSR mode has `build:release`, its one build per
+ * environment (`build-release.ts`).
  */
-export function buildUpdatedScripts(
-  mode: Mode,
-  current: PackageJsonScripts,
-  componentRoot: string = COMPONENT_ROOT,
-): PackageJsonScripts {
+export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): PackageJsonScripts {
   // Remove all mode-specific keys first so we can re-add only the correct ones
   const modeSpecificKeys = new Set(['deploy:staging', 'deploy:production']);
   const rest = Object.fromEntries(
-    Object.entries(withReleaseBuild(mode, withBundleInputGate(mode, current))).filter(
-      ([key]) => !modeSpecificKeys.has(key),
-    ),
+    Object.entries(
+      withReleaseBuild(mode, withBundleInputGate(mode, withBuildMode(mode, current))),
+    ).filter(([key]) => !modeSpecificKeys.has(key)),
   ) as PackageJsonScripts;
 
-  // Static: the same as `package.json.eta`, so a switch leaves a fresh scaffold's scripts as they are. SSR: the
-  // build's flattened config, with `--config` and no `--env` (`./deploy-scripts.ts`).
-  const deploy = deployScripts(mode, componentRoot);
-
-  if (mode === 'static') {
-    return {
-      ...rest,
-      preview: 'astro preview',
-      ...deploy,
-    };
-  }
-
-  // SSR mode: wrangler-based preview + deploy scripts
+  // Static: the same as `package.json.eta`, so a switch leaves a fresh scaffold's scripts as they are.
   return {
     ...rest,
-    preview: 'wrangler dev --port 4321',
-    ...deploy,
+    preview: 'astro preview',
+    ...deployScripts(mode),
   };
 }
 
@@ -251,15 +248,11 @@ async function switchOgEndpoint(mode: Mode): Promise<void> {
 }
 
 /**
- * Preflight: render the next wrangler.toml from the mode-specific template.
+ * Preflight: render the next config file from the mode-specific template.
  * Rendered once, before step 1, and written by step 5.
  */
-async function renderNextWranglerToml(mode: Mode): Promise<{ text: string; packageName: unknown }> {
-  const templatePath = path.join(
-    WEBSITE_ROOT,
-    'src/config/templates',
-    wranglerTemplateFilename(mode),
-  );
+async function renderNextConfig(mode: Mode): Promise<{ text: string; packageName: unknown }> {
+  const templatePath = path.join(WEBSITE_ROOT, 'src/config/templates', modeTemplateFilename(mode));
   const template = await fs.readFile(templatePath, 'utf8');
   const pkg = await readPackageJson();
   const workerName =
@@ -269,71 +262,141 @@ async function renderNextWranglerToml(mode: Mode): Promise<{ text: string; packa
     installedRuntimeCompatibilityDate(WEBSITE_ROOT),
   );
   return {
-    text: renderWranglerTomlTemplate(template, { workerName, compatibilityDate }),
+    text: renderModeTemplate(template, { workerName, compatibilityDate }),
     packageName: pkg['name'],
   };
 }
 
+/** The readers a preflight loads, each once and only when a file of its kind is read. */
+class Readers {
+  #wrangler: Promise<WorkerNameReader> | undefined;
+  #cloudflare: Promise<CloudflareConfigLoader> | undefined;
+
+  /** wrangler's reader, proved on its canary first: a fault refuses the switch. */
+  wrangler(tmpDir: string): Promise<WorkerNameReader> {
+    this.#wrangler ??= (async () => {
+      let reader: WorkerNameReader;
+      try {
+        reader = await loadWorkerNameReader(WEBSITE_ROOT);
+      } catch (error) {
+        if (error instanceof ReaderUnavailableError) {
+          throw new SwitchRefusedError(formatReaderUnavailable(WEBSITE_ROOT, error.message));
+        }
+        throw error;
+      }
+      const fault = await checkReaderCanary(reader, path.join(tmpDir, 'canary'));
+      if (fault !== undefined) throw new SwitchRefusedError(formatReaderFault(fault));
+      return reader;
+    })();
+    return this.#wrangler;
+  }
+
+  cloudflare(): Promise<CloudflareConfigLoader> {
+    this.#cloudflare ??= loadCloudflareConfigLoader(WEBSITE_ROOT).catch((error: unknown) => {
+      if (error instanceof ConfigLoaderUnavailableError) {
+        throw new SwitchRefusedError(
+          formatReaderUnavailable(WEBSITE_ROOT, error.message, '@cloudflare/config'),
+        );
+      }
+      throw error;
+    });
+    return this.#cloudflare;
+  }
+}
+
+/** One config file as a side of the comparison, read by its kind's reader, its rejections naming `label`. */
+async function sideOf(
+  readers: Readers,
+  file: string,
+  configPath: string,
+  label: string,
+  tmpDir: string,
+): Promise<ConfigSide> {
+  if (file === 'wrangler.toml') return wranglerSide(await readers.wrangler(tmpDir), configPath, label);
+  const loader = await readers.cloudflare();
+  return {
+    names: () => readCloudflareConfigNames(loader, configPath, label),
+    varKeys: () => readCloudflareConfigVarKeys(loader, configPath, label),
+  };
+}
+
 /**
- * Preflight: refuse a switch that would change a Worker name the existing
- * wrangler.toml deploys to, unless `--retarget-workers` is passed. Throws
- * `SwitchRefusedError` (exit 1, nothing written) or prints the notice.
+ * Preflight: refuse a switch that would change a Worker name an existing config file deploys to, unless
+ * `--retarget-workers` is passed. Throws `SwitchRefusedError` (exit 1, nothing written) or prints the notice.
+ *
+ * The next file is written where it is read: a `cloudflare.config.ts` imports `cf/config`, which resolves only from
+ * inside the website, so it goes under `.cloudflare/` (gitignored), and is removed with the rest of the preflight's
+ * files.
  */
 async function preflightWorkerNames(
   mode: Mode,
   retargetWorkers: boolean,
   next: { text: string; packageName: unknown },
 ): Promise<void> {
-  const currentPath = path.join(WEBSITE_ROOT, 'wrangler.toml');
-  if (!existsSync(currentPath)) {
+  const currentFiles = ['wrangler.toml', CLOUDFLARE_CONFIG].filter((file) =>
+    existsSync(path.join(WEBSITE_ROOT, file)),
+  );
+  if (currentFiles.length === 0) {
     return;
   }
-  let reader;
-  try {
-    reader = await loadWorkerNameReader(WEBSITE_ROOT);
-  } catch (error) {
-    if (error instanceof ReaderUnavailableError) {
-      throw new SwitchRefusedError(formatReaderUnavailable(WEBSITE_ROOT, error.message));
-    }
-    throw error;
-  }
+  const nextFile = configFilename(mode);
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gco-mode-switch-'));
+  await fs.mkdir(path.join(WEBSITE_ROOT, '.cloudflare'), { recursive: true });
+  const nextDir = await fs.mkdtemp(path.join(WEBSITE_ROOT, '.cloudflare', 'mode-switch-'));
   try {
-    const result = await compareWorkerNames({
-      reader,
-      nextText: next.text,
-      nextLabel: `src/config/templates/${wranglerTemplateFilename(mode)} (rendered)`,
-      currentPath,
-      tmpDir,
-    });
-    const decision = decidePreflight(result, {
-      retargetWorkers,
-      mode,
-      packageName: next.packageName,
-    });
-    if ('refusal' in decision) {
-      throw new SwitchRefusedError(decision.refusal);
-    }
-    console.log(decision.notice);
-    if (result.kind === 'compared') {
-      const lost = diffVarKeys(result.currentVars ?? {}, result.nextVars ?? {});
-      for (const warning of formatLostVars(mode, lost)) console.warn(warning);
+    const nextPath = path.join(nextDir, nextFile);
+    await fs.writeFile(nextPath, next.text, 'utf8');
+    const readers = new Readers();
+    for (const currentFile of currentFiles) {
+      const result = await compareConfigNames({
+        next: await sideOf(
+          readers,
+          nextFile,
+          nextPath,
+          `src/config/templates/${modeTemplateFilename(mode)} (rendered)`,
+          tmpDir,
+        ),
+        current: await sideOf(
+          readers,
+          currentFile,
+          path.join(WEBSITE_ROOT, currentFile),
+          currentFile,
+          tmpDir,
+        ),
+      });
+      const decision = decidePreflight(result, {
+        retargetWorkers,
+        mode,
+        packageName: next.packageName,
+        currentFile,
+      });
+      if ('refusal' in decision) {
+        throw new SwitchRefusedError(decision.refusal);
+      }
+      console.log(decision.notice);
+      if (result.kind === 'compared') {
+        const lost = diffVarKeys(result.currentVars ?? {}, result.nextVars ?? {});
+        for (const warning of formatLostVars(mode, lost)) console.warn(warning);
+      }
     }
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
+    await fs.rm(nextDir, { recursive: true, force: true });
   }
 }
 
-/** Step 5: Write the wrangler.toml the preflight rendered. */
-async function switchWranglerToml(wranglerToml: string): Promise<void> {
-  console.log('[5/7] Creating wrangler.toml from template');
-  await fs.writeFile(path.join(WEBSITE_ROOT, 'wrangler.toml'), wranglerToml, 'utf8');
+/** Step 5: Write the config file the preflight rendered, and delete the other mode's. */
+async function switchConfigFile(mode: Mode, text: string): Promise<void> {
+  const file = configFilename(mode);
+  const other = configFilename(mode === 'static' ? 'ssr' : 'static');
+  console.log(`[5/7] Creating ${file} from template, removing ${other}`);
+  await fs.writeFile(path.join(WEBSITE_ROOT, file), text, 'utf8');
+  await removeFileSilent(path.join(WEBSITE_ROOT, other));
 }
 
 /**
- * Step 6: Drop the outgoing mode's build artifacts, in both directions: a switch invalidates the previous build,
- * and a stale `.wrangler/deploy/config.json` left by an SSR build stops `wrangler dev` starting in static mode
- * even though the static build succeeded. See `./mode-artifacts.ts`.
+ * Step 6: Drop the outgoing mode's build artifacts, in both directions: a switch invalidates the previous build. See
+ * `./mode-artifacts.ts`.
  */
 async function dropModeArtifacts(): Promise<void> {
   const removed = await removeStaleModeArtifacts(WEBSITE_ROOT);
@@ -362,13 +425,13 @@ async function main(): Promise<void> {
 
   console.log(`Switching website to ${mode.toUpperCase()} mode...`);
 
-  const wranglerToml = await renderNextWranglerToml(mode);
-  await preflightWorkerNames(mode, retargetWorkers, wranglerToml);
+  const nextConfig = await renderNextConfig(mode);
+  await preflightWorkerNames(mode, retargetWorkers, nextConfig);
 
   await switchDependencies(mode);
   await switchFrontendMode(mode);
   await switchOgEndpoint(mode);
-  await switchWranglerToml(wranglerToml.text);
+  await switchConfigFile(mode, nextConfig.text);
   await dropModeArtifacts();
   await switchPackageJsonScripts(mode);
 

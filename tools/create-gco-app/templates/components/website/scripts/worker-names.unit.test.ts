@@ -128,8 +128,8 @@ describe('diffVarKeys and formatLostVars', () => {
       { table: '[env.preview]', key: 'ONLY_HERE' },
     ]);
     expect(formatLostVars('ssr', lost.slice(0, 1))).toEqual([
-      'Warning: the ssr wrangler.toml keeps no GITHUB_ORG_APP_CLIENT_ID (top-level vars): add it to ' +
-        'src/config/templates/wrangler.template.toml and switch again.',
+      'Warning: the ssr cloudflare.config.ts keeps no GITHUB_ORG_APP_CLIENT_ID (top-level vars): add it to ' +
+        'src/config/templates/cloudflare.config.ts and switch again.',
     ]);
     expect(diffVarKeys({ 'top-level': ['A'] }, { 'top-level': ['A', 'B'] })).toEqual([]);
   });
@@ -155,8 +155,8 @@ describe('message formatters', () => {
         '  top-level: "acme-web" -> "main"',
         '  [env.staging]: "acme-web-staging" -> "main-staging"',
         '  [env.production]: "acme-web-production" -> "main"',
-        'The new names come from package.json "name" ("@website/main") through src/config/templates/wrangler.template.toml.',
-        'To keep these deploy targets: write the current names into BOTH src/config/templates/wrangler.static.template.toml and src/config/templates/wrangler.template.toml, then run the switch again.',
+        'The new names come from package.json "name" ("@website/main") through src/config/templates/cloudflare.config.ts.',
+        'To keep these deploy targets: write the current names into BOTH src/config/templates/wrangler.static.template.toml and src/config/templates/cloudflare.config.ts, then run the switch again.',
         'To move them: pnpm mode:ssr --retarget-workers',
         '  The next deploy then creates the new Workers and leaves "acme-web", "acme-web-staging", "acme-web-production" deployed and serving their last version until you delete them in Cloudflare.',
         'Nothing was changed.',
@@ -182,7 +182,7 @@ describe('message formatters', () => {
         '  [env.production]: "shop" -> "storefront"',
         '  [env.preview]: "shop-preview" -> (none)',
         'The new names come from package.json "name" (not set) through src/config/templates/wrangler.static.template.toml.',
-        'To keep these deploy targets: write the current names into BOTH src/config/templates/wrangler.static.template.toml and src/config/templates/wrangler.template.toml, then run the switch again.',
+        'To keep these deploy targets: write the current names into BOTH src/config/templates/wrangler.static.template.toml and src/config/templates/cloudflare.config.ts, then run the switch again.',
         'To move them: pnpm mode:static --retarget-workers',
         '  The next deploy then creates the new Workers and leaves "shop", "shop-preview" deployed and serving their last version until you delete them in Cloudflare.',
         'Nothing was changed.',
@@ -270,7 +270,7 @@ describe('message formatters', () => {
   it('formats the message when the rendered template is rejected', () => {
     expect(formatNextRejected('ssr', 'Invalid TOML document: bad key')).toBe(
       [
-        'Mode switch refused: src/config/templates/wrangler.template.toml renders a wrangler.toml that wrangler rejects:',
+        'Mode switch refused: src/config/templates/cloudflare.config.ts renders a cloudflare.config.ts that @cloudflare/config rejects:',
         '    Invalid TOML document: bad key',
         'Nothing was changed.',
       ].join('\n'),

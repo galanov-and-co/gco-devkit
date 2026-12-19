@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
+import { BUILD_OUTPUT } from './build-release.ts';
 import { FRONTEND_MODE_FILE } from './frontend-mode.ts';
 import {
   buildKey,
@@ -36,6 +37,9 @@ function website(files: Record<string, string>): string {
   return dir;
 }
 
+/** The Worker's assets in the Build Output an SSR build writes. */
+const ASSETS = path.join('.cloudflare', 'output', 'v1', 'workers', 'default', 'assets');
+
 describe('sitemapLocs', () => {
   it('reads every <loc> of a sitemap index or a sitemap, unescaping &amp;', () => {
     const xml =
@@ -65,10 +69,10 @@ describe('pageFile', () => {
 });
 
 describe('ssrBuildPaths', () => {
-  it("names the Worker config and the client assets in Astro's outDir for this website", () => {
+  it("names the Build Output's config and assets, and the page list in Astro's outDir for this website", () => {
     expect(ssrBuildPaths('/site')).toEqual({
-      config: path.join('/site', 'dist', COMPONENT_ROOT, 'server', 'wrangler.json'),
-      assets: path.join('/site', 'dist', COMPONENT_ROOT, 'client'),
+      config: path.join('/site', BUILD_OUTPUT, 'config.json'),
+      assets: path.join('/site', ASSETS),
       pages: path.join('/site', 'dist', COMPONENT_ROOT, SERVER_PAGES_FILE),
     });
   });
@@ -102,7 +106,7 @@ describe('servedPages', () => {
   function served(build: (componentDir: string) => string): string {
     const componentDir = website({
       [FRONTEND_MODE_FILE]: "export * from './modes/ssr-workers.ts';\n",
-      [path.join('dist', COMPONENT_ROOT, 'client', 'app.css')]: 'body{}',
+      [path.join(ASSETS, 'app.css')]: 'body{}',
       [path.join(SERVED_PAGES_DIR, 'en', 'index.html')]: '<html>en</html>',
     });
     writeFileSync(
@@ -154,26 +158,34 @@ describe('servedPages', () => {
 
 describe('buildKey', () => {
   it("changes with any file's path or bytes in the build", () => {
-    const componentDir = website({ [path.join('dist', COMPONENT_ROOT, 'client', 'a.js')]: 'a' });
+    const componentDir = website({ [path.join(ASSETS, 'a.js')]: 'a' });
     const first = buildKey(componentDir);
     expect(buildKey(componentDir)).toBe(first);
-    writeFileSync(path.join(componentDir, 'dist', COMPONENT_ROOT, 'client', 'a.js'), 'b');
+    writeFileSync(path.join(componentDir, ASSETS, 'a.js'), 'b');
     const edited = buildKey(componentDir);
     expect(edited).not.toBe(first);
-    writeFileSync(path.join(componentDir, 'dist', COMPONENT_ROOT, 'client', 'b.js'), '');
+    writeFileSync(path.join(componentDir, ASSETS, 'b.js'), '');
     expect(buildKey(componentDir)).not.toBe(edited);
   });
 
   it('tells one file from two whose path and bytes run together', () => {
-    const client = path.join('dist', COMPONENT_ROOT, 'client');
-    const two = buildKey(website({ [path.join(client, 'a')]: 'X', [path.join(client, 'b')]: 'Y' }));
-    expect(buildKey(website({ [path.join(client, 'a')]: 'X' + 'b\0Y' }))).not.toBe(two);
+    const two = buildKey(website({ [path.join(ASSETS, 'a')]: 'X', [path.join(ASSETS, 'b')]: 'Y' }));
+    expect(buildKey(website({ [path.join(ASSETS, 'a')]: 'X' + 'b\0Y' }))).not.toBe(two);
   });
 
-  it('leaves out the state `wrangler dev` keeps beside the config', () => {
-    const componentDir = website({ [path.join('dist', COMPONENT_ROOT, 'client', 'a.js')]: 'a' });
+  it('changes with the page list', () => {
+    const componentDir = website({ [path.join(ASSETS, 'a.js')]: 'a' });
     const before = buildKey(componentDir);
-    const state = path.join(componentDir, 'dist', COMPONENT_ROOT, 'server', '.wrangler', 'state');
+    const pages = path.join(componentDir, 'dist', COMPONENT_ROOT, SERVER_PAGES_FILE);
+    mkdirSync(path.dirname(pages), { recursive: true });
+    writeFileSync(pages, '[]');
+    expect(buildKey(componentDir)).not.toBe(before);
+  });
+
+  it('leaves out the local state a dev server keeps', () => {
+    const componentDir = website({ [path.join(ASSETS, 'a.js')]: 'a' });
+    const before = buildKey(componentDir);
+    const state = path.join(componentDir, BUILD_OUTPUT, '.wrangler', 'state');
     mkdirSync(state, { recursive: true });
     writeFileSync(path.join(state, 'metadata.sqlite'), 'x');
     expect(buildKey(componentDir)).toBe(before);

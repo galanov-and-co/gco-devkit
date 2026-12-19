@@ -1,22 +1,21 @@
 /**
  * What a mode switch may do to the project's Cloudflare Worker names.
  *
- * `wrangler.toml` holds the deploy targets: the top-level `name` and one name
- * per `[env.<name>]`. Step 5 of the switch rewrites that file from the mode's
- * template, so without a check a name the project pinned is silently replaced
- * and the next deploy creates new Workers while the old ones keep serving.
- * `switch-frontend-mode.ts` therefore compares the names before step 1 and
- * refuses a change unless `--retarget-workers` is passed.
+ * Each mode's config file holds the deploy targets. Static mode's `wrangler.toml`: the top-level `name` and one name
+ * per `[env.<name>]`. SSR mode's `cloudflare.config.ts`: the `worker.name` of each mode's case, `development` read as
+ * the top level and `staging` and `production` as the environments of the same names. Step 5 of the switch writes the
+ * next mode's file from its template and deletes the other, so without a check a name the project pinned is silently
+ * replaced and the next deploy creates new Workers while the old ones keep serving. `switch-frontend-mode.ts`
+ * therefore compares the names before step 1 and refuses a change unless `--retarget-workers` is passed.
  *
- * This module is the dependency-free half of that check: argument parsing,
- * the name diff and every message the check prints. It does no I/O, so
- * devkit's own test run covers it. The wrangler-backed reader lives in
- * `wrangler-worker-names.ts`.
+ * This module is the dependency-free half of that check: argument parsing, the comparison, the name diff and every
+ * message the check prints. It does no I/O of its own, so devkit's own test run covers it. The readers live in
+ * `wrangler-worker-names.ts` (wrangler's) and `cloudflare-config-names.ts` (`@cloudflare/config`'s).
  */
 
 export type Mode = 'static' | 'ssr';
 
-/** The Worker names one `wrangler.toml` deploys to. `undefined` = no name. */
+/** The Worker names one config file deploys to. `undefined` = no name. */
 export interface WorkerNames {
   readonly topLevel: string | undefined;
   /** Every `env` key the file declares itself, in file order. */
@@ -83,15 +82,24 @@ export function parseSwitchArgs(argv: readonly string[]): {
 }
 
 /**
- * Returns the rendered wrangler template filename for the given mode. The
- * scaffold source is `.toml.eta`, but Eta removes that suffix before the mode
- * script reads it. Both modes generate a wrangler.toml; only the template shape
- * differs.
- * Static mode: thin locale-router Worker (`main`) + assets config.
- * SSR mode:    Astro Worker entrypoint (`main`) + assets config.
+ * Returns the rendered template filename for the given mode, under `src/config/templates/`. The scaffold sources end
+ * in `.eta`, which Eta removes before the mode script reads them.
+ *
+ * Static mode: `wrangler.toml`, the thin locale-router Worker (`main`) and the assets config.
+ * SSR mode:    `cloudflare.config.ts`, the Astro Worker entrypoint, the assets config and each mode's Worker.
  */
-export function wranglerTemplateFilename(mode: Mode): string {
-  return mode === 'static' ? 'wrangler.static.template.toml' : 'wrangler.template.toml';
+export function modeTemplateFilename(mode: Mode): string {
+  return mode === 'static' ? 'wrangler.static.template.toml' : 'cloudflare.config.ts';
+}
+
+/** The config file a mode writes at the website root: the other mode's is deleted. */
+export function configFilename(mode: Mode): string {
+  return mode === 'static' ? 'wrangler.toml' : 'cloudflare.config.ts';
+}
+
+/** The tool whose reader grades a config file, as the messages name it. */
+function readerName(file: string): string {
+  return file === 'wrangler.toml' ? 'wrangler' : '@cloudflare/config';
 }
 
 /**
@@ -140,10 +148,10 @@ export function diffVarKeys(current: VarKeys, next: VarKeys): LostVar[] {
  * names what the product must add to its own template.
  */
 export function formatLostVars(mode: Mode, lost: readonly LostVar[]): string[] {
-  const template = `src/config/templates/${wranglerTemplateFilename(mode)}`;
+  const template = `src/config/templates/${modeTemplateFilename(mode)}`;
   return lost.map(
     ({ table, key }) =>
-      `Warning: the ${mode} wrangler.toml keeps no ${key} (${table} vars): add it to ${template} and switch again.`,
+      `Warning: the ${mode} ${configFilename(mode)} keeps no ${key} (${table} vars): add it to ${template} and switch again.`,
   );
 }
 
@@ -190,14 +198,15 @@ export function formatRetargetRefusal(options: {
   changes: readonly WorkerNameChange[];
   mode: Mode;
   packageName: unknown;
+  currentFile?: string;
 }): string {
-  const { changes, mode, packageName } = options;
+  const { changes, mode, packageName, currentFile = 'wrangler.toml' } = options;
   const source = typeof packageName === 'string' ? JSON.stringify(packageName) : 'not set';
   return [
-    'Mode switch refused: wrangler.toml declares Worker names this switch would change.',
+    `Mode switch refused: ${currentFile} declares Worker names this switch would change.`,
     ...changeLines(changes),
-    `The new names come from package.json "name" (${source}) through ${TEMPLATE_DIR}/${wranglerTemplateFilename(mode)}.`,
-    `To keep these deploy targets: write the current names into BOTH ${TEMPLATE_DIR}/${wranglerTemplateFilename('static')} and ${TEMPLATE_DIR}/${wranglerTemplateFilename('ssr')}, then run the switch again.`,
+    `The new names come from package.json "name" (${source}) through ${TEMPLATE_DIR}/${modeTemplateFilename(mode)}.`,
+    `To keep these deploy targets: write the current names into BOTH ${TEMPLATE_DIR}/${modeTemplateFilename('static')} and ${TEMPLATE_DIR}/${modeTemplateFilename('ssr')}, then run the switch again.`,
     `To move them: pnpm mode:${mode} ${RETARGET_FLAG}`,
     `  The next deploy then creates the new Workers and leaves ${oldNames(changes)} deployed and serving their last version until you delete them in Cloudflare.`,
     NOTHING_CHANGED,
@@ -213,10 +222,14 @@ export function formatRetargetNotice(changes: readonly WorkerNameChange[]): stri
   ].join('\n');
 }
 
-/** Wrangler cannot be loaded. The flag does not bypass an install fault. */
-export function formatReaderUnavailable(websiteRoot: string, reason: string): string {
+/** A config reader cannot be loaded. The flag does not bypass an install fault. */
+export function formatReaderUnavailable(
+  websiteRoot: string,
+  reason: string,
+  reader: 'wrangler' | '@cloudflare/config' = 'wrangler',
+): string {
   return [
-    `Mode switch refused: cannot load wrangler's config reader from ${websiteRoot} (${reason}). Run pnpm install.`,
+    `Mode switch refused: cannot load ${reader}'s config reader from ${websiteRoot} (${reason}). Run pnpm install.`,
     NOTHING_CHANGED,
   ].join('\n');
 }
@@ -244,10 +257,10 @@ export function formatReaderFault(
   ].join('\n');
 }
 
-/** Wrangler rejects the existing file, so its names cannot be compared. */
-export function formatCurrentRejected(message: string): string {
+/** The reader rejects the existing file, so its names cannot be compared. */
+export function formatCurrentRejected(message: string, currentFile = 'wrangler.toml'): string {
   return [
-    'Mode switch refused: wrangler rejects the existing wrangler.toml, so its Worker names cannot be compared:',
+    `Mode switch refused: ${readerName(currentFile)} rejects the existing ${currentFile}, so its Worker names cannot be compared:`,
     ...indent(message),
     `Fix the file, or pass ${RETARGET_FLAG} to overwrite it.`,
     NOTHING_CHANGED,
@@ -255,14 +268,15 @@ export function formatCurrentRejected(message: string): string {
 }
 
 /** A rejected existing file with the flag: it is overwritten. */
-export function formatCurrentRejectedOverwrite(): string {
-  return `[0/7] wrangler rejects the existing wrangler.toml; overwriting it (${RETARGET_FLAG}).`;
+export function formatCurrentRejectedOverwrite(currentFile = 'wrangler.toml'): string {
+  return `[0/7] ${readerName(currentFile)} rejects the existing ${currentFile}; overwriting it (${RETARGET_FLAG}).`;
 }
 
-/** The mode template renders a file wrangler rejects. Never written. */
+/** The mode template renders a file its reader rejects. Never written. */
 export function formatNextRejected(mode: Mode, message: string): string {
+  const file = configFilename(mode);
   return [
-    `Mode switch refused: ${TEMPLATE_DIR}/${wranglerTemplateFilename(mode)} renders a wrangler.toml that wrangler rejects:`,
+    `Mode switch refused: ${TEMPLATE_DIR}/${modeTemplateFilename(mode)} renders a ${file} that ${readerName(file)} rejects:`,
     ...indent(message),
     NOTHING_CHANGED,
   ].join('\n');
@@ -304,8 +318,9 @@ export type ComparisonResult =
  */
 export function decidePreflight(
   result: ComparisonResult,
-  context: { retargetWorkers: boolean; mode: Mode; packageName: unknown },
+  context: { retargetWorkers: boolean; mode: Mode; packageName: unknown; currentFile?: string },
 ): { refusal: string } | { notice: string } {
+  const currentFile = context.currentFile ?? 'wrangler.toml';
   switch (result.kind) {
     case 'reader-fault':
       return { refusal: formatReaderFault(result) };
@@ -313,8 +328,8 @@ export function decidePreflight(
       return { refusal: formatNextRejected(context.mode, result.message) };
     case 'current-rejected':
       return context.retargetWorkers
-        ? { notice: formatCurrentRejectedOverwrite() }
-        : { refusal: formatCurrentRejected(result.message) };
+        ? { notice: formatCurrentRejectedOverwrite(currentFile) }
+        : { refusal: formatCurrentRejected(result.message, currentFile) };
     case 'compared': {
       const changes = diffWorkerNames(result.current, result.next);
       if (changes.length === 0) {
@@ -327,8 +342,54 @@ export function decidePreflight(
               changes,
               mode: context.mode,
               packageName: context.packageName,
+              currentFile,
             }),
           };
     }
   }
+}
+
+/** One side of a comparison: how to read a config file's names and, if its reader can, its vars. */
+export interface ConfigSide {
+  /** The file's Worker names. Throws, with the reader's message, when the reader rejects the file. */
+  readonly names: () => Promise<WorkerNames>;
+  /** The file's own `vars` keys, by table. */
+  readonly varKeys?: () => Promise<VarKeys>;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Compares two config files' Worker names, of either mode's kind. The next file is read first, so a template fault
+ * is reported before a choice the flag could make; then the current one. A reader that proves itself on a known file
+ * (`wrangler-worker-names.ts`'s canary) does so before this runs.
+ */
+export async function compareConfigNames(sides: {
+  next: ConfigSide;
+  current: ConfigSide;
+}): Promise<ComparisonResult> {
+  let next: WorkerNames;
+  try {
+    next = await sides.next.names();
+  } catch (error) {
+    return { kind: 'next-rejected', message: messageOf(error) };
+  }
+  let current: WorkerNames;
+  try {
+    current = await sides.current.names();
+  } catch (error) {
+    return { kind: 'current-rejected', message: messageOf(error) };
+  }
+  if (sides.current.varKeys === undefined || sides.next.varKeys === undefined) {
+    return { kind: 'compared', current, next };
+  }
+  return {
+    kind: 'compared',
+    current,
+    next,
+    currentVars: await sides.current.varKeys(),
+    nextVars: await sides.next.varKeys(),
+  };
 }

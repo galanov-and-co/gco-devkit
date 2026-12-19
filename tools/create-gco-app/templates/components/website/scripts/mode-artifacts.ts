@@ -2,8 +2,13 @@
  * Build outputs that belong to one website mode and must not survive a switch
  * out of it.
  *
- * The one that bites is `.wrangler/deploy/config.json`. The Cloudflare adapter
- * writes it during an SSR build as a redirect to `dist/server/wrangler.json`.
+ * `.cloudflare/output/` is an SSR build's Build Output, which `cf deploy --prebuilt` deploys and `astro preview`
+ * serves. A switch to static leaves it describing a Worker the website no longer builds, and a later switch back
+ * would find a build of the old sources.
+ *
+ * `.wrangler/deploy/config.json` is what bit before. The Cloudflare adapter before
+ * version 15 wrote it during an SSR build as a redirect to `dist/server/wrangler.json`,
+ * and a website switched after such a build may still hold it.
  * A switch to static rebuilds `dist/` without that file, and `wrangler dev`
  * then refuses to start at all:
  *
@@ -35,7 +40,7 @@ import path from 'node:path';
  * mode would leave the static → SSR direction to be reasoned about separately,
  * and that is the kind of cell a fix forgets.
  */
-export const MODE_BUILD_ARTIFACTS = ['.wrangler/deploy/config.json'] as const;
+export const MODE_BUILD_ARTIFACTS = ['.cloudflare/output', '.wrangler/deploy/config.json'] as const;
 
 /**
  * Remove every {@link MODE_BUILD_ARTIFACTS} entry under `root`.
@@ -48,12 +53,15 @@ export async function removeStaleModeArtifacts(root: string): Promise<string[]> 
   const removed: string[] = [];
 
   for (const relative of MODE_BUILD_ARTIFACTS) {
+    const target = path.join(root, relative);
     try {
-      await fs.unlink(path.join(root, relative));
-      removed.push(relative);
+      await fs.lstat(target);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
     }
+    await fs.rm(target, { recursive: true, force: true });
+    removed.push(relative);
   }
 
   return removed;
