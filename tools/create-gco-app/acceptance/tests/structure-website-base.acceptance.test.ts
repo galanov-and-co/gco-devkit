@@ -9,8 +9,9 @@
  * Three things make this worth a scenario-wide sweep at the structure tier:
  *
  *  1. **`base` and `outDir` are one decision, not two.** Astro's `base` is a
- *     SERVING prefix and `outDir` an OUTPUT path; both wrangler templates point
- *     `[assets] directory` at the PARENT `dist`. Only the pairing keeps the URL
+ *     SERVING prefix and `outDir` an OUTPUT path; the static wrangler template
+ *     points `[assets] directory` at the PARENT `dist`, and in SSR mode the
+ *     adapter's Build Output names the assets. Only the pairing keeps the URL
  *     a page is generated for and the file that answers it in agreement — a
  *     conditional `base: '/'` with `outDir: 'dist/<name>/'` builds clean and
  *     404s every page on a Workers Static Assets deploy. So every assertion
