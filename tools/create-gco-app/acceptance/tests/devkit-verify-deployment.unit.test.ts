@@ -46,9 +46,8 @@ interface Options {
   hasMain?: boolean;
   /** The config arguments the tail ran with; absent, `--env <environment>`. */
   tailTarget?: string[];
-  /** A Build Output release's Worker, probed by `cf observability tail`, and why it cannot be. */
+  /** A Build Output release's Worker, tailed by name. */
   cfWorker?: string;
-  probeBlocker?: string;
   marker: string;
 }
 interface VerifyModule {
