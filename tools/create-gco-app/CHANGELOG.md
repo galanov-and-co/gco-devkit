@@ -1,5 +1,19 @@
 # Changelog
 
+## [10.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.5.0...create-gco-app-v10.6.0) (2026-12-19)
+
+
+### Features
+
+* **create-gco-app:** build SSR websites with the Cloudflare Vite plugin 2 and deploy them with cf ([#2089](https://github.com/galanov-and-co/gco-devkit/issues/2089)) ([6e83741](https://github.com/galanov-and-co/gco-devkit/commit/6e83741c685e12883f865abeddae4715e7c30afa))
+
+
+### Bug Fixes
+
+* **ci:** read the release PR's CI runs by head SHA in the release gate ([#2093](https://github.com/galanov-and-co/gco-devkit/issues/2093)) ([4b45c0a](https://github.com/galanov-and-co/gco-devkit/commit/4b45c0a5f7c57f1d1e7de9c8a0598a6beee803d3))
+* **create-gco-app:** keep scaffolded Lighthouse reports off public storage ([#2100](https://github.com/galanov-and-co/gco-devkit/issues/2100)) ([4bd2949](https://github.com/galanov-and-co/gco-devkit/commit/4bd29497ea5b0c82b68130a65988eeeb2728a587))
+* **secret-scan:** catch fal keys and Authorization: Key headers, and scan merge commits ([#2094](https://github.com/galanov-and-co/gco-devkit/issues/2094)) ([45a6dbe](https://github.com/galanov-and-co/gco-devkit/commit/45a6dbee1dbd81f308d0c29a3c904917c431edc2))
+
 ## [10.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.4.0...create-gco-app-v10.5.0) (2026-12-19)
 
 
