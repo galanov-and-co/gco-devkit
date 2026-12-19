@@ -5,8 +5,9 @@
  *   node tools/create-gco-app/scripts/release-gate.mjs decide [--before-merge]
  *
  * It posts the commit status `create-gco-app release gate` on that pull request's head. `devkit-release-gate.yml` runs
- * it from `main`'s checkout after every `Release` run on `main`, after every `CI` run on the release branch, and daily;
- * a release step runs it with `--before-merge` immediately before it merges. Every other pull request gets `success`
+ * it from `main`'s checkout after every `Release` run on `main`, when a `CI` run on any
+ * `release-please--branches--main--components--*` branch is requested and when it completes, and daily; a release
+ * step runs it with `--before-merge` immediately before it merges. Every other pull request gets `success`
  * from the `release-gate` job in `devkit-ci.yml`, which posts the same context. The script needs no install.
  *
  * WHY. create-gco-app's catalog names the first-party packages a scaffold installs. The acceptance suite links the
@@ -60,8 +61,8 @@
  * `--before-merge` exits 1, since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`. It
  * reads the run as plain `decide` does, so the required status carries the run's reasons on every
  * trigger, and the check before a merge refuses a run made before `main` last moved `tools/create-gco-app/`. A plain
- * `decide` on a Release trigger or the cron while the release PR's `CI` run is in progress posts `failure`; that run's
- * own completion decides again.
+ * `decide` on any trigger while the release PR's `CI` run is in progress posts `failure`, its own requested trigger
+ * included; that run's completion decides again.
  */
 
 import { execFileSync } from 'node:child_process';
