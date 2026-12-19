@@ -411,16 +411,6 @@ describe('version probe', () => {
     expect(row.detail).not.toMatch(/lacks|Workers Tail › Read/);
   });
 
-  // An SSR release tails its flattened config: the hint prints that command, never the --env form, which names the
-  // Worker <name>-<env>-<env> on that file (gco-devkit#739).
-  it('a tail of an SSR release that exits names the --config command that ran', async () => {
-    const tailTarget = ['--config', 'dist/production/server/wrangler.json'];
-    const row = await check('Version probe', { versionId: 'v1', hasMain: true, tailTarget }, { spawnTail: stubTail('auth-fail') });
-    expect(row.result).toBe('fail');
-    expect(row.detail).toContain('`wrangler tail --config dist/production/server/wrangler.json --version-id v1`');
-    expect(row.detail).not.toContain('--env');
-  });
-
   // npx leaves wrangler as a grandchild sharing the output pipe. The proof run hung for the
   // job's whole timeout after every check had passed, because that grandchild outlived the probe.
   it('stops the whole tail process tree, grandchildren included', async () => {
@@ -638,8 +628,7 @@ describe('verify.mjs as the composite runs it', () => {
   });
 });
 
-// The version probe's tail reads the config the deploy read (gco-devkit#739): an SSR release's
-// flattened dist/<env>/server/wrangler.json by --config with no --env, else wrangler.toml with --env.
+// The version probe's tail reads the config the deploy read: wrangler.toml with --env, or a Build Output's Worker.
 describe('configFor: the config the tail reads', () => {
   let dir = '';
   let readerDir = '';
@@ -668,22 +657,12 @@ describe('configFor: the config the tail reads', () => {
     });
   });
 
-  it('an SSR release: its own config with --config, and its main', async () => {
+  it('a Wrangler SSR build is refused, as the deploy refuses it', async () => {
     const service = path.join(dir, 'ssr');
-    mkdirSync(service, { recursive: true });
+    mkdirSync(path.join(service, 'dist', 'production', 'server'), { recursive: true });
     writeFileSync(path.join(service, 'wrangler.toml'), TOML);
-    for (const env of ['staging', 'production']) {
-      mkdirSync(path.join(service, 'dist', env, 'server'), { recursive: true });
-      writeFileSync(path.join(service, 'dist', env, 'server', 'entry.mjs'), 'export default {};\n');
-      writeFileSync(
-        path.join(service, 'dist', env, 'server', 'wrangler.json'),
-        JSON.stringify({ name: `w-${env}`, main: 'entry.mjs', compatibility_date: '2026-01-01', targetEnvironment: env }),
-      );
-    }
-    expect(await verify.configFor(service, 'production', readerDir)).toEqual({
-      hasMain: true,
-      target: ['--config', path.join('dist', 'production', 'server', 'wrangler.json')],
-    });
+    writeFileSync(path.join(service, 'dist', 'production', 'server', 'wrangler.json'), '{}');
+    await expect(verify.configFor(service, 'production', readerDir)).rejects.toThrow(/holds a Wrangler SSR build/);
   });
 });
 

@@ -1,33 +1,24 @@
 #!/usr/bin/env node
 /**
- * Which wrangler config a deploy reads, chosen by the layout of the built output in `dist/`
- * (gco-devkit#739). Callers pass nothing new: the release archive's layout decides.
+ * Which config a deploy reads, chosen by the layout of the built output in `dist/`. Callers pass
+ * nothing new: the release archive's layout decides.
  *
  *   dist/<env>/[<base>/]config.json, beside workers/default/worker.config.json
  *       a Build Output release (a Vite-built website, `astro build --mode <env>`): deployed by `cf`.
  *       The root `config.json` records the mode the build ran in (`buildContext.mode`), which must
  *       be <env> exactly. The tree is restored into a deploy directory of its own
  *       (`restoreBuildOutput`) and every `cf` call runs there, never in the checkout.
- *   dist/<env>/[<base>/]server/wrangler.json
- *       an SSR release: one build per environment, each built by `build:release` with
- *       CLOUDFLARE_ENV=<env> and moved whole into dist/<env>/ (a website built under a base, one of
- *       several in a repository, writes its build under dist/<base>/). The adapter flattened that
- *       environment's name, routes and bindings into the file and recorded it as
- *       `targetEnvironment`, which must be <env>. The deploy reads the file with `--config` and NO
- *       `--env`: wrangler applies `--env` to it again and names the Worker `<name>-<env>-<env>`
- *       (wrangler 4.164.0).
- *   no wrangler.json under dist/
- *       the static path, unchanged: `wrangler.toml` with `--env`.
- *   any other wrangler.json
- *       refused. One without `targetEnvironment` is an SSR build made without CLOUDFLARE_ENV (the
- *       top-level Worker, no routes); otherwise the release holds no build for this environment.
+ *   no Build Output under dist/
+ *       the static path: `wrangler.toml` with `--env`.
+ *   a `server/wrangler.json` anywhere under dist/
+ *       refused: a Wrangler SSR build, which the Astro adapter wrote before version 15. CI deploys
+ *       no such release; the first Build Output release is the oldest SSR release it can deploy.
  *
  * `node deploy-target.mjs` runs in the service directory with ENVIRONMENT set and writes the step
- * outputs `layout` (static | ssr | cf) and `config` (the SSR config or the Build Output root,
- * relative to the service directory; empty on the static path). On the cf path it also restores
- * the tree into DEPLOY_DIR and writes `deploy-dir` and `worker` (the Worker name). On the SSR path
- * the deploy step, the route guard and the read-back take that `config` output as
- * WRANGLER_CONFIG; verify-deployment, a separate action, calls `deployTarget` itself.
+ * outputs `layout` (static | cf) and `config` (the Build Output root, relative to the service
+ * directory; empty on the static path). On the cf path it also restores the tree into DEPLOY_DIR
+ * and writes `deploy-dir` and `worker` (the Worker name). verify-deployment, a separate action,
+ * calls `deployTarget` itself.
  */
 
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -41,41 +32,20 @@ export class TargetError extends Error {
   }
 }
 
-const WRITTEN = path.join('server', 'wrangler.json');
+/** Where a Wrangler SSR build (the Astro adapter before version 15) wrote its Worker's config. */
+const WRANGLER_SSR_CONFIG = path.join('server', 'wrangler.json');
 
-/** `<rel>/server/wrangler.json` and every `<rel>/<x>/server/wrangler.json` under `serviceDir`, sorted. */
-function configsIn(serviceDir, rel) {
+/** Every `server/wrangler.json` under `dist/`, at most two directories below it, relative to `serviceDir`, sorted. */
+export function wranglerSsrBuilds(serviceDir, rel = 'dist', depth = 2) {
   const dir = path.join(serviceDir, rel);
   if (!existsSync(dir)) return [];
-  const found = existsSync(path.join(dir, WRITTEN)) ? [path.join(rel, WRITTEN)] : [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory() && existsSync(path.join(dir, entry.name, WRITTEN))) {
-      found.push(path.join(rel, entry.name, WRITTEN));
+  const found = existsSync(path.join(dir, WRANGLER_SSR_CONFIG)) ? [path.join(rel, WRANGLER_SSR_CONFIG)] : [];
+  if (depth > 0) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) found.push(...wranglerSsrBuilds(serviceDir, path.join(rel, entry.name), depth - 1));
     }
   }
   return found.sort();
-}
-
-/** Every `wrangler.json` an SSR build wrote under `dist/`, two directories deep at most, relative to `serviceDir`. */
-export function writtenConfigs(serviceDir) {
-  const found = configsIn(serviceDir, 'dist');
-  const dist = path.join(serviceDir, 'dist');
-  if (existsSync(dist)) {
-    for (const entry of readdirSync(dist, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        for (const file of configsIn(serviceDir, path.join('dist', entry.name))) {
-          if (!found.includes(file)) found.push(file);
-        }
-      }
-    }
-  }
-  return found.sort();
-}
-
-/** The environment the adapter flattened into `file` (its `targetEnvironment`), or undefined. */
-export function builtFor(serviceDir, file) {
-  const written = JSON.parse(readFileSync(path.join(serviceDir, file), 'utf-8'));
-  return typeof written.targetEnvironment === 'string' ? written.targetEnvironment : undefined;
 }
 
 /** Where a Build Output root keeps its entry Worker's config. */
@@ -124,13 +94,18 @@ export function deployTarget(serviceDir, environment) {
   if (environment === '' || environment.includes('/') || environment.startsWith('.')) {
     throw new TargetError(`"${environment}" is not an environment name.`);
   }
+  const retired = wranglerSsrBuilds(serviceDir);
+  if (retired.length > 0) {
+    throw new TargetError(
+      `dist/ holds a Wrangler SSR build (${retired.join(', ')}), a layout CI no longer deploys. An SSR website ` +
+        'deploys a Build Output per environment (cloudflare.config.ts and cf); a release made before its first ' +
+        'such release cannot be redeployed by CI.',
+    );
+  }
   const outputs = buildOutputsIn(serviceDir, path.join('dist', environment));
   if (outputs.length > 0) {
     if (outputs.length > 1) {
       throw new TargetError(`dist/${environment}/ holds more than one Build Output: ${outputs.join(', ')}.`);
-    }
-    if (configsIn(serviceDir, path.join('dist', environment)).length > 0) {
-      throw new TargetError(`dist/${environment}/ holds both a Build Output and a Wrangler SSR config; a release holds one.`);
     }
     const config = outputs[0];
     const { mode, worker } = readBuildOutput(path.join(serviceDir, config));
@@ -149,32 +124,7 @@ export function deployTarget(serviceDir, environment) {
   if (elsewhere.length > 0) {
     throw new TargetError(`the release holds no Build Output for ${environment} (dist/${environment}/ has none); it has ${elsewhere.join(', ')}.`);
   }
-  const own = configsIn(serviceDir, path.join('dist', environment));
-  if (own.length > 1) {
-    throw new TargetError(`dist/${environment}/ holds more than one Worker config: ${own.join(', ')}.`);
-  }
-  if (own.length === 1) {
-    const config = own[0];
-    const built = builtFor(serviceDir, config);
-    if (built !== environment) {
-      throw new TargetError(
-        `${config} was built for ${built === undefined ? 'no environment (no CLOUDFLARE_ENV)' : JSON.stringify(built)}, ` +
-          `not ${environment}: release an SSR website through its \`build:release\` script.`,
-      );
-    }
-    return { layout: 'ssr', config };
-  }
-  const found = writtenConfigs(serviceDir);
-  if (found.length === 0) return { layout: 'static', config: '' };
-  const unflattened = found.filter((file) => builtFor(serviceDir, file) === undefined);
-  if (unflattened.length > 0) {
-    throw new TargetError(
-      `dist/ holds an SSR build made without CLOUDFLARE_ENV (${unflattened.join(', ')}): it deploys the ` +
-        'top-level Worker with no routes. Release an SSR website through its `build:release` script ' +
-        '(`pnpm mode:ssr` writes it), which builds each environment into dist/<env>/.',
-    );
-  }
-  throw new TargetError(`the release holds no SSR build for ${environment} (dist/${environment}/ has none); it has ${found.join(', ')}.`);
+  return { layout: 'static', config: '' };
 }
 
 /** Files whose presence in the deploy directory or any directory above it would change what `cf` loads. */
@@ -213,16 +163,6 @@ export function restoreBuildOutput(serviceDir, target, deployDir, checkout) {
   return into;
 }
 
-/** The wrangler arguments that select the config: `--config <file>` for SSR, `--env <env>` otherwise. */
-export function wranglerTarget(target, environment) {
-  return target.layout === 'ssr' ? ['--config', target.config] : ['--env', environment];
-}
-
-/** The environment wrangler's config reader takes: none for the flattened SSR config. */
-export function readerEnvironment(target, environment) {
-  return target.layout === 'ssr' ? undefined : environment;
-}
-
 function main() {
   const environment = process.env.ENVIRONMENT ?? '';
   const target = deployTarget(process.cwd(), environment);
@@ -234,11 +174,7 @@ function main() {
     console.log(`Build Output release: ${target.config} (mode ${environment}), Worker ${target.worker}, restored into ${deployDir}`);
     outputs += `deploy-dir=${path.resolve(deployDir)}\nworker=${target.worker}\n`;
   } else {
-    console.log(
-      target.layout === 'ssr'
-        ? `SSR release: deploying ${target.config} (--config, no --env)`
-        : `Static layout: deploying wrangler.toml --env ${environment}`,
-    );
+    console.log(`Static layout: deploying wrangler.toml --env ${environment}`);
   }
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, outputs);
 }

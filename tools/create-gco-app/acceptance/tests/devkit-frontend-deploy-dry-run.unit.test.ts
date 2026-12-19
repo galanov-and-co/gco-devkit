@@ -6,10 +6,9 @@
  * conditions is held here: no step installs, `GH_PACKAGES_TOKEN` is blanked, and
  * `deploy-workers` gets `dry-run: 'true'` (anything else would deploy). Every later step waits
  * on the config step. That step's script is then run with `bash -e`, as GitHub runs it, against
- * three frontends: none chose a mode, static, and SSR (skipped: its release deploys a build made for each
- * environment, gco-devkit#739, and this job holds the pull-request build). The mode
- * fixtures go through the template's own `parseFrontendMode` too, so renaming a mode file in
- * the template reddens them before it silently stops the SSR skip.
+ * frontends that chose no mode, static, and SSR without cloudflare.config.ts (dry-run: deploy-workers refuses a
+ * Wrangler SSR build there, as at a deploy). The mode fixtures go through the template's own
+ * `parseFrontendMode` too.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -145,10 +144,8 @@ describe('deploy_dry_run config step', () => {
     expect(stdout).toMatch(/^::notice::apps\/frontend has no wrangler\.toml/);
   });
 
-  it('skips an SSR frontend: its release deploys a build made for each environment (gco-devkit#739)', () => {
-    const { output, stdout } = run('ssr');
-    expect(output).toBe('dry-run=false\n');
-    expect(stdout).toMatch(/^::notice::apps\/frontend is in SSR mode: its release deploys a build made for each environment.*gco-devkit#739/);
+  it('dry-runs an SSR frontend without cloudflare.config.ts: no mode skips the dry run', () => {
+    expect(run('ssr')).toEqual({ output: 'dry-run=true\n', stdout: '' });
   });
 });
 

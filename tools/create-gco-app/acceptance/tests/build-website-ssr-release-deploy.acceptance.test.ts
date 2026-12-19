@@ -1,6 +1,6 @@
 /**
  * build — an SSR website's release deploys through `deploy-workers` from a checkout with nothing
- * installed (gco-devkit#739).
+ * installed.
  *
  * In SSR mode `astro build --mode <env>` writes that mode's Build Output (the Worker's name, routes
  * and bindings), so the release holds one build per environment: `build:release` (which
@@ -204,7 +204,6 @@ async function routeGuard(
       CLOUDFLARE_API_TOKEN: 'test-token',
       CLOUDFLARE_API_BASE_URL: base,
       GITHUB_OUTPUT: githubOutput,
-      WRANGLER_CONFIG: '',
       BUILD_OUTPUT: buildOutput,
     },
     unsetEnv: isTestRunnerEnv,

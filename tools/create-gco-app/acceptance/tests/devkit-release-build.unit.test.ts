@@ -1,8 +1,9 @@
 /**
- * UNIT — `gco-release-upload-artifacts.yml`'s Build and Verify build artifacts steps, EXECUTED
- * (gco-devkit#739). A service that declares `build:release` (an SSR website, which `pnpm mode:ssr`
- * gives it) is released by it, one build per environment; every other service runs `pnpm run build`
- * as before. A dist/ holding one SSR build made without CLOUDFLARE_ENV is refused before upload.
+ * UNIT — `gco-release-upload-artifacts.yml`'s Build and Verify build artifacts steps, EXECUTED.
+ * A service that declares `build:release` (an SSR website, which `pnpm mode:ssr` gives it) is
+ * released by it, one Build Output per environment; every other service runs `pnpm run build` as
+ * before. A dist/ holding a Wrangler SSR build (`server/wrangler.json`, which the Astro adapter wrote
+ * before version 15) is refused before upload: deploy-workers no longer deploys that layout.
  *
  * The step bodies are read from the workflow and run with `bash -e`, as GitHub runs a `run:` step,
  * with a stub `pnpm` that records its arguments.
@@ -38,17 +39,17 @@ afterAll(() => {
   if (work) rmSync(work, { recursive: true, force: true });
 });
 
-/** `dist` maps each file under dist/ to its content; a config's is its `targetEnvironment` (undefined: none). */
-function run(name: string, scripts: Record<string, string>, dist: Record<string, string | undefined> = {}) {
+/** `dist` lists the files written under dist/. */
+function run(name: string, scripts: Record<string, string>, dist: string[] = []) {
   const dir = mkdtempSync(path.join(work, 'service-'));
   const bin = path.join(dir, '.bin');
   mkdirSync(bin);
   writeFileSync(path.join(bin, 'pnpm'), `#!/usr/bin/env bash\necho "$*" >> '${dir}/.calls'\n`);
   chmodSync(path.join(bin, 'pnpm'), 0o755);
   writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'svc', scripts }));
-  for (const [file, targetEnvironment] of Object.entries(dist)) {
+  for (const file of dist) {
     mkdirSync(path.dirname(path.join(dir, 'dist', file)), { recursive: true });
-    writeFileSync(path.join(dir, 'dist', file), JSON.stringify({ targetEnvironment }));
+    writeFileSync(path.join(dir, 'dist', file), '{}');
   }
   let code = 0;
   let out = '';
@@ -95,29 +96,19 @@ describe('Build', () => {
 
 describe('Verify build artifacts', () => {
   it('a static build passes', () => {
-    expect(run('Verify build artifacts', {}, { 'index.html': undefined }).code).toBe(0);
+    expect(run('Verify build artifacts', {}, ['index.html']).code).toBe(0);
   });
 
   it.each([
-    ['at dist/<env>/', { 'staging/server/wrangler.json': 'staging', 'production/server/wrangler.json': 'production' }],
-    [
-      'under a base',
-      { 'staging/main/server/wrangler.json': 'staging', 'production/main/server/wrangler.json': 'production' },
-    ],
-  ])('an SSR release %s passes', (_label, dist) => {
-    const r = run('Verify build artifacts', {}, dist);
-    expect(r.code, r.out).toBe(0);
+    ['server/wrangler.json'],
+    ['main/server/wrangler.json'],
+    ['staging/server/wrangler.json'],
+    ['staging/main/server/wrangler.json'],
+  ])('a Wrangler SSR build at dist/%s is refused', (file) => {
+    const r = run('Verify build artifacts', {}, [file, 'client/index.html']);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`::error::dist/${file} is a Wrangler SSR build, a layout CI no longer deploys`);
   });
-
-  it.each([['server/wrangler.json'], ['main/server/wrangler.json'], ['staging/main/server/wrangler.json']])(
-    'an SSR build made without CLOUDFLARE_ENV at dist/%s is refused, naming build:release',
-    (file) => {
-      const r = run('Verify build artifacts', {}, { [file]: undefined, 'client/index.html': undefined });
-      expect(r.code).toBe(1);
-      expect(r.out).toContain(`::error::dist/${file} is an SSR build made without CLOUDFLARE_ENV.`);
-      expect(r.out).toContain('build:release');
-    },
-  );
 
   it('an empty dist/ still fails as before', () => {
     const r = run('Verify build artifacts', {});

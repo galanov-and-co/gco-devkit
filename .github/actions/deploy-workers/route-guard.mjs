@@ -16,9 +16,7 @@
  *
  * Runs in the service directory. Environment: READER_DIR (from install-wrangler-reader.sh),
  * ENVIRONMENT, ROUTE_CHANGE ('true' or anything else), CLOUDFLARE_API_TOKEN, and optionally
- * CLOUDFLARE_API_BASE_URL (tests point it at a local server) and WRANGLER_CONFIG, the SSR
- * release's config from deploy-target.mjs, read with no environment (empty: wrangler.toml with
- * ENVIRONMENT).
+ * CLOUDFLARE_API_BASE_URL (tests point it at a local server). wrangler.toml is read for ENVIRONMENT.
  *
  * Both modes refuse a config the guard cannot check: a `custom_domain`, a route given by
  * `zone_id` or as a bare string, and a declared pattern another script holds. A config with no
@@ -313,7 +311,6 @@ export async function runGuard({
   environment,
   routeChange,
   configPath,
-  flattened = false,
   buildOutput,
   read,
   fetch,
@@ -322,19 +319,11 @@ export async function runGuard({
 }) {
   const environmentKind = environmentClass(environment);
   if (environmentKind === undefined) throw new GuardError(`${unknownEnvironment(environment)}.`);
-  // A Build Output release's Worker config is final for its mode. An SSR release's config is flattened
-  // for its environment: read with no environment, as the deploy is.
+  // A Build Output release's Worker config is final for its mode.
   const config =
-    buildOutput !== undefined
-      ? buildOutputConfig(buildOutput)
-      : effectiveConfig(read, configPath, flattened ? undefined : environment);
+    buildOutput !== undefined ? buildOutputConfig(buildOutput) : effectiveConfig(read, configPath, environment);
   const { name: script, routes } = config;
-  const source =
-    buildOutput !== undefined
-      ? 'Build Output'
-      : flattened
-        ? `--config ${path.relative(process.cwd(), configPath)}`
-        : `--env ${environment}`;
+  const source = buildOutput !== undefined ? 'Build Output' : `--env ${environment}`;
   if (script === undefined) throw new GuardError(`${source} resolves to no Worker name.`);
 
   const { ok: declared, errors } = checkForms(routes);
@@ -445,11 +434,10 @@ async function main() {
     result = await runGuard({ ...common, buildOutput: JSON.parse(readFileSync(file, 'utf8')) });
     console.log(`Route guard (${mode}), config read from ${file}`);
   } else {
-    const ssrConfig = process.env.WRANGLER_CONFIG ?? '';
-    const configPath = ssrConfig === '' ? findConfigFile(process.cwd()) : path.resolve(ssrConfig);
+    const configPath = findConfigFile(process.cwd());
     if (configPath === undefined) throw new GuardError(`no wrangler config in ${process.cwd()}.`);
     const { version, read } = await loadReader(process.env.READER_DIR ?? '');
-    result = await runGuard({ ...common, configPath, flattened: ssrConfig !== '', read });
+    result = await runGuard({ ...common, configPath, read });
     console.log(`Route guard (${mode}), config read by wrangler ${version}`);
   }
   for (const line of result.lines) console.log(line);

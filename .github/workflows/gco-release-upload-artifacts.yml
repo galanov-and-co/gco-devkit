@@ -178,9 +178,9 @@ jobs:
         working-directory: ${{ inputs.service-path }}
         run: pnpm install --frozen-lockfile
 
-      # An SSR website's Worker config is fixed at build time (CLOUDFLARE_ENV), so its release holds one build per
-      # environment: `build:release`, which `pnpm mode:ssr` writes, builds dist/staging/ and dist/production/
-      # (gco-devkit#739). Every other service, a static website included, declares no `build:release` and builds
+      # An SSR website's Build Output is fixed at build time (`astro build --mode <env>`), so its release holds one
+      # build per environment: `build:release`, which `pnpm mode:ssr` writes, builds dist/staging/ and
+      # dist/production/. Every other service, a static website included, declares no `build:release` and builds
       # as before. The script is looked up, never run blind: `pnpm run` on a missing script exits 1.
       - name: Build
         if: steps.type.outputs.type == 'node'
@@ -201,13 +201,11 @@ jobs:
             echo "::error::No build artifacts found in dist/"
             exit 1
           fi
-          # An SSR build made without CLOUDFLARE_ENV deploys the top-level Worker with no routes, so it is not
-          # released: deploy-workers would refuse it at every deploy (deploy-target.mjs). The adapter records the
-          # environment a build was made for as the written config's targetEnvironment; a static build writes none.
+          # A Wrangler SSR build (server/wrangler.json, which the Astro adapter wrote before version 15) is not
+          # released: deploy-workers refuses that layout at every deploy (deploy-target.mjs).
           for config in dist/server/wrangler.json dist/*/server/wrangler.json dist/*/*/server/wrangler.json; do
-            [[ -f "$config" ]] || continue
-            if [[ "$(CONFIG="$config" node -p "typeof require(require('path').resolve(process.env.CONFIG)).targetEnvironment")" != "string" ]]; then
-              echo "::error::$config is an SSR build made without CLOUDFLARE_ENV. Add the build:release script \`pnpm mode:ssr\` writes, which builds each environment into dist/<env>/."
+            if [[ -f "$config" ]]; then
+              echo "::error::$config is a Wrangler SSR build, a layout CI no longer deploys: an SSR website releases a Build Output per environment (cloudflare.config.ts and cf, its build:release)."
               exit 1
             fi
           done

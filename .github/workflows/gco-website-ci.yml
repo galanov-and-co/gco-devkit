@@ -1073,14 +1073,10 @@ jobs:
         uses: actions/checkout@v7
 
       # A website with cloudflare.config.ts deploys a Build Output with cf, which Build Website dry-runs; it is
-      # tested first, as it has no `wrangler.toml`. Two more websites have nothing this job can dry-run. One with no
-      # `wrangler.toml` has not chosen a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode
-      # deploys a build made
-      # for each environment (`build:release`, gco-devkit#739), which this job does not hold: the build it
-      # downloads is the pull-request one, made without CLOUDFLARE_ENV, and `deploy-workers` refuses that.
-      # The mode is read the way the template's own scripts read it (`scripts/frontend-mode.ts`):
-      # `src/config/frontend-mode.ts` re-exports the active mode's fragment. Nothing is installed here, so it
-      # is a grep, not an import.
+      # tested first, as it has no `wrangler.toml`. A website with no `wrangler.toml` either has not chosen a mode
+      # (`pnpm mode:static` writes it), so nothing deploys it. Any other website deploys its `wrangler.toml`, which
+      # this job dry-runs; a Wrangler SSR build (`server/wrangler.json`, which the Astro adapter wrote before
+      # version 15) is refused by `deploy-workers`, as at a deploy.
       - name: Find the Worker config
         id: config
         env:
@@ -1092,9 +1088,6 @@ jobs:
           elif [ ! -f "$WEBSITE_PATH/wrangler.toml" ]; then
             echo "dry-run=false" >> "$GITHUB_OUTPUT"
             echo "::notice::$WEBSITE_PATH has no wrangler.toml: the website has not chosen a mode, so nothing deploys"
-          elif grep -qF "./modes/ssr-workers.ts" "$WEBSITE_PATH/src/config/frontend-mode.ts" 2>/dev/null; then
-            echo "dry-run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::$WEBSITE_PATH is in SSR mode: its release deploys a build made for each environment (build:release, gco-devkit#739), not this pull-request build, so no dry run"
           else
             echo "dry-run=true" >> "$GITHUB_OUTPUT"
           fi

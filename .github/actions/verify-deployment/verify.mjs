@@ -309,15 +309,14 @@ export function renderTable(rows) {
 /**
  * The config the deploy read (`../deploy-workers/deploy-target.mjs`). A Build Output release's
  * entry Worker config gives `{ hasMain, target, cfWorker, probeBlocker }`: a Worker with a bundle
- * (`manifest.mainModule`) is probed by name. Otherwise: an SSR release's flattened
- * `dist/<env>/[<base>/]server/wrangler.json`, by `--config` and read with no environment, or wrangler.toml with
- * `--env`. Returns `{ hasMain, target }`, `target` being the wrangler arguments `tail` takes.
+ * (`manifest.mainModule`) is probed by name. Otherwise wrangler.toml with `--env`: returns
+ * `{ hasMain, target }`, `target` being the wrangler arguments `tail` takes.
  */
 export async function configFor(servicePath, environment, readerDir) {
   const { effectiveConfig, findConfigFile, loadReader } = await import(
     pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'wrangler-reader.mjs')).href
   );
-  const { deployTarget, readBuildOutput, readerEnvironment, wranglerTarget } = await import(
+  const { deployTarget, readBuildOutput } = await import(
     pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'deploy-target.mjs')).href
   );
   const chosen = deployTarget(servicePath, environment);
@@ -330,11 +329,11 @@ export async function configFor(servicePath, environment, readerDir) {
       probeBlocker: cfProbeBlocker(worker),
     };
   }
-  const target = wranglerTarget(chosen, environment);
-  const configPath = chosen.layout === 'ssr' ? path.join(servicePath, chosen.config) : findConfigFile(servicePath);
+  const target = ['--env', environment];
+  const configPath = findConfigFile(servicePath);
   if (configPath === undefined) return { hasMain: false, target };
   const { read } = await loadReader(readerDir);
-  return { hasMain: effectiveConfig(read, configPath, readerEnvironment(chosen, environment)).hasMain, target };
+  return { hasMain: effectiveConfig(read, configPath, environment).hasMain, target };
 }
 
 /** `node verify.mjs target`: writes the step output `layout` the deploy chose, so the action installs the right tool. */

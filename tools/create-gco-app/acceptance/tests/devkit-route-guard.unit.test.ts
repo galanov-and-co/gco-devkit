@@ -63,7 +63,6 @@ interface GuardModule {
     fetch: typeof fetch;
     token: string;
     base: string;
-    flattened?: boolean;
   }) => Promise<{ lines: string[]; routes: Route[]; command?: 'versions' | 'deploy' }>;
 }
 interface ReaderModule {
@@ -888,75 +887,6 @@ describe('route-guard.mjs as the composite runs it', () => {
     expect(r.status, r.out).toBe(0);
     expect(r.out).toContain('No route declared, so live routes were not compared.');
     expect(r.outputs).toBe('routes=\ncommand=deploy\n');
-  });
-
-  it('an SSR release: WRANGLER_CONFIG is read with no environment, over the wrangler.toml beside it', async () => {
-    const service = ssrRelease('cli-ssr');
-    zones['ssr.example'] = { id: 'z9', routes: [{ pattern: 'staging.ssr.example/*', script: 'ssr-main-staging' }] };
-    const r = await cli('post', 'staging', '', 'false', { WRANGLER_CONFIG: SSR_CONFIG('staging') }, service);
-    expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain(`Worker: ssr-main-staging (--config ${SSR_CONFIG('staging')})`);
-    expect(r.outputs).toBe('routes=staging.ssr.example/*\n');
-  });
-});
-
-// ---- an SSR release (gco-devkit#739) ---------------------------------------------------------
-
-/**
- * The config the Cloudflare adapter writes for one environment when built with CLOUDFLARE_ENV, cut
- * to the keys the guard reads (a `build:release` of a scaffolded SSR website, @astrojs/cloudflare
- * with wrangler 4.164.0): that environment's name and routes, flattened, and `targetEnvironment`.
- */
-function ssrConfig(env: string, routes: Route[]): string {
-  return JSON.stringify({
-    topLevelName: 'ssr-main',
-    definedEnvironments: ['staging', 'production'],
-    targetEnvironment: env,
-    compatibility_date: '2026-11-17',
-    name: `ssr-main-${env}`,
-    main: 'entry.mjs',
-    routes,
-    assets: { directory: '../client', binding: 'ASSETS', run_worker_first: ['/'] },
-    workers_dev: false,
-    preview_urls: false,
-    no_bundle: true,
-  });
-}
-
-const SSR_CONFIG = (env: string) => path.join('dist', env, 'server', 'wrangler.json');
-
-/** A service directory holding an SSR release and the source wrangler.toml beside it, which must not be read. */
-function ssrRelease(name: string): string {
-  const dir = path.join(work, name);
-  for (const [env, pattern] of [
-    ['staging', 'staging.ssr.example/*'],
-    ['production', 'ssr.example/*'],
-  ] as const) {
-    mkdirSync(path.join(dir, 'dist', env, 'server'), { recursive: true });
-    writeFileSync(path.join(dir, SSR_CONFIG(env)), ssrConfig(env, [R(pattern, 'ssr.example')]));
-  }
-  // The source config names other routes, so reading it instead shows.
-  writeFileSync(path.join(dir, 'wrangler.toml'), TWO_ENVS);
-  return dir;
-}
-
-describe('an SSR release config, read with no environment', () => {
-  it.each(['staging', 'production'])('%s: its own name and routes', async (env) => {
-    const dir = ssrRelease(`ssr-${env}`);
-    const pattern = env === 'staging' ? 'staging.ssr.example/*' : 'ssr.example/*';
-    zones['ssr.example'] = { id: 'z9', routes: [{ pattern, script: `ssr-main-${env}` }] };
-    const result = await guard.runGuard({
-      mode: 'post',
-      environment: env,
-      routeChange: false,
-      configPath: path.join(dir, SSR_CONFIG(env)),
-      flattened: true,
-      read,
-      fetch,
-      token: 'test-token',
-      base,
-    });
-    expect(result.routes).toEqual([R(pattern, 'ssr.example')]);
   });
 });
 
