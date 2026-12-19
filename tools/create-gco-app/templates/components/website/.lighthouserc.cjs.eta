@@ -50,7 +50,9 @@ module.exports = {
           url: collect.url.map((url) =>
             url.replace('http://localhost/', `http://localhost:${port}/`),
           ),
-          startServerCommand: `pnpm exec astro preview --host localhost --port ${port}`,
+          // `--ignore-lock`: under a detected agent, Astro backgrounds the preview and the foreground exits 0, which
+          // Lighthouse reads as a server that never printed its ready line.
+          startServerCommand: `pnpm exec astro preview --ignore-lock --host localhost --port ${port}`,
           startServerReadyPattern: 'Local',
           startServerReadyTimeout: 90000,
         }
