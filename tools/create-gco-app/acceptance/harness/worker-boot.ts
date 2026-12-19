@@ -22,14 +22,13 @@
  * start" from "the Worker started and the request failed" from "the port was
  * never listening because the probe itself is broken" — and a negative row that
  * accepts any of the three passes on a defect it never provoked. So `started`
- * is set ONLY by observing the server's own readiness line, and `response` is
- * present only when a request actually completed. `wrangler dev` must name the
- * port this probe chose. `astro preview` serves on the next free port when the
- * chosen one is taken by the time Vite binds it, so the probe requests the port
- * its own `Local` line names.
+ * is set ONLY by observing the server's own readiness line for the port this
+ * probe chose, and `response` is present only when a request actually
+ * completed.
  */
 
 import { spawn } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 
 import { killProcessGroup, trackProcessGroup, untrackProcessGroup } from './exec.js';
 import { freeLoopbackPort } from './free-port.js';
@@ -54,7 +53,7 @@ export interface WorkerBootResult {
     /** The response body, decoded as UTF-8. */
     readonly body: string;
   };
-  /** The loopback port this attempt served on: the one `astro preview` named, or the one chosen. */
+  /** The loopback port this attempt used — for failure messages. */
   readonly port: number;
 }
 
@@ -84,10 +83,11 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
   const readyTimeoutMs = options.readyTimeoutMs ?? 120_000;
   const port = await freeLoopbackPort();
   const preview = options.server === 'astro-preview';
-  // `astro preview` prints its `Local` line plain, or inside a JSON log line under a detected agent.
+  // `astro preview` prints its `Local` line plain, or inside a JSON log line under a detected agent. Where
+  // `FORCE_COLOR` is set it colours the line, so the patterns read the output with escape codes stripped.
   const ready = preview
-    ? /Local\s+http:\/\/127\.0\.0\.1:(\d+)\//
-    : new RegExp(`Ready on http://127\\.0\\.0\\.1:(${port})\\b`);
+    ? new RegExp(`Local\\s+http://127\\.0\\.0\\.1:${port}/`)
+    : new RegExp(`Ready on http://127\\.0\\.0\\.1:${port}\\b`);
   const args = preview
     ? // `--ignore-lock`: under a detected agent, Astro backgrounds a preview and exits at once.
       ['exec', 'astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)]
@@ -130,7 +130,7 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
 
       const absorb = (chunk: Buffer): void => {
         output += chunk.toString('utf-8');
-        if (ready.test(output)) settle(true);
+        if (ready.test(stripVTControlCharacters(output))) settle(true);
         else if (output.includes(FAILED_TO_START)) settle(false);
       };
 
@@ -147,16 +147,15 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
       // A server that exits before either marker appears is a failure to
       // start too — and without this the probe would sit until the timeout.
       child.on('close', () => {
-        settle(ready.test(output));
+        settle(ready.test(stripVTControlCharacters(output)));
       });
     });
 
-    const served = started ? Number(ready.exec(output)?.[1]) : port;
     if (!started || options.requestPath === undefined) {
-      return { started, output, port: served };
+      return { started, output, port };
     }
 
-    const res = await fetch(`http://127.0.0.1:${served}${options.requestPath}`, {
+    const res = await fetch(`http://127.0.0.1:${port}${options.requestPath}`, {
       // The negotiated 302 IS the subject; following it would assert on the
       // page the redirect lands on and never on the `Location` it emitted.
       redirect: 'manual',
@@ -170,7 +169,7 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    return { started, output, port: served, response: { status: res.status, headers, body } };
+    return { started, output, port, response: { status: res.status, headers, body } };
   } finally {
     if (pid !== undefined) {
       killProcessGroup(pid);

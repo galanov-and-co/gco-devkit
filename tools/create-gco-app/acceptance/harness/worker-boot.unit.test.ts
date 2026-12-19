@@ -42,34 +42,29 @@ describe('bootWorker gives wrangler no stdin', () => {
   });
 });
 
-// An `astro preview` that serves on another port than the one it was asked for, as Vite does when the asked port is
-// taken by the time it binds: its own `Local` line names the port it serves on, and the probe follows that line.
-const MOVING_ASTRO = `#!/usr/bin/env node
+// An `astro preview` that colours its output, as it does where `FORCE_COLOR` is set (GitHub-hosted runners): the
+// `Local` line carries escape codes between the label and the URL.
+const COLOURED_ASTRO = `#!/usr/bin/env node
 const http = require('node:http');
-const asked = Number(process.argv[process.argv.indexOf('--port') + 1]);
-const server = http.createServer((req, res) => res.end('served'));
-server.listen(0, '127.0.0.1', () => {
-  const { port } = server.address();
-  if (port === asked) process.exit(4);
-  console.log(' astro  v15.0.0 ready in 1 ms');
-  console.log('\\u2503 Local    http://127.0.0.1:' + port + '/');
+const port = Number(process.argv[process.argv.indexOf('--port') + 1]);
+http.createServer((req, res) => res.end('served')).listen(port, '127.0.0.1', () => {
+  console.log('\\u001b[2m\\u2503\\u001b[22m Local    \\u001b[36mhttp://127.0.0.1:' + port + '/\\u001b[39m');
 });
 `;
 
-describe('bootWorker follows the port astro preview names', () => {
-  it('a preview that serves on another port than the asked one is started and answers there', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'gco-boot-port-'));
+describe('bootWorker reads a coloured astro preview', () => {
+  it('a Local line with escape codes in it marks the preview started', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'gco-boot-colour-'));
     try {
       const bin = path.join(dir, 'node_modules', '.bin');
       await mkdir(bin, { recursive: true });
-      await writeFile(path.join(dir, 'package.json'), '{"name":"boot-port","private":true}\n');
-      await writeFile(path.join(bin, 'astro'), MOVING_ASTRO);
+      await writeFile(path.join(dir, 'package.json'), '{"name":"boot-colour","private":true}\n');
+      await writeFile(path.join(bin, 'astro'), COLOURED_ASTRO);
       await chmod(path.join(bin, 'astro'), 0o755);
 
       const result = await bootWorker({ cwd: dir, server: 'astro-preview', requestPath: '/', readyTimeoutMs: 15_000 });
 
       expect(result.started, result.output).toBe(true);
-      expect(result.output).toContain(`http://127.0.0.1:${result.port}/`);
       expect(result.response?.body).toBe('served');
     } finally {
       await rm(dir, { recursive: true, force: true });
