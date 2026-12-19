@@ -987,7 +987,7 @@ describe('createProject — website ported parity files', () => {
     // Finding #23 — config dotfiles
     expect(await fileExists(path.join(feRoot, '.stylelintrc.json'))).toBe(true);
     expect(await fileExists(path.join(feRoot, '.lighthouserc.cjs'))).toBe(true);
-    expect(await readText(path.join(feRoot, '.lighthouserc.cjs'))).not.toContain('temporary-public-storage');
+    expect(await readText(path.join(feRoot, '.lighthouserc.cjs'))).toContain("upload: { target: 'filesystem'");
     expect(await fileExists(path.join(feRoot, '.axe.json'))).toBe(true);
 
     // Finding #35 — .env.example documentation
