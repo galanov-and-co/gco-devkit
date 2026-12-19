@@ -72,16 +72,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // carrying a `/` out before the on-disk comparison — so this row is a forward
   // declaration made in the same change that publishes the reusable it calls.
   "nightale/.github/workflows/expo-adoptable.yml#expo-adoptable",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET rather than by the
-  // built-in token: `GH__CI__ORG_BOT_PRIVATE_KEY`. The installation that key authenticates carries
-  // write on contents, issues, pull requests, checks, issue fields, issue types and
-  // organization projects across EVERY repository in the organisation, so anything able to
-  // read the key can mint all of it. The job's own `permission-*` narrowing bounds what it
-  // ASKS for, never what the runner is handed, so the narrowing cannot make the route fleet-
-  // eligible. Independently, a fleet route is unavailable at all: the `issues` CLI spawns
-  // the real `gh` and `gh` is not in the `gco-runner` image — measured on the fleet
-  // (`FLEET gh ABSENT`, run 35002465480), not inferred from the Dockerfile.
-  "gco-issues-schema-verify.yml#verify",
   // Not credential-bearing — `contents: read`, no secret — but it installs Playwright's WebKit
   // and Firefox, and the fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`
   // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md,
@@ -133,8 +123,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#publish-npm",
   "devkit-release.yml#publish-docker",
   "devkit-tag-actions.yml#tag",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
-  // mints the token that pushes a Renovate branch's acceptance records. Its built-in token is read-only.
+  // Credential-bearing, pinned by its write-scoped built-in token: `contents: write`, with which it pushes a Renovate
+  // branch's acceptance records.
   "devkit-renovate-records-push.yml#push",
   // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
   // mints a read-only token for the weekly check of every repository's deferred updates. Its built-in token is read-only.
@@ -437,7 +427,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 71 -> 69: the `renovate-dispatch` jobs left: a publish no longer starts a Renovate run (gco-portfolio#236).
     // 69 -> 70: `devkit-release-age-exceptions.yml#cleanup` joined, pinned by the App key (recorded beside its entry above).
     // 70 -> 71: `devkit-merge-updates.yml#merge` joined, pinned by the App key (recorded beside its entry above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(71);
+    // 71 -> 70: `gco-issues-schema-verify.yml#verify` left with its workflow; the schema check runs from gco-portfolio.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(70);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -527,9 +518,10 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (the rename).
   // 35 -> 30: the five frontend reusables deleted once no repository called them.
   // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra.
-  it("all 31 reusables expose no runner-selection input", async () => {
+  // 31 -> 30: `gco-issues-schema-verify.yml` deleted; the schema check runs from gco-portfolio.
+  it("all 30 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(31);
+    expect(files).toHaveLength(30);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

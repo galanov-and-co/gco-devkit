@@ -10,20 +10,23 @@ name: Release gate
 # `tools/create-gco-app/scripts/release-gate.mjs` holds the rules and the reasons. Every other pull request gets the
 # status from `devkit-ci.yml`'s `release-gate` job.
 #
-# A library release PR opens, and a release PR merges, only in a Release run, so the decision runs when one ends; a
-# head pushed to the release branch outside a Release run gets its verdict when its CI run ends; the daily cron decides
-# again whatever happened in between. The branch filter and the `if:` read the triggering run's branch, since a
-# `workflow_run` job's own ref is always `main`, and the `if:` keeps a CI run on `main` from starting a runner.
+# The release PRs are opened and refreshed from outside this repository, and each open or push starts that PR's `CI`
+# run; a release PR merges in a push to `main`, whose `Release` run cuts the release. So the decision runs when a
+# `CI` run on any release branch is requested or completes (a library release PR that opens or moves blocks
+# create-gco-app's at once, before its own checks end) and when a `Release` run on `main` completes. A library release
+# PR closed without merging starts no run; the daily cron decides again whatever happened in between. The branch
+# filter and the `if:` read the triggering run's branch, since a `workflow_run` job's own ref is always `main`, and the
+# `if:` keeps a CI run on `main` and a requested `Release` run from starting a runner.
 # A `workflow_run` job holds this repository's write token whatever started the run it follows, and the branch filter
 # matches a fork's branch of the same name too, so the `if:` also refuses a run whose head is not in this repository:
-# a fork's pull request named like the release branch decides nothing. The script skips fork pull requests and fork
+# a fork's pull request named like a release branch decides nothing. The script skips fork pull requests and fork
 # runs again on its own reads.
 
 on:
   workflow_run:
     workflows: [Release, CI]
-    types: [completed]
-    branches: [main, release-please--branches--main--components--create-gco-app]
+    types: [requested, completed]
+    branches: [main, 'release-please--branches--main--components--*']
   # 16:00 Bangkok.
   schedule:
     - cron: '0 9 * * *'
@@ -36,9 +39,10 @@ jobs:
     if: >-
       ${{ github.event_name == 'schedule'
       || (github.event.workflow_run.head_repository.full_name == github.repository
-      && ((github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_branch == 'main')
+      && ((github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_branch == 'main'
+      && github.event.action == 'completed')
       || (github.event.workflow_run.name == 'CI'
-      && github.event.workflow_run.head_branch == 'release-please--branches--main--components--create-gco-app'))) }}
+      && startsWith(github.event.workflow_run.head_branch, 'release-please--branches--main--components--')))) }}
     # runner-class: otherwise excluded — a verdict must not queue behind a busy fleet; the hosted image carries gh.
     #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
     #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).

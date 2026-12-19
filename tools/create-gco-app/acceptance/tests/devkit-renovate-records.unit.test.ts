@@ -164,16 +164,22 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
     expect(clauses).toContain(clause);
   });
 
-  it("gives the built-in token contents: read and actions: read only", () => {
-    expect(push.permissions).toEqual({ contents: 'read', actions: 'read' });
+  it('gives the built-in token contents: write, for the push, and actions: read, and nothing else', () => {
+    expect(push.permissions).toEqual({ contents: 'write', actions: 'read' });
     expect(pushJob().permissions).toBeUndefined();
   });
 
-  it('is hosted, with the runner-class comment naming the App key', () => {
+  it('reads no stored secret, mints no token and binds no environment', () => {
+    expect(pushText).not.toMatch(/\bsecrets\s*\./);
+    expect(pushText).not.toMatch(/\bvars\s*\./);
+    expect(pushText).not.toContain('create-github-app-token');
+    expect((pushJob() as { environment?: unknown }).environment).toBeUndefined();
+  });
+
+  it('is hosted, with the runner-class comment naming its write-scoped built-in token', () => {
     expect(pushJob()['runs-on']).toBe('ubuntu-slim');
     const block = pushText.slice(pushText.indexOf('\n  push:\n'), pushText.indexOf('runs-on: ubuntu-slim'));
-    expect(block).toMatch(/# runner-class: credential-bearing \(write-capable organisation secret\)/);
-    expect(block).toContain('`GH__CI__ORG_BOT_PRIVATE_KEY`');
+    expect(block).toMatch(/# runner-class: credential-bearing \(write-scoped built-in token\)/);
   });
 
   it('checks out main with full history, persists no credential and never checks out the branch', () => {
@@ -216,45 +222,29 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
     }
   });
 
-  it("hands the mint step's output to the push step's env alone", () => {
+  it("hands the built-in token to the push step's push variable alone", () => {
     const job = pushJob();
-    const mint = stepById(job, 'app-token');
-    const readers = job.steps.filter((step) => JSON.stringify(step).includes('steps.app-token.outputs'));
+    const readers = job.steps.filter((step) => step.env?.['RECORDS_PUSH_TOKEN'] !== undefined);
     expect(readers.map((step) => step.name)).toEqual(['Push the records commit']);
-    const pushStep = readers[0]!;
-    expect(pushStep.env?.['RECORDS_PUSH_TOKEN']).toBe('${{ steps.app-token.outputs.token }}');
-    expect(pushText.match(/steps\.app-token\.outputs/g)).toHaveLength(1);
-    expect(job.steps.indexOf(mint)).toBeLessThan(job.steps.indexOf(pushStep));
+    expect(readers[0]!.env?.['RECORDS_PUSH_TOKEN']).toBe('${{ github.token }}');
+    expect(pushText.match(/RECORDS_PUSH_TOKEN:/g)).toHaveLength(1);
   });
 
-  it("mints and pushes only when the check wrote a tree, and push reads it through env", () => {
+  it('pushes only when the check wrote a tree, and push reads it through env', () => {
     const job = pushJob();
     const check = stepById(job, 'check');
     expect(check.run?.replace(/\s+/g, ' ')).toBe(`${SCRIPT_RUN} check --diff "$RUNNER_TEMP/renovate-records/records.diff"`);
-    const mint = stepById(job, 'app-token');
     const pushStep = job.steps.find((step) => step.run === `${SCRIPT_RUN} push`);
     expect(pushStep).toBeDefined();
-    for (const step of [mint, pushStep!]) expect(step.if).toBe("${{ steps.check.outputs.tree != '' }}");
+    expect(pushStep!.if).toBe("${{ steps.check.outputs.tree != '' }}");
     expect(pushStep!.env?.['TREE']).toBe('${{ steps.check.outputs.tree }}');
-    expect(job.steps.indexOf(check)).toBeLessThan(job.steps.indexOf(mint));
+    expect(job.steps.indexOf(check)).toBeLessThan(job.steps.indexOf(pushStep!));
   });
 
   it('runs one at a time per head branch, never cancelling a run that may be pushing', () => {
     expect(push.concurrency).toEqual({
       group: 'renovate-records-push-${{ github.event.workflow_run.head_branch }}',
       'cancel-in-progress': false,
-    });
-  });
-
-  it('mints a token for gco-devkit and contents: write alone', () => {
-    const mint = stepById(pushJob(), 'app-token');
-    expect(mint.uses).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/);
-    expect(mint.with).toEqual({
-      'app-id': '${{ vars.GCO_APP_ID }}',
-      'private-key': '${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}',
-      owner: '${{ github.repository_owner }}',
-      repositories: 'gco-devkit',
-      'permission-contents': 'write',
     });
   });
 });

@@ -11,7 +11,8 @@
  *
  * Run from the repository root. Every input is an environment variable: `HEAD_SHA` (the Renovate commit), and for
  * `push` also `HEAD_BRANCH` and `TREE`; `RECORDS_READ_TOKEN` and `RECORDS_PUSH_TOKEN` are the two credentials;
- * `GITHUB_OUTPUT` and `RUNNER_TEMP` are the runner's own.
+ * `GITHUB_OUTPUT` and `RUNNER_TEMP` are the runner's own. The push workflow sets both to its job's built-in token, the
+ * one credential it holds; they stay two variables so that each reaches only the calls listed under CREDENTIALS.
  *
  * WHY TWO WORKFLOWS USE IT. A Renovate branch is untrusted code: installing it runs the bumped packages' install
  * scripts, and writing the records loads them again. `devkit-renovate-records.yml` runs that code with no secret and
@@ -35,7 +36,9 @@
  *   Admitted, it lets the hashes of `wrangler.toml` items change too.
  * - `push`: re-checks `TREE` against `HEAD_SHA` with the same comparison, commits it as the records bot on top of
  *   `HEAD_SHA` and pushes it with a lease on `HEAD_SHA`, so a branch Renovate moved or deleted since is never
- *   overwritten. `--dry-run` runs all of it with `git push --dry-run`.
+ *   overwritten. `--dry-run` runs all of it with `git push --dry-run`. A push made with the built-in token starts no
+ *   workflow, so the pull request's checks run only once it is reopened from outside this repository; the commit's
+ *   author, the records bot, is what tells every records run and Renovate itself that the commit is not Renovate's.
  *
  * A refusal or a failure exits 1; a branch that moved or was deleted before the push is a race, not a failure, and
  * exits 0 with a notice.
@@ -66,7 +69,11 @@ import { fileURLToPath } from 'node:url';
 /** The file whose hashes the records workflows rewrite, from the repository root. */
 export const SCAFFOLD_LIST = 'tools/create-gco-app/acceptance/inventory/scaffold-list.json';
 
-/** The records bot: the GitHub App's bot user. Renovate's own author differs, and `renovate.json` ignores this one. */
+/**
+ * The records bot: the commit author of every records commit, the GitHub App's bot user, whichever token pushes the
+ * commit. Renovate's own author differs, `renovate.json` ignores this one, and both records workflows skip a head
+ * commit it wrote.
+ */
 export const BOT_NAME = 'galanov-and-co-bot[bot]';
 export const BOT_EMAIL = '329586839+galanov-and-co-bot[bot]@users.noreply.github.com';
 

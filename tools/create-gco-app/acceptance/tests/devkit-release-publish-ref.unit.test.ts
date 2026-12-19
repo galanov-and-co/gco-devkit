@@ -574,19 +574,42 @@ describe('Release runs — serialized, re-triggerable, and only ever from main',
     expect(release.concurrency).toEqual({ group: 'devkit-release', 'cancel-in-progress': false });
   });
 
-  it('runs on a push to main, on a daily schedule and on a manual dispatch', () => {
+  it('runs on a push to main and on a manual dispatch, never on a schedule', () => {
     expect(release.on).toEqual({
       push: { branches: ['main'] },
-      schedule: [{ cron: '0 6 * * *' }],
       workflow_dispatch: {},
     });
   });
 
-  // galanov-and-co/gco-portfolio#236: a merge to main rewrote every open release PR, and each rewrite ran that
-  // PR's checks. A push run now only releases; the daily schedule and a dispatch refresh the release PRs.
-  it('a push run only releases; the schedule and a dispatch also refresh the release PRs', () => {
+  // Every job here runs on the built-in token, since a public repository holds no stored key. A release PR written with
+  // that token would start no checks, so the release PRs are opened and refreshed from outside this repository, and
+  // every run here only cuts and publishes.
+  it('never opens or updates a release PR, on any event', () => {
     const step = (job(release, RELEASE, 'release-please').steps ?? []).find((s) => s.id === 'release');
-    expect(step?.with?.['skip-github-pull-request']).toBe("${{ github.event_name == 'push' }}");
+    expect(step?.with?.['skip-github-pull-request']).toBe(true);
+  });
+
+  it('cuts releases with the built-in token alone: no stored secret, no App token, no environment', () => {
+    const rp = job(release, RELEASE, 'release-please');
+    expect((rp.steps ?? []).map((s) => s.uses ?? s.run)).toEqual(['googleapis/release-please-action@v5']);
+    expect((rp.steps ?? [])[0]?.with?.['token']).toBe('${{ github.token }}');
+    expect((rp as { environment?: unknown }).environment).toBeUndefined();
+    // Write on the tag and the GitHub release, and on the merged release PR's `autorelease:` labels.
+    expect((rp as { permissions?: unknown }).permissions).toEqual({
+      contents: 'write',
+      issues: 'write',
+      'pull-requests': 'write',
+    });
+    expect((release as { permissions?: unknown }).permissions).toEqual({ contents: 'read', packages: 'write' });
+    expect(releaseText).not.toMatch(/secrets\.(?!GITHUB_TOKEN\b)|vars\.GCO_APP_ID|create-github-app-token/);
+  });
+
+  it('publishes with the built-in token: devkit hands the publish reusables no secret', () => {
+    for (const name of ['publish-npm', 'publish-docker']) {
+      expect((job(release, RELEASE, name) as { secrets?: unknown }).secrets, name).toBeUndefined();
+    }
+    const manual = parseWorkflow(readDevkit(PUBLISH_MANUAL), PUBLISH_MANUAL);
+    expect((job(manual, PUBLISH_MANUAL, 'publish') as { secrets?: unknown }).secrets).toBeUndefined();
   });
 
   it('release-please runs only at refs/heads/main, and every later job needs it', () => {

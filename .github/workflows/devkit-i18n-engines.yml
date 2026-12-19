@@ -19,8 +19,7 @@
 # are re-probed (packages/i18n/README.md, "Re-probing the engines").
 #
 # ITS OWN WORKFLOW, because the engines are not in gco-devkit's install and the check matters
-# only when `packages/i18n/` changes. A `paths:` filter sits on the trigger, as
-# `devkit-issues-schema-verify.yml` does for `packages/issues/**`. The filter is the whole
+# only when `packages/i18n/` changes. A `paths:` filter sits on the trigger. The filter is the whole
 # package: the probe, the registry, the verdicts and the engine pins all live under it. This
 # file is in the filter too, so an edit to the check runs the check. It is not a required check:
 # a pull request that changes nothing under the filter does not run it, and one that does may
