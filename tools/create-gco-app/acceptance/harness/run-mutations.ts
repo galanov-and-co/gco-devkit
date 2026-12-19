@@ -16,6 +16,7 @@
  * `mutateCopyleftLockfileEntry` below.
  */
 
+import { randomUUID } from 'node:crypto';
 import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseDocument } from 'yaml';
@@ -386,6 +387,152 @@ export async function mutateCommittedSecret(projectDir: string): Promise<string>
     );
   }
   return secret;
+}
+
+/** Worktree-relative path of the planted fal key pair. */
+export const FAL_PAIR_PROBE_FILE = 't3-fal.env';
+
+/** Worktree-relative path of the planted `Authorization: Key` header. */
+export const HEADER_PROBE_FILE = 't3-header.sh';
+
+/**
+ * Worktree-relative path of the clean controls: lines near both custom rules that
+ * must not fire.
+ */
+export const CUSTOM_RULE_CONTROL_FILE = 't3-custom-rule-controls.ts';
+
+/** The scaffold `.gitleaks.toml`'s custom rule ids, as gitleaks reports them. */
+export const FAL_KEY_RULE = 'fal-api-key';
+export const KEY_HEADER_RULE = 'authorization-key-header';
+
+function randomFrom(alphabet: string, length: number): string {
+  let out = '';
+  for (let i = 0; i < length; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return out;
+}
+
+const HEX = '0123456789abcdef';
+const ALPHANUMERIC = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+/** A fal key's shape, `<uuid>:<32 hex>`, freshly random on every call. */
+export function generateFalKeyFixture(): string {
+  return `${randomUUID()}:${randomFrom(HEX, 32)}`;
+}
+
+/**
+ * Commit `files` (worktree-relative path to content) in one commit, hooks skipped:
+ * the scaffold's own pre-commit `secret-scan` hook would block it, and here the
+ * history-mode gate is the subject. Throws unless the target is a git repository
+ * and every file reads back from `HEAD`.
+ */
+async function commitFixtures(projectDir: string, files: Record<string, string>, message: string): Promise<void> {
+  const probe = await git(projectDir, ['rev-parse', '--git-dir']);
+  if (probe.exitCode !== 0) {
+    throw new Error(
+      `negative mutation precondition failed: ${projectDir} is not a git repository. ` +
+        `Call initGitHistory() first.`,
+    );
+  }
+  for (const [file, content] of Object.entries(files)) {
+    await writeFile(path.join(projectDir, file), content, 'utf-8');
+  }
+  const add = await git(projectDir, ['add', ...Object.keys(files)]);
+  if (add.exitCode !== 0) throw new Error(`negative mutation failed: git add (exit ${add.exitCode}):\n${add.output}`);
+  const commit = await git(projectDir, ['commit', '--no-verify', '-m', message]);
+  if (commit.exitCode !== 0) {
+    throw new Error(`negative mutation failed: git commit (exit ${commit.exitCode}):\n${commit.output}`);
+  }
+  for (const [file, content] of Object.entries(files)) {
+    const show = await git(projectDir, ['show', `HEAD:${file}`]);
+    if (show.exitCode !== 0 || show.stdout !== content) {
+      throw new Error(`negative mutation no-op: ${file} does not read back from HEAD (exit ${show.exitCode})`);
+    }
+  }
+}
+
+/**
+ * `scan:secrets:history` ← a fal key pair and an `Authorization: Key` header, each
+ * committed, beside clean controls in the same commit.
+ *
+ * The upstream ruleset reports neither shape, so a finding under either custom rule
+ * id also shows the scan read the scaffold's `.gitleaks.toml`. The header's value is
+ * 40 random alphanumerics, not a fal pair, so only the header rule can report it. The
+ * controls are the lines the rules must pass: interpolations, a placeholder, a word
+ * fixture, a bare UUID, a pair one hex digit short, and the counting-order fixture
+ * the fal rule allowlists.
+ *
+ * @returns the two planted credentials, for the `--redact` assertion.
+ */
+export async function mutateCommittedCustomRuleSecrets(projectDir: string): Promise<string[]> {
+  const falKey = generateFalKeyFixture();
+  const headerValue = randomFrom(ALPHANUMERIC, 40);
+  const controls = [
+    'const headers = { Authorization: `Key ${key}`, Accept: "application/json" };',
+    'const curl = \'curl -H "Authorization: Key $FAL_KEY" https://example.invalid\';',
+    'const placeholder = "Authorization: Key <your-key>";',
+    'const word = { authorization: "Key fal-test-key-for-fixtures" };',
+    `const id = '${randomUUID()}';`,
+    `const short = '${randomUUID()}:${randomFrom(HEX, 31)}';`,
+    `const counting = '${randomUUID()}:${HEX}${HEX}';`,
+    '',
+  ].join('\n');
+  await commitFixtures(
+    projectDir,
+    {
+      [FAL_PAIR_PROBE_FILE]: `FAL_KEY=${falKey}\n`,
+      [HEADER_PROBE_FILE]: `curl -H 'Authorization: Key ${headerValue}' https://example.invalid\n`,
+      [CUSTOM_RULE_CONTROL_FILE]: controls,
+    },
+    'test: plant the custom-rule secret-scan fixtures',
+  );
+  return [falKey, headerValue];
+}
+
+/** Worktree-relative path of the credential a merge commit alone adds. */
+export const MERGE_ONLY_PROBE_FILE = 't3-merge-only.txt';
+
+/**
+ * `scan:secrets:history` ← a credential added only while resolving a merge.
+ *
+ * `main` and a side branch each gain a clean commit; the merge of the two then adds
+ * {@link MERGE_ONLY_PROBE_FILE}, which no parent holds. `git log -p` prints no diff
+ * for a merge commit unless asked (`-m`), so a history scan without a merge pass
+ * reads every commit and reports nothing.
+ *
+ * @returns the planted credential and the merge commit's id.
+ */
+export async function mutateMergeOnlySecret(projectDir: string): Promise<{ secret: string; merge: string }> {
+  await commitFixtures(projectDir, { 't3-main.txt': 'main\n' }, 'test: a main commit');
+  await mustGit(projectDir, ['checkout', '-q', '-b', 't3-side', 'HEAD~1']);
+  await commitFixtures(projectDir, { 't3-side.txt': 'side\n' }, 'test: a side commit');
+  await mustGit(projectDir, ['checkout', '-q', 'main']);
+  await mustGit(projectDir, ['merge', '--no-ff', '--no-commit', 't3-side']);
+  const secret = generateSecretFixture();
+  await commitFixtures(
+    projectDir,
+    { [MERGE_ONLY_PROBE_FILE]: secretProbeContent(secret) },
+    'test: merge t3-side, adding a credential in the merge itself',
+  );
+  const parents = await mustGit(projectDir, ['rev-list', '--parents', '-n', '1', 'HEAD']);
+  const [merge, ...parentIds] = parents.trim().split(' ');
+  if (merge === undefined || parentIds.length !== 2) {
+    throw new Error(`negative mutation no-op: HEAD is not a two-parent merge: ${parents}`);
+  }
+  for (const parent of parentIds) {
+    const inParent = await git(projectDir, ['cat-file', '-e', `${parent}:${MERGE_ONLY_PROBE_FILE}`]);
+    if (inParent.exitCode === 0) {
+      throw new Error(`negative mutation no-op: parent ${parent} already holds ${MERGE_ONLY_PROBE_FILE}`);
+    }
+  }
+  return { secret, merge };
+}
+
+async function mustGit(projectDir: string, args: string[]): Promise<string> {
+  const run = await git(projectDir, args);
+  if (run.exitCode !== 0) {
+    throw new Error(`negative mutation failed: git ${args.join(' ')} (exit ${run.exitCode}):\n${run.output}`);
+  }
+  return run.stdout;
 }
 
 /**

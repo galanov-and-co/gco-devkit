@@ -40,7 +40,10 @@
  *                             asserted at EXIT 1 with the whole report.
  *  - `scan:secrets:history` — scans the committed graph; >0 commits scanned.
  *                             Negative: a randomised `ghp_` credential COMMITTED
- *                             into the scaffold's history.
+ *                             into the scaffold's history; a fal key and an
+ *                             `Authorization: Key` header beside clean controls
+ *                             (the scaffold's custom rules); a credential only a
+ *                             merge commit adds (the merge pass).
  *  - `gco-doctor`           — the placeholder LIFECYCLE: a fresh scaffold ERRORS
  *                             (un-replaced `__PLACEHOLDER__`s); after the
  *                             placeholders are replaced it PASSES.
@@ -1047,6 +1050,87 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `--redact is not in effect, and every CI surface downstream of this ` +
           `script publishes its output`,
       ).toBe(false);
+    },
+    12 * 60_000,
+  );
+
+  /**
+   * Runs `scan:secrets:history` on a copy holding only what the scan reads, after
+   * `plant` commits its fixtures, and returns the run with its parsed findings.
+   * Asserts the run was a detection, never the fail-closed pre-flight.
+   */
+  async function historyFindings<T>(
+    label: string,
+    plant: (copy: string) => Promise<T>,
+  ): Promise<{ output: string; planted: T; findings: { File: string; RuleID: string; Commit: string }[] }> {
+    const { result, planted, report } = await withMutatedCopy(
+      scaffold.projectDir,
+      async (copy) => {
+        await initGitHistory(copy);
+        const fixtures = await plant(copy);
+        const run = await runCommand('pnpm', ['run', 'scan:secrets:history'], { cwd: copy, timeout: 6 * 60_000 });
+        const raw = await readFile(path.join(copy, 'gitleaks.json'), 'utf-8').catch(() => undefined);
+        return { result: run, planted: fixtures, report: raw };
+      },
+      { label, reads: SECRET_HISTORY_NEGATIVE },
+    );
+    const emitted = withoutCommandEcho(result.output);
+    expect(result.exitCode, `scan:secrets:history must FAIL on the planted history:\n` + emitted.slice(-2000)).toBe(1);
+    expect(emitted, `the failure must be a detection:\n` + emitted.slice(-2000)).toMatch(/leaks found: [1-9]/);
+    expect(emitted).not.toContain('the scan did not run');
+    expect(report, `scan:secrets:history wrote no gitleaks.json:\n` + emitted.slice(-2000)).toBeDefined();
+    const findings = (JSON.parse(report!) as { File: string; RuleID: string; Commit: string }[]).map(
+      ({ File, RuleID, Commit }) => ({ File, RuleID, Commit }),
+    );
+    return { output: result.output, planted, findings };
+  }
+
+  // The scaffold's `.gitleaks.toml` adds two rules the upstream ruleset lacks. Each
+  // fires on its random fixture, by rule id, and the controls committed beside them
+  // stay unreported: exactly two findings.
+  it.skipIf(gate.skip)(
+    'scan:secrets:history — fails on a fal key and an Authorization: Key header, and passes their controls [negative]',
+    async () => {
+      const { output, planted, findings } = await historyFindings(
+        'secret-scan-history-custom-rules',
+        mutations.mutateCommittedCustomRuleSecrets,
+      );
+
+      expect(
+        findings.map(({ File, RuleID }) => ({ File, RuleID })).sort((a, b) => a.File.localeCompare(b.File)),
+        `each custom rule must report its own fixture, and no control may be reported`,
+      ).toEqual(
+        [
+          { File: mutations.FAL_PAIR_PROBE_FILE, RuleID: mutations.FAL_KEY_RULE },
+          { File: mutations.HEADER_PROBE_FILE, RuleID: mutations.KEY_HEADER_RULE },
+        ].sort((a, b) => a.File.localeCompare(b.File)),
+      );
+      for (const secret of planted) {
+        expect(output.includes(secret), `scan:secrets:history printed a planted credential verbatim`).toBe(false);
+      }
+    },
+    12 * 60_000,
+  );
+
+  // `git log -p` prints no diff for a merge commit unless asked, so a history scan
+  // without its merge pass reads the merge and reports nothing in it.
+  it.skipIf(gate.skip)(
+    'scan:secrets:history — fails on a credential added only in a merge commit [negative]',
+    async () => {
+      const { output, planted, findings } = await historyFindings(
+        'secret-scan-history-merge-only',
+        mutations.mutateMergeOnlySecret,
+      );
+
+      // `-m` diffs the merge against each parent; the file is new against both.
+      expect(
+        findings,
+        `the merge-only credential must be reported, in the merge commit, under ${mutations.SECRET_PROBE_RULE}`,
+      ).toEqual([
+        { File: mutations.MERGE_ONLY_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE, Commit: planted.merge },
+        { File: mutations.MERGE_ONLY_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE, Commit: planted.merge },
+      ]);
+      expect(output.includes(planted.secret), `scan:secrets:history printed the credential verbatim`).toBe(false);
     },
     12 * 60_000,
   );
