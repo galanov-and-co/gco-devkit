@@ -1,6 +1,7 @@
 /**
- * Boot a scaffolded website's static-mode Worker under a real `wrangler dev`
- * and make one request against it.
+ * Boot a scaffolded website's Worker locally and make one request against it:
+ * a static-mode Worker under a real `wrangler dev`, an SSR build's Worker under
+ * `astro preview`, which serves the Build Output `pnpm build` wrote in workerd.
  *
  * WHY THIS TIER EXISTS. A Worker's entry module has a START-UP contract that no
  * build-time gate can grade: workerd registers every named export of the entry
@@ -11,17 +12,17 @@
  * site root down (gco-devkit#197). The only instrument that sees it is a
  * runtime that actually starts the Worker.
  *
- * `wrangler dev` runs LOCAL (workerd, `--ip 127.0.0.1`): no Cloudflare
- * credentials, no account, no deploy, no network. The scaffold retains
- * `wrangler` as a devDependency in both modes, and `pnpm mode:static` has
- * already written the `wrangler.toml` this reads.
+ * Both run LOCAL (workerd on 127.0.0.1): no Cloudflare credentials, no
+ * account, no deploy, no network. `pnpm mode:static` has written the
+ * `wrangler.toml` `wrangler dev` reads; an SSR website's `pnpm build` has
+ * written the Build Output `astro preview` reads.
  *
  * THE RESULT DISTINGUISHES THREE OUTCOMES, deliberately. A boot probe with a
  * two-way result ("did I get a response?") cannot tell "the Worker refused to
  * start" from "the Worker started and the request failed" from "the port was
  * never listening because the probe itself is broken" — and a negative row that
  * accepts any of the three passes on a defect it never provoked. So `started`
- * is set ONLY by observing wrangler's own readiness line for the port this
+ * is set ONLY by observing the server's own readiness line for the port this
  * probe chose, and `response` is present only when a request actually
  * completed.
  */
@@ -56,8 +57,10 @@ export interface WorkerBootResult {
 }
 
 export interface WorkerBootOptions {
-  /** The website component directory holding `wrangler.toml` and `dist/`. */
+  /** The website component directory holding `wrangler.toml` and `dist/`, or an SSR build. */
   readonly cwd: string;
+  /** The server: `wrangler dev` (default) for a static-mode Worker, `astro preview` for an SSR build. */
+  readonly server?: 'wrangler-dev' | 'astro-preview';
   /**
    * Path to request once the Worker is up, e.g. `/main/?utm_source=x`.
    * Omit to assert on start-up alone (the negative row).
@@ -66,7 +69,7 @@ export interface WorkerBootOptions {
   /** How long to wait for readiness or for a start-up failure. Default 120s. */
   readonly readyTimeoutMs?: number;
   /**
-   * Output to wait for, up to 10s, after the response: wrangler logs a
+   * Output to wait for, up to 10s, after the response: the server logs a
    * request, and what the Worker logged during it, after answering it.
    */
   readonly awaitOutput?: RegExp;
@@ -75,34 +78,37 @@ export interface WorkerBootOptions {
 /** wrangler's own start-up failure banner. */
 const FAILED_TO_START = 'The Workers runtime failed to start';
 
-export async function bootWorker(
-  options: WorkerBootOptions,
-): Promise<WorkerBootResult> {
+export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBootResult> {
   const readyTimeoutMs = options.readyTimeoutMs ?? 120_000;
   const port = await freeLoopbackPort();
-  const ready = `Ready on http://127.0.0.1:${port}`;
+  const preview = options.server === 'astro-preview';
+  // `astro preview` prints its `Local` line plain, or inside a JSON log line under a detected agent.
+  const ready = preview
+    ? new RegExp(`Local\\s+http://127\\.0\\.0\\.1:${port}/`)
+    : new RegExp(`Ready on http://127\\.0\\.0\\.1:${port}\\b`);
+  const args = preview
+    ? // `--ignore-lock`: under a detected agent, Astro backgrounds a preview and exits at once.
+      ['exec', 'astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)]
+    : ['exec', 'wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)];
 
-  const child = spawn(
-    'pnpm',
-    ['exec', 'wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)],
-    {
-      cwd: options.cwd,
-      // `CI` keeps wrangler non-interactive; the metrics opt-out keeps the boot
-      // off the network, which is what makes this row runnable on a sealed
-      // runner.
-      env: {
-        ...process.env,
-        CI: '1',
-        WRANGLER_SEND_METRICS: 'false',
-        CLOUDFLARE_API_TOKEN: '',
-      },
-      shell: false,
-      detached: true,
-      // No stdin (gco-devkit#1272): a prompt sees EOF and fails with its own
-      // message instead of waiting out the ready timeout.
-      stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawn('pnpm', args, {
+    cwd: options.cwd,
+    // `CI` keeps wrangler non-interactive; the metrics opt-out keeps the boot
+    // off the network, which is what makes this row runnable on a sealed
+    // runner.
+    env: {
+      ...process.env,
+      CI: '1',
+      WRANGLER_SEND_METRICS: 'false',
+      ASTRO_TELEMETRY_DISABLED: '1',
+      CLOUDFLARE_API_TOKEN: '',
     },
-  );
+    shell: false,
+    detached: true,
+    // No stdin (gco-devkit#1272): a prompt sees EOF and fails with its own
+    // message instead of waiting out the ready timeout.
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 
   const { pid } = child;
   if (pid !== undefined) trackProcessGroup(pid);
@@ -122,7 +128,7 @@ export async function bootWorker(
 
       const absorb = (chunk: Buffer): void => {
         output += chunk.toString('utf-8');
-        if (output.includes(ready)) settle(true);
+        if (ready.test(output)) settle(true);
         else if (output.includes(FAILED_TO_START)) settle(false);
       };
 
@@ -131,13 +137,15 @@ export async function bootWorker(
       child.on('error', (err) => {
         clearTimeout(timer);
         reject(
-          new Error(`failed to spawn wrangler dev in ${options.cwd}: ${err.message}`),
+          new Error(
+            `failed to spawn ${args.slice(1, 3).join(' ')} in ${options.cwd}: ${err.message}`,
+          ),
         );
       });
-      // A wrangler that exits before either marker appears is a failure to
+      // A server that exits before either marker appears is a failure to
       // start too — and without this the probe would sit until the timeout.
       child.on('close', () => {
-        settle(output.includes(ready));
+        settle(ready.test(output));
       });
     });
 

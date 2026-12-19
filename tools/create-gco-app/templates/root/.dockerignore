@@ -25,6 +25,8 @@ dist/
 
 # Cloudflare local state, at every depth: it would seed a worker container's state volume
 **/.wrangler/
+# An SSR website's Build Output and generated types (`astro build` writes them), at every depth
+**/.cloudflare/
 
 # CI/CD and tooling artifacts
 .bootstrap/

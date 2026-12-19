@@ -1,21 +1,20 @@
 /**
  * `pnpm build:release`: the release build of an SSR website, one build per environment (gco-devkit#739).
  *
- * In SSR mode the Cloudflare adapter fixes the Worker's environment at build time: built with
- * `CLOUDFLARE_ENV=<env>`, `dist/server/wrangler.json` carries that environment's name, routes and
- * bindings, flattened, and records it as `targetEnvironment`. One build cannot serve both
- * environments, so the release holds both, each build moved whole:
+ * In SSR mode `astro build --mode <env>` resolves `cloudflare.config.ts`'s case for that mode and writes its Build
+ * Output to `.cloudflare/output/v1/`: the Worker's name, routes and bindings, and the mode it was built in
+ * (`config.json`'s `buildContext.mode`). One build cannot serve both environments, so the release holds both, each
+ * Build Output copied whole:
  *
- *   dist/staging/      CLOUDFLARE_ENV=staging pnpm build:staging
- *   dist/production/   CLOUDFLARE_ENV=production pnpm build:production
+ *   dist/staging/      pnpm build:staging      (astro build --mode staging)
+ *   dist/production/   pnpm build:production   (astro build --mode production)
  *
- * A website built under a base (one of several in a repository) writes its build under
- * `dist/<base>/`, which the move keeps: `dist/<env>/<base>/server/wrangler.json`.
+ * The Build Output's root is the same for a website built under a base, one of several in a repository: its assets
+ * carry the base as a directory (`workers/default/assets/<name>/`), so no base directory is kept.
  *
- * The shared release reusables archive that `dist/` (`gco-release-upload-artifacts.yml` runs this
- * script when package.json declares it), and `deploy-workers` deploys the environment's
- * `server/wrangler.json` with `--config` and no install. The build that was tested is the one
- * deployed.
+ * The shared release reusables archive that `dist/` (`gco-release-upload-artifacts.yml` runs this script when
+ * package.json declares it), and `deploy-workers` deploys the environment's Build Output with
+ * `cf deploy --prebuilt` and no install. The build that was tested is the one deployed.
  *
  * `pnpm mode:ssr` adds the script and `pnpm mode:static` takes it out ({@link withReleaseBuild}): a
  * static build is environment-independent and is released by `pnpm build`.
@@ -24,7 +23,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,8 +39,11 @@ export const RELEASE_ENVIRONMENTS = ['staging', 'production'] as const;
 /** Where the builds wait while the next one runs; component-relative, removed when the release is assembled. */
 export const RELEASE_WORK_DIR = '.release-build';
 
-/** The config each environment's build writes. */
-export const WRITTEN_CONFIG = path.join('server', 'wrangler.json');
+/** Where an SSR build writes its Build Output; component-relative. */
+export const BUILD_OUTPUT = path.join('.cloudflare', 'output', 'v1');
+
+/** The entry Worker's config inside a Build Output. */
+const WORKER_CONFIG = path.join('workers', 'default', 'worker.config.json');
 
 type Scripts = Record<string, string | undefined>;
 
@@ -53,66 +55,56 @@ export function withReleaseBuild(mode: 'static' | 'ssr', scripts: Readonly<Scrip
   return next;
 }
 
-/** Runs `pnpm run <script>` with `CLOUDFLARE_ENV` set; returns the exit status. */
-export type RunBuild = (script: string, environment: string, cwd: string) => number;
+/** Runs `pnpm run <script>`; returns the exit status. */
+export type RunBuild = (script: string, cwd: string) => number;
 
-const runPnpmBuild: RunBuild = (script, environment, cwd) =>
-  spawnSync('pnpm', ['run', script], {
-    cwd,
-    stdio: 'inherit',
-    env: { ...process.env, CLOUDFLARE_ENV: environment },
-  }).status ?? 1;
-
-/** The config a build in `dir` wrote: `server/wrangler.json`, and one under each base, relative to `dir`. */
-export function writtenConfigs(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  const found = existsSync(path.join(dir, WRITTEN_CONFIG)) ? [WRITTEN_CONFIG] : [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory() && existsSync(path.join(dir, entry.name, WRITTEN_CONFIG))) {
-      found.push(path.join(entry.name, WRITTEN_CONFIG));
-    }
-  }
-  return found.sort();
-}
+const runPnpmBuild: RunBuild = (script, cwd) =>
+  spawnSync('pnpm', ['run', script], { cwd, stdio: 'inherit' }).status ?? 1;
 
 /**
- * Why the build in `dir` is not `environment`'s SSR build, or undefined when it is: it wrote one
- * Worker config, and the adapter recorded the environment it flattened as `targetEnvironment`.
+ * Why the Build Output under `root` is not `environment`'s, or undefined when it is: it was built in that mode and
+ * names its Worker.
  */
-export function wrongBuild(dir: string, environment: string): string | undefined {
-  const written = writtenConfigs(dir);
-  if (written.length === 0) {
-    return `the ${environment} build wrote no dist/[<base>/]${WRITTEN_CONFIG}, so it is not an SSR build: is the website in SSR mode (pnpm mode:ssr)?`;
+export function wrongBuild(root: string, environment: string): string | undefined {
+  const output = path.join(root, BUILD_OUTPUT);
+  if (
+    !existsSync(path.join(output, 'config.json')) ||
+    !existsSync(path.join(output, WORKER_CONFIG))
+  ) {
+    return `the ${environment} build wrote no ${BUILD_OUTPUT}/, so it is not an SSR build: is the website in SSR mode (pnpm mode:ssr)?`;
   }
-  if (written.length > 1) {
-    return `the ${environment} build wrote more than one Worker config: ${written.map((file) => `dist/${file}`).join(', ')}.`;
-  }
-  const file = written[0] ?? '';
-  const config = JSON.parse(readFileSync(path.join(dir, file), 'utf-8')) as {
-    targetEnvironment?: unknown;
+  const config = JSON.parse(readFileSync(path.join(output, 'config.json'), 'utf-8')) as {
+    buildContext?: { mode?: unknown };
   };
-  if (config.targetEnvironment !== environment) {
-    return `the ${environment} build's dist/${file} is for ${JSON.stringify(config.targetEnvironment)}: CLOUDFLARE_ENV did not reach the build.`;
+  const mode = config.buildContext?.mode;
+  if (mode !== environment) {
+    return `the ${environment} build's ${path.join(BUILD_OUTPUT, 'config.json')} records mode ${JSON.stringify(mode)}: build:${environment} must run astro build --mode ${environment}.`;
+  }
+  const worker = JSON.parse(readFileSync(path.join(output, WORKER_CONFIG), 'utf-8')) as {
+    name?: unknown;
+  };
+  if (typeof worker.name !== 'string' || worker.name === '') {
+    return `the ${environment} build's ${path.join(BUILD_OUTPUT, WORKER_CONFIG)} names no Worker.`;
   }
   return undefined;
 }
 
-/** Builds every environment into `<root>/dist/<env>/`. Throws on the first failed or wrong build. */
+/** Builds every environment and copies its Build Output into `<root>/dist/<env>/`. Throws on the first failure. */
 export function buildRelease(root: string, runBuild: RunBuild = runPnpmBuild): void {
   const dist = path.join(root, 'dist');
   const work = path.join(root, RELEASE_WORK_DIR);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work);
   for (const environment of RELEASE_ENVIRONMENTS) {
-    rmSync(dist, { recursive: true, force: true });
+    rmSync(path.join(root, BUILD_OUTPUT), { recursive: true, force: true });
     const script = `build:${environment}`;
-    const status = runBuild(script, environment, root);
-    if (status !== 0)
-      throw new Error(`pnpm run ${script} (CLOUDFLARE_ENV=${environment}) exited ${status}.`);
-    const wrong = wrongBuild(dist, environment);
+    const status = runBuild(script, root);
+    if (status !== 0) throw new Error(`pnpm run ${script} exited ${status}.`);
+    const wrong = wrongBuild(root, environment);
     if (wrong !== undefined) throw new Error(wrong);
-    renameSync(dist, path.join(work, environment));
+    cpSync(path.join(root, BUILD_OUTPUT), path.join(work, environment), { recursive: true });
   }
+  rmSync(dist, { recursive: true, force: true });
   renameSync(work, dist);
   console.log(`build:release: ${RELEASE_ENVIRONMENTS.map((env) => `dist/${env}/`).join(', ')}`);
 }

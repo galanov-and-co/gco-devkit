@@ -54,9 +54,17 @@ literal `verify-url` its production caller in `.github/workflows/` passes, else
 error, and a path no production route serves warns. Its `STAGING_SITE_URL` host is matched
 against the staging routes as a warning only. Hosts match case-insensitively, when equal,
 or by suffix when the pattern host begins with `*`; a scheme in front of a pattern is
-ignored. A website with no `wrangler.toml` yet (before `pnpm mode:static` or `mode:ssr`)
-and a `wrangler.json(c)` are warnings; a Worker with no config is an error. Other
-environments are not checked.
+ignored. A website with neither a `wrangler.toml` nor a `cloudflare.config.ts` yet (before
+`pnpm mode:static` or `mode:ssr`) and a `wrangler.json(c)` are warnings; a Worker with no
+config is an error. Other environments are not checked.
+
+An SSR website deploys its `cloudflare.config.ts` instead of a `wrangler.toml`, one build per
+mode. `deploy` resolves its `staging` and `production` cases as `astro build --mode <env>`
+does, with `@cloudflare/config` from the `cf` the website installs, or, before `cf` is
+installed, by evaluating the file with `cf/config` replaced by plain functions. Each
+`triggers.fetch({ pattern, zone })` is a route, `workersDev` and `previewUrls` must be
+`false`, and the route and site-URL checks above apply to each case, their findings worded
+in the file's terms. A file that does not resolve for either mode is an error.
 
 A Worker whose `wrangler.toml` is only a template, rendered into one package per
 deployment, declares where those land with `deployments` on its `.gco.spec.json`

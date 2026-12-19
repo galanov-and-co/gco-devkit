@@ -270,7 +270,7 @@ describe('website base — base and outDir move in lockstep', () => {
 
 describe('website base — locale router mounts only at the component root', () => {
   async function renderWrangler(
-    template: 'wrangler.static.template.toml.eta' | 'wrangler.template.toml.eta',
+    template: 'wrangler.static.template.toml.eta' | 'cloudflare.config.ts.eta',
     components: Component[],
   ): Promise<string> {
     return renderTemplate(
@@ -326,11 +326,20 @@ describe('website base — locale router mounts only at the component root', () 
   });
 
   it('renders both mode templates at the named root for a multi-website project', async () => {
-    for (const template of ['wrangler.static.template.toml.eta', 'wrangler.template.toml.eta'] as const) {
-      const rendered = await renderWrangler(template, [MAIN, ADMIN]);
-      expect(rendered).toContain('run_worker_first = ["/main", "/main/"]');
-      expect(rendered).not.toContain('run_worker_first = ["/"]');
-      expect(workerFirstLine(rendered)).not.toContain('*');
-    }
+    const staticMode = await renderWrangler('wrangler.static.template.toml.eta', [MAIN, ADMIN]);
+    expect(staticMode).toContain('run_worker_first = ["/main", "/main/"]');
+    expect(staticMode).not.toContain('run_worker_first = ["/"]');
+    expect(workerFirstLine(staticMode)).not.toContain('*');
+
+    const ssr = await renderWrangler('cloudflare.config.ts.eta', [MAIN, ADMIN]);
+    expect(ssr).toContain("const base = '/main';");
+    expect(ssr).toContain('assets: { runWorkerFirst: [base, `${base}/`] }');
+    expect(ssr).not.toContain("runWorkerFirst: ['/']");
+  });
+
+  it('renders the SSR config with the Worker first at / for a sole website', async () => {
+    const ssr = await renderWrangler('cloudflare.config.ts.eta', [MAIN]);
+    expect(ssr).toContain("assets: { runWorkerFirst: ['/'] }");
+    expect(ssr).toContain('ASSETS: bindings.assets()');
   });
 });

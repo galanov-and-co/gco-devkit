@@ -15,9 +15,9 @@
  * one of them did not get `numberOfRuns` results.
  *
  * SSR mode writes no page into `dist/`, so there Lighthouse loads the pages the
- * built Worker serves: `startServerCommand` runs it under `wrangler dev`, with
- * the build's own config (`dist/` joined with the base, `server/wrangler.json`),
- * on `LIGHTHOUSE_PORT`, and the URLs gain that port.
+ * built Worker serves: `startServerCommand` runs it under `astro preview`, which
+ * serves the build's Build Output as built, on `LIGHTHOUSE_PORT`, and the URLs gain
+ * that port.
  */ -%>
 <% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
 <% const basePath = websiteCount === 1 ? '/' : `/${it.componentName}/`; -%>
@@ -50,8 +50,8 @@ module.exports = {
           url: collect.url.map((url) =>
             url.replace('http://localhost/', `http://localhost:${port}/`),
           ),
-          startServerCommand: `pnpm exec wrangler dev -c dist<%= basePath %>server/wrangler.json --ip localhost --port ${port}`,
-          startServerReadyPattern: 'Ready on',
+          startServerCommand: `pnpm exec astro preview --host localhost --port ${port}`,
+          startServerReadyPattern: 'Local',
           startServerReadyTimeout: 90000,
         }
       : { ...collect, staticDistDir: './dist' },

@@ -333,8 +333,8 @@ describe('deploy rule — warnings', () => {
       {
         resource: 'website/web',
         file: 'wrangler.toml',
-        message: 'No wrangler.toml: the website has not chosen a mode yet',
-        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write it, then commit everything the switch changed',
+        message: 'No wrangler.toml or cloudflare.config.ts: the website has not chosen a mode yet',
+        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write one, then commit everything the switch changed',
         severity: 'warn',
       },
     ]);
@@ -434,6 +434,69 @@ describe('deploy rule — route forms and published hosts', () => {
     expect(errors(await run(WEBSITE))).toEqual([
       '[env.staging] workers_dev is "false"',
       '[env.staging] preview_urls is true',
+    ]);
+  });
+});
+
+/** An SSR website's `cloudflare.config.ts` in the shape the template writes, with overridable mode bodies. */
+function cloudflareConfig(options: { staging?: string; production?: string } = {}): string {
+  const staging =
+    options.staging ?? "triggers: [triggers.fetch({ pattern: 'staging.demo.dev/*', zone: 'demo.dev' })]";
+  const production = options.production ?? "triggers: [triggers.fetch({ pattern: 'demo.dev/*', zone: 'demo.dev' })]";
+  return [
+    "import { bindings, defineConfig, triggers } from 'cf/config';",
+    '',
+    'const worker = {',
+    "  entrypoint: '@astrojs/cloudflare/entrypoints/server',",
+    '  workersDev: false,',
+    '  previewUrls: false,',
+    '  env: { ASSETS: bindings.assets() },',
+    '};',
+    '',
+    'export default defineConfig(({ mode }) => {',
+    '  switch (mode) {',
+    "    case 'development':",
+    "      return { worker: { ...worker, name: 'demo-web' } };",
+    "    case 'staging':",
+    `      return { worker: { ...worker, name: 'demo-web-staging', ${staging} } };`,
+    "    case 'production':",
+    `      return { worker: { ...worker, name: 'demo-web-production', ${production} } };`,
+    '    default:',
+    "      throw new Error('unknown mode ' + mode);",
+    '  }',
+    '});',
+    '',
+  ].join('\n');
+}
+
+describe("deploy rule — an SSR website's cloudflare.config.ts", () => {
+  it('passes the template shape, resolving each mode', async () => {
+    write(WEBSITE, 'package.json', sitePackage());
+    write(WEBSITE, 'cloudflare.config.ts', cloudflareConfig());
+    expect(await run(WEBSITE)).toEqual([]);
+  });
+
+  it("reports a route with no zone, a published host and a site URL no route serves, in the file's words", async () => {
+    write(WEBSITE, 'package.json', sitePackage('https://www.demo.dev'));
+    write(
+      WEBSITE,
+      'cloudflare.config.ts',
+      cloudflareConfig({ staging: "workersDev: true, triggers: [triggers.fetch({ pattern: 'staging.demo.dev/*' })]" }),
+    );
+    const results = await run(WEBSITE);
+    expect(new Set(results.map((result) => result.file))).toEqual(new Set(['cloudflare.config.ts']));
+    expect(errors(results)).toEqual([
+      '`staging` route staging.demo.dev/* has no `zone`',
+      '`staging` workersDev is true',
+      expect.stringContaining('www.demo.dev'),
+    ]);
+  });
+
+  it('reports a file that does not resolve', async () => {
+    write(WEBSITE, 'package.json', sitePackage());
+    write(WEBSITE, 'cloudflare.config.ts', "export default { worker: 'none' };\n");
+    expect(errors(await run(WEBSITE))).toEqual([
+      "cloudflare.config.ts does not resolve: cloudflare.config.ts does not import 'cf/config'",
     ]);
   });
 });

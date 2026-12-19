@@ -2,7 +2,7 @@ import { getViteConfig } from 'astro/config';
 
 // The built-output tests: they read the pages `pnpm build` writes (`quality:local` orders it first). In SSR mode
 // (`output: 'server'`) the build writes no page, so the global setup first fetches each one from the built Worker
-// under `wrangler dev` (`scripts/served-pages.ts`), and the tests read those.
+// under `astro preview` (`scripts/served-pages.ts`), and the tests read those.
 //
 // `getViteConfig` compiles `.astro` files, for the picker check that renders the picker alone in a language SSR mode
 // serves no page in. It reads no `astro.config.ts` (`configFile: false`): the Cloudflare adapter there would run the

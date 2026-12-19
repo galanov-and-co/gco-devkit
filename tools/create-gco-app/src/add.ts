@@ -253,13 +253,14 @@ function plannedPackageNames(files: Map<string, string>): string[] {
 /**
  * The root `.dockerignore` entries a worker image needs. Its dev stage copies the whole `edge/` tree, so without them
  * every worker's local `node_modules/` would be laid over the image's install and its `.wrangler/` local state would
- * seed the container's state volume. The template ships both; a project made before it gains them on its next `add`.
+ * seed the container's state volume; an SSR website's `.cloudflare/` (its Build Output) is a build product too. The
+ * template ships all three; a project made before it gains them on its next `add`.
  */
-export const DOCKERIGNORE_ENTRIES = ['**/node_modules/', '**/.wrangler/'] as const;
+export const DOCKERIGNORE_ENTRIES = ['**/node_modules/', '**/.wrangler/', '**/.cloudflare/'] as const;
 
 /**
  * Write each of `DOCKERIGNORE_ENTRIES` the project's root `.dockerignore` lacks at its end, creating the file when
- * there is none, and return what was written; a file that has both is left unchanged.
+ * there is none, and return what was written; a file that has them all is left unchanged.
  */
 export async function ensureDockerIgnoreEntries(projectRoot: string): Promise<string[]> {
   const file = path.join(projectRoot, '.dockerignore');
@@ -870,13 +871,14 @@ export const WEBSITE_BASE_STALE_AFTER_REBASE: readonly string[] = [
  * Per-website generated files that become stale when a sole website moves
  * from `/` to `/<name>/`. Unlike the root-level list above, these paths are
  * relative to each existing website because every component owns its own
- * `wrangler.toml`. `public/_headers` is listed only while it survives the
+ * `wrangler.toml` (static mode) or `cloudflare.config.ts` (SSR mode). `public/_headers` is listed only while it survives the
  * transition, that is when it was edited by hand: an unedited one is deleted
  * (`removeUnchangedSoleWebsiteFiles`), since with several websites the build
  * writes the staging rule and the old file would be served as a public asset.
  */
 export const WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
   'wrangler.toml',
+  'cloudflare.config.ts',
   'public/_headers',
 ];
 

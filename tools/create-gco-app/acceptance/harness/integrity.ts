@@ -101,6 +101,8 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   '.astro',
   '.expo',
   '.wrangler',
+  // An SSR website's Build Output and generated types (`astro build` writes them).
+  '.cloudflare',
   // `build:release` (an SSR website, gco-devkit#739) keeps each environment's build here until it assembles dist/.
   '.release-build',
   '.bootstrap',

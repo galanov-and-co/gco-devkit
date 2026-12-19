@@ -52,7 +52,6 @@
     "@astrojs/sitemap": "catalog:",
     "@astrojs/svelte": "catalog:",
     "@axe-core/playwright": "catalog:",
-    "@cloudflare/vite-plugin": "catalog:",
     "@eslint-community/eslint-plugin-eslint-comments": "catalog:",
     "@eslint/js": "catalog:",
     "@faker-js/faker": "catalog:",

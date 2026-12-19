@@ -26,40 +26,40 @@
  *  |        | `lint:astro`, `lint:svelte`,   | `test:unit` ran the tests that  |
  *  |        | `test:unit`, before any build  | reach SSR's server `t`          |
  *  | ssr    | `astro dev`, twice             | as static                       |
- *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
- *  |        |                                | prerendered HTML document       |
- *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`; the        |
- *  |        | dev`                           | `og:image` PNG; asked in German,|
+ *  | ssr    | `astro build`                  | exit 0; a `development` Build   |
+ *  |        |                                | Output with a Worker config and |
+ *  |        |                                | no prerendered HTML document    |
+ *  | ssr    | the built Worker, `astro       | 200, `lang`, `<h1>`; the        |
+ *  |        | preview`                       | `og:image` PNG; asked in German,|
  *  |        |                                | the suggestion line in the HTML,|
  *  |        |                                | none after a dismissal or a     |
  *  |        |                                | stored choice                   |
- *  | ssr    | `mode:ssr`'s install           | the adapter resolves the        |
- *  |        |                                | website's own `@cloudflare/     |
- *  |        |                                | vite-plugin`; the wrangler      |
- *  |        |                                | installed meets its peer range  |
+ *  | ssr    | `mode:ssr`'s install           | the website declares no         |
+ *  |        |                                | `@cloudflare/vite-plugin`; the  |
+ *  |        |                                | adapter's plugin and `cf` read  |
+ *  |        |                                | one `@cloudflare/config`        |
  *  | ssr    | `test:build`,                  | exit 0; each read the built     |
  *  |        | `performance:page-weight`,     | Worker's page of every served   |
  *  |        | `seo:check`, with `.astro/`    | language; `test:build` ran >0   |
  *  |        | removed (CI gets only `dist/`) | tests                           |
- *  | ssr    | `.lighthouserc.cjs`,           | both start `wrangler dev` on    |
- *  |        | `playwright.vrt.config.ts`     | the build's Worker config, which|
- *  |        | (loaded, no server started)    | exists; no `staticDistDir`      |
- *  | ssr    | `pnpm run deploy:staging       | exit 0; wrangler's deploy entry |
- *  |        | --dry-run`                     | names `[env.staging]`'s Worker; |
- *  |        |                                | the config it deploys has that  |
- *  |        |                                | name and routes; the assets     |
- *  |        |                                | root `_headers` holds the       |
- *  |        |                                | staging noindex rule            |
+ *  | ssr    | `.lighthouserc.cjs`,           | both start `astro preview` on   |
+ *  |        | `playwright.vrt.config.ts`     | the port they read; no          |
+ *  |        | (loaded, no server started)    | `staticDistDir`                 |
+ *  | ssr    | `pnpm run deploy:staging       | exit 0; `cf` reached its dry-run|
+ *  |        | --dry-run`                     | exit; the Build Output it read  |
+ *  |        |                                | is the `staging` build, its     |
+ *  |        |                                | Worker the staging name and     |
+ *  |        |                                | routes; the assets root         |
+ *  |        |                                | `_headers` holds the staging    |
+ *  |        |                                | noindex rule                    |
  *
  * The static rows also hold the staging noindex rule at the assets root,
  * `dist/_headers`: `fullMultiStack` has several websites, so the build writes
  * it there (`src/config/staging-headers.ts`) and `public/_headers` is absent.
  *
- * `deploy:staging` deploys `dist/<name>/server/wrangler.json` with `--config`
- * and no `--env`: only a build run with `CLOUDFLARE_ENV` writes the
- * environment's name and routes there, flattened, and `--env` on that file
- * would rename the Worker `<name>-staging-staging`. Built without it,
- * `deploy:staging` uploaded the top-level Worker with no routes.
+ * `deploy:staging` runs `build:staging`, whose `astro build --mode staging` writes that mode's Build Output to
+ * `.cloudflare/output/v1/`, then `cf deploy --prebuilt --no-provision` on it; `--dry-run` stops before any upload and
+ * needs no account. `cf`'s dry run does not print the Worker's name, so the row reads the Build Output it deployed.
  *
  * Both starts are held to everything. The first `astro dev` after `mode:ssr`
  * is the one a mid-request dependency discovery shows on: a package the server
@@ -97,8 +97,6 @@ import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import semver from 'semver';
-import { parse as parseToml } from 'smol-toml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   astroCheckSummary,
@@ -274,12 +272,30 @@ async function devTwice(
   }
 }
 
-/** The staging noindex rule the build writes for this website, from its `STAGING_SITE_URL`. */
-async function stagingRule(cwd: string): Promise<string> {
+/** The website's `package.json` `config`. */
+async function readPackageConfig(cwd: string): Promise<{ STAGING_SITE_URL: string }> {
   const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
     config: { STAGING_SITE_URL: string };
   };
-  return `${new URL(pkg.config.STAGING_SITE_URL).origin}/${WEBSITE}/*\n  X-Robots-Tag: noindex\n`;
+  return pkg.config;
+}
+
+/** The staging noindex rule the build writes for this website, from its `STAGING_SITE_URL`. */
+async function stagingRule(cwd: string): Promise<string> {
+  return `${new URL((await readPackageConfig(cwd)).STAGING_SITE_URL).origin}/${WEBSITE}/*\n  X-Robots-Tag: noindex\n`;
+}
+
+/** Where an SSR build writes its Build Output, whatever Astro's `outDir`. */
+const BUILD_OUTPUT = '.cloudflare/output/v1';
+
+/** The mode the last SSR build was made in, as its Build Output records it. */
+async function buildMode(cwd: string): Promise<string | undefined> {
+  const config = JSON.parse(
+    await readFile(path.join(cwd, BUILD_OUTPUT, 'config.json'), 'utf-8'),
+  ) as {
+    buildContext?: { mode?: string };
+  };
+  return config.buildContext?.mode;
 }
 
 /** What `scripts/served-pages.ts` prints once it has written the pages the built Worker served. */
@@ -288,36 +304,35 @@ const SERVED = /^served-pages: (\d+) page\(s\) served by the built Worker/m;
 const READ_AGAIN = /^served-pages: (\d+) page\(s\) rendered from this build earlier/m;
 
 /**
- * The `@cloudflare/vite-plugin` that `@astrojs/cloudflare` resolves is the website's own, the catalog's pin, and the
- * installed wrangler meets its peer range. `mode:ssr`'s `pnpm peers check` already holds the plugin to wrangler and
- * wrangler to `@cloudflare/workers-types`; it cannot see the adapter taking a second plugin outside its range, such as
- * a plugin major the adapter's `^1` does not admit, which floats again with each release (gco-devkit#1863).
+ * The website declares no `@cloudflare/vite-plugin` (the adapter brings its own, D2), and the plugin that builds the
+ * Build Output and the `cf` that deploys it read one `@cloudflare/config`: the plugin pins it exactly and `cf` takes it
+ * by caret, and its Build Output schemas are strict, so a `cf` that resolved a newer copy could refuse a field the
+ * plugin writes. `mode:ssr`'s `pnpm peers check` sees neither.
  */
-async function expectWranglerPeer(cwd: string): Promise<void> {
-  const adapter = await realpath(path.join(cwd, 'node_modules/@astrojs/cloudflare'));
-  const resolved = await realpath(path.join(adapter, '../../@cloudflare/vite-plugin'));
-  const declared = await realpath(path.join(cwd, 'node_modules/@cloudflare/vite-plugin'));
+async function expectOneCloudflareConfig(cwd: string): Promise<void> {
+  const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  expect(
+    { ...pkg.dependencies, ...pkg.devDependencies }['@cloudflare/vite-plugin'],
+    'the SSR website declares @cloudflare/vite-plugin',
+  ).toBeUndefined();
   const versionAt = async (dir: string): Promise<string> =>
     (JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf-8')) as { version: string })
       .version;
-  const adapterVersion = await versionAt(adapter);
+  const adapter = await realpath(path.join(cwd, 'node_modules/@astrojs/cloudflare'));
+  const plugin = await realpath(path.join(adapter, '../../@cloudflare/vite-plugin'));
+  const cf = await realpath(path.join(cwd, 'node_modules/cf'));
+  const pluginConfig = await realpath(path.join(plugin, '../../@cloudflare/config'));
+  const cfConfig = await realpath(path.join(cf, '../@cloudflare/config'));
   expect(
-    { path: resolved, version: await versionAt(resolved) },
-    `@astrojs/cloudflare ${adapterVersion} resolves a @cloudflare/vite-plugin other than the website's: the catalog's plugin must be inside the adapter's range, so a plugin major waits for an adapter release that takes it`,
-  ).toEqual({ path: declared, version: await versionAt(declared) });
-  const plugin = JSON.parse(await readFile(path.join(resolved, 'package.json'), 'utf-8')) as {
-    version: string;
-    peerDependencies?: Record<string, string>;
-  };
-  const range = plugin.peerDependencies?.['wrangler'];
-  expect(range, `@cloudflare/vite-plugin ${plugin.version} peers no wrangler`).toBeDefined();
-  const version = await versionAt(path.join(cwd, 'node_modules/wrangler'));
-  expect(
-    semver.satisfies(version, range!),
-    `wrangler ${version} is below @cloudflare/vite-plugin ${plugin.version}'s peer range ${range!}: move the \`cloudflare workers\` group`,
-  ).toBe(true);
+    { path: cfConfig, version: await versionAt(cfConfig) },
+    `cf ${await versionAt(cf)} reads a @cloudflare/config other than @cloudflare/vite-plugin ${await versionAt(plugin)}'s`,
+  ).toEqual({ path: pluginConfig, version: await versionAt(pluginConfig) });
   console.log(
-    `[frontend-modes] @astrojs/cloudflare ${adapterVersion} resolves the website's @cloudflare/vite-plugin ${plugin.version}; wrangler ${version} meets its ${range!}`,
+    `[frontend-modes] @astrojs/cloudflare ${await versionAt(adapter)} builds with @cloudflare/vite-plugin ` +
+      `${await versionAt(plugin)}; it and cf ${await versionAt(cf)} read @cloudflare/config ${await versionAt(cfConfig)}`,
   );
 }
 
@@ -350,27 +365,33 @@ async function expectServedPageChecks(cwd: string, locales: readonly string[]): 
     ).toBe(locales.length);
   }
   // The checks after `test:build` read every HTML file it left in the served directory, not only the key's count.
-  const html = (await readdir(path.join(cwd, '.astro', 'served-pages'), { recursive: true })).filter((file) =>
-    file.endsWith('.html'),
-  ).length;
-  expect(html, 'the served directory holds fewer HTML files than served languages').toBeGreaterThanOrEqual(
-    locales.length,
-  );
-  expect((await readNewestPageWeightReport(cwd)).pages.length, 'pages performance:page-weight measured').toBe(html);
+  const html = (
+    await readdir(path.join(cwd, '.astro', 'served-pages'), { recursive: true })
+  ).filter((file) => file.endsWith('.html')).length;
+  expect(
+    html,
+    'the served directory holds fewer HTML files than served languages',
+  ).toBeGreaterThanOrEqual(locales.length);
+  expect(
+    (await readNewestPageWeightReport(cwd)).pages.length,
+    'pages performance:page-weight measured',
+  ).toBe(html);
   // `seo:check` counts its sitemap check as one more result.
-  expect((await readSeoReport(cwd))?.totalFiles, 'pages seo:check validated, and the sitemap').toBe(html + 1);
+  expect((await readSeoReport(cwd))?.totalFiles, 'pages seo:check validated, and the sitemap').toBe(
+    html + 1,
+  );
   expect(countTotalTests(tests), 'ssr test:build ran no test (no-op proof)').toBeGreaterThan(0);
   console.log(
     `[frontend-modes] ssr test:build ran ${countTotalTests(tests)} tests over ${locales.length} served pages`,
   );
 }
 
-/** The Worker config a server command passes to `wrangler dev`, as the build writes it. */
-const WORKER_CONFIG = /wrangler dev -c (dist(?:\/[^/\s]+)?\/server\/wrangler\.json) /;
+/** The port a server command starts `astro preview` on. */
+const ASTRO_PREVIEW = /\bastro preview\b.*--port (\S+)/;
 
 /**
- * Lighthouse and VRT, in SSR mode, start `wrangler dev` on the Worker config the build wrote, not a static server on
- * `dist/`. Each config is loaded as its tool loads it; neither server is started.
+ * Lighthouse and VRT, in SSR mode, start `astro preview` on the last build, not a static server on `dist/`. Each
+ * config is loaded as its tool loads it; neither server is started.
  */
 async function expectWorkerServedConfigs(cwd: string): Promise<void> {
   // Loaded from the parent directory, as the acceptance Lighthouse row requires the config: each must find its
@@ -394,28 +415,21 @@ async function expectWorkerServedConfigs(cwd: string): Promise<void> {
     path.join(cwd, 'node_modules/.bin/tsx'),
     `import(${JSON.stringify(pathToFileURL(path.join(cwd, 'playwright.vrt.config.ts')).href)})` +
       ".then((m) => process.stdout.write(JSON.stringify(m.default.webServer) + '\\n'))",
-  )) as { command: string };
+  )) as { command: string; port: number };
   expect(lighthouse.staticDistDir, 'ssr Lighthouse still reads a static dist/').toBeUndefined();
-  for (const [label, command] of [
-    ['Lighthouse startServerCommand', lighthouse.startServerCommand ?? ''],
-    ['VRT webServer.command', vrt.command],
-  ] as const) {
-    const config = WORKER_CONFIG.exec(command)?.[1];
-    expect(
-      config,
-      `ssr ${label} does not run wrangler dev on the build's Worker config: ${command}`,
-    ).toBeDefined();
-    expect(
-      existsSync(path.join(cwd, config!)),
-      `ssr ${label} names ${config!}, which the build did not write`,
-    ).toBe(true);
-  }
-  const port = /--port (\d+)/.exec(lighthouse.startServerCommand!)?.[1];
+  const lighthousePort = ASTRO_PREVIEW.exec(lighthouse.startServerCommand ?? '')?.[1];
+  expect(
+    lighthousePort,
+    `ssr Lighthouse startServerCommand does not run astro preview: ${lighthouse.startServerCommand ?? ''}`,
+  ).toBeDefined();
   for (const url of lighthouse.url)
-    expect(new URL(url).port, `ssr Lighthouse URL ${url}`).toBe(port);
-  console.log(
-    `[frontend-modes] ssr Lighthouse and VRT serve ${WORKER_CONFIG.exec(vrt.command)![1]}`,
+    expect(new URL(url).port, `ssr Lighthouse URL ${url}`).toBe(lighthousePort);
+  expect(ASTRO_PREVIEW.exec(vrt.command)?.[1], `ssr VRT webServer.command: ${vrt.command}`).toBe(
+    String(vrt.port),
   );
+  // Under a detected agent, Astro backgrounds a preview started without it, and Playwright reads that as an early exit.
+  expect(vrt.command, 'ssr VRT webServer.command').toContain('--ignore-lock');
+  console.log(`[frontend-modes] ssr Lighthouse and VRT serve the build with astro preview`);
 }
 
 /**
@@ -520,8 +534,13 @@ async function expectNoFindingsOnSwitchedPackages(
   const timeout = 10 * 60_000;
   const scan = await runCommand('pnpm', ['run', 'scan:osv'], { cwd: projectDir, timeout });
   const tail = scan.output.slice(-3000);
-  expect(osvVulnerabilityTotal(scan), `ssr scan:osv printed no vulnerability summary:\n${tail}`).toBeDefined();
-  expect(licenseResolutionRan(scan), `ssr scan:osv: ${describeLicenseOutcome(scan)}\n${tail}`).toBe(true);
+  expect(
+    osvVulnerabilityTotal(scan),
+    `ssr scan:osv printed no vulnerability summary:\n${tail}`,
+  ).toBeDefined();
+  expect(licenseResolutionRan(scan), `ssr scan:osv: ${describeLicenseOutcome(scan)}\n${tail}`).toBe(
+    true,
+  );
   expect(
     findingsOnNewPackages(scan, baseline, after),
     `scan:osv findings on packages mode:ssr installed (${added.length} graded)`,
@@ -564,11 +583,17 @@ async function expectWebsiteGates(cwd: string): Promise<void> {
 
   const astro = await run(['lint:astro']);
   passed('lint:astro', astro);
-  expect(astroCheckSummary(astro.output)?.files ?? 0, 'ssr lint:astro checked no file (no-op proof)').toBeGreaterThan(0);
+  expect(
+    astroCheckSummary(astro.output)?.files ?? 0,
+    'ssr lint:astro checked no file (no-op proof)',
+  ).toBeGreaterThan(0);
 
   const svelte = await run(['lint:svelte', '--output', 'machine']);
   passed('lint:svelte', svelte);
-  expect(countSvelteCheckFiles(svelte), 'ssr lint:svelte checked no file (no-op proof)').toBeGreaterThan(0);
+  expect(
+    countSvelteCheckFiles(svelte),
+    'ssr lint:svelte checked no file (no-op proof)',
+  ).toBeGreaterThan(0);
 
   const dir = await mkdtemp(path.join(tmpdir(), 'gco-frontend-modes-unit-'));
   try {
@@ -649,13 +674,15 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
   );
 
   it.skipIf(gate.skip)(
-    `SSR Workers mode: astro dev, astro build and the built Worker under wrangler dev serve every locale route (${gate.reason})`,
+    `SSR Workers mode: astro dev, astro build and the built Worker under astro preview serve every locale route (${gate.reason})`,
     async () => {
       await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
           const cwd = path.join(copy, websiteDir(WEBSITE));
-          const before = lockfilePackages(await readFile(path.join(copy, 'pnpm-lock.yaml'), 'utf-8'));
+          const before = lockfilePackages(
+            await readFile(path.join(copy, 'pnpm-lock.yaml'), 'utf-8'),
+          );
           await runOrThrow(cwd, ['run', 'mode:ssr'], 'mode:ssr');
           expect(await readFile(path.join(cwd, 'src/config/frontend-mode.ts'), 'utf-8')).toContain(
             "from './modes/ssr-workers.ts'",
@@ -669,20 +696,20 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
             (locale) => !locales.includes(locale),
           );
           expect(unserved, 'no pseudo-locale to prove SSR mode leaves unserved').not.toEqual([]);
-          await expectWranglerPeer(cwd);
+          await expectOneCloudflareConfig(cwd);
           await devTwice(cwd, 'ssr', locales, unserved);
           await build(cwd, 'ssr');
-          // The Worker renders the pages: the build emits its server bundle
-          // and no HTML document for any locale route, so a 200 below cannot
-          // be a prerendered asset.
-          const dist = path.join(cwd, 'dist', WEBSITE);
+          // The Worker renders the pages: the build emits its Build Output, in the `development` mode the plain
+          // build names, and no HTML document for any locale route, so a 200 below cannot be a prerendered asset.
+          expect(await buildMode(cwd), 'the plain ssr build').toBe('development');
           expect(
-            existsSync(path.join(dist, 'server/wrangler.json')),
+            existsSync(path.join(cwd, BUILD_OUTPUT, 'workers/default/worker.config.json')),
             'ssr build emitted no Worker config',
           ).toBe(true);
-          const documents = (await readdir(dist, { recursive: true })).filter((file) =>
-            file.endsWith('.html'),
-          );
+          const documents = [
+            ...(await readdir(path.join(cwd, BUILD_OUTPUT), { recursive: true })),
+            ...(await readdir(path.join(cwd, 'dist'), { recursive: true })),
+          ].filter((file) => file.endsWith('.html'));
           expect(documents, 'ssr build prerendered HTML documents').toEqual([]);
           expect(
             locales,
@@ -690,61 +717,66 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           ).toContain('de');
           const worker = await serveAndFetch({
             cwd,
-            args: (port) => ['wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)],
+            args: (port) => [
+              'astro',
+              'preview',
+              '--ignore-lock',
+              '--host',
+              '127.0.0.1',
+              '--port',
+              String(port),
+            ],
             paths: routesFor([...locales, ...unserved]),
             followUp: ogPaths,
             probes: SUGGESTION_PROBES,
           });
-          expectEveryRoute('ssr wrangler dev (built Worker)', worker, locales, unserved);
-          expectOgImage('ssr wrangler dev (built Worker)', worker);
+          expectEveryRoute('ssr astro preview (built Worker)', worker, locales, unserved);
+          expectOgImage('ssr astro preview (built Worker)', worker);
           await expectServerSuggestion(cwd, worker.probed);
           await expectWorkerServedConfigs(cwd);
           // The CI jobs that run these checks get only the build's `dist/` (gco-website-ci.yml).
           await rm(path.join(cwd, '.astro'), { recursive: true, force: true });
           await expectServedPageChecks(cwd, locales);
 
-          // `deploy:staging` builds with CLOUDFLARE_ENV, so the config it deploys with `--config` carries
-          // [env.staging]; `--dry-run` stops before any upload and needs no account. Wrangler's output file
-          // names the Worker the script's flags deploy: an added `--env staging` makes it `<name>-staging-staging`.
-          const outputFile = path.join(cwd, '.wrangler', 'deploy-dry-run.ndjson');
-          await runOrThrow(
+          // `deploy:staging` builds the `staging` Build Output and `cf deploy --prebuilt` reads it; `--dry-run` stops
+          // before any upload and needs no account.
+          const dry = await runCommand('pnpm', ['run', 'deploy:staging', '--dry-run'], {
             cwd,
-            ['run', 'deploy:staging', '--dry-run'],
-            'ssr deploy:staging --dry-run',
-            {
-              WRANGLER_OUTPUT_FILE_PATH: outputFile,
-            },
+            timeout: 12 * 60_000,
+            unsetEnv: isTestRunnerEnv,
+            env: { CF_SEND_TELEMETRY: 'false', CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false' },
+          });
+          expect(
+            dry.exitCode,
+            commandFailureMessage('ssr deploy:staging --dry-run', dry, 12 * 60_000),
+          ).toBe(0);
+          expect(dry.output, 'cf deploy reached its dry-run exit').toContain(
+            '--dry-run: exiting now.',
           );
-          const entries = (await readFile(outputFile, 'utf-8'))
-            .split('\n')
-            .filter(Boolean)
-            .map((line) => JSON.parse(line) as { type: string; worker_name?: string });
-          const declared = (
-            parseToml(await readFile(path.join(cwd, 'wrangler.toml'), 'utf-8')) as {
-              env: { staging: { name: string; routes: unknown[] } };
-            }
-          ).env.staging;
+          expect(await buildMode(cwd), 'the Build Output deploy:staging deploys').toBe('staging');
+          const zone = /^const zone = '([^']+)';$/m.exec(
+            await readFile(path.join(cwd, 'cloudflare.config.ts'), 'utf-8'),
+          )?.[1];
+          expect(zone, 'cloudflare.config.ts names its zone').toBeDefined();
           const deployed = JSON.parse(
-            await readFile(path.join(dist, 'server/wrangler.json'), 'utf-8'),
-          ) as {
-            name: string;
-            routes: unknown;
-            targetEnvironment: unknown;
-          };
-          expect(declared.name).toMatch(/-main-staging$/);
-          expect(
-            entries.filter((entry) => entry.type === 'deploy').map((entry) => entry.worker_name),
-            'the Worker deploy:staging --dry-run deploys',
-          ).toEqual([declared.name]);
-          expect(
-            {
-              name: deployed.name,
-              routes: deployed.routes,
-              targetEnvironment: deployed.targetEnvironment,
-            },
-            'the config deploy:staging uploads',
-          ).toEqual({ name: declared.name, routes: declared.routes, targetEnvironment: 'staging' });
-          const headers = await readFile(path.join(dist, 'client/_headers'), 'utf-8');
+            await readFile(
+              path.join(cwd, BUILD_OUTPUT, 'workers/default/worker.config.json'),
+              'utf-8',
+            ),
+          ) as { name: string; triggers: unknown };
+          const host = new URL((await readPackageConfig(cwd)).STAGING_SITE_URL).host;
+          expect(deployed.name, 'the Worker deploy:staging deploys').toMatch(/-main-staging$/);
+          expect(deployed.triggers, 'the routes deploy:staging deploys').toEqual(
+            [`${host}/${WEBSITE}`, `${host}/${WEBSITE}/*`].map((pattern) => ({
+              type: 'fetch',
+              pattern,
+              zone,
+            })),
+          );
+          const headers = await readFile(
+            path.join(cwd, BUILD_OUTPUT, 'workers/default/assets/_headers'),
+            'utf-8',
+          );
           expect(headers, 'the assets root _headers').toContain(await stagingRule(cwd));
           expect(headers, "the adapter's own rules are kept").toContain('Cache-Control');
         },

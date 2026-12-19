@@ -414,14 +414,15 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       files: [CATALOG, 'pnpm-workspace.yaml'],
     },
     {
+      name: 'cloudflare website',
+      slug: 'cloudflare-website',
+      names: ['@astrojs/cloudflare', 'cf'],
+      files: [CATALOG],
+    },
+    {
       name: 'cloudflare workers',
       slug: 'cloudflare-workers',
-      names: [
-        '@astrojs/cloudflare',
-        '@cloudflare/vite-plugin',
-        'wrangler',
-        '@cloudflare/workers-types',
-      ],
+      names: ['wrangler', '@cloudflare/workers-types', '@cloudflare/vitest-plugin'],
       files: [CATALOG],
     },
     {
@@ -552,6 +553,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'first-party pins',
     'prettier',
     'typescript-eslint',
+    'cloudflare website',
     'cloudflare workers',
     'formatjs',
     'openapi-toolkit pins',

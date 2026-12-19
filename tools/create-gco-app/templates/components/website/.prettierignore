@@ -2,9 +2,11 @@
 dist/
 .astro/
 
-# Wrangler's local state, and what each mode's build writes there: the static Worker bundle (`worker:bundle`,
-# `.wrangler/worker-bundle/`) and the SSR adapter's redirect (`.wrangler/deploy/config.json`)
+# Wrangler's local state, and what a static build writes there: the Worker bundle (`worker:bundle`,
+# `.wrangler/worker-bundle/`); an SSR build from before adapter 15 also left its redirect (`.wrangler/deploy/config.json`)
 .wrangler/
+# What an SSR build writes: its Build Output (`.cloudflare/output/`) and generated types (`.cloudflare/types/`)
+.cloudflare/
 
 # Check / test report directories — generated artifacts, never hand-edited.
 .unit-tests/

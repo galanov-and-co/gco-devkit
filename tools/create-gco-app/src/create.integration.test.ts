@@ -971,7 +971,7 @@ describe('createProject — website ported parity files', () => {
       'src/pages/[locale]/_index.meta.ts',
       'src/pages/[locale]/index.astro',
       'src/pages/og/[...route].png.ts',
-      'src/config/templates/wrangler.template.toml',
+      'src/config/templates/cloudflare.config.ts',
       'src/assets/brand/logo.svg',
     ];
     for (const f of ogFiles) {
@@ -1033,8 +1033,8 @@ describe('createProject — website ported parity files', () => {
     });
 
     const feRoot = path.join(targetDir, 'website', 'main');
-    // Each mode's build writes under `.wrangler/` inside the website: a static build's `worker:bundle` runs a
-    // wrangler dry run into OUTDIR, and an SSR build's Cloudflare adapter writes the MODE_BUILD_ARTIFACTS. Git
+    // Each mode's build writes inside the website: a static build's `worker:bundle` runs a wrangler dry run into
+    // OUTDIR under `.wrangler/`, and an SSR build writes its Build Output, among the MODE_BUILD_ARTIFACTS. Git
     // ignores them through the root .gitignore, but `prettier --check .` run here reads only this directory's two
     // ignore files, so a local build followed by format:check fails unless one of them names each path.
     const bundler = await readText(path.join(feRoot, 'scripts', 'bundle-worker.ts'));

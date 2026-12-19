@@ -19,8 +19,8 @@ export function assetsIgnoreTarget(root: URL, outDir: URL): URL | undefined {
 
 /**
  * Moves the `.assetsignore` of a static build inside `dist/` to the root of the assets directory. An SSR build is
- * left alone: `@astrojs/cloudflare` points its `wrangler.json` at the build's client directory, where the file
- * already lands.
+ * left alone: `@astrojs/cloudflare` writes the file at the root of the Build Output's assets
+ * (`.cloudflare/output/v1/workers/default/assets/`), under a `base` too, which is where `cf` reads it.
  */
 export function assetsIgnoreAtAssetsRoot(): AstroIntegration {
   let target: URL | undefined;
