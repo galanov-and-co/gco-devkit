@@ -28,6 +28,7 @@ import { parse as parseToml } from 'smol-toml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
+import { standInResolver } from '../../../gco-doctor/src/cloudflare-config.js';
 import { readManifest } from '../../../gco-doctor/src/manifest.js';
 import { deployRule } from '../../../gco-doctor/src/rules/deploy.js';
 import { createProject, type CreateOptions } from '../create.js';
@@ -63,7 +64,43 @@ afterAll(async () => {
   await rm(suiteRoot, { recursive: true, force: true });
 });
 
-const TEMPLATES = ['wrangler.static.template.toml', 'wrangler.template.toml'] as const;
+const TEMPLATES = ['wrangler.static.template.toml', 'cloudflare.config.ts'] as const;
+
+/** The file each mode template becomes at the website root. */
+const WRITTEN: Record<(typeof TEMPLATES)[number], string> = {
+  'wrangler.static.template.toml': 'wrangler.toml',
+  'cloudflare.config.ts': 'cloudflare.config.ts',
+};
+
+/**
+ * `cloudflare.config.ts` as the `wrangler.toml` the assertions below read: the `development` case as the top level,
+ * `staging` and `production` as its environments, each resolved by gco-doctor's stand-in for `cf/config`, each
+ * `triggers.fetch({ pattern, zone })` as a `{ pattern, zone_name }` route.
+ */
+async function cloudflareConfigAsWrangler(file: string): Promise<Record<string, unknown>> {
+  const table = (worker: Record<string, unknown>): Record<string, unknown> => {
+    const triggers = (worker['triggers'] ?? []) as { type: string; pattern: string; zone: string }[];
+    return {
+      name: worker['name'],
+      workers_dev: worker['workersDev'],
+      preview_urls: worker['previewUrls'],
+      ...(triggers.length === 0
+        ? {}
+        : {
+            routes: triggers
+              .filter((trigger) => trigger.type === 'fetch')
+              .map((trigger) => ({ pattern: trigger.pattern, zone_name: trigger.zone })),
+          }),
+    };
+  };
+  return {
+    ...table(await standInResolver(file, 'development')),
+    env: {
+      staging: table(await standInResolver(file, 'staging')),
+      production: table(await standInResolver(file, 'production')),
+    },
+  };
+}
 
 const scaffolds = new Map<string, { components: string; dir: Promise<string> }>();
 
@@ -123,11 +160,16 @@ async function rendered(projectDir: string, website: string): Promise<Rendered> 
       path.join(websiteDir, 'src', 'config', 'templates', template),
       'utf-8',
     );
-    configs[template] = parseToml(
-      text
-        .replaceAll('{{WORKER_NAME}}', switchWorkerName(pkg.name))
-        .replaceAll('{{COMPATIBILITY_DATE}}', '2026-10-04'),
-    );
+    const filled = text
+      .replaceAll('{{WORKER_NAME}}', switchWorkerName(pkg.name))
+      .replaceAll('{{COMPATIBILITY_DATE}}', '2026-10-04');
+    if (template === 'cloudflare.config.ts') {
+      const file = path.join(await mkdtemp(path.join(suiteRoot, 'cf-config-')), template);
+      await writeFile(file, filled);
+      configs[template] = await cloudflareConfigAsWrangler(file);
+    } else {
+      configs[template] = parseToml(filled);
+    }
   }
   return { packageName: pkg.name, configs };
 }
@@ -346,8 +388,8 @@ describe('the website deploys by script and keeps staging out of the index', () 
       scripts: Record<string, string>;
     };
     for (const env of ['staging', 'production']) {
-      // CLOUDFLARE_ENV makes an SSR build write the environment's name and routes into the
-      // config it redirects wrangler to, where `--env` is ignored; a static build ignores it.
+      // A fresh scaffold is static: `--env` picks the environment's name and routes from
+      // wrangler.toml. SSR mode's scripts deploy the Build Output (`deploy-scripts.ts`).
       expect(pkg.scripts[`deploy:${env}`]).toBe(
         `CLOUDFLARE_ENV=${env} pnpm build:${env} && wrangler deploy --env ${env}`,
       );
@@ -435,7 +477,7 @@ describe('gco-doctor `deploy` passes what the scaffold renders', () => {
         websites.map((f) => [
           `website/${f}`,
           'warn',
-          'No wrangler.toml: the website has not chosen a mode yet',
+          'No wrangler.toml or cloudflare.config.ts: the website has not chosen a mode yet',
         ]),
       );
     });
@@ -454,8 +496,11 @@ describe('gco-doctor `deploy` passes what the scaffold renders', () => {
             path.join(websiteDir, 'src', 'config', 'templates', template),
             'utf-8',
           );
+          for (const other of Object.values(WRITTEN)) {
+            await rm(path.join(websiteDir, other), { force: true });
+          }
           await writeFile(
-            path.join(websiteDir, 'wrangler.toml'),
+            path.join(websiteDir, WRITTEN[template]),
             text
               .replaceAll('{{WORKER_NAME}}', switchWorkerName(pkg.name))
               .replaceAll('{{COMPATIBILITY_DATE}}', '2026-10-04'),

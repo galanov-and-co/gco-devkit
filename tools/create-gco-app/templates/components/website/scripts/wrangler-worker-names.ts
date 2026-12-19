@@ -287,12 +287,17 @@ export async function checkReaderCanary(
 }
 
 /** One `wrangler.toml` as a side of `compareConfigNames`, its rejections naming `label`. */
-export function wranglerSide(reader: WorkerNameReader, configPath: string, label: string): ConfigSide {
+export function wranglerSide(
+  reader: WorkerNameReader,
+  configPath: string,
+  label: string,
+): ConfigSide {
   return {
-    names: async () => readWorkerNames(reader, configPath, label),
+    // Promises that reject on a throw: `compareConfigNames` awaits each side.
+    names: () => new Promise((resolve) => resolve(readWorkerNames(reader, configPath, label))),
     ...(reader.varKeys === undefined
       ? {}
-      : { varKeys: async () => reader.varKeys!(configPath) }),
+      : { varKeys: () => new Promise((resolve) => resolve(reader.varKeys!(configPath))) }),
   };
 }
 

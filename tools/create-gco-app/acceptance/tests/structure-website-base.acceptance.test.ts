@@ -174,20 +174,21 @@ async function assertWebsiteBase(
 
   const workerFirst =
     expected.base === '/'
-      ? 'run_worker_first = ["/"]'
-      : `run_worker_first = ["${expected.base}", "${expected.base}/"]`;
-  for (const template of ['wrangler.static.template.toml', 'wrangler.template.toml']) {
-    const wrangler = await read(
-      scaffold,
-      website.dir,
-      'src',
-      'config',
-      'templates',
-      template,
-    );
-    expect(wrangler, `${label}: ${template} exact component-root routes`).toContain(workerFirst);
-    // The env `routes` carry `/*` by design; the Worker-first list must not.
-    const workerFirstLine = wrangler.split('\n').find((line) => line.startsWith('run_worker_first'));
+      ? { static: 'run_worker_first = ["/"]', ssr: "runWorkerFirst: ['/']" }
+      : {
+          static: `run_worker_first = ["${expected.base}", "${expected.base}/"]`,
+          ssr: `runWorkerFirst: ['${expected.base}', '${expected.base}/']`,
+        };
+  for (const [mode, template] of [
+    ['static', 'wrangler.static.template.toml'],
+    ['ssr', 'cloudflare.config.ts'],
+  ] as const) {
+    const config = await read(scaffold, website.dir, 'src', 'config', 'templates', template);
+    expect(config, `${label}: ${template} exact component-root routes`).toContain(workerFirst[mode]);
+    // The env routes carry `/*` by design; the Worker-first list must not.
+    const workerFirstLine = config
+      .split('\n')
+      .find((line) => /^\s*(run_worker_first|assets: \{ runWorkerFirst)/.test(line));
     expect(workerFirstLine, `${label}: ${template} must not intercept localized assets`).not.toContain(
       '*',
     );

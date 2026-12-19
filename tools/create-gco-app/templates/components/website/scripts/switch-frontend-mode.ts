@@ -40,6 +40,14 @@ import { fileURLToPath } from 'node:url';
 import { withReleaseBuild } from './build-release.ts';
 import { withBundleInputGate } from './bundle-input-gate.ts';
 import {
+  CLOUDFLARE_CONFIG,
+  ConfigLoaderUnavailableError,
+  loadCloudflareConfigLoader,
+  readCloudflareConfigNames,
+  readCloudflareConfigVarKeys,
+  type CloudflareConfigLoader,
+} from './cloudflare-config-names.ts';
+import {
   applyDependencyChange,
   installDependencyChange,
   type PackageJson,
@@ -49,14 +57,6 @@ import { deployScripts, withBuildMode } from './deploy-scripts.ts';
 import { buildFrontendModeContent } from './frontend-mode.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
-import {
-  CLOUDFLARE_CONFIG,
-  ConfigLoaderUnavailableError,
-  loadCloudflareConfigLoader,
-  readCloudflareConfigNames,
-  readCloudflareConfigVarKeys,
-  type CloudflareConfigLoader,
-} from './cloudflare-config-names.ts';
 import {
   compareConfigNames,
   configFilename,
@@ -312,7 +312,8 @@ async function sideOf(
   label: string,
   tmpDir: string,
 ): Promise<ConfigSide> {
-  if (file === 'wrangler.toml') return wranglerSide(await readers.wrangler(tmpDir), configPath, label);
+  if (file === 'wrangler.toml')
+    return wranglerSide(await readers.wrangler(tmpDir), configPath, label);
   const loader = await readers.cloudflare();
   return {
     names: () => readCloudflareConfigNames(loader, configPath, label),

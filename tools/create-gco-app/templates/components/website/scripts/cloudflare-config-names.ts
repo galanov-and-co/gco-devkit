@@ -135,10 +135,7 @@ export async function loadCloudflareConfigLoader(
   const cf = findInstalledManifest(websiteRoot, 'cf');
   if (cf === undefined) return standInLoader();
   // From cf's real directory: under pnpm, `@cloudflare/config` is cf's dependency, not the website's.
-  const manifest = findInstalledManifest(
-    path.dirname(fs.realpathSync(cf)),
-    '@cloudflare/config',
-  );
+  const manifest = findInstalledManifest(path.dirname(fs.realpathSync(cf)), '@cloudflare/config');
   const entry = manifest === undefined ? undefined : importEntry(manifest);
   if (manifest === undefined || entry === undefined) {
     throw new ConfigLoaderUnavailableError('"@cloudflare/config" does not resolve from cf');
@@ -157,14 +154,13 @@ export async function loadCloudflareConfigLoader(
       '@cloudflare/config has no function export "loadAndParseConfig"',
     );
   }
-  const version = (JSON.parse(fs.readFileSync(manifest, 'utf8')) as { version?: unknown })
-    .version;
+  const version = (JSON.parse(fs.readFileSync(manifest, 'utf8')) as { version?: unknown }).version;
   return {
     version: `@cloudflare/config ${typeof version === 'string' ? version : 'unknown version'}`,
     worker: async (configPath, mode) => {
-      const { config } = (await (
+      const { config } = await (
         loadAndParseConfig as (p: string, c: unknown) => Promise<{ config: unknown }>
-      )(configPath, { mode, isPreview: false })) as { config: unknown };
+      )(configPath, { mode, isPreview: false });
       if (!isRecord(config) || !isRecord(config['worker'])) {
         throw new Error(`${configPath} resolves no \`worker\` for mode "${mode}"`);
       }
@@ -227,7 +223,10 @@ export async function readCloudflareConfigVarKeys(
       const env = read[mode as keyof typeof MODE_TARGETS]['env'];
       const keys = isRecord(env)
         ? Object.entries(env)
-            .filter(([, binding]) => isRecord(binding) && ['text', 'json'].includes(String(binding['type'])))
+            .filter(
+              ([, binding]) =>
+                isRecord(binding) && ['text', 'json'].includes(String(binding['type'])),
+            )
             .map(([key]) => key)
         : [];
       return [target, keys];

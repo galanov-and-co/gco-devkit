@@ -110,7 +110,10 @@ describe('buildRelease', () => {
     });
     for (const env of ['staging', 'production']) {
       expect(
-        readFileSync(path.join(root, 'dist', env, 'workers/default/assets/main/robots.txt'), 'utf-8'),
+        readFileSync(
+          path.join(root, 'dist', env, 'workers/default/assets/main/robots.txt'),
+          'utf-8',
+        ),
       ).toBe(env);
     }
   });

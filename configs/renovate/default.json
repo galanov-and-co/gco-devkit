@@ -215,12 +215,6 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Hold the `@astrojs/cloudflare` 15 and `@cloudflare/vite-plugin` 2 majors for Dependency Dashboard approval (galanov-and-co/gco-devkit#2067). They move together, and they replace the Wrangler configuration file and `wrangler deploy` with `cloudflare.config.ts` and `cf`, so each website takes them as planned work, not as a version bump. galanov-and-co/gco-devkit#2067 says what they reach and to tick them when that work starts.",
-      "matchPackageNames": ["@astrojs/cloudflare", "@cloudflare/vite-plugin"],
-      "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": true
-    },
-    {
       "description": "A Renovate major (`renovate-version`, the `renovate` manager below) waits for approval on the Dependency Dashboard unless the repository validates it. Only gco-devkit's \"Validate Renovate preset\" job validates this preset on a new major, so a repository that merged its own bump first would run the preset on a major nobody validated. A repository that runs gco-devkit's validate-renovate-config action with `renovate-workflow` (create-gco-app's `renovate-config.yml`) is held by it instead: the action fails its bump PR until gco-devkit has merged the same major. Such a repository turns this approval off in its own renovate.json, beside the workflow that justifies it; one without that workflow keeps it, so it gets no unvalidated major by default. The approval is the interim default until every member runs that workflow. Minors and patches are not held: they open once they clear the 7-day gate. The PR note says when to merge, so whoever approves or merges is told; it also reaches the repositories that opt out, where the workflow enforces it. AFTER gco-devkit's merge the preset is validated only on the new major while other repositories still run the previous one: an adopting repository's renovate-config job is then red on every run until its own bump merges, and gco-devkit's major PR carries a note to merge the others next.",
       "prBodyNotes": [
         "**Merge order.** Merge this only after gco-devkit's Renovate {{{newMajor}}} pull request (branch `renovate/create-gco-app-major-renovate`) has merged: that merge validates the shared preset on Renovate {{{newMajor}}}. In gco-devkit, this is that pull request. A repository whose renovate-config job runs gco-devkit's validate-renovate-config action with `renovate-workflow` enforces this order, because the job stays red until then. Anywhere else, check it before merging."

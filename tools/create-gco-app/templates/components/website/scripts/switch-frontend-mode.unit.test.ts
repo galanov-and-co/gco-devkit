@@ -230,7 +230,11 @@ describe('resolveDependencyOperations', () => {
 
   it('installs only the adapter, cf and the Workers types when a fresh project switches to SSR', () => {
     expect(resolveDependencyOperations('ssr', FRESH_PACKAGE)).toEqual({
-      install: ['@astrojs/cloudflare@catalog:', 'cf@catalog:', '@cloudflare/workers-types@catalog:'],
+      install: [
+        '@astrojs/cloudflare@catalog:',
+        'cf@catalog:',
+        '@cloudflare/workers-types@catalog:',
+      ],
       remove: [],
     });
   });
@@ -266,7 +270,10 @@ describe('applyDependencyChange', () => {
 
   it('writes an install into devDependencies, sorted, and leaves absent sections absent', () => {
     expect(
-      applyDependencyChange(OLD_SSR_PACKAGE, RENDERER_SPECS, ['workers-og', '@cloudflare/vite-plugin']),
+      applyDependencyChange(OLD_SSR_PACKAGE, RENDERER_SPECS, [
+        'workers-og',
+        '@cloudflare/vite-plugin',
+      ]),
     ).toEqual({
       devDependencies: {
         '@astrojs/cloudflare': 'catalog:',
@@ -400,11 +407,17 @@ describe('removeStaleModeArtifacts', () => {
   it('names exactly the artifacts a switch invalidates', () => {
     // Pinned as a whole value: this list is the contract the removal keeps, and
     // a silently emptied list would make every assertion below vacuous.
-    expect([...MODE_BUILD_ARTIFACTS]).toEqual(['.cloudflare/output', '.wrangler/deploy/config.json']);
+    expect([...MODE_BUILD_ARTIFACTS]).toEqual([
+      '.cloudflare/output',
+      '.wrangler/deploy/config.json',
+    ]);
   });
 
-  it('removes an SSR build\'s Build Output, the directory whole, and reports it', async () => {
-    const workerConfig = path.join(root, '.cloudflare/output/v1/workers/default/worker.config.json');
+  it("removes an SSR build's Build Output, the directory whole, and reports it", async () => {
+    const workerConfig = path.join(
+      root,
+      '.cloudflare/output/v1/workers/default/worker.config.json',
+    );
     await fs.mkdir(path.dirname(workerConfig), { recursive: true });
     await fs.writeFile(workerConfig, '{"name":"x"}', 'utf8');
     const types = path.join(root, '.cloudflare/types/index.d.ts');

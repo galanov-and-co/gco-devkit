@@ -67,7 +67,10 @@ const runPnpmBuild: RunBuild = (script, cwd) =>
  */
 export function wrongBuild(root: string, environment: string): string | undefined {
   const output = path.join(root, BUILD_OUTPUT);
-  if (!existsSync(path.join(output, 'config.json')) || !existsSync(path.join(output, WORKER_CONFIG))) {
+  if (
+    !existsSync(path.join(output, 'config.json')) ||
+    !existsSync(path.join(output, WORKER_CONFIG))
+  ) {
     return `the ${environment} build wrote no ${BUILD_OUTPUT}/, so it is not an SSR build: is the website in SSR mode (pnpm mode:ssr)?`;
   }
   const config = JSON.parse(readFileSync(path.join(output, 'config.json'), 'utf-8')) as {
