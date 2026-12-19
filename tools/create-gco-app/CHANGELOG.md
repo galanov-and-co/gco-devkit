@@ -1,5 +1,26 @@
 # Changelog
 
+## [10.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.5.0...create-gco-app-v10.6.0) (2026-12-19)
+
+
+### Features
+
+* **create-gco-app:** build SSR websites with the Cloudflare Vite plugin 2 and deploy them with cf ([#2089](https://github.com/galanov-and-co/gco-devkit/issues/2089)) ([6e83741](https://github.com/galanov-and-co/gco-devkit/commit/6e83741c685e12883f865abeddae4715e7c30afa))
+
+
+### Bug Fixes
+
+* **ci:** read the release PR's CI runs by head SHA in the release gate ([#2093](https://github.com/galanov-and-co/gco-devkit/issues/2093)) ([4b45c0a](https://github.com/galanov-and-co/gco-devkit/commit/4b45c0a5f7c57f1d1e7de9c8a0598a6beee803d3))
+* **create-gco-app:** keep scaffolded Lighthouse reports off public storage ([#2100](https://github.com/galanov-and-co/gco-devkit/issues/2100)) ([4bd2949](https://github.com/galanov-and-co/gco-devkit/commit/4bd29497ea5b0c82b68130a65988eeeb2728a587))
+* **create-gco-app:** refuse a static switch when website code imports SSR-only modules ([#2112](https://github.com/galanov-and-co/gco-devkit/issues/2112)) ([7117fd1](https://github.com/galanov-and-co/gco-devkit/commit/7117fd138ac84854f6931f3e13fa68cdda67b024)), refs [#1621](https://github.com/galanov-and-co/gco-devkit/issues/1621)
+* **create-gco-app:** start SSR Lighthouse's astro preview with --ignore-lock ([#2109](https://github.com/galanov-and-co/gco-devkit/issues/2109)) ([5e83892](https://github.com/galanov-and-co/gco-devkit/commit/5e83892f7c25f2d83329870c70b667998b576acd))
+* **secret-scan:** catch fal keys and Authorization: Key headers, and scan merge commits ([#2094](https://github.com/galanov-and-co/gco-devkit/issues/2094)) ([45a6dbe](https://github.com/galanov-and-co/gco-devkit/commit/45a6dbee1dbd81f308d0c29a3c904917c431edc2))
+
+
+### Dependencies
+
+* **create-gco-app:** pin gco-doctor 7.4.0 ([#2106](https://github.com/galanov-and-co/gco-devkit/issues/2106)) ([b037be7](https://github.com/galanov-and-co/gco-devkit/commit/b037be7532c3b26dc3bb1c9538ca589b26a5d97e))
+
 ## [10.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.4.0...create-gco-app-v10.5.0) (2026-12-19)
 
 
