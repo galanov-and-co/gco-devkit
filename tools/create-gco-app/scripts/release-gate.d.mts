@@ -14,7 +14,7 @@ export const CANARY_JOB: string;
 export const LINK_STEP: string;
 export const CLI_E2E_JOB: string;
 export const EVIDENCE_STEP: string;
-/** How many of the release branch's newest runs `decide` reads to find the newest one from this repository. */
+/** The page size of `decide`'s read of the release head's runs, which pages through every one. */
 export const RUNS_PAGE: number;
 /** The directory whose tree at the run's merge base must equal `origin/main`'s. */
 export const SCAFFOLDER_DIR: string;
