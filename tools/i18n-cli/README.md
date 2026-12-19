@@ -918,10 +918,9 @@ reusables (the PR scan) and on `gco-website-deploy-production` and `gco-workers-
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
 needs this package among the product's devDependencies. The action dry-runs `wrangler.toml` for the environment; it
 refuses a dist/ holding a Wrangler SSR build (`server/wrangler.json`, from the Astro adapter before version 15). It
-passes `--no-assets` only
-when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and following the
-`.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a Workers Sites
-bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
+passes `--no-assets` only when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and
+following the `.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a
+Workers Sites bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
 passed, and a log without an upload list exits 2.
 
 A website with `cloudflare.config.ts`, built by the Cloudflare Vite plugin, is scanned with `--build-output` and no

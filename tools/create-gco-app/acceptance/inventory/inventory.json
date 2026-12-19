@@ -1563,7 +1563,7 @@
       "scaffolder|acceptance/tests/devkit-frontend-deploy-dry-run.unit.test.ts > deploy_dry_run > passes dry-run 'true' to deploy-workers",
       "scaffolder|acceptance/tests/devkit-frontend-deploy-dry-run.unit.test.ts > deploy_dry_run > runs every step after the config step only when it found something to dry-run",
       "scaffolder|acceptance/tests/devkit-frontend-deploy-dry-run.unit.test.ts > deploy_dry_run config step > dry-runs a static frontend",
-      "scaffolder|acceptance/tests/devkit-frontend-deploy-dry-run.unit.test.ts > deploy_dry_run config step > dry-runs an SSR frontend without cloudflare.config.ts: no mode skips the dry run",
+      "scaffolder|acceptance/tests/devkit-frontend-deploy-dry-run.unit.test.ts > deploy_dry_run config step > dry-runs an SSR frontend without cloudflare.config.ts",
       "scaffolder|acceptance/tests/devkit-frontend-deploy-dry-run.unit.test.ts > deploy_dry_run config step > reads each fixture as the template's own mode rule does",
       "scaffolder|acceptance/tests/devkit-frontend-deploy-dry-run.unit.test.ts > deploy_dry_run config step > skips a frontend that has not chosen a mode",
       "scaffolder|acceptance/tests/devkit-frontend-release-tag-resolution.unit.test.ts > negative — the cheap text detector is not vacuous > flags the PRE-FIX comparison and clears the fixed one",

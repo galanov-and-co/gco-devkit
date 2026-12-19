@@ -144,7 +144,7 @@ describe('deploy_dry_run config step', () => {
     expect(stdout).toMatch(/^::notice::apps\/frontend has no wrangler\.toml/);
   });
 
-  it('dry-runs an SSR frontend without cloudflare.config.ts: no mode skips the dry run', () => {
+  it('dry-runs an SSR frontend without cloudflare.config.ts', () => {
     expect(run('ssr')).toEqual({ output: 'dry-run=true\n', stdout: '' });
   });
 });
