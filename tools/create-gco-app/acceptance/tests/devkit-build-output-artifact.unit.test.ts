@@ -80,3 +80,11 @@ describe('gco-website-ci.yml: the Build Output artifact', () => {
     expect([job.needs ?? []].flat()).toContain('build_website');
   });
 });
+
+describe('gco-website-ci.yml: Lighthouse reports', () => {
+  it('stay on the runner, whatever the project config says', async () => {
+    const steps = (await workflowJobs())['performance_checks']!.steps ?? [];
+    const lighthouse = steps.find((step) => step.id === 'lighthouse') as Step & { env?: Record<string, string> };
+    expect(lighthouse.env).toEqual({ LHCI_UPLOAD__TARGET: 'filesystem', LHCI_UPLOAD__OUTPUT_DIR: '.lighthouseci/reports' });
+  });
+});
