@@ -638,10 +638,15 @@ jobs:
           name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/.cloudflare/output/v1
 
+      # Reports never leave the runner: a report holds the page's HTML, screenshots and URLs, so it never goes to
+      # public storage, whatever the project's .lighthouserc says. lhci reads these LHCI_* variables over its config
+      # file and its --upload.* flags, through any wrapper that keeps the environment (`dotenv --` included). The
+      # filesystem target posts no status check, so the step needs no GitHub token.
       - name: Run Lighthouse CI
         id: lighthouse
         env:
-          LHCI_GITHUB_APP_TOKEN: ${{ secrets.GH__CI__LIGHTHOUSE_CI_TOKEN }}
+          LHCI_UPLOAD__TARGET: filesystem
+          LHCI_UPLOAD__OUTPUT_DIR: .lighthouseci/reports
         run: pnpm run performance:lighthouse
 
       # RECORD the MEASURING MACHINE, not only the measurement.
