@@ -11,7 +11,7 @@
  * This row builds the release on a copy of the shared `fullMultiStack` scaffold's `website/main`
  * (a website built under its base), copies it again WITHOUT any `node_modules`, and runs the
  * deploy's own step scripts there, read from the actions' `action.yml`, for staging and production:
- *  - "Choose the Worker config" picks dist/<env>/.cloudflare/output/v1 (layout cf), names the
+ *  - "Choose the Worker config" picks the Build Output in dist/<env>/ (layout cf), names the
  *    Worker, and restores the Build Output alone into a deploy directory outside the checkout;
  *  - the route guard, against a local stand-in for Cloudflare's zone, route and trigger reads,
  *    reads that Build Output's routes, bound to its Worker (a route bound to any other name fails
@@ -314,7 +314,7 @@ describe('build — an SSR website release deploys through deploy-workers with n
           try {
             await deployCheckout(installed, async (website) => {
               for (const environment of ENVIRONMENTS) {
-                const own = path.join('dist', environment, BUILD_OUTPUT);
+                const own = path.join('dist', environment);
                 const want = await declared(path.join(website, own));
                 expect(want.name, `${environment}: the Worker its Build Output names`).toMatch(
                   new RegExp(`-${WEBSITE}-${environment}$`),
@@ -394,11 +394,9 @@ describe('build — an SSR website release deploys through deploy-workers with n
             // if build:release were skipped.
             await rm(path.join(built, 'dist'), { recursive: true, force: true });
             await runOrThrow(built, ['run', 'build'], 'build');
-            await cp(
-              path.join(built, BUILD_OUTPUT),
-              path.join(built, 'dist', 'staging', BUILD_OUTPUT),
-              { recursive: true },
-            );
+            await cp(path.join(built, BUILD_OUTPUT), path.join(built, 'dist', 'staging'), {
+              recursive: true,
+            });
             await deployCheckout(installed, async (website) => {
               const deployDir = path.join(scratch, 'deploy-control');
               const chosen = await chooseConfig(website, 'staging', deployDir, scratch);
@@ -407,7 +405,7 @@ describe('build — an SSR website release deploys through deploy-workers with n
                 `control: a development build was chosen\n${chosen.output}`,
               ).toBe(1);
               expect(chosen.output).toContain(
-                `::error::Deploy target: ${path.join('dist', 'staging', BUILD_OUTPUT, 'config.json')} was built in mode "development", not staging`,
+                `::error::Deploy target: ${path.join('dist', 'staging', 'config.json')} was built in mode "development", not staging`,
               );
               expect(chosen.outputs).toEqual({});
               expect(existsSync(deployDir), 'control: a deploy directory was restored').toBe(false);
