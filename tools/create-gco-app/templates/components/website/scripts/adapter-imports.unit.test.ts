@@ -71,25 +71,35 @@ describe('ssrOnlyImports', () => {
     ]);
     const svelte = `<script lang="ts">import { env } from 'cloudflare:workers';</script>\n${sample}`;
     expect(ssrOnlyImports('src/components/A.svelte', svelte)).toEqual(['cloudflare:workers']);
-    const mdx = `import { env } from 'cloudflare:workers';\n\n# Title\n\n${sample}\n`;
+    // Code samples in fenced blocks, by backticks or tildes, are not imports.
+    const fenced = ['```ts', "import { env } from 'cloudflare:workers';", '```'].join('\n');
+    const tilde = ['~~~', "import 'cloudflare:sockets';", '~~~'].join('\n');
+    const mdx = `import { env } from 'cloudflare:workers';\n\n# Title\n\n${sample}\n\n${fenced}\n\n${tilde}\n`;
     expect(ssrOnlyImports('src/pages/a.mdx', mdx)).toEqual(['cloudflare:workers']);
   });
 
-  it('refuses a direct import of an SSR variant outside the two re-export files', () => {
+  it('refuses a direct import of an SSR variant outside its re-export file, by any local specifier', () => {
     const source = [
       "import { serverT } from '@/i18n/server-t/ssr-workers.ts';",
-      "import mode from '../config/modes/ssr-workers';",
+      "import mode from './config/modes/ssr-workers';",
+      "import { serverOffer } from './i18n/server-t/ssr-workers.js';",
+      "import lookAlike from '@/lib/config/modes/ssr-workers.ts';",
     ].join('\n');
     expect(ssrOnlyImports('src/middleware.ts', source)).toEqual([
       '@/i18n/server-t/ssr-workers.ts',
-      '../config/modes/ssr-workers',
+      './config/modes/ssr-workers',
+      './i18n/server-t/ssr-workers.js',
+    ]);
+    // Sibling-relative: the specifier holds no parent folder.
+    const sibling = "export * from './server-t/ssr-workers.ts';";
+    expect(ssrOnlyImports('src/i18n/offer-server.ts', sibling)).toEqual([
+      './server-t/ssr-workers.ts',
     ]);
     expect(
-      ssrOnlyImports(
-        'src/i18n/server-t.ts',
-        "export { serverT } from './server-t/ssr-workers.ts';",
-      ),
-    ).toEqual([]);
+      ssrOnlyImports('src/config/mode-extra.ts', "export * from './modes/ssr-workers.ts';"),
+    ).toEqual(['./modes/ssr-workers.ts']);
+    // The same imports pass from the two re-export files step 3 writes.
+    expect(ssrOnlyImports('src/i18n/server-t.ts', sibling)).toEqual([]);
     expect(
       ssrOnlyImports('src/config/frontend-mode.ts', "export * from './modes/ssr-workers.ts';"),
     ).toEqual([]);

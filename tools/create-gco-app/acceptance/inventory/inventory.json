@@ -5800,7 +5800,7 @@
       "templates|templates/components/website/scripts/adapter-imports.unit.test.ts > ssrOnlyImports > finds static, side-effect, re-exported and dynamic imports of SSR-only modules",
       "templates|templates/components/website/scripts/adapter-imports.unit.test.ts > ssrOnlyImports > leaves type-only imports, comments, strings and look-alike packages alone",
       "templates|templates/components/website/scripts/adapter-imports.unit.test.ts > ssrOnlyImports > reads the frontmatter and scripts of .astro, the scripts of .svelte and the ESM of .mdx, not their markup",
-      "templates|templates/components/website/scripts/adapter-imports.unit.test.ts > ssrOnlyImports > refuses a direct import of an SSR variant outside the two re-export files",
+      "templates|templates/components/website/scripts/adapter-imports.unit.test.ts > ssrOnlyImports > refuses a direct import of an SSR variant outside its re-export file, by any local specifier",
       "templates|templates/components/website/scripts/adapter-imports.unit.test.ts > ssrOnlyImports > still finds an import after a string that holds a comment opener",
       "templates|templates/components/website/scripts/build-release.unit.test.ts > buildRelease > copies each environment's Build Output into dist/<env>/, and nothing else",
       "templates|templates/components/website/scripts/build-release.unit.test.ts > buildRelease > keeps no base directory: a website of several carries its base inside the assets",

@@ -39,9 +39,28 @@ const MODE_REEXPORT_FILES: readonly string[] = [
   'src/i18n/server-t.ts',
 ];
 
-/** An import of an SSR variant, by any specifier form (`@/`, relative, with or without an extension). */
-const SSR_VARIANT_SPECIFIER =
-  /(?:^|\/)(?:config\/modes|i18n\/server-t)\/ssr-workers(?:\.[cm]?[jt]s)?$/;
+/** A module path without its script extension, to compare `./x`, `./x.ts` and `./x.js` as one. */
+const withoutScriptExtension = (modulePath: string): string =>
+  modulePath.replace(/\.[cm]?[jt]sx?$/, '');
+
+const SSR_VARIANT_MODULES = new Set(SWITCH_OWNED_SSR_FILES.map(withoutScriptExtension));
+
+/**
+ * The website-relative module a specifier names, for the `@/` alias (`src/`) and relative specifiers; `undefined` for
+ * a package or built-in.
+ */
+export function resolveLocalSpecifier(file: string, specifier: string): string | undefined {
+  if (specifier.startsWith('@/')) return path.posix.normalize(`src/${specifier.slice(2)}`);
+  if (specifier.startsWith('./') || specifier.startsWith('../'))
+    return path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+  return undefined;
+}
+
+/** True when `specifier`, imported by `file`, names one of the SSR variants the switch steps around. */
+function namesSsrVariant(file: string, specifier: string): boolean {
+  const resolved = resolveLocalSpecifier(file, specifier);
+  return resolved !== undefined && SSR_VARIANT_MODULES.has(withoutScriptExtension(resolved));
+}
 
 const SCRIPT_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
 const SOURCE_EXTENSIONS = new Set([...SCRIPT_EXTENSIONS, '.astro', '.svelte', '.mdx']);
@@ -49,6 +68,8 @@ const TEST_FILE = /\.test\.[^.]+$/;
 const DECLARATION_FILE = /\.d\.[mc]?ts$/;
 const SCRIPT_BLOCK = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
+/** A fenced code block of Markdown, by backticks or tildes: a code sample, not an import. */
+const MDX_FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm;
 /** An MDX ESM block: lines from one starting with `import` or `export` up to the next blank line. */
 const MDX_ESM_BLOCK = /^(?:import|export)\b[\s\S]*?(?=\r?\n\s*\r?\n|$(?![\s\S]))/gm;
 
@@ -68,7 +89,7 @@ export function scriptParts(file: string, source: string): string[] {
   const blocks = [...source.matchAll(SCRIPT_BLOCK)].map((match) => match[1] ?? '');
   if (extension === '.astro') return [FRONTMATTER.exec(source)?.[1] ?? '', ...blocks];
   if (extension === '.svelte') return blocks;
-  return [...source.matchAll(MDX_ESM_BLOCK)].map((match) => match[0]);
+  return [...source.replace(MDX_FENCE, '').matchAll(MDX_ESM_BLOCK)].map((match) => match[0]);
 }
 
 /** Every module specifier one script imports at runtime, in source order. */
@@ -109,8 +130,7 @@ export function ssrOnlyImports(file: string, source: string): string[] {
     .flatMap(runtimeSpecifiers)
     .filter(
       (specifier) =>
-        isSsrOnlySpecifier(specifier) ||
-        (!mayImportVariant && SSR_VARIANT_SPECIFIER.test(specifier)),
+        isSsrOnlySpecifier(specifier) || (!mayImportVariant && namesSsrVariant(file, specifier)),
     );
 }
 
