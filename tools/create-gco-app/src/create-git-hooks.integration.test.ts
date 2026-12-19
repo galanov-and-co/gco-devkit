@@ -82,10 +82,13 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 });
 
-/** The `pnpm` stand-in. `fail` names a command that exits non-zero; `lockfile` is what `install` writes. */
+/**
+ * The `pnpm` stand-in. `fail` names a command that exits non-zero; `lockfile` is what `install` writes, and `null`
+ * writes none.
+ */
 function pnpmStandIn(
   fail?: string,
-  lockfile = STAND_IN_LOCKFILE,
+  lockfile: string | null = STAND_IN_LOCKFILE,
 ): {
   run: (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void>;
   calls: string[];
@@ -100,7 +103,7 @@ function pnpmStandIn(
         cwd: targetDir,
         env: { ...applyRunEnvironment(environment), INIT_CWD: targetDir },
       });
-      await writeFile(path.join(targetDir, 'pnpm-lock.yaml'), lockfile, 'utf-8');
+      if (lockfile !== null) await writeFile(path.join(targetDir, 'pnpm-lock.yaml'), lockfile, 'utf-8');
     } else if (command === 'exec lefthook install') {
       await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir, env: applyRunEnvironment(environment) });
     }
@@ -173,7 +176,7 @@ async function scaffold(options: {
   install: boolean;
   git: boolean;
   fail?: string;
-  lockfile?: string;
+  lockfile?: string | null;
   parent?: string;
   runIssueSchemaCommand?: CommandRunner;
 }) {
@@ -248,6 +251,15 @@ describe('createProject — step 11, the git hooks', () => {
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
     expect(await hook(targetDir, 'pre-commit')).toMatch(/lefthook/);
     expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+
+  it('reports release-deps.txt as pending when the install wrote no lockfile: nothing to pin from yet', async () => {
+    const { targetDir, result } = await scaffold({ install: true, git: true, lockfile: null });
+
+    expect(existsSync(path.join(targetDir, 'pnpm-lock.yaml'))).toBe(false);
+    expect(result.releaseDepsPending).toBe(true);
+    expect(existsSync(path.join(targetDir, 'edge/workers/api/release-deps.txt'))).toBe(false);
+    expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
   }, 180_000);
 
   it('installs no hooks without an install: lefthook is not there yet', async () => {

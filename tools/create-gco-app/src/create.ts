@@ -558,9 +558,9 @@ export interface CreateProjectResult {
    */
   gitHooksPending: boolean;
   /**
-   * True when the project has a released node package and its `release-deps.txt` were not written: `install` was
-   * off, or `scripts/release-deps.mjs` could not pin from the lockfile the install wrote (a `file:` dependency, a
-   * lockfile shape it does not read). The caller tells the operator to run it, because `release-deps.yml` fails the
+   * True when the project has a released node package and its `release-deps.txt` were not written: no lockfile
+   * exists (`install` was off, or the install wrote none), or `scripts/release-deps.mjs` could not pin from it (a
+   * `file:` dependency, a lockfile shape it does not read). The caller tells the operator to run it, because `release-deps.yml` fails the
    * first pull request that changes the lockfile until they are committed.
    */
   releaseDepsPending: boolean;
@@ -816,23 +816,25 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
         openapiCodegenPending = true;
       }
     }
-    // 10.2 Each released node package's `release-deps.txt`, from the lockfile the install wrote, for the initial
-    // commit to take in: `release-deps.yml` fails a pull request whose lockfile moves without it. With no lockfile
-    // (a stand-in install) there is nothing to pin yet; the check names the fix once the project installs. A failure
-    // (a `file:` dependency, a lockfile shape the script does not read) does not abort the scaffold, for 10.1's
-    // reason: the tree is already written. It is reported instead.
-    if (existsSync(path.join(targetDir, 'pnpm-lock.yaml'))) {
-      try {
-        await execFileAsync(process.execPath, [RELEASE_DEPS_SCRIPT], {
-          cwd: targetDir,
-          env: applyRunEnvironment(noRepository),
-        });
-      } catch {
-        releaseDepsPending = true;
-      }
-    }
   } else {
     openapiCodegenPending = hasOpenapiConsumer(rootContext);
+  }
+  // 10.2 Each released node package's `release-deps.txt`, from the lockfile the install wrote, for the initial commit
+  // to take in: `release-deps.yml` fails a pull request whose lockfile moves without it. With no lockfile (`install`
+  // off, or an install that wrote none) there is nothing to pin yet, so a released node package's pins are reported
+  // as still to write: the target started empty, and no template ships a lockfile. A failure (a `file:` dependency, a
+  // lockfile shape the script does not read) does not abort the scaffold, for 10.1's reason: the tree is already
+  // written. It is reported instead.
+  if (existsSync(path.join(targetDir, 'pnpm-lock.yaml'))) {
+    try {
+      await execFileAsync(process.execPath, [RELEASE_DEPS_SCRIPT], {
+        cwd: targetDir,
+        env: applyRunEnvironment(noRepository),
+      });
+    } catch {
+      releaseDepsPending = true;
+    }
+  } else {
     releaseDepsPending = await releasesNodePackage(targetDir);
   }
 
