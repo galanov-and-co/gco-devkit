@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/i18n-cli",
-  "version": "8.0.3",
+  "version": "8.1.0",
   "type": "module",
   "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
   "license": "Apache-2.0",
