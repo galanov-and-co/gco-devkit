@@ -35,8 +35,11 @@
  * is the breadth sweep over real scaffolds.
  */
 
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
@@ -72,6 +75,22 @@ function expectedPair(componentName: string, websiteCount: number): BasePair {
 /** The serving path the pair implies, always with a trailing slash. */
 function servingPath(pair: BasePair): string {
   return pair.base === '/' ? '/' : `${pair.base}/`;
+}
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * The `worker` a scaffolded `cloudflare.config.ts` resolves to for `mode`, read through the website's own
+ * `scripts/cloudflare-config-names.ts` stand-in loader. It runs in a plain `node` child (type stripping): this
+ * suite's Vite cannot transform a website file, whose tsconfig extends a preset only an installed project has.
+ */
+async function resolvedWorker(websiteRoot: string, mode: string): Promise<Record<string, unknown>> {
+  const loader = pathToFileURL(path.join(websiteRoot, 'scripts', 'cloudflare-config-names.ts')).href;
+  const config = path.join(websiteRoot, 'src', 'config', 'templates', 'cloudflare.config.ts');
+  const script = `const { standInLoader } = await import(${JSON.stringify(loader)});
+process.stdout.write(JSON.stringify(await standInLoader().worker(${JSON.stringify(config)}, ${JSON.stringify(mode)})));`;
+  const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '-e', script]);
+  return JSON.parse(stdout) as Record<string, unknown>;
 }
 
 async function read(scaffold: GeneratedScaffold, ...parts: string[]): Promise<string> {
@@ -172,27 +191,39 @@ async function assertWebsiteBase(
   const vrt = await read(scaffold, website.dir, 'tests', 'vrt', 'home.vrt.test.ts');
   expect(vrt, `${label}: VRT home goto`).toContain(`page.goto('${localeServing}')`);
 
-  const workerFirst =
-    expected.base === '/'
-      ? { static: 'run_worker_first = ["/"]', ssr: "runWorkerFirst: ['/']" }
-      : {
-          static: `run_worker_first = ["${expected.base}", "${expected.base}/"]`,
-          ssr: `runWorkerFirst: ['${expected.base}', '${expected.base}/']`,
-        };
-  for (const [mode, template] of [
-    ['static', 'wrangler.static.template.toml'],
-    ['ssr', 'cloudflare.config.ts'],
-  ] as const) {
-    const config = await read(scaffold, website.dir, 'src', 'config', 'templates', template);
-    expect(config, `${label}: ${template} exact component-root routes`).toContain(workerFirst[mode]);
-    // The env routes carry `/*` by design; the Worker-first list must not.
-    const workerFirstLine = config
-      .split('\n')
-      .find((line) => /^\s*(run_worker_first|assets: \{ runWorkerFirst)/.test(line));
-    expect(workerFirstLine, `${label}: ${template} must not intercept localized assets`).not.toContain(
-      '*',
-    );
-  }
+  // Static: the TOML text is the config. SSR: `cloudflare.config.ts` derives the list from
+  // `base`, so read the value it resolves to rather than how it is written.
+  const workerFirst = expected.base === '/' ? ['/'] : [expected.base, `${expected.base}/`];
+  const staticConfig = await read(
+    scaffold,
+    website.dir,
+    'src',
+    'config',
+    'templates',
+    'wrangler.static.template.toml',
+  );
+  expect(staticConfig, `${label}: wrangler.static.template.toml exact component-root routes`).toContain(
+    `run_worker_first = [${workerFirst.map((p) => `"${p}"`).join(', ')}]`,
+  );
+  // The env routes carry `/*` by design; the Worker-first list must not.
+  const staticWorkerFirstLine = staticConfig
+    .split('\n')
+    .find((line) => /^\s*run_worker_first/.test(line));
+  expect(
+    staticWorkerFirstLine,
+    `${label}: wrangler.static.template.toml must not intercept localized assets`,
+  ).not.toContain('*');
+
+  const assets = (await resolvedWorker(path.join(scaffold.projectDir, website.dir), 'production'))['assets'] as
+    | { runWorkerFirst?: unknown }
+    | undefined;
+  expect(assets?.runWorkerFirst, `${label}: cloudflare.config.ts exact component-root routes`).toEqual(
+    workerFirst,
+  );
+  expect(
+    (assets?.runWorkerFirst as string[]).some((p) => p.includes('*')),
+    `${label}: cloudflare.config.ts must not intercept localized assets`,
+  ).toBe(false);
 
   return actual;
 }
