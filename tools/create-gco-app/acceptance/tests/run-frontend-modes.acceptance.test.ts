@@ -429,6 +429,7 @@ async function expectWorkerServedConfigs(cwd: string): Promise<void> {
   );
   // Under a detected agent, Astro backgrounds a preview started without it, and Playwright reads that as an early exit.
   expect(vrt.command, 'ssr VRT webServer.command').toContain('--ignore-lock');
+  expect(lighthouse.startServerCommand, 'ssr Lighthouse startServerCommand').toContain('--ignore-lock');
   console.log(`[frontend-modes] ssr Lighthouse and VRT serve the build with astro preview`);
 }
 
