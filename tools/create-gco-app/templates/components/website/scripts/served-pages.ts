@@ -167,7 +167,9 @@ export async function startBuiltWorker(componentDir: string = process.cwd()): Pr
   const origin = `http://127.0.0.1:${port}`;
   const child = spawn(
     'pnpm',
-    ['exec', 'astro', 'preview', '--host', '127.0.0.1', '--port', String(port)],
+    // `--ignore-lock`: under a detected agent, Astro backgrounds the preview and the foreground exits 0, leaving a
+    // server this process group cannot stop.
+    ['exec', 'astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
     {
       cwd: componentDir,
       detached: true,

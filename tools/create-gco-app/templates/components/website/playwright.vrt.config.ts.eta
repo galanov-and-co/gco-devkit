@@ -66,7 +66,9 @@ const PREVIEW_URL = process.env['PREVIEW_URL'] || `http://localhost:${PREVIEW_PO
 const SSR =
   parseFrontendMode(readFileSync(new URL(FRONTEND_MODE_FILE, import.meta.url), 'utf8')) === 'ssr';
 const STATIC_SERVER = `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching dist`;
-const WORKER_SERVER = `node_modules/.bin/astro preview --host localhost --port ${PREVIEW_PORT}`;
+// `--ignore-lock`: under a detected agent, Astro backgrounds the preview and exits 0, which Playwright reads as an
+// early exit.
+const WORKER_SERVER = `node_modules/.bin/astro preview --ignore-lock --host localhost --port ${PREVIEW_PORT}`;
 
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig({

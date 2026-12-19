@@ -116,6 +116,9 @@ async function runOrThrow(
   return result.stdout;
 }
 
+/** The Worker an SSR build writes to its Build Output, whatever Astro's `outDir`. */
+const BUILD_OUTPUT_WORKER = ".cloudflare/output/v1/workers/default";
+
 /** What an SSR build's bundle-input gate prints once it read the inputs. */
 const GATE_READ = /bundle-inputs: (\d+) inputs read from \.astro\/bundle-inputs\.json, (\d+) refused/;
 const GATE_CALL = " && pnpm i18n:bundle-inputs";
@@ -351,11 +354,11 @@ describe("run — two-website i18n build artifacts [run]", () => {
           ["run", "mode:ssr"],
           `${website} mode:ssr`,
         );
-        const ssrWrangler = await readFile(path.join(cwd, "wrangler.toml"), "utf-8");
-        expect(ssrWrangler).toContain(
-          `run_worker_first = ["/${website}", "/${website}/"]`,
-        );
-        expect(ssrWrangler).not.toContain("{{");
+        expect(existsSync(path.join(cwd, "wrangler.toml")), `${website}: mode:ssr left wrangler.toml`).toBe(false);
+        const ssrConfig = await readFile(path.join(cwd, "cloudflare.config.ts"), "utf-8");
+        expect(ssrConfig).toContain(`const base = '/${website}';`);
+        expect(ssrConfig).toContain("assets: { runWorkerFirst: [base, `${base}/`] },");
+        expect(ssrConfig).not.toContain("{{");
         // SSR mode makes a Worker script, so the switch has every build run
         // the bundle-input gate, and the doctor's rule for a website on the
         // Cloudflare adapter is satisfied.
@@ -389,7 +392,8 @@ describe("run — two-website i18n build artifacts [run]", () => {
         expect(read, `${website}: the SSR build did not run the gate:\n${ssrBuild.slice(-2000)}`).not.toBeNull();
         expect(Number(read?.[1]), `${website}: the gate read an empty record`).toBeGreaterThan(0);
         expect(read?.[2]).toBe("0");
-        const server = path.join(cwd, "dist", website, "server");
+        // The Worker the deploy uploads: the Build Output's bundle.
+        const server = path.join(cwd, BUILD_OUTPUT_WORKER, "bundle");
         expect(
           await formatJsCarriers(server),
           `${website}: the SSR server script carries no FormatJS class`,
@@ -397,7 +401,7 @@ describe("run — two-website i18n build artifacts [run]", () => {
         // The sitemap under SSR: the build prerenders no page, so `scripts/server-pages.ts` lists each language's
         // page for it. It is the static build's, byte for byte, at the client assets' root.
         expect(
-          await readSitemapFiles(path.join(cwd, "dist", website, "client", website)),
+          await readSitemapFiles(path.join(cwd, BUILD_OUTPUT_WORKER, "assets", website)),
           `${website}: the SSR build's sitemap is not the static build's`,
         ).toEqual(staticSitemaps.get(website));
         if (website === "main") {
@@ -503,10 +507,11 @@ describe("run — two-website i18n build artifacts [run]", () => {
     async () => {
       const cwd = websitePath(scaffold, "main");
 
-      // The round-trip is not scene-setting: SSR mode writes
+      // The round-trip is not scene-setting: an SSR build once wrote
       // `.wrangler/deploy/config.json`, a redirect to `dist/server/`, and
       // gco-devkit#497 is that switching back to static left it behind — so
-      // `wrangler dev` refuses on a path the static build never produces.
+      // `wrangler dev` refused on a path the static build never produces. Its
+      // Build Output under `.cloudflare/` must not reach the static Worker either.
       // Booting only from a fresh static scaffold would never provoke it.
       await runOrThrow(cwd, "pnpm", ["run", "mode:ssr"], "main mode:ssr");
       await build(scaffold.projectDir, "main");
