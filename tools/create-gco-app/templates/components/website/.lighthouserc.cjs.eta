@@ -100,6 +100,9 @@ module.exports = {
         'speed-index': ['warn', { maxNumericValue: 3000 }],
       },
     },
-    upload: { target: 'temporary-public-storage' },
+    // Reports stay on disk, beside the `lhr-*.json` results `lhci collect` saves,
+    // and CI keeps `.lighthouseci/` as an artifact of a failed run. Never a
+    // public upload: the report holds the page's HTML, screenshots and URLs.
+    upload: { target: 'filesystem', outputDir: '.lighthouseci/reports' },
   },
 };
