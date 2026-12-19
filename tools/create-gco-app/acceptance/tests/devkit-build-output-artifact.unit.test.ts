@@ -6,7 +6,7 @@
  * (`astro preview`, or the served pages' `wrangler dev`) or read its assets, so without the tree each one fails or
  * renders every page again from nothing (freerun#711's Page Weight Budgets: ENOENT on the Build Output's assets).
  *
- * The same jobs' Lighthouse reports stay on the runner: the step forces lhci's filesystem upload target.
+ * The performance job's Lighthouse reports stay on the runner: its lhci step forces the filesystem upload target.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
