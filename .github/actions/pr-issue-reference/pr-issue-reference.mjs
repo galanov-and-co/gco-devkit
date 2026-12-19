@@ -169,7 +169,8 @@ export const BOT_LABEL = 'bot';
  * with one of them. `render/` was added ahead of the platform bot's first pull request, so it
  * was not measured. `stale-overrides/remove` is the branch `gco-check-overrides.yml` opens its
  * pull request from (gco-devkit#1468), also added ahead of its first pull request, as was
- * `release-age-exceptions/remove`, the branch of `devkit-release-age-exceptions.yml`.
+ * `release-age-exceptions/remove`, the branch of the release-age clean-up (gco-portfolio's
+ * `release-age-exceptions.yml`).
  */
 export const BOT_BRANCH_PREFIXES = Object.freeze([
   'renovate/',

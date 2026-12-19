@@ -5,8 +5,8 @@
 # it runs in production from), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
 set -euo pipefail
 
-# THE IMAGE, pinned by digest: the image production Renovate runs (devkit-renovate.yml's renovatebot/github-action
-# pulls ghcr.io/renovatebot/renovate at `renovate-version`), with its native `re2` built in, so nothing is installed
+# THE IMAGE, pinned by digest: the image production Renovate runs (renovatebot/github-action pulls
+# ghcr.io/renovatebot/renovate at a workflow's `renovate-version`), with its native `re2` built in, so nothing is installed
 # or compiled here. A custom manager in gco-devkit's renovate.json moves the tag and the digest together, after the
 # preset's release-age gate: it looks the tag up on Docker Hub (renovate/renovate, the same digests), which gives
 # Renovate release timestamps where GHCR gives none. Every such bump moves `renovate-version` in the same PR (the

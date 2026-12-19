@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Names the repositories that hold an expired release-age exception, for `devkit-release-age-exceptions.yml` to clean.
+ * Names the repositories that hold an expired release-age exception, for gco-portfolio's `release-age-exceptions.yml`
+ * to clean.
  * It reads every repository the token reaches through the API, with the same reader the pull-request check and the
  * cleanup use. What that reader refuses, or a repository it cannot read, fails the run without holding up the others.
  *

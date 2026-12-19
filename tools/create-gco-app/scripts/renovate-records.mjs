@@ -111,7 +111,7 @@ export const RECORDS_MAP = Object.freeze([
   { source: `${CGA}/templates/components/worker/base/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/d1/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/postgres/Dockerfile.eta`, generated: ['Dockerfile'] },
-  // Not a Renovate source: `devkit-release-age-exceptions.yml` deletes the expired exceptions it carries.
+  // Not a Renovate source: gco-portfolio's `release-age-exceptions.yml` deletes the expired exceptions it carries.
   { source: `${CGA}/templates/root/pnpm-workspace.yaml.eta`, generated: ['pnpm-workspace.yaml'] },
   // The github-actions manager and the preset's `renovate-version` manager: the plain (not `.eta`) workflow templates.
   ...['check-overrides', 'cleanup-storage', 'issue-reference', 'release-deps', 'renovate', 'renovate-config'].map((name) => ({
@@ -256,7 +256,7 @@ function requireSha(name) {
   return value;
 }
 
-/** The branch `devkit-release-age-exceptions.yml` opens its pull request from. */
+/** The branch gco-portfolio's `release-age-exceptions.yml` opens gco-devkit's clean-up pull request from. */
 export const CLEANUP_BRANCH = 'release-age-exceptions/remove';
 
 /** A `renovate/` branch name, or `CLEANUP_BRANCH`, that git accepts as a ref and a refspec cannot misread. */

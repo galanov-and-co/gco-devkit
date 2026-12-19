@@ -18,7 +18,7 @@ minimumReleaseAgeExclude:
   # an exact version. An ERR_PNPM_NO_MATURE_MATCHING_VERSION is normally a reason
   # to lower the target or wait. A reviewed security fix may be excepted only
   # exceptionally, pinned to exact bytes (the Secret Scan check refuses any other
-  # form). The weekly release-age run (devkit-release-age-exceptions.yml) deletes it
+  # form). The weekly release-age run (gco-portfolio's release-age-exceptions.yml) deletes it
   # once it has matured. Do not add a vendor glob or a new third-party version
   # without a separate security review.
   - "@galanov-and-co/*"

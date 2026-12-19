@@ -86,17 +86,6 @@ describe('the write side, devkit-renovate-records.yml', () => {
     expect(write.on).toEqual({ push: { branches: ['renovate/**', CLEANUP_BRANCH] } });
   });
 
-  it('names the branch the release-age cleanup opens its pull request from', async () => {
-    const cleanup = parseYaml(
-      await readFile(path.join(WORKFLOWS, 'devkit-release-age-exceptions.yml'), 'utf8'),
-    ) as Workflow;
-    const opens = Object.values(cleanup.jobs)
-      .flatMap((job) => job.steps)
-      .filter((step) => step.uses?.startsWith('peter-evans/create-pull-request@'));
-    expect(opens).toHaveLength(1);
-    expect(opens[0]!.with?.['branch']).toBe(CLEANUP_BRANCH);
-  });
-
   it('holds contents: read and no secret', () => {
     expect(write.permissions).toEqual({ contents: 'read' });
     expect(onlyJob(write).permissions).toBeUndefined();
@@ -250,28 +239,13 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
 });
 
 describe("the records bot's email", () => {
-  it("is renovate.json's gitIgnoredAuthors entry and not Renovate's own author", async () => {
+  // Renovate's own author, and `RENOVATE_PLATFORM_COMMIT: disabled` that keeps it from writing the App's, are set where
+  // gco-devkit's Renovate runs: gco-portfolio's devkit-renovate.yml, outside this repository.
+  it("is renovate.json's gitIgnoredAuthors entry, and both records workflows name it", async () => {
     const renovate = JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'renovate.json'), 'utf8')) as {
       gitIgnoredAuthors?: string[];
     };
     expect(renovate.gitIgnoredAuthors).toEqual([BOT_EMAIL]);
-    const renovateWorkflow = parseYaml(await readFile(path.join(WORKFLOWS, 'devkit-renovate.yml'), 'utf8')) as {
-      jobs: Record<string, { steps: Step[] }>;
-    };
-    const steps = Object.values(renovateWorkflow.jobs).flatMap((job) => job.steps);
-    const authors = steps.flatMap((step) =>
-      step.env?.['RENOVATE_GIT_AUTHOR'] ? [step.env['RENOVATE_GIT_AUTHOR']] : [],
-    );
-    // One author across every Renovate action step: the Renovate step and its retry.
-    const actionSteps = steps.filter((step) => step.uses?.startsWith('renovatebot/github-action@'));
-    expect(actionSteps.length).toBeGreaterThan(0);
-    expect(authors).toHaveLength(actionSteps.length);
-    expect(new Set(authors).size).toBe(1);
-    const renovateEmail = /<([^>]+)>/.exec(authors[0]!)?.[1];
-    expect(renovateEmail).toBeDefined();
-    expect(renovateEmail).not.toBe(BOT_EMAIL);
-    // A platform commit ignores the author above and writes the App's, which is BOT_EMAIL.
-    for (const step of actionSteps) expect(step.env?.['RENOVATE_PLATFORM_COMMIT']).toBe('disabled');
     for (const text of [writeText, pushText]) expect(text).toContain(BOT_EMAIL);
   });
 });

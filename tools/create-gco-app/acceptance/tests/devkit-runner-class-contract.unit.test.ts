@@ -58,7 +58,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-website-ci.yml#visual_regression_tests",
   "gco-website-vrt-baselines.yml#generate_baselines",
   "gco-mobile-e2e-android.yml#android-e2e",
-  "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
   // Pinned by the App key it mints the pull request's token from (gco-devkit#1468).
   "gco-check-overrides.yml#open-pr",
@@ -126,18 +125,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // Credential-bearing, pinned by its write-scoped built-in token: `contents: write`, with which it pushes a Renovate
   // branch's acceptance records.
   "devkit-renovate-records-push.yml#push",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
-  // mints a read-only token for the weekly check of every repository's deferred updates. Its built-in token is read-only.
-  "devkit-deferred-updates.yml#weekly",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
-  // mints a read-only token for the weekly check of every repository's release-age exceptions.
-  "devkit-release-age-exceptions.yml#weekly",
-  // Pinned by the same secret, from which it mints a contents and pull-requests write token for the repositories whose
-  // matured exceptions it removes.
-  "devkit-release-age-exceptions.yml#cleanup",
-  // Pinned by the same secret, from which it mints a contents and pull-requests write token to merge each repository's
-  // green Renovate pull requests.
-  "devkit-merge-updates.yml#merge",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -168,18 +155,15 @@ const HOSTED_ROUTE_CONTRACT = new Set([
 /**
  * The hosted jobs on `ubuntu-slim`, GitHub's 1-vCPU container runner at a third of `ubuntu-latest`'s
  * per-minute rate (gco-portfolio#236). Each is short, runs no container and needs no large disk:
- * release-please, the release gate's verdict, the records push, the release-age cleanup, the merge of
- * green updates, the storage cleanup and the tag move.
- * Every other hosted job stays on `ubuntu-latest`: Renovate, the Docker publish, the deploys and the
- * VRT baselines need a Docker daemon the slim runner does not have.
+ * release-please, the release gate's verdict, the records push, the storage cleanup and the tag move.
+ * Every other hosted job stays on `ubuntu-latest`: the Docker publish, the deploys and the VRT
+ * baselines need a Docker daemon the slim runner does not have.
  */
 const SLIM_ROUTE_CONTRACT = new Set([
   "gco-release.yml#release-please",
   "devkit-release.yml#release-please",
   "devkit-release-gate.yml#release-gate-decide",
   "devkit-renovate-records-push.yml#push",
-  "devkit-release-age-exceptions.yml#cleanup",
-  "devkit-merge-updates.yml#merge",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
   "devkit-tag-actions.yml#tag",
@@ -428,7 +412,9 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 69 -> 70: `devkit-release-age-exceptions.yml#cleanup` joined, pinned by the App key (recorded beside its entry above).
     // 70 -> 71: `devkit-merge-updates.yml#merge` joined, pinned by the App key (recorded beside its entry above).
     // 71 -> 70: `gco-issues-schema-verify.yml#verify` left with its workflow; the schema check runs from gco-portfolio.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(70);
+    // 70 -> 65: `devkit-renovate.yml#renovate`, `devkit-deferred-updates.yml#weekly`, `devkit-merge-updates.yml#merge`
+    // and `devkit-release-age-exceptions.yml`'s `#weekly` and `#cleanup` left; these jobs run from gco-portfolio.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(65);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

@@ -1113,7 +1113,7 @@ describe('the script itself', () => {
 
 /**
  * The built-in managers Renovate enables by default and the files each reads, as `defaultConfig.managerFilePatterns`
- * of each manager in Renovate 43.288.0 (the version devkit-renovate.yml pins), the "File Matching" default listed per
+ * of each manager in Renovate 43.288.0 (the version gco-devkit's Renovate workflow then pinned), the "File Matching" default listed per
  * manager at https://docs.renovatebot.com/modules/manager/. A manager off by default is left out.
  */
 const BUILTIN_MANAGER_PATTERNS: Record<string, readonly string[]> = {
@@ -1275,7 +1275,7 @@ const EXCLUDED: Record<string, string> = {
 
 /** Mapped sources no Renovate manager reads, and the workflow that changes each. */
 const NOT_RENOVATE: Record<string, string> = {
-  [`${CGA}/templates/root/pnpm-workspace.yaml.eta`]: 'devkit-release-age-exceptions.yml',
+  [`${CGA}/templates/root/pnpm-workspace.yaml.eta`]: "gco-portfolio's release-age-exceptions.yml",
 };
 
 /** Which data source each `it.dependencies.<field>` a template reads comes from; null when no manager tracks it. */
