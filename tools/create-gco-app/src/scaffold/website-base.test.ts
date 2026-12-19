@@ -332,7 +332,8 @@ describe('website base — locale router mounts only at the component root', () 
     expect(workerFirstLine(staticMode)).not.toContain('*');
 
     const ssr = await renderWrangler('cloudflare.config.ts.eta', [MAIN, ADMIN]);
-    expect(ssr).toContain("assets: { runWorkerFirst: ['/main', '/main/'] }");
+    expect(ssr).toContain("const base = '/main';");
+    expect(ssr).toContain('assets: { runWorkerFirst: [base, `${base}/`] }');
     expect(ssr).not.toContain("runWorkerFirst: ['/']");
   });
 
