@@ -22,9 +22,11 @@
  * start" from "the Worker started and the request failed" from "the port was
  * never listening because the probe itself is broken" — and a negative row that
  * accepts any of the three passes on a defect it never provoked. So `started`
- * is set ONLY by observing the server's own readiness line for the port this
- * probe chose, and `response` is present only when a request actually
- * completed.
+ * is set ONLY by observing the server's own readiness line, and `response` is
+ * present only when a request actually completed. `wrangler dev` must name the
+ * port this probe chose. `astro preview` serves on the next free port when the
+ * chosen one is taken by the time Vite binds it, so the probe requests the port
+ * its own `Local` line names.
  */
 
 import { spawn } from 'node:child_process';
@@ -52,7 +54,7 @@ export interface WorkerBootResult {
     /** The response body, decoded as UTF-8. */
     readonly body: string;
   };
-  /** The loopback port this attempt used — for failure messages. */
+  /** The loopback port this attempt served on: the one `astro preview` named, or the one chosen. */
   readonly port: number;
 }
 
@@ -84,8 +86,8 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
   const preview = options.server === 'astro-preview';
   // `astro preview` prints its `Local` line plain, or inside a JSON log line under a detected agent.
   const ready = preview
-    ? new RegExp(`Local\\s+http://127\\.0\\.0\\.1:${port}/`)
-    : new RegExp(`Ready on http://127\\.0\\.0\\.1:${port}\\b`);
+    ? /Local\s+http:\/\/127\.0\.0\.1:(\d+)\//
+    : new RegExp(`Ready on http://127\\.0\\.0\\.1:(${port})\\b`);
   const args = preview
     ? // `--ignore-lock`: under a detected agent, Astro backgrounds a preview and exits at once.
       ['exec', 'astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)]
@@ -149,11 +151,12 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
       });
     });
 
+    const served = started ? Number(ready.exec(output)?.[1]) : port;
     if (!started || options.requestPath === undefined) {
-      return { started, output, port };
+      return { started, output, port: served };
     }
 
-    const res = await fetch(`http://127.0.0.1:${port}${options.requestPath}`, {
+    const res = await fetch(`http://127.0.0.1:${served}${options.requestPath}`, {
       // The negotiated 302 IS the subject; following it would assert on the
       // page the redirect lands on and never on the `Location` it emitted.
       redirect: 'manual',
@@ -167,7 +170,7 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    return { started, output, port, response: { status: res.status, headers, body } };
+    return { started, output, port: served, response: { status: res.status, headers, body } };
   } finally {
     if (pid !== undefined) {
       killProcessGroup(pid);
