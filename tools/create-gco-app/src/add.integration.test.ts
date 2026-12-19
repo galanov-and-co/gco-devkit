@@ -1003,6 +1003,8 @@ describe('add durable-object', () => {
     const result = await addDurableObject('tenant', { projectRoot: tmpDir });
 
     expect(result.created).toBe(true);
+    // The new host is a released `node` package: the `add` CLI tells the user to write its release-deps.txt.
+    expect(result.releaseDepsPending).toBe(true);
     expect(result.host).toEqual({
       type: 'worker',
       name: 'tenant',
@@ -1138,6 +1140,8 @@ describe('add durable-object', () => {
     const result = await addDurableObject('tenant', { projectRoot: tmpDir });
 
     expect(result.addedClass).toBeUndefined();
+    // An existing host was enrolled when it was created: nothing new to pin.
+    expect(result.releaseDepsPending).toBe(false);
     expect(result.host.classes).toEqual(['Room']);
     expect(await exportedClasses()).toEqual(['Room']);
     expect(await hostFile('src/classes.generated.ts')).not.toContain('Tenant');
@@ -1184,7 +1188,8 @@ describe('add durable-object', () => {
 describe('worker wrangler.toml gets DB binding when D1 database exists', () => {
   it('wrangler.toml references the D1 database by name', async () => {
     // Add D1 database first so it's visible when worker is scaffolded
-    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    // A D1 database releases no node package, so it leaves no release-deps.txt to pin.
+    expect((await addDatabase('d1', 'main', { projectRoot: tmpDir })).releaseDepsPending).toBe(false);
     await addComponent('worker', 'api', { projectRoot: tmpDir });
 
     const wranglerPath = path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml');
@@ -1223,7 +1228,8 @@ describe('component-to-database binding model', () => {
   });
 
   it('implicit-binds a go service to the only postgres in the project', async () => {
-    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    // A Postgres database enrolls a released node package, so its release-deps.txt is pending.
+    expect((await addDatabase('postgres', 'main', { projectRoot: tmpDir })).releaseDepsPending).toBe(true);
     const result = await addComponent('go', 'svc', { projectRoot: tmpDir });
 
     expect(result.component.databases).toEqual(['main']);
@@ -3870,6 +3876,11 @@ describe('addComponent — openapiConfigChanged', () => {
       const after = existsSync(config) ? readFileSync(config, 'utf-8') : null;
       // The field is what the file did, not a guess from the component type.
       expect(result.openapiConfigChanged).toBe(after !== before);
+      // The release-deps notice's field: what release-please-config.json enrolled the component as.
+      const releaseConfig = (await readJson(path.join(tmpDir, '.github', 'release-please-config.json'))) as {
+        packages: Record<string, { 'release-type': string }>;
+      };
+      expect(result.releaseDepsPending).toBe(releaseConfig.packages[result.component.path]?.['release-type'] === 'node');
       return result.openapiConfigChanged;
     };
 

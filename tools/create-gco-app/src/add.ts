@@ -71,6 +71,7 @@ import {
 } from './scaffold/project-files/compose.js';
 import { addD1SchemaBinding } from './scaffold/project-files/wrangler.js';
 import {
+  releasesAsNodePackage,
   updateReleasePlease,
   updateReleasePleaseManifest,
 } from './scaffold/project-files/release-please.js';
@@ -463,6 +464,12 @@ export interface AddComponentResult {
    */
   openapiConfigChanged: boolean;
   /**
+   * This add enrolled the component in `release-please-config.json` as a `node` package, whose `release-deps.txt`
+   * `add` does not write: it runs no install, so the lockfile lacks the new importer. The `add` CLI says to run
+   * `scripts/release-deps.mjs` once it has.
+   */
+  releaseDepsPending: boolean;
+  /**
    * Build-output directories deleted in SIBLING website components because the
    * same transition moved their `outDir`. Empty whenever `rebasedFiles` is.
    * See `discardStaleBuildOutput`.
@@ -815,6 +822,7 @@ export async function addComponent(
     rebasedFiles,
     rewiredFiles,
     openapiConfigChanged,
+    releaseDepsPending: releasesAsNodePackage(component),
     removedBuildOutput,
     removedFiles,
     staleAfterRebase: [
@@ -1060,6 +1068,8 @@ export interface AddDatabaseResult {
    * each.
    */
   catalogChanges: CatalogChange[];
+  /** A Postgres database: enrolled as a released `node` package, as `AddComponentResult.releaseDepsPending`. */
+  releaseDepsPending: boolean;
 }
 
 /**
@@ -1166,7 +1176,13 @@ export async function addDatabase(
 
   await appendDatabase(projectRoot, manifest, db);
 
-  return { projectRoot, db, scaffoldedFiles: files, ...withPostgresMigrateChange(catalogPlan.changes) };
+  return {
+    projectRoot,
+    db,
+    scaffoldedFiles: files,
+    releaseDepsPending: db.type === 'postgres' && releasesAsNodePackage(db),
+    ...withPostgresMigrateChange(catalogPlan.changes),
+  };
 }
 
 export interface AddSchemaOptions {
@@ -1803,6 +1819,8 @@ export interface AddDurableObjectResult {
   keptFiles: string[];
   /** Every line a new host wrote into the project's default catalog; the `add` CLI prints each. Empty otherwise. */
   catalogChanges: CatalogChange[];
+  /** A new host: enrolled as a released `node` package, as `AddComponentResult.releaseDepsPending`. False otherwise. */
+  releaseDepsPending: boolean;
 }
 
 /**
@@ -1840,6 +1858,7 @@ export async function addDurableObject(
       writtenFiles: result.scaffoldedFiles,
       keptFiles: [],
       catalogChanges: result.catalogChanges,
+      releaseDepsPending: result.releaseDepsPending,
     };
   }
   if (!isHost(existing)) {
@@ -1884,5 +1903,6 @@ export async function addDurableObject(
     writtenFiles: [...modules.keys(), ...files.keys()].map((rel) => path.join(host.path, rel)),
     keptFiles: adding && !writesClassModule(modules, className) ? [path.join(host.path, classModuleFile(className))] : [],
     catalogChanges: [],
+    releaseDepsPending: false,
   };
 }

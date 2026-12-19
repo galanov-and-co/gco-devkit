@@ -704,6 +704,8 @@ describe('createProject — full create (all component types)', () => {
       'openapi-ci.yml': false,
       // Renovate's own config and workflows: no job reads a catalog.
       'renovate-config.yml': false,
+      // The lockfile and the released packages' release-deps.txt: no job reads a catalog.
+      'release-deps.yml': false,
       'worker-api-ci.yml': true,
     });
   });

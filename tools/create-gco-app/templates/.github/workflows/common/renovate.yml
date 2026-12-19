@@ -86,6 +86,11 @@ jobs:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_GIT_AUTHOR: "gco-renovate-bot <gco-renovate-bot@users.noreply.github.com>"
           RENOVATE_REPORT_TYPE: logging
+          # The one postUpgradeTasks command renovate.json may run: scripts/release-deps.mjs rewrites each released
+          # node package's release-deps.txt on the update's branch before Renovate commits, so an update that moves a
+          # package's dependencies in pnpm-lock.yaml releases that package and is not red on `Release deps
+          # current`. It reads this checkout alone, on node, and installs nothing.
+          RENOVATE_ALLOWED_COMMANDS: '["^node scripts/release-deps\\.mjs$"]'
           # Registry read for the `@galanov-and-co/*` packages on npm.pkg.github.com and the
           # shared preset's `ghcr.io/galanov-and-co/vrt-runner` pin. The App token cannot
           # read GitHub Packages at all, so without these rules every

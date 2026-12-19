@@ -8,7 +8,7 @@ import type { DatabaseResource } from '../../manifest/read.js';
  * What release-please versions: a component, or a Postgres database package,
  * whose release publishes its migration image (`gco-release-upload-artifacts.yml`).
  */
-type ReleasedEntry = Pick<Component, 'type' | 'name' | 'path'> | DatabaseResource;
+export type ReleasedEntry = Pick<Component, 'type' | 'name' | 'path'> | DatabaseResource;
 
 interface ReleasePleaseConfig {
   $schema?: string;
@@ -20,6 +20,14 @@ type ReleasePleaseManifest = Record<string, string>;
 
 function releaseTypeFor(type: ReleasedEntry['type']): string {
   return type === 'go' ? 'go' : 'node';
+}
+
+/**
+ * Whether `updateReleasePlease` enrolls `entry` as a `node` package: one `scripts/release-deps.mjs` pins, so it
+ * commits a `release-deps.txt`.
+ */
+export function releasesAsNodePackage(entry: ReleasedEntry): boolean {
+  return releaseTypeFor(entry.type) === 'node';
 }
 
 function componentId(component: ReleasedEntry): string {

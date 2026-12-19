@@ -24,12 +24,7 @@ const TEMPLATES_DIR = existsSync(_candidateDeep)
 
 type WorkflowType = Component['type'];
 
-const COMPONENT_WORKFLOW_TYPES: WorkflowType[] = [
-  'website',
-  'worker',
-  'go',
-  'mobile',
-];
+const COMPONENT_WORKFLOW_TYPES: WorkflowType[] = ['website', 'worker', 'go', 'mobile'];
 
 async function collectFiles(dir: string): Promise<string[]> {
   const results: string[] = [];
@@ -94,26 +89,17 @@ function shouldRenderCommonWorkflow(
   return true;
 }
 
-function componentWorkflowFileName(
-  component: Component,
-  templateRelPath: string,
-): string {
+function componentWorkflowFileName(component: Component, templateRelPath: string): string {
   const baseName = templateDestPath(path.basename(templateRelPath));
   return `${component.type}-${component.name}-${baseName}`;
 }
 
-function typeWorkflowFileName(
-  type: WorkflowType,
-  templateRelPath: string,
-): string {
+function typeWorkflowFileName(type: WorkflowType, templateRelPath: string): string {
   const baseName = templateDestPath(path.basename(templateRelPath));
   return `${type}-${baseName}`;
 }
 
-function buildWorkflowContext(
-  context: TemplateContext,
-  components: Component[],
-): TemplateContext {
+function buildWorkflowContext(context: TemplateContext, components: Component[]): TemplateContext {
   return {
     ...context,
     components,
@@ -264,7 +250,10 @@ async function readIfExists(file: string): Promise<string | undefined> {
  * (`src/generated/workflow.ts`). Writes nothing: `add` calls it before its first write, so a refused
  * command leaves the project as it found it.
  */
-export async function assertWorkflowsWritable(projectRoot: string, context: TemplateContext): Promise<void> {
+export async function assertWorkflowsWritable(
+  projectRoot: string,
+  context: TemplateContext,
+): Promise<void> {
   for (const { name } of await planWorkflows(context)) {
     const rel = path.posix.join('.github', 'workflows', name);
     const existing = await readIfExists(path.join(projectRoot, rel));
@@ -300,5 +289,23 @@ export async function renderWorkflows(
   for (const file of files) {
     await writeFile(file.dest, file.text, 'utf-8');
   }
+  await writeReleaseDepsScript(projectRoot);
   return files.map((file) => path.join('.github', 'workflows', path.basename(file.rel)));
+}
+
+/** The script `release-deps.yml` runs, relative to the project root and to `templates/root/`. */
+export const RELEASE_DEPS_SCRIPT = 'scripts/release-deps.mjs';
+
+/**
+ * Write the script `release-deps.yml` runs, whole, as `renderWorkflows` writes that workflow: so an `add` in a project
+ * scaffolded before the script existed gets the script with the workflow that would otherwise fail on its absence.
+ */
+async function writeReleaseDepsScript(projectRoot: string): Promise<void> {
+  const dest = path.join(projectRoot, RELEASE_DEPS_SCRIPT);
+  await mkdir(path.dirname(dest), { recursive: true });
+  await writeFile(
+    dest,
+    await readFile(path.join(TEMPLATES_DIR, 'root', RELEASE_DEPS_SCRIPT), 'utf-8'),
+    'utf-8',
+  );
 }
