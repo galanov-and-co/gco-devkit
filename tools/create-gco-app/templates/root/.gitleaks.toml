@@ -76,11 +76,22 @@ regexes = ['''(?i):(0123456789abcdef){2}$''']
 [[rules]]
 id = "authorization-key-header"
 description = "Credential in an `Authorization: Key <value>` header, the scheme fal uses"
+# The separator takes `:`, `=` and `,`: header and JSON forms, assignments, and setter
+# calls such as `headers.set('Authorization', 'Key ...')`.
 # The value class leaves out `$`, `{`, `<` and quotes, so an interpolation
 # (`Key ${key}`, `Key $FAL_KEY`) or a placeholder (`Key <your-key>`) is no match.
-# The length and entropy floors pass word fixtures such as `Key fal-test-key-for-fixtures`
-# (entropy 3.59).
-regex = '''(?i)\bauthorization["'`]?\s*[:=]\s*["'`]?key\s+([a-z0-9._:/+=-]{20,})'''
+# The entropy floor sits below random hex: a random 20-character hex value falls under
+# 2.5 about once in 20,000 draws, a 32-character one practically never. It drops only
+# filler such as a repeated character. Word values are the allowlist's job.
+regex = '''(?i)\bauthorization["'`]?\s*[:=,]\s*["'`]?key\s+([a-z0-9._:/+=-]{20,})'''
 secretGroup = 1
-entropy = 3.7
+entropy = 2.5
 keywords = ["authorization"]
+
+[[rules.allowlists]]
+description = """
+A value of two or more single-case words joined by `-`, `_` or `.`, such as
+`fal-test-key-for-fixtures`, is a hand-written fixture. A generated key carries digits
+or mixed case.
+"""
+regexes = ['''^[a-z]+(?:[._-][a-z]+)+$''', '''^[A-Z]+(?:[._-][A-Z]+)+$''']

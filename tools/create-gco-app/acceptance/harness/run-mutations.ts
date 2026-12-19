@@ -392,8 +392,8 @@ export async function mutateCommittedSecret(projectDir: string): Promise<string>
 /** Worktree-relative path of the planted fal key pair. */
 export const FAL_PAIR_PROBE_FILE = 't3-fal.env';
 
-/** Worktree-relative path of the planted `Authorization: Key` header. */
-export const HEADER_PROBE_FILE = 't3-header.sh';
+/** Worktree-relative path of the planted `Authorization: Key` headers, one per line. */
+export const HEADER_PROBE_FILE = 't3-header.txt';
 
 /**
  * Worktree-relative path of the clean controls: lines near both custom rules that
@@ -450,27 +450,64 @@ async function commitFixtures(projectDir: string, files: Record<string, string>,
   }
 }
 
+/** How many lines {@link HEADER_PROBE_FILE} plants, each one header finding. */
+export const HEADER_FIXTURE_COUNT = 7;
+
 /**
- * `scan:secrets:history` ← a fal key pair and an `Authorization: Key` header, each
- * committed, beside clean controls in the same commit.
+ * The planted `Authorization: Key` headers, one per line: curl, JSON, object and
+ * setter forms, with random hex and alphanumeric values. Random hex is the shape the
+ * entropy floor must pass, and one draw could pass by chance, so five lines carry it.
+ * No value is a fal pair, so only the header rule can report these lines.
+ */
+function headerFixtures(): { lines: string[]; values: string[] } {
+  const values = [
+    randomFrom(ALPHANUMERIC, 40),
+    randomFrom(HEX, 40),
+    randomFrom(HEX, 40),
+    randomFrom(HEX, 32),
+    randomFrom(HEX, 32),
+    randomFrom(ALPHANUMERIC, 40),
+    randomFrom(HEX, 40),
+  ];
+  const lines = [
+    `curl -H 'Authorization: Key ${values[0]}' https://example.invalid`,
+    `{"Authorization":"Key ${values[1]}"}`,
+    `{"Authorization": "Key ${values[2]}"}`,
+    `const h = { Authorization: 'Key ${values[3]}' };`,
+    `{"authorization":"Key ${values[4]}"}`,
+    `headers.set('Authorization', 'Key ${values[5]}');`,
+    `xhr.setRequestHeader("Authorization", "Key ${values[6]}");`,
+  ];
+  if (lines.length !== HEADER_FIXTURE_COUNT) {
+    throw new Error(`negative mutation bug: ${lines.length} header lines, expected ${HEADER_FIXTURE_COUNT}`);
+  }
+  return { lines, values };
+}
+
+/**
+ * `scan:secrets:history` ← a fal key pair and several `Authorization: Key` headers,
+ * each committed, beside clean controls in the same commit.
  *
  * The upstream ruleset reports neither shape, so a finding under either custom rule
- * id also shows the scan read the scaffold's `.gitleaks.toml`. The header's value is
- * 40 random alphanumerics, not a fal pair, so only the header rule can report it. The
- * controls are the lines the rules must pass: interpolations, a placeholder, a word
- * fixture, a bare UUID, a pair one hex digit short, and the counting-order fixture
- * the fal rule allowlists.
+ * id also shows the scan read the scaffold's `.gitleaks.toml`. The controls are the
+ * lines the rules must pass: interpolations, a placeholder, word fixtures in header
+ * and setter form, a repeated-character filler, prose, a bare UUID, a pair one hex
+ * digit short, and the counting-order fixture the fal rule allowlists.
  *
- * @returns the two planted credentials, for the `--redact` assertion.
+ * @returns the planted credentials, for the `--redact` assertion.
  */
 export async function mutateCommittedCustomRuleSecrets(projectDir: string): Promise<string[]> {
   const falKey = generateFalKeyFixture();
-  const headerValue = randomFrom(ALPHANUMERIC, 40);
+  const headers = headerFixtures();
   const controls = [
     'const headers = { Authorization: `Key ${key}`, Accept: "application/json" };',
     'const curl = \'curl -H "Authorization: Key $FAL_KEY" https://example.invalid\';',
     'const placeholder = "Authorization: Key <your-key>";',
     'const word = { authorization: "Key fal-test-key-for-fixtures" };',
+    "headers.set('Authorization', 'Key your-fal-key-goes-here-please');",
+    'const upper = "Authorization: Key TEST_KEY_FOR_THE_FIXTURES";',
+    'const filler = "Authorization: Key xxxxxxxxxxxxxxxxxxxxxxxx";',
+    '// Proper authorization, key rotation and storage are covered below.',
     `const id = '${randomUUID()}';`,
     `const short = '${randomUUID()}:${randomFrom(HEX, 31)}';`,
     `const counting = '${randomUUID()}:${HEX}${HEX}';`,
@@ -480,12 +517,12 @@ export async function mutateCommittedCustomRuleSecrets(projectDir: string): Prom
     projectDir,
     {
       [FAL_PAIR_PROBE_FILE]: `FAL_KEY=${falKey}\n`,
-      [HEADER_PROBE_FILE]: `curl -H 'Authorization: Key ${headerValue}' https://example.invalid\n`,
+      [HEADER_PROBE_FILE]: `${headers.lines.join('\n')}\n`,
       [CUSTOM_RULE_CONTROL_FILE]: controls,
     },
     'test: plant the custom-rule secret-scan fixtures',
   );
-  return [falKey, headerValue];
+  return [falKey, ...headers.values];
 }
 
 /** Worktree-relative path of the credential a merge commit alone adds. */

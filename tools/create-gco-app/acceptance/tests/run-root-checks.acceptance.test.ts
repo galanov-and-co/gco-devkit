@@ -1086,8 +1086,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   }
 
   // The scaffold's `.gitleaks.toml` adds two rules the upstream ruleset lacks. Each
-  // fires on its random fixture, by rule id, and the controls committed beside them
-  // stay unreported: exactly two findings.
+  // fires on its random fixtures, by rule id, and the controls committed beside them
+  // stay unreported: one fal finding and one header finding per planted header line.
   it.skipIf(gate.skip)(
     'scan:secrets:history — fails on a fal key and an Authorization: Key header, and passes their controls [negative]',
     async () => {
@@ -1102,7 +1102,10 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       ).toEqual(
         [
           { File: mutations.FAL_PAIR_PROBE_FILE, RuleID: mutations.FAL_KEY_RULE },
-          { File: mutations.HEADER_PROBE_FILE, RuleID: mutations.KEY_HEADER_RULE },
+          ...Array.from({ length: mutations.HEADER_FIXTURE_COUNT }, () => ({
+            File: mutations.HEADER_PROBE_FILE,
+            RuleID: mutations.KEY_HEADER_RULE,
+          })),
         ].sort((a, b) => a.File.localeCompare(b.File)),
       );
       for (const secret of planted) {
