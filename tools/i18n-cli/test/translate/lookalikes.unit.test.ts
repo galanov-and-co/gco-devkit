@@ -30,13 +30,13 @@ describe('the look-alike fold: the text', () => {
 
   // Each of these was rewritten, and then passed, when the fold ran on the raw ICU string.
   const untouched: [string, string, string][] = [
-    ['a URL', 'кæс https://www.færøerne.dk/æ', 'кӕс https://www.færøerne.dk/æ'],
-    ['a URL in capitals, as the script check exempts it', 'кæс HTTPS://FÆR.dk', 'кӕс HTTPS://FÆR.dk'],
+    ['a URL', 'кæс https://www.færøerne.invalid/æ', 'кӕс https://www.færøerne.invalid/æ'],
+    ['a URL in capitals, as the script check exempts it', 'кæс HTTPS://FÆR.invalid', 'кӕс HTTPS://FÆR.invalid'],
     ['a placeholder name', 'дæ {næme}', 'дӕ {næme}'],
     ['a tag name', '<bæ>дæ</bæ>', '<bæ>дӕ</bæ>'],
     ['a select key', '{g, select, æ {дæ} other {Æ}}', '{g, select, æ {дӕ} other {Ӕ}}'],
     ['a keep term', 'Færy дæ, Færy', 'Færy дӕ, Færy'],
-    ['an ASCII email address', 'дæ me@faer.dk', 'дӕ me@faer.dk'],
+    ['an ASCII email address', 'дæ me@example.invalid', 'дӕ me@example.invalid'],
   ];
   for (const [name, message, expected] of untouched) {
     it(`leaves ${name} as written`, () => {
@@ -46,11 +46,11 @@ describe('the look-alike fold: the text', () => {
 
   // The fold exempts what the script check exempts, and no more. These three are that segmentation's limits.
   it('folds the letter before the ASCII part of an email address, which is all the script check reads as the address', () => {
-    expect(fold('дæ æme@faer.dk')).toEqual({ message: 'дӕ ӕme@faer.dk', letters: 2 });
+    expect(fold('дæ æme@example.invalid')).toEqual({ message: 'дӕ ӕme@example.invalid', letters: 2 });
   });
 
   it('folds the tail of a URL a placeholder splits: the tail alone is no URL', () => {
-    expect(fold('кæс https://faer.dk/{id}/æ')).toEqual({ message: 'кӕс https://faer.dk/{id}/ӕ', letters: 2 });
+    expect(fold('кæс https://example.invalid/{id}/æ')).toEqual({ message: 'кӕс https://example.invalid/{id}/ӕ', letters: 2 });
   });
 
   it("folds a keep term whose apostrophe ICU doubles, which the keep-term check then refuses", () => {
@@ -171,6 +171,6 @@ describe('the look-alike fold: the run', () => {
     const source = compileSource({ k: english });
     const problems = (message: string) => validate(message, { key: 'k', tag: 'os', english, source, keep: KEEP });
     expect(problems('Færy: æгас цу, {name}!')).toEqual(['has "æ", which is not Cyrl script']);
-    expect(problems(foldLookalikes('Færy: æгас цу, {name}! https://www.færøerne.dk/æ', 'os', KEEP).message)).toEqual([]);
+    expect(problems(foldLookalikes('Færy: æгас цу, {name}! https://www.færøerne.invalid/æ', 'os', KEEP).message)).toEqual([]);
   });
 });

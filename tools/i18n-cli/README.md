@@ -381,8 +381,8 @@ with `<provider> <model>: <kind> error: <message>`. Either exits 2 with its mess
    alphabet's Cyrillic ӕ or Ӕ, in a translation and in a reviewer's correction, and the summary counts the letters
    in the values the run wrote. Only literal text is rewritten: placeholders, tags, ICU structure, `keep` terms,
    URLs and the ASCII part of an email address stay as written. Two cases are rewritten all the same: a letter
-   before an email address's ASCII part (`æme@x.dk`), and the tail of a URL a placeholder splits
-   (`https://x.dk/{id}/æ`). No other language is touched, and `check` and a `manual` value still refuse the Latin
+   before an email address's ASCII part (`æme@example.invalid`), and the tail of a URL a placeholder splits
+   (`https://example.invalid/{id}/æ`). No other language is touched, and `check` and a `manual` value still refuse the Latin
    letter.
 5. Reviews each batch in a fresh session with the same brief. A pass is recorded; a correction is validated and
    reviewed once more; a key still corrected or failing is written with the best valid version, if any, marked
