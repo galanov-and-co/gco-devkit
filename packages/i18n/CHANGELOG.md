@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.2.1...i18n-v4.3.0) (2026-12-19)
+
+
+### Features
+
+* **deploy:** deploy a Vite-built website's Build Output with cf ([#2083](https://github.com/galanov-and-co/gco-devkit/issues/2083)) ([2203448](https://github.com/galanov-and-co/gco-devkit/commit/2203448b14c6046eb1eede1f1b9345dd9aa01276))
+
 ## [4.2.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.2.0...i18n-v4.2.1) (2026-12-15)
 
 
