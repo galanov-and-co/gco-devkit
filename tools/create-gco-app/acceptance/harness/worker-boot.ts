@@ -99,6 +99,9 @@ export async function bootWorker(options: WorkerBootOptions): Promise<WorkerBoot
     env: {
       ...process.env,
       CI: '1',
+      // `CI` turns Astro's colours on, and a colour code between `Local` and the URL hides the readiness line from
+      // `ready` (seen on GitHub's hosted runners).
+      NO_COLOR: '1',
       WRANGLER_SEND_METRICS: 'false',
       ASTRO_TELEMETRY_DISABLED: '1',
       CLOUDFLARE_API_TOKEN: '',
