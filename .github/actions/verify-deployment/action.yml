@@ -4,9 +4,8 @@ description: >-
   the project's own scripts/verify-deploy.sh. Every check runs; the step fails at the end if any failed.
 
 # `verify.mjs` holds the checks and their reasons.
-# The version probe's tool comes from the repository's lockfile exactly as `deploy-workers` takes it:
-# wrangler and its config reader for a Wrangler release; for a Build Output release, cf and its locked
-# closure, which an earlier `deploy-workers` in the same job has already installed and is reused.
+# The version probe is `wrangler tail`, at the version the repository's lockfile holds: with its config
+# reader for a Wrangler release; by Worker name, with no config, for a Build Output release (deployed by cf).
 
 inputs:
   site-url:
@@ -31,14 +30,14 @@ inputs:
     required: false
     default: '/'
   cloudflare-api-token:
-    description: 'Cloudflare API token, used only by the version probe (`wrangler tail`, or `cf observability tail`)'
+    description: 'Cloudflare API token, used only by the version probe (`wrangler tail`)'
     required: false
     default: ''
   cloudflare-account-id:
     description: >-
-      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for the version probe (`wrangler tail`, or
-      `cf observability tail`). Empty (the default): the tool looks the account up from the token. Pass it when that
-      lookup fails, such as a token that reaches more than one account.
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for the version probe (`wrangler tail`). Empty (the
+      default): wrangler looks the account up from the token. Pass it when that lookup fails, such as a token that
+      reaches more than one account.
     required: false
     default: ''
 
@@ -54,18 +53,9 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
       run: node "$GITHUB_ACTION_PATH/verify.mjs" target
 
-    - name: Install cf and its closure from the repository's lockfile
-      id: cf
-      if: inputs.version-id != '' && steps.target.outputs.layout == 'cf'
-      uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
-      with:
-        tool: cf
-        importer: ${{ inputs.service-path }}
-        install: 'true'
-
     - name: Resolve the wrangler version from the repository's lockfile
       id: wrangler
-      if: inputs.version-id != '' && steps.target.outputs.layout != 'cf'
+      if: inputs.version-id != ''
       uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
       with:
         tool: wrangler
@@ -92,5 +82,4 @@ runs:
         READER_DIR: ${{ steps.reader.outputs.dir }}
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
-        CF_BIN: ${{ steps.cf.outputs.bin }}
       run: node "$GITHUB_ACTION_PATH/verify.mjs"

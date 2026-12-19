@@ -35,7 +35,7 @@ inputs:
 
 outputs:
   bin:
-    description: "The installed cf's executable, which the read-back and verify-deployment run"
+    description: "The installed cf's executable, which the read-back runs"
     value: ${{ steps.cf.outputs.bin }}
   spec:
     description: 'The locked cf, as `cf@<version>`'
@@ -46,8 +46,7 @@ runs:
   steps:
     # cf takes its own dependencies by caret, so `npx` of an exact cf would still run whatever those resolve to
     # that day. Its whole closure is installed instead, at the versions and integrity the repository's lockfile
-    # records, under $RUNNER_TEMP, with no install script (resolve-locked-tool's closure.mjs). verify-deployment,
-    # later in the same job, reuses this install.
+    # records, under $RUNNER_TEMP, with no install script (resolve-locked-tool's closure.mjs).
     - name: Install cf and its closure from the repository's lockfile
       id: cf
       uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1

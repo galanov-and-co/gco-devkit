@@ -34,7 +34,7 @@ const worker = {
   compatibilityFlags: ['nodejs_compat'],
   workersDev: false,
   previewUrls: false,
-  // Workers Logs, invocation logs included: the deploy's verify step reads the live Worker's logs.
+  // Workers Logs, invocation logs included, with the source maps the plugin then emits.
   observability: { enabled: true, headSamplingRate: 1, logs: { invocationLogs: true } },
 <% if (onlyWebsite) { -%>
   assets: { runWorkerFirst: ['/'] },
