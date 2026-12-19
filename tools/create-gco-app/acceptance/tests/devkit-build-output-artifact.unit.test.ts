@@ -5,6 +5,8 @@
  * bundle and its assets, the pages' scripts and styles among them. The jobs after the build serve that build
  * (`astro preview`, or the served pages' `wrangler dev`) or read its assets, so without the tree each one fails or
  * renders every page again from nothing (freerun#711's Page Weight Budgets: ENOENT on the Build Output's assets).
+ *
+ * The same jobs' Lighthouse reports stay on the runner: the step forces lhci's filesystem upload target.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -84,7 +86,10 @@ describe('gco-website-ci.yml: the Build Output artifact', () => {
 describe('gco-website-ci.yml: Lighthouse reports', () => {
   it('stay on the runner, whatever the project config says', async () => {
     const steps = (await workflowJobs())['performance_checks']!.steps ?? [];
-    const lighthouse = steps.find((step) => step.id === 'lighthouse') as Step & { env?: Record<string, string> };
-    expect(lighthouse.env).toEqual({ LHCI_UPLOAD__TARGET: 'filesystem', LHCI_UPLOAD__OUTPUT_DIR: '.lighthouseci/reports' });
+    const lighthouse = steps.find((step) => step.id === 'lighthouse') as Step & { env?: unknown; run?: string };
+    expect({ env: lighthouse.env, run: lighthouse.run }).toEqual({
+      env: { LHCI_UPLOAD__TARGET: 'filesystem', LHCI_UPLOAD__OUTPUT_DIR: '.lighthouseci/reports' },
+      run: 'pnpm run performance:lighthouse',
+    });
   });
 });

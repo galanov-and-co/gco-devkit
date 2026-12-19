@@ -948,6 +948,7 @@
       "scaffolder|acceptance/tests/devkit-browser-cache-alignment.unit.test.ts > setup-browser-cache/action.yml — the guard is actually wired, and wired early > keys the cache on exactly the browsers the install step asks for",
       "scaffolder|acceptance/tests/devkit-browser-cache-alignment.unit.test.ts > setup-browser-cache/action.yml — the guard is actually wired, and wired early > plans for exactly the browsers the install step asks for",
       "scaffolder|acceptance/tests/devkit-browser-cache-alignment.unit.test.ts > setup-browser-cache/action.yml — the guard is actually wired, and wired early > runs the shipped script before the cache restore and before the install",
+      "scaffolder|acceptance/tests/devkit-build-output-artifact.unit.test.ts > gco-website-ci.yml: Lighthouse reports > stay on the runner, whatever the project config says",
       "scaffolder|acceptance/tests/devkit-build-output-artifact.unit.test.ts > gco-website-ci.yml: the Build Output artifact > is downloaded by accessibility_tests into the tree the build wrote, after the dist",
       "scaffolder|acceptance/tests/devkit-build-output-artifact.unit.test.ts > gco-website-ci.yml: the Build Output artifact > is downloaded by page_weight_budgets into the tree the build wrote, after the dist",
       "scaffolder|acceptance/tests/devkit-build-output-artifact.unit.test.ts > gco-website-ci.yml: the Build Output artifact > is downloaded by performance_checks into the tree the build wrote, after the dist",

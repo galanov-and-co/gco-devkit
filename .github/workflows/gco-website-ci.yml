@@ -640,8 +640,8 @@ jobs:
 
       # Reports never leave the runner: a report holds the page's HTML, screenshots and URLs, so it never goes to
       # public storage, whatever the project's .lighthouserc says. lhci reads these LHCI_* variables over its config
-      # file, and they reach it however the project's script wraps the call. The filesystem target posts no status
-      # check, so the step needs no GitHub token.
+      # file and its --upload.* flags, through any wrapper that keeps the environment (`dotenv --` included). The
+      # filesystem target posts no status check, so the step needs no GitHub token.
       - name: Run Lighthouse CI
         id: lighthouse
         env:
