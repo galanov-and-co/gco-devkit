@@ -24,7 +24,7 @@ describe('ssrOnlyImports', () => {
       "const mod = await import('cloudflare:email');",
       "import other from './other.ts';",
     ].join('\n');
-    expect(ssrOnlyImports(source)).toEqual([
+    expect(ssrOnlyImports('src/a.ts', source)).toEqual([
       'cloudflare:workers',
       'cloudflare:sockets',
       '@astrojs/cloudflare/entrypoints/server',
@@ -33,16 +33,66 @@ describe('ssrOnlyImports', () => {
     ]);
   });
 
-  it('leaves type-only imports, comments and look-alike packages alone', () => {
+  it('leaves type-only imports, comments, strings and look-alike packages alone', () => {
     const source = [
       "import type { Env } from 'cloudflare:workers';",
       "export type { Opts } from '@astrojs/cloudflare';",
       "// import { env } from 'cloudflare:workers';",
       "/* import { env } from 'cloudflare:workers'; */",
+      "foo(); // see import('cloudflare:workers')",
       "import config from '@astrojs/cloudflare-extra';",
       "const label = 'cloudflare:workers';",
+      "const sample = `import { env } from 'cloudflare:workers'`;",
     ].join('\n');
-    expect(ssrOnlyImports(source)).toEqual([]);
+    expect(ssrOnlyImports('src/a.ts', source)).toEqual([]);
+  });
+
+  it('still finds an import after a string that holds a comment opener', () => {
+    const source = [
+      "const glob = '/api/*';",
+      "import { env } from 'cloudflare:workers';",
+      '/** doc */',
+    ].join('\n');
+    expect(ssrOnlyImports('src/a.ts', source)).toEqual(['cloudflare:workers']);
+  });
+
+  it('reads the frontmatter and scripts of .astro, the scripts of .svelte and the ESM of .mdx, not their markup', () => {
+    const sample = "<pre><code>import { env } from 'cloudflare:workers'</code></pre>";
+    const astro = [
+      '---',
+      "import cloudflare from '@astrojs/cloudflare';",
+      '---',
+      sample,
+      "<script>import 'cloudflare:sockets';</script>",
+    ].join('\n');
+    expect(ssrOnlyImports('src/pages/a.astro', astro)).toEqual([
+      '@astrojs/cloudflare',
+      'cloudflare:sockets',
+    ]);
+    const svelte = `<script lang="ts">import { env } from 'cloudflare:workers';</script>\n${sample}`;
+    expect(ssrOnlyImports('src/components/A.svelte', svelte)).toEqual(['cloudflare:workers']);
+    const mdx = `import { env } from 'cloudflare:workers';\n\n# Title\n\n${sample}\n`;
+    expect(ssrOnlyImports('src/pages/a.mdx', mdx)).toEqual(['cloudflare:workers']);
+  });
+
+  it('refuses a direct import of an SSR variant outside the two re-export files', () => {
+    const source = [
+      "import { serverT } from '@/i18n/server-t/ssr-workers.ts';",
+      "import mode from '../config/modes/ssr-workers';",
+    ].join('\n');
+    expect(ssrOnlyImports('src/middleware.ts', source)).toEqual([
+      '@/i18n/server-t/ssr-workers.ts',
+      '../config/modes/ssr-workers',
+    ]);
+    expect(
+      ssrOnlyImports(
+        'src/i18n/server-t.ts',
+        "export { serverT } from './server-t/ssr-workers.ts';",
+      ),
+    ).toEqual([]);
+    expect(
+      ssrOnlyImports('src/config/frontend-mode.ts', "export * from './modes/ssr-workers.ts';"),
+    ).toEqual([]);
   });
 });
 

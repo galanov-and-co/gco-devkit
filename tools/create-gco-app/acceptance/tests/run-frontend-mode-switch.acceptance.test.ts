@@ -34,6 +34,8 @@
  *  | (x)    | wrangler not installed for the website               |
  *  | (xi)   | both modes' configs pass `gco-doctor --rule deploy`;  |
  *  |        | a published workers.dev host fails it, in each mode   |
+ *  | (xii)  | website code importing `cloudflare:workers`: a switch |
+ *  |        | to static is refused, flag or not, tree byte-identical|
  *
  * Every switch leaves exactly one config file. A `cloudflare.config.ts` answers only for the `development`, `staging`
  * and `production` modes, so the static env kept across a switch in the earlier `wrangler.toml`-only form of (v) has
@@ -266,7 +268,7 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
   });
 
   it.skipIf(gate.skip)(
-    `pinned names: refusals (i), (vii), (viii), (ix), (x) leave the tree byte-identical; the flag retargets (ii), (vii) (${gate.reason})`,
+    `pinned names: refusals (i), (vii), (viii), (ix), (x), (xii) leave the tree byte-identical; the flag retargets (ii), (vii) (${gate.reason})`,
     async () => {
       await withMutatedCopy(
         scaffold.projectDir,
@@ -293,6 +295,26 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             }),
           );
           expect(await snapshot(website), '(i) tree').toEqual(pinned);
+
+          // (xii) website code imports what only SSR mode provides: refused before the Worker names, flag or not.
+          const ssrOnly = path.join(website, 'src/ssr-only.ts');
+          await writeFile(ssrOnly, "export { env } from 'cloudflare:workers';\n", 'utf-8');
+          for (const args of [['mode:static'], ['mode:static', '--retarget-workers']]) {
+            const importRefused = await switchMode(website, args);
+            expect(importRefused.exitCode, `(xii) ${args.join(' ')} exit`).toBe(1);
+            expect(stderrOf(importRefused), `(xii) ${args.join(' ')} refusal`).toBe(
+              [
+                'Refusing to switch to static mode: these files import what only SSR mode provides, and the static build could',
+                'not resolve it:',
+                '  src/ssr-only.ts: cloudflare:workers',
+                'Remove the imports, or keep the website in SSR mode. --retarget-workers does not bypass this check.',
+                'Nothing was changed.',
+                '',
+              ].join('\n'),
+            );
+            expect(await snapshot(website), `(xii) ${args.join(' ')} tree`).toEqual(pinned);
+          }
+          await unlink(ssrOnly);
 
           // (vii) @cloudflare/config rejects the current file.
           await edit(path.join(website, CLOUDFLARE_CONFIG), (text) =>

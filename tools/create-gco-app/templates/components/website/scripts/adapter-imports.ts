@@ -1,18 +1,23 @@
 /**
  * The switch to static mode refuses a website whose own code imports what only SSR mode provides: a workerd built-in
- * (`cloudflare:workers` and the other `cloudflare:` modules) or the Cloudflare adapter, which the switch uninstalls.
- * Without the check the switch completes every step and the next `astro build` fails, unable to resolve the import.
- * `--retarget-workers` covers Worker names only and does not bypass it.
+ * (`cloudflare:workers` and the other `cloudflare:` modules), the Cloudflare adapter, which the switch uninstalls, or
+ * one of the SSR variants below directly. Without the check the switch completes every step and the next
+ * `astro build` fails, unable to resolve the import. `--retarget-workers` covers Worker names only and does not
+ * bypass it.
  *
- * The scan reads every source file under `src/` except tests and the SSR variants the switch itself steps around:
- * `src/config/modes/ssr-workers.ts` and `src/i18n/server-t/ssr-workers.ts`, which only the re-exports step 3 rewrites
- * reach. Type-only imports are left alone, as the build erases them.
+ * The scan parses every source file under `src/` except tests and declarations with TypeScript's parser: the whole of
+ * a script file, the frontmatter and `<script>` blocks of an `.astro` file, the `<script>` blocks of a `.svelte` file
+ * and the ESM blocks of an `.mdx` file. It reads static imports, re-exports and dynamic imports, and leaves type-only
+ * ones alone, as the build erases them. The SSR variants the switch steps around,
+ * `src/config/modes/ssr-workers.ts` and `src/i18n/server-t/ssr-workers.ts`, are skipped: only the re-exports step 3
+ * rewrites may reach them, and any other file that imports one is refused.
  *
- * Node only, so the template's own unit tests can run it against a website directory of their own.
+ * Node and `typescript` only, so the template's own unit tests can run it against a website directory of their own.
  */
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import ts from 'typescript';
 
 import { SwitchRefusedError } from './worker-names.ts';
 
@@ -28,25 +33,24 @@ export const SWITCH_OWNED_SSR_FILES: readonly string[] = [
   'src/i18n/server-t/ssr-workers.ts',
 ];
 
-const SOURCE_EXTENSIONS = new Set([
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.astro',
-  '.svelte',
-]);
+/** The two files step 3 rewrites, the only ones that may import an SSR variant. */
+const MODE_REEXPORT_FILES: readonly string[] = [
+  'src/config/frontend-mode.ts',
+  'src/i18n/server-t.ts',
+];
+
+/** An import of an SSR variant, by any specifier form (`@/`, relative, with or without an extension). */
+const SSR_VARIANT_SPECIFIER =
+  /(?:^|\/)(?:config\/modes|i18n\/server-t)\/ssr-workers(?:\.[cm]?[jt]s)?$/;
+
+const SCRIPT_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
+const SOURCE_EXTENSIONS = new Set([...SCRIPT_EXTENSIONS, '.astro', '.svelte', '.mdx']);
 const TEST_FILE = /\.test\.[^.]+$/;
 const DECLARATION_FILE = /\.d\.[mc]?ts$/;
-
-/**
- * Static imports and re-exports, type-only ones flagged by the `type` group, and dynamic imports. The clause between
- * the keyword and `from` may span lines, as a multi-line named import does.
- */
-const IMPORT_RE =
-  /\b(?:import|export)\s+(type\s+)?(?:[^'";]*?\s*from\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+const SCRIPT_BLOCK = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
+/** An MDX ESM block: lines from one starting with `import` or `export` up to the next blank line. */
+const MDX_ESM_BLOCK = /^(?:import|export)\b[\s\S]*?(?=\r?\n\s*\r?\n|$(?![\s\S]))/gm;
 
 /** True for a module only SSR mode provides. */
 export function isSsrOnlySpecifier(specifier: string): boolean {
@@ -57,20 +61,57 @@ export function isSsrOnlySpecifier(specifier: string): boolean {
   );
 }
 
-/** The SSR-only modules a source text imports at runtime, in order; comments are ignored. */
-export function ssrOnlyImports(source: string): string[] {
-  const code = source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .filter((line) => !line.trimStart().startsWith('//'))
-    .join('\n');
+/** The script parts of a source file: the whole file, or the blocks of it that hold imports. */
+export function scriptParts(file: string, source: string): string[] {
+  const extension = path.extname(file);
+  if (SCRIPT_EXTENSIONS.has(extension)) return [source];
+  const blocks = [...source.matchAll(SCRIPT_BLOCK)].map((match) => match[1] ?? '');
+  if (extension === '.astro') return [FRONTMATTER.exec(source)?.[1] ?? '', ...blocks];
+  if (extension === '.svelte') return blocks;
+  return [...source.matchAll(MDX_ESM_BLOCK)].map((match) => match[0]);
+}
+
+/** Every module specifier one script imports at runtime, in source order. */
+export function runtimeSpecifiers(code: string): string[] {
+  const source = ts.createSourceFile(
+    'part.ts',
+    code,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TSX,
+  );
   const found: string[] = [];
-  for (const match of code.matchAll(IMPORT_RE)) {
-    if (match[1] !== undefined) continue;
-    const specifier = match[2] ?? match[3];
-    if (specifier !== undefined && isSsrOnlySpecifier(specifier)) found.push(specifier);
-  }
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) {
+      if (!node.importClause?.isTypeOnly && ts.isStringLiteral(node.moduleSpecifier))
+        found.push(node.moduleSpecifier.text);
+    } else if (ts.isExportDeclaration(node)) {
+      if (!node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier))
+        found.push(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] !== undefined &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      found.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
   return found;
+}
+
+/** The SSR-only modules one source file imports at runtime, in order. `file` is relative to the website root. */
+export function ssrOnlyImports(file: string, source: string): string[] {
+  const mayImportVariant = MODE_REEXPORT_FILES.includes(file);
+  return scriptParts(file, source)
+    .flatMap(runtimeSpecifiers)
+    .filter(
+      (specifier) =>
+        isSsrOnlySpecifier(specifier) ||
+        (!mayImportVariant && SSR_VARIANT_SPECIFIER.test(specifier)),
+    );
 }
 
 async function sourceFiles(dir: string): Promise<string[]> {
@@ -102,7 +143,7 @@ export async function findAdapterImports(websiteRoot: string): Promise<AdapterIm
   for (const full of await sourceFiles(path.join(websiteRoot, 'src'))) {
     const file = path.relative(websiteRoot, full).split(path.sep).join('/');
     if (SWITCH_OWNED_SSR_FILES.includes(file)) continue;
-    for (const specifier of ssrOnlyImports(await fs.readFile(full, 'utf8')))
+    for (const specifier of ssrOnlyImports(file, await fs.readFile(full, 'utf8')))
       found.push({ file, specifier });
   }
   // Paths are code-unit compared: the order must not depend on the runtime locale.
