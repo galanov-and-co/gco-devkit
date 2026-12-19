@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.3...i18n-cli-v8.1.0) (2026-12-19)
+
+
+### Features
+
+* **deploy:** deploy a Vite-built website's Build Output with cf ([#2083](https://github.com/galanov-and-co/gco-devkit/issues/2083)) ([2203448](https://github.com/galanov-and-co/gco-devkit/commit/2203448b14c6046eb1eede1f1b9345dd9aa01276))
+
 ## [8.0.3](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.2...i18n-cli-v8.0.3) (2026-12-15)
 
 

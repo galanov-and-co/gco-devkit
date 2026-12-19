@@ -21,7 +21,7 @@
   "tools/create-worktree": "2.1.1",
   "tools/create-gco-app": "10.4.0",
   "tools/gco-doctor": "7.3.0",
-  "tools/i18n-cli": "8.0.3",
+  "tools/i18n-cli": "8.1.0",
   "tools/d1-migrate": "2.1.3",
   "tools/postgres-migrate": "3.2.8",
   "packages/vrt-runner": "2.1.4"
