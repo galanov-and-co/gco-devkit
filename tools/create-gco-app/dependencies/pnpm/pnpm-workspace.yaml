@@ -53,7 +53,7 @@ catalog:
   '@galanov-and-co/i18n': 4.3.0
   '@galanov-and-co/i18n-cli': 8.1.0
   '@galanov-and-co/issues': 3.2.3
-  '@galanov-and-co/gco-doctor': 7.3.0
+  '@galanov-and-co/gco-doctor': 7.4.0
   '@galanov-and-co/openapi-toolkit': 4.0.4
   '@galanov-and-co/postgres-migrate': 3.2.8
   '@galanov-and-co/start-stack': 2.1.3
