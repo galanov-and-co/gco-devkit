@@ -4,7 +4,7 @@
  * A website with cloudflare.config.ts builds to `.cloudflare/output/v1/`, outside the dist/ artifact: the Worker's
  * bundle and its assets, the pages' scripts and styles among them. The jobs after the build serve that build
  * (`astro preview`, or the served pages' `wrangler dev`) or read its assets, so without the tree each one fails or
- * renders every page again from nothing (freerun#711's Page Weight Budgets: ENOENT on the Build Output's assets).
+ * renders every page again from nothing (the page-weight budgets failed with ENOENT on the Build Output's assets).
  *
  * The performance job's Lighthouse reports stay on the runner: its lhci step forces the filesystem upload target.
  */
