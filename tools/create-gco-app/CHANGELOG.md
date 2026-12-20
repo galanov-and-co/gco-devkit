@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.6.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.0...create-gco-app-v10.6.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **website-ci:** stop declaring the unused Lighthouse token ([#2117](https://github.com/galanov-and-co/gco-devkit/issues/2117)) ([ee6b366](https://github.com/galanov-and-co/gco-devkit/commit/ee6b366955033aa21b692cb07b488bac965a17aa))
+
 ## [10.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.5.0...create-gco-app-v10.6.0) (2026-12-19)
 
 
