@@ -232,21 +232,6 @@ describe('read-back.mjs as the composite runs it', () => {
     expect(r.outputs).toBe(`version-id=${V}\ntargets=staging.nightale.co/*\n`);
   });
 
-  // An SSR release (gco-devkit#739): the flattened config by --config, with no --env, as it was deployed.
-  it('reads an SSR release\'s status through its own config, with no --env', () => {
-    const r = run(status([V, 100]), { WRANGLER_CONFIG: 'dist/staging/server/wrangler.json' });
-    expect(r.code, r.out).toBe(0);
-    expect(r.args.trim().split('\n')).toEqual([
-      '--yes',
-      'wrangler@0.0.0-test',
-      'deployments',
-      'status',
-      '--config',
-      'dist/staging/server/wrangler.json',
-      '--json',
-    ]);
-  });
-
   // Four attempts five seconds apart: a disagreeing status takes ~15 s to fail.
   it('a disagreeing status exits 1 with an ::error:: line and no outputs', { timeout: 60_000 }, () => {
     const r = run(status([OTHER, 100]));

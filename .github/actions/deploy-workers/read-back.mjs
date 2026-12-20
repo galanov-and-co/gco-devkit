@@ -6,9 +6,8 @@
  *    `type: "deploy"` entry of `wrangler deploy` (with the targets it published), or the
  *    `type: "version-upload"` entry of `wrangler versions upload` followed by the
  *    `type: "version-deploy"` entry of `wrangler versions deploy` (no targets: it publishes none).
- * 2. Requires `wrangler deployments status --env <env> --json` (an SSR release's
- *    `--config <WRANGLER_CONFIG>` instead) to route exactly that version at 100%. Retried briefly,
- *    because the status read can trail the deploy.
+ * 2. Requires `wrangler deployments status --env <env> --json` to route exactly that version at
+ *    100%. Retried briefly, because the status read can trail the deploy.
  *
  * A Build Output release (CF_BIN set: the locked `cf`) reads the version from the deploy log
  * (DEPLOY_LOG, `cf deploy` prints `Current Version ID: <id>`; it writes no output file) and requires
@@ -16,7 +15,7 @@
  * route it at 100%.
  *
  * Runs in the service directory. Environment: OUTPUT_FILE, ENVIRONMENT, WRANGLER_SPEC,
- * WRANGLER_CONFIG, CLOUDFLARE_API_TOKEN. Writes the step outputs `version-id` and `targets`.
+ * CLOUDFLARE_API_TOKEN. Writes the step outputs `version-id` and `targets`.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -208,10 +207,8 @@ async function main() {
   console.log(`Uploaded version: ${versionId}`);
   console.log(`Targets: ${targets.join(', ') || '(none)'}`);
 
-  // The SSR release's config (WRANGLER_CONFIG, from deploy-target.mjs) is read with --config and no --env.
-  const ssrConfig = process.env.WRANGLER_CONFIG ?? '';
-  const target = ssrConfig === '' ? ['--env', environment] : ['--config', ssrConfig];
-  const runStatus = () => runStatusCommand('npx', ['--yes', spec, 'deployments', 'status', ...target, '--json']);
+  const runStatus = () =>
+    runStatusCommand('npx', ['--yes', spec, 'deployments', 'status', '--env', environment, '--json']);
   await readBack({ versionId, runStatus });
   console.log(`The active deployment routes ${versionId} at 100%.`);
   writeOutput('version-id', versionId);

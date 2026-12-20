@@ -691,16 +691,13 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
       `${DEPLOY_WORKERS_REL}: the deploy step's wrangler helper no longer runs ` +
         '`npx --yes "$WRANGLER_SPEC" "$@"` verbatim. Losing `--yes` is the #352 probe failure again',
     ).toContain('npx --yes "$WRANGLER_SPEC" "$@"');
-    // Every call takes its config from one array (gco-devkit#739): `--env "$ENVIRONMENT"` on the static
-    // path, an SSR release's flattened `--config` alone. The selection is asserted verbatim, so deleting
-    // the --env arm, or a call that skips the array, still fails here.
+    // Every call takes its config from one array, `--env "$ENVIRONMENT"`. The selection is asserted
+    // verbatim, so dropping --env, or a call that skips the array, still fails here.
     expect(
       run,
-      `${DEPLOY_WORKERS_REL}: the deploy step no longer chooses its wrangler target verbatim; the static ` +
-        'arm must stay `--env "$ENVIRONMENT"`, or a staging release deploys the top-level (production) Worker',
-    ).toContain(
-      'if [[ -n "${WRANGLER_CONFIG:-}" ]]; then target=(--config "$WRANGLER_CONFIG"); else target=(--env "$ENVIRONMENT"); fi',
-    );
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer chooses its wrangler target verbatim; it must stay ` +
+        '`--env "$ENVIRONMENT"`, or a staging release deploys the top-level (production) Worker',
+    ).toContain('target=(--env "$ENVIRONMENT")');
     const calls = run.split('\n').filter((line) => /^\s*wrangler (deploy|versions)\b/.test(line));
     const trimmed = calls.map((line) => line.trim());
     expect(

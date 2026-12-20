@@ -62,9 +62,8 @@ runs:
         ls -la dist/ | sed -n 1,20p
 
     # Which config the deploy reads, from the layout of dist/ (deploy-target.mjs): a Build Output
-    # release's dist/<env>/[<base>/]config.json, deployed by cf; an SSR release's
-    # dist/<env>/server/wrangler.json with --config and no --env; else wrangler.toml with --env. A
-    # dist/ the deploy cannot use (one SSR build made without CLOUDFLARE_ENV, a Build Output built in
+    # release's dist/<env>/[<base>/]config.json, deployed by cf; else wrangler.toml with --env. A
+    # dist/ the deploy cannot use (a Wrangler SSR build's server/wrangler.json, a Build Output built in
     # another mode, or a release with no build for this environment) fails here, before anything is
     # read or uploaded. A Build Output is restored into DEPLOY_DIR, which holds nothing else: every cf
     # call runs there, where no cloudflare.config.ts, .env or package.json changes what cf loads.
@@ -187,7 +186,6 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-        WRANGLER_CONFIG: ${{ steps.target.outputs.layout != 'cf' && steps.target.outputs.config || '' }}
         BUILD_OUTPUT: ${{ steps.target.outputs.layout == 'cf' && format('{0}/.cloudflare/output/v1', steps.target.outputs.deploy-dir) || '' }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
 
@@ -223,13 +221,11 @@ runs:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         DRY_RUN: ${{ inputs.dry-run }}
         COMMAND: ${{ steps.guard-pre.outputs.command }}
-        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: |
         # Not -e: the exit status is read from PIPESTATUS after tee.
         set +e -uo pipefail
-        # The config: an SSR release's flattened one by --config alone (never with --env, which renames the
-        # Worker <name>-<env>-<env>), else wrangler.toml's environment (the "Choose the Worker config" step).
-        if [[ -n "${WRANGLER_CONFIG:-}" ]]; then target=(--config "$WRANGLER_CONFIG"); else target=(--env "$ENVIRONMENT"); fi
+        # The config: wrangler.toml's environment (the "Choose the Worker config" step).
+        target=(--env "$ENVIRONMENT")
         # The read-back step reads this file; the path is fixed so the two agree.
         export WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/gco-wrangler-output.ndjson"
         log="$RUNNER_TEMP/gco-wrangler-deploy.log"
@@ -307,7 +303,6 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         OUTPUT_FILE: ${{ runner.temp }}/gco-wrangler-output.ndjson
-        WRANGLER_CONFIG: ${{ steps.target.outputs.layout != 'cf' && steps.target.outputs.config || '' }}
         CF_BIN: ${{ steps.cf.outputs.bin }}
         CF_SEND_TELEMETRY: 'false'
         CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false'
@@ -327,7 +322,6 @@ runs:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         ENVIRONMENT: ${{ inputs.environment }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-        WRANGLER_CONFIG: ${{ steps.target.outputs.layout != 'cf' && steps.target.outputs.config || '' }}
         BUILD_OUTPUT: ${{ steps.target.outputs.layout == 'cf' && format('{0}/.cloudflare/output/v1', steps.target.outputs.deploy-dir) || '' }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" post
 
