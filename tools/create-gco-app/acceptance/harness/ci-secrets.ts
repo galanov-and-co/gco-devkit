@@ -45,7 +45,6 @@ export const SHARED_SECRETS = [
   'SENTRY__CI__RW_TOKEN',
   'GH__CI__ORG_BOT_PRIVATE_KEY',
   'GOOGLE__CI__PSI_R_TOKEN',
-  'GH__CI__LIGHTHOUSE_CI_TOKEN',
   'GH__CI__PACKAGES_R_TOKEN',
 ] as const;
 

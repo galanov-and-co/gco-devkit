@@ -40,8 +40,6 @@ on:
         type: boolean
         default: true
     secrets:
-      GH__CI__LIGHTHOUSE_CI_TOKEN:
-        required: false
       GH__CI__PACKAGES_R_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false

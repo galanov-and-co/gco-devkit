@@ -6,8 +6,8 @@
  * product's values-free gco-wiki secrets listing:
  *
  *  - website `.env.example` — public config stays inline; the deploy/CI
- *    secrets (`GH__CI__LIGHTHOUSE_CI_TOKEN`, `GOOGLE__CI__PSI_R_TOKEN`) are referenced by
- *    NAME only (no local blank fill-in) with a pointer to the wiki secrets doc.
+ *    secret (`GOOGLE__CI__PSI_R_TOKEN`) is referenced by NAME only (no local blank
+ *    fill-in) with a pointer to the wiki secrets doc.
  *  - mobile `.env.example` — `EXPO_PUBLIC_*` public config inline; runtime
  *    secrets pointed at `expo-secure-store` + the wiki secrets doc.
  *  - worker `.dev.vars.example` — runtime-secret keys by name, no values;
@@ -87,13 +87,11 @@ describe('structure — secrets env-template alignment + wiki-catalog guidance [
     // Public config stays inline (as commented, copy-ready overrides).
     expect(content).toContain('STANDALONE_DEV');
 
-    // The deploy/CI secrets are named for discoverability…
-    expect(content).toContain('GH__CI__LIGHTHOUSE_CI_TOKEN');
+    // The deploy/CI secret is named for discoverability…
     expect(content).toContain('GOOGLE__CI__PSI_R_TOKEN');
 
     // …but are NOT presented as fill-in-locally blanks (no active assignment).
     const keys = activeKeys(content);
-    expect(keys).not.toContain('GH__CI__LIGHTHOUSE_CI_TOKEN');
     expect(keys).not.toContain('GOOGLE__CI__PSI_R_TOKEN');
 
     // A pointer to the product's values-free gco-wiki secrets listing.
