@@ -143,12 +143,6 @@ const PINNED_OPTIONAL_MAPPINGS: readonly {
   readonly secrets: readonly string[];
 }[] = [
   {
-    caller: 'website/ci.yml',
-    emitted: /^website-.+-ci\.yml$/,
-    callee: 'gco-website-ci.yml',
-    secrets: ['GH__CI__LIGHTHOUSE_CI_TOKEN'],
-  },
-  {
     caller: 'website/psi.yml',
     emitted: /^website-.+-psi\.yml$/,
     callee: 'gco-website-psi.yml',
