@@ -304,7 +304,7 @@ const SERVED = /^served-pages: (\d+) page\(s\) served by the built Worker/m;
 const READ_AGAIN = /^served-pages: (\d+) page\(s\) rendered from this build earlier/m;
 
 /**
- * The website declares no `@cloudflare/vite-plugin` (the adapter brings its own, D2), and the plugin that builds the
+ * The website declares no `@cloudflare/vite-plugin` (the adapter brings its own), and the plugin that builds the
  * Build Output and the `cf` that deploys it read one `@cloudflare/config`: the plugin pins it exactly and `cf` takes it
  * by caret, and its Build Output schemas are strict, so a `cf` that resolved a newer copy could refuse a field the
  * plugin writes. `mode:ssr`'s `pnpm peers check` sees neither.
