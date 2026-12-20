@@ -16,7 +16,7 @@
  * whose planner selected acceptance fails, naming `gh pr ready`, so its green draft check never stands in for the
  * acceptance run. The ledger job checks the
  * union of the run's lane ledgers and records the run's coverage under its tree. `devkit-acceptance-nightly.yml` runs
- * on dispatch only, with a planner of its own and `devkit-ci.yml`'s test job and three suite jobs
+ * on one cron and on dispatch, its planner running nothing on a schedule unless the repository is public, with a planner of its own and `devkit-ci.yml`'s test job and three suite jobs
  * step for step, each without the pull-request and heavy-gate part of its condition, the test job with every shard,
  * the test and hosted ones needing its planner alone. `acceptance-parity` is a matrix from the planner: the `checks` entry runs
  * the guards, every entry with files runs its packed `structure-*` files, and each step is pinned to its flag. The gate
@@ -133,7 +133,7 @@ const GATE_RUN = [
   'fi',
   '',
 ].join('\n');
-/** The test job's condition: the heavy gate, or create-gco-app's release PR. The nightly runs every shard on dispatch. */
+/** The test job's condition: the heavy gate, or create-gco-app's release PR. The nightly runs every shard on every full run. */
 const TEST_IF = `\${{ (${HEAVY}) || github.head_ref == '${RELEASE_BRANCH}' }}`;
 /**
  * The test job's matrix: every key of the map under the heavy gate, in the map's order, and the cli.e2e shard alone off
@@ -1804,8 +1804,11 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   const doc = nightly as { on?: object; permissions?: unknown; jobs?: Record<string, Job> };
   const problems: string[] = [];
   const triggers = Object.keys(doc.on ?? {}).sort();
-  if (triggers.join(',') !== 'workflow_dispatch')
-    problems.push(`the nightly triggers on ${triggers.join(', ')}, not workflow_dispatch alone`);
+  if (triggers.join(',') !== 'schedule,workflow_dispatch')
+    problems.push(`the nightly triggers on ${triggers.join(', ')}, not a schedule and workflow_dispatch`);
+  const schedule = (doc.on as { schedule?: unknown } | undefined)?.schedule;
+  if (!Array.isArray(schedule) || schedule.length !== 1)
+    problems.push('the nightly does not hold exactly one cron');
   if (canonical(doc.permissions) !== canonical({ contents: 'read' }))
     problems.push('the nightly does not grant contents: read alone');
   const jobs = jobsOf(nightly);
@@ -1906,7 +1909,7 @@ describe('the hosted job runs the files its flags select', () => {
 });
 
 describe('the acceptance nightly', () => {
-  it("runs on dispatch alone, with its planner and devkit-ci.yml's suite jobs", async () => {
+  it("runs on one cron and on dispatch, with its planner and devkit-ci.yml's suite jobs", async () => {
     expect(
       nightlyProblems(parseYamlDocument(await read(NIGHTLY)), parseYamlDocument(await read(CI))),
     ).toEqual([]);
@@ -1921,14 +1924,19 @@ describe('the acceptance nightly', () => {
     const onPullRequests = doc();
     onPullRequests.on['pull_request'] = null;
     expect(nightlyProblems(onPullRequests, ci)).toEqual([
-      'the nightly triggers on pull_request, workflow_dispatch, not workflow_dispatch alone',
+      'the nightly triggers on pull_request, schedule, workflow_dispatch, not a schedule and workflow_dispatch',
     ]);
-    // The schedule back: a full heavy run every night on this private repository (galanov-and-co/gco-portfolio#236).
-    const scheduled = doc();
-    scheduled.on['schedule'] = [{ cron: '0 19 * * *' }];
-    expect(nightlyProblems(scheduled, ci)).toEqual([
-      'the nightly triggers on schedule, workflow_dispatch, not workflow_dispatch alone',
+    // The schedule gone: main goes unproved until someone dispatches.
+    const unscheduled = doc();
+    delete unscheduled.on['schedule'];
+    expect(nightlyProblems(unscheduled, ci)).toEqual([
+      'the nightly triggers on workflow_dispatch, not a schedule and workflow_dispatch',
+      'the nightly does not hold exactly one cron',
     ]);
+    // A second cron: two full runs a night when main moved between them.
+    const twice = doc();
+    twice.on['schedule'] = [{ cron: '17 19 * * *' }, { cron: '17 7 * * *' }];
+    expect(nightlyProblems(twice, ci)).toEqual(['the nightly does not hold exactly one cron']);
     // A shard dropped from the nightly's list leaves its packages untested on every full run.
     const fewerShards = doc();
     (fewerShards.jobs['test']!.strategy!.matrix!.shard as string[]).pop();

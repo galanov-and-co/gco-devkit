@@ -912,11 +912,13 @@ describe('the nightly', () => {
     const { repo } = mergeRepo({ write: { 'tools/create-gco-app/a.ts': 'a\n' } });
     return { repo, sha: sh(repo, ['rev-parse', 'HEAD']), tree: sh(repo, ['rev-parse', 'HEAD^{tree}']) };
   };
-  /** An API holding one green-or-not run, `run`, behind the tree's full-run artifact. */
-  const api = (tree: string, run: Record<string, unknown>) => (p: string): unknown =>
-    p.includes('/artifacts?')
-      ? { artifacts: [{ name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 9 } }] }
-      : { html_url: 'https://example.invalid/9', ...run };
+  /** An API holding a repository of `visibility` and one green-or-not run, `run`, behind the tree's full-run artifact. */
+  const api = (tree: string, run: Record<string, unknown>, visibility = 'public') => (p: string): unknown =>
+    p === 'repos/o/r'
+      ? { visibility }
+      : p.includes('/artifacts?')
+        ? { artifacts: [{ name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 9 } }] }
+        : { html_url: 'https://example.invalid/9', ...run };
   const env = (event: string) => ({ GITHUB_EVENT_NAME: event, GITHUB_REPOSITORY: 'o/r' });
 
   it.each([['schedule'], ['workflow_dispatch']])('skips on %s when a green nightly of the sha exists', (event) => {
@@ -945,6 +947,33 @@ describe('the nightly', () => {
     const { repo, sha, tree } = main();
     const ghApi = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: sha });
     expect(decide(repo, env('schedule'), deps({ ghApi })).run).toBe(true);
+  });
+
+  it.each([['private'], ['internal']])('runs nothing on a schedule when the repository is %s', (visibility) => {
+    const { repo, tree } = main();
+    const ghApi = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) }, visibility);
+    const d = decide(repo, env('schedule'), deps({ ghApi }));
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect({ hermes: d.hermes, selected: d.selected }).toEqual({ hermes: false, selected: [] });
+    expect(d.reason).toBe(`schedule: o/r is ${visibility}, not public: a scheduled run runs nothing`);
+  });
+
+  it('runs on a dispatch whatever the visibility, never reading it', () => {
+    const { repo, tree } = main();
+    const lookup = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) }, 'private');
+    const ghApi = (p: string): unknown => {
+      if (p === 'repos/o/r') throw new Error('a dispatch read the visibility');
+      return lookup(p);
+    };
+    expect(decide(repo, env('workflow_dispatch'), deps({ ghApi })).run).toBe(true);
+  });
+
+  it('fails on a schedule when the visibility lookup errs, instead of running or skipping', () => {
+    const { repo } = main();
+    const ghApi = (): unknown => {
+      throw new Error('HTTP 403');
+    };
+    expect(() => decide(repo, env('schedule'), deps({ ghApi }))).toThrow('HTTP 403');
   });
 
   it('fails on an API error instead of running or skipping', () => {
