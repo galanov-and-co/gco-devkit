@@ -1,20 +1,23 @@
 name: Acceptance nightly
 
-# The full run, on dispatch alone (galanov-and-co/gco-portfolio#236: heavy CI runs locally or on demand): the workspace
-# test shards, the acceptance suite's fleet shards, the visual and Hermes files on one hosted runner and the ledger check
-# over their union. `devkit-ci.yml` runs these jobs on a pull request only under the heavy gate, which is false on this
-# private repository, so this is the CI path to a full run: `gh workflow run devkit-acceptance-nightly.yml --repo
-# galanov-and-co/gco-devkit --ref <branch>`. It runs unless a green run already recorded the sha (the planner's lookup),
-# and a green run uploads `acceptance-full-<tree>`, which the next lookup reads. A red run of this workflow on `main`
-# fires gco-infra's `GcoWorkflowFailed-gco-devkit` alert; its rule reads runs on `main` only, so a red dispatch on
-# another branch pages no one and its run page is the only report. The name keeps "nightly" so that alert and the
-# `acceptance-full-<tree>` records stay as they are.
+# The full run, nightly on `main` and on dispatch: the workspace test shards, the acceptance suite's fleet shards, the
+# visual and Hermes files on one hosted runner and the ledger check over their union. A scheduled run reads the
+# repository's visibility from the API first and runs nothing unless it is public (cicd.md §13: a heavy workflow costs a
+# private repository nothing unasked); a dispatch runs on any repository and any branch: `gh workflow run
+# devkit-acceptance-nightly.yml --repo galanov-and-co/gco-devkit --ref <branch>`. Either runs unless a green run already
+# recorded the sha (the planner's lookup), so a night after no merge costs one short planner job, and a green run
+# uploads `acceptance-full-<tree>`, which the next lookup reads. A red run of this workflow on `main` fires gco-infra's
+# `GcoWorkflowFailed-gco-devkit` alert; its rule reads runs on `main` only, so a red dispatch on another branch pages no
+# one and its run page is the only report.
 #
 # The `test`, `acceptance`, `acceptance-hosted` and `acceptance-ledger` jobs are `devkit-ci.yml`'s, step for step, with
 # the pull-request and heavy-gate part of each `if` dropped, `test` holding every shard of ci-test-shards.json, and
 # `test` and `acceptance-hosted` needing the planner alone; `devkit-test-shards-contract.unit.test.ts` holds them equal.
 
 on:
+  # 19:17 UTC, off the hour, when no one waits on CI.
+  schedule:
+    - cron: '17 19 * * *'
   workflow_dispatch:
 
 # One run at a time; a second dispatch waits for the first, so it sees the first's record.
@@ -30,8 +33,9 @@ env:
   FFMPEG_BIN: /usr/bin/false
 
 jobs:
-  # Decides whether the night needs a full run: none when a green nightly of this sha already uploaded
-  # `acceptance-full-<tree>` (`acceptance-changes.mjs`), so a dispatch on a sha already proved green runs nothing. An API error fails the lookup rather than reading as no run. A night that runs selects every file. Then
+  # Decides whether the night needs a full run: none on a schedule unless the repository is public, and none when a
+  # green nightly of this sha already uploaded `acceptance-full-<tree>` (`acceptance-changes.mjs`), so a run on a sha
+  # already proved green runs nothing. An API error fails the lookup rather than reading as no run. A night that runs selects every file. Then
   # it packs the fleet matrix as `devkit-ci.yml`'s planner does. `actions: read` is for the lookup (the artifacts API); the job writes nothing.
   planner:
     name: Acceptance planner

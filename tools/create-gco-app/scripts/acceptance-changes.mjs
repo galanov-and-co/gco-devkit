@@ -44,9 +44,11 @@
  * on that branch, such as a hand edit to a template, a records commit or a `version.ts`, and a component the config
  * does not name, make it an ordinary pull request under the path rule.
  *
- * The nightly (`workflow_dispatch` alone since galanov-and-co/gco-portfolio#236, `devkit-acceptance-nightly.yml`) runs a
- * full run unless a green nightly of the checked-out sha already uploaded `acceptance-full-<tree>`: a dispatch on a sha
- * already proved green runs nothing. `parity` is false there, since the nightly has no parity job.
+ * The nightly (`devkit-acceptance-nightly.yml`, on a schedule and on dispatch) runs a full run unless a green nightly of
+ * the checked-out sha already uploaded `acceptance-full-<tree>`: a run on a sha already proved green runs nothing. A
+ * scheduled run first reads the repository's visibility from the API and runs nothing unless it is `public`, so the
+ * schedule costs a private repository no heavy CI; a dispatch runs on any repository. `parity` is false there, since
+ * the nightly has no parity job.
  *
  * Nothing falls back: a missing or wrong second parent, an empty list, another event, or a closure without
  * `tools/create-gco-app` or `tools/i18n-cli` throws, which fails the planner and so `Build & Test`.
@@ -375,9 +377,24 @@ export function decide(root, env, deps = {}) {
     };
   }
   if (event === 'schedule' || event === 'workflow_dispatch') {
+    const ghApi = deps.ghApi ?? ((apiPath) => githubApi(apiPath, env));
+    if (event === 'schedule') {
+      const visibility = ghApi(`repos/${env.GITHUB_REPOSITORY}`)?.visibility;
+      if (visibility !== 'public') {
+        return {
+          event,
+          ...flagsFor([]),
+          parity: false,
+          files: [],
+          closure: [],
+          linked: [],
+          selection: undefined,
+          reason: `schedule: ${env.GITHUB_REPOSITORY} is ${String(visibility)}, not public: a scheduled run runs nothing`,
+        };
+      }
+    }
     const sha = git(root, ['rev-parse', 'HEAD']);
     const tree = git(root, ['rev-parse', 'HEAD^{tree}']);
-    const ghApi = deps.ghApi ?? ((apiPath) => githubApi(apiPath, env));
     const found = greenFullRunExists(tree, ghApi, env.GITHUB_REPOSITORY, { workflowPath: NIGHTLY_WORKFLOW, headSha: sha });
     const reason = found
       ? `nightly: run ${found.runId} already ran the suite green on ${sha}`
