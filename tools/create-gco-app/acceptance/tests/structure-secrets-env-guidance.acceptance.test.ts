@@ -90,7 +90,7 @@ describe('structure — secrets env-template alignment + wiki-catalog guidance [
     // The deploy/CI secret is named for discoverability…
     expect(content).toContain('GOOGLE__CI__PSI_R_TOKEN');
 
-    // …but are NOT presented as fill-in-locally blanks (no active assignment).
+    // …but is NOT presented as fill-in-locally blanks (no active assignment).
     const keys = activeKeys(content);
     expect(keys).not.toContain('GOOGLE__CI__PSI_R_TOKEN');
 
