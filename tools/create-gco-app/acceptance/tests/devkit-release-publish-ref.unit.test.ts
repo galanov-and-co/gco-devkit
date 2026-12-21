@@ -25,7 +25,7 @@
  *
  * WHY `.unit.test.ts`. Every assertion reads `DEVKIT_ROOT` or runs bash and git
  * in a tmpdir; nothing generates or installs a scaffold
- * (`devkit/how-to/update-acceptance-suite.md`). `harness/devkit-root.js` is
+ * (`devkit/rules/acceptance-suite.md` §6). `harness/devkit-root.js` is
  * imported directly: the harness barrel installs process signal handlers.
  */
 

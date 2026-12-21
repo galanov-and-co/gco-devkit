@@ -279,8 +279,8 @@ async function fetchServedPage(
  * The failure message of a live smoke run: every unexpected Playwright test by
  * title, project and first error line, then the stream that carries the
  * diagnosis. Under `--reporter=json` stdout is one long report line, so its
- * tail names nothing (update-acceptance-suite.md, "Don't tail the combined
- * stream"); stderr gets the tail instead. When no unexpected test is named, the
+ * tail names nothing (`devkit/rules/acceptance-suite.md` §3); stderr gets the
+ * tail instead. When no unexpected test is named, the
  * report is missing or says nothing, so stdout's head and tail go in too.
  */
 function smokeFailureMessage(heading: string, result: CommandResult): string {

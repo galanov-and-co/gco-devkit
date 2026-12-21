@@ -28,7 +28,7 @@
  * the `APK_PATH` env rather than a literal, which is what makes the two unable to drift.
  *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own workflow, no generated
- * scaffold — so per `devkit/how-to/update-acceptance-suite.md` it belongs under the
+ * scaffold — so per `devkit/rules/acceptance-suite.md` §6 it belongs under the
  * DEFAULT config, where it gates every PR, rather than in the acceptance tiers. Same
  * argument as the sibling `devkit-*.unit.test.ts` files. It imports the leaf
  * `devkit-root` module, never `harness/index.ts`, whose barrel installs process-signal

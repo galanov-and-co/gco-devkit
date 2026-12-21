@@ -391,11 +391,11 @@ jobs:
             console.log(`cli.e2e installed from the registry: ${marker}`);
           '
 
-  # The acceptance parity guard (create-gco-app's update-acceptance-suite how-to): what the acceptance suite holds
-  # cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the suite
-  # without the shared scaffolds, the inventory check generates the structure scenarios without installing them,
-  # and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an earlier one
-  # failed, so one red guard does not hide another.
+  # The acceptance parity guard (`devkit/how-to/update-acceptance-suite.md`, The parity guard): what the acceptance
+  # suite holds cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the
+  # suite without the shared scaffolds, the inventory check generates the structure scenarios without installing
+  # them, and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an
+  # earlier one failed, so one red guard does not hide another.
   # The parity guards as a matrix from the planner (`acceptance-shards.mjs parity`): the `checks` entry runs the
   # guards that read the whole suite, then the `structure-*` files that fit beside them under the planner's wall
   # bound; only files that do not fit open `structure-<n>` entries. Every entry pays a full setup and install, so a
