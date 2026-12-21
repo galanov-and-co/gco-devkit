@@ -62,7 +62,7 @@
     "quality:local": "pnpm lint:tsc && pnpm lint:code && pnpm format:check && pnpm build && pnpm test"
   },
   "dependencies": {
-    "typebox": "1.4.8"
+    "typebox": "1.4.9"
   },
   "devDependencies": {
     "@galanov-and-co/config-eslint": "workspace:*",
