@@ -65,8 +65,9 @@
 // generic "exempt".
 //
 // AN AUTHOR-TYPE RULE WOULD NOT TELL THE BOTS APART. Renovate and release-please open theirs
-// with the organisation's GitHub App token (`galanov-and-co-bot`, `type: Bot`) because the
-// built-in token triggers no workflows, and a release pull request that cannot report a
+// with the organisation's GitHub App token (`galanov-and-co-bot`, `type: Bot`) because runs
+// started by the built-in token never report a check (a private repository gets none, a
+// public one gets runs held for approval), and a release pull request that cannot report a
 // required check can never merge. Any workflow that mints that token opens pull requests as
 // the same author, so the author names the credential, not the job that used it. A rule
 // keyed on the author would exempt every pull request the App opens.
