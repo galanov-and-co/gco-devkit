@@ -22,13 +22,6 @@ minimumReleaseAgeExclude:
   # once it has matured. Do not add a vendor glob or a new third-party version
   # without a separate security review.
   - "@galanov-and-co/*"
-  # GHSA-4g8q-x826-x59j, GHSA-wc4m-2pcm-27j4, GHSA-35wx-x9pq-979x, GHSA-w7f3-43qv-6mx9
-  # (middleware bypasses) and GHSA-j3r2-rrfw-mq2r (validator skip), all fixed in 4.13.27;
-  # also clears GHSA-92p4-j3wq-jmqx, GHSA-39q9-qp46-w8xg, GHSA-74fm-fwc7-3fwp,
-  # GHSA-h25j-2p75-qj33 (4.13.18), GHSA-586x-c76g-h528, GHSA-656w-x92q-369m,
-  # GHSA-mhwf-w6q6-q58w (4.13.23) and GHSA-fchq-xxfc-3c5m (4.13.26). hono arrives through
-  # @modelcontextprotocol/sdk (range ^4.11.4), so 4.13.27 resolves in range.
-  - "hono@4.13.27"
 
 overrides:
   # minimatch floors: GHSA-g3hv-75wg-m249 (fixed only in 11.0.1+), GHSA-cf2h-pxjq-68xw

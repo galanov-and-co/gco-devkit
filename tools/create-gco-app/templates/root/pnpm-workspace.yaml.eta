@@ -159,9 +159,6 @@ minimumReleaseAgeExclude:
   # names and its parent, and re-run the install once the window has passed,
   # never changing the catalog.
   - '@galanov-and-co/*'
-  # GHSA-4g8q-x826-x59j, GHSA-j3r2-rrfw-mq2r, GHSA-35wx-x9pq-979x, GHSA-w7f3-43qv-6mx9,
-  # GHSA-wc4m-2pcm-27j4: middleware bypass and path confusion in hono 4.13.23.
-  - 'hono@5.0.3'
   # The website template's move of SSR mode to `cloudflare.config.ts` and `cf`
   # (gco-devkit#2067): `cf` 1.2.0 is the first release whose `engines` admit the
   # Node the shared CI setup installs.
