@@ -405,7 +405,7 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 68 -> 70: `gco-secret-verify.yml`'s `#prefix` and `#door` joined, pinned by the secrets they read (recorded
     // beside their entries above).
     // 70 -> 71: `devkit-deferred-updates.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
-    // 71 -> 70: `devkit-ci.yml#acceptance-stop` left: pull requests on this private repository run no acceptance
+    // 71 -> 70: `devkit-ci.yml#acceptance-stop` left: pull requests on the then-private repository ran no acceptance
     // (galanov-and-co/gco-portfolio#236), so there is no fleet entry left to stop.
     // 70 -> 71: `devkit-release-age-exceptions.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
     // 71 -> 69: the `renovate-dispatch` jobs left: a publish no longer starts a Renovate run (gco-portfolio#236).
