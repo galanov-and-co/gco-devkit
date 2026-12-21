@@ -14,8 +14,8 @@
  *   1. `github.com/<repo>/releases/download/…` is only served for PUBLIC
  *      repositories. On a private one it answers 404 with the 9-byte body
  *      "Not Found"; the `Authorization:` header does not change that, because
- *      a private repo's assets are only reachable through the API. Every repo
- *      this action runs in is private.
+ *      a private repo's assets are only reachable through the API. The product
+ *      repositories whose deploys call this action are private.
  *   2. `curl` without `--fail` exits 0 on an HTTP error. So the 404 body was
  *      written over BOTH files, announced as "✅ Downloaded", passed the
  *      non-empty guard (9 bytes is not empty), and only surfaced 20 lines later

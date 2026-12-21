@@ -84,12 +84,14 @@ jobs:
     # PINNED — see the header. Half of the required context string.
     name: Issue Reference
     # runner-class: fleet. It consumes no secret and holds read scopes only, so no
-    # §10 exclusion applies. It was Hosted for reading fork pull request metadata, but no
-    # fork pull request can reach the fleet: every organisation repository is private with
-    # forking disabled, the organisation disables fork-PR workflows, and the fleet's runner
-    # groups refuse public repositories. Those organisation settings are what this placement
-    # rests on. Hosted, it was the one required check GitHub billing could stop
-    # (gco-devkit#631); it shares Secret Scan's route.
+    # §10 exclusion applies. No fork pull request can reach the fleet. A private caller
+    # routes through the org variable GCO_RUNNER, and the organisation forbids forking its
+    # private repositories. GCO_RUNNER is visible to private repositories only, so a public
+    # caller (gco-devkit) resolves the fallback below and runs hosted, where a fork pull
+    # request runs only once a maintainer approves it; the fleet's runner groups refuse
+    # public repositories as well. Those organisation settings are what this placement
+    # rests on. On a private caller's billed hosted minutes it would be the one required
+    # check GitHub billing could stop (gco-devkit#631); it shares Secret Scan's route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # A required check that HANGS blocks the merge as effectively as a failing one, with
     # none of the signal. This job installs Node and runs one dependency-free script

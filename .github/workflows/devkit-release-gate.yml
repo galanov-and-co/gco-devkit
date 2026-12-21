@@ -63,7 +63,7 @@ jobs:
       group: release-gate-decide
       cancel-in-progress: true
     permissions:
-      # gco-devkit is private: the checkout and the script's fetches read it.
+      # The checkout, the script's `git fetch` and its commits API read use this token.
       contents: read
       pull-requests: read
       # The release PR's latest CI run, its jobs and the canary job's log.
