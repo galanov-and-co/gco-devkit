@@ -17,11 +17,13 @@
 # catalog's vitest-plugin pins that same wrangler, with the `wrangler.toml` hashes it moves. The write job's verdict
 # decides nothing.
 #
-# THE PUSH GOES OUT ON THE BUILT-IN TOKEN, so it starts no workflow: GitHub runs nothing on a push made with that token.
-# The pull request's checks are started from outside this repository instead: a scheduled job in gco-portfolio closes
-# and reopens each Renovate pull request whose head is a records commit with no CI run, and the reopening starts every
-# check as an ordinary pull request event. The commit's author stays the records bot (`renovate-records.mjs`), which
-# the guard below and Renovate's ignored authors read.
+# THE PUSH GOES OUT ON THE BUILT-IN TOKEN, so its checks do not run: GitHub creates the pull request's runs for the new
+# head, triggered by `github-actions[bot]`, and holds each for approval (`action_required`), as it does for an outside
+# contributor on this public repository. The checks are started from outside this repository instead: a scheduled job
+# in gco-portfolio closes and reopens each Renovate pull request whose head is a records commit with no run but those
+# held runs, and the reopening, sent with the GCO App's token, starts every check as an ordinary pull request event.
+# The commit's author stays the records bot (`renovate-records.mjs`), which the guard below and Renovate's ignored
+# authors read.
 
 name: Renovate records push
 
