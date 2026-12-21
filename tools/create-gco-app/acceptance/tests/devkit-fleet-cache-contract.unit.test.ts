@@ -49,7 +49,7 @@
  *     `if:` is a runner-environment condition that is false on the fleet.
  *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own composites, no
- * generated scaffold — so per the acceptance how-to it belongs under the DEFAULT config,
+ * generated scaffold — so per `devkit/rules/acceptance-suite.md` §6 it belongs under the DEFAULT config,
  * where it gates every PR, rather than in the acceptance tiers. Same argument as the
  * sibling `devkit-*.unit.test.ts` files. It imports the leaf `devkit-root` module, never
  * `harness/index.ts`, whose barrel installs process-signal handlers at import time.

@@ -729,7 +729,7 @@ export interface LicenseViolation {
  * `scan:osv` writes no machine-readable report — the scaffolded script prints
  * osv-scanner's tables to stdout and nothing else — so this is the
  * "checks that write nothing" fallback that
- * `devkit/how-to/update-acceptance-suite.md` sanctions, not a shortcut past a
+ * `devkit/rules/acceptance-suite.md` §3 sanctions, not a shortcut past a
  * report file. The parse is anchored on the table's own header rather than on
  * a bare substring match, so an unrelated mention of a package name elsewhere
  * in the output cannot satisfy it.
@@ -1046,7 +1046,7 @@ export function commandFailureMessage(
  * output (`10:35AM INF 277 commits scanned.`).
  *
  * This one denominator is NOT read from the report, which is the house rule
- * everywhere else ([Parse the report, not the table]). `gitleaks.json` is an array
+ * everywhere else (`devkit/rules/acceptance-suite.md` §3). `gitleaks.json` is an array
  * of FINDINGS and nothing more: on a clean repository it is exactly `[]`, which is
  * indistinguishable from the report a scan that reached no commits would write. The
  * count of commits traversed exists only on stderr, so the no-op proof has to come

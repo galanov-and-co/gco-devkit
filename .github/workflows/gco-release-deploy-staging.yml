@@ -170,9 +170,9 @@ jobs:
       # makes it deployable:
       #   go.mod                      → docker      (the `deploy` action: the app's whole set)
       #   src/config/frontend-mode.ts → workers     (deploy-workers; both static AND ssr-workers
-      #                                 modes deploy via `wrangler deploy --env <env>` — never per
-      #                                 its path shape, a flat `frontend` and a nested
-      #                                 `frontend/main` are both frontends; portfolio/rules/frontend/cicd.md §2)
+      #                                 modes deploy through it — never per its path shape, a flat
+      #                                 `frontend` and a nested `frontend/main` are both frontends;
+      #                                 portfolio/overview/frontend/cicd.md, Deployment Workflows)
       #   wrangler.toml               → workers     (deploy-workers)
       #   Dockerfile                  → docker      (a Postgres database package's migration image:
       #                                 `server/postgres/<db>` holds package.json and Dockerfile, no

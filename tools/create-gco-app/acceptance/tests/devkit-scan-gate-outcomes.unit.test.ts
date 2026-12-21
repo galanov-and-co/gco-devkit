@@ -32,7 +32,7 @@
  * wrong expression would still pass every execution row below.
  *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own workflows, no generated
- * scaffold — so per `devkit/how-to/update-acceptance-suite.md` it belongs under the
+ * scaffold — so per `devkit/rules/acceptance-suite.md` §6 it belongs under the
  * DEFAULT `pnpm test` config, where it gates every PR. It imports the leaf `devkit-root`
  * module, never `harness/index.ts`, whose barrel installs process-signal handlers at
  * import time.

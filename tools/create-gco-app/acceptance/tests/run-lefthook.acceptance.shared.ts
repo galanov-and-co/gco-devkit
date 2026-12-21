@@ -50,7 +50,7 @@
  * runs ONE hook (`server-quality`) and the `add`-built mobile block runs one
  * (`app-lint-code`), each through its full applicable dimension set. This is a
  * deliberate reduction of a documented protocol, so it is recorded here with the
- * rigour `devkit/how-to/update-acceptance-suite.md` demands of the no-op
+ * rigour `devkit/rules/acceptance-suite.md` §2 and §7 demand of the no-op
  * exemptions, not left as a diff nobody can reconstruct.
  *
  * WHAT PAYS FOR IT. `structure-lefthook-globs` compares the create-built and add-built
@@ -1973,8 +1973,9 @@ function registerGloblessPrePushTests(getWorktree: () => string, spec: HookSpec)
  *
  * NO-OP-SAFE EXEMPTION — the THIRD of its kind, after `gco-doctor` and
  * `commitlint`, and recorded here with the rigour
- * `devkit/how-to/update-acceptance-suite.md` demands rather than skipped. Counted
- * separately from the four exemptions that how-to lists (`performance:lighthouse`,
+ * `devkit/rules/acceptance-suite.md` §2 demands rather than skipped. Counted
+ * separately from the four exemptions `devkit/overview/acceptance-suite.md` lists under
+ * Exemptions (`performance:lighthouse`,
  * `osv-scan`, `gco-doctor`, `expo-doctor`): those excuse a NEGATIVE,
  * which this hook has — a real staged credential, asserted red. What is exempted
  * here is only the NO-OP-SAFE dimension, and only because the hook is
