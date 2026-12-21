@@ -222,7 +222,7 @@
     "                                        contexts.",
     "  Secret Scan                           freerun-oci-stack only. REPOSITORY-LOCAL jobs, so each context",
     "  Issue Reference                       is the bare job name: the repository is public and gco-devkit",
-    "  Stack                                 private, so its secret-scan.yml and issue-reference.yml are",
+    "  Stack                                 was private when they were registered, so its secret-scan.yml and issue-reference.yml are",
     "                                        local copies, on hosted runners, of the byte-identical scan",
     "                                        script and pr-issue-reference action, and ci.yml's job `stack`",
     "                                        runs the stack's gates. Secret Scan and Stack run on UNFILTERED",
