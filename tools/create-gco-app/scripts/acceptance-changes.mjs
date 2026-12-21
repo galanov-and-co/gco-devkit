@@ -38,7 +38,7 @@
  * at all, neither the suite nor parity, while it changes only its component's release files: the component's
  * `CHANGELOG.md`, `.release-please-manifest.json` and the `version` of the component's `package.json`, the component
  * mapped to its directory through the base's `.github/release-please-config.json` (owner 2026-12-05). The code it
- * releases passed its own pull request's CI and is on `main`, where a dispatched nightly runs the whole suite; a red
+ * releases passed its own pull request's CI and is on `main`, where the nightly runs the whole suite; a red
  * nightly does not hold the release PR. create-gco-app's release gate
  * reads only the release PR's `test` shard (cli.e2e) and expo-doctor canary, jobs outside this decision. Any other file
  * on that branch, such as a hand edit to a template, a records commit or a `version.ts`, and a component the config

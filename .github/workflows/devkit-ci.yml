@@ -5,12 +5,12 @@ name: CI
 # under the standard heavy gate:
 #   github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
 # It reads `visibility`, never `private == false`: an event without a repository payload leaves both null, and null
-# equals false but never 'public'. On this private repository the gate is false on a pull request, so a pull request
-# runs setup (with the light contract tests), the planner, parity, the preset check and the release-gate status; the
-# full run is a dispatch of devkit-acceptance-nightly.yml, or local (devkit/how-to/update-acceptance-suite.md). A public
-# gco-devkit, whose minutes are free, gets them back on every pull request, as does the org variable GCO_HEAVY_CI set to
-# 'true'. create-gco-app's release PR is the one exception: it runs the cli.e2e shard and the canary, which
-# release-gate.mjs reads.
+# equals false but never 'public'. gco-devkit is public, its minutes are free, and the gate is true on every pull
+# request, so every heavy job runs. On a private copy the gate is false on a pull request unless the org variable
+# GCO_HEAVY_CI is 'true': a pull request then runs setup (with the light contract tests), the planner, parity, the
+# preset check and the release-gate status, and the full run is a dispatch of devkit-acceptance-nightly.yml, or local
+# (devkit/how-to/update-acceptance-suite.md). create-gco-app's release PR is the one exception: off the gate it still
+# runs the cli.e2e shard and the canary, which release-gate.mjs reads.
 on:
   # Every pull_request type the run reacts to, and never `labeled`, `unlabeled` or `edited`: `ready_for_review` starts
   # the acceptance jobs a draft skipped (devkit-draft-gate-ready-trigger.unit.test.ts), and no listed type fires
@@ -180,7 +180,8 @@ jobs:
     name: Test shard (${{ matrix.shard }})
     # Heavy (galanov-and-co/gco-portfolio#236): every shard under the heavy gate; off it, create-gco-app's release PR alone,
     # and there only the cli.e2e shard, whose registry install release-gate.mjs reads. `Build & Test` allows the skip
-    # off the gate everywhere else. The nightly runs every shard, step for step, on dispatch (devkit-acceptance-nightly.yml).
+    # off the gate everywhere else. The nightly runs every shard, step for step, on its schedule while the repository is
+    # public and on dispatch (devkit-acceptance-nightly.yml).
     if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}

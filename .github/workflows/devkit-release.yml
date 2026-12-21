@@ -50,8 +50,8 @@ name: Release
 
 # THIS WORKFLOW NEVER OPENS OR UPDATES A RELEASE PR; IT ONLY CUTS AND PUBLISHES.
 # Every job here runs on the built-in token: a public repository holds no stored key. A pull
-# request opened or pushed with that token starts no workflow, so a release PR it wrote would
-# never get its required checks. The release PRs are opened and refreshed from outside this repository,
+# request opened or pushed with that token gets runs held for approval, so a release PR it wrote
+# would never get its required checks. The release PRs are opened and refreshed from outside this repository,
 # by gco-portfolio's daily release refresh, with a token whose events start CI; it never cuts a
 # release. Here release-please runs with `skip-github-pull-request` on every event: a push to
 # `main` that merges a release PR cuts that release (tag, GitHub release, `autorelease: tagged`

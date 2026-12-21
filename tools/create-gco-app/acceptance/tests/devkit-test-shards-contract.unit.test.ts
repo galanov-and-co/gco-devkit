@@ -47,8 +47,8 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const CI = '.github/workflows/devkit-ci.yml';
 /**
  * The standard heavy gate (galanov-and-co/gco-portfolio#236), the exact condition every heavy job carries: a dispatch, a
- * public repository (whose minutes are free), or the org kill switch GCO_HEAVY_CI. On this private repository's pull
- * request it is false.
+ * public repository (whose minutes are free), or the org kill switch GCO_HEAVY_CI. On a private copy's pull request it is
+ * false.
  */
 const HEAVY =
   "github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'";
