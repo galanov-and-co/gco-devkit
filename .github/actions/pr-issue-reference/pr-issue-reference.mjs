@@ -64,11 +64,12 @@
 // also why the verdict and the refusal message tell them apart rather than reporting one
 // generic "exempt".
 //
-// AN AUTHOR-TYPE RULE WOULD NOT HAVE WORKED. Measured on live pull requests: Renovate and
-// release-please open theirs under a human PAT (`agalanov-n`, `user.type: User`) because
-// the built-in token triggers no workflows, and a release pull request that cannot report
-// a required check can never merge. Only Dependabot is `type: Bot`. So a rule keyed on the
-// author would cover one bot of three while looking like it covered all of them.
+// AN AUTHOR-TYPE RULE WOULD NOT TELL THE BOTS APART. Renovate and release-please open theirs
+// with the organisation's GitHub App token (`galanov-and-co-bot`, `type: Bot`) because the
+// built-in token triggers no workflows, and a release pull request that cannot report a
+// required check can never merge. Any workflow that mints that token opens pull requests as
+// the same author, so the author names the credential, not the job that used it. A rule
+// keyed on the author would exempt every pull request the App opens.
 //
 // THE LABEL IS CORROBORATED BY THE HEAD REF (gco-devkit#277). A label is applied by anyone
 // with write access, so on its own `bot` lets an author — an autonomous agent included —
