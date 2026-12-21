@@ -36,9 +36,11 @@
  *   Admitted, it lets the hashes of `wrangler.toml` items change too.
  * - `push`: re-checks `TREE` against `HEAD_SHA` with the same comparison, commits it as the records bot on top of
  *   `HEAD_SHA` and pushes it with a lease on `HEAD_SHA`, so a branch Renovate moved or deleted since is never
- *   overwritten. `--dry-run` runs all of it with `git push --dry-run`. A push made with the built-in token starts no
- *   workflow, so the pull request's checks run only once it is reopened from outside this repository; the commit's
- *   author, the records bot, is what tells every records run and Renovate itself that the commit is not Renovate's.
+ *   overwritten. `--dry-run` runs all of it with `git push --dry-run`. A push made with the built-in token gets pull
+ *   request runs triggered by `github-actions[bot]`, which this public repository holds for approval, so the checks
+ *   run only once gco-portfolio's scheduled job closes and reopens the pull request with the GCO App's token; the
+ *   commit's author, the records bot, is what tells every records run and Renovate itself that the commit is not
+ *   Renovate's.
  *
  * A refusal or a failure exits 1; a branch that moved or was deleted before the push is a race, not a failure, and
  * exits 0 with a notice.
