@@ -349,8 +349,7 @@ describe('the residue Codex 0.169.0 offers is inert', () => {
       await run.close();
       const output = callOutput(run.bodies, 'call_patch');
       expect(scriptResult(output), output).toEqual({
-        patch:
-          'threw: No usable execution environment is available. Wait for an environment to become available before using this tool.',
+        patch: 'threw: No execution environment is selected for this turn.',
       });
       expect(readdirSync(cwd)).toEqual([]);
     },
