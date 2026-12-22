@@ -6,6 +6,9 @@ coverage
 .pnpm-store
 .scaffolded-dev-app
 
+# Vitest's JSON report, written by the packages' live test runs.
+.vitest
+
 # Scanner report artifacts, written at the repo root and read by the gco-* reusables
 # (for the Job Summary, the PR comment and the uploaded artifact) — not by the thin
 # devkit-* callers. `gitleaks.json` and `semgrep.json` are written by the `scan:*`
