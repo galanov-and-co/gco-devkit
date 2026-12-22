@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.6.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.1...create-gco-app-v10.6.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **create-gco-app:** clear the parse5 and plist advisories in a new mobile app ([#2132](https://github.com/galanov-and-co/gco-devkit/issues/2132)) ([bcc74d0](https://github.com/galanov-and-co/gco-devkit/commit/bcc74d084d40808e438c5004a1c242f180b5dfbe))
+
 ## [10.6.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.0...create-gco-app-v10.6.1) (2026-12-20)
 
 
