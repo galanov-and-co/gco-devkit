@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.5](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.1.4...vrt-runner-v2.1.5) (2026-12-22)
+
+
+### Dependencies
+
+* create-gco-app non-major updates and Playwright 1.66.0 ([#2134](https://github.com/galanov-and-co/gco-devkit/issues/2134)) ([5714634](https://github.com/galanov-and-co/gco-devkit/commit/5714634f14b8abbc30038c4996538a6baf11dc83))
+
 ## [2.1.4](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.1.3...vrt-runner-v2.1.4) (2026-12-16)
 
 
