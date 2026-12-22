@@ -257,6 +257,14 @@ reason = "esbuild@0.18.20 via drizzle-kit -> @esbuild-kit/esm-loader -> @esbuild
 id = "GO-2026-5932"
 reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/crypto release fixes it; the fix is an unreleased commit after 0.58.0. The advisory affects only the x/crypto/openpgp import paths, and no package of the Go service imports them: x/crypto arrives through testcontainers-go's ssh use and goose."
 
+# plist 3.1.1 reaches every project with a mobile app through Expo. GHSA-rwwr-mcmf-whxp lists every version below
+# 5.0.1, but the parser it names first shipped in 5.0.0. Remove this entry here, once, when the advisory's range is
+# corrected or simple-plist takes a fixed plist.
+
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp"
+reason = "plist@3.1.1 via expo -> @expo/config-plugins -> xcode -> simple-plist, which declares plist ^3.0.5, so no in-range update reaches 5.0.1. The advisory is about the binary property-list parser (parseBinary), which first shipped in plist 5.0.0; 3.1.1 parses only XML."
+
 # --- END template-managed overrides. Hand-authored entries below. ---
 
 # Repo-specific exceptions go here, below the marker. Both classes of entry are
@@ -285,13 +293,6 @@ reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/cr
 # id = "GHSA-xxxx-xxxx-xxxx"          # OSV / GHSA / CVE identifier to ignore
 # effectiveUntil = 2026-01-01T00:00:00Z  # RFC 3339 date; the ignore expires after this
 # reason = "Why this vulnerability is acceptable to ignore for now."
-
-# Expo pulls plist@3.1.1 into the mobile checks. The advisory lists every version below 5.0.1, but the code it names
-# first shipped in 5.0.0. Remove this entry when the advisory's range is corrected or simple-plist takes plist 5.
-
-[[IgnoredVulns]]
-id = "GHSA-rwwr-mcmf-whxp"
-reason = "plist@3.1.1 via expo -> @expo/config-plugins -> xcode -> simple-plist, which declares plist ^3.0.5, so no in-range update reaches 5.0.1. The advisory is about the binary property-list parser (parseBinary), which first shipped in plist 5.0.0; 3.1.1 parses only XML."
 
 # `individual@3.0.0`, reached only as
 # `@pnpm/lockfile.fs -> @pnpm/logger -> bole -> individual`, in

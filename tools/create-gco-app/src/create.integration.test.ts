@@ -1278,6 +1278,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
         'test-exclude@7>glob': '^14.0.6',
         'test-exclude@7>minimatch': '^11.0.10',
         'css-select@5>css-what': '^8.1.0',
+        'jsdom@26>parse5': '^8.1.1',
+        '@types/jsdom@21>parse5': '^8.1.1',
         'babel-plugin-istanbul@6>test-exclude': '^7.0.2',
       },
     ],
@@ -1351,7 +1353,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
     expect(expected).toHaveLength(6);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(15);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(17);
   });
 
   it.each([

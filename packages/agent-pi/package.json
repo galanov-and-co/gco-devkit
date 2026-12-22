@@ -58,7 +58,7 @@
     "@galanov-and-co/agent": "workspace:^"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
+    "@cloudflare/vitest-plugin": "1.11.3",
     "@galanov-and-co/agent": "workspace:^",
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-prettier": "workspace:*",
@@ -70,10 +70,10 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
-    "miniflare": "5.20261127.1-beta",
+    "miniflare": "5.20261208.1",
     "prettier": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   }
 }

@@ -115,7 +115,7 @@ jobs:
       - name: Setup Node.js with GitHub Packages registry
         uses: actions/setup-node@v7
         with:
-          node-version: 26.14.0
+          node-version: 26.15.0
           registry-url: https://npm.pkg.github.com
           cache: pnpm
 

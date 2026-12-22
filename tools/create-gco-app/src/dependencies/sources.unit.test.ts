@@ -356,6 +356,8 @@ describe('dependency sources', () => {
     'test-exclude@7>minimatch',
     'babel-plugin-istanbul@6>test-exclude',
     'css-select@5>css-what',
+    'jsdom@26>parse5',
+    '@types/jsdom@21>parse5',
   ];
   const WEBSITE = ['@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
   it.each([
