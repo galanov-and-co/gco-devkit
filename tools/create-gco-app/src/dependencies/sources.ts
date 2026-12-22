@@ -329,6 +329,17 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     expiry: 'retire when no css-select 5 in the tree declares css-what below 8.1.0.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
+  // A mobile app's jest-expo > jest-environment-jsdom 30, which declares both parents.
+  ...['jsdom@26', '@types/jsdom@21'].map((parent): DependencyOverride => ({
+    selector: `${parent}>parse5`,
+    floor: '^8.1.1',
+    reason:
+      'parse5 8.1.1 is the first release clear of GHSA-wp8c-jm64-5g84 (uncaught RangeError on two consecutive low ' +
+      'surrogates, 7.0.0 below 8.1.1), and jsdom 26 and its types declare parse5 ^7. parse5 8 is ESM-only: ' +
+      "jsdom 26 loads it through Node's require(esm).",
+    expiry: `retire when no ${parent} in the tree declares parse5 below 8.1.1.`,
+    appliesTo: (components) => components.some((c) => c.type === 'mobile'),
+  })),
 ];
 
 /**
@@ -366,6 +377,11 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * @react-native/jest-preset 0.88.1 > babel-jest 29.7.0 > babel-plugin-istanbul
  * 6.1.1 > test-exclude 6.0.0, beside Jest 30's babel-plugin-istanbul 8.0.0 >
  * test-exclude 7.0.2. It arrives with a mobile app only.
+ *
+ * The parse5 floors: measured on 2026-12-22 by `pnpm why -r parse5` on a fresh
+ * create-gco-app 10.6.1 scaffold with a mobile app: 7.3.0, only under the
+ * jsdom 26.1.0 and @types/jsdom 21.1.7 that jest-expo's jest-environment-jsdom
+ * brings. They arrive with a mobile app only.
  */
 export function overridesFor(
   components: readonly { type: string }[],
