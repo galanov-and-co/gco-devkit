@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.9](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.8...postgres-migrate-v3.2.9) (2026-12-22)
+
+
+### Dependencies
+
+* Update non-major dependencies ([#2133](https://github.com/galanov-and-co/gco-devkit/issues/2133)) ([e61097d](https://github.com/galanov-and-co/gco-devkit/commit/e61097d7e50a006fa0ec848e8f30ca7f54a6b5b0))
+
 ## [3.2.8](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.7...postgres-migrate-v3.2.8) (2026-12-15)
 
 
