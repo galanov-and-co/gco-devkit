@@ -10,9 +10,9 @@ catalog:
   # moves, so `cf`'s copies can lag the plugin's; `cf deploy --prebuilt --dry-run` in website CI and before a release
   # upload fails on a Build Output that `cf` cannot read.
   '@astrojs/cloudflare': 15.0.0
-  '@astrojs/react': 7.1.9
-  '@astrojs/sitemap': 3.7.7
-  '@astrojs/svelte': 9.1.6
+  '@astrojs/react': 7.1.10
+  '@astrojs/sitemap': 3.7.8
+  '@astrojs/svelte': 9.1.7
   '@axe-core/playwright': 4.14.1
   '@cloudflare/vitest-plugin': 1.10.3
   '@cloudflare/workers-types': 5.20261203.1
@@ -58,27 +58,27 @@ catalog:
   '@galanov-and-co/postgres-migrate': 3.2.8
   '@galanov-and-co/start-stack': 2.1.3
   '@galanov-and-co/workers-logging': 2.0.2
-  '@gluestack-ui/core': 5.0.16
+  '@gluestack-ui/core': 5.0.18
   '@gluestack-ui/utils': 5.0.6
   '@hono/zod-validator': 0.9.1
   '@legendapp/motion': 2.5.3
-  '@lhci/cli': 0.16.1
+  '@lhci/cli': 0.17.0
   '@msw/react-native': 0.1.1
-  '@playwright/cli': 0.1.25
+  '@playwright/cli': 0.1.26
   # Moves with playwright-core, gco-infra's gco-runner `ARG PLAYWRIGHT_VERSION` and the vrt-runner `FROM`, image first.
   '@playwright/test': 1.65.2
   '@redocly/cli': 2.87.0
   '@resvg/resvg-js': 2.6.2
   '@sveltejs/vite-plugin-svelte': 7.3.3
   '@tailwindcss/vite': 4.3.5
-  '@tanstack/react-query': 5.108.6
+  '@tanstack/react-query': 5.108.7
   # HELD at 7: 8.0.0, published 2026-11-19, is inside the 7-day gate until 2026-11-26.
   '@testing-library/jest-dom': 8.0.0
   '@testing-library/react': 16.3.3
   '@testing-library/svelte': 5.4.2
-  '@testing-library/user-event': 14.6.14
+  '@testing-library/user-event': 14.6.15
   '@types/jsdom': 30.0.0
-  '@types/node': 26.6.11
+  '@types/node': 26.6.12
   '@types/react': 19.3.3
   '@vitest/coverage-istanbul': 5.1.2
   astro: 7.5.1
@@ -93,11 +93,11 @@ catalog:
   dotenv-cli: 11.1.0
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
-  es-module-lexer: 3.0.5
-  eslint: 10.16.0
-  eslint-config-prettier: 10.1.9
+  es-module-lexer: 3.0.6
+  eslint: 10.17.0
+  eslint-config-prettier: 10.2.0
   eslint-plugin-astro: 3.2.3
-  eslint-plugin-import-x: 4.19.0
+  eslint-plugin-import-x: 4.20.1
   eslint-plugin-jsx-a11y: 6.10.2
   eslint-plugin-promise: 7.3.0
   eslint-plugin-react: 7.37.5
@@ -106,9 +106,9 @@ catalog:
   execa: 10.2.1
   globals: 17.15.0
   hono: 5.0.3
-  jsdom: 31.0.1
-  lefthook: 2.3.1
-  lighthouse: 13.7.0
+  jsdom: 31.3.0
+  lefthook: 2.3.2
+  lighthouse: 13.8.0
   lightningcss: 1.33.0
   msw: 3.0.10
   openapi-typescript: 7.13.0
@@ -123,7 +123,7 @@ catalog:
   react-dom: 19.3.1
   react-stately: 3.52.0
   rollup-plugin-visualizer: 7.3.0
-  satori: 0.64.3
+  satori: 0.65.0
   satori-html: 0.3.2
   # HELD at 17: `@galanov-and-co/config-stylelint` 1.0.2 peers `stylelint` ^17.10.0 and `stylelint-use-logical`
   # ^2.1.3, and `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` ">= 11 < 18". Stylelint 18
@@ -139,8 +139,8 @@ catalog:
   stylelint-no-unsupported-browser-features: 8.1.2
   stylelint-order: 9.0.0
   stylelint-use-logical: 2.1.3
-  svelte: 5.60.2
-  svelte-check: 4.7.9
+  svelte: 5.61.0
+  svelte-check: 4.8.0
   svelte-eslint-parser: 1.13.0
   tailwindcss: 4.3.5
   tsx: 4.23.15
@@ -150,7 +150,7 @@ catalog:
   # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   typescript: 6.0.3
   typescript-eslint: 8.74.0
-  uniwind: 1.14.0
+  uniwind: 1.14.1
   vite: 8.4.2
   vitest: 5.1.2
   wrangler: 4.171.0
