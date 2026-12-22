@@ -82,8 +82,10 @@ const on = (script: Script = {}): { double: FalDouble; adapter: MediaAdapter } =
  * event loop's timers, so a fake clock moved before it settles moves no request's bound.
  */
 async function reached(double: FalDouble, kind: Kind): Promise<void> {
-  for (let turn = 0; double.of(kind).length === 0; turn += 1) {
-    if (turn > 1000) throw new Error(`no ${kind} request was sent`);
+  // By the clock, not by turns: the digest before an upload runs on another thread, and a busy machine delays it.
+  const deadline = performance.now() + 4000;
+  while (double.of(kind).length === 0) {
+    if (performance.now() > deadline) throw new Error(`no ${kind} request was sent`);
     await new Promise((resolve) => setImmediate(resolve));
   }
 }
