@@ -144,9 +144,8 @@ describe('gco-check-overrides.yml — the App key stays away from dependency cod
     const { workflow } = await loadWorkflow();
     const steps = workflow.jobs['open-pr']?.steps ?? [];
     const create = steps.find((step) => step.uses?.startsWith('peter-evans/create-pull-request@'));
-    expect(create?.uses).toBe(
-      'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1',
-    );
+    // Pinned to a commit; which one is Renovate's to move.
+    expect(create?.uses).toMatch(/^peter-evans\/create-pull-request@[0-9a-f]{40}$/);
     expect(steps.some((step) => step.id === 'apply')).toBe(true);
     expect(create?.with?.['add-paths']).toBe('${{ steps.apply.outputs.paths }}');
   });

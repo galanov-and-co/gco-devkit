@@ -60,6 +60,16 @@ const ROOT_MONTHS = ['ny', 'ss', 've', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr
 /** Probing every registry language takes about 1 s here and 10 s on a loaded CI runner. */
 const PROBE_TIMEOUT_MS = 60_000;
 
+/**
+ * The ICU and CLDR a Node build string names: `node v26.14.0 (ICU 78.3, CLDR 48.0)` gives `ICU 78.3, CLDR 48.0`. A Node
+ * release on the same data needs no re-probe: the live verdicts are compared with the committed ones either way.
+ */
+function localeData(build: string | undefined): string {
+  const data = /^node v[\d.]+ \((ICU [\d.]+, CLDR [\d.]+)\)$/.exec(build ?? '')?.[1];
+  if (data === undefined) throw new Error(`not a Node build string: ${String(build)}`);
+  return data;
+}
+
 describe('the generated modules', () => {
   it('are what registry/languages.yaml generates (registry:check)', () => {
     const modules = generate(yamlText, readCldrCores());
@@ -173,7 +183,7 @@ describe('capabilities', () => {
     const { codes, scripts } = registryCodes(yamlText);
     const { inputs } = buildInputs(codes, scripts, cldr);
     const run = runNode(codes, inputs);
-    expect(run.build, 'the node column was probed on another build: re-run registry:probe').toBe(node?.build);
+    expect(localeData(run.build), 'the node column was probed on other locale data: re-run registry:probe').toBe(localeData(node?.build));
     const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
     expect(second.raw.defaultLocale).toBe(node?.secondDefaultLocale);
     const formatjs = await pinnedFormatjs(codes, inputs, { cldr });
@@ -215,7 +225,7 @@ describe('capabilities', () => {
     expect(live.defaultLocale).toBe(defaultLocale);
     expect(live.secondDefaultLocale).toBe(node?.secondDefaultLocale);
     expect(live.moved).toEqual(node?.moved);
-    expect(live.build).toBe(node?.build);
+    expect(localeData(live.build)).toBe(localeData(node?.build));
     const moved: string[] = [];
     for (const language of LANGUAGES) {
       CAPABILITY_SETS.forEach((set, i) => {

@@ -207,9 +207,9 @@ const THROW_GUARD = `(function (I) {
   });
 })(Intl);`;
 
-/** workerd's `--version` line, e.g. `workerd 2026-09-20`. */
+/** The first line of workerd's `--version`, e.g. `workerd 2026-09-20`; since 2026-12-10 a second one names its V8. */
 export function workerdVersion(bin: string): string {
-  return execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
+  return execFileSync(bin, ['--version'], { encoding: 'utf8' }).split('\n', 1)[0]!.trim();
 }
 
 /**

@@ -76,7 +76,7 @@
       "enabled": false
     },
     {
-      "description": "No cldr-core updates for packages/i18n. Its version is the CLDR of the Node that probed the registry, not a free dependency: `scripts/registry-build.ts` refuses a cldr-core other than the CLDR in `registry/probe/cldr.json` (\"pin them together\"), and `scripts/registry-probe.ts` (`openCldr`) refuses judging against CLDR other than Node's own (`process.versions.cldr`). So a bump on its own is red, and only a Node whose CLDR moved can move it. Nothing has to be remembered: `test/registry/registry.integration.test.ts` fails once CI's Node is not the build the node column names (its build string carries ICU and CLDR), and the re-probe that clears it, per packages/i18n/README.md \"Re-probing the engines\", has to move cldr-core to the new Node's CLDR, since `scripts/registry-build.ts` refuses any other.",
+      "description": "No cldr-core updates for packages/i18n. Its version is the CLDR of the Node that probed the registry, not a free dependency: `scripts/registry-build.ts` refuses a cldr-core other than the CLDR in `registry/probe/cldr.json` (\"pin them together\"), and `scripts/registry-probe.ts` (`openCldr`) refuses judging against CLDR other than Node's own (`process.versions.cldr`). So a bump on its own is red, and only a Node whose CLDR moved can move it. Nothing has to be remembered: `test/registry/registry.integration.test.ts` fails once CI's Node carries other ICU or CLDR data than the node column was probed on, and the re-probe that clears it, per packages/i18n/README.md \"Re-probing the engines\", has to move cldr-core to the new Node's CLDR, since `scripts/registry-build.ts` refuses any other.",
       "matchFileNames": ["packages/i18n/package.json"],
       "matchPackageNames": ["cldr-core"],
       "enabled": false
@@ -281,6 +281,14 @@
       "groupSlug": "openapi-toolkit-pins",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
+    },
+    {
+      "description": "The engine builds the i18n registry's capabilities were probed on (packages/i18n/probe-engines: Playwright and workerd) move in a group of their own. A bump is red in the `i18n registry engines` workflow until the engines are re-probed, WebKit on macOS (packages/i18n/README.md, \"Re-probing the engines\"), so inside `non-major dependencies` it held every weekly PR red. A person re-probes on the branch and merges it.",
+      "matchFileNames": ["packages/i18n/probe-engines/package.json"],
+      "matchPackageNames": ["playwright", "workerd"],
+      "groupName": "i18n probe engines",
+      "automerge": false,
+      "groupSlug": "i18n-probe-engines"
     },
     {
       "description": "One pnpm PR. Every pnpm a devkit build or a scaffold runs moves together: devkit's own `packageManager` (root `package.json`, and the i18n engines probe's), the scaffold's (`tools/create-gco-app/dependencies/package-manager/package.json`, which the root template renders, so the move releases create-gco-app) and the version the vrt-runner image bakes (`ARG PNPM_VERSION` in its Dockerfile, the regex manager below). A scaffold's visual tests run that image once Renovate moves the template's vrt-runner tag, so its pnpm must equal the scaffold's; split across PRs, each PR would leave the two apart and fail `package-manager-alignment.test.ts`. The create-gco-app prefixes keep the four on one branch, since the scaffold's file takes them from the rule above. The 8 days repeat the preset's npm wait for the Dockerfile's pin, which that rule does not reach: at 7 days it would move a day before the other three.",

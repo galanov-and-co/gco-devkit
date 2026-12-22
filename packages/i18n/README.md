@@ -1075,7 +1075,8 @@ module's lookup and the started-language check. Only a device run exercises the 
 its wait, and the other expressions evaluated in the app.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
-gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
+gco-devkit's install never downloads them. Renovate moves them in a pull request of their own, `i18n probe engines`,
+which stays red until the engines are re-probed on its branch. CI's `i18n registry engines` workflow runs `pnpm test:engines`
 when `packages/i18n/` changes:
 
 - workerd, Chromium and Gecko are re-probed, started under their default locale, a German one and a Czech
@@ -1083,7 +1084,7 @@ when `packages/i18n/` changes:
   verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
   `registry/probe/webkit.json` names, version and Playwright browser revision both
-  (`webkit 27.2 (playwright webkit v2388)`); Playwright ships new WebKit builds under an unchanged
+  (`webkit 27.2 (playwright webkit v2405)`); Playwright ships new WebKit builds under an unchanged
   version. WebKit's verdicts come from macOS, the WebKit Safari users run.
   Playwright's Linux WebKit is another port that prints differently, so re-probe WebKit on macOS only.
 - In WebKit and Firefox, every `plurals: cldr` language the engine does not claim selects, under Russian,

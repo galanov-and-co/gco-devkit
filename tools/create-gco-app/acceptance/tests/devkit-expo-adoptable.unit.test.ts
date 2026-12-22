@@ -956,8 +956,8 @@ describe('the reusable and the composite action', () => {
       typeof step['uses'] === 'string' ? step['uses'] : '';
     const setup = steps.find((step) => usesOf(step).startsWith('actions/setup-node'));
     expect(setup?.['uses']).toBe('actions/setup-node@v7');
-    // `cicd.md` §5: pinned, and matched to the `engines.node` floor gco-devkit declares.
-    expect(asRecord(setup?.['with'])?.['node-version']).toBe('26.14.0');
+    // `cicd.md` §5: pinned to an exact version; which one is Renovate's to move.
+    expect(asRecord(setup?.['with'])?.['node-version']).toMatch(/^\d+\.\d+\.\d+$/);
 
     const run = steps.find((step) => typeof step['run'] === 'string');
     expect(String(run?.['run'])).toBe('node "${GITHUB_ACTION_PATH}/expo-adoptable.mjs"');
