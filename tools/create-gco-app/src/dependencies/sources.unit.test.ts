@@ -193,24 +193,6 @@ describe('dependency sources', () => {
     expect(read).toEqual(ties);
   });
 
-  // GHSA-c6wh-w8c3-cv3g affects every glob below 14.0.6, and 7.x has no fix. A website's
-  // @lhci/cli 0.16.1 declares chrome-launcher ^0.13.4, whose rimraf 3 calls glob 7's
-  // callback API. chrome-launcher 0.14.0 dropped rimraf, and 0.15.2 is the newest
-  // CommonJS release (1.x is ESM only). lhci calls only `Launcher.getInstallations()`.
-  it('floors chrome-launcher under @lhci/cli past the rimraf 3 that brings glob 7 (GHSA-c6wh-w8c3-cv3g)', () => {
-    const launcher = DEPENDENCY_OVERRIDES.filter((o) => o.selector === '@lhci/cli>chrome-launcher');
-    expect(launcher.map((o) => o.floor)).toEqual(['^0.15.2']);
-    const floor = launcher[0]?.floor ?? '';
-    // Non-vacuity: lhci's own range admits only the rimraf 3 line.
-    expect(semver.satisfies('0.13.4', '^0.13.4')).toBe(true);
-    expect(semver.satisfies('0.14.0', '^0.13.4')).toBe(false);
-    for (const withRimraf of ['0.13.4', '0.13.5']) {
-      expect(semver.satisfies(withRimraf, floor)).toBe(false);
-    }
-    expect(semver.satisfies('0.15.2', floor)).toBe(true);
-    expect(semver.satisfies('1.0.0', floor)).toBe(false);
-  });
-
   // GHSA-2xp8-p559-r942 affects css-what from 2.0.0, GHSA-9j36-46c5-8qff and GHSA-4x64-245j-54h4
   // from 3.0.0, all below 8.1.0. A website's astro brings svgo 4.1.0 (the newest), which declares
   // css-what ^7 itself and through css-select 6.0.0, and a mobile app's react-native-svg brings
@@ -339,8 +321,7 @@ describe('dependency sources', () => {
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
   // and the Jest and Sentry glob parents and react-native-svg's css-what: a
-  // mobile app only. chrome-launcher and css-what under svgo: a website only,
-  // through @lhci/cli and astro.
+  // mobile app only. css-what under svgo: a website only, through astro.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -359,7 +340,7 @@ describe('dependency sources', () => {
     'jsdom@26>parse5',
     '@types/jsdom@21>parse5',
   ];
-  const WEBSITE = ['@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
+  const WEBSITE = ['svgo@4>css-what', 'css-select@6>css-what'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],

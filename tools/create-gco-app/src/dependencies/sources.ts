@@ -282,21 +282,6 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     expiry: 'retire when no babel-plugin-istanbul in the tree declares test-exclude below 7.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
-  {
-    // A website's Lighthouse CI. Scoped to @lhci/cli: lighthouse itself depends
-    // on chrome-launcher 1.x, which the override must not move.
-    selector: '@lhci/cli>chrome-launcher',
-    floor: '^0.15.2',
-    reason:
-      'glob 14.0.6 is the only release clear of GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern ' +
-      'bypassed when root/cwd holds braces, every version below 14.0.6). glob 7.2.3 arrives through ' +
-      "@lhci/cli 0.16.1 (the newest) > chrome-launcher 0.13.4 > rimraf 3, which calls glob 7's " +
-      'callback API, so glob itself cannot move. chrome-launcher 0.14.0 dropped rimraf for fs.rm, and ' +
-      "@lhci/cli's `^0.13.4` admits no 0.14+. lhci calls only `Launcher.getInstallations()`, which " +
-      '0.15.2 (the newest CommonJS release) still exports.',
-    expiry: 'retire when the @lhci/cli in the catalog declares chrome-launcher >= 0.14.0.',
-    appliesTo: (components) => components.some((c) => c.type === 'website'),
-  },
   // A website's astro brings svgo 4, which declares css-what ^7 both itself and
   // through css-select 6. Versioned parents: each key moves css-what under the
   // one parent line it names.
@@ -360,10 +345,6 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * parents and test-exclude 7 in both, so they arrive with a mobile app only.
  * @expo/fingerprint 0.21 (SDK 58) has no glob dependency, so it carries no
  * glob floor.
- *
- * The chrome-launcher floor: measured on 2026-12-08 by `pnpm why -r glob@7.2.3`
- * on a fresh create-gco-app 10.1.0 scaffold with a website. Its only path is the
- * website's @lhci/cli devDependency, so the floor arrives with a website only.
  *
  * The css-what floors: measured on 2026-12-11 by `pnpm why -r css-what` on
  * fresh create-gco-app 10.2.0 scaffolds. A website resolves css-what 7.0.0

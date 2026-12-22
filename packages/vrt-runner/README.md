@@ -7,7 +7,7 @@ and CI.
 ## Image
 
 - Registry: `ghcr.io/galanov-and-co/vrt-runner`
-- Base: `mcr.microsoft.com/playwright:v1.65.2` (browsers + fonts + libs)
+- Base: `mcr.microsoft.com/playwright:v1.66.0` (browsers + fonts + libs)
 - Adds: corepack (pinned; the base's Node no longer bundles it) in place of the
   base's global yarn, and `pnpm` via `corepack prepare pnpm@<pinned> --activate`, cached in
   `COREPACK_HOME=/opt/corepack` so any uid can run it

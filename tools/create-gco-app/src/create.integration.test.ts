@@ -149,12 +149,10 @@ const ESLINT_FLOORS = {
 };
 
 /**
- * A website also adds the chrome-launcher floor, since @lhci/cli's chrome-launcher range brings rimraf 3
- * and glob 7, and the css-what floors, since astro's svgo 4 and its css-select 6 declare css-what ^7.
+ * A website also adds the css-what floors, since astro's svgo 4 and its css-select 6 declare css-what ^7.
  */
 const WEBSITE_FLOORS = {
   ...ESLINT_FLOORS,
-  '@lhci/cli>chrome-launcher': '^0.15.2',
   'svgo@4>css-what': '^8.1.0',
   'css-select@6>css-what': '^8.1.0',
 };
@@ -1255,8 +1253,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
   // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
-  // too. A website also floors @lhci/cli's chrome-launcher, whose rimraf 3 brings
-  // glob 7 (GHSA-c6wh-w8c3-cv3g), and astro's svgo 4 and css-select 6 css-what 7
+  // too. A website also floors astro's svgo 4 and css-select 6 css-what 7
   // (GHSA-2xp8-p559-r942). A mobile app also floors react-native-svg's css-select 5
   // css-what 6, and moves babel-plugin-istanbul 6's test-exclude 6, whose glob 7
   // carries GHSA-c6wh-w8c3-cv3g, to 7. The whole map is asserted, so a second, unplanned
@@ -1352,8 +1349,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(6);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(17);
+    expect(expected).toHaveLength(5);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(16);
   });
 
   it.each([
