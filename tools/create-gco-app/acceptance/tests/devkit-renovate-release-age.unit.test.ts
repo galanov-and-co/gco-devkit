@@ -556,6 +556,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'cloudflare website',
     'cloudflare workers',
     'formatjs',
+    'i18n probe engines',
     'openapi-toolkit pins',
     'pnpm',
     'postgres-migrate drizzle',

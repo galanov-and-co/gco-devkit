@@ -5,7 +5,7 @@
  * WHY THIS IS A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or
  * reads a scaffold. Every assertion either reads `DEVKIT_ROOT` — devkit's own
  * `.github/**` — or exercises the notifier against a COMMITTED fixture. Per
- * `devkit/how-to/update-acceptance-suite.md`, a test that never reads a generated
+ * `devkit/rules/acceptance-suite.md` §6, a test that never reads a generated
  * scaffold belongs in a `*.unit.test.ts`, where the default `pnpm test` gates it on
  * every PR.
  *
@@ -956,8 +956,8 @@ describe('the reusable and the composite action', () => {
       typeof step['uses'] === 'string' ? step['uses'] : '';
     const setup = steps.find((step) => usesOf(step).startsWith('actions/setup-node'));
     expect(setup?.['uses']).toBe('actions/setup-node@v7');
-    // `cicd.md` §5: pinned, and matched to the `engines.node` floor gco-devkit declares.
-    expect(asRecord(setup?.['with'])?.['node-version']).toBe('26.14.0');
+    // `cicd.md` §5: pinned to an exact version; which one is Renovate's to move.
+    expect(asRecord(setup?.['with'])?.['node-version']).toMatch(/^\d+\.\d+\.\d+$/);
 
     const run = steps.find((step) => typeof step['run'] === 'string');
     expect(String(run?.['run'])).toBe('node "${GITHUB_ACTION_PATH}/expo-adoptable.mjs"');

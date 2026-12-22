@@ -14,7 +14,7 @@
  * since the step reads `package.json` with `node -p`.
  *
  * WHY `.unit.test.ts`. It reads only devkit's own workflow through `DEVKIT_ROOT`, so it runs under the default
- * `pnpm test` config on every pull request (`devkit/how-to/update-acceptance-suite.md`).
+ * `pnpm test` config on every pull request (`devkit/rules/acceptance-suite.md` §6).
  */
 
 import { execFile } from 'node:child_process';

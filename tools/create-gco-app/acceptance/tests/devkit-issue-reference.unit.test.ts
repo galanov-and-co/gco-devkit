@@ -6,7 +6,7 @@
  * WHY THIS IS A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or
  * reads a scaffold. Every assertion either reads `DEVKIT_ROOT` — devkit's own
  * `.github/**` — or exercises the check script against an inlined string. Per
- * `devkit/how-to/update-acceptance-suite.md`, a test that never reads a generated scaffold
+ * `devkit/rules/acceptance-suite.md` §6, a test that never reads a generated scaffold
  * belongs in a `*.unit.test.ts`, where the default `pnpm test` gates it on every PR.
  *
  * `harness/devkit-root.js` is imported DIRECTLY, never through `harness/index.js`: the

@@ -21,7 +21,7 @@
  * and the runtime disagree about what a violation is, which is worse than not
  * having the gate.
  *
- * Positive AND negative, per `devkit/how-to/update-acceptance-suite.md`: the
+ * Positive AND negative, per `devkit/rules/acceptance-suite.md` §1: the
  * repo's own files must pass, an inlined bare mapping must throw, and the scan
  * must be shown to have actually looked at port declarations rather than at an
  * empty file list.

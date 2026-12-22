@@ -26,7 +26,8 @@
  * `origin/main` and that head, with full history in a shallow checkout, and reads the catalog from the tree merging the
  * head into `origin/main` would produce (`git merge-tree --write-tree`). That tree is what the release publishes: the
  * release PR's squash applies only its own diff to `main`. A pin PR changes no release note; gco-wiki's
- * `portfolio/how-to/releases.md` step 5 says when the release PR's head takes `main`'s pins. The head's own catalog can
+ * `devkit/how-to/release-a-devkit-package.md` (A devkit Package the Scaffold Catalog Names, step 5) says when the
+ * release PR's head takes `main`'s pins. The head's own catalog can
  * be stale, the merge result is not. It then reports every condition that holds:
  *
  * - a first-party catalog pin in the merge result, in the default catalog or a named one, that differs from its

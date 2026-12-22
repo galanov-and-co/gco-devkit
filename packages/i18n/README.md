@@ -1075,7 +1075,8 @@ module's lookup and the started-language check. Only a device run exercises the 
 its wait, and the other expressions evaluated in the app.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
-gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
+gco-devkit's install never downloads them. Renovate moves them in a pull request of their own, `i18n probe engines`,
+which stays red until the engines are re-probed on its branch. CI's `i18n registry engines` workflow runs `pnpm test:engines`
 when `packages/i18n/` changes:
 
 - workerd, Chromium and Gecko are re-probed, started under their default locale, a German one and a Czech
@@ -1083,13 +1084,14 @@ when `packages/i18n/` changes:
   verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
   `registry/probe/webkit.json` names, version and Playwright browser revision both
-  (`webkit 27.2 (playwright webkit v2388)`); Playwright ships new WebKit builds under an unchanged
+  (`webkit 27.2 (playwright webkit v2405)`); Playwright ships new WebKit builds under an unchanged
   version. WebKit's verdicts come from macOS, the WebKit Safari users run.
   Playwright's Linux WebKit is another port that prints differently, so re-probe WebKit on macOS only.
 - In WebKit and Firefox, every `plurals: cldr` language the engine does not claim selects, under Russian,
   French and Japanese browser default locales, the category Node selects for the language itself.
 
-When a pin moves or an engine build changes:
+When a pin moves or an engine build changes, re-probe the engines that moved and give `write` their results; every other
+engine keeps its committed record:
 
 ```bash
 pnpm -C probe-engines install --frozen-lockfile
@@ -1100,10 +1102,11 @@ node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
 node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
 node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
 node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
-# … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
+# … gecko
+# Hermes, when the app's Hermes moves, on a simulator and an emulator, the app running against Metro, once per device language:
 node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --formatjs <app's node_modules> --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
-node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
+node scripts/registry-probe.ts write --cldr "$CLDR" workerd.json chromium.json webkit.json gecko.json   # the engines re-probed
 node scripts/probe/hermes-app.ts calendars ios --app <app id>   # … android, on the API 24 emulator
 # A Debug build on the default API 24 AVD dies with OutOfMemoryError (heap growth limit 48m). Emulator only:
 # AVD hw.ramSize=4096 and vm.heapSize=576, then
