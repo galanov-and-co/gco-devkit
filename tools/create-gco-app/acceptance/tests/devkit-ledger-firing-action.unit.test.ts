@@ -234,7 +234,8 @@ describe('ledger-firing — the action as declared', () => {
     expect(steps[0]).toEqual({
       name: 'Setup Node.js',
       uses: 'actions/setup-node@v7',
-      with: { 'node-version': '26.14.0' },
+      // Pinned to an exact version; which one is Renovate's to move.
+      with: { 'node-version': expect.stringMatching(/^\d+\.\d+\.\d+$/) as unknown },
     });
     expect(stepNamed(INSTALL_STEP).env).toBeUndefined();
     expect(stepNamed(CHECK_STEP).env).toEqual({

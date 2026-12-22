@@ -286,6 +286,13 @@ reason = "golang.org/x/crypto/openpgp is unmaintained (GO-2026-5932) and no x/cr
 # effectiveUntil = 2026-01-01T00:00:00Z  # RFC 3339 date; the ignore expires after this
 # reason = "Why this vulnerability is acceptable to ignore for now."
 
+# Expo pulls plist@3.1.1 into the mobile checks. The advisory lists every version below 5.0.1, but the code it names
+# first shipped in 5.0.0. Remove this entry when the advisory's range is corrected or simple-plist takes plist 5.
+
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp"
+reason = "plist@3.1.1 via expo -> @expo/config-plugins -> xcode -> simple-plist, which declares plist ^3.0.5, so no in-range update reaches 5.0.1. The advisory is about the binary property-list parser (parseBinary), which first shipped in plist 5.0.0; 3.1.1 parses only XML."
+
 # `individual@3.0.0`, reached only as
 # `@pnpm/lockfile.fs -> @pnpm/logger -> bole -> individual`, in
 # `.github/actions/resolve-locked-tool/package-lock.json` — the pnpm lockfile

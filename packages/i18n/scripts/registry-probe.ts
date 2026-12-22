@@ -13,8 +13,9 @@
  *   number, date, relativeTime and list are usable only where they print what that FormatJS prints, so every
  *   runtime prints one CLDR release for them.
  *   node scripts/registry-probe.ts write --cldr <dir> <result.json>...
- *     one result per registry engine (node workerd chromium webkit gecko hermes-ios hermes-android); writes the
- *     registry fields and the committed verdicts, `registry/probe/<engine>.json`
+ *     results of the engines re-probed (node workerd chromium webkit gecko hermes-ios hermes-android); an engine
+ *     not given keeps its committed record. Writes the registry fields and each given engine's committed verdicts,
+ *     `registry/probe/<engine>.json`
  *   node scripts/registry-probe.ts snapshot --cldr <dir>
  *     writes `registry/probe/cldr.json`, what the judge reads from CLDR for the registry's codes; the tests
  *     judge against it
@@ -230,6 +231,23 @@ export function serializeCommittedProbe(result: ProbeResult): string {
   return `${top}${lines(result.verdicts)}\n  },\n  "claimed": {\n${lines(result.claimed)}\n  },\n  "moved": {${moved === '' ? '' : `\n${moved}\n  `}}\n}\n`;
 }
 
+/** What {@link writeProbe} reads of an engine's result. */
+type WrittenResult = Pick<ProbeResult, 'build' | 'measuredAt' | 'verdicts'>;
+
+/** The committed record of an engine that was not re-probed, its verdict rows keyed by set again. */
+export function committedResult(engine: Engine): WrittenResult {
+  const { build, measuredAt, sets, verdicts } = JSON.parse(
+    readFileSync(path.join(PROBE_DIR, `${engine}.json`), 'utf8'),
+  ) as CommittedProbe;
+  const keyed = (row: readonly Verdict[]) =>
+    Object.fromEntries(sets.map((set, i) => [set, row[i]])) as Record<CapabilitySet, Verdict>;
+  return {
+    build,
+    measuredAt,
+    verdicts: Object.fromEntries(Object.entries(verdicts).map(([code, row]) => [code, keyed(row)])),
+  };
+}
+
 function option(args: string[], name: string): string {
   const i = args.indexOf(`--${name}`);
   const value = i >= 0 ? args[i + 1] : undefined;
@@ -302,7 +320,7 @@ async function run(args: string[]): Promise<void> {
  * engine's result) and the `probed` builds into the registry source, in place. Comments and every other field are
  * kept.
  */
-export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<Engine, ProbeResult>): string {
+export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<Engine, WrittenResult>): string {
   for (const engine of ENGINES) if (!results.has(engine)) throw new Error(`no result for engine ${engine}`);
   const document = parseDocument(yamlText);
   const languages = document.get('languages') as { items: YAMLMap[] };
@@ -359,7 +377,8 @@ function write(args: string[]): Promise<void> {
     if (results.has(result.engine as Engine)) throw new Error(`${file}: a second result for ${result.engine}`);
     results.set(result.engine as Engine, result);
   }
-  writeFileSync(REGISTRY_YAML, writeProbe(readFileSync(REGISTRY_YAML, 'utf8'), cldr, results));
+  const all = new Map(ENGINES.map((engine) => [engine, results.get(engine) ?? committedResult(engine)]));
+  writeFileSync(REGISTRY_YAML, writeProbe(readFileSync(REGISTRY_YAML, 'utf8'), cldr, all));
   for (const [engine, result] of results) writeFileSync(path.join(PROBE_DIR, `${engine}.json`), serializeCommittedProbe(result));
   process.stdout.write(`wrote ${REGISTRY_YAML} and ${PROBE_DIR}/<engine>.json from ${files.length} results\n`);
   return Promise.resolve();
