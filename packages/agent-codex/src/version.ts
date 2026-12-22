@@ -3,4 +3,4 @@
 // `tests/unit/release-please.unit.test.ts` holds it to `package.json`.
 
 /** The version `package.json` holds. */
-export const VERSION = '1.1.2'; // x-release-please-version
+export const VERSION = '1.1.3'; // x-release-please-version
