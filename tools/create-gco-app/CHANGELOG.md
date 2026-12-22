@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.6.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.2...create-gco-app-v10.6.3) (2026-12-22)
+
+
+### Dependencies
+
+* create-gco-app non-major updates and Playwright 1.66.0 ([#2134](https://github.com/galanov-and-co/gco-devkit/issues/2134)) ([5714634](https://github.com/galanov-and-co/gco-devkit/commit/5714634f14b8abbc30038c4996538a6baf11dc83))
+
 ## [10.6.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.1...create-gco-app-v10.6.2) (2026-12-22)
 
 
