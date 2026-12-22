@@ -24,7 +24,7 @@ import type { Verdict } from '../../scripts/probe/judge.ts';
 import { hasFormatJsData } from '../../scripts/registry/format-resolve.ts';
 import { readRegistrySource } from '../../scripts/registry/source.ts';
 import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCores } from '../../scripts/registry-build.ts';
-import { CLDR_SNAPSHOT, PROBE_DIR, openCldr, pinnedFormatjs, registryCodes, toResult } from '../../scripts/registry-probe.ts';
+import { CLDR_SNAPSHOT, committedResult, openCldr, pinnedFormatjs, PROBE_DIR, registryCodes, toResult, writeProbe } from '../../scripts/registry-probe.ts';
 import type { CommittedProbe } from '../../scripts/registry-probe.ts';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
@@ -176,6 +176,11 @@ describe('capabilities', () => {
     expect(PROBED.map((row) => [row.engine, row.build, row.measured])).toEqual(
       ENGINES.map((engine) => [engine, committed.get(engine)?.build, committed.get(engine)?.measuredAt]),
     );
+  });
+
+  it('are what `write` gives when no engine was re-probed: each keeps its committed record', () => {
+    const results = new Map(ENGINES.map((engine) => [engine, committedResult(engine)]));
+    expect(writeProbe(yamlText, cldr, results)).toBe(yamlText);
   });
 
   it("match what this Node prints now (the node column, re-probed live)", async () => {
