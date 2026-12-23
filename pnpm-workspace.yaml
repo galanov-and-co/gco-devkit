@@ -44,6 +44,12 @@ overrides:
   # miniflare in the tree declares ws >= 8.23.0 (`pnpm why -r ws` shows no 8.x below it
   # without this line).
   "ws@8": "^8.23.0"
+  # domutils: GHSA-67qx-9g9r-35qr, GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, GHSA-pvqx-4ghw-x6gp,
+  # GHSA-5pwf-qwq7-cwxj and GHSA-f3vc-4w2g-4762 (CPU or stack exhaustion on nested documents, up
+  # to 4.0.2; fixed in 4.1.0). htmlparser2 8 (under config-stylelint's postcss-html 1) declares
+  # domutils ^3 and only re-exports it and calls its `getFeed`, which 4 keeps. RETIRE when no
+  # htmlparser2 8 remains in the tree (`pnpm why -r htmlparser2`).
+  "htmlparser2@8>domutils": "^4.1.2"
 
 allowBuilds:
   esbuild: true

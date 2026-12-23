@@ -196,6 +196,15 @@ const CSS_WHAT_ADVISORIES =
   'selectors, 2.0.0 below 8.1.0), GHSA-9j36-46c5-8qff (`stringify()` stack overflow, 3.0.0 below 8.1.0) and ' +
   'GHSA-4x64-245j-54h4 (raw CSS delimiters accepted and re-emitted in selectors, 3.0.0 below 8.1.0).';
 
+const DOMUTILS_ADVISORIES =
+  'domutils 4.1.0 is the first release clear of GHSA-67qx-9g9r-35qr, GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, ' +
+  'GHSA-pvqx-4ghw-x6gp, GHSA-5pwf-qwq7-cwxj and GHSA-f3vc-4w2g-4762 (CPU or stack exhaustion on nested documents, ' +
+  'up to 4.0.2).';
+
+const CSS_SELECT_REASON =
+  `${DOMUTILS_ADVISORIES} css-select 5 and 6 declare domutils ^3 and call its \`isTag\`, which 4 dropped, so ` +
+  'css-select itself moves to 7, which declares domutils ^4 and css-what ^8.';
+
 /** The overrides, in emission order. */
 export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
   // `eslint@10` and `@eslint/config-array@0.23`: a mobile app also resolves
@@ -282,36 +291,43 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     expiry: 'retire when no babel-plugin-istanbul in the tree declares test-exclude below 7.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
-  // A website's astro brings svgo 4, which declares css-what ^7 both itself and
-  // through css-select 6. Versioned parents: each key moves css-what under the
-  // one parent line it names.
-  ...(
-    [
-      ['svgo@4', 'retire when the svgo in the tree declares css-what >= 8.1.0.'],
-      ['css-select@6', 'retire when no css-select 6 in the tree declares css-what below 8.1.0.'],
-    ] as const
-  ).map(([parent, expiry]): DependencyOverride => ({
-    selector: `${parent}>css-what`,
+  // A website's astro brings svgo 4, which declares css-what ^7 and css-select ^6.
+  {
+    selector: 'svgo@4>css-what',
     floor: '^8.1.0',
     reason:
-      `${CSS_WHAT_ADVISORIES} svgo 4.1.0 (the newest, under astro) and its css-select 6.0.0 both declare css-what ^7. ` +
-      "css-what 8.0.0's only breaking change is ESM-only (Node >= 20.19): svgo's and css-select's ESM builds import " +
-      "it, and their CommonJS builds load it through Node's require(esm). css-select 7 takes css-what 8 but also new " +
-      'domhandler, domutils, nth-check and boolbase majors, so only css-what moves, and only under these two parents.',
-    expiry,
+      `${CSS_WHAT_ADVISORIES} svgo 4.1.0 (the newest, under astro) declares css-what ^7. css-what 8.0.0's only ` +
+      "breaking change is ESM-only (Node >= 20.19): svgo's ESM build imports it, and its CommonJS build loads it " +
+      "through Node's require(esm).",
+    expiry: 'retire when the svgo in the tree declares css-what >= 8.1.0.',
     appliesTo: (components) => components.some((c) => c.type === 'website'),
-  })),
+  },
+  {
+    selector: 'svgo@4>css-select',
+    floor: '^7.0.0',
+    reason: `${CSS_SELECT_REASON} svgo 4.1.0 (the newest, under astro) declares css-select ^6 and passes its own adapter.`,
+    expiry: 'retire when the svgo in the tree declares css-select >= 7.',
+    appliesTo: (components) => components.some((c) => c.type === 'website'),
+  },
+  {
+    // A website's stylelint-config-html, through postcss-html 2.
+    selector: 'htmlparser2@9>domutils',
+    floor: '^4.1.2',
+    reason:
+      `${DOMUTILS_ADVISORIES} htmlparser2 9 (under postcss-html 2, the newest) declares domutils ^3 and only ` +
+      're-exports it and calls its `getFeed`, which 4 keeps.',
+    expiry: 'retire when no htmlparser2 9 remains in the tree.',
+    appliesTo: (components) => components.some((c) => c.type === 'website'),
+  },
   {
     // A mobile app's react-native-svg, whose `SvgCss` and `SvgCssUri` select
-    // elements through css-select 5.
-    selector: 'css-select@5>css-what',
-    floor: '^8.1.0',
+    // elements through css-select.
+    selector: 'react-native-svg@15>css-select',
+    floor: '^7.0.0',
     reason:
-      `${CSS_WHAT_ADVISORIES} react-native-svg 15.16.2 (the newest) declares css-select ^5.1.0, and css-select 5.2.2 ` +
-      "(the newest 5.x) declares css-what ^6.1.0. css-what 8.0.0's only breaking change is ESM-only: Metro resolves " +
-      'its `default` export and Babel compiles it into the app bundle. css-select 6 still declares css-what ^7, and 7 ' +
-      'moves domhandler, domutils, nth-check and boolbase majors under react-native-svg, so only css-what moves.',
-    expiry: 'retire when no css-select 5 in the tree declares css-what below 8.1.0.',
+      `${CSS_SELECT_REASON} react-native-svg 15.16.2 (the newest) declares css-select ^5 and passes its own adapter. ` +
+      'css-select 7 is ESM-only: Metro resolves its `default` export and Babel compiles it into the app bundle.',
+    expiry: 'retire when the react-native-svg in the tree declares css-select >= 7.',
     appliesTo: (components) => components.some((c) => c.type === 'mobile'),
   },
   // A mobile app's jest-expo > jest-environment-jsdom 30, which declares both parents.
@@ -346,12 +362,15 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * @expo/fingerprint 0.21 (SDK 58) has no glob dependency, so it carries no
  * glob floor.
  *
- * The css-what floors: measured on 2026-12-11 by `pnpm why -r css-what` on
- * fresh create-gco-app 10.2.0 scaffolds. A website resolves css-what 7.0.0
- * through astro > svgo 4.1.0, directly and through css-select 6.0.0, so those
- * two arrive with a website only. A mobile app resolves css-what 6.2.2 through
- * react-native-svg 15.16.0 > css-select 5.2.2, so that one arrives with a
- * mobile app only.
+ * The css-what floor: measured on 2026-12-11 by `pnpm why -r css-what` on a
+ * fresh create-gco-app 10.2.0 scaffold. A website resolves css-what 7.0.0
+ * through astro > svgo 4.1.0, so it arrives with a website only.
+ *
+ * The css-select and domutils floors: measured on 2026-12-23 by an OSV scan of
+ * a fresh scaffold with a website and a mobile app. Without them it resolves
+ * domutils 3.2.2 through svgo 4.1.0 > css-select 6.0.0 and postcss-html 2.0.1 >
+ * htmlparser2 9.1.0 (a website), and react-native-svg 15.16.0 > css-select 5.2.2
+ * (a mobile app).
  *
  * The test-exclude floor: measured on 2026-12-11 by `pnpm why -r glob` on a
  * fresh create-gco-app 10.2.0 scaffold with a mobile app: glob 7.2.3 through
