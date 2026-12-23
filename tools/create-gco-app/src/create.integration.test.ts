@@ -149,12 +149,13 @@ const ESLINT_FLOORS = {
 };
 
 /**
- * A website also adds the css-what floors, since astro's svgo 4 and its css-select 6 declare css-what ^7.
+ * A website also floors css-what and css-select under astro's svgo 4, and domutils under stylelint's htmlparser2 9.
  */
 const WEBSITE_FLOORS = {
   ...ESLINT_FLOORS,
   'svgo@4>css-what': '^8.1.0',
-  'css-select@6>css-what': '^8.1.0',
+  'svgo@4>css-select': '^7.0.0',
+  'htmlparser2@9>domutils': '^4.1.2',
 };
 
 afterEach(async () => {
@@ -1253,9 +1254,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
   // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
-  // too. A website also floors astro's svgo 4 and css-select 6 css-what 7
-  // (GHSA-2xp8-p559-r942). A mobile app also floors react-native-svg's css-select 5
-  // css-what 6, and moves babel-plugin-istanbul 6's test-exclude 6, whose glob 7
+  // too. A website also floors astro's svgo 4 css-what (GHSA-2xp8-p559-r942) and
+  // css-select, and htmlparser2 9's domutils (GHSA-67qx-9g9r-35qr). A mobile app also
+  // floors react-native-svg's css-select, and moves babel-plugin-istanbul 6's test-exclude 6, whose glob 7
   // carries GHSA-c6wh-w8c3-cv3g, to 7. The whole map is asserted, so a second, unplanned
   // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
@@ -1274,7 +1275,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
         '@sentry/bundler-plugins@10>glob': '^14.0.6',
         'test-exclude@7>glob': '^14.0.6',
         'test-exclude@7>minimatch': '^11.0.10',
-        'css-select@5>css-what': '^8.1.0',
+        'react-native-svg@15>css-select': '^7.0.0',
         'jsdom@26>parse5': '^8.1.1',
         '@types/jsdom@21>parse5': '^8.1.1',
         'babel-plugin-istanbul@6>test-exclude': '^7.0.2',
@@ -1349,8 +1350,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
-    expect(expected).toHaveLength(5);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(16);
+    expect(expected).toHaveLength(6);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(17);
   });
 
   it.each([

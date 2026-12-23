@@ -4277,7 +4277,7 @@
       "scaffolder|src/dependencies/named-catalogs.test.ts > named catalogs — the condition the Expo catalog shares with its notifier > pins which catalogs are mobile-only",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > carries no undici or sharp floor",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > fails fast for missing catalog version lookups",
-      "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors css-what under svgo 4, css-select 6 and css-select 5 at 8.1.0 (GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4)",
+      "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors css-what, css-select and domutils under svgo 4, react-native-svg 15 and htmlparser2 9",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors glob at the first release clear of GHSA-3g3m-2fjr-6pw4 and GHSA-c6wh-w8c3-cv3g under the mobile parents only",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > floors minimatch at 11.0.10 under the ESLint, Expo and test-exclude 7 parents only",
       "scaffolder|src/dependencies/sources.unit.test.ts > dependency sources > holds an eslint-rules pin of \"2.5.0\" at a checkout of 3.1.0: a major below the checkout",
