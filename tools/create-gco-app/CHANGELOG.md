@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.6.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.3...create-gco-app-v10.6.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **create-gco-app:** clear the domutils advisories in a new website or mobile app ([#2143](https://github.com/galanov-and-co/gco-devkit/issues/2143)) ([3b48c1a](https://github.com/galanov-and-co/gco-devkit/commit/3b48c1a2a832afcb97546f98e5240304221cee2a))
+
 ## [10.6.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.2...create-gco-app-v10.6.3) (2026-12-22)
 
 
