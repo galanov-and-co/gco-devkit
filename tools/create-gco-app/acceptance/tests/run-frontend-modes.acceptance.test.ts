@@ -35,9 +35,7 @@
  *  |        |                                | none after a dismissal or a     |
  *  |        |                                | stored choice                   |
  *  | ssr    | `mode:ssr`'s install           | the website declares no         |
- *  |        |                                | `@cloudflare/vite-plugin`; the  |
- *  |        |                                | adapter's plugin and `cf` read  |
- *  |        |                                | one `@cloudflare/config`        |
+ *  |        |                                | `@cloudflare/vite-plugin`       |
  *  | ssr    | `test:build`,                  | exit 0; each read the built     |
  *  |        | `performance:page-weight`,     | Worker's page of every served   |
  *  |        | `seo:check`, with `.astro/`    | language; `test:build` ran >0   |
@@ -304,12 +302,12 @@ const SERVED = /^served-pages: (\d+) page\(s\) served by the built Worker/m;
 const READ_AGAIN = /^served-pages: (\d+) page\(s\) rendered from this build earlier/m;
 
 /**
- * The website declares no `@cloudflare/vite-plugin` (the adapter brings its own), and the plugin that builds the
- * Build Output and the `cf` that deploys it read one `@cloudflare/config`: the plugin pins it exactly and `cf` takes it
- * by caret, and its Build Output schemas are strict, so a `cf` that resolved a newer copy could refuse a field the
- * plugin writes. `mode:ssr`'s `pnpm peers check` sees neither.
+ * The website declares no `@cloudflare/vite-plugin`: the adapter brings its own. The plugin that builds the Build
+ * Output pins `@cloudflare/config` exactly and `cf`, which deploys it, takes it by caret, so the two may read different
+ * copies for as long as one release is past the release-age gate and the other is not. Whether they work together is
+ * for the `deploy:staging --dry-run` below to say; this logs the copies it ran with.
  */
-async function expectOneCloudflareConfig(cwd: string): Promise<void> {
+async function expectAdapterVitePlugin(cwd: string): Promise<void> {
   const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
@@ -326,13 +324,10 @@ async function expectOneCloudflareConfig(cwd: string): Promise<void> {
   const cf = await realpath(path.join(cwd, 'node_modules/cf'));
   const pluginConfig = await realpath(path.join(plugin, '../../@cloudflare/config'));
   const cfConfig = await realpath(path.join(cf, '../@cloudflare/config'));
-  expect(
-    { path: cfConfig, version: await versionAt(cfConfig) },
-    `cf ${await versionAt(cf)} reads a @cloudflare/config other than @cloudflare/vite-plugin ${await versionAt(plugin)}'s`,
-  ).toEqual({ path: pluginConfig, version: await versionAt(pluginConfig) });
   console.log(
     `[frontend-modes] @astrojs/cloudflare ${await versionAt(adapter)} builds with @cloudflare/vite-plugin ` +
-      `${await versionAt(plugin)}; it and cf ${await versionAt(cf)} read @cloudflare/config ${await versionAt(cfConfig)}`,
+      `${await versionAt(plugin)} (@cloudflare/config ${await versionAt(pluginConfig)}) and deploys with cf ` +
+      `${await versionAt(cf)} (@cloudflare/config ${await versionAt(cfConfig)})`,
   );
 }
 
@@ -697,7 +692,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
             (locale) => !locales.includes(locale),
           );
           expect(unserved, 'no pseudo-locale to prove SSR mode leaves unserved').not.toEqual([]);
-          await expectOneCloudflareConfig(cwd);
+          await expectAdapterVitePlugin(cwd);
           await devTwice(cwd, 'ssr', locales, unserved);
           await build(cwd, 'ssr');
           // The Worker renders the pages: the build emits its Build Output, in the `development` mode the plain
