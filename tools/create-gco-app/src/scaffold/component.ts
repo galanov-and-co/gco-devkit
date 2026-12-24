@@ -11,6 +11,7 @@ import {
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { renderTemplate } from '../engine/template.js';
+import { websiteHost } from '../engine/website-host.js';
 import type { TemplateContext, Component } from '../engine/template.js';
 import { componentParts, componentTemplateFiles } from './layers.js';
 import { templateDestPath } from './template-path.js';
@@ -80,13 +81,14 @@ export async function scaffoldComponent(
 }
 
 /**
- * Website templates written only while the project has one website.
+ * Website templates written only for a website at the root of its host: one with a `domain` of
+ * its own, or the only one on the project's domain (`../engine/website-host.ts`).
  *
  * `public/_headers` holds the staging `noindex` rule, and Cloudflare reads `_headers` only at the
- * assets root. A sole website's `public/` lands there; with several, each build emits under
- * `dist/<name>/`, where the file would be ignored and served as a public asset, so the build
- * writes the rule instead (`src/config/staging-headers.ts`, wired in `astro.config.ts.eta`).
- * On the 1 → 2 transition the existing website's copy is removed or reported:
+ * assets root. Such a website's `public/` lands there; with several on the project's domain, each
+ * build emits under `dist/<name>/`, where the file would be ignored and served as a public asset,
+ * so the build writes the rule instead (`src/config/staging-headers.ts`, wired in
+ * `astro.config.ts.eta`). On the 1 → 2 transition the existing website's copy is removed or reported:
  * `removeUnchangedSoleWebsiteFiles`, called from `rebaseSiblingWebsites` in `src/add.ts`.
  *
  * Paths are relative to `templates/components/website/`.
@@ -117,7 +119,7 @@ export async function removeUnchangedSoleWebsiteFiles(
 }
 
 /**
- * Files a website's `astro.config.ts` imports only once the project has several websites.
+ * Files a website's `astro.config.ts` imports only once several websites share the project's domain.
  *
  * A website scaffolded before one of them existed lacks it, and the 1 → 2 rebase re-renders
  * its `astro.config.ts` with the import, so `rebaseSiblingWebsites` in `src/add.ts` writes any
@@ -151,23 +153,28 @@ export async function writeMissingComponentFiles(
   return written;
 }
 
+/** Whether `relPath` is a `SOLE_WEBSITE_ONLY_ETA` file and the website being rendered shares its host. */
 function isSoleWebsiteOnly(relPath: string, context: TemplateContext): boolean {
   return (
     SOLE_WEBSITE_ONLY_ETA.includes(relPath) &&
-    context.components.filter((c) => c.type === 'website').length > 1
+    !websiteHost(context.componentName ?? '', context.components, context.domain).atRoot
   );
 }
 
 /**
  * The website templates whose rendered output depends on how many WEBSITE
- * components the project has — i.e. everything that follows the Astro `base`.
+ * components share the project's domain — i.e. everything that follows the
+ * Astro `base`.
  *
- * A project's sole website serves at `/`; two or more each serve at
- * `/<componentName>/`. `addComponent` renders each component against the graph
- * as it stood at that moment, so the first website is always rendered as the
- * sole one and has to be re-rendered when a second arrives. This list is what
- * gets re-rendered — deliberately NOT the component's whole `.eta` set, which
- * would also overwrite `package.json`, `index.astro` and `BaseLayout.astro`.
+ * The only website on the project's domain serves at `/`; two or more each
+ * serve at `/<componentName>/`. A website with a `domain` of its own serves at
+ * the root of that host whatever the project holds (`../engine/website-host.ts`).
+ * `addComponent` renders each component against the graph as it stood at that
+ * moment, so the first website on the project's domain is always rendered as
+ * the only one and has to be re-rendered when a second arrives there. This
+ * list is what gets re-rendered — deliberately NOT the component's whole `.eta`
+ * set, which would also overwrite `package.json`, `index.astro` and
+ * `BaseLayout.astro`.
  *
  * Paths are relative to `templates/components/website/`.
  *

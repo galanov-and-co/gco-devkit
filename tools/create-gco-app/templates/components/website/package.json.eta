@@ -5,8 +5,8 @@
   "version": "0.0.0",
   "config": {
     "PROJECT_NAME": "<%= it.componentName %>",
-    "PROD_SITE_URL": "https://<%= it.domain %>",
-    "STAGING_SITE_URL": "https://staging.<%= it.domain %>"
+    "PROD_SITE_URL": "https://<%= it.websiteHost(it.componentName).host %>",
+    "STAGING_SITE_URL": "https://<%= it.websiteHost(it.componentName).stagingHost %>"
   },
   "scripts": {
     "i18n:sync": "gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>",

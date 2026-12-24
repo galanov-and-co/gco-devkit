@@ -1,6 +1,16 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBinding, addComponent, addDatabase, addDurableObject, addI18n, addI18nNotice, addSchema, ensureDockerIgnoreEntries } from '../add.js';
+import {
+  addBinding,
+  addComponent,
+  addDatabase,
+  addDurableObject,
+  addI18n,
+  addI18nNotice,
+  addSchema,
+  ensureDockerIgnoreEntries,
+  workerRoutesNotice,
+} from '../add.js';
 import type { AddBindingResult, AddComponentResult, AddDatabaseResult, AddDurableObjectResult } from '../add.js';
 import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
@@ -31,6 +41,7 @@ vi.mock('../add.js', () => ({
     }),
   ),
   formatUnboundNotice: vi.fn(() => []),
+  workerRoutesNotice: vi.fn(() => 'the worker routes notice'),
   ensureDockerIgnoreEntries: vi.fn(() => Promise.resolve([])),
 }));
 
@@ -132,6 +143,7 @@ async function warnedBy(
     removedBuildOutput: [],
     removedFiles: [],
     staleAfterRebase: [],
+    workerRoutesToAdd: [],
     catalogChanges: [],
   } as unknown as AddComponentResult);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -276,6 +288,7 @@ describe('add i18n and --i18n', () => {
       removedBuildOutput: [],
       removedFiles: [],
       staleAfterRebase: [],
+      workerRoutesToAdd: [],
       catalogChanges: [],
     } as unknown as AddComponentResult);
     const r = await runAdd('worker', 'api', '--i18n');
@@ -288,6 +301,70 @@ describe('add i18n and --i18n', () => {
     expect(r).toEqual({
       exitCode: 1,
       stderr: '--i18n applies to add worker alone: only a worker takes it; add i18n <worker> gives it to a worker that exists\n',
+    });
+    expect(addComponent).not.toHaveBeenCalled();
+  });
+});
+
+describe('add website --domain', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(addComponent).mockClear();
+  });
+
+  it('adds the website with its own domain', async () => {
+    vi.mocked(addComponent).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'website', name: 'account', path: 'website/account', domain: 'account.example.org' },
+      scaffoldedFiles: [],
+      workflowFiles: [],
+      rebasedFiles: [],
+      rewiredFiles: [],
+      openapiConfigChanged: false,
+      removedBuildOutput: [],
+      removedFiles: [],
+      staleAfterRebase: ['e2e/smoke.e2e.test.ts'],
+      workerRoutesToAdd: [],
+      catalogChanges: [],
+    } as unknown as AddComponentResult);
+    const r = await runAdd('website', 'account', '--domain', 'account.example.org');
+    expect(r.exitCode).toBe(0);
+    expect(addComponent).toHaveBeenCalledExactlyOnceWith('website', 'account', { domain: 'account.example.org' });
+    // Named with no re-render: the second website moved the first one's host in the stack.
+    expect(console.warn).toHaveBeenCalledWith('  e2e/smoke.e2e.test.ts');
+  });
+
+  it('names the Worker routes the website’s own host still lacks', async () => {
+    const missing = [{ file: 'edge/workers/api/wrangler.toml', staging: 's', production: 'p' }];
+    vi.mocked(addComponent).mockResolvedValueOnce({
+      projectRoot: '/p',
+      component: { type: 'website', name: 'account', path: 'website/account', domain: 'account.example.org' },
+      scaffoldedFiles: [],
+      workflowFiles: [],
+      rebasedFiles: [],
+      rewiredFiles: [],
+      openapiConfigChanged: false,
+      removedBuildOutput: [],
+      removedFiles: [],
+      staleAfterRebase: [],
+      workerRoutesToAdd: missing,
+      catalogChanges: [],
+    } as unknown as AddComponentResult);
+    const r = await runAdd('website', 'account', '--domain', 'account.example.org');
+    expect(r.exitCode).toBe(0);
+    expect(workerRoutesNotice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'account' }), missing);
+    expect(console.warn).toHaveBeenCalledWith('\nthe worker routes notice');
+  });
+
+  it('refuses --domain on any verb but website, before calling it', async () => {
+    const r = await runAdd('worker', 'api', '--domain', 'api.example.org');
+    expect(r).toEqual({
+      exitCode: 1,
+      stderr: '--domain applies to add website alone: add website <name> --domain <host>\n',
     });
     expect(addComponent).not.toHaveBeenCalled();
   });
@@ -315,6 +392,7 @@ describe('add — the catalog lines it wrote', () => {
       removedBuildOutput: [],
       removedFiles: [],
       staleAfterRebase: [],
+      workerRoutesToAdd: [],
       catalogChanges: [
         { name: '@cloudflare/vitest-plugin', range: '0.9.1' },
         { name: '@galanov-and-co/openapi-toolkit', range: '^2.2.0', previous: '^2.1.0' },

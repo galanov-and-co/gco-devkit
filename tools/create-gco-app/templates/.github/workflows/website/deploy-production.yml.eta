@@ -1,3 +1,4 @@
+<% const site = it.websiteHost(it.componentName); -%>
 name: <%= it.componentName %> - Deploy Production
 
 on:
@@ -8,7 +9,7 @@ on:
         required: true
         type: string
       route-change:
-        description: 'Allow this deploy to change the production routes. Needs a token with Zone › Workers Routes › Edit on <%= it.domain %>.'
+        description: 'Allow this deploy to change the production routes. Needs a token with Zone › Workers Routes › Edit on <%= site.zone %>.'
         required: false
         type: boolean
         default: false
@@ -23,11 +24,13 @@ jobs:
       website-path: <%= it.componentPath %>
       release_tag: ${{ inputs.release_tag }}
       route-change: ${{ inputs.route-change }}
-      # www.<%= it.domain %> redirects to the apex by a zone Single Redirect rule; verify checks it.
+<% if (site.host === site.zone) { -%>
+      # www.<%= site.host %> redirects to the apex by a zone Single Redirect rule; verify checks it.
       expect-www-redirect: true
-<% if (it.components.filter((c) => c.type === 'website').length > 1) { -%>
+<% } -%>
+<% if (!site.atRoot) { -%>
       # Several websites share the host and none serves its `/`, so the verify checks this one's path.
-      verify-url: https://<%= it.domain %>/<%= it.componentName %>/
+      verify-url: https://<%= site.host %>/<%= it.componentName %>/
 <% } -%>
       # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
       enable-pseudo-scan: true

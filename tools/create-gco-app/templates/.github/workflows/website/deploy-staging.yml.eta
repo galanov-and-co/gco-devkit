@@ -24,11 +24,12 @@ jobs:
     with:
       version: ${{ inputs.version }}
       website-path: <%= it.componentPath %>
-<% if (it.components.filter((c) => c.type === 'website').length === 1) { -%>
-      verify-url: https://staging.<%= it.domain %>
+<% const site = it.websiteHost(it.componentName); -%>
+<% if (site.atRoot) { -%>
+      verify-url: https://<%= site.stagingHost %>
 <% } else { -%>
       # Several websites share the host and none serves its `/`, so the verify checks this one's path.
-      verify-url: https://staging.<%= it.domain %>/<%= it.componentName %>/
+      verify-url: https://<%= site.stagingHost %>/<%= it.componentName %>/
 <% } -%>
 <% if (it.cloudflareTokenSecret) { -%>
       cloudflare-api-token-secret: <%= it.cloudflareTokenSecret %>

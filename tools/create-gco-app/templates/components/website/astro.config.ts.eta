@@ -1,14 +1,18 @@
 <%
 /*
- * `base` and `outDir` are conditional on how many website components this
- * project has, and they MOVE IN LOCKSTEP. Astro's `base` is a SERVING prefix,
+ * `base` and `outDir` are conditional on whether this website owns the root of
+ * its host, and they MOVE IN LOCKSTEP. Astro's `base` is a SERVING prefix,
  * not an OUTPUT prefix — with `base: '/marketing'` the build still writes
  * `dist/index.html`, not `dist/marketing/index.html`. Both wrangler templates
  * point `[assets] directory` at the PARENT `dist`, so the pairing is what makes
  * the served URL and the emitted path agree:
  *
- *   sole website   base '/'      + outDir 'dist/'        → dist/index.html        served at /
- *   2+ websites    base '/<name>' + outDir 'dist/<name>/' → dist/<name>/index.html served at /<name>/
+ *   at the root    base '/'      + outDir 'dist/'        → dist/index.html        served at /
+ *   shared host    base '/<name>' + outDir 'dist/<name>/' → dist/<name>/index.html served at /<name>/
+ *
+ * A website owns its host's root when its `.gco.spec.json` entry records a
+ * `domain` of its own, or when it is the only website on the project's domain
+ * (`it.websiteHost`, `src/engine/website-host.ts`).
  *
  * Changing one without the other 404s every page on a Workers Static Assets
  * deploy. `structure-website-base.acceptance.test.ts` asserts them as a pair for
@@ -16,16 +20,15 @@
  *
  * `it.components` is the component graph as of THIS render. On the `add` path
  * (and on `create`, which scaffolds components through `addComponent`) it holds
- * the components added SO FAR, so a project's first website is rendered as the
- * sole one. `addComponent` re-renders the base-dependent files of its website
- * siblings when the second website arrives — see `WEBSITE_BASE_DEPENDENT_ETA`
- * in `src/scaffold/component.ts`. Any new base-dependent branch added to a
- * website template must be listed there, and `website-base.test.ts` fails if
- * it is not.
+ * the components added SO FAR, so a project's first website on its domain is
+ * rendered as the only one. `addComponent` re-renders the base-dependent files
+ * of that sibling when a second website arrives on the project's domain — see
+ * `WEBSITE_BASE_DEPENDENT_ETA` in `src/scaffold/component.ts`. Any new
+ * base-dependent branch added to a website template must be listed there, and
+ * `website-base.test.ts` fails if it is not.
  */
 -%>
-<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
-<% const isSoleWebsite = websiteCount === 1; -%>
+<% const site = it.websiteHost(it.componentName); -%>
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import svelte from '@astrojs/svelte';
@@ -42,7 +45,7 @@ import pkg from './package.json';
 import { serverRenderedPages } from './scripts/server-pages.ts';
 import { resolveDevProxy } from './src/config/dev-proxy';
 import { modeConfig } from './src/config/frontend-mode.ts';
-<% if (!isSoleWebsite) { -%>
+<% if (!site.atRoot) { -%>
 import { stagingNoindexHeaders } from './src/config/staging-headers.ts';
 <% } -%>
 import { assetsIgnoreAtAssetsRoot } from './src/i18n/assets-ignore.ts';
@@ -68,7 +71,7 @@ function resolveSiteUrl(): string {
     console.warn('→ Add PROD_SITE_URL to package.json config section');
   }
 
-  return productionUrl || 'https://<%= it.domain %>';
+  return productionUrl || 'https://<%= site.host %>';
 }
 
 const siteUrl = resolveSiteUrl();
@@ -77,7 +80,7 @@ const siteUrl = resolveSiteUrl();
 assertFontStacks(LOCALES);
 
 // The serving prefix `base` below names, with its trailing slash: where the sitemap reads a page's language.
-const BASE_PATH = '<%= isSoleWebsite ? '/' : `/${it.componentName}/` %>';
+const BASE_PATH = '<%= site.base %>';
 
 // The pages rendered on request, which the sitemap cannot see: one URL per language SSR mode serves, the user-facing
 // ones (`src/i18n/server-t/ssr-workers.ts`), listed by `scripts/server-pages.ts`.
@@ -92,8 +95,8 @@ export default defineConfig({
   // root; local smoke tests open `/en/`. `defaultLocale` is restated because `sync`'s object literal widens it to
   // `string`, and Astro's type wants one of `locales`.
   i18n: { ...i18n, defaultLocale: DEFAULT_LOCALE },
-<% if (isSoleWebsite) { -%>
-  // Sole website in this project: it owns the domain root.
+<% if (site.atRoot) { -%>
+  // The only website on its host: it owns the host's root.
   base: '/',
   outDir: 'dist/',
 <% } else { -%>
@@ -104,8 +107,8 @@ export default defineConfig({
 <% } -%>
   ...modeConfig.astro,
   integrations: [
-<% if (!isSoleWebsite) { -%>
-    // A sole website's `public/_headers` reaches the assets root; this one's would not.
+<% if (!site.atRoot) { -%>
+    // `public/_headers` reaches the assets root only for a website alone on its host, which this one is not.
     stagingNoindexHeaders(pkg.config.STAGING_SITE_URL),
 <% } -%>
     // The resolved config declares no `i18n.fallback` (`src/i18n/no-fallback.ts`).

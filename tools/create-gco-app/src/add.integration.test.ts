@@ -23,6 +23,7 @@ import {
   addI18nNotice,
   addSchema,
   ensureDockerIgnoreEntries,
+  workerRoutesNotice,
 } from './add.js';
 import { createProject } from './create.js';
 import { readCheckedManifest } from './manifest/read.js';
@@ -708,6 +709,187 @@ describe('addComponent — a second website rebases the first', () => {
 
     expect(result.rebasedFiles).toEqual([]);
     expect(await readBasePair('main')).toEqual({ base: '/', outDir: 'dist/' });
+  });
+});
+
+// ──────────────────────────────────────────────────────────────
+// 1c. a website with a domain of its own keeps its root
+// ──────────────────────────────────────────────────────────────
+
+/**
+ * A website whose manifest entry records a `domain` serves at the root of that host, whatever the project's domain
+ * holds: only the websites on the project's domain share it under `/<name>/`.
+ */
+describe('addComponent — a website with a domain of its own', () => {
+  async function basePair(projectRoot: string, name: string): Promise<{ base: string; outDir: string }> {
+    const source = await readText(path.join(projectRoot, 'website', name, 'astro.config.ts'));
+    const base = /^\s*base: '([^']*)',$/m.exec(source);
+    const outDir = /^\s*outDir: '([^']*)',$/m.exec(source);
+    if (!base || !outDir) throw new Error(`website/${name}/astro.config.ts is missing base or outDir`);
+    return { base: base[1]!, outDir: outDir[1]! };
+  }
+
+  it('serves at its own root, records the domain after its path, and moves no other website', async () => {
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: path.join(tmpDir, 'app'),
+      components: { website: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const projectRoot = path.join(tmpDir, 'app');
+
+    const result = await addComponent('website', 'account', { projectRoot, domain: 'account.example.org' });
+
+    expect(await basePair(projectRoot, 'main')).toEqual({ base: '/', outDir: 'dist/' });
+    expect(await basePair(projectRoot, 'account')).toEqual({ base: '/', outDir: 'dist/' });
+    expect(result.rebasedFiles).toEqual([]);
+    expect(result.removedFiles).toEqual([]);
+    // The stack now serves each website on `<name>.localhost`, so the smoke test's `/` no longer reaches `main`.
+    expect(result.staleAfterRebase).toEqual(['e2e/smoke.e2e.test.ts']);
+
+    const spec = (await readJson(path.join(projectRoot, '.gco.spec.json'))) as {
+      components: Record<string, unknown>[];
+    };
+    const account = spec.components.find((c) => c['name'] === 'account');
+    expect(Object.keys(account ?? {}).slice(0, 4)).toEqual(['type', 'name', 'path', 'domain']);
+    expect(account?.['domain']).toBe('account.example.org');
+
+    const accountDir = path.join(projectRoot, 'website', 'account');
+    const pkg = (await readJson(path.join(accountDir, 'package.json'))) as { config: Record<string, string> };
+    expect(pkg.config['PROD_SITE_URL']).toBe('https://account.example.org');
+    expect(pkg.config['STAGING_SITE_URL']).toBe('https://staging.account.example.org');
+    expect(await readText(path.join(accountDir, 'public', '_headers'))).toContain(
+      'https://staging.account.example.org/*',
+    );
+    const wrangler = await readText(path.join(accountDir, 'src', 'config', 'templates', 'wrangler.static.template.toml'));
+    expect(wrangler).toContain('routes = [ { pattern = "account.example.org/*", zone_name = "account.example.org" } ]');
+    expect(wrangler).toContain(
+      'routes = [ { pattern = "staging.account.example.org/*", zone_name = "account.example.org" } ]',
+    );
+  }, 120_000);
+
+  it('names an e2e helper that reads no domain, and leaves it as it is', async () => {
+    const helper = path.join(tmpDir, 'e2e', 'helpers', 'websites.ts');
+    const reading = "base: declared.length === 1 ? '/' : `/${component.name}/`,\n";
+    await mkdir(path.dirname(helper), { recursive: true });
+    await writeFile(helper, reading);
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+
+    // A website on the project's domain serves where the helper looks for it.
+    expect((await addComponent('website', 'docs', { projectRoot: tmpDir })).staleAfterRebase).not.toContain(
+      'e2e/helpers/websites.ts',
+    );
+    expect(
+      (await addComponent('website', 'account', { projectRoot: tmpDir, domain: 'account.example.org' })).staleAfterRebase,
+    ).toEqual(['e2e/helpers/websites.ts']);
+    expect(await readText(helper)).toBe(reading);
+  });
+
+  it('rebases the website alone on the project domain when a second one arrives there', async () => {
+    await addComponent('website', 'account', { projectRoot: tmpDir, domain: 'account.example.org' });
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    expect(await basePair(tmpDir, 'main')).toEqual({ base: '/', outDir: 'dist/' });
+
+    const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
+
+    expect(await basePair(tmpDir, 'main')).toEqual({ base: '/main', outDir: 'dist/main/' });
+    expect(await basePair(tmpDir, 'admin')).toEqual({ base: '/admin', outDir: 'dist/admin/' });
+    expect(await basePair(tmpDir, 'account')).toEqual({ base: '/', outDir: 'dist/' });
+    expect(result.rebasedFiles).toContain('website/main/astro.config.ts');
+    expect(result.rebasedFiles.filter((file) => file.startsWith('website/account/'))).toEqual([]);
+  });
+
+  it('names a subdomain of the project domain under the project zone', async () => {
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+    await addComponent('website', 'console', { projectRoot: tmpDir, domain: 'console.test.example.com' });
+
+    const wrangler = await readText(
+      path.join(tmpDir, 'website', 'console', 'src', 'config', 'templates', 'wrangler.static.template.toml'),
+    );
+    expect(wrangler).toContain(
+      'routes = [ { pattern = "console.test.example.com/*", zone_name = "test.example.com" } ]',
+    );
+    const production = await readText(
+      path.join(tmpDir, '.github', 'workflows', 'website-console-deploy-production.yml'),
+    );
+    // A subdomain has no `www.` of its own to redirect, and the site answers at its origin.
+    expect(production).not.toContain('expect-www-redirect');
+    expect(production).not.toContain('verify-url');
+  });
+
+  // The generated API client calls the relative `/edge/<worker>`, so a website on a host of its own reaches the
+  // project's Workers only where they are routed on that host too.
+  const edgeRoutes = (hosts: readonly (readonly [string, string])[]): string =>
+    `routes = [\n${hosts.map(([host, zone]) => `    { pattern = "${host}/edge/api/*", zone_name = "${zone}" }`).join(',\n')}\n]`;
+
+  it('routes a Worker added later on every website host', async () => {
+    await addComponent('website', 'www', { projectRoot: tmpDir });
+    await addComponent('website', 'signin', { projectRoot: tmpDir, domain: 'account.test.example.com' });
+    await addComponent('website', 'console', { projectRoot: tmpDir, domain: 'console.example.org' });
+
+    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(result.workerRoutesToAdd).toEqual([]);
+    const wrangler = await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'));
+    expect(wrangler).toContain(
+      edgeRoutes([
+        ['staging.test.example.com', 'test.example.com'],
+        ['staging.account.test.example.com', 'test.example.com'],
+        ['staging.console.example.org', 'console.example.org'],
+      ]),
+    );
+    expect(wrangler).toContain(
+      edgeRoutes([
+        ['test.example.com', 'test.example.com'],
+        ['account.test.example.com', 'test.example.com'],
+        ['console.example.org', 'console.example.org'],
+      ]),
+    );
+  });
+
+  it('names the routes an existing Worker lacks on a website host added later', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    const before = await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'));
+    expect(before).toContain(edgeRoutes([['test.example.com', 'test.example.com']]));
+
+    const result = await addComponent('website', 'console', { projectRoot: tmpDir, domain: 'console.example.org' });
+
+    expect(result.workerRoutesToAdd).toEqual([
+      {
+        file: path.join('edge', 'workers', 'api', 'wrangler.toml'),
+        staging: '{ pattern = "staging.console.example.org/edge/api/*", zone_name = "console.example.org" }',
+        production: '{ pattern = "console.example.org/edge/api/*", zone_name = "console.example.org" }',
+      },
+    ]);
+    // The user's wrangler.toml is named, never rewritten.
+    expect(await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml'))).toBe(before);
+    expect(workerRoutesNotice(result.component, result.workerRoutesToAdd)).toContain('[env.production] routes: { pattern = "console.example.org/edge/api/*"');
+    // A website on the project's domain needs no route the Worker lacks.
+    expect((await addComponent('website', 'www', { projectRoot: tmpDir })).workerRoutesToAdd).toEqual([]);
+  });
+
+  it.each([
+    ['worker', 'api', 'api.example.org', 'Only a website has a domain of its own'],
+    ['website', 'docs', 'test.example.com', "is the project's --domain"],
+    ['website', 'docs', 'staging.test.example.com', "is the staging host of the project"],
+    ['website', 'docs', 'Docs.Example.org', 'is not a host name'],
+    ['website', 'docs', 'localhost', 'is not a host name'],
+  ] as const)('refuses %s %s with domain %s', async (type, name, domain, message) => {
+    await expect(addComponent(type, name, { projectRoot: tmpDir, domain })).rejects.toThrow(message);
+    expect(await fileExists(path.join(tmpDir, type === 'worker' ? 'edge/workers' : 'website', name))).toBe(false);
+  });
+
+  it('refuses a domain another website holds', async () => {
+    await addComponent('website', 'account', { projectRoot: tmpDir, domain: 'account.example.org' });
+
+    await expect(
+      addComponent('website', 'signin', { projectRoot: tmpDir, domain: 'account.example.org' }),
+    ).rejects.toThrow('is website "account"\'s domain already');
   });
 });
 

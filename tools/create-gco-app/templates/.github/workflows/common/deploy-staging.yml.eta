@@ -125,13 +125,19 @@ jobs:
 <% if (it.cloudflareTokenSecret) { -%>
       cloudflare-api-token-secret: <%= it.cloudflareTokenSecret %>
 <% } -%>
+<% const stagingUrl = (c) => { const site = it.websiteHost(c.name); return `https://${site.stagingHost}${site.atRoot ? '' : site.base}`; }; -%>
 <% if (websiteComponents.length === 1) { -%>
       # The shared verify runs for the website only; any other released path passes ''.
-      verify-url: ${{ matrix.path == '<%= websiteComponents[0].path %>' && 'https://staging.<%= it.domain %>' || '' }}
+      verify-url: ${{ matrix.path == '<%= websiteComponents[0].path %>' && '<%= stagingUrl(websiteComponents[0]) %>' || '' }}
 <% } else if (websiteComponents.length > 1) { -%>
+<% if (websiteComponents.some((c) => it.websiteHost(c.name).atRoot)) { -%>
+      # The shared verify runs for the websites only, each at its own URL: the root of its own host,
+      # or its path on the host several share; any other released path passes ''.
+<% } else { -%>
       # The shared verify runs for the websites only, each at its own path (none serves the
       # host's `/`); any other released path passes ''.
-      verify-url: ${{ <%= websiteComponents.map((c) => `matrix.path == '${c.path}' && 'https://staging.${it.domain}/${c.name}/'`).join(' || ') %> || '' }}
+<% } -%>
+      verify-url: ${{ <%= websiteComponents.map((c) => `matrix.path == '${c.path}' && '${stagingUrl(c)}'`).join(' || ') %> || '' }}
 <% } -%>
     secrets: inherit
 <% } -%>

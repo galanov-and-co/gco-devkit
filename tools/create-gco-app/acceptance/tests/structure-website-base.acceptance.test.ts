@@ -1,10 +1,16 @@
 /**
- * structure — the Astro `base` follows the project's website count, and
- * every path-bearing config follows the base.
+ * structure — the Astro `base` follows how many websites share the project's
+ * domain, and every path-bearing config follows the base.
  *
- * The rule: a project's SOLE website owns the domain root (`base: '/'`,
- * `outDir: 'dist/'`); with two or more, each owns a path prefix
- * (`base: '/<name>'`, `outDir: 'dist/<name>/'`) and `/` is owned by nobody.
+ * The rule: the SOLE website on the project's domain owns its root
+ * (`base: '/'`, `outDir: 'dist/'`); with two or more there, each owns a path
+ * prefix (`base: '/<name>'`, `outDir: 'dist/<name>/'`) and `/` is owned by
+ * nobody. A website whose manifest entry records a `domain` of its own is alone
+ * on that host and owns its root whatever the project's domain holds — the
+ * `ROOT_HOSTS` and `ROOT_ALONE` scenarios sweep that case on both entry points,
+ * with two websites on the project's domain and with one alone there. An HTTP
+ * Worker is routed on every host a website serves on, so a website on a host of
+ * its own calls it on its own origin; every scenario's Workers are checked.
  *
  * Three things make this worth a scenario-wide sweep at the structure tier:
  *
@@ -51,26 +57,78 @@ import {
   type Scenario,
 } from '../harness/index.js';
 
+/**
+ * Two websites share the project's domain, and two have a host of their own: a subdomain of the project's domain
+ * (routed through the project's zone) and an apex of another zone. Local to this sweep, which is where the variation
+ * lives: no other tier reads a website's host.
+ */
+const ROOT_HOSTS: Scenario = {
+  slug: 'website-root-hosts',
+  description: 'Two websites on the project domain, one on a subdomain of it and one on a domain of its own',
+  components: [
+    { type: 'website', name: 'main' },
+    { type: 'website', name: 'account', domain: 'account.acceptance.local' },
+    { type: 'website', name: 'admin' },
+    { type: 'website', name: 'docs', domain: 'docs.example.org' },
+  ],
+  databases: [],
+  isMultiInstance: true,
+};
+
+/**
+ * One website alone on the project's domain beside two on hosts of their own, and an HTTP Worker they call: the
+ * shape where the only website on the project's domain keeps its root although the project has several websites.
+ */
+const ROOT_ALONE: Scenario = {
+  slug: 'website-root-alone',
+  description: 'One website on the project domain, one on a subdomain of it, one on a domain of its own, and a worker',
+  components: [
+    { type: 'website', name: 'www' },
+    { type: 'website', name: 'signin', domain: 'account.acceptance.local' },
+    { type: 'website', name: 'console', domain: 'console.example.org' },
+    { type: 'worker', name: 'api' },
+  ],
+  databases: [],
+  isMultiInstance: true,
+};
+
+/** The scenarios this sweep renders: the shared matrix and the two with websites on hosts of their own. */
+const SWEPT: readonly Scenario[] = [...SCENARIOS, ROOT_HOSTS, ROOT_ALONE];
+
 /** The two keys that must move together, as read back off disk. */
 interface BasePair {
   base: string;
   outDir: string;
 }
 
-function websitesOf(scenario: Scenario): { name: string; dir: string }[] {
-  return scenario.components
-    .filter((c) => c.type === 'website')
-    .map((c) => ({ name: c.name, dir: path.join('website', c.name) }));
+interface ScenarioWebsite {
+  name: string;
+  dir: string;
+  /** The website's own host, when it has one. */
+  domain: string | undefined;
+  /** Whether it owns the root of its host: a host of its own, or alone on the project's domain. */
+  atRoot: boolean;
+}
+
+function websitesOf(scenario: Scenario): ScenarioWebsite[] {
+  const websites = scenario.components.filter((c) => c.type === 'website');
+  const sharing = websites.filter((c) => c.domain === undefined).length;
+  return websites.map((c) => ({
+    name: c.name,
+    dir: path.join('website', c.name),
+    domain: c.domain,
+    atRoot: c.domain !== undefined || sharing === 1,
+  }));
 }
 
 /**
- * The pair a website must carry, given how many websites the project has.
+ * The pair a website must carry, given whether it owns the root of its host.
  * One function, used by every assertion, so the two branches cannot drift.
  */
-function expectedPair(componentName: string, websiteCount: number): BasePair {
-  return websiteCount === 1
+function expectedPair(website: ScenarioWebsite): BasePair {
+  return website.atRoot
     ? { base: '/', outDir: 'dist/' }
-    : { base: `/${componentName}`, outDir: `dist/${componentName}/` };
+    : { base: `/${website.name}`, outDir: `dist/${website.name}/` };
 }
 
 /** The serving path the pair implies, always with a trailing slash. */
@@ -119,13 +177,9 @@ function parseBasePair(source: string, label: string): BasePair {
  * Assert one website's base pairing and every path-bearing config that
  * follows it. Returns the pair so a caller can prove it asserted something.
  */
-async function assertWebsiteBase(
-  scaffold: GeneratedScaffold,
-  website: { name: string; dir: string },
-  websiteCount: number,
-): Promise<BasePair> {
+async function assertWebsiteBase(scaffold: GeneratedScaffold, website: ScenarioWebsite): Promise<BasePair> {
   const label = `${scaffold.scenario.slug} (${scaffold.mode}) ${website.dir}`;
-  const expected = expectedPair(website.name, websiteCount);
+  const expected = expectedPair(website);
   const baseServing = servingPath(expected);
   const localeServing = `${baseServing}en/`;
 
@@ -229,12 +283,79 @@ async function assertWebsiteBase(
   return actual;
 }
 
+/**
+ * Assert the host every host-bearing config of a website names: its own domain when it has one, else the project's.
+ * The routes name the project's zone for the project's domain and its subdomains, and the website's own domain
+ * otherwise, which is then the apex of a zone of its own.
+ */
+async function assertWebsiteHost(scaffold: GeneratedScaffold, website: ScenarioWebsite): Promise<void> {
+  const label = `${scaffold.scenario.slug} (${scaffold.mode}) ${website.dir}`;
+  const projectDomain = (JSON.parse(await read(scaffold, '.gco.spec.json')) as { domain: string }).domain;
+  const host = website.domain ?? projectDomain;
+  const zone = host === projectDomain || host.endsWith(`.${projectDomain}`) ? projectDomain : host;
+  const base = servingPath(expectedPair(website));
+
+  const pkg = JSON.parse(await read(scaffold, website.dir, 'package.json')) as { config: Record<string, string> };
+  expect(pkg.config['PROD_SITE_URL'], `${label}: PROD_SITE_URL`).toBe(`https://${host}`);
+  expect(pkg.config['STAGING_SITE_URL'], `${label}: STAGING_SITE_URL`).toBe(`https://staging.${host}`);
+
+  const robots = await read(scaffold, website.dir, 'public', 'robots.txt');
+  expect(robots, `${label}: robots.txt sitemap origin`).toContain(`Sitemap: https://${host}${base}sitemap-index.xml`);
+
+  const routePaths = website.atRoot ? ['/*'] : [`/${website.name}`, `/${website.name}/*`];
+  const staticConfig = await read(scaffold, website.dir, 'src', 'config', 'templates', 'wrangler.static.template.toml');
+  for (const [mode, routeHost] of [['production', host], ['staging', `staging.${host}`]] as const) {
+    const patterns = routePaths.map((p) => `${routeHost}${p}`);
+    expect(staticConfig, `${label}: wrangler.static.template.toml ${mode} routes`).toContain(
+      `routes = [ ${patterns.map((pattern) => `{ pattern = "${pattern}", zone_name = "${zone}" }`).join(', ')} ]`,
+    );
+    const worker = await resolvedWorker(path.join(scaffold.projectDir, website.dir), mode);
+    expect(worker['triggers'], `${label}: cloudflare.config.ts ${mode} routes`).toEqual(
+      patterns.map((pattern) => ({ type: 'fetch', pattern, zone })),
+    );
+  }
+
+  // Cloudflare reads `_headers` at the assets root alone, which is a website's `dist/` only at the root of its host.
+  const headers = await read(scaffold, website.dir, 'public', '_headers').catch(() => undefined);
+  if (website.atRoot) {
+    expect(headers, `${label}: staging noindex _headers`).toContain(`https://staging.${host}/*`);
+  } else {
+    expect(headers, `${label}: no _headers under dist/<name>/`).toBeUndefined();
+  }
+}
+
+/**
+ * Assert every HTTP Worker of a scenario is routed at `/edge/<name>/*` on every host a website serves on: the
+ * project's domain first, then each website's own domain in scenario order. The generated API client calls the
+ * relative `/edge/<name>`, so a website on a host where the Worker has no route cannot reach it once deployed.
+ */
+async function assertWorkerRoutes(scaffold: GeneratedScaffold): Promise<number> {
+  const projectDomain = (JSON.parse(await read(scaffold, '.gco.spec.json')) as { domain: string }).domain;
+  const own = websitesOf(scaffold.scenario).flatMap((w) => (w.domain === undefined ? [] : [w.domain]));
+  const hosts = [projectDomain, ...own].map((host) => ({
+    host,
+    zone: host === projectDomain || host.endsWith(`.${projectDomain}`) ? projectDomain : host,
+  }));
+  const workers = scaffold.scenario.components.filter((c) => c.type === 'worker' && c.role === undefined);
+  for (const worker of workers) {
+    const label = `${scaffold.scenario.slug} (${scaffold.mode}) worker ${worker.name}`;
+    const wrangler = await read(scaffold, 'edge', 'workers', worker.name, 'wrangler.toml');
+    const routes = (prefix: string): string =>
+      `routes = [\n${hosts
+        .map(({ host, zone }) => `    { pattern = "${prefix}${host}/edge/${worker.name}/*", zone_name = "${zone}" }`)
+        .join(',\n')}\n]`;
+    expect(wrangler, `${label}: staging routes on every website host`).toContain(routes('staging.'));
+    expect(wrangler, `${label}: production routes on every website host`).toContain(routes(''));
+  }
+  return workers.length;
+}
+
 describe('structure — website base follows the website count, in lockstep with outDir [structure]', () => {
   const created = new Map<string, GeneratedScaffold>();
   const added = new Map<string, GeneratedScaffold>();
 
   beforeAll(async () => {
-    for (const scenario of SCENARIOS) {
+    for (const scenario of SWEPT) {
       created.set(
         scenario.slug,
         await generateViaCreate(scenario, { generateLockfile: false }),
@@ -249,7 +370,7 @@ describe('structure — website base follows the website count, in lockstep with
     }
   });
 
-  for (const scenario of SCENARIOS) {
+  for (const scenario of SWEPT) {
     const websites = websitesOf(scenario);
     if (websites.length === 0) continue;
 
@@ -260,16 +381,18 @@ describe('structure — website base follows the website count, in lockstep with
 
         const pairs: BasePair[] = [];
         for (const website of websites) {
-          pairs.push(await assertWebsiteBase(scaffold, website, websites.length));
+          pairs.push(await assertWebsiteBase(scaffold, website));
+          await assertWebsiteHost(scaffold, website);
         }
 
         // Denominator: the loop above is vacuous if the scenario lost its
         // websites, and every assertion inside it would then never run.
         expect(pairs).toHaveLength(websites.length);
 
-        // With two or more websites, no two may claim the same prefix — a
-        // shared base means one shadows the other at the same URL.
-        expect(new Set(pairs.map((p) => p.base)).size).toBe(pairs.length);
+        // No two websites on one host may claim the same prefix — a shared
+        // base means one shadows the other at the same URL.
+        const served = websites.map((w, i) => `${w.domain ?? ''}${pairs[i]!.base}`);
+        expect(new Set(served).size).toBe(pairs.length);
       });
     }
   }
@@ -281,13 +404,37 @@ describe('structure — website base follows the website count, in lockstep with
     const multiWebsite = SCENARIOS.filter((s) => websitesOf(s).length >= 2);
     expect(soleWebsite.map((s) => s.slug)).toContain('website-only');
     expect(multiWebsite.map((s) => s.slug)).toContain('multi-website');
+    // And the root-host scenarios hold both kinds of website on both kinds of own host, beside two websites on the
+    // project's domain and beside one alone there.
+    expect(websitesOf(ROOT_HOSTS).map((w) => [w.name, w.atRoot])).toEqual([
+      ['main', false],
+      ['account', true],
+      ['admin', false],
+      ['docs', true],
+    ]);
+    expect(websitesOf(ROOT_ALONE).map((w) => [w.name, w.domain !== undefined, w.atRoot])).toEqual([
+      ['www', false, true],
+      ['signin', true, true],
+      ['console', true, true],
+    ]);
   });
+
+  for (const mode of ['create', 'add'] as const) {
+    it(`(${mode}): every HTTP Worker is routed on every host a website serves on`, async () => {
+      let workers = 0;
+      for (const scenario of SWEPT) {
+        workers += await assertWorkerRoutes((mode === 'create' ? created : added).get(scenario.slug)!);
+      }
+      // Denominator: the root-alone scenario's Worker is checked, with routes on three hosts.
+      expect(workers).toBeGreaterThan(0);
+    });
+  }
 
   it('the root e2e smoke test targets the website at its real base', async () => {
     // `e2e/` is a create-time root artifact rendered from the FULL component
     // graph, so it is create-only — the add path renders it before any
     // component exists and emits the no-HTTP-component skip instead.
-    for (const scenario of SCENARIOS) {
+    for (const scenario of SWEPT) {
       const websites = websitesOf(scenario);
       if (websites.length === 0) continue;
 

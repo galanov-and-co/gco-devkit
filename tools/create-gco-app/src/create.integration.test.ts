@@ -1755,6 +1755,30 @@ describe('createProject — duplicate component prevention', () => {
   });
 });
 
+describe('createProject — websiteDomains', () => {
+  it("refuses a domain another site's staging host holds, before writing anything", async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'domains-test',
+        org: 'test-org',
+        domain: 'example.com',
+        targetDir,
+        components: { website: ['main', 'status'] },
+        databases: {},
+        websiteDomains: { status: 'staging.example.com' },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(
+      'Cannot give website "status" the domain "staging.example.com" is the staging host of the project.',
+    );
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+});
+
 describe('createProject — localizedWorkers', () => {
   it('refuses a name that is not among the workers it creates, before writing anything', async () => {
     const targetDir = makeTargetDir();

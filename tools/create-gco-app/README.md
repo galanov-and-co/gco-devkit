@@ -24,6 +24,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--org <org>` | GitHub organization name | `--org my-org` |
 | `--domain <domain>` | Root domain for the project | `--domain myproduct.dev` |
 | `--website <name>` | Add a website component (repeatable) | `--website main` |
+| `--website-domain <website=host>` | Serve a `--website` at the root of a host of its own instead of on `--domain` (repeatable; see [Where a website serves](#where-a-website-serves)) | `--website-domain account=account.myproduct.dev` |
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
 | `--durable-object <host>` | Add a host of Durable Object classes: a worker with no route and one class named after it (repeatable) | `--durable-object tenant` |
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
@@ -60,6 +61,42 @@ npx @galanov-and-co/create-gco-app create my-site \
 
 A component name is unique across types: `--worker api --go api` is refused before anything is written, and so is
 `add go api` in a project that has a worker `api`. The interactive prompt suggests `server` for a Go service.
+
+#### Where a website serves
+
+A website serves on the project's `--domain` unless it has a domain of its own. The websites on `--domain` share it:
+the only one serves at its root (`base: '/'`), and with two or more each serves under its own name (`/<name>/`), so `/`
+belongs to none of them. A website with a domain of its own (`create --website-domain <website>=<host>`,
+`add website <name> --domain <host>`) is alone on that host and serves at its root, whatever the project's domain holds.
+Its `.gco.spec.json` entry records the host as `"domain"`, right after `"path"`.
+
+```bash
+npx @galanov-and-co/create-gco-app create my-product \
+  --org my-org \
+  --domain myproduct.dev \
+  --website www \
+  --website account --website-domain account=account.myproduct.dev \
+  --website console --website-domain console=console.myproduct.dev
+```
+
+Each of the three serves at `/` of its own host. The host is what the website's `PROD_SITE_URL`, robots sitemap,
+PageSpeed target and Worker routes name, and its staging host is `staging.<host>`. The routes name `--domain` as their
+zone for a host that is `--domain` or a subdomain of it, and the host itself otherwise, which must then be the apex of
+a Cloudflare zone of its own. A domain must be a lowercase host name that is not `--domain`, another website's domain,
+or the `staging.` or `www.` host of either.
+
+Every HTTP Worker is routed at `/edge/<worker>/*` on `--domain` and on each website's own host, in its staging and
+production environments, so a website calls the project's Workers on its own origin: the generated API client's
+default base URL is the relative `/edge/<worker>`. `add website <name> --domain <host>` leaves an existing Worker's
+`wrangler.toml` as it is, because the file is yours, and prints the two routes to add to it. The scaffold routes no Go
+service (`/server/*`): the server you deploy it to decides which hosts it answers on, so a website on a host of its own
+reaches one only once you route `/server/*` on that host there.
+
+Universal SSL covers a zone's apex and its first-level subdomains only, so the staging host of a subdomain website
+(`staging.account.myproduct.dev`) is two levels deep and needs a certificate of its own before its first staging
+deploy. The staging host is always `staging.<host>`: naming another is tracked in
+[gco-devkit#1462](https://github.com/galanov-and-co/gco-devkit/issues/1462) and
+[gco-devkit#1889](https://github.com/galanov-and-co/gco-devkit/issues/1889).
 
 Interactive mode (no flags — prompts for all values):
 ```bash
@@ -180,7 +217,7 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 
 | Verb | Path | Description |
 |---|---|---|
-| `website <name>` | `website/<name>/` | Astro/React website application |
+| `website <name>` | `website/<name>/` | Astro/React website application; `--domain <host>` serves it at the root of a host of its own |
 | `worker <name>` | `edge/workers/<name>/` | Cloudflare Worker (Hono); `--i18n` gives it the i18n part |
 | `durable-object <host>` | `edge/workers/<host>/` | A host of Durable Object classes: no route, no HTTP app; `--class <Class>` adds a class, or on a host that does not exist yet, its only class |
 | `go <name>` | `server/<name>/` | Go service |
@@ -194,8 +231,11 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 **Examples**
 
 ```bash
-# Add a second website
+# Add a second website: the two share the domain, each under its own name
 npx @galanov-and-co/create-gco-app add website admin
+
+# Add a website at the root of a host of its own
+npx @galanov-and-co/create-gco-app add website docs --domain docs.myproduct.dev
 
 # Add a Cloudflare Worker
 npx @galanov-and-co/create-gco-app add worker notifications
@@ -317,6 +357,8 @@ The following variables are available in `.eta` template files:
 | `i18n` | `boolean` | Whether the worker takes the i18n part (worker rendering only) |
 | `role` | `'http' \| 'durable-object'` | The worker's role (worker rendering only) |
 | `classes` | `string[]` | A host's class names, in `.gco.spec.json` order; empty for an HTTP worker (worker rendering only) |
+| `websiteHost` | `(name) => { host, stagingHost, zone, atRoot, base }` | Where a website serves: its host, the zone its routes name, and its base (`/` at the root of its host, else `/<name>/`) |
+| `siteHosts` | `() => { host, stagingHost, zone }[]` | Every host a website serves on, `--domain` first, then each website's own domain: an HTTP Worker's routes |
 | `hasComponentType.website` | `boolean` | Whether any website component exists |
 | `hasComponentType.worker` | `boolean` | Whether any HTTP worker exists; a Durable Object host does not count |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |

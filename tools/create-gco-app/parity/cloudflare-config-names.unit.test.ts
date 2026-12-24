@@ -186,4 +186,19 @@ describe('cloudflare.config.ts as the scaffold formats it', () => {
       { type: 'fetch', pattern: 'example.com/*', zone: 'example.com' },
     ]);
   });
+
+  it.each([
+    ['a subdomain of the project domain, in the project zone', 'app.example.com', 'example.com'],
+    ['an apex of its own, in its own zone', 'example.org', 'example.org'],
+  ])('routes every path of a website on %s', async (_, domain, zone) => {
+    const file = await written(undefined, context({ components: [{ ...MAIN, domain }, DOCS] }));
+    for (const [mode, host] of [
+      ['staging', `staging.${domain}`],
+      ['production', domain],
+    ] as const) {
+      const worker = await standInLoader().worker(file, mode);
+      expect(worker['triggers']).toEqual([{ type: 'fetch', pattern: `${host}/*`, zone }]);
+      expect(worker['assets']).toEqual({ runWorkerFirst: ['/'] });
+    }
+  });
 });

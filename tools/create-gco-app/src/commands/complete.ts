@@ -9,12 +9,14 @@ const COMPLETION_SHELLS = ['bash', 'zsh'];
 const ADD_VERBS = ['website', 'worker', 'go', 'mobile', 'database', 'schema', 'binding', 'durable-object', 'i18n'];
 const DATABASE_TYPES = ['d1', 'postgres'];
 const ADD_SCHEMA_FLAGS = ['--type'];
+const ADD_WEBSITE_FLAGS = ['--domain'];
 const ADD_WORKER_FLAGS = ['--i18n'];
 const ADD_DURABLE_OBJECT_FLAGS = ['--class'];
 const CREATE_FLAGS = [
   '--org',
   '--domain',
   '--website',
+  '--website-domain',
   '--worker',
   '--durable-object',
   '--go',
@@ -75,6 +77,7 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
     }
     if (cur.startsWith('--type=')) return takesType ? DATABASE_TYPES.map((t) => `--type=${t}`) : [];
     if (cur.startsWith('--')) {
+      if (verb === 'website' && !typed) return prev.includes('--domain') ? [] : ADD_WEBSITE_FLAGS;
       if (verb === 'worker' && !typed) return ADD_WORKER_FLAGS;
       return takesType && !typed ? ADD_SCHEMA_FLAGS : [];
     }

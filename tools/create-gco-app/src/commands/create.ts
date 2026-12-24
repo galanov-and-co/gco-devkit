@@ -20,6 +20,12 @@ export function registerCreate(program: Command): void {
     .option('--org <org>', 'GitHub org (e.g. galanov-and-co)')
     .option('--domain <domain>', 'Root domain (e.g. my-product.dev)')
     .option('--website <name>', 'Add website component (repeatable)', collect, [])
+    .option(
+      '--website-domain <website=host>',
+      'Serve a --website at the root of a host of its own, not on --domain: app=app.example.com (repeatable)',
+      collect,
+      [],
+    )
     .option('--worker <name>', 'Add worker component (repeatable)', collect, [])
     .option(
       '--durable-object <host>',
@@ -199,8 +205,10 @@ export function registerCreate(program: Command): void {
       }
 
       let localizedWorkers: string[];
+      let websiteDomains: Record<string, string>;
       try {
         localizedWorkers = resolveLocalizedWorkers(opts.i18n, workerNames, opts.durableObject ?? []);
+        websiteDomains = resolveWebsiteDomains(opts.websiteDomain ?? [], websiteNames);
       } catch (err) {
         p.log.error(err instanceof Error ? err.message : String(err));
         process.exit(1);
@@ -230,6 +238,7 @@ export function registerCreate(program: Command): void {
             postgres: postgresNames.length > 0 ? postgresNames : undefined,
           },
           localizedWorkers,
+          ...(Object.keys(websiteDomains).length > 0 ? { websiteDomains } : {}),
           ...((opts.durableObject?.length ?? 0) > 0 ? { durableObjects: opts.durableObject } : {}),
           install: opts.install ?? true,
           git: opts.git ?? true,
@@ -315,6 +324,27 @@ export function resolveLocalizedWorkers(
   return [...new Set(flag)];
 }
 
+/**
+ * The websites `--website-domain` gives a host of their own, each value `<website>=<host>` naming a website the
+ * command creates, at most once. `createProject` checks the hosts themselves.
+ */
+export function resolveWebsiteDomains(values: readonly string[], websites: readonly string[]): Record<string, string> {
+  const domains: Record<string, string> = {};
+  for (const value of values) {
+    const separator = value.indexOf('=');
+    if (separator <= 0 || separator === value.length - 1) {
+      throw new Error(`--website-domain takes <website>=<host>, such as app=app.example.com; got "${value}".`);
+    }
+    const website = value.slice(0, separator);
+    if (!websites.includes(website)) {
+      throw new Error(`--website-domain names "${website}", which is not a website this command creates.`);
+    }
+    if (Object.hasOwn(domains, website)) throw new Error(`--website-domain names "${website}" twice.`);
+    domains[website] = value.slice(separator + 1);
+  }
+  return domains;
+}
+
 /** The spec's `i18n` block for `--max-tier`: `DEFAULT_I18N` when it is omitted. */
 export function resolveMaxTier(value: string | undefined): I18nBlock {
   if (value === undefined) return { ...DEFAULT_I18N };
@@ -332,6 +362,8 @@ interface CliOptions {
   maxTier?: string;
   cloudflareTokenSecret?: string;
   website?: string[];
+  /** `--website-domain`: `<website>=<host>` values. */
+  websiteDomain?: string[];
   worker?: string[];
   /** `--durable-object`: the hosts to create. */
   durableObject?: string[];

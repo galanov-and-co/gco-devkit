@@ -13,6 +13,9 @@ COMMANDS
       --org <org>            GitHub org (e.g. galanov-and-co)
       --domain <domain>      Root domain (e.g. my-product.dev)
       --website <name>      Add website component (repeatable)
+      --website-domain <website=host>
+                             Serve a --website at the root of a host of its
+                             own, not on --domain (repeatable)
       --worker <name>        Add worker component (repeatable)
       --durable-object <host>
                              Add a host of Durable Object classes: a worker
@@ -39,7 +42,9 @@ COMMANDS
     Add a component, database, schema, binding, Durable Object class, or a worker's i18n to an existing project.
     Run from anywhere inside the project tree.
     Forms:
-      add website <name>                 Astro/React website at website/<name>/
+      add website <name> [--domain <host>]
+                                          Astro/React website at website/<name>/; --domain serves it at the root
+                                          of a host of its own
       add worker   <name> [--i18n]        Cloudflare Worker at edge/workers/<name>/; --i18n gives it the i18n part
       add durable-object <host> [--class <Class>]
                                           A host of Durable Object classes at edge/workers/<host>/, or a class added

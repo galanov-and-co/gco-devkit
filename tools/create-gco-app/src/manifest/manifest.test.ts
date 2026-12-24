@@ -1248,6 +1248,70 @@ describe('readManifest — a worker\'s role and a host\'s classes', () => {
   });
 });
 
+describe('readManifest — a website\'s own domain', () => {
+  it('reads a website with a domain of its own', async () => {
+    const dir = await projectWith([
+      { name: 'www', type: 'website', path: 'website/www' },
+      { name: 'account', type: 'website', path: 'website/account', domain: 'account.example.org' },
+    ]);
+    const { spec } = await readManifest(dir);
+    expect(spec.components.map((c) => [c.name, c.domain])).toEqual([
+      ['www', undefined],
+      ['account', 'account.example.org'],
+    ]);
+  });
+
+  it("reads a website whose domain is the project's as one that shares it", async () => {
+    const dir = await projectWith([{ name: 'www', type: 'website', path: 'website/www', domain: 'example.com' }]);
+    expect((await readManifest(dir)).spec.components[0]?.domain).toBe('example.com');
+  });
+
+  it.each([
+    [
+      'a domain on a worker',
+      [{ name: 'api', type: 'worker', path: 'edge/workers/api', domain: 'api.example.org' }],
+      'Component "worker/api" in .gco.spec.json has "domain", which only a website holds. Remove "domain" from ' +
+        '"api" in .gco.spec.json.',
+    ],
+    [
+      'a domain that is no host name',
+      [{ name: 'docs', type: 'website', path: 'website/docs', domain: 'https://docs.example.org' }],
+      'Website "docs" in .gco.spec.json has "domain": "https://docs.example.org" is not a host name such as ' +
+        'app.example.com (lowercase letters, digits, hyphens and dots). Write "domain" as the website\'s own host, ' +
+        'such as app.example.com, or remove it for a website on the project\'s "domain".',
+    ],
+    [
+      'a domain that is not a string',
+      [{ name: 'docs', type: 'website', path: 'website/docs', domain: true }],
+      'Website "docs" in .gco.spec.json has "domain": true is not a host name.',
+    ],
+    [
+      'two websites on one domain',
+      [
+        { name: 'docs', type: 'website', path: 'website/docs', domain: 'docs.example.org' },
+        { name: 'help', type: 'website', path: 'website/help', domain: 'docs.example.org' },
+      ],
+      'Website "docs" in .gco.spec.json has "domain": "docs.example.org" is website "help"\'s domain already.',
+    ],
+    [
+      "a domain that is another website's staging host",
+      [
+        { name: 'docs', type: 'website', path: 'website/docs', domain: 'docs.example.org' },
+        { name: 'help', type: 'website', path: 'website/help', domain: 'staging.docs.example.org' },
+      ],
+      'Website "help" in .gco.spec.json has "domain": "staging.docs.example.org" is the staging host of website "docs".',
+    ],
+    [
+      "a domain that is the project's staging host",
+      [{ name: 'status', type: 'website', path: 'website/status', domain: 'staging.example.com' }],
+      'Website "status" in .gco.spec.json has "domain": "staging.example.com" is the staging host of the project.',
+    ],
+  ])('refuses %s, naming the fix', async (_what, components, message) => {
+    const dir = await projectWith(components);
+    await expect(readManifest(dir)).rejects.toThrow(message);
+  });
+});
+
 describe('checkProject — a host\'s classes module', () => {
   async function hostProject(classesModule: string | undefined, i18n = false): Promise<string> {
     const dir = await projectWith([

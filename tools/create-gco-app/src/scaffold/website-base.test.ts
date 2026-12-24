@@ -343,3 +343,52 @@ describe('website base — locale router mounts only at the component root', () 
     expect(ssr).toContain('ASSETS: bindings.assets()');
   });
 });
+
+/**
+ * A website whose manifest entry records a `domain` is alone on that host, so it must render as the sole website of a
+ * project on that domain does, whatever the project's own domain holds: every website template, not a chosen few.
+ */
+describe('website base — a website with a domain of its own renders as the only one on its host', () => {
+  const OWN: Component = { ...MAIN, domain: 'main.example.org' };
+
+  async function differingTemplates(own: TemplateContext, sole: TemplateContext): Promise<string[]> {
+    const differing: string[] = [];
+    for (const relPath of await collectEtaTemplates(WEBSITE_TEMPLATE_DIR)) {
+      const srcPath = path.join(WEBSITE_TEMPLATE_DIR, relPath);
+      const [asOwn, asSole] = await Promise.all([renderTemplate(srcPath, own), renderTemplate(srcPath, sole)]);
+      if (asOwn !== asSole) differing.push(relPath);
+    }
+    return differing;
+  }
+
+  it('beside two websites on the project domain, it renders as the sole website of its own domain', async () => {
+    const own = contextFor([ADMIN, OWN, { type: 'website', name: 'docs', path: 'website/docs' }]);
+    const sole = { ...contextFor([MAIN]), domain: 'main.example.org' };
+    expect(await differingTemplates(own, sole)).toEqual([]);
+    // Denominator: the same graph with no domain on `main` must differ, or the comparison sees nothing.
+    const shared = contextFor([ADMIN, MAIN, { type: 'website', name: 'docs', path: 'website/docs' }]);
+    expect(await differingTemplates(shared, sole)).toEqual(
+      expect.arrayContaining([...WEBSITE_BASE_DEPENDENT_ETA, 'package.json.eta']),
+    );
+  });
+
+  it('a subdomain of the project domain renders as its own root, routed through the project zone', async () => {
+    const sub: Component = { ...MAIN, domain: 'console.example.com' };
+    const rendered = await renderTemplate(
+      path.join(WEBSITE_TEMPLATE_DIR, 'src/config/templates/wrangler.static.template.toml.eta'),
+      contextFor([ADMIN, sub, { type: 'website', name: 'docs', path: 'website/docs' }]),
+    );
+    expect(rendered).toContain('run_worker_first = ["/"]');
+    expect(rendered).toContain('routes = [ { pattern = "staging.console.example.com/*", zone_name = "example.com" } ]');
+    expect(rendered).toContain('routes = [ { pattern = "console.example.com/*", zone_name = "example.com" } ]');
+  });
+
+  it('leaves the other website on the project domain at its root', async () => {
+    const rendered = await renderTemplate(
+      path.join(WEBSITE_TEMPLATE_DIR, 'astro.config.ts.eta'),
+      contextFor([MAIN, { ...ADMIN, domain: 'admin.example.org' }]),
+    );
+    expect(rendered).toContain("base: '/',");
+    expect(rendered).toContain("outDir: 'dist/',");
+  });
+});

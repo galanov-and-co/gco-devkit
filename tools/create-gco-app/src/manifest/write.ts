@@ -115,6 +115,12 @@ export function withI18n(component: Component): Component {
   return { type, name, path: componentPath, i18n: true, ...rest };
 }
 
+/** A website recording its own `domain`, written after its `path` (`websiteHost`). */
+export function withWebsiteDomain(component: Component, domain: string): Component {
+  const { type, name, path: componentPath, ...rest } = component;
+  return { type, name, path: componentPath, domain, ...rest };
+}
+
 /** `component` as a host of `classes`: `"role": "durable-object"` and its class names. */
 export function withHostClasses(component: Component, classes: readonly string[]): Component {
   // A key `component` already has keeps its place, so a re-run writes no key-order diff; a missing one is appended.

@@ -1,5 +1,4 @@
-<% const websiteCount = it.components.filter((c) => c.type === 'website').length; -%>
-<% const isSoleWebsite = websiteCount === 1; -%>
+<% const atRoot = it.websiteHost(it.componentName).atRoot; -%>
 import {
   createBaseConfig,
   createReporters,
@@ -127,9 +126,9 @@ export default defineConfig({
   // populate.
   webServer: PREVIEW_URL.includes('localhost')
     ? {
-<% if (isSoleWebsite) { -%>
-        // Serve `dist/` at the server root. This website is the project's
-        // only one, so `astro.config.ts` sets `base: '/'` and
+<% if (atRoot) { -%>
+        // Serve `dist/` at the server root. This website is the only one on
+        // its host, so `astro.config.ts` sets `base: '/'` and
         // `outDir: 'dist/'` — routes are absolute from `/` and `dist/` holds
         // `index.html` directly.
 <% } else { -%>
