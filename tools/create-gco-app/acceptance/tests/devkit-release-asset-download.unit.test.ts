@@ -14,8 +14,8 @@
  *   1. `github.com/<repo>/releases/download/…` is only served for PUBLIC
  *      repositories. On a private one it answers 404 with the 9-byte body
  *      "Not Found"; the `Authorization:` header does not change that, because
- *      a private repo's assets are only reachable through the API. Every repo
- *      this action runs in is private.
+ *      a private repo's assets are only reachable through the API. The product
+ *      repositories whose deploys call this action are private.
  *   2. `curl` without `--fail` exits 0 on an HTTP error. So the 404 body was
  *      written over BOTH files, announced as "✅ Downloaded", passed the
  *      non-empty guard (9 bytes is not empty), and only surfaced 20 lines later
@@ -31,7 +31,7 @@
  * A gate whose failure text points at the wrong cause costs more than the
  * outage it reports.
  *
- * WHY `.unit.test.ts`. Per `devkit/how-to/update-acceptance-suite.md`, a test
+ * WHY `.unit.test.ts`. Per `devkit/rules/acceptance-suite.md` §6, a test
  * that reads only `DEVKIT_ROOT` — devkit's own actions and workflows — is not a
  * structure-tier acceptance test; as a unit test the default `pnpm test` gates it on every
  * PR. `harness/devkit-root.js` is imported DIRECTLY, not via `harness/index.js`,
@@ -63,8 +63,12 @@ const RELEASE_ASSET_DOWNLOAD_SITES = [
   '.github/actions/verify-artifact-integrity/action.yml',
 ] as const;
 
-/** The pre-fix bug: the browser download URL, which 404s on a private repo. */
-const BROWSER_DOWNLOAD_URL_RE = /https:\/\/github\.com\/[^\s"']*\/releases\/download\//;
+/**
+ * The pre-fix bug: the browser download URL, which 404s on a private repo. docker/compose is public, so its assets are
+ * served there (setup-docker-compose, which also checks a pinned checksum).
+ */
+const BROWSER_DOWNLOAD_URL_RE =
+  /https:\/\/github\.com\/(?!docker\/compose\/)[^\s"']*\/releases\/download\//;
 
 /**
  * Both CI roots, because devkit has two and a scan of one is a scan of half.

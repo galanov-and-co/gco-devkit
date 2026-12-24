@@ -1,5 +1,7 @@
 # Build output
 dist/
+# An SSR build's Build Output (`.cloudflare/output/`) and the types it generates (`.cloudflare/types/`)
+.cloudflare/
 # `pnpm build:release` (SSR): each environment's build waits here while the next one runs
 .release-build/
 

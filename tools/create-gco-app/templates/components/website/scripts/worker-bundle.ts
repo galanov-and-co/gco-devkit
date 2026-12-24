@@ -17,10 +17,7 @@
  * for the reason `mode-artifacts.ts` gives.
  */
 
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-
-import { detectFrontendMode } from './frontend-mode.ts';
+import { detectFrontendMode, modeChosen } from './frontend-mode.ts';
 
 /** Where the bundle lands, relative to the website root; the staging and production `main`. */
 export const WORKER_BUNDLE = 'dist/_worker/index.js';
@@ -31,12 +28,13 @@ export const WORKER_BUNDLE_IGNORE = '_worker/';
 /**
  * Why this website has no Worker to bundle, or `undefined` when it has one.
  *
- * No `wrangler.toml`: the website has not chosen a mode (`pnpm mode:static` writes it), so nothing deploys it. SSR:
- * the Worker is Astro's server build, which the step must not replace.
+ * Neither `wrangler.toml` nor `cloudflare.config.ts`: the website has not chosen a mode (`pnpm mode:static` or
+ * `pnpm mode:ssr` writes one), so nothing deploys it. SSR: the Worker is Astro's server build, which the step must
+ * not replace.
  */
 export async function skipReason(componentDir: string): Promise<string | undefined> {
-  if (!existsSync(path.join(componentDir, 'wrangler.toml'))) {
-    return 'no wrangler.toml, the website has not chosen a mode yet';
+  if (!modeChosen(componentDir)) {
+    return 'no wrangler.toml or cloudflare.config.ts, the website has not chosen a mode yet';
   }
   if ((await detectFrontendMode(componentDir)) === 'ssr') {
     return 'SSR mode, the Worker is the Astro server build';

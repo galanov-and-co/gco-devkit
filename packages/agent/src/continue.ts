@@ -1,16 +1,16 @@
-// Continuing a run (RFC §13, D4): the refusals, and which sessions the continued run wakes with what. No Node
-// built-in: the log is read and repaired through the server sink (D29).
+// Continuing a run: the refusals, and which sessions the continued run wakes with what. No Node
+// built-in: the log is read and repaired through the server sink.
 import type { ToolingLevel } from './contracts.js';
 import type { RunState } from './log.js';
 
-/** The note a holder of an `in_progress` task continues with (RFC §13 item 2). */
+/** The note a holder of an `in_progress` task continues with. */
 export const RESTART_NOTE = 'The run restarted. Check your task and continue.';
 
-/** A call of ours the process died in, as its session reads it at its next start (RFC §13). */
+/** A call of ours the process died in, as its session reads it at its next start. */
 export const unknownOutcome = (tool: string, callId: string): string =>
   `Your call of ${tool} (${callId}) was running when the run stopped; its outcome is unknown.`;
 
-/** Why this agent cannot continue the run its log recorded, or undefined (RFC §13). */
+/** Why this agent cannot continue the run its log recorded, or undefined. */
 export function continueRefusal(
   runId: string,
   state: RunState,
@@ -21,7 +21,7 @@ export function continueRefusal(
   },
 ): string | undefined {
   const recorded = state.recorded;
-  // A log with no top session is a run whose top session was never acknowledged: it starts afresh (D29 S1).
+  // A log with no top session is a run whose top session was never acknowledged: it starts afresh.
   if (recorded === undefined) return `run ${runId} has a log with no run.started to continue`;
   // 0.3.0's `image()` was a run with a log; a job now has no run, so such a log is not read.
   if (recorded.kind === 'media')
@@ -48,7 +48,7 @@ export interface WakeItem {
 /**
  * The sessions to wake, in order: the top session with `input`, when it was acknowledged; each holder of an
  * `in_progress` task with the note; each session with undelivered messages, with them. A session under several items
- * is woken once (D4).
+ * is woken once.
  */
 export function wakePlan(state: RunState): WakeItem[] {
   const items = new Map<string, WakeItem>();

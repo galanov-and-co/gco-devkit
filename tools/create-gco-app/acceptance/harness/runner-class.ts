@@ -3,8 +3,9 @@
  *
  * Reusable jobs no longer accept a caller-selected runner. Each routable job
  * owns the single organization-variable fleet route; deliberately excluded
- * jobs keep literal `ubuntu-latest`. The fleet is ARM64, so the fleet route
- * falls back to the hosted ARM64 label when the variable is unset.
+ * jobs keep a literal hosted label, `ubuntu-latest` or `ubuntu-slim`. The fleet
+ * is ARM64, so the fleet route falls back to the hosted ARM64 label when the
+ * variable is unset.
  *
  * These helpers are pure so the owning unit test can prove every rejection in
  * both directions without mutating a real workflow.
@@ -18,6 +19,17 @@ export const RUNNER_ROUTE_EXPRESSIONS = {
 } as const;
 
 export type RunnerRoute = keyof typeof RUNNER_ROUTE_EXPRESSIONS;
+
+/**
+ * The hosted route's second literal: GitHub's 1-vCPU container runner, a third of
+ * `ubuntu-latest`'s per-minute rate. It has no Docker daemon and ends any job at 15 minutes, so it
+ * carries only short hosted jobs that run no container (`devkit/rules/reusable-workflows.md` §10).
+ * Hosted all the same: a job on it never reaches the self-hosted fleet.
+ */
+export const HOSTED_SLIM_LABEL = "ubuntu-slim";
+
+/** The slim runner's own job cap, in minutes: a longer job is killed whatever it declares. */
+export const HOSTED_SLIM_MAX_MINUTES = 15;
 
 /** The one organization variable a fleet route may read. */
 const FLEET_ROUTE_VARIABLE = "GCO_RUNNER";
@@ -64,6 +76,7 @@ export function routeForRunsOn(runsOn: string): RunnerRoute | undefined {
   for (const [route, expression] of Object.entries(RUNNER_ROUTE_EXPRESSIONS)) {
     if (runsOn === expression) return route as RunnerRoute;
   }
+  if (runsOn === HOSTED_SLIM_LABEL) return "HOSTED";
   return undefined;
 }
 
@@ -90,8 +103,8 @@ function runsOnKind(value: unknown): string {
  *
  * Refusal rather than classification is deliberate. `devkit/rules/reusable-workflows.md` §10
  * defines exactly two routes, and both are scalar strings: the exact
- * `${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}` expression and the literal
- * `ubuntu-latest`. A label sequence or a runner-group mapping hard-pins the job to
+ * `${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}` expression and a literal hosted
+ * label (`ubuntu-latest` or `ubuntu-slim`). A label sequence or a runner-group mapping hard-pins the job to
  * specific runners, bypassing both the `vars.*` indirection that makes the route
  * reversible and the explicit hosted fallback the rule mandates — so it
  * is outside the contract by construction, and classifying it would require inventing
@@ -158,7 +171,7 @@ export function validateJobRouting(
   if (!routing.route) {
     problems.push(
       `${where}: runs-on must be the exact ${RUNNER_ROUTE_EXPRESSIONS.FLEET} ` +
-        `expression, or literal ubuntu-latest`,
+        `expression, or literal ubuntu-latest or ${HOSTED_SLIM_LABEL}`,
     );
   } else if (expectedRoute && routing.route !== expectedRoute) {
     problems.push(

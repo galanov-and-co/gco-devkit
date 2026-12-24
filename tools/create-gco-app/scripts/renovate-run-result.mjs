@@ -5,8 +5,8 @@
  *   node tools/create-gco-app/scripts/renovate-run-result.mjs <log file>
  *   RETRY=true node tools/create-gco-app/scripts/renovate-run-result.mjs <log file>
  *
- * `devkit-renovate.yml` runs it after each Renovate step on the JSON-lines log file Renovate writes
- * (`RENOVATE_LOG_FILE`). It reads the last `Repository finished` record and writes `aborted=true` to
+ * gco-portfolio's `devkit-renovate.yml`, which runs gco-devkit's Renovate, runs it after each Renovate step on the
+ * JSON-lines log file Renovate writes (`RENOVATE_LOG_FILE`). It reads the last `Repository finished` record and writes `aborted=true` to
  * `$GITHUB_OUTPUT` when its `result` is `repository-changed`, else `aborted=false`.
  *
  * WHY. Renovate clones once per run and pushes each branch with `--force-with-lease`, so a branch that moved after

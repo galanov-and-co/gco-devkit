@@ -8,8 +8,9 @@
  *
  * The registry install is the one thing stood in for. The injected `pnpm` runs, for `install`, lefthook's own
  * postinstall script from this workspace, in the target directory and the environment `createProject` hands it,
- * which is what the real install runs there; and for `exec lefthook install`, the same lefthook binary. `git init`,
- * the commit and lefthook's decisions are real.
+ * which is what the real install runs there, and writes a minimal lockfile (`STAND_IN_LOCKFILE`) so step 10.2 pins
+ * the released Worker; and for `exec lefthook install`, the same lefthook binary. `git init`, the commit and
+ * lefthook's decisions are real.
  */
 
 import { execFile } from 'node:child_process';
@@ -81,8 +82,14 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 });
 
-/** The `pnpm` stand-in. `fail` names a command that exits non-zero. */
-function pnpmStandIn(fail?: string): {
+/**
+ * The `pnpm` stand-in. `fail` names a command that exits non-zero; `lockfile` is what `install` writes, and `null`
+ * writes none.
+ */
+function pnpmStandIn(
+  fail?: string,
+  lockfile: string | null = STAND_IN_LOCKFILE,
+): {
   run: (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void>;
   calls: string[];
 } {
@@ -96,6 +103,7 @@ function pnpmStandIn(fail?: string): {
         cwd: targetDir,
         env: { ...applyRunEnvironment(environment), INIT_CWD: targetDir },
       });
+      if (lockfile !== null) await writeFile(path.join(targetDir, 'pnpm-lock.yaml'), lockfile, 'utf-8');
     } else if (command === 'exec lefthook install') {
       await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir, env: applyRunEnvironment(environment) });
     }
@@ -103,6 +111,32 @@ function pnpmStandIn(fail?: string): {
   };
   return { run, calls };
 }
+
+/**
+ * The lockfile the stand-in install writes, shaped as pnpm 11 writes one: the package manager's own document, then
+ * the project's, whose importers include the one package release-please releases here, the `api` Worker.
+ */
+const STAND_IN_LOCKFILE = `lockfileVersion: '9.0'
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .: {}
+
+  edge/workers/api:
+    devDependencies:
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.0.0
+
+snapshots:
+
+  wrangler@4.0.0: {}
+`;
+
+/** A lockfile `release-deps.mjs` refuses: the Worker's dependency is a `file:` one, whose code no line pins. */
+const FILE_DEPENDENCY_LOCKFILE = STAND_IN_LOCKFILE.replace('version: 4.0.0', 'version: file:../wrangler');
 
 const NO_SCHEMA = (): Promise<CommandOutcome> => Promise.resolve({ exitCode: 0, output: '' });
 
@@ -142,13 +176,14 @@ async function scaffold(options: {
   install: boolean;
   git: boolean;
   fail?: string;
+  lockfile?: string | null;
   parent?: string;
   runIssueSchemaCommand?: CommandRunner;
 }) {
   const name = `cga-hooks-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const targetDir = path.join(options.parent ?? tmpdir(), name);
   tempDirs.push(options.parent ?? targetDir);
-  const pnpm = pnpmStandIn(options.fail);
+  const pnpm = pnpmStandIn(options.fail, options.lockfile);
   const result = await createProject({
     projectName: 'hooks-probe',
     org: 'test-org',
@@ -188,6 +223,15 @@ describe('createProject — step 11, the git hooks', () => {
     // The commit the hooks would refuse (it is on `main`) was made before them.
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
     expect(result.gitHooksPending).toBe(false);
+    expect(result.releaseDepsPending).toBe(false);
+    // Step 10.2 pinned the released Worker from the install's lockfile, before the initial commit took the tree in.
+    const { stdout: committed } = await execFileAsync('git', ['ls-tree', '-r', '--name-only', 'HEAD'], {
+      cwd: targetDir,
+    });
+    expect(committed.split('\n')).toContain('edge/workers/api/release-deps.txt');
+    expect(await readFile(path.join(targetDir, 'edge/workers/api/release-deps.txt'), 'utf-8')).toMatch(
+      /^wrangler@4\.0\.0$/m,
+    );
   }, 180_000);
 
   it('reports a failed hook install instead of aborting the scaffold', async () => {
@@ -198,6 +242,26 @@ describe('createProject — step 11, the git hooks', () => {
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
   }, 180_000);
 
+  it('reports release-deps.txt as pending instead of aborting when release-deps.mjs refuses the lockfile', async () => {
+    const { targetDir, result } = await scaffold({ install: true, git: true, lockfile: FILE_DEPENDENCY_LOCKFILE });
+
+    expect(result.releaseDepsPending).toBe(true);
+    expect(existsSync(path.join(targetDir, 'edge/workers/api/release-deps.txt'))).toBe(false);
+    // The steps after it still ran: the initial commit, then the hooks.
+    expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
+    expect(await hook(targetDir, 'pre-commit')).toMatch(/lefthook/);
+    expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+
+  it('reports release-deps.txt as pending when the install wrote no lockfile: nothing to pin from yet', async () => {
+    const { targetDir, result } = await scaffold({ install: true, git: true, lockfile: null });
+
+    expect(existsSync(path.join(targetDir, 'pnpm-lock.yaml'))).toBe(false);
+    expect(result.releaseDepsPending).toBe(true);
+    expect(existsSync(path.join(targetDir, 'edge/workers/api/release-deps.txt'))).toBe(false);
+    expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
+  }, 180_000);
+
   it('installs no hooks without an install: lefthook is not there yet', async () => {
     const { targetDir, result, calls } = await scaffold({ install: false, git: true });
 
@@ -205,6 +269,9 @@ describe('createProject — step 11, the git hooks', () => {
     expect(await hook(targetDir, 'pre-commit')).toBeUndefined();
     expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
     expect(result.gitHooksPending).toBe(false);
+    // No install wrote a lockfile, so the released Worker's release-deps.txt is reported as still to write.
+    expect(result.releaseDepsPending).toBe(true);
+    expect(existsSync(path.join(targetDir, 'edge/workers/api/release-deps.txt'))).toBe(false);
   }, 180_000);
 
   it('installs no hooks without git: there is no repository to hold them', async () => {

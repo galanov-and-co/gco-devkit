@@ -11,6 +11,7 @@ export const BOT_EMAIL: string;
 export const READ_TOKEN_VAR: string;
 export const PUSH_TOKEN_VAR: string;
 export const COMMIT_MESSAGE: string;
+export const CLEANUP_BRANCH: string;
 export const RECORDS_MAP: readonly RecordsMapRow[];
 export const COMPAT_DATE: RecordsMapRow;
 export const REGISTRY_VAR: string;

@@ -1,7 +1,7 @@
 // Every write this package makes, as a GraphQL document.
 //
-// Each replaces a `gh` subcommand `gco-portfolio/scripts/work.mjs` shelled out to, for the
-// reason D6 records: a `gh project` / `gh issue` call cannot select `rateLimit`, so its cost
+// Each replaces a `gh` subcommand `gco-portfolio/scripts/work.mjs` shelled out to,
+// because a `gh project` / `gh issue` call cannot select `rateLimit`, so its cost
 // is invisible to the budget. Free text travels as a VARIABLE (`$title`, `$body`), never
 // inlined — a raw newline is not legal inside a GraphQL string literal.
 
@@ -84,7 +84,7 @@ export const ISSUE_FIELD_WRITE_CONFIRMATION =
 /**
  * Many issue-field writes in one request, each under a bare index-derived alias.
  *
- * Used ONLY by the one-off migration copy (plan step 4.9), never by a verb: a verb's writes
+ * Used ONLY by the one-off migration copy, never by a verb: a verb's writes
  * stay one per request so the fail-loud footer can attribute a partial write, while the copy
  * has thousands to make and reads its own reply alias by alias to the same end.
  */
@@ -94,7 +94,7 @@ export function buildSetIssueFieldBatch(writes: readonly IssueFieldWrite[]): str
 }
 
 /**
- * One organization issue field's value on one ISSUE (plan step 4.4).
+ * One organization issue field's value on one ISSUE.
  *
  * `setIssueFieldValue` takes a LIST of field writes, so several fields could ride one request.
  * They deliberately do not: each write is reported and accounted for on its own, and the
@@ -149,9 +149,9 @@ export function buildAddCommentMutation({ subjectId }: { subjectId: string }): s
 /**
  * Apply a label to an EXISTING issue — replaces `gh issue edit --add-label`.
  *
- * `createIssue` carries `labelIds` of its own, so until `set --escalate` (plan step 5.0)
- * nothing applied a label after creation. GitHub takes a repeat application without
- * complaint, so a retry costs a request and changes nothing.
+ * `createIssue` carries `labelIds` of its own, so only `set --escalate` applies a label
+ * after creation. GitHub takes a repeat application without complaint, so a retry costs a
+ * request and changes nothing.
  */
 export function buildAddLabelMutation({
   labelableId,

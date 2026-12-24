@@ -1,9 +1,8 @@
 /**
  * Run in a fresh Node process (`react-native.integration.test.ts`): the `./react-native` entry, then the FormatJS
- * data of the 7 registry languages of Hermes' 10 (PD-133 excluded ab, bua and ceb) as a mobile app imports it after
- * the entry, then each one's relative time of 3 days, and message plurals through `Intl.PluralRules` and
- * `pluralRuleFor`. Prints `{ code: string | { threw: message }, 'plural <tag> <counts>': [rules, rules],
- * fractions: { label: rule }, ... }` as JSON.
+ * data of the 7 languages in `HERMES`, as a mobile app imports it after the entry, then each one's relative time of 3
+ * days, and message plurals through `Intl.PluralRules` and `pluralRuleFor`. Prints one JSON object:
+ * `{ code: string | { threw: message }, 'plural <tag> <counts>': [rules, rules], fractions: { label: rule }, ... }`.
  */
 import '../../src/react-native/index.ts';
 

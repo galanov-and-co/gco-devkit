@@ -19,18 +19,17 @@
 # are re-probed (packages/i18n/README.md, "Re-probing the engines").
 #
 # ITS OWN WORKFLOW, because the engines are not in gco-devkit's install and the check matters
-# only when `packages/i18n/` changes. A `paths:` filter sits on the trigger, as
-# `devkit-issues-schema-verify.yml` does for `packages/issues/**`. The filter is the whole
+# only when `packages/i18n/` changes. A `paths:` filter sits on the trigger. The filter is the whole
 # package: the probe, the registry, the verdicts and the engine pins all live under it. This
 # file is in the filter too, so an edit to the check runs the check. It is not a required check:
 # a pull request that changes nothing under the filter does not run it, and one that does may
 # merge while it is red.
 #
-# HEAVY (galanov-and-co/gco-portfolio#236): about USD 10 a month of hosted minutes on this private repository, so the job
-# runs only under the standard heavy gate. A pull request or push here skips it; run `pnpm -C packages/i18n test:engines`
-# locally, or dispatch this workflow (`gh workflow run devkit-i18n-engines.yml --repo galanov-and-co/gco-devkit --ref
-# <branch>`), before merging a change under `packages/i18n/`. A public gco-devkit runs it on every matching pull request
-# again, as does the org variable GCO_HEAVY_CI set to 'true'.
+# HEAVY (galanov-and-co/gco-portfolio#236): the job runs only under the standard heavy gate. gco-devkit is public, so
+# every pull request and every push to `main` that matches the `paths:` filter runs it, on hosted minutes a public
+# repository is not billed for. A private copy skips it on a pull request or push unless the org variable GCO_HEAVY_CI
+# is 'true'; there, run `pnpm -C packages/i18n test:engines` locally, or dispatch this workflow (`gh workflow run
+# devkit-i18n-engines.yml --repo <owner>/<repo> --ref <branch>`), before merging a change under `packages/i18n/`.
 
 name: i18n registry engines
 
@@ -80,7 +79,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: |
             pnpm-lock.yaml

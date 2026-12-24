@@ -5,6 +5,7 @@ import {
   createProject,
   GIT_HOOKS_PENDING_NOTICE,
   OPENAPI_CODEGEN_PENDING_NOTICE,
+  RELEASE_DEPS_PENDING_NOTICE,
 } from '../create.js';
 import { formatUnboundNotice } from '../add.js';
 import { DEFAULT_I18N } from '../manifest/read.js';
@@ -229,7 +230,7 @@ export function registerCreate(program: Command): void {
 
         spinner.stop(`Project "${projectName}" created at ${targetDir}`);
 
-        // F15: surface worker/go components left unbound by an ambiguous DB
+        // Surface worker/go components left unbound by an ambiguous DB
         // spec, naming the `add binding` remedy. Also recorded in README.md.
         const unboundNotice = formatUnboundNotice(result.unboundComponents);
         if (unboundNotice.length > 0) {
@@ -237,6 +238,9 @@ export function registerCreate(program: Command): void {
         }
         if (result.openapiCodegenPending) {
           p.log.warn(OPENAPI_CODEGEN_PENDING_NOTICE);
+        }
+        if (result.releaseDepsPending) {
+          p.log.warn(RELEASE_DEPS_PENDING_NOTICE);
         }
         if (result.gitHooksPending) {
           p.log.warn(GIT_HOOKS_PENDING_NOTICE);

@@ -96,7 +96,7 @@ const echo = defineTool({
 const texts = (events: RunStreamEvent[]) =>
   events.flatMap((e) => (e.type === 'text' ? [e.delta] : []));
 
-describe('a harness that skips acknowledged (D29 S1)', () => {
+describe('a harness that skips acknowledged', () => {
   it('refuses a turn end with no acknowledged before it: unknown, its text never streamed', async () => {
     const { agent, logged } = rawAgent((q) => {
       q.push({ type: 'text', delta: 'a' });
@@ -152,7 +152,7 @@ describe('a session whose events end without a result', () => {
   });
 });
 
-describe('close() that throws synchronously (D20)', () => {
+describe('close() that throws synchronously', () => {
   it('is logged as session.closeFailed, an Error or not, and the run still ends done', async () => {
     for (const thrown of [new Error('sync boom'), 'plain boom']) {
       const { agent, logged } = rawAgent(
@@ -177,7 +177,7 @@ describe('close() that throws synchronously (D20)', () => {
   });
 });
 
-describe('our tools from a raw harness (D13)', () => {
+describe('our tools from a raw harness', () => {
   it('answers an unknown tool, a non-string result, an undefined result, and a call after the turn', async () => {
     const results: ToolResult[] = [];
     let late: Promise<ToolResult> | undefined;
@@ -259,7 +259,7 @@ describe('a session whose events iterator throws', () => {
   });
 });
 
-describe('settleAll: the final event waits for every close() (D20)', () => {
+describe('settleAll: the final event waits for every close()', () => {
   it('awaits a close() pushed while the wait is pending', async () => {
     const order: string[] = [];
     const closes: Promise<void>[] = [];
@@ -288,7 +288,7 @@ describe('settleAll: the final event waits for every close() (D20)', () => {
   });
 });
 
-describe('text after a failed append (D29)', () => {
+describe('text after a failed append', () => {
   // Appends: run.started, session.created, model.attempted, turn.started; `early` streams after the fourth.
   const early = (dir: string) =>
     rawAgent(

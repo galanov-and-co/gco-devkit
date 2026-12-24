@@ -64,11 +64,13 @@
 // also why the verdict and the refusal message tell them apart rather than reporting one
 // generic "exempt".
 //
-// AN AUTHOR-TYPE RULE WOULD NOT HAVE WORKED. Measured on live pull requests: Renovate and
-// release-please open theirs under a human PAT (`agalanov-n`, `user.type: User`) because
-// the built-in token triggers no workflows, and a release pull request that cannot report
-// a required check can never merge. Only Dependabot is `type: Bot`. So a rule keyed on the
-// author would cover one bot of three while looking like it covered all of them.
+// AN AUTHOR-TYPE RULE WOULD NOT TELL THE BOTS APART. Renovate and release-please open theirs
+// with the organisation's GitHub App token (`galanov-and-co-bot`, `type: Bot`) because runs
+// started by the built-in token never report a check (a private repository gets none, a
+// public one gets runs held for approval), and a release pull request that cannot report a
+// required check can never merge. Any workflow that mints that token opens pull requests as
+// the same author, so the author names the credential, not the job that used it. A rule
+// keyed on the author would exempt every pull request the App opens.
 //
 // THE LABEL IS CORROBORATED BY THE HEAD REF (gco-devkit#277). A label is applied by anyone
 // with write access, so on its own `bot` lets an author — an autonomous agent included —
@@ -168,7 +170,9 @@ export const BOT_LABEL = 'bot';
  * every `bot`-labelled pull request in the organisation's repositories: each head ref starts
  * with one of them. `render/` was added ahead of the platform bot's first pull request, so it
  * was not measured. `stale-overrides/remove` is the branch `gco-check-overrides.yml` opens its
- * pull request from (gco-devkit#1468), also added ahead of its first pull request.
+ * pull request from (gco-devkit#1468), also added ahead of its first pull request, as was
+ * `release-age-exceptions/remove`, the branch of the release-age clean-up (gco-portfolio's
+ * `release-age-exceptions.yml`).
  */
 export const BOT_BRANCH_PREFIXES = Object.freeze([
   'renovate/',
@@ -176,6 +180,7 @@ export const BOT_BRANCH_PREFIXES = Object.freeze([
   'release-please--',
   'render/',
   'stale-overrides/',
+  'release-age-exceptions/',
 ]);
 
 /**

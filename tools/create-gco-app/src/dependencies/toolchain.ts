@@ -37,4 +37,4 @@
  * `ARG COREPACK_VERSION`, an image devkit publishes rather than renders.
  */
 // renovate: datasource=npm depName=corepack
-export const COREPACK_VERSION = '0.36.0';
+export const COREPACK_VERSION = '0.37.0';

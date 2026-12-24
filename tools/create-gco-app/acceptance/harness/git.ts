@@ -34,11 +34,7 @@ export interface GitScaffold {
 }
 
 /** Run a git command in `cwd`; never throws on non-zero (caller asserts). */
-export function git(
-  cwd: string,
-  args: string[],
-  timeout = 60_000,
-): Promise<CommandResult> {
+export function git(cwd: string, args: string[], timeout = 60_000): Promise<CommandResult> {
   return runCommand('git', args, { cwd, timeout });
 }
 
@@ -75,25 +71,14 @@ export async function initGitScaffold(worktree: string): Promise<GitScaffold> {
   await mustSucceed(git(worktree, ['init', '--initial-branch=main']));
   // Repo-local identity only — never mutate the host's global git config.
   await mustSucceed(git(worktree, ['config', 'user.name', 'Acceptance Suite']));
-  await mustSucceed(
-    git(worktree, ['config', 'user.email', 'acceptance@local.test']),
-  );
+  await mustSucceed(git(worktree, ['config', 'user.email', 'acceptance@local.test']));
   await mustSucceed(git(worktree, ['config', 'commit.gpgsign', 'false']));
-  await mustSucceed(
-    git(worktree, ['remote', 'add', 'origin', bareRemote]),
-  );
+  await mustSucceed(git(worktree, ['remote', 'add', 'origin', bareRemote]));
 
   // Baseline commit — hooks off for THIS commit so the clean baseline lands
   // regardless of placeholder-readiness (gco-doctor would otherwise block it).
   await mustSucceed(git(worktree, ['add', '-A']));
-  await mustSucceed(
-    git(worktree, [
-      'commit',
-      '--no-verify',
-      '-m',
-      'chore: baseline scaffold',
-    ]),
-  );
+  await mustSucceed(git(worktree, ['commit', '--no-verify', '-m', 'chore: baseline scaffold']));
 
   // `origin/main` at the baseline, as a clone would have it. The `i18n-scope`
   // commit-msg hook compares with it (`--base origin/main`) and fetches it when
@@ -134,14 +119,10 @@ export async function initGitScaffold(worktree: string): Promise<GitScaffold> {
 export async function initGitHistory(worktree: string): Promise<void> {
   await mustSucceed(git(worktree, ['init', '--initial-branch=main']));
   await mustSucceed(git(worktree, ['config', 'user.name', 'Acceptance Suite']));
-  await mustSucceed(
-    git(worktree, ['config', 'user.email', 'acceptance@local.test']),
-  );
+  await mustSucceed(git(worktree, ['config', 'user.email', 'acceptance@local.test']));
   await mustSucceed(git(worktree, ['config', 'commit.gpgsign', 'false']));
   await mustSucceed(git(worktree, ['add', '-A']));
-  await mustSucceed(
-    git(worktree, ['commit', '--no-verify', '-m', 'chore: baseline scaffold']),
-  );
+  await mustSucceed(git(worktree, ['commit', '--no-verify', '-m', 'chore: baseline scaffold']));
 }
 
 /** Clean up a git scaffold's bare remote (the worktree is its caller's copy). */
@@ -163,11 +144,10 @@ export function lefthookRun(
   hook: string,
   timeout = 6 * 60_000,
 ): Promise<CommandResult> {
-  return runCommand(
-    'pnpm',
-    ['exec', 'lefthook', 'run', hook, '--verbose', '--force'],
-    { cwd: worktree, timeout },
-  );
+  return runCommand('pnpm', ['exec', 'lefthook', 'run', hook, '--verbose', '--force'], {
+    cwd: worktree,
+    timeout,
+  });
 }
 
 /**
@@ -183,7 +163,7 @@ export function lefthookRun(
  * naturally without `--force`.
  *
  * The exit code does NOT say whether the command skipped. lefthook ≤2.1.12
- * exits 0 for a skip and for a misspelt name alike; 2.1.14
+ * exits 0 for a skip and for a misspelt name alike; ≥2.1.14
  * (evilmartians/lefthook#1512) exits 1 for both. Read a skip with
  * {@link lefthookSkipVerdict} and the exit with {@link lefthookNoOpExitAccepted}.
  */
@@ -193,11 +173,10 @@ export function lefthookRunCommand(
   command: string,
   timeout = 6 * 60_000,
 ): Promise<CommandResult> {
-  return runCommand(
-    'pnpm',
-    ['exec', 'lefthook', 'run', hook, '--command', command, '--verbose'],
-    { cwd: worktree, timeout },
-  );
+  return runCommand('pnpm', ['exec', 'lefthook', 'run', hook, '--command', command, '--verbose'], {
+    cwd: worktree,
+    timeout,
+  });
 }
 
 /**
@@ -215,7 +194,10 @@ const GLOB_SKIP_REASONS = [
 /** Whether a NO-OP-SAFE run shows the named job skipped on its glob. */
 export interface LefthookSkipVerdict {
   readonly skipped: boolean;
-  /** The glob-skip reason lefthook printed, when it printed one for this job. */
+  /**
+   * The glob-skip reason lefthook printed for this job. Null when it printed
+   * none: no skip, or lefthook ≥2.3, which prints no skip line at all.
+   */
   readonly reason: (typeof GLOB_SKIP_REASONS)[number] | null;
 }
 
@@ -233,24 +215,45 @@ function escapeRegExp(text: string): string {
 /**
  * Did lefthook skip THIS job because its glob matched nothing?
  *
- * The skip line is `│  <name> (skip) <reason>`. The match is anchored on both
- * sides of the name, so a sibling whose name contains it (`main-format-extra`)
- * does not count, and it requires one of {@link GLOB_SKIP_REASONS}. The #1512
- * error is not evidence of a skip: a misspelt name prints it with no skip line.
- * The skip line does not name the hook; {@link lefthookNoOpExitAccepted} does.
+ * lefthook ≤2.2 prints the skip line `│  <name> (skip) <reason>`. The match is
+ * anchored on both sides of the name, so a sibling whose name contains it
+ * (`main-format-extra`) does not count, and it requires one of
+ * {@link GLOB_SKIP_REASONS}. The skip line does not name the hook;
+ * {@link lefthookNoOpExitAccepted} does.
+ *
+ * lefthook ≥2.3 moved skips into its end-of-run table, which a `--command` run
+ * that only skipped never prints: its whole verdict is exit 1 with exactly the
+ * #1512 line for this job and hook. A misspelt name prints the same line, so
+ * that alone does not prove the job exists. The same spec's FIRES or NO-OP-SAFE
+ * control row does: that row runs the same name on a matching file.
  */
-export function lefthookSkipVerdict(output: string, name: string): LefthookSkipVerdict {
+export function lefthookSkipVerdict(
+  exitCode: number,
+  output: string,
+  name: string,
+  hook: string,
+): LefthookSkipVerdict {
   const line = new RegExp(
     `^(?:│)?[ \\t]*${escapeRegExp(name)} \\(skip\\) (${GLOB_SKIP_REASONS.map(escapeRegExp).join('|')})[ \\t]*$`,
     'mu',
   ).exec(stripAnsi(output));
   const reason = (line?.[1] ?? null) as LefthookSkipVerdict['reason'];
-  return { skipped: reason !== null, reason };
+  if (reason !== null) return { skipped: true, reason };
+  return { skipped: exitCode === 1 && only1512Line(output, name, hook), reason: null };
+}
+
+/** The output's only `Error:` line is the #1512 line for this job and hook. */
+function only1512Line(output: string, name: string, hook: string): boolean {
+  const errors = stripAnsi(output)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('Error:'));
+  return errors.length === 1 && errors[0] === lefthook1512Line(name, hook);
 }
 
 /**
- * The line lefthook 2.1.14 (evilmartians/lefthook#1512) prints, and exits 1 on,
- * when the job `--command` named only skipped.
+ * The line lefthook ≥2.1.14 (evilmartians/lefthook#1512) prints, and exits 1
+ * on, when the job `--command` named only skipped.
  */
 export function lefthook1512Line(name: string, hook: string): string {
   return `Error: failed to run the hook: no job matching ${name} found in hook "${hook}"`;
@@ -259,7 +262,7 @@ export function lefthook1512Line(name: string, hook: string): string {
 /**
  * Is a NO-OP-SAFE run's exit what a skip produces? Exit 0 (lefthook ≤2.1.12),
  * or exit 1 whose only line starting `Error:` is the #1512 line for this job
- * and hook (2.1.14). Anything else — another code, a #1512 line naming another
+ * and hook (≥2.1.14). Anything else — another code, a #1512 line naming another
  * job or hook, or a second `Error:` line before or after it — is a failure, not
  * a skip. Only lines starting `Error:` are counted; that is enough because the
  * caller also requires the job's own glob-skip line, which a job that ran never
@@ -272,19 +275,11 @@ export function lefthookNoOpExitAccepted(
   hook: string,
 ): boolean {
   if (exitCode === 0) return true;
-  if (exitCode !== 1) return false;
-  const errors = stripAnsi(output)
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith('Error:'));
-  return errors.length === 1 && errors[0] === lefthook1512Line(name, hook);
+  return exitCode === 1 && only1512Line(output, name, hook);
 }
 
 /** `git add` specific files (relative to the worktree). */
-export function gitStage(
-  worktree: string,
-  files: string[],
-): Promise<CommandResult> {
+export function gitStage(worktree: string, files: string[]): Promise<CommandResult> {
   return git(worktree, ['add', ...files]);
 }
 
@@ -305,10 +300,7 @@ export function gitCommit(
  * Returns the result without throwing; the "Blocks" assertion checks
  * `exitCode !== 0`.
  */
-export function gitPush(
-  worktree: string,
-  timeout = 8 * 60_000,
-): Promise<CommandResult> {
+export function gitPush(worktree: string, timeout = 8 * 60_000): Promise<CommandResult> {
   // Pushes whichever branch is checked out. Hardcoding `main` here would push
   // the wrong ref after initGitScaffold branches, and would mask
   // `prevent-push-to-main` by never pushing from `main` at all.
@@ -378,9 +370,7 @@ export async function withUnpushedCommit<T>(
   const branch = (
     await mustSucceed(git(worktree, ['symbolic-ref', '--short', 'HEAD']))
   ).stdout.trim();
-  const bare = (
-    await mustSucceed(git(worktree, ['remote', 'get-url', 'origin']))
-  ).stdout.trim();
+  const bare = (await mustSucceed(git(worktree, ['remote', 'get-url', 'origin']))).stdout.trim();
   const tracking = `refs/remotes/origin/${branch}`;
   const bareRef = `refs/heads/${branch}`;
   // What to restore. An absent ref or upstream reads back as null.
@@ -402,9 +392,7 @@ export async function withUnpushedCommit<T>(
   try {
     await mustSucceed(git(bare, ['fetch', worktree, `${bareRef}:${bareRef}`]));
     await mustSucceed(git(worktree, ['fetch', 'origin', `${bareRef}:${tracking}`]));
-    await mustSucceed(
-      git(worktree, ['branch', `--set-upstream-to=origin/${branch}`]),
-    );
+    await mustSucceed(git(worktree, ['branch', `--set-upstream-to=origin/${branch}`]));
     const paths = Object.keys(files);
     for (const [relPath, content] of Object.entries(files)) {
       await writeWorktreeFile(worktree, relPath, content);
@@ -434,7 +422,8 @@ export async function withUnpushedCommit<T>(
     const failures: string[] = [];
     const step = async (what: string, run: Promise<CommandResult>): Promise<void> => {
       const r = await run;
-      if (r.exitCode !== 0) failures.push(`${what} (exit ${String(r.exitCode)}): ${r.output.trim()}`);
+      if (r.exitCode !== 0)
+        failures.push(`${what} (exit ${String(r.exitCode)}): ${r.output.trim()}`);
     };
     await step('reset --hard baseline', git(worktree, ['reset', '--hard', baseline]));
     const currentUpstream = await git(worktree, ['config', `branch.${branch}.merge`]);
@@ -488,15 +477,8 @@ export async function stagedPaths(worktree: string): Promise<string[]> {
  * --name-only`). The `stage_fixed` assertion uses this to confirm a
  * `--fix`-hook re-staged the file it auto-corrected.
  */
-export async function isStaged(
-  worktree: string,
-  relPath: string,
-): Promise<boolean> {
-  const result = await git(worktree, [
-    'diff',
-    '--cached',
-    '--name-only',
-  ]);
+export async function isStaged(worktree: string, relPath: string): Promise<boolean> {
+  const result = await git(worktree, ['diff', '--cached', '--name-only']);
   const staged = result.stdout
     .split('\n')
     .map((l) => l.trim())
@@ -508,18 +490,13 @@ export async function isStaged(
  * Read the working-tree content of a path via `git show :<path>` (the STAGED
  * blob). Used by `stage_fixed` to confirm the staged content is the fixed one.
  */
-export async function stagedContent(
-  worktree: string,
-  relPath: string,
-): Promise<string> {
+export async function stagedContent(worktree: string, relPath: string): Promise<string> {
   const result = await git(worktree, ['show', `:${relPath}`]);
   return result.stdout;
 }
 
 /** Throw with full output if a git/lefthook step that MUST succeed did not. */
-async function mustSucceed(
-  resultPromise: Promise<CommandResult>,
-): Promise<CommandResult> {
+async function mustSucceed(resultPromise: Promise<CommandResult>): Promise<CommandResult> {
   const result = await resultPromise;
   if (result.exitCode !== 0) {
     throw new Error(

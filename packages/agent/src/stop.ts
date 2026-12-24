@@ -1,4 +1,4 @@
-// The stopping routine (D27): the one way a run ends, and the core's one caller of a session's `interrupt()` and
+// The stopping routine: the one way a run ends, and the core's one caller of a session's `interrupt()` and
 // `kill()`. It fixes the run's end on entry, aborts our handlers' signal, interrupts every active session (its turn,
 // or its attempt in flight), waits up to `timeoutMs` for them, kills what is left, then lets the run log
 // `run.stopped` and finish. Later entries change nothing, except that one with `timeoutMs: 0` cuts an active wait,
@@ -17,17 +17,17 @@ export interface RunEnd {
 export interface StopTarget {
   /** The session object of its attempt in flight or its active turn; null when it has none. */
   readonly harnessSession: HarnessSession | null;
-  /** Called before `interrupt()` or `kill()`: whatever ends from now on is logged `aborted` (D6). */
+  /** Called before `interrupt()` or `kill()`: whatever ends from now on is logged `aborted`. */
   markStopped(): void;
-  /** Called after `kill()`: what never confirmed is logged `aborted`, and the session is no longer active (D27). */
+  /** Called after `kill()`: what never confirmed is logged `aborted`, and the session is no longer active. */
   killed(): void;
 }
 
 /** What the routine needs from a run. */
 export interface Stoppable {
-  /** The end fixed at the routine's first entry; null while the run goes on. The run's stopped flag (D27). */
+  /** The end fixed at the routine's first entry; null while the run goes on. The run's stopped flag. */
   end: RunEnd | null;
-  /** Aborts the signal our handlers got (RFC §14). */
+  /** Aborts the signal our handlers got. */
   abortHandlers(): void;
   /** Every active session. */
   targets(): StopTarget[];
@@ -140,7 +140,7 @@ function killAll(run: Stoppable): void {
  */
 export async function stopRun(run: Stoppable, options: StopOptions): Promise<void> {
   if (run.end !== null) {
-    // The end stands; a kill only cuts the wait, at the call (D27).
+    // The end stands; a kill only cuts the wait, at the call.
     if (options.timeoutMs === 0) cuts.get(run)?.();
     if (options.outcome === 'killed') kills.get(run)?.();
     lates.get(run)?.enter(options.timeoutMs);

@@ -1,5 +1,5 @@
 /**
- * Uzbek Latin to Cyrillic (decisions.md PD-22), with the context rules the letter table alone gets wrong:
+ * Uzbek Latin to Cyrillic, with the context rules the letter table alone gets wrong:
  *
  * - `oʻ` and `gʻ` are `ў` and `ғ`, whichever apostrophe is typed (ʻ ʼ ‘ ’ ` or '); another apostrophe after a letter
  *   is the tutuq belgisi, `ъ`;
@@ -11,8 +11,7 @@
  * - `ng` is `нг`, letter for letter.
  *
  * The input is raw ICU literal text, where an apostrophe may be doubled (`''`): a doubled one is one apostrophe, and
- * one that quotes a syntax character is left alone. The error rate against native Cyrillic text is the drill's
- * (Phase 12 step 6).
+ * one that quotes a syntax character is left alone. The error rate against native Cyrillic text is the drill's.
  */
 const LETTERS: Readonly<Record<string, string>> = {
   a: 'а', b: 'б', c: 'с', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'ҳ', i: 'и', j: 'ж', k: 'к', l: 'л', m: 'м', n: 'н',

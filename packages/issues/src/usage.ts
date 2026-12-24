@@ -5,9 +5,9 @@ import { choiceList, fieldOptions } from './schema/vocabulary.js';
 
 /**
  * The ITEM VERBS — the commands a person or an agent runs against work items, and exactly
- * the set a consumer repository carries as `issues:*` scripts (plan.md, The Command
- * Surface). `install-scripts` writes one script per entry; `create-gco-app` generates its
- * template block from this list. `list` joined it in Phase 2, as the tenth.
+ * the set a consumer repository carries as `issues:*` scripts.
+ * `install-scripts` writes one script per entry; `create-gco-app` generates its
+ * template block from this list.
  */
 export const ITEM_VERBS = [
   'capture',
@@ -89,7 +89,7 @@ export function removedFlagAdvice(strays: readonly string[]): string[] {
 
 /**
  * The usage text, with every value list rendered from the loaded schema — a display rename is
- * a schema edit, never a change here (D14).
+ * a schema edit, never a change here.
  */
 export function usage(schema: IssueSchema): string {
   const types = choiceList(schema.issueTypes);

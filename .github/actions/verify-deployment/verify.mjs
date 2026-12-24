@@ -19,13 +19,21 @@
  *    tail and the resend covers the connection race. The tail runs in its own process group
  *    and the whole group is killed afterwards: `npx` leaves wrangler as a grandchild, which
  *    would otherwise outlive the probe and hold this process open on its output pipe.
+ *    A Build Output release (deployed by cf) is probed with `cf observability tail --worker <name>`
+ *    filtered to the version (`cfTailArgs`), from the locked cf (CF_BIN) in an empty directory
+ *    outside the checkout (PROBE_DIR; default `$RUNNER_TEMP/gco-cf-probe`, or a fresh one under
+ *    the system temp directory when RUNNER_TEMP is unset). It streams Workers Logs invocation
+ *    events, which carry the request headers (a header named like `x-deploy-check` is not
+ *    redacted). The Build Output's Worker config must turn observability and its invocation logs
+ *    on, else the probe fails before any tail with that reason (`cfProbeBlocker`).
  * 5. Project hook: <service-path>/scripts/verify-deploy.sh, run with $1 = site URL and
  *    DEPLOY_ENVIRONMENT set. The Cloudflare token is removed from its environment. It is killed
  *    after 3 minutes, the figure the deploy jobs' timeout-minutes are derived from.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -43,6 +51,12 @@ export const FETCH_TIMEOUT_MS = 15_000;
 
 /** `o.tailTarget`: the config arguments the tail ran with (`configFor`); a static Worker's are `--env <env>`. */
 function tailFailureHint(o) {
+  if (o.cfWorker !== undefined) {
+    return (
+      `Failing command: \`cf observability tail ${cfTailArgs(o.cfWorker, o.versionId).slice(2).join(' ')}\`. ` +
+      'It needs Worker metadata access for the token and Workers Logs on for the Worker.'
+    );
+  }
   const target = (o.tailTarget ?? ['--env', o.environment]).join(' ');
   return (
     `Failing command: \`wrangler tail ${target} --version-id ${o.versionId}\`. ` +
@@ -64,6 +78,27 @@ export function hookEnv(source, environment) {
   }
   env.DEPLOY_ENVIRONMENT = environment;
   return env;
+}
+
+/** The `cf` arguments that stream the invocation events of one version of `worker`. */
+export function cfTailArgs(worker, versionId) {
+  const filters = {
+    filterCombination: 'and',
+    filters: [{ key: '$workers.scriptVersion.id', type: 'string', operation: 'eq', value: versionId }],
+  };
+  return ['observability', 'tail', '--worker', worker, '--filters', JSON.stringify(filters)];
+}
+
+/** Why `cf observability tail` cannot see the probe for this Build Output Worker config, or undefined. */
+export function cfProbeBlocker(worker) {
+  const observability = worker?.observability;
+  if (observability?.enabled !== true) {
+    return 'the Worker config does not turn observability on, so Workers Logs record no request for the tail';
+  }
+  if (observability.logs?.enabled === false || observability.logs?.invocationLogs === false) {
+    return 'the Worker config turns Workers Logs invocation logs off, so the tail sees no request';
+  }
+  return undefined;
 }
 
 /** Spawns a command in its own process group, so `stopTree` can reach its descendants. */
@@ -162,6 +197,7 @@ async function checkWww(o, d) {
 async function checkVersion(o, d) {
   if (o.versionId === '') return { result: 'skip', detail: 'no version-id given' };
   if (!o.hasMain) return { result: 'skip', detail: 'the Worker has no main, so static assets never invoke it' };
+  if (o.probeBlocker !== undefined) return { result: 'fail', detail: `version probe impossible: ${o.probeBlocker}` };
 
   const child = d.spawnTail(o.versionId);
   let stdout = '';
@@ -192,7 +228,8 @@ async function checkVersion(o, d) {
       }
       if (exited !== undefined) {
         const tail = stderr.trim().split('\n').slice(-3).join(' / ') || '(no output)';
-        return { result: 'fail', detail: `wrangler tail exited ${exited} before the marker arrived: ${tail}. ${tailFailureHint(o)}` };
+        const tool = o.cfWorker !== undefined ? 'cf observability tail' : 'wrangler tail';
+        return { result: 'fail', detail: `${tool} exited ${exited} before the marker arrived: ${tail}. ${tailFailureHint(o)}` };
       }
       if (d.now() >= deadline) {
         return {
@@ -270,26 +307,45 @@ export function renderTable(rows) {
 }
 
 /**
- * The config the deploy read (`../deploy-workers/deploy-target.mjs`): an SSR release's flattened
- * `dist/<env>/[<base>/]server/wrangler.json`, by `--config` and read with no environment, or wrangler.toml with
- * `--env`. Returns `{ hasMain, target }`, `target` being the wrangler arguments `tail` takes.
+ * The config the deploy read (`../deploy-workers/deploy-target.mjs`). A Build Output release's
+ * entry Worker config gives `{ hasMain, target, cfWorker, probeBlocker }`: a Worker with a bundle
+ * (`manifest.mainModule`) is probed by name. Otherwise wrangler.toml with `--env`: returns
+ * `{ hasMain, target }`, `target` being the wrangler arguments `tail` takes.
  */
 export async function configFor(servicePath, environment, readerDir) {
   const { effectiveConfig, findConfigFile, loadReader } = await import(
     pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'wrangler-reader.mjs')).href
   );
-  const { deployTarget, readerEnvironment, wranglerTarget } = await import(
+  const { deployTarget, readBuildOutput } = await import(
     pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'deploy-target.mjs')).href
   );
   const chosen = deployTarget(servicePath, environment);
-  const target = wranglerTarget(chosen, environment);
-  const configPath = chosen.layout === 'ssr' ? path.join(servicePath, chosen.config) : findConfigFile(servicePath);
+  if (chosen.layout === 'cf') {
+    const { worker } = readBuildOutput(path.join(servicePath, chosen.config));
+    return {
+      hasMain: typeof worker?.manifest?.mainModule === 'string',
+      target: ['--worker', chosen.worker],
+      cfWorker: chosen.worker,
+      probeBlocker: cfProbeBlocker(worker),
+    };
+  }
+  const target = ['--env', environment];
+  const configPath = findConfigFile(servicePath);
   if (configPath === undefined) return { hasMain: false, target };
   const { read } = await loadReader(readerDir);
-  return { hasMain: effectiveConfig(read, configPath, readerEnvironment(chosen, environment)).hasMain, target };
+  return { hasMain: effectiveConfig(read, configPath, environment).hasMain, target };
+}
+
+/** `node verify.mjs target`: writes the step output `layout` the deploy chose, so the action installs the right tool. */
+async function writeLayout() {
+  const { deployTarget } = await import(pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'deploy-target.mjs')).href);
+  const { layout } = deployTarget(path.resolve(process.env.SERVICE_PATH || '.'), process.env.ENVIRONMENT ?? '');
+  console.log(`Deploy layout: ${layout}`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `layout=${layout}\n`);
 }
 
 async function main() {
+  if (process.argv[2] === 'target') return writeLayout();
   const env = process.env;
   const siteUrl = env.SITE_URL ?? '';
   const environment = env.ENVIRONMENT ?? '';
@@ -298,10 +354,22 @@ async function main() {
   const servicePath = path.resolve(env.SERVICE_PATH || '.');
   const versionId = env.VERSION_ID ?? '';
   const probePath = env.VERSION_PROBE_PATH || '/';
-  const { hasMain, target } =
+  const { hasMain, target, cfWorker, probeBlocker } =
     versionId === ''
       ? { hasMain: false, target: ['--env', environment] }
       : await configFor(servicePath, environment, env.READER_DIR ?? '');
+  // cf runs in an empty directory of its own outside the checkout: no cloudflare.config.ts or .env
+  // there or above it changes what it loads.
+  let probeDir = env.PROBE_DIR ?? '';
+  if (cfWorker !== undefined) {
+    if (probeDir === '') {
+      probeDir = env.RUNNER_TEMP ? path.join(env.RUNNER_TEMP, 'gco-cf-probe') : mkdtempSync(path.join(tmpdir(), 'gco-cf-probe-'));
+    }
+    if ((env.CF_BIN ?? '') === '') throw new Error('CF_BIN is not set: a Build Output release is probed with the locked cf.');
+    const { checkDeployDir } = await import(pathToFileURL(path.join(HERE, '..', 'deploy-workers', 'deploy-target.mjs')).href);
+    checkDeployDir(probeDir, env.GITHUB_WORKSPACE);
+    mkdirSync(probeDir, { recursive: true });
+  }
 
   const rows = await runChecks(
     {
@@ -313,15 +381,22 @@ async function main() {
       servicePath,
       hasMain,
       tailTarget: target,
+      cfWorker,
+      probeBlocker,
       marker: `${env.GITHUB_RUN_ID ?? `local-${process.pid}`}-${env.GITHUB_RUN_ATTEMPT ?? Date.now()}`,
     },
     {
       spawnTail: (id) =>
-        spawnDetached(
-          'npx',
-          ['--yes', env.WRANGLER_SPEC ?? '', 'tail', ...target, '--format', 'json', '--version-id', id],
-          { cwd: servicePath, env: process.env },
-        ),
+        cfWorker !== undefined
+          ? spawnDetached(env.CF_BIN ?? '', cfTailArgs(cfWorker, id), {
+              cwd: probeDir,
+              env: { ...process.env, CF_SEND_TELEMETRY: 'false', CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false' },
+            })
+          : spawnDetached(
+              'npx',
+              ['--yes', env.WRANGLER_SPEC ?? '', 'tail', ...target, '--format', 'json', '--version-id', id],
+              { cwd: servicePath, env: process.env },
+            ),
     },
   );
   const table = renderTable(rows);

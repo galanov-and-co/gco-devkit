@@ -8,8 +8,8 @@
  * the same code. The output is deterministic, so two runs on one engine build
  * are byte-identical.
  *
- * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211),
- * with the display-names set dropped: the registry records six sets.
+ * Ported from the spike's probe (`spike/probe/probe-intl.mjs` at cdb54211), with the display-names set dropped:
+ * the registry records six sets.
  */
 
 /** What the harness hands the probe per registry code. */
@@ -25,9 +25,9 @@ export interface ProbeInput {
 /**
  * Every set carries `host`: all the set printed, its judged output and the samples below, as one string. Two runs
  * of one engine build under two default locales print the same `host` exactly where the set does not follow the
- * default (decisions.md PD-141). The samples are compared between the two runs only, never with CLDR: a currency,
- * a percent, a compact and a unit number, a short date and time and a long time-zone name, a past relative day, a
- * disjunction and a unit list, ordinal categories.
+ * default. The samples are compared between the two runs only, never with CLDR: a currency, a percent, a compact
+ * and a unit number, a short date and time and a long time-zone name, a past relative day, a disjunction and a
+ * unit list, ordinal categories.
  */
 export interface RawLanguage {
   readonly plural: { readonly claimed: boolean; readonly categories: readonly string[]; readonly select: readonly string[]; readonly host?: string };

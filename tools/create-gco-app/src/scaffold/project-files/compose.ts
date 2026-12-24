@@ -50,7 +50,7 @@ function ensureVolumesMap(doc: yaml.Document): yaml.YAMLMap {
  *
  * `NPMRC_PATH` is a cross-repo contract with gco-devkit's `gco-e2e-ci.yml`, which sets it
  * on `pnpm stack:up` to `NPM_CONFIG_USERCONFIG`: the `$RUNNER_TEMP` file setup-node-pnpm
- * writes the PACKAGES_READ_TOKEN org secret to. CI never writes `$HOME/.npmrc`, and the
+ * writes the GH__CI__PACKAGES_R_TOKEN org secret to. CI never writes `$HOME/.npmrc`, and the
  * fleet scrubs `/root/.npmrc`. Unset, it falls back to `$HOME/.npmrc`: a developer's
  * machine, already authenticated or they could not have installed the repo.
  */

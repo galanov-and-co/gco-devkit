@@ -1,8 +1,8 @@
 /**
- * The pins of `plural-exceptions.ts` (decisions.md PD-140): the list holds exactly the browser pairs with no plural
- * locale, and per exception the category the engine selects for 0, 1, 2 and 3 and a plural message carrying exactly
- * the language's CLDR categories, rendered by `createT` in the engine and compared with the CLDR render in Node.
- * Setup as `test/registry/registry.engines.test.ts` describes.
+ * The pins of `plural-exceptions.ts`: the list holds exactly the browser pairs with no plural locale, and per
+ * exception the category the engine selects for 0, 1, 2 and 3 and a plural message carrying exactly the language's
+ * CLDR categories, rendered by `createT` in the engine and compared with the CLDR render in Node. Setup as
+ * `test/registry/registry.engines.test.ts` describes.
  */
 import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';

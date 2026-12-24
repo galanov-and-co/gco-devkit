@@ -1,5 +1,5 @@
 // The Pi adapter on Node: `pi-durable`'s own Node environment, with its shell, in the process's working directory,
-// and a run's transcripts as JSONL files under the agent's log directory (D16).
+// and a run's transcripts as JSONL files under the agent's log directory.
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { openNodeJsonlStorage } from '@earendil-works/pi-durable/storage/jsonl/node';

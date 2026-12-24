@@ -1,13 +1,13 @@
-// The thread configuration for one Codex session (RFC §9, D10, D11): the native lockdown at every level, the shell and
+// The thread configuration for one Codex session: the native lockdown at every level, the shell and
 // sandbox per built-in level, our tools as `dynamicTools`, and which MCP servers the thread loads and may call.
-// No `ephemeral`: every rollout is kept for the run's life, so a retry or a wake can resume it (D16, D29).
+// No `ephemeral`: every rollout is kept for the run's life, so a retry or a wake can resume it.
 import type { JsonSchema, McpServer, SessionSpec } from '@galanov-and-co/agent/harness';
 
 /** Our short system prompt for a session with no built-in tools; Claude's `prompt.md` holds the same text. */
 export const PROMPT =
   'You are a tool-calling assistant. Use only the tools you were given and answer the user directly.';
 
-/** True when the session has no built-in tools: `tooling: 'none'`, or no `builtin` entry (D10). */
+/** True when the session has no built-in tools: `tooling: 'none'`, or no `builtin` entry. */
 const bare = (spec: SessionSpec): boolean => spec.builtin === null;
 
 function mcpConfig(server: McpServer): Record<string, unknown> {
@@ -20,7 +20,7 @@ function mcpConfig(server: McpServer): Record<string, unknown> {
   };
 }
 
-/** The names of the MCP servers `config/read` reported for the session's cwd: user and project layers (D11). */
+/** The names of the MCP servers `config/read` reported for the session's cwd: user and project layers. */
 export function inheritedServers(answer: unknown): string[] {
   const servers = (answer as { config?: { mcp_servers?: unknown } } | undefined)?.config
     ?.mcp_servers;
@@ -29,7 +29,7 @@ export function inheritedServers(answer: unknown): string[] {
 }
 
 /**
- * The servers whose MCP tool calls the session may make (RFC §7.2, D11): none below `full`; at `full` the agent's
+ * The servers whose MCP tool calls the session may make: none below `full`; at `full` the agent's
  * `mcp` servers, plus the inherited ones when `workspace: true`.
  */
 export function enabledServers(spec: SessionSpec, inherited: readonly string[]): Set<string> {
@@ -39,7 +39,7 @@ export function enabledServers(spec: SessionSpec, inherited: readonly string[]):
 
 function config(spec: SessionSpec, inherited: readonly string[]): Record<string, unknown> {
   const servers: Record<string, unknown> = {
-    // `mcp_servers` merges with the user's and project's; only `enabled: false` by name removes one (D11).
+    // `mcp_servers` merges with the user's and project's; only `enabled: false` by name removes one.
     ...(spec.workspace
       ? {}
       : Object.fromEntries(inherited.map((name) => [name, { enabled: false }]))),
@@ -60,10 +60,10 @@ function config(spec: SessionSpec, inherited: readonly string[]): Record<string,
       browser_use: false,
       tool_suggest: false,
       apps: false,
-      // This table replaces the process's `-c features.*` pairs for the thread, so the snapshot is refused here (D29).
+      // This table replaces the process's `-c features.*` pairs for the thread, so the snapshot is refused here.
       shell_snapshot: false,
       shell_tool: !bare(spec),
-      // Codex 0.169.0 offers `view_image` with no environment too; this keeps it off where no built-in is given (D10).
+      // Codex 0.169.0 offers `view_image` with no environment too; this keeps it off where no built-in is given.
       ...(bare(spec) ? { view_image: false } : {}),
       ...(spec.workspace ? {} : { hooks: false }),
     },
@@ -74,7 +74,7 @@ function config(spec: SessionSpec, inherited: readonly string[]): Record<string,
   };
 }
 
-/** Where the thread runs: the session's `cwd`, and the servers `config/read` reported for it (D11). */
+/** Where the thread runs: the session's `cwd`, and the servers `config/read` reported for it. */
 export interface ThreadContext {
   readonly inherited: readonly string[];
   readonly cwd: string;
@@ -94,8 +94,8 @@ function common(spec: SessionSpec, { inherited, cwd }: ThreadContext): Record<st
 }
 
 /**
- * `thread/start`'s params: the shared ones, our tools, and at none no environment (D11). With no environment, the
- * `apply_patch` Codex 0.169.0 still offers there is refused when called: no file is written (D10).
+ * `thread/start`'s params: the shared ones, our tools, and at none no environment. With no environment, the
+ * `apply_patch` Codex 0.169.0 still offers there is refused when called: no file is written.
  */
 export function startParams(spec: SessionSpec, context: ThreadContext): Record<string, unknown> {
   const { config: threadConfig, ...rest } = common(spec, context);
@@ -127,7 +127,7 @@ export function resumeParams(
 
 /**
  * What every `turn/start` carries beyond its input: the effort (`ThreadStartParams` has none), the output schema of a
- * session with `output`, which constrains only that turn's final message (D12), and at none no environment, since a
+ * session with `output`, which constrains only that turn's final message, and at none no environment, since a
  * resumed thread cannot be given one at `thread/resume`.
  */
 export function turnParams(spec: SessionSpec): {

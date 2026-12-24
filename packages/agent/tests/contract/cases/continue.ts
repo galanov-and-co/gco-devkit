@@ -1,5 +1,5 @@
-// Continue from a transcript (RFC §13): a second run on the first run's id resumes its top session with one
-// `start` whose `spec.resumeId` is the session's id, its harness's own (D29 S1), and no `turn()`.
+// Continue from a transcript: a second run on the first run's id resumes its top session with one
+// `start` whose `spec.resumeId` is the session's id, its harness's own, and no `turn()`.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -33,11 +33,13 @@ afterAll(() => {
   if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
   else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
 });
+import { HEAVY_CI_GATE } from '../acceptance/harness/heavy-ci-gate.js';
 import { createProject } from './create.js';
 import { addComponent, resolveComponentPath } from './add.js';
 import { rescaffoldComponentEta } from './scaffold/component.js';
 import { getDependencySources } from './dependencies/sources.js';
 import { syncProduct } from './i18n/product.js';
+import { EXACT } from '../../../.github/actions/release-age-exceptions/release-age-exceptions.mjs';
 
 const requireFromTest = createRequire(import.meta.url);
 
@@ -108,8 +110,8 @@ function exportTargets(value: unknown): string[] {
  *   (`dedupeDirectDeps: true` with the package also declared at the root);
  * - `root-hoisted`: a real folder in the root's `node_modules` only
  *   (`nodeLinker: hoisted`, registry install).
- * The layouts are the ones measured with pnpm 11.1.2 in gco-devkit#1276's review,
- * and measured the same again with pnpm 11.28.11 (gco-devkit#1400).
+ * The layouts are the ones measured in gco-devkit#1276's review, and
+ * measured the same on pnpm 12.27.0.
  * Returns the fake package's real root.
  */
 async function linkFakeDevkitPackage(
@@ -474,6 +476,7 @@ describe('createProject — mobile component', () => {
     const EXPECTED_MOBILE_CATALOG = [
       '@eslint/js',
       '@react-native/jest-preset',
+      '@react-native/metro-config',
       '@testing-library/react-native',
       '@types/jest',
       'eslint',
@@ -531,7 +534,7 @@ describe('createProject — mobile component', () => {
     expect(ws.allowBuilds?.['unrs-resolver']).toBe(true);
     // Jest 30's jest-haste-map pulls in @parcel/watcher, whose install script
     // is a from-source fallback beside its prebuilt optional binaries. It is
-    // decided (off) so pnpm 11 does not fail the install on an unreviewed build.
+    // decided (off) so pnpm does not fail the install on an unreviewed build.
     expect(ws.allowBuilds?.['@parcel/watcher']).toBe(false);
     // The gluestack bake-in adds react-native-reanimated 4 + its worklets
     // runtime as native builds (they drive gluestack's Overlay/Toast
@@ -546,7 +549,7 @@ describe('createProject — mobile component', () => {
     expect(ws.catalogs?.['expo']?.['react-native-svg']).toBeTruthy();
   });
 
-  it('gates the WHOLE tree — the exemption list is the first-party scope alone', async () => {
+  it('gates the WHOLE tree — the exemption list is the first-party scope and exact security exemptions', async () => {
     const targetDir = await scaffoldMobileOnly();
     const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       minimumReleaseAge?: number;
@@ -565,7 +568,12 @@ describe('createProject — mobile component', () => {
     // instead of judging it, and would have stayed green through any change to
     // what the derivation emits. The list is one line now, which is precisely
     // when a literal is affordable and a derived expectation is indefensible.
-    expect(ws.minimumReleaseAgeExclude).toEqual(['@galanov-and-co/*']);
+    // Every other entry is a security exemption (tech-stack.md §4) in the one
+    // form the release-age reader accepts, an exact `name@x.y.z`, which its
+    // weekly cleanup removes, so none is named here.
+    expect((ws.minimumReleaseAgeExclude ?? []).filter((entry) => !EXACT.test(entry))).toEqual([
+      '@galanov-and-co/*',
+    ]);
 
     // The Expo family is GATED, not exempt. This is the whole change: the
     // publisher globs and exact names that used to sit here are gone, and an SDK
@@ -627,7 +635,11 @@ describe('createProject — mobile component', () => {
       string,
       { 'release-type': string; component: string }
     >;
-    expect(packages['mobile/app']).toEqual({ 'release-type': 'node', component: 'mobile-app' });
+    expect(packages['mobile/app']).toEqual({
+      'release-type': 'node',
+      component: 'mobile-app',
+      'exclude-paths': ['mobile/app/tests', 'mobile/app/.maestro'],
+    });
 
     const manifest = await readJson(path.join(targetDir, '.release-please-manifest.json'));
     expect(manifest['mobile/app']).toBe('0.0.0');
@@ -723,6 +735,18 @@ describe('createProject — mobile component', () => {
     expect(reactNative).toMatch(/^\d+\.\d+\.\d+$/);
     expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toBe(reactNative);
     expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
+  });
+
+  it("declares @react-native/metro-config at react-native's own version", async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalogs?: Record<string, Record<string, string>>;
+    };
+    // react-native's community-cli-plugin peers it exactly and react-native-worklets peers it at `*`. Undeclared,
+    // pnpm 12 installs the newest one for worklets and every mobile scaffold's install fails on the exact peer.
+    expect((pkg['devDependencies'] as Record<string, string>)['@react-native/metro-config']).toBe('catalog:mobile');
+    expect(ws.catalogs?.['mobile']?.['@react-native/metro-config']).toBe(ws.catalogs?.['expo']?.['react-native']);
   });
 
   it('declares @sentry/cli, which the release build’s Sentry upload looks for from the app', async () => {
@@ -1027,7 +1051,7 @@ describe('createProject — mobile component', () => {
     // trailing fragment is `> to get started.`: a SPACE after the `>`, which no
     // `>to get started<` needle can ever match. Asserting on the JSX text nodes
     // themselves also covers copy this template does not carry yet, which is
-    // what the Definition of Done ("no user-facing string literal") is about.
+    // what "no user-facing string literal" is about.
     const literals: string[] = [];
     const catalogKeys: string[] = [];
     // The elements each file renders, from the parsed tree: a commented-out
@@ -1146,7 +1170,7 @@ describe('createProject — mobile component', () => {
     const firstImport = /^import .*;$/m.exec(layout)?.[0];
     expect(firstImport, 'the polyfill is the first application import').toBe(polyfill);
     expect(layout).toContain("import '@formatjs/intl-datetimeformat/add-golden-tz.js';");
-    // No language's data rides the startup path (S1: the active language only).
+    // No language's data rides the startup path (the active language only).
     expect(layout).not.toMatch(/locale-data/);
 
     // `loadIntlData` (written by sync) registers it, and the provider calls it
@@ -1189,7 +1213,7 @@ describe('createProject — mobile component', () => {
 // ─── EAS registry credential (gco-devkit#977) ─────────────────────────────────
 //
 // On the EAS builder nothing gives the workspace-root install a credential for
-// npm.pkg.github.com: pnpm 11 reads auth from the root `.npmrc`, its `auth.ini` and
+// npm.pkg.github.com: pnpm reads auth from the root `.npmrc`, its `auth.ini` and
 // `~/.npmrc`, and the scaffold keeps no auth line at the root. The pre-install hook
 // runs `tools/eas-registry-auth.mjs` first, which writes one to the builder's
 // `~/.npmrc` on an EAS cloud build only.
@@ -1721,9 +1745,11 @@ describe('mobile workflows — rendering', () => {
     expect(orgBullet).toContain('Do NOT create a repository variable');
   });
 
-  it('E2E is nightly + manual, non-blocking', async () => {
+  it('E2E is manual and behind the heavy-CI gate, non-blocking', async () => {
     const e2e = await readWorkflow(dir, 'mobile-rider-e2e-android.yml');
-    expect(Object.keys(e2e.on ?? {}).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    // No cron: in a private repository the gated reusable would skip every scheduled run (gco-portfolio#236).
+    expect(Object.keys(e2e.on ?? {})).toEqual(['workflow_dispatch']);
+    expect(e2e.jobs?.['e2e']?.if).toBe(HEAVY_CI_GATE);
     // Thin caller delegates the Android E2E job to the shared reusable.
     expect(e2e.jobs?.['e2e']?.uses).toBe(
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1',

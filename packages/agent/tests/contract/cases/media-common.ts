@@ -1,4 +1,4 @@
-// What the media cases share (D3): the polls until a job is final, on the adapter's own `poll`, the submit request
+// What the media cases share: the polls until a job is final, on the adapter's own `poll`, the submit request
 // among the requests sent, and the PNG signature an output is checked by.
 import { expect } from 'vitest';
 

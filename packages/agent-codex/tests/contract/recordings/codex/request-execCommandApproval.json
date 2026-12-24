@@ -3,7 +3,7 @@
   "version": "0.157.1",
   "recordedAt": "2026-10-05T02:44:46.474Z",
   "source": "docs",
-  "ref": "packages/agent-codex/src/protocol/{ExecCommandApprovalParams.ts, ExecCommandApprovalResponse.ts} at @openai/codex 0.157.1 (params), the answer from phase-4-codex.md's server-request table; around the live tooling-none capture; its bare thread's config as src/config.ts sends it, with `view_image` off",
+  "ref": "packages/agent-codex/src/protocol/{ExecCommandApprovalParams.ts, ExecCommandApprovalResponse.ts} at @openai/codex 0.157.1 (params), the answer as src/adapter.ts gives it; around the live tooling-none capture; its bare thread's config as src/config.ts sends it, with `view_image` off",
   "case": "request-execCommandApproval",
   "frames": [
     {

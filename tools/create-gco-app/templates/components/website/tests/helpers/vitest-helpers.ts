@@ -1,5 +1,6 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { svelteTesting } from '@testing-library/svelte/vite';
+import { defaultServerConditions } from 'vite';
 import type { ViteUserConfig } from 'vitest/config';
 
 /**
@@ -59,14 +60,20 @@ export interface WebsiteTestConfigOptions {
 export function createWebsiteTestConfig(options: WebsiteTestConfigOptions): ViteUserConfig {
   return {
     resolve: { alias: PROJECT_ALIASES },
+    // Svelte 5 mounts client-side only when `svelte` resolves under the `browser`
+    // condition. Vitest transforms a jsdom test in Vite's `client` environment, so
+    // the condition sits there. `resolve.conditions`, where `svelteTesting()` puts
+    // it, also reaches the Node flags of the test worker, and `msw/node` does not
+    // load in a Node that resolves `browser`.
+    environments: {
+      client: { resolve: { conditions: ['browser', ...defaultServerConditions] } },
+    },
     // `svelte()` compiles `.svelte` island imports pulled into a test; the
     // `@astrojs/svelte` integration is Astro-only and NOT a Vitest-usable Vite
-    // plugin. `svelteTesting()` (from `@testing-library/svelte`) adds the jsdom
-    // `browser` resolve condition Svelte 5 needs to mount client-side and wires
-    // per-test auto-cleanup. It registers both unconditionally (a global
-    // `browser` resolve condition + an `afterEach` cleanup), so it has no
-    // *observable* effect for suites without `.svelte` files.
-    plugins: [svelte(), svelteTesting()],
+    // plugin. `svelteTesting()` (from `@testing-library/svelte`) processes the
+    // testing library's own Svelte code and wires per-test auto-cleanup; the
+    // `browser` condition it would add is set above instead.
+    plugins: [svelte(), svelteTesting({ resolveBrowser: false })],
     test: {
       environment: 'jsdom',
       include: options.include,

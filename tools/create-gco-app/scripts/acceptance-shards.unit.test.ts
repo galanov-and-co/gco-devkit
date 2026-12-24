@@ -22,6 +22,9 @@ import {
   suiteFiles,
   HERMES_FILE,
   HOSTED_FILES,
+  LOCAL_FILES,
+  localFiles,
+  localRunCommands,
   VISUAL_FILE,
   weigh,
 } from './acceptance-shards.mjs';
@@ -30,6 +33,8 @@ const scratch = mkdtempSync(path.join(tmpdir(), 'cga-acceptance-shards-unit-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 const t = (name: string) => `acceptance/tests/${name}.acceptance.test.ts`;
+/** The four image files that reserve 30 GB or more of free disk, more than a hosted runner has. */
+const IMAGE_FILES = [t('run-d1-schema-from-source'), t('run-dev-image-start'), t('run-e2e-checks'), t('run-postgres-database')];
 
 /** Every file of a matrix, entry by entry. */
 function filesOf(m: { include: { files: string }[] }): string[] {
@@ -91,6 +96,8 @@ describe('weigh', () => {
 });
 
 describe('groups and matrix', () => {
+  // Two private-lane files that are not local files, so the fleet runs them.
+  const [PRIVATE_A, PRIVATE_B] = PRIVATE_LANE_FILES.filter((f) => !LOCAL_FILES.includes(f)) as [string, string];
   const files = [
     t('structure-a'),
     t('structure-b'),
@@ -98,8 +105,10 @@ describe('groups and matrix', () => {
     t('build-root'),
     VISUAL_FILE,
     HERMES_FILE,
-    PRIVATE_LANE_FILES[0]!,
-    PRIVATE_LANE_FILES[1]!,
+    PRIVATE_A,
+    PRIVATE_B,
+    t('run-e2e-checks'),
+    t('run-postgres-database'),
   ];
 
   it('structure mode packs the structure files alone, every one exactly once', () => {
@@ -110,8 +119,9 @@ describe('groups and matrix', () => {
 
   it('run mode leaves out the structure files and the hosted files, and keeps the lanes apart', () => {
     const m = matrix('run', 10_000, files, {});
+    for (const local of LOCAL_FILES) expect(filesOf(m)).not.toContain(local);
     expect(filesOf(m).sort()).toEqual(
-      [t('run-root-checks'), t('build-root'), PRIVATE_LANE_FILES[0]!, PRIVATE_LANE_FILES[1]!].sort(),
+      [t('run-root-checks'), t('build-root'), PRIVATE_A, PRIVATE_B].sort(),
     );
     for (const entry of m.include) {
       const inPrivate = entry.files.split(' ').map((f) => PRIVATE_LANE_FILES.includes(f));
@@ -219,8 +229,8 @@ describe('groups and matrix', () => {
         t('build-root'),
         VISUAL_FILE,
         HERMES_FILE,
-        PRIVATE_LANE_FILES[0]!,
-        PRIVATE_LANE_FILES[1]!,
+        PRIVATE_A,
+        PRIVATE_B,
       ].sort(),
     );
   });
@@ -233,8 +243,49 @@ describe('groups and matrix', () => {
     const real = suiteFiles();
     const all = [...filesOf(matrix('run', 600, real, {})), ...filesOf(matrix('structure', 175, real, {}))];
     expect(all.length).toBe(new Set(all).size);
-    expect(all.sort()).toEqual(real.filter((f) => !HOSTED_FILES.includes(f)).sort());
+    expect(all.sort()).toEqual(real.filter((f) => !HOSTED_FILES.includes(f) && !LOCAL_FILES.includes(f)).sort());
     for (const hosted of HOSTED_FILES) expect(real).toContain(hosted);
+  });
+});
+
+describe('the local files', () => {
+  it('are the four image files, each on disk, and no CI matrix or full CI run holds one', () => {
+    const real = suiteFiles();
+    expect([...LOCAL_FILES].sort()).toEqual(IMAGE_FILES);
+    for (const local of LOCAL_FILES) expect(real).toContain(local);
+    expect(fleetFiles(real).filter((f) => LOCAL_FILES.includes(f))).toEqual([]);
+    expect(fullRunFiles(real).filter((f) => LOCAL_FILES.includes(f))).toEqual([]);
+    for (const mode of ['run', 'structure']) {
+      expect(filesOf(matrix(mode, 1200, real, readDurations())).filter((f) => LOCAL_FILES.includes(f))).toEqual([]);
+    }
+    const parity = parityMatrix(1440, real, readDurations(), { install: 220, checks: 274 });
+    expect(filesOf(parity).filter((f) => LOCAL_FILES.includes(f))).toEqual([]);
+  });
+
+  it('a selection of local files alone packs no entry and no fleet file, so the planner sets run false', () => {
+    const suite = suiteFiles();
+    expect(matrix('run', 1200, parseSelection(LOCAL_FILES.join(' '), suite), readDurations())).toEqual({ include: [] });
+    expect(fleetFiles([...LOCAL_FILES])).toEqual([]);
+  });
+
+  it('picks the local files out of a selection, in its order', () => {
+    expect(localFiles([t('run-root-checks'), t('run-e2e-checks'), VISUAL_FILE, t('run-d1-schema-from-source')])).toEqual([
+      t('run-e2e-checks'),
+      t('run-d1-schema-from-source'),
+    ]);
+    expect(localFiles([t('run-root-checks')])).toEqual([]);
+  });
+
+  it("names one command per lane, each running that lane's local files with CI's capabilities and setup timeout", () => {
+    const caps = 'GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES=55 GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers';
+    expect(localRunCommands([t('run-root-checks'), ...IMAGE_FILES])).toEqual([
+      `${caps} pnpm -C tools/create-gco-app test:acceptance:shared ${t('run-dev-image-start')} ${t('run-e2e-checks')}`,
+      `${caps} pnpm -C tools/create-gco-app test:acceptance:private ${t('run-d1-schema-from-source')} ${t('run-postgres-database')}`,
+    ]);
+    expect(localRunCommands([t('run-e2e-checks')])).toEqual([
+      `${caps} pnpm -C tools/create-gco-app test:acceptance:shared ${t('run-e2e-checks')}`,
+    ]);
+    expect(localRunCommands([t('run-root-checks')])).toEqual([]);
   });
 });
 

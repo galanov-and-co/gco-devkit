@@ -6,7 +6,7 @@
 # against it, derives every absent `key`, and checks every writer is something this package
 # implements.
 #
-# THIS FILE DESCRIBES THE STORE AS IT IS, not as a later plan phase will leave it. A
+# THIS FILE DESCRIBES THE STORE AS IT IS, not as a later change will leave it. A
 # declaration that disagrees with the store is drift whichever side is aspirational, so a
 # change to the store and the change to this file land together. The ONE window where they
 # do not is between merging an addition and the store change landing (`schema apply`, dispatched
@@ -70,7 +70,7 @@ fields:
   # THE THREE GROOMING FIELDS ARE FACTS ABOUT THE ISSUE, not about its place on a board:
   # impact, size, and *has been judged* are true of the item wherever it is viewed. They live
   # on the organization, are searchable without paging the board, and carry the rubric's band
-  # tests as option descriptions next to where the value is set (proposal §5).
+  # tests as option descriptions next to where the value is set.
   #
   # `pinned_to` is DECLARED BUT UNAPPLIABLE. `IssueType.pinnedFields` is readable and no
   # mutation writes it — `createIssueField` takes no issue type and `updateIssueType` takes no
@@ -85,7 +85,7 @@ fields:
     verify: exact
     options:
       # The descriptions ARE the band tests. `P0` and `P1` also admit the operator's explicit
-      # call, because a band is sometimes simply the owner's decision (D14).
+      # call, because a band is sometimes simply the owner's decision.
       - name: P0
         key: p0
         color: GRAY
@@ -145,7 +145,7 @@ issue_types:
   - name: Task
     key: task
     verify: exists
-    written_by: [capture, github] # the default type of `capture --type`; github: gco-i18n translate's exclusion issue (AI-first localization PD-93)
+    written_by: [capture, github] # the default type of `capture --type`; github: gco-i18n translate's exclusion issue
   - name: Bug
     key: bug
     verify: exists
@@ -166,13 +166,13 @@ labels:
     means: captured, not yet groomed
     color: 'FBCA04'
     description: Captured, not yet groomed
-    applied_by: [capture, github] # github: gco-i18n translate's exclusion issue (AI-first localization PD-93)
+    applied_by: [capture, github] # github: gco-i18n translate's exclusion issue
     removed_by: [set --priority, park, reject] # it stops being true the moment Groomed is stamped
     verify: exists # `capture` refuses to create an issue in a repository without it
 
   # The ONE escalation marker. `needs-decision` said the same thing and was merged into this
   # one: on 2026-09-16 the store holds zero open `needs-decision` issues and 39 open
-  # `needs-human`, and the retired name is declared nowhere (D18).
+  # `needs-human`, and the retired name is declared nowhere.
   - name: needs-human
     key: needs-human
     scope: all
@@ -240,7 +240,7 @@ labels:
     removed_by: []
     verify: exists
 
-  # gco-i18n translate's exclusion issue (AI-first localization PD-26, PD-93): one open issue
+  # gco-i18n translate's exclusion issue: one open issue
   # per language over the qualification threshold, found again by this label and its title.
   # The tool refuses to open one while the repository lacks the label, so GitHub never makes
   # it on the POST; `schema apply` does.

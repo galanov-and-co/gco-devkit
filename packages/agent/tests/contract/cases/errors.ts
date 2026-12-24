@@ -1,5 +1,5 @@
 // Each error kind but `unknown` from a vendor error, a limit with its reset time, the subscription guard, and a
-// `transient` failure retried (D3, D6, D15, D29 S5). Every case runs on an exact model, so no second cell follows.
+// `transient` failure retried. Every case runs on an exact model, so no second cell follows.
 import { expect } from 'vitest';
 
 import { RETRIES, RETRY_NOTE } from '../../../src/declarations/defaults.js';
@@ -11,7 +11,7 @@ import { builtinLevel, expectDone, finalOf, loggedOf, runOn, sessionIdsOf } from
 
 const input = 'Reply with the single word ok.';
 
-/** The transient cases' input: a vendor shell command, so the turn is still running when the trigger kills (D3). */
+/** The transient cases' input: a vendor shell command, so the turn is still running when the trigger kills. */
 const SLEEP_INPUT =
   'Use your shell tool to run the command `sleep 6`, then reply with the single word ok.';
 
@@ -36,7 +36,7 @@ function errorCase(name: string, kind: ErrorKind, trigger = false): ContractCase
   };
 }
 
-/** A transient case's run: built-in tools at `all`, and no wait between retries (D3, D29 S5). */
+/** A transient case's run: built-in tools at `all`, and no wait between retries. */
 const runTransient = (ctx: CaseContext) =>
   ctx.collect(
     ctx
@@ -71,7 +71,7 @@ export const errorCases: readonly ContractCase[] = [
     errorKind: 'limit',
     async run(ctx) {
       const last = await expectError(ctx, 'limit');
-      // The final error carries it; a failure before the acknowledgement, its last attempt (D29 S1).
+      // The final error carries it; a failure before the acknowledgement, its last attempt.
       const [stopped] = loggedOf(ctx, 'run.stopped');
       const resetsAt = stopped?.error?.resetsAt ?? last.attempts.at(-1)?.error.resetsAt;
       expect(resetsAt, 'the limit carries no reset time').toBeDefined();
@@ -79,7 +79,7 @@ export const errorCases: readonly ContractCase[] = [
     },
   },
   {
-    // Cut off once after the acknowledgement, retried on the same session, then answered (D29 S5).
+    // Cut off once after the acknowledgement, retried on the same session, then answered.
     name: 'retry-transient',
     kind: 'text',
     needs: transientNeeds,
@@ -90,7 +90,7 @@ export const errorCases: readonly ContractCase[] = [
     },
   },
   {
-    // Cut off on every attempt: three retries, then the session's error with their count (D29 S4, S5).
+    // Cut off on every attempt: three retries, then the session's error with their count.
     name: 'error-transient',
     kind: 'text',
     errorKind: 'transient',
@@ -119,7 +119,7 @@ export const errorCases: readonly ContractCase[] = [
       },
     ],
     async run(ctx) {
-      // A login that is not the subscription ends the attempt `auth` before the acknowledgement (D15, D29 S1).
+      // A login that is not the subscription ends the attempt `auth` before the acknowledgement.
       await expectError(ctx, 'auth');
       expect(loggedOf(ctx, 'session.created')).toEqual([]);
       expect(loggedOf(ctx, 'model.attempted')).toMatchObject([

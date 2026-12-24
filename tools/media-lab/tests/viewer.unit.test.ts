@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
 /**
- * The review surface's page shell and viewer skeleton — plan steps 4.1, 4.2,
- * 4.6 and 4.14.
+ * The review surface's page shell and viewer skeleton.
  *
  * jsdom is selected **per file** by the docblock above rather than in
  * `vitest.unit.config.ts`: every other suite in this package is a node suite
  * that reads files and spawns processes, and a global jsdom would slow all of
  * them down to buy one file a `document`.
  *
- * What is asserted here is the contract the two follow-on units drive:
- * the manifest source line (contract §4), the replicate grouping (step 4.6),
- * the render budget (step 4.14), and blind mode's *omission* posture
- * (contract §7) — a field absent from the blind manifest is never synthesised,
- * defaulted or labelled.
+ * What is asserted here is the seam grading and review drive: the
+ * manifest source line, the replicate grouping, the render budget, and blind
+ * mode's *omission* posture — a field absent from the blind manifest is never
+ * synthesised, defaulted or labelled.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -69,7 +67,7 @@ function sightedManifest(): Record<string, unknown> {
   return { v: 1, runId: '20260815-142233-a91f3c', blind: false, arms, subjects, replicates, items };
 }
 
-/** A blind manifest: contract §7's six-key allowlist, permuted axes. */
+/** A blind manifest: the six-key allowlist, permuted axes. */
 function blindManifest(): Record<string, unknown> {
   const arms = ['B', 'A'];
   const subjects = ['C', 'A'];
@@ -112,8 +110,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('sheet.html — the page shell (step 4.1)', () => {
-  it('carries contract §4’s manifest-src line as the single substitution point', () => {
+describe('sheet.html — the page shell', () => {
+  it('carries the manifest-src line as the single substitution point', () => {
     const html = sheetHtml();
     const matches = [...html.matchAll(/<script type="application\/json" id="manifest-src">([^<]*)<\/script>/gu)];
 
@@ -128,7 +126,7 @@ describe('sheet.html — the page shell (step 4.1)', () => {
     expect(sheetHtml()).toContain('type="module"');
   });
 
-  it('references no asset outside contract §4’s emitted list', () => {
+  it('references no asset outside the emitted list', () => {
     const html = sheetHtml();
 
     expect(html).not.toMatch(/<link\b[^>]*\brel="stylesheet"/u);
@@ -168,7 +166,7 @@ describe('viewer.js — the static gate (the file holds every data-loss guard)',
 });
 
 describe('readManifestSrc', () => {
-  it('reads the manifest URL from the JSON script (contract §4)', () => {
+  it('reads the manifest URL from the JSON script', () => {
     expect(readManifestSrc(document)).toBe('manifest.json');
   });
 
@@ -212,7 +210,7 @@ describe('item accessors', () => {
   });
 });
 
-describe('buildLayout — replicate grouping (step 4.6)', () => {
+describe('buildLayout — replicate grouping', () => {
   it('groups every replicate of one subject × arm cell together, arms as columns', () => {
     const layout = buildLayout(sightedManifest());
 
@@ -282,7 +280,7 @@ describe('renderSheet — the DOM contract', () => {
     }
   });
 
-  it('puts every replicate of one cell in a single replicate row (step 4.6)', () => {
+  it('puts every replicate of one cell in a single replicate row', () => {
     renderSheet({ root: root(), manifest: sightedManifest() });
 
     for (const cell of cells()) {
@@ -326,7 +324,7 @@ describe('renderSheet — the DOM contract', () => {
     expect(figure?.dataset['hasObject']).toBe('false');
   });
 
-  it('leaves an overlay slot and a caption inside every frame for the follow-on units', () => {
+  it('leaves an overlay slot and a caption inside every frame for grading and review', () => {
     const view = renderSheet({ root: root(), manifest: sightedManifest() });
     const figure = view.figures.get(view.order[0]!);
 
@@ -348,7 +346,7 @@ describe('renderSheet — the DOM contract', () => {
   });
 
   /**
-   * The read side of the same predicate. Unit 2b's `←`/`→` and `z` need to know
+   * The read side of the same predicate. Grading's `←`/`→` and `z` need to know
    * whether a frame is on screen *before* it is drawn — the render budget draws
    * a bounded batch, so an answer read off `figure.hidden` would call every
    * undrawn frame invisible and stop the walk at the cap's edge.
@@ -390,7 +388,7 @@ describe('renderSheet — the DOM contract', () => {
   });
 });
 
-describe('the render budget (step 4.14)', () => {
+describe('the render budget', () => {
   it('sizes a batch in whole cells so a cell’s replicates are never split across screens', () => {
     expect(cellsPerBatch(24, 4)).toBe(6);
     expect(cellsPerBatch(24, 3)).toBe(8);
@@ -450,7 +448,7 @@ describe('the render budget (step 4.14)', () => {
   });
 });
 
-describe('blind mode omits, it does not hide (contract §7)', () => {
+describe('blind mode omits, it does not hide', () => {
   it('renders tokens as the axis labels and no identity anywhere in the page source', () => {
     renderSheet({ root: root(), manifest: blindManifest(), imageBudget: 999 });
     const source = document.documentElement.outerHTML;
@@ -502,7 +500,7 @@ describe('blind mode omits, it does not hide (contract §7)', () => {
     expect(shape(ok)).toBe(shape(cached));
   });
 
-  it('marks the document so a follow-on unit can gate an affordance on blind mode', () => {
+  it('marks the document so grading and review can gate an affordance on blind mode', () => {
     renderSheet({ root: root(), manifest: blindManifest(), imageBudget: 999 });
     expect(root().dataset['blind']).toBe('true');
 
@@ -513,7 +511,7 @@ describe('blind mode omits, it does not hide (contract §7)', () => {
 
 describe('cell identity — two different cells never share one bucket', () => {
   /**
-   * Contract §2 constrains an `arm.id` and a `subject.id` only by a 64-byte
+   * An `arm.id` and a `subject.id` are constrained only by a 64-byte
    * cap, so both are arbitrary strings from `run.config.ts`. Concatenating them
    * to key a cell therefore collides: `'s' + '1a'` and `'s1' + 'a'` are the same
    * string. Every fixture above happens to use ids where that is unambiguous,
@@ -565,7 +563,7 @@ describe('cell identity — two different cells never share one bucket', () => {
       expect(cell?.dataset['arm']).toBe(figure.dataset['arm']);
       expect(cell?.dataset['subject']).toBe(figure.dataset['subject']);
       // An orphaned figure — one a second render overwrote in the map — stays on
-      // screen through every filter, which is the render honesty step 4.11 owns.
+      // screen through every filter, which is the render honesty the filters need.
       expect(figure.isConnected).toBe(true);
       expect(requestKey).toBe(figure.dataset['requestKey']);
     }
@@ -576,7 +574,7 @@ describe('cell identity — two different cells never share one bucket', () => {
   });
 });
 
-describe('an item whose label is absent from the declared axis (contract §6)', () => {
+describe('an item whose label is absent from the declared axis', () => {
   function ghostManifest(axis: 'arms' | 'subjects'): Record<string, unknown> {
     const labels = axis === 'arms' ? ['A', 'GHOST'] : ['A', 'A'];
     const items = [
@@ -700,7 +698,7 @@ describe('a run with no cells', () => {
   });
 });
 
-describe('the reveal control counts frames the filter actually shows (step 4.11)', () => {
+describe('the reveal control counts frames the filter actually shows', () => {
   /** 2 arms × 2 subjects × 1 replicate = 4 cells, 4 frames, one cell per batch. */
   function fourCells(): Record<string, unknown> {
     const items = [];

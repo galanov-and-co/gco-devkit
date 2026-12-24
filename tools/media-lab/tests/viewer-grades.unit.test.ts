@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 /**
- * Keyboard grading and grade persistence — plan steps 4.7 and 4.8,
- * contract.md §7.
+ * Keyboard grading and grade persistence.
  *
- * **What this file is defending.** `decisions.md` §9 prices a full sweep at
- * ~20 minutes of generation against **1.5–2 hours of grading**. A lost object
- * is re-paid for in minutes; a lost verdict is re-earned in hours. Contract §7
- * names five ways the page destroys that work, and every guard below exists
- * because removing it loses verdicts *silently*. So the fakes here are built to
- * **reproduce** each failure rather than to satisfy the code:
+ * **What this file is defending.** A full sweep costs ~20 minutes of
+ * generation against **1.5–2 hours of grading**. A lost object is re-paid for
+ * in minutes; a lost verdict is re-earned in hours. There are five ways the
+ * page destroys that work, and every guard below exists because removing it
+ * loses verdicts *silently*. So the fakes here are built to **reproduce**
+ * each failure rather than to satisfy the code:
  *
  * - `createWritable()` **truncates the fake disk** the moment it is opened,
  *   exactly as the real one does — so a page that writes a subset really does
@@ -74,7 +73,7 @@ function manifest(): Record<string, unknown> {
   return { v: 1, runId: 'r1', blind: false, arms: ['gpt-image-2', 'flux-flash'], subjects: ['S1'], replicates: [0, 1], items };
 }
 
-/** A blind manifest — contract §7's six-key allowlist and nothing else. */
+/** A blind manifest — the six-key allowlist and nothing else. */
 function blindManifest(): Record<string, unknown> {
   const items: Record<string, unknown>[] = [];
   let n = 0;
@@ -193,7 +192,7 @@ const openPages: Page[] = [];
 /**
  * Opens an independent page in its own `JSDOM` window — its own document,
  * `localStorage`, store and handle. Two of these is a blind tab and a sighted
- * tab, which contract §7 calls the normal configuration.
+ * tab, which is the normal configuration.
  */
 function openPage(options: {
   disk?: FakeDisk;
@@ -262,7 +261,7 @@ beforeEach(() => {
   installShell(document);
 });
 
-// `clearExtensions()` is deliberately NOT called here: this unit registers its
+// `clearExtensions()` is deliberately NOT called here: grading registers its
 // extension once at module scope, and the last describe below asserts that
 // `boot()` therefore installs grading on the real page. Nothing in this file
 // registers an extension of its own, so there is nothing to leak.
@@ -277,8 +276,8 @@ afterEach(() => {
 // The parser, the fold and the serializer — the half the CLI must agree with
 // ---------------------------------------------------------------------------
 
-describe('parseGradeLines — contract §7’s lenient read (§6’s posture)', () => {
-  it('reads contract §7’s record shape', () => {
+describe('parseGradeLines — skips a bad line with a warning', () => {
+  it('reads a grade record', () => {
     const parsed = parseGradeLines(`${line(key(1), 'keep')}\n${line(key(2), 'reject')}\n`);
 
     expect(parsed.records.map((r: Record<string, unknown>) => r['requestKey'])).toEqual([key(1), key(2)]);
@@ -336,11 +335,11 @@ const K = key(1);
  * ever rejects proves the two parsers agree about nothing in particular.
  */
 const SHAPE_CORPUS: ShapeCase[] = [
-  { why: 'contract §7’s minimal accepted shape', text: JSON.stringify({ v: 1, requestKey: K, verdict: 'keep', gradedAt: 'x' }) },
+  { why: 'the minimal accepted shape', text: JSON.stringify({ v: 1, requestKey: K, verdict: 'keep', gradedAt: 'x' }) },
   { why: 'accepted with the optional note', text: JSON.stringify({ v: 1, requestKey: K, verdict: 'maybe', gradedAt: 'x', note: 'left eye' }) },
   { why: 'accepted with an unknown field, which must be preserved', text: JSON.stringify({ v: 1, requestKey: K, verdict: 'reject', gradedAt: 'x', grader: 'nk' }) },
   { why: 'accepted with an empty note — empty text is still text', text: JSON.stringify({ v: 1, requestKey: K, verdict: 'keep', gradedAt: 'x', note: '' }) },
-  { why: 'accepted with an empty gradedAt — §7 fixes the type, not the format', text: JSON.stringify({ v: 1, requestKey: K, verdict: 'keep', gradedAt: '' }) },
+  { why: 'accepted with an empty gradedAt — the type is checked, not the format', text: JSON.stringify({ v: 1, requestKey: K, verdict: 'keep', gradedAt: '' }) },
 
   { why: 'v omitted', text: JSON.stringify({ requestKey: K, verdict: 'keep', gradedAt: 'x' }) },
   { why: 'requestKey omitted', text: JSON.stringify({ v: 1, verdict: 'keep', gradedAt: 'x' }) },
@@ -387,11 +386,11 @@ const SHAPE_CORPUS: ShapeCase[] = [
 /**
  * **The drift that deletes** — `viewer.js`'s own header's phrase for it.
  *
- * Contract §7 requires the page and the CLI to make the same rulings about one
+ * The page and the CLI have to make the same decisions about one
  * file, and the consequence of a divergence is not a cosmetic inconsistency:
  * the page's predicate feeds a **truncating** writer (`createWritable()`), so a
  * line the CLI accepts and the page rejects is *deleted* on the next export,
- * out of the file `decisions.md` §9 prices at 1.5–2 hours of grading per sweep.
+ * out of the file that holds 1.5–2 hours of grading per sweep.
  *
  * This suite used to carry a test named for exactly this and never import the
  * CLI at all: it built six malformed lines and asserted only that the page
@@ -399,13 +398,13 @@ const SHAPE_CORPUS: ShapeCase[] = [
  * check that cannot fail wearing the name of one that can is worse than no
  * check, because it stops anyone writing the real one. This is the real one:
  * it imports {@link parseGrades} and drives **both** predicates over
- * {@link SHAPE_CORPUS}, asserting the ruling *and* the exact message text.
+ * {@link SHAPE_CORPUS}, asserting the decision *and* the exact message text.
  *
  * `grades.ts`'s parse path is pure — no file, no process — so importing it into
  * this jsdom file costs nothing.
  */
 describe('parseGradeLines vs the CLI’s parseGrades — the drift that deletes', () => {
-  it('makes the identical ruling and emits the identical message on every shape in the corpus', () => {
+  it('makes the identical decision and emits the identical message on every shape in the corpus', () => {
     const mismatches: string[] = [];
 
     for (const { why, text } of SHAPE_CORPUS) {
@@ -512,21 +511,21 @@ describe('gradesStorageKey', () => {
 // ---------------------------------------------------------------------------
 
 describe('createGradeStore', () => {
-  it('writes contract §7’s record shape', () => {
+  it('writes the record shape', () => {
     const store = createGradeStore({ storage: fakeStorage(), storageKey: 'k', now: () => '2026-08-16T10:00:00.000Z' });
     store.recordVerdict(key(1), 'keep');
 
     expect(store.records()).toEqual([{ v: 1, requestKey: key(1), verdict: 'keep', gradedAt: '2026-08-16T10:00:00.000Z' }]);
   });
 
-  it('refuses a verdict outside contract §7’s closed set', () => {
+  it('refuses a verdict outside the closed set', () => {
     const store = createGradeStore({ storage: fakeStorage(), storageKey: 'k' });
 
     expect(() => store.recordVerdict(key(1), 'lovely')).toThrow(/verdict/u);
     expect(VERDICTS).toEqual(['keep', 'maybe', 'reject']);
   });
 
-  it('survives a reload through localStorage — the DoD’s “survives a page reload”', () => {
+  it('survives a reload through localStorage', () => {
     const storage = fakeStorage();
     const first = createGradeStore({ storage, storageKey: 'k' });
     first.recordVerdict(key(1), 'maybe');
@@ -589,10 +588,10 @@ describe('createGradeStore', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The keymap (step 4.7)
+// The keymap
 // ---------------------------------------------------------------------------
 
-describe('the keymap (contract §7, fixed)', () => {
+describe('the keymap (fixed)', () => {
   it('records keep / maybe / reject from 1 / 2 / 3 against the cursor', async () => {
     const page = openPage();
     await ready(page);
@@ -672,7 +671,7 @@ describe('the keymap (contract §7, fixed)', () => {
     expect(figure?.dataset['verdict']).toBe('maybe');
   });
 
-  it('takes a note with n and puts it on contract §7’s optional field', async () => {
+  it('takes a note with n and puts it on the optional field', async () => {
     const page = openPage({ promptImpl: () => 'left eye drifts' });
     await ready(page);
 
@@ -752,7 +751,7 @@ describe('the keymap (contract §7, fixed)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The unsaved indicator (step 4.8)
+// The unsaved indicator
 // ---------------------------------------------------------------------------
 
 describe('the unsaved-grade indicator', () => {
@@ -825,10 +824,10 @@ describe('the unsaved-grade indicator', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The three export routes (step 4.8)
+// The three export routes
 // ---------------------------------------------------------------------------
 
-describe('the three export routes (contract §7)', () => {
+describe('the three export routes', () => {
   it('keymap → grade record → localStorage → export payload', async () => {
     const disk: FakeDisk = { text: '' };
     const storage = fakeStorage();
@@ -994,13 +993,13 @@ describe('guard 2 — the pre-write merge reads through getFile(), never a relat
   /**
    * **The LOAD merge reads through the handle too, and IntelliJ is why.**
    *
-   * Contract §7 mandates `getFile()` for the *pre-write* merge, so a bare fetch
-   * at load would not violate it — but `phase-4-review-surface.md` records that
-   * IntelliJ's built-in server returns **no response at all** on a failed token
-   * validation. That is the one case where a relative fetch dies and the handle
-   * does not, and its failure mode is silent and total: the page loads holding
-   * no on-disk grades, the counter says nothing is wrong, and the first export
-   * truncates the file to whatever this browser happened to have.
+   * `getFile()` is required for the *pre-write* merge, so a bare fetch at load
+   * would be allowed — but IntelliJ's built-in server returns **no response at
+   * all** on a failed token validation. That is the one case where a relative
+   * fetch dies and the handle does not, and its failure mode is silent and
+   * total: the page loads holding no on-disk grades, the counter says nothing is
+   * wrong, and the first export truncates the file to whatever this browser
+   * happened to have.
    *
    * The fetch here does not 404 — it **throws**, which is what a server that
    * answers nothing looks like from `fetch`.
@@ -1180,7 +1179,7 @@ describe('guard 5 — a leniently skipped line fed to a TRUNCATING writer is del
   });
 });
 
-describe('a read that fails outright is reported, not swallowed (contract §7)', () => {
+describe('a read that fails outright is reported, not swallowed', () => {
   it('says so when the load-time merge could not read the store file at all', async () => {
     const rootElement = document.getElementById(DOM.id.root);
     if (rootElement === null) throw new Error('no #sheet');
@@ -1208,7 +1207,7 @@ describe('a read that fails outright is reported, not swallowed (contract §7)',
   });
 });
 
-describe('the pre-write merge reads through getFile() on ALL THREE routes (contract §7)', () => {
+describe('the pre-write merge reads through getFile() on ALL THREE routes', () => {
   it('the clipboard route sees bytes a cached fetch would not', async () => {
     const disk: FakeDisk = { text: '' };
     const copied: string[] = [];
@@ -1363,7 +1362,7 @@ describe('the extension registration', () => {
   });
 });
 
-describe('sheet.html — the additive styling this unit needs', () => {
+describe('sheet.html — the additive styling grading needs', () => {
   it('styles the verdict, cursor, indicator and help affordances without a fourth asset', () => {
     const html = sheetHtml();
 

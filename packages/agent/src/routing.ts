@@ -1,4 +1,4 @@
-// Resolution (RFC §10), fallback before output (D5, D6) and exact models.
+// Resolution, fallback before output and exact models.
 import type {
   AuthMethod,
   Build,
@@ -19,7 +19,7 @@ export interface Attempt {
   readonly category?: string;
 }
 
-/** The table with only the cells of harnesses whose declaration carries `build`, as a registry sees it (D18). */
+/** The table with only the cells of harnesses whose declaration carries `build`, as a registry sees it. */
 export function filterTable(
   table: RoutingTable,
   declarations: readonly HarnessDeclaration[],
@@ -34,7 +34,7 @@ export function filterTable(
   );
 }
 
-/** A category's kind, read from the table module whatever an agent's filtered table holds (D18). */
+/** A category's kind, read from the table module whatever an agent's filtered table holds. */
 export function categoryKind(table: RoutingTable, name: string): 'text' | 'media' | undefined {
   return Object.hasOwn(table, name) ? table[name]?.kind : undefined;
 }
@@ -95,7 +95,7 @@ export function modelsOf(
   return Object.freeze(Object.fromEntries(names.map((name) => [name, read(name)])));
 }
 
-/** Cells in priority order from 0, a random pick among equal priorities (RFC §10). */
+/** Cells in priority order from 0, a random pick among equal priorities. */
 export function orderCells(cells: readonly RoutingCell[], random: () => number): RoutingCell[] {
   const priorities = [...new Set(cells.map((cell) => cell.priority))].sort((a, b) => a - b);
   return priorities.flatMap((priority) =>
@@ -156,7 +156,7 @@ export function resolve(options: ResolveOptions): Attempt[] {
   }));
 }
 
-/** Whether an attempt that failed with `kind` before output moves to the next cell (D6). */
+/** Whether an attempt that failed with `kind` before output moves to the next cell. */
 export function movesOn(kind: ErrorKind, access: AuthMethod): boolean {
   if (kind === 'limit' || kind === 'transient' || kind === 'auth') return true;
   return kind === 'unknown' && access === 'subscription';

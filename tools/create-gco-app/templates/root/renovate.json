@@ -1,6 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"],
+  "postUpgradeTasks": {
+    "commands": ["node scripts/release-deps.mjs"],
+    "fileFilters": ["**/release-deps.txt"],
+    "executionMode": "branch"
+  },
   "packageRules": [
     {
       "description": "Renovate majors open as pull requests here, without the shared preset's Dependency Dashboard approval: `.github/workflows/renovate-config.yml` runs gco-devkit's validate-renovate-config action with `renovate-workflow`, which fails the bump until gco-devkit has merged the same major and so validated the preset on it. Delete that workflow and this rule goes with it.",

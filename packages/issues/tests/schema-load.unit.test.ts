@@ -1,5 +1,5 @@
 // `loadSchema()` and the JSON Schema: the shipped file validates, and each vocabulary break
-// fails with the offending path named (plan Phase 2 QA).
+// fails with the offending path named.
 
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -59,7 +59,7 @@ describe('the shipped issue-schema.yaml', () => {
     ]);
   });
 
-  it('declares the eight-label target set and none of the labels a later phase retires (D18)', () => {
+  it('declares the eight-label target set and none of the retired labels', () => {
     const names = loadSchema().labels.map((label) => label.name);
     expect(names).toEqual(['needs-triage', 'needs-human', 'no-issue', 'bot', 'dependencies', 'autorelease: pending', 'autorelease: tagged', 'language-qualification']);
     // `trivial` and `expo-sdk` are on this list as RETIRED, not as renamed-away: `no-issue`

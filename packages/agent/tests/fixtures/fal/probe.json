@@ -1,10 +1,10 @@
 {
   "source": "probe",
-  "ref": "wiki/portfolio/planning/2026/09/20260930-universal-llm-layer/probes/fal-live (gco-wiki)",
+  "ref": "fal's queue and pricing API, read live on 2026-10-03",
   "note": "Replies the live fal probe captured with the owner key (2026-10-03), copied unchanged: status, headers and body. An output URL the probe redacted stays redacted; a test names its own.",
   "frames": {
     "submit": {
-      "from": "A1-submit-datauri.json",
+      "from": "a submit whose reference is a data URI",
       "status": 200,
       "headers": {
         "content-type": "application/json",
@@ -22,7 +22,7 @@
       }
     },
     "statusInProgress": {
-      "from": "A3-cancel.json statusFrames[0]",
+      "from": "the first status read of the cancelled job",
       "status": 202,
       "headers": {
         "content-type": "application/json"
@@ -38,7 +38,7 @@
       }
     },
     "statusCompleted": {
-      "from": "A1-client-built-urls.json client_status",
+      "from": "a status read at a URL the client built",
       "status": 200,
       "headers": {
         "content-type": "application/json"
@@ -56,7 +56,7 @@
       }
     },
     "result": {
-      "from": "A1-result-response_url.json",
+      "from": "the result read at the submit reply's response_url",
       "status": 200,
       "headers": {
         "content-type": "application/json",
@@ -78,7 +78,7 @@
       }
     },
     "cancelRequested": {
-      "from": "A3-cancel.json cancelImmediately",
+      "from": "a cancel sent at once",
       "status": 202,
       "headers": {
         "content-type": "application/json"
@@ -88,7 +88,7 @@
       }
     },
     "cancelCompleted": {
-      "from": "A3-cancel.json cancelAgainAfterTerminal",
+      "from": "a cancel sent again after the job ended",
       "status": 400,
       "headers": {
         "content-type": "application/json"
@@ -98,7 +98,7 @@
       }
     },
     "failedMissing": {
-      "from": "A4-failed-jobs.json missing_prompt.result",
+      "from": "the result of a job submitted without a prompt",
       "status": 422,
       "headers": {
         "content-type": "application/json",
@@ -124,7 +124,7 @@
       }
     },
     "failedGreaterThan": {
-      "from": "A4-failed-jobs.json invalid_image_size.result",
+      "from": "the result of a job with an invalid image_size",
       "status": 422,
       "headers": {
         "content-type": "application/json",
@@ -172,7 +172,7 @@
       }
     },
     "failedLiteralError": {
-      "from": "A4-failed-jobs.json invalid_enum_quality.result",
+      "from": "the result of a job with a quality outside the enum",
       "status": 422,
       "headers": {
         "content-type": "application/json",
@@ -195,7 +195,7 @@
       }
     },
     "failedFileDownload": {
-      "from": "A4-failed-jobs.json unreachable_image_url.result",
+      "from": "the result of a job with an unreachable image URL",
       "status": 422,
       "headers": {
         "content-type": "application/json",
@@ -216,7 +216,7 @@
       }
     },
     "pricingSunburstEdit": {
-      "from": "A5-account-1.json pricing_sunburst_edit",
+      "from": "the pricing read of the image endpoint",
       "status": 200,
       "headers": {
         "content-type": "application/json"
@@ -235,7 +235,7 @@
       }
     },
     "pricingOpenrouter": {
-      "from": "A5-account-1.json pricing_openrouter",
+      "from": "the pricing read of the OpenRouter endpoint",
       "status": 200,
       "headers": {
         "content-type": "application/json"

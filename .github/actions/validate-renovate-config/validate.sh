@@ -5,13 +5,13 @@
 # it runs in production from), GITHUB_WORKSPACE, GITHUB_ACTION_PATH.
 set -euo pipefail
 
-# THE IMAGE, pinned by digest: the image production Renovate runs (devkit-renovate.yml's renovatebot/github-action
-# pulls ghcr.io/renovatebot/renovate at `renovate-version`), with its native `re2` built in, so nothing is installed
+# THE IMAGE, pinned by digest: the image production Renovate runs (renovatebot/github-action pulls
+# ghcr.io/renovatebot/renovate at a workflow's `renovate-version`), with its native `re2` built in, so nothing is installed
 # or compiled here. A custom manager in gco-devkit's renovate.json moves the tag and the digest together, after the
 # preset's release-age gate: it looks the tag up on Docker Hub (renovate/renovate, the same digests), which gives
 # Renovate release timestamps where GHCR gives none. Every such bump moves `renovate-version` in the same PR (the
 # shared preset's manager), and `devkit-renovate-validator-action.unit.test.ts` fails while the two versions differ.
-IMAGE='ghcr.io/renovatebot/renovate:45.6.3@sha256:5fc81aa3ac018cff72be46a3f98f627bc21ab5b7c6aed7b3fe120597d3925aff'
+IMAGE='ghcr.io/renovatebot/renovate:45.20.3@sha256:731131c219dc081c62a06d9f17e30de9343c487a78dc2ac6eb577fcab527f9c5'
 
 # LIMITS, so a stalled registry or validator fails this step in minutes and names what stalled. About 4 times the
 # slowest pull measured (48 s locally; 32 to 41 s on four cold fleet runners, 2026-11-15) and 5 times the slowest
@@ -82,6 +82,11 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 for file in "${files[@]}"; do
   inside_workspace "$file"
+  # The shared preset's non-major rule sets `automerge: true`, and a later rule that only regroups a package keeps it.
+  # That rule matches no major, so a group of majors alone inherits nothing.
+  groups="$(jq -r '[.packageRules[]? | select(.groupName and (has("automerge") | not) and .matchUpdateTypes != ["major"]) | .groupName] | join(", ")' "${workspace}/${file}")" ||
+    fail "${file}: not readable as JSON"
+  [ -z "$groups" ] || fail "${file}: the rule with groupName '${groups}' does not set automerge, so it inherits the shared preset's true. Add \"automerge\": false"
 done
 
 # A host that holds the image already (the fleet keeps each runner pair's images between jobs) pulls nothing.

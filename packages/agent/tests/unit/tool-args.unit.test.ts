@@ -16,7 +16,7 @@ const schema = {
   additionalProperties: false,
 };
 
-describe('checkArgs: coercion then check (D13, W10)', () => {
+describe('checkArgs: coercion then check', () => {
   it('coerces 1 to "1" for a string property, as Pi does', () => {
     expect(checkArgs(schema, { id: 1 })).toEqual({ ok: true, value: { id: '1' } });
   });
@@ -68,7 +68,7 @@ describe('checkArgs: coercion then check (D13, W10)', () => {
   });
 });
 
-describe('resultChars (D13)', () => {
+describe('resultChars', () => {
   it('is 4 characters per token, capped at 500,000, and absent without a cap', () => {
     expect(resultChars(10)).toBe(40);
     expect(resultChars(125_000)).toBe(500_000);

@@ -1,4 +1,4 @@
-// The recording `fetch` for fal (D3): it keeps each request the fal adapter sent with the reply it got, or the
+// The recording `fetch` for fal: it keeps each request the fal adapter sent with the reply it got, or the
 // connection failure it met, as the frames the replay double plays (tests/contract/replay/fal.ts). No
 // `Authorization` value is kept, only whether the request carried one. Bytes are not kept, only their number: an
 // output's, and the upload's, whose SHA-256 is kept too. Every link fal hands out (the upload's slot and file, the

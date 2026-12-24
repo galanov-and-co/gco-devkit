@@ -1,4 +1,4 @@
-/** Phase 12 step 6's comparison: UDHR elements, words, the word-level alignment and the Serbian inverse table. */
+/** The transliteration comparison: UDHR elements, words, the word-level alignment and the Serbian inverse table. */
 import { describe, expect, it } from 'vitest';
 
 import { align, compare, serbianToCyrillic, udhrElements, words } from '../../drill/translit.js';

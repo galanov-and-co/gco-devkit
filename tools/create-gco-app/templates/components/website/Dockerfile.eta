@@ -13,7 +13,7 @@ RUN apt-get update && \
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
-# Start on this stage's install, never a new one. Before `pnpm run` or `pnpm exec`, pnpm 11 reinstalls when a
+# Start on this stage's install, never a new one. Before `pnpm run` or `pnpm exec`, pnpm reinstalls when a
 # `package.json` is newer than `node_modules`. A later COPY carries the context's mtime, which a re-clone, a
 # second worktree or a branch switch moves forward with the content unchanged. That reinstall would run as
 # `node`, which cannot write /app, and the container would exit. A dependency change takes an image rebuild.
@@ -64,7 +64,7 @@ COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/package.json
 # never shows up in `docker history` or a build arg. compose.yaml supplies it from
 # $NPMRC_PATH (set on CI by gco-e2e-ci.yml), else $HOME/.npmrc on a developer's machine.
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
-    pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+    pnpm install --frozen-lockfile --filter "{./<%= it.componentPath %>}..."
 
 # The product's languages and messages: `dev` and `build` run `gco-i18n sync`, which reads
 # them to write the routing, the compiled catalogs and the format data into the component.
@@ -80,7 +80,7 @@ COPY <%= it.componentPath %>/ ./<%= it.componentPath %>/
 
 # Re-link node_modules after source copy (fast — packages already in store from base)
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
-    pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+    pnpm install --frozen-lockfile --filter "{./<%= it.componentPath %>}..."
 
 WORKDIR /app/<%= it.componentPath %>
 
@@ -104,7 +104,7 @@ FROM base AS build
 
 COPY <%= it.componentPath %>/ ./<%= it.componentPath %>/
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
-    pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+    pnpm install --frozen-lockfile --filter "{./<%= it.componentPath %>}..."
 
 WORKDIR /app/<%= it.componentPath %>
 

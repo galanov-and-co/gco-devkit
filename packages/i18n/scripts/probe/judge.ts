@@ -1,5 +1,5 @@
 /**
- * Judging an engine's raw probe output against CLDR (decisions.md PD-52, PD-139, PD-141).
+ * Judging an engine's raw probe output against CLDR.
  *
  * A set is usable for a language when the engine claims the language for that API (`supportedLocalesOf`,
  * `lookup`) and its output equals what CLDR resolves for that language and set, inheritance from root included.
@@ -36,7 +36,7 @@
  *   (`yue-Hant`: Node claims neither it nor `yue` for collation) there is no reference order, so root order is
  *   expected: an engine that claims such a language and sorts it by its own tailoring reads `mismatch`.
  *
- * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211).
+ * Ported from the spike's probe (`spike/probe/probe-intl.mjs` at cdb54211).
  */
 
 import type { CapabilitySet } from '../registry/source.ts';
@@ -325,7 +325,7 @@ export function judge(raw: RawProbe, codes: readonly string[], options: JudgeOpt
     }
     {
       // For a language the reference does not claim there is no reference order: the order it printed is its
-      // default locale's. Root order is expected instead (decisions.md PD-06).
+      // default locale's. Root order is expected instead.
       const ownData = ref.collator.claimed && ref.collator.order !== ref.collator.rootOrder;
       const e = r.collator;
       const matches = ownData ? e.order === ref.collator.order : e.order === e.rootOrder;

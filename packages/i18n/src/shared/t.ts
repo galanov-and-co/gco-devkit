@@ -1,9 +1,7 @@
 /**
- * `t`: messages of one language's compiled catalog, formatted by icu-minify's
- * production formatter with the language's formatters (design §4.7). This file
- * adds what the formatter leaves out: a missing key or parameter throws, every
- * interpolated value is isolated, and only the message's own arguments and tags
- * reach the formatter.
+ * `t`: messages of one language's compiled catalog, formatted by icu-minify's production formatter with the
+ * language's formatters. This file adds what the formatter leaves out: a missing key or parameter throws, every
+ * interpolated value is isolated, and only the message's own arguments and tags reach the formatter.
  */
 import { MissingMessageError, MissingParamError, UnmappedTagError } from './errors.js';
 import { formatMessage, isolate, namesOf } from './format.js';
@@ -129,7 +127,7 @@ export function splitOf(t: T): Split {
   return split;
 }
 
-/** Removes every U+2068 and U+2069 and changes nothing else (PD-47). */
+/** Removes every U+2068 and U+2069 and changes nothing else. */
 export function stripIsolates(s: string): string {
   return s.replace(/[⁨⁩]/g, '');
 }

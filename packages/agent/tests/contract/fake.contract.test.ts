@@ -1,4 +1,4 @@
-// The contract suite on the fake (D2, D3): its scripts stand in for recordings. `fake` declares every capability and
+// The contract suite on the fake: its scripts stand in for recordings. `fake` declares every capability and
 // runs every case; `fake-limited` declares none of the optional ones, so each case needing one is refused loudly.
 import { fakeDeclaration } from '../../src/testing/harness.js';
 import { fakeAdapter } from '../fake/contract.js';

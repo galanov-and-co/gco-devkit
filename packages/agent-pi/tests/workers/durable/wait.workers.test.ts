@@ -1,4 +1,4 @@
-// The wait on a Worker (4.5): a Durable Object at compatibility date 2026-02-24 answers its request at once, then
+// The wait on a Worker: a Durable Object at compatibility date 2026-02-24 answers its request at once, then
 // waits more than three minutes on an image job of the edge build, with a Pi run beside it, while a heartbeat alarm
 // keeps an event due every HEARTBEAT_MS. fal is the scripted one of fal-script.ts, which logs every request on the
 // Node clock. The test never calls the object during the wait, since a request would itself keep the object in
@@ -133,7 +133,7 @@ describe('a Durable Object at 2026-02-24 that answers at once, then waits on a j
     expect(chats[2]!.at - chats[1]!.at).toBeGreaterThanOrEqual(CHAT_HOLD_MS - 1000);
     expect(JSON.stringify(chats[2]!.body)).toContain(NOTE);
 
-    // D17 (2): the run folder under /tmp outlives the request that made it, in this `workerd`. The work the first
+    // The run folder under /tmp outlives the request that made it, in this `workerd`. The work the first
     // request started reads it again after the wait, its first alarm read it, and so does a later request.
     expect(waited).toMatchObject({ folder: true, note: NOTE });
     expect(after.folder).toBe(true);

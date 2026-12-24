@@ -50,7 +50,7 @@
  * runs ONE hook (`server-quality`) and the `add`-built mobile block runs one
  * (`app-lint-code`), each through its full applicable dimension set. This is a
  * deliberate reduction of a documented protocol, so it is recorded here with the
- * rigour `devkit/how-to/update-acceptance-suite.md` demands of the no-op
+ * rigour `devkit/rules/acceptance-suite.md` §2 and §7 demand of the no-op
  * exemptions, not left as a diff nobody can reconstruct.
  *
  * WHAT PAYS FOR IT. `structure-lefthook-globs` compares the create-built and add-built
@@ -89,7 +89,7 @@
  * left inside "16 of 17" because whoever next audits this suite's coverage for
  * the portfolio secret-scanning work will read exactly this paragraph:
  *
- *  - `secret-scan > BLOCKS` — a real `git commit` carrying the scan-contract §6
+ *  - `secret-scan > BLOCKS` — a real `git commit` carrying the randomised
  *    credential fixture, blocked by the glob-less pre-commit hook. TWO legs since
  *    gco-devkit#500, and the pair is the coverage: one stages with `git add`, the
  *    other uses `git commit -a`. Those are different code paths inside git — `-a`
@@ -720,9 +720,9 @@ const PERF_PROBE_META_TS = [
   '',
   'export const meta = {',
   "  title: () => 'T3 perf probe',",
-  "  description: () =>",
+  '  description: () =>',
   "    'T3 lefthook page-weight probe page — co-located OG metadata " +
-    "sibling so the astro build OG-meta gate clears and the budget assertion " +
+    'sibling so the astro build OG-meta gate clears and the budget assertion ' +
     "runs.',",
   '} satisfies PageMeta;',
   '',
@@ -819,8 +819,7 @@ const HOOKS: readonly HookSpec[] = [
       // probe co-located with the scaffold's `Counter.svelte` under
       // `modules/counter/components/` matches. svelte-check scans the whole
       // component, so a clean probe passes and a TS2322 probe blocks.
-      matching:
-        'website/main/src/modules/counter/components/T3SvelteProbe.svelte',
+      matching: 'website/main/src/modules/counter/components/T3SvelteProbe.svelte',
       cleanContent: CLEAN_SVELTE_COMPONENT,
       violatingContent: BAD_SVELTE_COMPONENT,
       nonMatching: 'docs/t3-svelte-noop.md',
@@ -1221,16 +1220,7 @@ async function lefthookRunForced(
 ): Promise<Awaited<ReturnType<typeof runCommand>>> {
   return runCommand(
     'pnpm',
-    [
-      'exec',
-      'lefthook',
-      'run',
-      hook,
-      '--command',
-      command,
-      '--verbose',
-      '--force',
-    ],
+    ['exec', 'lefthook', 'run', hook, '--command', command, '--verbose', '--force'],
     { cwd: worktree, timeout },
   );
 }
@@ -1254,8 +1244,7 @@ async function installCopy(source: string, label: string): Promise<string> {
   });
   if (result.exitCode !== 0) {
     throw new Error(
-      `lefthook scaffold install failed (exit ${result.exitCode}):\n` +
-        result.output,
+      `lefthook scaffold install failed (exit ${result.exitCode}):\n` + result.output,
     );
   }
   return copy;
@@ -1298,11 +1287,7 @@ async function resetWorktree(worktree: string): Promise<void> {
   const remote = await git(worktree, ['remote', 'get-url', 'origin']);
   if (remote.exitCode === 0) {
     const bare = remote.stdout.trim();
-    const refs = await git(bare, [
-      'for-each-ref',
-      '--format=%(refname)',
-      'refs/heads',
-    ]);
+    const refs = await git(bare, ['for-each-ref', '--format=%(refname)', 'refs/heads']);
     for (const ref of refs.stdout.split('\n').map((r) => r.trim())) {
       if (ref) await git(bare, ['update-ref', '-d', ref]);
     }
@@ -1349,11 +1334,10 @@ export function hookProtocol(mode: GenerationMode): void {
       // openapi-codegen` step. The prime appeared to succeed; the real
       // breakage only surfaced ~20 hooks later in `server-quality > FIRES`.
       // Fail-fast at the prime points the diagnosis at the right step.
-      const rootCodegen = await runCommand(
-        'pnpm',
-        ['run', 'openapi:codegen'],
-        { cwd: worktree, timeout: 12 * 60_000 },
-      );
+      const rootCodegen = await runCommand('pnpm', ['run', 'openapi:codegen'], {
+        cwd: worktree,
+        timeout: 12 * 60_000,
+      });
       if (rootCodegen.exitCode !== 0) {
         throw new Error(
           `lefthook prime failed: root pnpm openapi:codegen ` +
@@ -1374,14 +1358,10 @@ export function hookProtocol(mode: GenerationMode): void {
             );
           }
         } else if (comp.type === 'worker') {
-          const workerCodegen = await runCommand(
-            'pnpm',
-            ['run', 'openapi:codegen'],
-            {
-              cwd: path.join(worktree, 'edge', 'workers', comp.name),
-              timeout: 6 * 60_000,
-            },
-          );
+          const workerCodegen = await runCommand('pnpm', ['run', 'openapi:codegen'], {
+            cwd: path.join(worktree, 'edge', 'workers', comp.name),
+            timeout: 6 * 60_000,
+          });
           if (workerCodegen.exitCode !== 0) {
             throw new Error(
               `lefthook prime failed: pnpm openapi:codegen for ` +
@@ -1397,7 +1377,9 @@ export function hookProtocol(mode: GenerationMode): void {
       // reason instead of for the payload under test. A fresh scaffold ships its
       // languages translated, so the run verifies that and writes nothing.
       const fill = await pseudoFill(worktree, path.dirname(worktree));
-      console.log(`[run-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
+      console.log(
+        `[run-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`,
+      );
       gitRepo = await initGitScaffold(worktree);
     }, 30 * 60_000);
 
@@ -1407,39 +1389,31 @@ export function hookProtocol(mode: GenerationMode): void {
     });
 
     // ── The create/add hook set is identical (drift guard) ──────────────────
-    it.skipIf(gate.skip)(
-      'lefthook.yml hook set is non-empty (updateLefthook ran)',
-      async () => {
-        const lefthook = await readFile(
-          path.join(scaffold.projectDir, 'lefthook.yml'),
-          'utf-8',
-        );
-        // Every full-stack scaffold (create OR add) must carry the
-        // per-component + project-wide hooks `updateLefthook` appends — add-vs-create
-        // drift would leave an add-built scaffold short. Deliberately the WHOLE
-        // table in both modes, NOT `hooksFor(...)`: after the add-path trim this
-        // is the only place in the run tier where an add-built scaffold is checked for the
-        // hooks it no longer executes.
-        //
-        // The declaration must be UNCOMMENTED. A substring check on `name:`
-        // is satisfied by `#    prevent-commit-to-main:`, and that is not a
-        // hypothetical shape: it is precisely how both branch guards sat
-        // disabled in gco-iam's lefthook.yml for the repo's whole life, while
-        // reading at a glance as though they were configured. So the assertion
-        // is anchored to a line whose first non-space character is the hook
-        // name itself.
-        const expected = HOOKS.map((h) => h.name);
-        for (const hook of expected) {
-          const declared = new RegExp(`^[ \\t]*${hook}:[ \\t]*$`, 'm').test(
-            lefthook,
-          );
-          expect(
-            declared,
-            `${mode}-built lefthook.yml has no UNCOMMENTED declaration of hook "${hook}" (add-vs-create drift, or the hook is commented out)`,
-          ).toBe(true);
-        }
-      },
-    );
+    it.skipIf(gate.skip)('lefthook.yml hook set is non-empty (updateLefthook ran)', async () => {
+      const lefthook = await readFile(path.join(scaffold.projectDir, 'lefthook.yml'), 'utf-8');
+      // Every full-stack scaffold (create OR add) must carry the
+      // per-component + project-wide hooks `updateLefthook` appends — add-vs-create
+      // drift would leave an add-built scaffold short. Deliberately the WHOLE
+      // table in both modes, NOT `hooksFor(...)`: after the add-path trim this
+      // is the only place in the run tier where an add-built scaffold is checked for the
+      // hooks it no longer executes.
+      //
+      // The declaration must be UNCOMMENTED. A substring check on `name:`
+      // is satisfied by `#    prevent-commit-to-main:`, and that is not a
+      // hypothetical shape: it is precisely how both branch guards sat
+      // disabled in gco-iam's lefthook.yml for the repo's whole life, while
+      // reading at a glance as though they were configured. So the assertion
+      // is anchored to a line whose first non-space character is the hook
+      // name itself.
+      const expected = HOOKS.map((h) => h.name);
+      for (const hook of expected) {
+        const declared = new RegExp(`^[ \\t]*${hook}:[ \\t]*$`, 'm').test(lefthook);
+        expect(
+          declared,
+          `${mode}-built lefthook.yml has no UNCOMMENTED declaration of hook "${hook}" (add-vs-create drift, or the hook is commented out)`,
+        ).toBe(true);
+      }
+    });
 
     // ── Per-hook nested describes ──────────────────────────────────────────
     // `create` runs the whole table; `add` runs the one retained hook (header).
@@ -1522,10 +1496,7 @@ export function hookProtocol(mode: GenerationMode): void {
     // the mechanism for those, and a `>=` keeps a new hook from failing a
     // guard about losses).
     if (mode === 'create') {
-      const totalDimensions = HOOKS.reduce(
-        (acc, h) => acc + dimensionsFor(h).length,
-        0,
-      );
+      const totalDimensions = HOOKS.reduce((acc, h) => acc + dimensionsFor(h).length, 0);
       it.skipIf(gate.skip)(
         `dimensions table covers ${String(totalDimensions)} protocol assertions across ${String(HOOKS.length)} hooks`,
         () => {
@@ -1569,18 +1540,19 @@ function noOpOutputExcerpt(output: string): string {
 
 /**
  * NO-OP-SAFE: lefthook printed the glob skip line for THIS job, and exited 0 —
- * or 1 with exactly the #1512 line for this job and hook. Anything else fails
- * with the output's head and tail.
+ * or 1 with exactly the #1512 line for this job and hook, which is all lefthook
+ * ≥2.3 prints. Anything else fails with the output's head and tail.
  */
 function expectNoOpSkip(
   result: { readonly exitCode: number; readonly output: string },
   spec: HookSpec,
 ): void {
-  const verdict = lefthookSkipVerdict(result.output, spec.name);
+  const verdict = lefthookSkipVerdict(result.exitCode, result.output, spec.name, spec.kind);
   expect(
     verdict.skipped,
     `${spec.name} must SKIP when nothing in scope matches its glob — no ` +
-      `"${spec.name} (skip) …" line (exit ${String(result.exitCode)}):\n` +
+      `"${spec.name} (skip) …" line, nor ≥2.3's lone #1512 line ` +
+      `(exit ${String(result.exitCode)}):\n` +
       noOpOutputExcerpt(result.output),
   ).toBe(true);
   expect(
@@ -1622,10 +1594,7 @@ function registerGlobbedHookTests(
       // so regeneration produces zero drift.
       let content: string;
       if (spec.name === 'openapi-codegen-check') {
-        const baseline = await readFile(
-          path.join(getProjectDir(), fixture.matching),
-          'utf-8',
-        );
+        const baseline = await readFile(path.join(getProjectDir(), fixture.matching), 'utf-8');
         content = `# T3 lefthook FIRES probe — benign spec comment.\n${baseline}`;
       } else {
         content = fixture.cleanContent;
@@ -1689,12 +1658,7 @@ function registerGlobbedHookTests(
         await writeFixtureSiblings(worktree, fixture);
         await gitStage(worktree, [fixture.matching]);
 
-        const result = await lefthookRunForced(
-          worktree,
-          spec.kind,
-          spec.name,
-          14 * 60_000,
-        );
+        const result = await lefthookRunForced(worktree, spec.kind, spec.name, 14 * 60_000);
         expect(
           result.exitCode,
           `${spec.name} should have BLOCKED on a violating staged file:\n${result.output.slice(-2000)}`,
@@ -1707,11 +1671,7 @@ function registerGlobbedHookTests(
         // path. Reject those markers UNIVERSALLY (every hook) and apply
         // per-spec positives where the failing tool has a distinctive
         // signature.
-        const universalNegatives = [
-          'ERR_PNPM_NO_SCRIPT',
-          'Command "',
-          '" not found.',
-        ];
+        const universalNegatives = ['ERR_PNPM_NO_SCRIPT', 'Command "', '" not found.'];
         const extraNegatives = spec.blocksOutputAssert?.mustNotContain ?? [];
         for (const needle of [...universalNegatives, ...extraNegatives]) {
           expect(
@@ -1738,10 +1698,11 @@ function registerGlobbedHookTests(
 
   // ── (3) NO-OP-SAFE ───────────────────────────────────────────────────────
   // The exit code cannot answer "did it skip": lefthook ≤2.1.12 exits 0 on a
-  // skip AND on a misspelt `--command`, and 2.1.14 exits 1 on a skip
+  // skip AND on a misspelt `--command`, and ≥2.1.14 exits 1 on a skip
   // (evilmartians/lefthook#1512). So the row reads the skip line for THIS job,
   // and accepts exit 1 only with exactly the #1512 line naming this job and
-  // hook (gco-devkit#557).
+  // hook (gco-devkit#557). lefthook ≥2.3 prints no skip line, only that #1512
+  // line; the FIRES or control row, running the same name, proves it exists.
   //
   // A pre-push job reads the push set, not the index. With no upstream,
   // lefthook falls back to every file in HEAD and the job RUNS — so a staged
@@ -1779,8 +1740,7 @@ function registerGlobbedHookTests(
             ...(fixture.siblings ?? {}),
             [fixture.matching]: fixture.cleanContent,
           },
-          () =>
-            lefthookRunCommand(worktree, spec.kind, spec.name, 12 * 60_000),
+          () => lefthookRunCommand(worktree, spec.kind, spec.name, 12 * 60_000),
         );
         expect(
           lefthookReportedPass(result.output, spec.name),
@@ -1790,8 +1750,7 @@ function registerGlobbedHookTests(
         ).toBe(true);
         expect(
           result.exitCode,
-          `${spec.name} ran on a clean payload and must pass:\n` +
-            noOpOutputExcerpt(result.output),
+          `${spec.name} ran on a clean payload and must pass:\n` + noOpOutputExcerpt(result.output),
         ).toBe(0);
       },
       14 * 60_000,
@@ -1801,11 +1760,7 @@ function registerGlobbedHookTests(
       'NO-OP-SAFE skips when no staged file matches the glob',
       async () => {
         const worktree = getWorktree();
-        await writeWorktreeFile(
-          worktree,
-          fixture.nonMatching,
-          fixture.nonMatchingContent,
-        );
+        await writeWorktreeFile(worktree, fixture.nonMatching, fixture.nonMatchingContent);
         // An EMPTY staged set skips every globbed job with the same line a
         // non-matching file does, so a failed `git add` (a gitignored path
         // exits 1 and stages nothing) would read as a pass. Read the staged set
@@ -1820,11 +1775,7 @@ function registerGlobbedHookTests(
           `the staged set must be exactly the non-matching file before ${spec.name} runs`,
         ).toEqual([fixture.nonMatching]);
 
-        const result = await lefthookRunCommand(
-          worktree,
-          spec.kind,
-          spec.name,
-        );
+        const result = await lefthookRunCommand(worktree, spec.kind, spec.name);
         expectNoOpSkip(result, spec);
       },
       8 * 60_000,
@@ -1844,11 +1795,7 @@ function registerGlobbedHookTests(
         await writeWorktreeFile(worktree, fixture.matching, input);
         await gitStage(worktree, [fixture.matching]);
 
-        const result = await lefthookRunCommand(
-          worktree,
-          spec.kind,
-          spec.name,
-        );
+        const result = await lefthookRunCommand(worktree, spec.kind, spec.name);
         expect(
           result.exitCode,
           `${spec.name} (stage_fixed) should not have BLOCKED a clean-but-fixable file:\n${result.output.slice(-1500)}`,
@@ -1963,27 +1910,19 @@ function registerRelatedUnitTests(
  *  - FIRES: a `lefthook run pre-push --command gco-doctor --verbose` mentions
  *    the hook in its output (proving lefthook tried to execute it).
  *  - BLOCKS: a real `git push` to the bare origin from a fresh scaffold MUST
- *    fail — `gco-doctor` exits non-zero on un-replaced placeholders (§8).
+ *    fail — `gco-doctor` exits non-zero on un-replaced placeholders.
  */
-function registerGloblessPrePushTests(
-  getWorktree: () => string,
-  spec: HookSpec,
-): void {
+function registerGloblessPrePushTests(getWorktree: () => string, spec: HookSpec): void {
   it.skipIf(gate.skip)(
     'FIRES — lefthook invokes the hook on a push that adds files (no glob; still skipped on an empty push-file set)',
     async () => {
       const worktree = getWorktree();
       // `gco-doctor` exits non-zero on a fresh scaffold (un-replaced
-      // placeholders, by design — §8). We DO NOT assert exit code here; FIRES
+      // placeholders, by design). We DO NOT assert exit code here; FIRES
       // proves only that lefthook tried to RUN the command. The companion
       // BLOCKS test below asserts the actual non-zero behavior end-to-end via
       // `git push`.
-      const result = await lefthookRunForced(
-        worktree,
-        'pre-push',
-        spec.name,
-        12 * 60_000,
-      );
+      const result = await lefthookRunForced(worktree, 'pre-push', spec.name, 12 * 60_000);
       expect(
         result.output.includes(spec.name),
         `${spec.name} did not appear in lefthook output:\n${result.output.slice(-1500)}`,
@@ -1998,17 +1937,9 @@ function registerGloblessPrePushTests(
       const worktree = getWorktree();
       // A trivially-clean staged change so push has SOMETHING to send (an empty
       // push triggers no pre-push hook in some configurations).
-      await writeWorktreeFile(
-        worktree,
-        'docs/t3-gco-doctor-probe.md',
-        '# t3 gco-doctor probe\n',
-      );
+      await writeWorktreeFile(worktree, 'docs/t3-gco-doctor-probe.md', '# t3 gco-doctor probe\n');
       await gitStage(worktree, ['docs/t3-gco-doctor-probe.md']);
-      const commit = await gitCommit(
-        worktree,
-        'docs: add a t3 gco-doctor probe',
-        12 * 60_000,
-      );
+      const commit = await gitCommit(worktree, 'docs: add a t3 gco-doctor probe', 12 * 60_000);
       // The commit ITSELF may fail (other pre-commit hooks); skip the assertion
       // if so — we only care about the push direction here.
       if (commit.exitCode !== 0) {
@@ -2042,8 +1973,9 @@ function registerGloblessPrePushTests(
  *
  * NO-OP-SAFE EXEMPTION — the THIRD of its kind, after `gco-doctor` and
  * `commitlint`, and recorded here with the rigour
- * `devkit/how-to/update-acceptance-suite.md` demands rather than skipped. Counted
- * separately from the four exemptions that how-to lists (`performance:lighthouse`,
+ * `devkit/rules/acceptance-suite.md` §2 demands rather than skipped. Counted
+ * separately from the four exemptions `devkit/overview/acceptance-suite.md` lists under
+ * Exemptions (`performance:lighthouse`,
  * `osv-scan`, `gco-doctor`, `expo-doctor`): those excuse a NEGATIVE,
  * which this hook has — a real staged credential, asserted red. What is exempted
  * here is only the NO-OP-SAFE dimension, and only because the hook is
@@ -2072,7 +2004,7 @@ function registerGloblessPrePushTests(
  * commit. Do not read the structure comparison as a substitute for it.
  *
  *  - FIRES: a clean staged file → the command runs and exits 0.
- *  - BLOCKS: a staged file carrying the scan-contract.md §6 fixture → non-zero,
+ *  - BLOCKS: a staged file carrying the randomised credential fixture → non-zero,
  *    and demonstrably because gitleaks DETECTED it (not because the script's
  *    fail-closed pre-flight aborted, which is the opposite failure and exits
  *    non-zero too).
@@ -2160,11 +2092,7 @@ function lefthookReportedPass(output: string, command: string): boolean {
   return lefthookMarker(output, command, '\\u2714\\uFE0F?|\\u2713');
 }
 
-function lefthookMarker(
-  output: string,
-  command: string,
-  markers: string,
-): boolean {
+function lefthookMarker(output: string, command: string, markers: string): boolean {
   const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(?:${markers})\\s*${escaped}\\b`, 'u').test(output);
 }
@@ -2176,129 +2104,116 @@ function registerBranchGuardTests(
 ): void {
   const PROBE = `docs/t3-${spec.name}-probe.md`;
 
-  it.skipIf(gate.skip)(
-    'BLOCKS on main, with its own banner in the output',
-    async () => {
-      const worktree = getWorktree();
-      await mustSwitch(gitSwitchToMain(worktree), 'main');
-      try {
-        await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
-        await gitStage(worktree, [PROBE]);
-
-        // A REAL `git commit` / `git push`, never `lefthook run`. `lefthook run`
-        // proves the command exits non-zero WHEN INVOKED; it says nothing about
-        // whether git invokes it. Measured: delete `.git/hooks/pre-commit` and
-        // the forced-run assertions still pass while a real commit on `main`
-        // LANDS — both guard tests green over a guard that stops nothing. Only
-        // the commit path proves the hook is wired into git, which is the same
-        // reason `registerGloblessPreCommitTests` uses it.
-        const before = (
-          await git(worktree, ['rev-parse', 'HEAD'])
-        ).stdout.trim();
-
-        const attempt =
-          guard.hook === 'pre-commit'
-            ? await gitCommit(worktree, `docs: ${spec.name} probe`)
-            : await gitPush(worktree);
-
-        expect(
-          attempt.exitCode,
-          `${spec.name} did not block a real ${guard.hook === 'pre-commit' ? 'commit' : 'push'} on main:\n${attempt.output.slice(-2000)}`,
-        ).not.toBe(0);
-
-        // Anti-vacuity: the guard's OWN words, EMITTED — see `bannerEmitted`.
-        expect(
-          bannerEmitted(attempt.output, guard.banner),
-          `${spec.name} exited non-zero WITHOUT emitting its banner, so something other than the guard failed:\n${attempt.output.slice(-2000)}`,
-        ).toBe(true);
-
-        // …and lefthook attributes the block to THIS command, not a sibling.
-        expect(
-          lefthookReportedBlock(attempt.output, spec.name),
-          `the ${guard.hook} was blocked, but lefthook did not attribute it to ${spec.name}:\n${attempt.output.slice(-2000)}`,
-        ).toBe(true);
-
-        // And the thing it exists to prevent did not happen.
-        if (guard.hook === 'pre-commit') {
-          const after = (
-            await git(worktree, ['rev-parse', 'HEAD'])
-          ).stdout.trim();
-          expect(
-            after,
-            `${spec.name} reported a block but the commit LANDED on main`,
-          ).toBe(before);
-        }
-      } finally {
-        await git(worktree, ['reset', '--hard', 'HEAD']);
-        await mustSwitch(gitSwitchToWorkBranch(worktree), WORK_BRANCH);
-      }
-    },
-  );
-
-  it.skipIf(gate.skip)(
-    'is a NO-OP on an ordinary feature branch',
-    async () => {
-      const worktree = getWorktree();
+  it.skipIf(gate.skip)('BLOCKS on main, with its own banner in the output', async () => {
+    const worktree = getWorktree();
+    await mustSwitch(gitSwitchToMain(worktree), 'main');
+    try {
       await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
       await gitStage(worktree, [PROBE]);
 
-      // Also the real path, so this leg is a genuine differential against the
-      // BLOCKS leg: same payload, same wiring, ONLY the branch differs.
+      // A REAL `git commit` / `git push`, never `lefthook run`. `lefthook run`
+      // proves the command exits non-zero WHEN INVOKED; it says nothing about
+      // whether git invokes it. Measured: delete `.git/hooks/pre-commit` and
+      // the forced-run assertions still pass while a real commit on `main`
+      // LANDS — both guard tests green over a guard that stops nothing. Only
+      // the commit path proves the hook is wired into git, which is the same
+      // reason `registerGloblessPreCommitTests` uses it.
       const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+
       const attempt =
         guard.hook === 'pre-commit'
           ? await gitCommit(worktree, `docs: ${spec.name} probe`)
           : await gitPush(worktree);
 
-      // The guard did not object — asserted on the guard itself, twice over: it
-      // emitted no refusal, and lefthook did not report it as a blocker.
+      expect(
+        attempt.exitCode,
+        `${spec.name} did not block a real ${guard.hook === 'pre-commit' ? 'commit' : 'push'} on main:\n${attempt.output.slice(-2000)}`,
+      ).not.toBe(0);
+
+      // Anti-vacuity: the guard's OWN words, EMITTED — see `bannerEmitted`.
       expect(
         bannerEmitted(attempt.output, guard.banner),
-        `${spec.name} emitted its refusal banner on ${WORK_BRANCH}:\n${attempt.output.slice(-1500)}`,
-      ).toBe(false);
-      expect(
-        lefthookReportedBlock(attempt.output, spec.name),
-        `lefthook reported ${spec.name} as blocking on ${WORK_BRANCH}, but it must only ever block on main:\n${attempt.output.slice(-2000)}`,
-      ).toBe(false);
-      // Positively, so a changed marker fails LOUDLY instead of silently
-      // satisfying the negative assertion above — see `lefthookMarker`.
-      expect(
-        lefthookReportedPass(attempt.output, spec.name),
-        `lefthook did not report ${spec.name} as PASSING on ${WORK_BRANCH}; if its output markers changed, this leg has lost an assertion rather than gained a pass:\n${attempt.output.slice(-2000)}`,
+        `${spec.name} exited non-zero WITHOUT emitting its banner, so something other than the guard failed:\n${attempt.output.slice(-2000)}`,
       ).toBe(true);
 
-      // The aggregate exit code is only meaningful for pre-commit. A real push
-      // runs `gco-doctor` too, which fails by design on a fresh scaffold, so
-      // asserting exit 0 here would fail for a reason that has nothing to do
-      // with this guard.
-      if (guard.hook === 'pre-commit') {
-        expect(
-          attempt.exitCode,
-          `${spec.name} blocked a commit on ${WORK_BRANCH}:\n${attempt.output.slice(-2000)}`,
-        ).toBe(0);
-      }
+      // …and lefthook attributes the block to THIS command, not a sibling.
+      expect(
+        lefthookReportedBlock(attempt.output, spec.name),
+        `the ${guard.hook} was blocked, but lefthook did not attribute it to ${spec.name}:\n${attempt.output.slice(-2000)}`,
+      ).toBe(true);
 
-      // The work actually landed — an exit 0 from a hook that never ran would
-      // otherwise satisfy the leg just as well.
+      // And the thing it exists to prevent did not happen.
       if (guard.hook === 'pre-commit') {
         const after = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
-        expect(
-          after,
-          `the commit did not land on ${WORK_BRANCH}, so this leg proved nothing`,
-        ).not.toBe(before);
-        // Drop it again: `resetWorktree` resets to HEAD, not to a baseline, so
-        // a landed commit would otherwise accumulate into every later dimension.
-        await git(worktree, ['reset', '--hard', before]);
-      } else {
-        // And the push was a real one. "Everything up-to-date" is exit 0 with
-        // the hook never firing — the same false green the BLOCKS leg guards.
-        expect(
-          /Everything up-to-date/i.test(attempt.output),
-          `the push was a no-op, so the pre-push hook never fired and this leg proved nothing:\n${attempt.output.slice(-1000)}`,
-        ).toBe(false);
+        expect(after, `${spec.name} reported a block but the commit LANDED on main`).toBe(before);
       }
-    },
-  );
+    } finally {
+      await git(worktree, ['reset', '--hard', 'HEAD']);
+      await mustSwitch(gitSwitchToWorkBranch(worktree), WORK_BRANCH);
+    }
+  });
+
+  it.skipIf(gate.skip)('is a NO-OP on an ordinary feature branch', async () => {
+    const worktree = getWorktree();
+    await writeWorktreeFile(worktree, PROBE, `# ${spec.name} probe\n`);
+    await gitStage(worktree, [PROBE]);
+
+    // Also the real path, so this leg is a genuine differential against the
+    // BLOCKS leg: same payload, same wiring, ONLY the branch differs.
+    const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+    const attempt =
+      guard.hook === 'pre-commit'
+        ? await gitCommit(worktree, `docs: ${spec.name} probe`)
+        : await gitPush(worktree);
+
+    // The guard did not object — asserted on the guard itself, twice over: it
+    // emitted no refusal, and lefthook did not report it as a blocker.
+    expect(
+      bannerEmitted(attempt.output, guard.banner),
+      `${spec.name} emitted its refusal banner on ${WORK_BRANCH}:\n${attempt.output.slice(-1500)}`,
+    ).toBe(false);
+    expect(
+      lefthookReportedBlock(attempt.output, spec.name),
+      `lefthook reported ${spec.name} as blocking on ${WORK_BRANCH}, but it must only ever block on main:\n${attempt.output.slice(-2000)}`,
+    ).toBe(false);
+    // Positively, so a changed marker fails LOUDLY instead of silently
+    // satisfying the negative assertion above — see `lefthookMarker`.
+    expect(
+      lefthookReportedPass(attempt.output, spec.name),
+      `lefthook did not report ${spec.name} as PASSING on ${WORK_BRANCH}; if its output markers changed, this leg has lost an assertion rather than gained a pass:\n${attempt.output.slice(-2000)}`,
+    ).toBe(true);
+
+    // The aggregate exit code is only meaningful for pre-commit. A real push
+    // runs `gco-doctor` too, which fails by design on a fresh scaffold, so
+    // asserting exit 0 here would fail for a reason that has nothing to do
+    // with this guard.
+    if (guard.hook === 'pre-commit') {
+      expect(
+        attempt.exitCode,
+        `${spec.name} blocked a commit on ${WORK_BRANCH}:\n${attempt.output.slice(-2000)}`,
+      ).toBe(0);
+    }
+
+    // The work actually landed — an exit 0 from a hook that never ran would
+    // otherwise satisfy the leg just as well.
+    if (guard.hook === 'pre-commit') {
+      const after = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
+      expect(
+        after,
+        `the commit did not land on ${WORK_BRANCH}, so this leg proved nothing`,
+      ).not.toBe(before);
+      // Drop it again: `resetWorktree` resets to HEAD, not to a baseline, so
+      // a landed commit would otherwise accumulate into every later dimension.
+      await git(worktree, ['reset', '--hard', before]);
+    } else {
+      // And the push was a real one. "Everything up-to-date" is exit 0 with
+      // the hook never firing — the same false green the BLOCKS leg guards.
+      expect(
+        /Everything up-to-date/i.test(attempt.output),
+        `the push was a no-op, so the pre-push hook never fired and this leg proved nothing:\n${attempt.output.slice(-1000)}`,
+      ).toBe(false);
+    }
+  });
 }
 
 /** Fail loudly if a `git switch` the protocol depends on did not take. */
@@ -2314,21 +2229,14 @@ async function mustSwitch(
   }
 }
 
-function registerGloblessPreCommitTests(
-  getWorktree: () => string,
-  spec: HookSpec,
-): void {
+function registerGloblessPreCommitTests(getWorktree: () => string, spec: HookSpec): void {
   const PROBE = 'docs/t3-secret-scan-probe.txt';
 
   it.skipIf(gate.skip)(
     'FIRES on a clean staged file (no glob; still skipped on an empty staged set)',
     async () => {
       const worktree = getWorktree();
-      await writeWorktreeFile(
-        worktree,
-        PROBE,
-        '# t3 secret-scan probe — carries no credential.\n',
-      );
+      await writeWorktreeFile(worktree, PROBE, '# t3 secret-scan probe — carries no credential.\n');
       await gitStage(worktree, [PROBE]);
 
       const result = await lefthookRunForced(worktree, 'pre-commit', spec.name);
@@ -2344,8 +2252,8 @@ function registerGloblessPreCommitTests(
       // NO-OP PROOF, and note WHICH assertion carries which half — the two are
       // easy to conflate, and `no leaks found` alone carries neither.
       //
-      // `no leaks found` is ALSO the false-pass signature scan-contract.md opens
-      // with: an unmounted worktree prints `scanned ~0 bytes` + `no leaks found` and
+      // `no leaks found` is ALSO the signature of a false
+      // pass: an unmounted worktree prints `scanned ~0 bytes` + `no leaks found` and
       // exits 0. So this line does not exclude a vacuous scan. What excludes it is
       // the EXIT CODE, and only because of what now precedes the scan: exit 0 means
       // the container proved it sees the staged state git handed the hook (HEAD's
@@ -2373,15 +2281,11 @@ function registerGloblessPreCommitTests(
   );
 
   it.skipIf(gate.skip)(
-    'BLOCKS a real `git commit` staging the scan-contract §6 credential fixture',
+    'BLOCKS a real `git commit` staging the credential fixture',
     async () => {
       const worktree = getWorktree();
       const secret = mutations.generateSecretFixture();
-      await writeWorktreeFile(
-        worktree,
-        PROBE,
-        mutations.secretProbeContent(secret),
-      );
+      await writeWorktreeFile(worktree, PROBE, mutations.secretProbeContent(secret));
       await gitStage(worktree, [PROBE]);
 
       // A REAL `git commit`, not `lefthook run`: what this hook exists to do is
@@ -2418,11 +2322,7 @@ function registerGloblessPreCommitTests(
         `the commit must have been blocked by a DETECTION, not by the ` +
           `fail-closed pre-flight aborting:\n${emitted.slice(-2000)}`,
       ).toMatch(/leaks found: [1-9]/);
-      for (const needle of [
-        'the scan did not run',
-        'ERR_PNPM_NO_SCRIPT',
-        'Command "',
-      ]) {
+      for (const needle of ['the scan did not run', 'ERR_PNPM_NO_SCRIPT', 'Command "']) {
         expect(
           emitted,
           `${spec.name} BLOCKS output must NOT contain ${JSON.stringify(needle)} — ` +
@@ -2430,12 +2330,11 @@ function registerGloblessPreCommitTests(
         ).not.toContain(needle);
       }
 
-      // `--redact` (scan-contract.md §4): the finding IS the credential, so the
+      // `--redact`: the finding IS the credential, so the
       // hook must never echo it into a terminal, a CI log, or a PR comment.
       expect(
         commit.output.includes(secret),
-        `${spec.name} printed the matched credential verbatim — --redact is ` +
-          `not in effect`,
+        `${spec.name} printed the matched credential verbatim — --redact is ` + `not in effect`,
       ).toBe(false);
     },
     14 * 60_000,
@@ -2485,11 +2384,7 @@ function registerGloblessPreCommitTests(
       // stages modifications to tracked files and nothing else, so an untracked
       // probe would make this leg pass with an empty diff — vacuous in exactly
       // the way the defect was.
-      await writeWorktreeFile(
-        worktree,
-        PROBE,
-        '# t3 secret-scan probe — carries no credential.\n',
-      );
+      await writeWorktreeFile(worktree, PROBE, '# t3 secret-scan probe — carries no credential.\n');
       await gitStage(worktree, [PROBE]);
       const baseline = await gitCommit(
         worktree,
@@ -2502,11 +2397,7 @@ function registerGloblessPreCommitTests(
           `unmodified probe to modify:\n${baseline.output.slice(-2000)}`,
       ).toBe(0);
 
-      await writeWorktreeFile(
-        worktree,
-        PROBE,
-        mutations.secretProbeContent(secret),
-      );
+      await writeWorktreeFile(worktree, PROBE, mutations.secretProbeContent(secret));
 
       // NOT `gitStage` — the whole point is that nothing calls `git add`.
       const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
@@ -2535,11 +2426,7 @@ function registerGloblessPreCommitTests(
         `the \`-a\` commit must have been blocked by a DETECTION, not by either ` +
           `fail-closed assertion aborting:\n${emitted.slice(-2000)}`,
       ).toMatch(/leaks found: [1-9]/);
-      for (const needle of [
-        'the scan did not run',
-        'ERR_PNPM_NO_SCRIPT',
-        'Command "',
-      ]) {
+      for (const needle of ['the scan did not run', 'ERR_PNPM_NO_SCRIPT', 'Command "']) {
         expect(
           emitted,
           `${spec.name} \`-a\` BLOCKS output must NOT contain ${JSON.stringify(needle)} — ` +
@@ -2549,8 +2436,7 @@ function registerGloblessPreCommitTests(
 
       expect(
         commit.output.includes(secret),
-        `${spec.name} printed the matched credential verbatim — --redact is ` +
-          `not in effect`,
+        `${spec.name} printed the matched credential verbatim — --redact is ` + `not in effect`,
       ).toBe(false);
     },
     16 * 60_000,
@@ -2615,9 +2501,10 @@ function registerGloblessPreCommitTests(
           // checkout's root `node_modules`; the linked checkout borrows the copy's.
           await symlink(path.join(copy, 'node_modules'), path.join(linked, 'node_modules'));
           const gitDir = (await git(linked, ['rev-parse', '--absolute-git-dir'])).stdout.trim();
-          expect(gitDir, 'the linked checkout must keep HEAD and index under .git/worktrees/').toMatch(
-            /\/\.git\/worktrees\/[^/]+$/,
-          );
+          expect(
+            gitDir,
+            'the linked checkout must keep HEAD and index under .git/worktrees/',
+          ).toMatch(/\/\.git\/worktrees\/[^/]+$/);
 
           const credential = await staleIndexCredentialCycles(linked, spec.name, 1);
           const clean = await staleHeadCleanCycles(linked, branch, 1);
@@ -2645,8 +2532,15 @@ function registerGloblessPreCommitTests(
           // missing object before the scan runs.
           await writeWorktreeFile(copy, PROBE, `# t3 secret-scan probe, clean, ${randomUUID()}\n`);
           await gitStage(copy, [PROBE]);
-          const baseline = await gitCommit(copy, 'test: track the t3 secret-scan probe', 10 * 60_000);
-          expect(baseline.exitCode, `the clean baseline commit must LAND:\n${baseline.output.slice(-2000)}`).toBe(0);
+          const baseline = await gitCommit(
+            copy,
+            'test: track the t3 secret-scan probe',
+            10 * 60_000,
+          );
+          expect(
+            baseline.exitCode,
+            `the clean baseline commit must LAND:\n${baseline.output.slice(-2000)}`,
+          ).toBe(0);
           const preimage = (await git(copy, ['rev-parse', `HEAD:${PROBE}`])).stdout.trim();
 
           const secret = mutations.generateSecretFixture();
@@ -2655,9 +2549,15 @@ function registerGloblessPreCommitTests(
           await rm(path.join(copy, '.git', 'objects', preimage.slice(0, 2), preimage.slice(2)));
 
           const before = (await git(copy, ['rev-parse', 'HEAD'])).stdout.trim();
-          const commit = await gitCommit(copy, 'test: attempt a commit with an unreadable blob', 10 * 60_000);
+          const commit = await gitCommit(
+            copy,
+            'test: attempt a commit with an unreadable blob',
+            10 * 60_000,
+          );
           const emitted = withoutCommandEcho(commit.output);
-          expect(commit.exitCode, `the commit must be refused:\n${emitted.slice(-2000)}`).not.toBe(0);
+          expect(commit.exitCode, `the commit must be refused:\n${emitted.slice(-2000)}`).not.toBe(
+            0,
+          );
           // A commit that lands exits non-zero here too: its summary diffs against
           // the removed preimage. HEAD and the refusal are what tell them apart.
           const after = (await git(copy, ['rev-parse', 'HEAD'])).stdout.trim();
@@ -2684,7 +2584,7 @@ function registerGloblessPreCommitTests(
   );
 }
 
-/** Cycles per stale-view leg (6b.2). */
+/** Cycles per stale-view leg. */
 const STALE_VIEW_CYCLES = 5;
 
 /**
@@ -2700,8 +2600,8 @@ const WRITER_CYCLES = 40;
 
 /** Every `scan:secrets:staged` refusal reason in the (echo-stripped) output. */
 function stagedScanRefusals(emitted: string): string[] {
-  return [...emitted.matchAll(/scan:secrets:staged: the scan did not run - (.+)$/gm)].map(
-    (m) => (m[1] ?? '').trim(),
+  return [...emitted.matchAll(/scan:secrets:staged: the scan did not run - (.+)$/gm)].map((m) =>
+    (m[1] ?? '').trim(),
   );
 }
 
@@ -2710,27 +2610,52 @@ function stagedScanRefusals(emitted: string): string[] {
  * the credential re-staged on the SAME path (git replaces the index), an
  * immediate plain `git commit`. Returns the cycles completed.
  */
-async function staleIndexCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
+async function staleIndexCredentialCycles(
+  checkout: string,
+  name: string,
+  planned: number,
+): Promise<number> {
   const probe = 'docs/t3-stale-view-probe.txt';
   let completed = 0;
   for (let cycle = 1; cycle <= planned; cycle++) {
     await writeWorktreeFile(checkout, probe, `# stale-view probe ${cycle} — no credential.\n`);
     await gitStage(checkout, [probe]);
     const scan = await lefthookRunForced(checkout, 'pre-commit', name);
-    expect(scan.exitCode, `cycle ${cycle}: the clean forced scan must pass:\n${scan.output.slice(-2000)}`).toBe(0);
+    expect(
+      scan.exitCode,
+      `cycle ${cycle}: the clean forced scan must pass:\n${scan.output.slice(-2000)}`,
+    ).toBe(0);
 
     const secret = mutations.generateSecretFixture();
     await writeWorktreeFile(checkout, probe, mutations.secretProbeContent(secret));
     await gitStage(checkout, [probe]);
     const before = (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim();
-    const commit = await gitCommit(checkout, `test: stale-view credential cycle ${cycle}`, 10 * 60_000);
+    const commit = await gitCommit(
+      checkout,
+      `test: stale-view credential cycle ${cycle}`,
+      10 * 60_000,
+    );
     const emitted = withoutCommandEcho(commit.output);
 
-    expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
-    expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD moved`).toBe(before);
-    expect(stagedScanRefusals(emitted), `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`).toEqual([]);
-    expect(emitted, `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`).toMatch(/leaks found: [1-9]/);
-    expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(false);
+    expect(
+      commit.exitCode,
+      `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`,
+    ).not.toBe(0);
+    expect(
+      (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(),
+      `cycle ${cycle}: HEAD moved`,
+    ).toBe(before);
+    expect(
+      stagedScanRefusals(emitted),
+      `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`,
+    ).toEqual([]);
+    expect(
+      emitted,
+      `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`,
+    ).toMatch(/leaks found: [1-9]/);
+    expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(
+      false,
+    );
 
     const unstage = await git(checkout, ['rm', '-q', '--cached', probe]);
     expect(unstage.exitCode, unstage.output).toBe(0);
@@ -2746,11 +2671,15 @@ async function staleIndexCredentialCycles(checkout: string, name: string, planne
  * start of the pre-commit hook to the commit's exit (`commitUnderIndexWriter`).
  * The writer lands inside the scan: between the container's identity check and
  * gitleaks' own read of the index is where the stale view let a credential
- * through (gco-devkit#570 review, M1). Every cycle must be BLOCKED by a
+ * through. Every cycle must be BLOCKED by a
  * detection, and the writer must have started at least one pass between the
  * hook's start and its stop, which is requested as the commit exits.
  */
-async function concurrentWriterCredentialCycles(checkout: string, name: string, planned: number): Promise<number> {
+async function concurrentWriterCredentialCycles(
+  checkout: string,
+  name: string,
+  planned: number,
+): Promise<number> {
   const probe = 'docs/t3-concurrent-writer-probe.txt';
   const touched = 'package.json';
   const tracked = await git(checkout, ['ls-files', '--error-unmatch', touched]);
@@ -2763,26 +2692,49 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
     await gitStage(checkout, [probe]);
     const before = (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim();
 
-    const attempt = await commitUnderIndexWriter(checkout, `test: concurrent-writer credential cycle ${cycle}`, {
-      touched,
-      timeout: 10 * 60_000,
-    });
+    const attempt = await commitUnderIndexWriter(
+      checkout,
+      `test: concurrent-writer credential cycle ${cycle}`,
+      {
+        touched,
+        timeout: 10 * 60_000,
+      },
+    );
     const commit = attempt.result;
     const emitted = withoutCommandEcho(commit.output);
 
-    expect(commit.exitCode, `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`).not.toBe(0);
-    expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD moved`).toBe(before);
-    expect(stagedScanRefusals(emitted), `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`).toEqual([]);
-    expect(emitted, `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`).toMatch(/leaks found: [1-9]/);
-    expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(false);
-    expect(attempt.writerPasses, `cycle ${cycle}: the writer started no pass while the hook ran`).toBeGreaterThan(0);
+    expect(
+      commit.exitCode,
+      `cycle ${cycle}: the credential commit must be blocked:\n${emitted.slice(-2000)}`,
+    ).not.toBe(0);
+    expect(
+      (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(),
+      `cycle ${cycle}: HEAD moved`,
+    ).toBe(before);
+    expect(
+      stagedScanRefusals(emitted),
+      `cycle ${cycle}: a refusal is not a detection:\n${emitted.slice(-2000)}`,
+    ).toEqual([]);
+    expect(
+      emitted,
+      `cycle ${cycle}: blocked without a detection:\n${emitted.slice(-2000)}`,
+    ).toMatch(/leaks found: [1-9]/);
+    expect(commit.output.includes(secret), `cycle ${cycle}: the credential was printed`).toBe(
+      false,
+    );
+    expect(
+      attempt.writerPasses,
+      `cycle ${cycle}: the writer started no pass while the hook ran`,
+    ).toBeGreaterThan(0);
     writerPasses += attempt.writerPasses;
 
     const unstage = await git(checkout, ['rm', '-q', '--cached', probe]);
     expect(unstage.exitCode, unstage.output).toBe(0);
     completed += 1;
   }
-  console.info(`Leg E (${name}): ${completed} cycles, ${writerPasses} writer passes from the hooks' start to their stop`);
+  console.info(
+    `Leg E (${name}): ${completed} cycles, ${writerPasses} writer passes from the hooks' start to their stop`,
+  );
   return completed;
 }
 
@@ -2791,7 +2743,11 @@ async function concurrentWriterCredentialCycles(checkout: string, name: string, 
  * a clean file staged, an immediate commit. Each must LAND. Returns the cycles
  * completed.
  */
-async function staleHeadCleanCycles(checkout: string, branch: string, planned: number): Promise<number> {
+async function staleHeadCleanCycles(
+  checkout: string,
+  branch: string,
+  planned: number,
+): Promise<number> {
   let completed = 0;
   for (let cycle = 1; cycle <= planned; cycle++) {
     await mustSwitch(git(checkout, ['switch', 'main']), 'main');
@@ -2803,10 +2759,22 @@ async function staleHeadCleanCycles(checkout: string, branch: string, planned: n
     const commit = await gitCommit(checkout, `docs: stale-HEAD clean cycle ${cycle}`, 10 * 60_000);
     const emitted = withoutCommandEcho(commit.output);
 
-    expect(stagedScanRefusals(emitted), `cycle ${cycle}: a clean commit was refused:\n${emitted.slice(-2000)}`).toEqual([]);
-    expect(commit.exitCode, `cycle ${cycle}: the clean commit must land:\n${emitted.slice(-2000)}`).toBe(0);
-    expect((await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(), `cycle ${cycle}: HEAD did not move`).not.toBe(before);
-    expect(emitted, `cycle ${cycle}: landed without a scan verdict:\n${emitted.slice(-2000)}`).toMatch(/no leaks found/i);
+    expect(
+      stagedScanRefusals(emitted),
+      `cycle ${cycle}: a clean commit was refused:\n${emitted.slice(-2000)}`,
+    ).toEqual([]);
+    expect(
+      commit.exitCode,
+      `cycle ${cycle}: the clean commit must land:\n${emitted.slice(-2000)}`,
+    ).toBe(0);
+    expect(
+      (await git(checkout, ['rev-parse', 'HEAD'])).stdout.trim(),
+      `cycle ${cycle}: HEAD did not move`,
+    ).not.toBe(before);
+    expect(
+      emitted,
+      `cycle ${cycle}: landed without a scan verdict:\n${emitted.slice(-2000)}`,
+    ).toMatch(/no leaks found/i);
     completed += 1;
   }
   return completed;
@@ -2904,8 +2872,13 @@ async function stageScopeShrink(worktree: string): Promise<string> {
   const omit = Array.isArray(spec.i18n['omit']) ? (spec.i18n['omit'] as string[]) : [];
   spec.i18n['omit'] = [...omit, tag];
   await writeFile(specPath, `${JSON.stringify(spec, null, 2)}\n`, 'utf-8');
-  const sync = await runCommand('pnpm', ['exec', 'gco-i18n', 'sync'], { cwd: worktree, timeout: 5 * 60_000 });
-  expect(sync.exitCode, `gco-i18n sync after omitting ${tag}:\n${sync.output.slice(-2000)}`).toBe(0);
+  const sync = await runCommand('pnpm', ['exec', 'gco-i18n', 'sync'], {
+    cwd: worktree,
+    timeout: 5 * 60_000,
+  });
+  expect(sync.exitCode, `gco-i18n sync after omitting ${tag}:\n${sync.output.slice(-2000)}`).toBe(
+    0,
+  );
   const after = await readFile(path.join(worktree, RESOLVED_SETS), 'utf-8');
   expect(after, `sync left ${tag} in ${RESOLVED_SETS}`).not.toContain(`"${tag}"`);
   const catalog = `i18n/${tag}.json`;
@@ -2947,7 +2920,10 @@ function registerLanguageGateTests(
           await writeWorktreeFile(worktree, probe, '# t3 i18n-check probe\n');
           await gitStage(worktree, [probe]);
           const commit = await gitCommit(worktree, 'docs: add a t3 i18n-check probe', 10 * 60_000);
-          expect(commit.exitCode, `a clean product failed the commit:\n${commit.output.slice(-2500)}`).toBe(0);
+          expect(
+            commit.exitCode,
+            `a clean product failed the commit:\n${commit.output.slice(-2500)}`,
+          ).toBe(0);
           expect(
             lefthookReportedPass(commit.output, spec.name),
             `${spec.name} did not report a pass — it may not have run:\n${commit.output.slice(-2500)}`,
@@ -2963,15 +2939,27 @@ function registerLanguageGateTests(
         const worktree = getWorktree();
         await thenResetTo(worktree, async () => {
           const catalogPath = path.join(worktree, PSEUDO_CATALOG);
-          const catalog = JSON.parse(await readFile(catalogPath, 'utf-8')) as Record<string, unknown>;
+          const catalog = JSON.parse(await readFile(catalogPath, 'utf-8')) as Record<
+            string,
+            unknown
+          >;
           expect(Object.keys(catalog).length, `${PSEUDO_CATALOG} is empty`).toBeGreaterThan(0);
           catalog[I18N_CHECK_ORPHAN_KEY] = '[ŧ3 öŕƥĥàñ]';
           await writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
           await gitStage(worktree, [PSEUDO_CATALOG]);
           const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
-          const commit = await gitCommit(worktree, 'chore: plant an orphan pseudo key', 10 * 60_000);
-          expect(commit.exitCode, `${spec.name} let an orphan key through:\n${commit.output.slice(-2500)}`).not.toBe(0);
-          expect((await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(before);
+          const commit = await gitCommit(
+            worktree,
+            'chore: plant an orphan pseudo key',
+            10 * 60_000,
+          );
+          expect(
+            commit.exitCode,
+            `${spec.name} let an orphan key through:\n${commit.output.slice(-2500)}`,
+          ).not.toBe(0);
+          expect((await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(
+            before,
+          );
           expect(
             lefthookReportedBlock(commit.output, spec.name),
             `the block was not ${spec.name}'s:\n${commit.output.slice(-2500)}`,
@@ -2992,8 +2980,13 @@ function registerLanguageGateTests(
         const tag = await stageScopeShrink(worktree);
         const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
         const commit = await gitCommit(worktree, `chore: stop shipping ${tag}`, 10 * 60_000);
-        expect(commit.exitCode, `${spec.name} let a scope shrink through:\n${commit.output.slice(-2500)}`).not.toBe(0);
-        expect((await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(before);
+        expect(
+          commit.exitCode,
+          `${spec.name} let a scope shrink through:\n${commit.output.slice(-2500)}`,
+        ).not.toBe(0);
+        expect((await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim(), 'HEAD moved').toBe(
+          before,
+        );
         expect(
           lefthookReportedBlock(commit.output, spec.name),
           `the block was not ${spec.name}'s:\n${commit.output.slice(-2500)}`,
@@ -3015,7 +3008,10 @@ function registerLanguageGateTests(
           `chore: stop shipping ${tag}\n\ni18n-scope: t3 acceptance probe of the trailer`,
           10 * 60_000,
         );
-        expect(commit.exitCode, `the trailer did not excuse the shrink:\n${commit.output.slice(-2500)}`).toBe(0);
+        expect(
+          commit.exitCode,
+          `the trailer did not excuse the shrink:\n${commit.output.slice(-2500)}`,
+        ).toBe(0);
         expect(
           lefthookReportedPass(commit.output, spec.name),
           `${spec.name} did not report a pass — it may not have run:\n${commit.output.slice(-2500)}`,
@@ -3075,9 +3071,7 @@ function registerCommitMsgMergeTest(
     async () => {
       const worktree = getWorktree();
       const lefthookPath = path.join(worktree, 'lefthook.yml');
-      const baseline = (
-        await git(worktree, ['rev-parse', 'HEAD'])
-      ).stdout.trim();
+      const baseline = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim();
 
       const SOURCE_BRANCH = 't3-merge-source';
 
@@ -3085,9 +3079,7 @@ function registerCommitMsgMergeTest(
        * Rebuild a two-branch divergence from the baseline under one argument
        * form and attempt the merge. Returns the merge's result.
        */
-      const mergeLeg = async (
-        form: string,
-      ): Promise<Awaited<ReturnType<typeof git>>> => {
+      const mergeLeg = async (form: string): Promise<Awaited<ReturnType<typeof git>>> => {
         // Back to a known state — the previous leg may have landed a merge.
         // The merge TARGET is WORK_BRANCH, never `main`: the scaffold now ships
         // `prevent-commit-to-main`, which blocks the divergent target commit
@@ -3108,27 +3100,16 @@ function registerCommitMsgMergeTest(
               `proof has no subject. Found:\n${shipped}`,
           );
         }
-        await writeFile(
-          lefthookPath,
-          shipped.replace(COMMITLINT_FIXED_FORM, form),
-          'utf-8',
-        );
+        await writeFile(lefthookPath, shipped.replace(COMMITLINT_FIXED_FORM, form), 'utf-8');
 
         // A commit on a side branch…
         const branch = await git(worktree, ['checkout', '-b', SOURCE_BRANCH]);
         if (branch.exitCode !== 0) {
           throw new Error(`could not branch: ${branch.output}`);
         }
-        await writeWorktreeFile(
-          worktree,
-          'docs/t3-merge-source.md',
-          '# t3 merge source\n',
-        );
+        await writeWorktreeFile(worktree, 'docs/t3-merge-source.md', '# t3 merge source\n');
         await gitStage(worktree, ['docs/t3-merge-source.md']);
-        const sourceCommit = await gitCommit(
-          worktree,
-          'docs: add a t3 merge source file',
-        );
+        const sourceCommit = await gitCommit(worktree, 'docs: add a t3 merge source file');
         if (sourceCommit.exitCode !== 0) {
           throw new Error(
             `pre-condition failed: the conventional side-branch commit must ` +
@@ -3138,16 +3119,9 @@ function registerCommitMsgMergeTest(
 
         // …and a divergent commit on the work branch, so the merge is genuine.
         await git(worktree, ['checkout', WORK_BRANCH]);
-        await writeWorktreeFile(
-          worktree,
-          'docs/t3-merge-target.md',
-          '# t3 merge target\n',
-        );
+        await writeWorktreeFile(worktree, 'docs/t3-merge-target.md', '# t3 merge target\n');
         await gitStage(worktree, ['docs/t3-merge-target.md']);
-        const targetCommit = await gitCommit(
-          worktree,
-          'docs: add a t3 merge target file',
-        );
+        const targetCommit = await gitCommit(worktree, 'docs: add a t3 merge target file');
         if (targetCommit.exitCode !== 0) {
           throw new Error(
             `pre-condition failed: the conventional main commit must land ` +
@@ -3224,7 +3198,9 @@ export function mobileHookProtocol(mode: GenerationMode): void {
       worktree = await installCopy(scaffold.projectDir, `lefthook-mobile-${mode}`);
       // The pseudo-filled fixture, for the reason `hookProtocol` gives.
       const fill = await pseudoFill(worktree, path.dirname(worktree));
-      console.log(`[run-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
+      console.log(
+        `[run-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`,
+      );
       gitRepo = await initGitScaffold(worktree);
     }, 30 * 60_000);
 
@@ -3237,10 +3213,7 @@ export function mobileHookProtocol(mode: GenerationMode): void {
     it.skipIf(mobileHookGate.skip)(
       'lefthook.yml carries the 4 mobile hooks (buildMobileHooks ran)',
       async () => {
-        const lefthook = await readFile(
-          path.join(scaffold.projectDir, 'lefthook.yml'),
-          'utf-8',
-        );
+        const lefthook = await readFile(path.join(scaffold.projectDir, 'lefthook.yml'), 'utf-8');
         // The WHOLE mobile table in both modes — same reasoning as the
         // full-stack drift check: after the add-path trim this is the only place
         // the add-built mobile scaffold is checked for the 3 hooks it no longer
@@ -3273,12 +3246,7 @@ export function mobileHookProtocol(mode: GenerationMode): void {
           );
         }
         if (spec.relatedUnit) {
-          registerRelatedUnitTests(
-            () => worktree,
-            spec,
-            spec.relatedUnit,
-            mobileHookGate,
-          );
+          registerRelatedUnitTests(() => worktree, spec, spec.relatedUnit, mobileHookGate);
         }
       });
     }
@@ -3287,10 +3255,7 @@ export function mobileHookProtocol(mode: GenerationMode): void {
     // CREATE ONLY — see the full-stack meta-assertion above for why this is
     // deleted on the trimmed block rather than made mode-aware.
     if (mode === 'create') {
-      const totalDimensions = MOBILE_HOOKS.reduce(
-        (acc, h) => acc + dimensionsFor(h).length,
-        0,
-      );
+      const totalDimensions = MOBILE_HOOKS.reduce((acc, h) => acc + dimensionsFor(h).length, 0);
       it.skipIf(mobileHookGate.skip)(
         `mobile dimensions table covers ${String(totalDimensions)} protocol assertions across ${String(MOBILE_HOOKS.length)} hooks`,
         () => {

@@ -165,12 +165,7 @@ describe('the website template, read rather than described', () => {
     // Denominator: the exact dist literals, not "at least one". Without the
     // comment branches this list is empty and the assertion below inverts.
     const distLiterals = stringLiterals(source).filter((literal) => /^\.?\/?dist(\/|$)/u.test(literal.trim()));
-    expect(distLiterals).toEqual([
-      'dist/${file} is missing, so the pseudo-locale pages and catalogs upload',
-      "dist/${file} lacks ${missing.join(', ')}, which public/.assetsignore ignores",
-      'dist',
-      'dist/ holds ${files.length} files, ${MAX_OUTPUT_FILES} or more',
-    ]);
+    expect(distLiterals).toEqual(['dist']);
     expect(readsBuildOutput(source)).toBe(true);
   });
 

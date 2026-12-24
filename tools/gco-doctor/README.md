@@ -11,8 +11,8 @@ gco-doctor --list            # list available rules
 ```
 
 Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
-`expo-notifier`, `supply-chain-gate`, `deploy`, `goose-version`, `binding-parity`. Exits non-zero if any rule
-reports an error.
+`expo-notifier`, `deploy`, `goose-version`, `binding-parity`, `version-metadata`. Exits non-zero if
+any rule reports an error.
 
 `binding-parity` holds a Worker's D1 bindings in `.gco.spec.json`, in its generated
 `src/worker.generated.ts` and in each env the template writes (the top level, `[env.staging]`
@@ -22,15 +22,14 @@ naming the file and the env, even when the region holds no block for that env. S
 missing generated file, a region that never closes, and a region that is not TOML. A Worker
 whose `wrangler.toml` has no region, one scaffolded before create-gco-app 10, is not read.
 
-`supply-chain-gate` holds `pnpm-workspace.yaml`'s `minimumReleaseAgeExclude`, in a project
-with a mobile component or a catalog pinning `expo`, to the first-party scope and the dated
-security exemptions the project's own `scripts/check-maturity-gate.mjs` lists in `TEMPORARY`,
-as `['<name>@<exact version>', Date.parse('<ISO instant>')]` rows. A listed entry is admitted
-until its instant, then it is an error until it leaves both files. The script is read only
-when the exclude carries an exact `name@version` beyond the first-party scope; a
-first-party-only exclude passes whatever the script holds. When it is read, a missing script,
-a `TEMPORARY` block this rule cannot read, or an instant `Date.parse` cannot read is a check
-that did not run.
+`version-metadata` holds a Durable Object host, a Worker with `"role": "durable-object"` in
+`.gco.spec.json`, to binding `CF_VERSION_METADATA` in its `wrangler.toml` as
+`[version_metadata]`, `[env.staging.version_metadata]` and `[env.production.version_metadata]`:
+the host's scheduler reads its version there, and no env inherits a binding from the top level.
+A level without the table, or whose table binds another name, is an error naming the level. A
+Worker of another role is not asked, even one that declares a class of its own, and neither is
+a host with `deployments`. A missing `wrangler.toml`, or one that is not TOML, is `deploy`'s
+to report.
 
 `goose-version` holds a Go service's goose library to the goose the project's Postgres
 database package runs. That one is the version in the installed
@@ -55,9 +54,17 @@ literal `verify-url` its production caller in `.github/workflows/` passes, else
 error, and a path no production route serves warns. Its `STAGING_SITE_URL` host is matched
 against the staging routes as a warning only. Hosts match case-insensitively, when equal,
 or by suffix when the pattern host begins with `*`; a scheme in front of a pattern is
-ignored. A website with no `wrangler.toml` yet (before `pnpm mode:static` or `mode:ssr`)
-and a `wrangler.json(c)` are warnings; a Worker with no config is an error. Other
-environments are not checked.
+ignored. A website with neither a `wrangler.toml` nor a `cloudflare.config.ts` yet (before
+`pnpm mode:static` or `mode:ssr`) and a `wrangler.json(c)` are warnings; a Worker with no
+config is an error. Other environments are not checked.
+
+An SSR website deploys its `cloudflare.config.ts` instead of a `wrangler.toml`, one build per
+mode. `deploy` resolves its `staging` and `production` cases as `astro build --mode <env>`
+does, with `@cloudflare/config` from the `cf` the website installs, or, before `cf` is
+installed, by evaluating the file with `cf/config` replaced by plain functions. Each
+`triggers.fetch({ pattern, zone })` is a route, `workersDev` and `previewUrls` must be
+`false`, and the route and site-URL checks above apply to each case, their findings worded
+in the file's terms. A file that does not resolve for either mode is an error.
 
 A Worker whose `wrangler.toml` is only a template, rendered into one package per
 deployment, declares where those land with `deployments` on its `.gco.spec.json`

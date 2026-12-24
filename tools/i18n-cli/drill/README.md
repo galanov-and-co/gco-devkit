@@ -32,7 +32,7 @@ before any call, so the three are not run on a directory made with the older lab
 | `arms-sample.ts` | the arms' sample: 36 Tier 2–3 languages drawn by stratum (tier and script group) under the seed, and its extension by 18 |
 | `bars.ts` | the quality checks' bars: error reports, plants, M and each arm's limbs (a)–(d), each limb with its figures, and the verdicts |
 | `evidence.ts` | the bars' input from the drill's quality reports, locks, the arms' records and arm 3's scores |
-| `step5.ts` | the bar run: judges and writes the verdicts before any qualification-effect call, and names the arms the effect may run for |
+| `bar-run.ts` | the bar run: judges and writes the verdicts before any qualification-effect call, and names the arms the effect may run for |
 | `lid-rates.ts` | the language-ID failure rate per language in passages, from the final catalogs, the native baseline's unit; `--all` labels Tiers 0–1 for drift |
 | `report.ts` | the drill's report: signals with the row behind each, the proposal (the language-ID limb against the native baseline), drift, the threshold distribution and the both-row comparison |
 | `rereview.ts` | the re-review: the drill's final translations reviewed again on Claude alone, each key by the cell that translated it, with the corrective language-ID pass and the retry on the retry row; its lock and catalogs are a product root `lid-rates.ts` and `report.ts`'s `judge()` read; a language saves only after its lock reads back free of self-review, so a resume redoes one that stopped there |
@@ -73,9 +73,9 @@ the sample and the pool to this shape.
 
 The bars are fixed in `bars.ts`, limb by limb with each limb's figures. Two of its rules were changed after the drill
 had run: when a plant counts as judged (below), and a language with an empty half, which is left out of the error
-reports' split-half score and no longer scored 0 there. `step5.ts bars` judges the error-report bar, the plants'
+reports' split-half score and no longer scored 0 there. `bar-run.ts bars` judges the error-report bar, the plants'
 bar, M (the plants the reviewer missed in the arms' sample) and each arm's limbs (a)–(c), writes them to its `--out`
-file, and only then may `step5.ts effect-arms` name an arm for its qualification effect: one that failed any limb
+file, and only then may `bar-run.ts effect-arms` name an arm for its qualification effect: one that failed any limb
 gets no effect call. The arms draw their sample from the Tier 2–3 languages a model translates, 139 in the drill.
 With M under 30 once its top language's share is dropped, the sample extends by 18; at all 139 still under 30, both
 arms are left off. An arm's limb (d), its qualification effect, is judged only for an arm that cleared (a)–(c).

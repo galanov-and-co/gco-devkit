@@ -47,15 +47,15 @@ function write(dir: string, file: string, text: string): void {
 const TEMPLATE_TOML = 'name = "gateway"\nmain = "src/index.ts"\ncompatibility_date = "2026-10-01"\n';
 
 /** One env table, as `scripts/render.mjs` writes a deployment. */
-function env(code: string, hub = 'gco-home', body?: string): string {
+function env(code: string, body?: string): string {
   return [
     `[env.${code}]`,
-    `name = "${hub}-hub-gateway-${code}"`,
+    `name = "gco-gateway-${code}"`,
     body ??
       [
         'workers_dev = false',
         'preview_urls = false',
-        `routes = [ { pattern = "galanov.co/_hub/${hub}-${code}/health", zone_name = "galanov.co" } ]`,
+        `routes = [ { pattern = "galanov.co/_gateway/${code}/health", zone_name = "galanov.co" } ]`,
       ].join('\n'),
     '',
   ].join('\n');
@@ -74,25 +74,25 @@ const errors = (results: RuleResult[]): string[] =>
 describe('deploy rule — a template Worker with rendered deployments', () => {
   it('passes the template without env tables when every rendered config is well formed', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('deploy/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg')));
-    write('deploy/gco-home-prod/gateway', 'wrangler.toml', rendered(env('prod')));
+    write('deploy/stg/gateway', 'wrangler.toml', rendered(env('stg')));
+    write('deploy/prod/gateway', 'wrangler.toml', rendered(env('prod')));
     expect(await run(TEMPLATE)).toEqual([]);
   });
 
   it('accepts the class names staging and production as the one env table', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('deploy/a-staging/gateway', 'wrangler.toml', rendered(env('staging', 'a')));
-    write('deploy/a-production/gateway', 'wrangler.toml', rendered(env('production', 'a')));
+    write('deploy/staging/gateway', 'wrangler.toml', rendered(env('staging')));
+    write('deploy/production/gateway', 'wrangler.toml', rendered(env('production')));
     expect(await run(TEMPLATE)).toEqual([]);
   });
 
   it('fails a rendered config with two env tables, or none', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('deploy/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg'), env('prod')));
-    write('deploy/gco-home-prod/gateway', 'wrangler.toml', rendered());
+    write('deploy/stg/gateway', 'wrangler.toml', rendered(env('stg'), env('prod')));
+    write('deploy/prod/gateway', 'wrangler.toml', rendered());
     expect(errors(await run(TEMPLATE))).toEqual([
-      'deploy/gco-home-prod/gateway: Declares no env table; a rendered deployment declares exactly one',
-      'deploy/gco-home-stg/gateway: Declares 2 env tables ([env.stg], [env.prod]); a rendered deployment declares exactly one',
+      'deploy/prod/gateway: Declares no env table; a rendered deployment declares exactly one',
+      'deploy/stg/gateway: Declares 2 env tables ([env.stg], [env.prod]); a rendered deployment declares exactly one',
     ]);
   });
 
@@ -105,79 +105,79 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
     expect(results[0]?.file).toBe('.gco.spec.json');
 
     // A matching directory without a config is no deployment either.
-    fs.mkdirSync(path.join(root, 'deploy/gco-home-stg/gateway'), { recursive: true });
-    expect(errors(await run(TEMPLATE))).toEqual(['deploy/gco-home-stg/gateway: No wrangler.toml']);
+    fs.mkdirSync(path.join(root, 'deploy/stg/gateway'), { recursive: true });
+    expect(errors(await run(TEMPLATE))).toEqual(['deploy/stg/gateway: No wrangler.toml']);
   });
 
   it('fails an env table that is no deploy environment, or writes no name', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('deploy/gco-home-dev/gateway', 'wrangler.toml', rendered(env('dev')));
+    write('deploy/dev/gateway', 'wrangler.toml', rendered(env('dev')));
     write(
-      'deploy/gco-home-stg/gateway',
+      'deploy/stg/gateway',
       'wrangler.toml',
-      rendered(env('stg')).replace('name = "gco-home-hub-gateway-stg"\n', ''),
+      rendered(env('stg')).replace('name = "gco-gateway-stg"\n', ''),
     );
     expect(errors(await run(TEMPLATE))).toEqual([
-      'deploy/gco-home-dev/gateway: [env.dev] is not a deploy environment (staging, stg, production, prod)',
-      'deploy/gco-home-stg/gateway: [env.stg] writes no `name`',
+      'deploy/dev/gateway: [env.dev] is not a deploy environment (staging, stg, production, prod)',
+      'deploy/stg/gateway: [env.stg] writes no `name`',
     ]);
   });
 
   it('fails a single env entry that is not a table', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('deploy/gco-home-prod/gateway', 'wrangler.toml', rendered('[env]\nprod = "oops"\n'));
-    expect(errors(await run(TEMPLATE))).toEqual(['deploy/gco-home-prod/gateway: env.prod is not a table']);
+    write('deploy/prod/gateway', 'wrangler.toml', rendered('[env]\nprod = "oops"\n'));
+    expect(errors(await run(TEMPLATE))).toEqual(['deploy/prod/gateway: env.prod is not a table']);
   });
 
   it('follows a symlinked deployment directory, and ignores a link to a file', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('rendered/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg')));
-    write('rendered/gco-home-prod/gateway', 'wrangler.toml', rendered(env('prod'), env('stg')));
+    write('rendered/stg/gateway', 'wrangler.toml', rendered(env('stg')));
+    write('rendered/prod/gateway', 'wrangler.toml', rendered(env('prod'), env('stg')));
     fs.mkdirSync(path.join(root, 'deploy'), { recursive: true });
-    // A linked hub directory (the `*` segment) and a linked leaf (the literal segment) are both followed.
-    fs.symlinkSync(path.join(root, 'rendered/gco-home-stg'), path.join(root, 'deploy/gco-home-stg'));
-    fs.mkdirSync(path.join(root, 'deploy/gco-home-prod'));
-    fs.symlinkSync(path.join(root, 'rendered/gco-home-prod/gateway'), path.join(root, 'deploy/gco-home-prod/gateway'));
-    // A link to a file is no deployment directory; a dangling hub link is an empty one.
+    // A linked environment directory (the `*` segment) and a linked leaf (the literal segment) are both followed.
+    fs.symlinkSync(path.join(root, 'rendered/stg'), path.join(root, 'deploy/stg'));
+    fs.mkdirSync(path.join(root, 'deploy/prod'));
+    fs.symlinkSync(path.join(root, 'rendered/prod/gateway'), path.join(root, 'deploy/prod/gateway'));
+    // A link to a file is no deployment directory; a dangling environment link is an empty one.
     fs.symlinkSync(path.join(root, TEMPLATE.path, 'wrangler.toml'), path.join(root, 'deploy/a-file'));
     fs.symlinkSync(path.join(root, 'missing'), path.join(root, 'deploy/dangling'));
     expect(errors(await run(TEMPLATE))).toEqual([
-      'deploy/gco-home-prod/gateway: Declares 2 env tables ([env.prod], [env.stg]); a rendered deployment declares exactly one',
+      'deploy/prod/gateway: Declares 2 env tables ([env.prod], [env.stg]); a rendered deployment declares exactly one',
     ]);
   });
 
   it('a dangling symlink the pattern matches is a deployment with no config', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('deploy/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg')));
-    fs.mkdirSync(path.join(root, 'deploy/gco-home-prod'), { recursive: true });
-    fs.symlinkSync(path.join(root, 'rendered/gone'), path.join(root, 'deploy/gco-home-prod/gateway'));
-    expect(errors(await run(TEMPLATE))).toEqual(['deploy/gco-home-prod/gateway: No wrangler.toml']);
+    write('deploy/stg/gateway', 'wrangler.toml', rendered(env('stg')));
+    fs.mkdirSync(path.join(root, 'deploy/prod'), { recursive: true });
+    fs.symlinkSync(path.join(root, 'rendered/gone'), path.join(root, 'deploy/prod/gateway'));
+    expect(errors(await run(TEMPLATE))).toEqual(['deploy/prod/gateway: No wrangler.toml']);
   });
 
   it('applies the deployed-config checks to the one env table: published hosts, routes, top-level routes', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
     write(
-      'deploy/gco-home-stg/gateway',
+      'deploy/stg/gateway',
       'wrangler.toml',
-      rendered(env('stg', 'gco-home', 'workers_dev = true\npreview_urls = false\nroutes = []')),
+      rendered(env('stg', 'workers_dev = true\npreview_urls = false\nroutes = []')),
     );
     write(
-      'deploy/gco-home-prod/gateway',
+      'deploy/prod/gateway',
       'wrangler.toml',
       'routes = [ { pattern = "galanov.co/*", zone_name = "galanov.co" } ]\n' + rendered(env('prod')),
     );
     expect(errors(await run(TEMPLATE))).toEqual([
-      'deploy/gco-home-prod/gateway: Top-level `routes` is inherited by every environment, so staging would claim the production hosts',
-      'deploy/gco-home-stg/gateway: [env.stg] workers_dev is true',
+      'deploy/prod/gateway: Top-level `routes` is inherited by every environment, so staging would claim the production hosts',
+      'deploy/stg/gateway: [env.stg] workers_dev is true',
     ]);
   });
 
   it('a rendered config that does not parse is an error', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
-    write('deploy/gco-home-stg/gateway', 'wrangler.toml', 'name = "x\n');
+    write('deploy/stg/gateway', 'wrangler.toml', 'name = "x\n');
     const found = errors(await run(TEMPLATE));
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatch(/^deploy\/gco-home-stg\/gateway: wrangler\.toml does not parse: /);
+    expect(found[0]).toMatch(/^deploy\/stg\/gateway: wrangler\.toml does not parse: /);
   });
 
   it('refuses a pattern that is not a relative path inside the project, and the field on a website', async () => {
@@ -202,7 +202,7 @@ describe('deploy rule — an unmarked Worker is unchanged', () => {
   it('a Worker without `deployments` and without env tables still fails both', async () => {
     write(UNMARKED.path, 'wrangler.toml', TEMPLATE_TOML);
     // A rendered tree beside it changes nothing: only `deployments` points the rule there.
-    write('deploy/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg')));
+    write('deploy/stg/gateway', 'wrangler.toml', rendered(env('stg')));
     expect(errors(await run(UNMARKED))).toEqual([
       'edge/workers/gateway: No [env.staging]',
       'edge/workers/gateway: No [env.production]',

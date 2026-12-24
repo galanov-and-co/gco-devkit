@@ -34,9 +34,9 @@ var version = "dev"
 const preDrainDelay = 5 * time.Second
 
 // apiPrefix is where the API's routes are served: Traefik in the dev stack,
-// and the hub gateway once it is built, forward this prefix's paths here
-// unchanged. /health and /metrics are served at the root as well, outside it,
-// on the same port.
+// and the gateway in every deployed environment, forward this prefix's paths
+// here unchanged. /health and /metrics are served at the root as well, outside
+// it, on the same port.
 const apiPrefix = "<%= it.goRoutePrefix(it.componentName, it.components) %>"
 
 func main() {

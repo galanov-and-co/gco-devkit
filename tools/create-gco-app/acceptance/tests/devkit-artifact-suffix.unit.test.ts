@@ -131,13 +131,17 @@ describe('the artifact suffix the composite uploads by and the workflow download
       expect(new Set(reads)).toEqual(new Set([`${prefix}${DOWNLOADED_SUFFIX}`]));
     }
 
-    // The build job uploads the served pages after the composite, by the suffix it derives itself.
+    // The build job uploads the served pages and a cf website's Build Output after the composite, by the suffix it
+    // derives itself.
     const buildJobUploads = Object.values(await workflowJobs())
       .flatMap((job) => job.steps ?? [])
       .filter((step) => (step.uses ?? '').startsWith('actions/upload-artifact'))
       .map((step) => step.with?.name ?? '')
       .filter((name) => name.endsWith(BUILD_JOB_SUFFIX));
-    expect(buildJobUploads).toEqual([`website-served-pages-${BUILD_JOB_SUFFIX}`]);
+    expect(buildJobUploads).toEqual([
+      `website-served-pages-${BUILD_JOB_SUFFIX}`,
+      `website-build-output-${BUILD_JOB_SUFFIX}`,
+    ]);
     for (const name of buildJobUploads) {
       const prefix = name.slice(0, -BUILD_JOB_SUFFIX.length);
       expect(downloaded, `no job downloads \`${prefix}*\``).toContain(`${prefix}${DOWNLOADED_SUFFIX}`);

@@ -1,15 +1,15 @@
 /// <reference types="node" />
 /**
- * The bundle-input gate (phase-10-gates.md "Design"): what went into a Worker script, read from the bundler's own
- * record of its inputs, and the script's gzip size.
+ * The bundle-input gate: what went into a Worker script, read from the bundler's own record of its inputs, and the
+ * script's gzip size.
  *
  * - A Worker component: the esbuild metafile `wrangler deploy --dry-run --metafile=<path>` writes.
  * - Astro's server on Cloudflare: wrangler bundles nothing there (`no_bundle`) and writes no metafile, so the inputs
  *   come from {@link bundleInputsPlugin}, which records the module ids of every chunk the `ssr` environment emits.
  *
  * Refused: any input under the product's `i18n/` (the source catalogs, the lock, the brief), a built catalog (a
- * `_i18n` directory), Astro's content data store, and FormatJS locale data, which a Worker reads through `ASSETS`
- * (D13 option B). The build tools `vite` and `rolldown`, which a server module reaches by importing a build-time helper
+ * `_i18n` directory), Astro's content data store, and FormatJS locale data, which a Worker reads through `ASSETS`.
+ * The build tools `vite` and `rolldown`, which a server module reaches by importing a build-time helper
  * (`minifySync`) at render time: their native bindings do not load in workerd, so every page that reaches them
  * answers 500.
  */
@@ -36,7 +36,7 @@ export const BUNDLE_INPUT_REASONS: Readonly<Record<BundleInputReason, string>> =
   'product-i18n': "is under the product's i18n/: a Worker reads catalogs through ASSETS, never from its script",
   'built-catalog': 'is a built catalog (_i18n/): a Worker reads it through ASSETS, never from its script',
   'content-data-store': "is Astro's content data store: long-form content ships as assets, never in the script",
-  'formatjs-locale-data': 'is FormatJS locale data: a Worker reads it through ASSETS (D13 option B)',
+  'formatjs-locale-data': 'is FormatJS locale data: a Worker reads it through ASSETS',
   'build-tool':
     'is a build tool (vite, rolldown): its native binding does not load in workerd, so the page answers 500. Run ' +
     'the helper at build time and import its output, never the tool, from server code',
@@ -160,7 +160,7 @@ type OutputBundle = Readonly<Record<string, { readonly type: string; readonly mo
 
 /**
  * A Vite plugin recording every module id in the chunks one environment emits: the server-input source for Astro on
- * Cloudflare, measured in phase 10 step 1 (a superset of the server sourcemaps' sources, without emitting maps).
+ * Cloudflare (measured: a superset of the server sourcemaps' sources, without emitting maps).
  */
 export function bundleInputsPlugin(options: BundleInputsPluginOptions): {
   name: string;
@@ -187,9 +187,9 @@ export function bundleInputsPlugin(options: BundleInputsPluginOptions): {
 }
 
 /**
- * The default gzip budgets of a Worker script, by how its inputs were recorded: the E2E scaffold's figure plus 20%
- * (phase 10, results.md). `worker` is a bundled Worker (esbuild metafile: 142,724 bytes measured); `astro` is an
- * Astro server build (bundleInputsPlugin record: 1,029,139 bytes measured).
+ * The default gzip budgets of a Worker script, by how its inputs were recorded: the E2E scaffold's figure plus 20%.
+ * `worker` is a bundled Worker (esbuild metafile: 142,724 bytes measured); `astro` is an Astro server build
+ * (bundleInputsPlugin record: 1,029,139 bytes measured).
  */
 export const SCRIPT_GZIP_BUDGETS: Readonly<{ worker: number; astro: number }> = Object.freeze({
   worker: 171_269,

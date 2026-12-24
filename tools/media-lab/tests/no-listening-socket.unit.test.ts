@@ -22,8 +22,8 @@ const FORBIDDEN = [
 
 describe('no listening socket', () => {
   it.each(REQUIRED_FILES)('src/%s exists', (file) => {
-    // `src/fal.ts` is delivered by a separate work unit; this assertion is what
-    // stops the scan below from passing vacuously before it lands.
+    // This assertion is what stops the scan below from passing vacuously when
+    // a file is missing.
     expect(existsSync(path.join(SRC, file))).toBe(true);
   });
 

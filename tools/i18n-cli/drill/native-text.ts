@@ -1,9 +1,8 @@
 /**
- * Native text per registry language (phase-12-drill.md step 2, Design "Accepted GlotLID labels"): up to 200 sentences
- * of 30–300 code points from the lead sections of random main-namespace Wikipedia articles, at most 5 per article,
- * through the MediaWiki API's plain-text extracts. FLORES+ is gated behind dataset terms, so every language uses Wikipedia (decisions.md
- * PD-49). Each page's title and revision id is kept, so the text is reproducible from the saved JSON though the draw
- * is random.
+ * Native text per registry language: up to 200 sentences of 30–300 code points from the lead sections of random
+ * main-namespace Wikipedia articles, at most 5 per article, through the MediaWiki API's plain-text extracts. FLORES+
+ * is gated behind dataset terms, so every language uses Wikipedia. Each page's title and revision id is kept, so the
+ * text is reproducible from the saved JSON though the draw is random.
  *
  * A language whose edition has another code, or is written in a script the wiki converts to, is listed in `EDITIONS`;
  * text read through a `variant` is the wiki's machine conversion, not native-written. A language with no open edition
@@ -20,14 +19,14 @@ const MIN = 30;
 const MAX = 300;
 const TRIES = 60;
 const PARALLEL = 6;
-const USER_AGENT = 'gco-i18n-drill/0.1 (https://github.com/galanov-and-co/gco-devkit; phase-12 native text)';
+const USER_AGENT = 'gco-i18n-drill/0.1 (https://github.com/galanov-and-co/gco-devkit; native text)';
 
 export interface Edition {
   /** The wiki: `<edition>.wikipedia.org`, or the Incubator prefix `Wp/<edition>/`. */
   readonly edition: string;
   readonly variant?: string;
   readonly incubator?: true;
-  /** The edition is written in another variety than the language's own (step 3's ruling: `nah` is generic Nahuatl). */
+  /** The edition is written in another variety than the language's own (`nah` is generic Nahuatl). */
   readonly otherVariety?: true;
 }
 
@@ -69,7 +68,7 @@ export const EDITIONS: Readonly<Record<string, Edition | null>> = {
   kl: null,
 };
 
-/** The languages with no native text in their own variety (PD-125 item 3): no edition, or one in another variety. */
+/** The languages with no native text in their own variety: no edition, or one in another variety. */
 export const NOT_OWN_VARIETY: readonly string[] = Object.entries(EDITIONS)
   .filter(([, e]) => e === null || e.otherVariety === true)
   .map(([code]) => code)

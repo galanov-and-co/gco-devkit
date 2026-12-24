@@ -1,13 +1,13 @@
-// Pi's models for one run (D22): a custom provider with id `openrouter`, so Pi applies its OpenRouter handling, on
+// Pi's models for one run: a custom provider with id `openrouter`, so Pi applies its OpenRouter handling, on
 // the endpoint the core handed over, every model on `openai-completions`. The key reaches a request only through
-// `auth.apiKey.resolve` (D15): as `Authorization: <scheme> <key>`, never a stored setting. The catalog is Pi's
+// `auth.apiKey.resolve`: as `Authorization: <scheme> <key>`, never a stored setting. The catalog is Pi's
 // OpenRouter model data; no provider factory from `pi-ai/providers/*` is imported, since each pulls in Pi's OAuth
-// loader (W5). Requests go out through the `fetch` the adapter was built with, or the platform's, and always through
+// loader. Requests go out through the `fetch` the adapter was built with, or the platform's, and always through
 // `vouched`: the SDK Pi sends with reads the host's environment, which can name any header, so a request leaves with
 // four headers alone, each with a value the package set or checked against the request's own, and the headers the
 // provider's declaration fixes for its endpoint.
 //
-// What a request cost is settled here too (decision 22, D17): the provider's own figure when a raw chunk of its
+// What a request cost is settled here too: the provider's own figure when a raw chunk of its
 // stream states one, else an estimate at the provider's prices, put on the final message's `usage.cost` before Pi
 // records it, with the package's record saying which (attempt.ts).
 import type {
@@ -36,7 +36,7 @@ import { sendPictures, writeRecord, type AttemptCost, type AttemptRecord } from 
 import { sha256Hex } from './sha256.js';
 import { inputTokens } from './tokens.js';
 
-/** The provider id Pi keys its OpenRouter handling on (D22). */
+/** The provider id Pi keys its OpenRouter handling on. */
 export const PROVIDER_ID = 'openrouter';
 
 type ChatModel = Model<Api>;
@@ -73,7 +73,7 @@ export interface PiModels {
   readonly models: MutableModels;
   /**
    * Registers the provider from this start's access, with the session's model: a clone carrying `response_format`
-   * when the session has an `output` schema (D12), since `pi-durable` has no per-request sampling option. The
+   * when the session has an `output` schema, since `pi-durable` has no per-request sampling option. The
    * format is the generation's alone: `models.completeSimple`, which Pi calls for a compaction's summary and for
    * nothing else, sends the clone without it.
    */
@@ -106,7 +106,7 @@ export const outputModelId = (model: string, output: JsonSchema): string =>
  * more from the host: the organization, the project and any custom header its environment names
  * (`OPENAI_CUSTOM_HEADERS`, which can name these four too), and the OS, architecture and runtime (`x-stainless-*`);
  * Pi's own `user-agent` names the OS, its release and the architecture. None is the caller's to send: the key and the
- * endpoint come in code (D15). The platform's `fetch` then adds its own, which name the runtime and nothing of the
+ * endpoint come in code. The platform's `fetch` then adds its own, which name the runtime and nothing of the
  * host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`, `sec-fetch-mode`, `connection`,
  * `content-length` and `host`.
  */
@@ -233,7 +233,7 @@ const noFirstByte = (boundMs: number): string =>
 
 /**
  * Pi's models over `fetchImpl`, or the platform's `fetch`. A request with no response status within `firstByteMs`
- * is ended, and recorded `transient` (D17 R3 (3)).
+ * is ended, and recorded `transient`.
  */
 export function createPiModels(
   fetchImpl?: typeof fetch,
@@ -347,7 +347,7 @@ export function createPiModels(
     return real === undefined ? model : { ...model, id: real };
   };
   /**
-   * One request: Pi's stream for it, re-emitted (D17 R1) with the package's record put on the final message at
+   * One request: Pi's stream for it, re-emitted with the package's record put on the final message at
    * `done` or `error`, before anyone reads it. The stream always ends: a throw while Pi's is read, or while its
    * final message is settled, is the request's `error` event, of a cost that cannot be told when the request left.
    */

@@ -1,6 +1,6 @@
-// The event log (RFC §12, D7): each event appended synchronously before the package acts on it, state changed only
+// The event log: each event appended synchronously before the package acts on it, state changed only
 // through `apply`, recovery to the longest valid prefix, and the sinks. No Node built-in: the file sink and the line
-// stream replay reads are in log.server.ts, which only the server entry reaches (D21, D29).
+// stream replay reads are in log.server.ts, which only the server entry reaches.
 
 import type { Cost, Effort, ToolingLevel, Usage } from './contracts.js';
 import type { ErrorInfo } from './errors.js';
@@ -27,7 +27,7 @@ export type EventSink =
       readonly dir: string;
       /** Whether `<dir>/<runId>/events.jsonl` exists: the run has a log to continue. */
       readonly hasLog: (runId: string) => boolean;
-      /** The run's log replayed, and the repair a continue makes before its first append (RFC §13, D29). */
+      /** The run's log replayed, and the repair a continue makes before its first append. */
       readonly replay: (runId: string) => LogReplay;
       /** The run's log file, its directory made at the first append. */
       readonly open: (runId: string) => LogFile;
@@ -52,7 +52,7 @@ export interface TurnState {
   vendor: boolean;
 }
 
-/** A session as its `session.created` recorded it: the cell a resumed session runs on alone (D4, D29 S1). */
+/** A session as its `session.created` recorded it: the cell a resumed session runs on alone. */
 export interface SessionState {
   parentSessionId?: string;
   /** The category it was created on, when one was asked for. */
@@ -81,7 +81,7 @@ export interface TaskState {
   title: string;
   parentTaskId?: string;
   status: string;
-  /** The session that last set it `in_progress` (D4). */
+  /** The session that last set it `in_progress`. */
   holder?: string;
   createdBy: string;
   notes: TaskNote[];
@@ -101,7 +101,7 @@ export interface JobState {
   };
 }
 
-/** What the last `run.started` recorded, which a continue is checked against (RFC §13). */
+/** What the last `run.started` recorded, which a continue is checked against. */
 export interface RecordedRun {
   kind: 'agent' | 'media';
   harnesses: readonly string[];
@@ -121,11 +121,11 @@ export interface RunState {
   tasks: Map<string, TaskState>;
   jobs: Map<string, JobState>;
   calls: Map<string, { sessionId: string; tool: string; called: boolean }>;
-  /** Sessions `error` in this run, with the error their sentence is built from (D4, D29 S2, S4). */
+  /** Sessions `error` in this run, with the error their sentence is built from. */
   terminal: Map<string, ErrorInfo>;
-  /** Sessions whose last failure is retried: active, not `error`, until the retry's outcome (D29 S5). */
+  /** Sessions whose last failure is retried: active, not `error`, until the retry's outcome. */
   retrying: Set<string>;
-  /** Logged `turn.started` and `message.delivered` events: the steps taken (D27). */
+  /** Logged `turn.started` and `message.delivered` events: the steps taken. */
   steps: number;
   stopped?: RunOutcome;
 }
@@ -161,7 +161,7 @@ export function apply(state: RunState, event: LogEvent): void {
 function change(state: RunState, event: LogEvent): void {
   switch (event.type) {
     case 'run.started':
-      // A continued run starts with no terminal session and not stopped: terminal lasts one run (D4).
+      // A continued run starts with no terminal session and not stopped: terminal lasts one run.
       state.recorded = {
         kind: event.kind,
         harnesses: event.harnesses.map((h) => h.harness),
@@ -169,13 +169,13 @@ function change(state: RunState, event: LogEvent): void {
         tooling: event.tooling,
       };
       state.terminal.clear();
-      // A retry pending at a process death is not resumed: only a §13 item wakes the session (D29 S5).
+      // A retry pending at a process death is not resumed: only an item of `wakePlan` wakes the session.
       state.retrying.clear();
       delete state.stopped;
       return;
     case 'run.recovered':
       for (const { turnId } of event.unfinishedTurns) need(state.turns.has(turnId), 'turn');
-      // Each turn left open is closed with an unknown outcome and cost, so it is listed once (D29).
+      // Each turn left open is closed with an unknown outcome and cost, so it is listed once.
       for (const { turnId } of event.unfinishedTurns) {
         Object.assign(state.turns.get(turnId)!, {
           finished: true,
@@ -188,7 +188,7 @@ function change(state: RunState, event: LogEvent): void {
       if (event.callId !== undefined) need(state.calls.has(event.callId), 'call');
       if (event.sessionId !== undefined) {
         need(state.sessions.has(event.sessionId), 'session');
-        // A resumed session's harness skipped is a failed resume (D29 S2, S10).
+        // A resumed session's harness skipped is a failed resume.
         state.retrying.delete(event.sessionId);
         state.terminal.set(event.sessionId, {
           kind: 'limit',
@@ -201,7 +201,7 @@ function change(state: RunState, event: LogEvent): void {
       state.stopped = event.outcome;
       return;
     case 'session.created':
-      // The cell a continue resumes the session on: a harness the run did not list has no entry (D4, D29 S1).
+      // The cell a continue resumes the session on: a harness the run did not list has no entry.
       need(state.recorded?.harnesses.includes(event.harness) ?? false, 'harness');
       if (event.parentSessionId !== undefined)
         need(state.sessions.has(event.parentSessionId), 'session');
@@ -223,7 +223,7 @@ function change(state: RunState, event: LogEvent): void {
       need(state.sessions.has(sessionId), 'session');
       if (event.outcome === 'ok' || event.retry === undefined) state.retrying.delete(sessionId);
       if (event.retry !== undefined) state.retrying.add(sessionId);
-      // A resumed attempt's failure, not retried and not a stop, is a failed resume (D29 S2).
+      // A resumed attempt's failure, not retried and not a stop, is a failed resume.
       else if (event.outcome === 'error' && event.error?.kind !== 'aborted')
         state.terminal.set(sessionId, event.error ?? { kind: 'unknown', message: '' });
       return;
@@ -251,7 +251,7 @@ function change(state: RunState, event: LogEvent): void {
         cost: event.cost,
         ...(event.error?.sent === false ? { sent: false as const } : {}),
       });
-      // A turn ended in error makes its session `error`, unless the failure is retried (D4, D29 S5).
+      // A turn ended in error makes its session `error`, unless the failure is retried.
       if (event.outcome === 'error') {
         if (event.retry !== undefined) state.retrying.add(event.sessionId);
         else {
@@ -285,7 +285,7 @@ function change(state: RunState, event: LogEvent): void {
         createdBy: event.by,
         notes: [],
         ...(event.parentTaskId === undefined ? {} : { parentTaskId: event.parentTaskId }),
-        // Created `in_progress`, its creator is the session that set it so: the holder (D4).
+        // Created `in_progress`, its creator is the session that set it so: the holder.
         ...(event.status === 'in_progress' ? { holder: event.by } : {}),
       });
       return;
@@ -354,7 +354,7 @@ export interface RunLogOptions {
 /**
  * One run's log: append writes the line, applies the event, then hands it to the sinks. Once a write fails, every
  * event from that one on is applied in memory only, so the state still follows the run, and reaches neither the file
- * nor the callbacks, whose stream ends at the last event written (D29).
+ * nor the callbacks, whose stream ends at the last event written.
  */
 export class RunLog {
   readonly runId: string;
@@ -362,7 +362,7 @@ export class RunLog {
   readonly file: string | undefined;
   private readonly sink: LogFile | undefined;
   private readonly callbacks: readonly ((event: LogEvent) => void)[];
-  /** The error of the first append that could not write the file; later appends only change the state (D29). */
+  /** The error of the first append that could not write the file; later appends only change the state. */
   writeError: unknown = undefined;
 
   constructor(options: RunLogOptions) {
@@ -444,7 +444,7 @@ function parse(line: string): LogEvent | undefined {
   }
 }
 
-/** A log read for a continue: its replay, and the repair that moves its dropped lines aside (D29). */
+/** A log read for a continue: its replay, and the repair that moves its dropped lines aside. */
 export interface LogReplay {
   readonly replayed: Replayed;
   repair(): void;
@@ -454,7 +454,7 @@ export interface Replayed {
   readonly state: RunState;
   /** The `run.recovered` fields when lines were dropped or turns left unfinished, else null. */
   readonly recovered: EventFields['run.recovered'] | null;
-  /** How many leading lines were kept: the valid prefix a continue truncates the file to (D29). */
+  /** How many leading lines were kept: the valid prefix a continue truncates the file to. */
   readonly keptLines: number;
 }
 
@@ -518,7 +518,7 @@ export class Recovery {
   }
 }
 
-/** Recovers a run's state from its log's lines, read one at a time, never as one string (D7); see `Recovery`. */
+/** Recovers a run's state from its log's lines, read one at a time, never as one string; see `Recovery`. */
 export async function recover(lines: AsyncIterable<string>): Promise<Replayed> {
   const recovery = new Recovery();
   for await (const line of lines) recovery.feed(line);

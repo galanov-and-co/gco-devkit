@@ -1,4 +1,4 @@
-// A message handed to the adapter after its final `turnEnd` (D4): reported not accepted, so nothing reaches the
+// A message handed to the adapter after its final `turnEnd`: reported not accepted, so nothing reaches the
 // vendor, and the run ends with the turn's own answer. The case makes the call on the adapter's session itself.
 import { expect } from 'vitest';
 

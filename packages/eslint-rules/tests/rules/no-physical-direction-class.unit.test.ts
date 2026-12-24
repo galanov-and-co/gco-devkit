@@ -48,7 +48,7 @@ function textCase(token: string): { messageId: string; data: { token: string } }
 
 tsRuleTester.run('no-physical-direction-class (web, .ts/.tsx)', rule, {
   valid: [
-    // Q2: logical, block-axis, and an `rtl:`-scoped physical token all pass.
+    // Logical, block-axis, and an `rtl:`-scoped physical token all pass.
     { code: "const CARD = 'ms-4 text-start mt-4 top-0 rtl:-translate-x-4';", filename: 'card.ts' },
     { code: 'const CARD = `ms-4 text-start mt-4 top-0 rtl:-translate-x-4 ${tone}`;', filename: 'card.ts' },
     // Symmetric and block-axis utilities.
@@ -63,13 +63,13 @@ tsRuleTester.run('no-physical-direction-class (web, .ts/.tsx)', rule, {
     { code: "type Side = 'left' | 'right';", filename: 'a.ts' },
     // A template quasi whose value is an expression cannot be judged.
     { code: 'const a = `ml-${size}`;', filename: 'a.ts' },
-    // Q2: case tokens are mobile-only, so a class-shaped `uppercase` passes on web.
+    // Case tokens are mobile-only, so a class-shaped `uppercase` passes on web.
     { code: "const LABEL = 'font-semibold tracking-wide uppercase';", filename: 'label.ts' },
     { code: 'const a = <span className="uppercase">x</span>;', filename: 'a.tsx' },
   ],
 
   invalid: [
-    // Q2: `ml-4 text-left` in a TS constant — a template literal, so only the
+    // `ml-4 text-left` in a TS constant — a template literal, so only the
     // quasi visitor sees it.
     {
       code: 'export const CARD = `ml-4 text-left ${tone}`;',
@@ -164,11 +164,11 @@ astroRuleTester.run('no-physical-direction-class (web, .astro)', rule, {
 
 tsRuleTester.run('no-physical-direction-class (mobile)', rule, {
   valid: [
-    // Q2 false-positive controls: prose and a one-word event name.
+    // False-positive controls: prose and a one-word event name.
     { code: "const HINT = 'Type your name in uppercase.';", filename: 'hint.ts', options: MOBILE },
     { code: "track('uppercase');", filename: 'events.ts', options: MOBILE },
     { code: "const EVENT = 'uppercase';", filename: 'events.ts', options: MOBILE },
-    // Q2: the direction tokens are web-only, so `ml-4` passes on mobile.
+    // The direction tokens are web-only, so `ml-4` passes on mobile.
     { code: 'const a = <View className="ml-4 text-left" />;', filename: 'a.tsx', options: MOBILE },
     { code: "const a = 'ml-4 text-left';", filename: 'a.ts', options: MOBILE },
     // Neutral case utilities and an unrelated textTransform.
@@ -181,7 +181,7 @@ tsRuleTester.run('no-physical-direction-class (mobile)', rule, {
   ],
 
   invalid: [
-    // Q2: a class-shaped literal with an arbitrary value.
+    // A class-shaped literal with an arbitrary value.
     {
       code: "const TIER = 'bg-[#1A1A2E] uppercase';",
       filename: 'type-tiers.ts',
@@ -195,14 +195,14 @@ tsRuleTester.run('no-physical-direction-class (mobile)', rule, {
       options: MOBILE,
       errors: [textCase('uppercase')],
     },
-    // Q2: any literal inside a `className` expression, a `cn(…)` argument included.
+    // Any literal inside a `className` expression, a `cn(…)` argument included.
     {
       code: "const a = <Text className={cn('uppercase', x)} />;",
       filename: 'a.tsx',
       options: MOBILE,
       errors: [textCase('uppercase')],
     },
-    // Q2: a single-token `className` value.
+    // A single-token `className` value.
     {
       code: 'const a = <Text className="uppercase" />;',
       filename: 'a.tsx',
@@ -215,7 +215,7 @@ tsRuleTester.run('no-physical-direction-class (mobile)', rule, {
       options: MOBILE,
       errors: [textCase('md:lowercase')],
     },
-    // Q2: a `textTransform` value.
+    // A `textTransform` value.
     {
       code: "const style = { textTransform: 'uppercase' };",
       filename: 'a.ts',

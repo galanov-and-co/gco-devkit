@@ -1,129 +1,129 @@
+minimumReleaseAge: 10080
+
 catalog:
   '@astrojs/check': 0.9.12
-  '@astrojs/cloudflare': 14.4.9
-  '@astrojs/react': 7.1.9
-  '@astrojs/sitemap': 3.7.6
-  '@astrojs/svelte': 9.1.6
+  # SSR mode's Cloudflare chain (gco-devkit#2067). `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin` by caret,
+  # and the plugin pins `@cloudflare/config` and `miniflare` exactly; `cf`, below, takes both by caret, so the lockfile
+  # gives it the plugin's copies while the release-age gate allows no newer one. No website declares the plugin: the
+  # adapter's range picks the newest gated release. Renovate moves the adapter and `cf` together in its
+  # `cloudflare website` group. A long-lived lockfile does not re-resolve `cf`'s caret ranges when only the adapter
+  # moves, so `cf`'s copies can lag the plugin's; `cf deploy --prebuilt --dry-run` in website CI and before a release
+  # upload fails on a Build Output that `cf` cannot read.
+  '@astrojs/cloudflare': 15.0.0
+  '@astrojs/react': 7.1.10
+  '@astrojs/sitemap': 3.7.8
+  '@astrojs/svelte': 9.1.7
   '@axe-core/playwright': 4.14.1
-  # One chain, pinned and moved as one: `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin`, which peers the
-  # `wrangler` it was built with, which peers `@cloudflare/workers-types`. The website declares the plugin, though only
-  # the adapter (SSR mode) imports it, so the adapter's `^1` range takes this pin rather than the newest gated release,
-  # whose `wrangler` peer the pin below may not meet yet (gco-devkit#1863). Renovate moves the four in its
-  # `cloudflare workers` group, and the acceptance row `run-frontend-modes` holds each link.
-  '@cloudflare/vite-plugin': 1.72.0
-  '@cloudflare/vitest-plugin': 1.10.1
-  '@cloudflare/workers-types': 5.20261129.1
+  '@cloudflare/vitest-plugin': 1.10.3
+  '@cloudflare/workers-types': 5.20261203.1
   '@commitlint/cli': 21.3.0
   '@commitlint/config-conventional': 21.3.0
   '@eslint-community/eslint-plugin-eslint-comments': 4.8.1
   '@eslint/js': 10.0.1
   '@faker-js/faker': 10.6.0
-  '@fontsource/noto-sans-meetei-mayek': 5.3.0
-  '@fontsource/noto-sans-nko': 5.3.0
-  '@fontsource/noto-sans-ol-chiki': 5.3.0
-  '@fontsource/noto-sans-tifinagh': 5.3.0
+  '@fontsource/noto-sans-meetei-mayek': 5.3.1
+  '@fontsource/noto-sans-nko': 5.3.1
+  '@fontsource/noto-sans-ol-chiki': 5.3.1
+  '@fontsource/noto-sans-tifinagh': 5.3.1
   # HELD on datetimeformat 8, listformat 9, numberformat 10, pluralrules 7 and relativetimeformat 13: the next majors
   # are unmeasured, and these pins are the releases `@galanov-and-co/i18n` tests,
   # whose carried data for gn, pap, ts and tpi loads into them. The `allowedVersions` caps in
   # `configs/renovate/default.json` hold them and carry the retirement condition.
-  '@formatjs/intl-datetimeformat': 8.2.2
-  '@formatjs/intl-getcanonicallocales': 3.4.2
-  '@formatjs/intl-listformat': 9.1.2
-  '@formatjs/intl-locale': 5.5.2
-  '@formatjs/intl-numberformat': 10.1.2
-  '@formatjs/intl-pluralrules': 7.1.2
-  '@formatjs/intl-relativetimeformat': 13.0.5
-  '@galanov-and-co/agent': 1.1.0
-  '@galanov-and-co/agent-claude': 1.1.0
-  '@galanov-and-co/agent-codex': 1.1.1
+  '@formatjs/intl-datetimeformat': 8.2.3
+  '@formatjs/intl-getcanonicallocales': 4.0.0
+  '@formatjs/intl-listformat': 9.1.3
+  '@formatjs/intl-locale': 5.5.3
+  '@formatjs/intl-numberformat': 10.2.1
+  '@formatjs/intl-pluralrules': 7.2.1
+  '@formatjs/intl-relativetimeformat': 13.0.6
+  '@galanov-and-co/agent': 1.1.3
+  '@galanov-and-co/agent-claude': 1.1.3
+  '@galanov-and-co/agent-codex': 1.1.3
   '@galanov-and-co/capture-animation': 2.0.2
-  '@galanov-and-co/check-stale-overrides': 3.1.2
+  '@galanov-and-co/check-stale-overrides': 3.1.4
   '@galanov-and-co/config-eslint': 4.0.1
   '@galanov-and-co/config-playwright': 2.0.1
   '@galanov-and-co/config-prettier': 2.0.1
   '@galanov-and-co/config-stylelint': 1.0.3
   '@galanov-and-co/config-typescript': 2.0.1
-  '@galanov-and-co/create-worktree': 2.1.0
-  '@galanov-and-co/d1-migrate': 2.1.1
-  '@galanov-and-co/do-scheduler': 1.2.0
-  '@galanov-and-co/eslint-rules': 4.2.1
-  '@galanov-and-co/i18n': 4.1.0
-  '@galanov-and-co/i18n-cli': 8.0.0
-  '@galanov-and-co/issues': 3.2.2
-  '@galanov-and-co/gco-doctor': 7.2.0
-  '@galanov-and-co/openapi-toolkit': 4.0.1
-  '@galanov-and-co/postgres-migrate': 3.2.6
-  '@galanov-and-co/start-stack': 2.1.2
-  '@galanov-and-co/workers-logging': 2.0.1
-  '@gluestack-ui/core': 5.0.15
+  '@galanov-and-co/create-worktree': 2.1.1
+  '@galanov-and-co/d1-migrate': 2.1.3
+  '@galanov-and-co/do-scheduler': 1.2.1
+  '@galanov-and-co/eslint-rules': 4.2.2
+  '@galanov-and-co/i18n': 4.3.0
+  '@galanov-and-co/i18n-cli': 8.1.0
+  '@galanov-and-co/issues': 3.2.3
+  '@galanov-and-co/gco-doctor': 7.4.0
+  '@galanov-and-co/openapi-toolkit': 4.0.4
+  '@galanov-and-co/postgres-migrate': 3.2.9
+  '@galanov-and-co/start-stack': 2.1.3
+  '@galanov-and-co/workers-logging': 2.0.2
+  '@gluestack-ui/core': 5.0.18
   '@gluestack-ui/utils': 5.0.6
   '@hono/zod-validator': 0.9.1
   '@legendapp/motion': 2.5.3
-  '@lhci/cli': 0.16.1
-  '@playwright/cli': 0.1.25
+  '@lhci/cli': 0.17.0
+  '@msw/react-native': 0.1.1
+  '@playwright/cli': 0.1.26
   # Moves with playwright-core, gco-infra's gco-runner `ARG PLAYWRIGHT_VERSION` and the vrt-runner `FROM`, image first.
-  '@playwright/test': 1.65.1
-  '@redocly/cli': 2.84.0
+  '@playwright/test': 1.66.0
+  '@redocly/cli': 2.87.0
   '@resvg/resvg-js': 2.6.2
-  '@sveltejs/vite-plugin-svelte': 7.3.2
+  '@sveltejs/vite-plugin-svelte': 7.3.3
   '@tailwindcss/vite': 4.3.5
-  '@tanstack/react-query': 5.108.4
+  '@tanstack/react-query': 5.108.7
   # HELD at 7: 8.0.0, published 2026-11-19, is inside the 7-day gate until 2026-11-26.
   '@testing-library/jest-dom': 8.0.0
   '@testing-library/react': 16.3.3
   '@testing-library/svelte': 5.4.2
-  '@testing-library/user-event': 14.6.13
+  '@testing-library/user-event': 14.6.15
   '@types/jsdom': 30.0.0
-  '@types/node': 26.6.11
+  '@types/node': 26.6.12
   '@types/react': 19.3.3
   '@vitest/coverage-istanbul': 5.1.2
-  astro: 7.4.13
+  astro: 7.5.1
   astro-seo: 1.2.0
   browserslist: 4.29.6
   browserslist-config-baseline: 0.5.0
+  # Validates and deploys an SSR website's Build Output (`cf deploy --prebuilt --no-provision`); moves with
+  # `@astrojs/cloudflare`, above.
+  cf: 1.2.0
   daisyui: 5.8.3
-  # HELD at 17: dotenv 18 ships its own `dotenv` bin, which takes only `dotenv run [--] <command>`, and pnpm links
-  # it over dotenv-cli's `dotenv` in the website, which declares both, so every `dotenv -- <command>` script exits 1.
-  # dotenv 18 needs those scripts moved to one CLI first.
-  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
-  dotenv: 17.4.2
+  dotenv: 18.0.10
   dotenv-cli: 11.1.0
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
-  es-module-lexer: 3.0.5
-  eslint: 10.16.0
-  eslint-config-prettier: 10.1.9
+  es-module-lexer: 3.0.6
+  eslint: 10.17.0
+  eslint-config-prettier: 10.2.0
   eslint-plugin-astro: 3.2.3
-  eslint-plugin-import-x: 4.18.1
+  eslint-plugin-import-x: 4.20.1
   eslint-plugin-jsx-a11y: 6.10.2
   eslint-plugin-promise: 7.3.0
   eslint-plugin-react: 7.37.5
   eslint-plugin-react-hooks: 7.1.1
   eslint-plugin-svelte: 3.24.1
   execa: 10.2.1
-  globals: 17.14.0
-  hono: 4.13.23
-  jsdom: 31.0.1
-  lefthook: 2.2.4
-  lighthouse: 13.6.0
+  globals: 17.15.0
+  hono: 5.0.3
+  jsdom: 31.3.0
+  lefthook: 2.3.2
+  lighthouse: 13.8.0
   lightningcss: 1.33.0
-  # HELD at 2: msw 3 removes `msw/native`, and the mobile app's integration tests fail under `msw/node`. msw 3 is
-  # ESM-only, which jest-expo cannot require, and with VM modules on, its interception never sees Expo's `fetch`.
-  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
-  msw: 2.15.0
+  msw: 3.0.10
   openapi-typescript: 7.13.0
-  orval: 8.50.0
+  orval: 8.52.0
   # Moves with `@playwright/test`, above.
-  playwright-core: 1.65.1
-  prettier: 3.10.1
+  playwright-core: 1.66.0
+  prettier: 3.10.2
   prettier-plugin-astro: 1.1.2
   prettier-plugin-svelte: 4.2.0
   react: 19.3.1
-  react-aria: 3.53.1
+  react-aria: 3.54.0
   react-dom: 19.3.1
-  react-stately: 3.51.0
+  react-stately: 3.52.0
   rollup-plugin-visualizer: 7.3.0
-  satori: 0.63.2
+  satori: 0.65.0
   satori-html: 0.3.2
   # HELD at 17: `@galanov-and-co/config-stylelint` 1.0.2 peers `stylelint` ^17.10.0 and `stylelint-use-logical`
   # ^2.1.3, and `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` ">= 11 < 18". Stylelint 18
@@ -139,8 +139,8 @@ catalog:
   stylelint-no-unsupported-browser-features: 8.1.2
   stylelint-order: 9.0.0
   stylelint-use-logical: 2.1.3
-  svelte: 5.59.2
-  svelte-check: 4.7.8
+  svelte: 5.61.0
+  svelte-check: 4.8.0
   svelte-eslint-parser: 1.13.0
   tailwindcss: 4.3.5
   tsx: 4.23.15
@@ -150,10 +150,10 @@ catalog:
   # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   typescript: 6.0.3
   typescript-eslint: 8.74.0
-  uniwind: 1.14.0
-  vite: 8.4.0
+  uniwind: 1.14.1
+  vite: 8.4.2
   vitest: 5.1.2
-  wrangler: 4.170.0
+  wrangler: 4.171.0
   zod: 4.6.7
 
 # Two named catalogs for the mobile (Expo/React Native) component type, split by
@@ -165,8 +165,9 @@ catalog:
 #                   DERIVABLE OFFLINE from the installed `expo` by five rules
 #                   (see the mobile package's `expo-catalog.mjs`), so nothing
 #                   here is chosen. FROZEN in a scaffolded app's Renovate;
-#                   devkit's Renovate moves it only as the one `expo-sdk`
-#                   group, and an SDK upgrade moves it by hand.
+#                   devkit's Renovate moves only the entries the SDK does not
+#                   list, as the one `expo-sdk` group, and an SDK upgrade moves
+#                   the rest by hand.
 #   catalog:mobile  the mobile app needs a version the rest of the monorepo does
 #                   not, and Expo does not decide it. Renovate-managed.
 #
@@ -192,8 +193,10 @@ catalogs:
   # gate, and Renovate moves it. `catalog:expo` alone keeps Expo's own published
   # shape, exact or tilde, because no entry here moves on its own. In a
   # scaffolded app the shared Renovate preset freezes this catalog; in devkit,
-  # one rule moves it as the single `expo-sdk` group, 8 days after release, and
-  # the acceptance suite gates that PR. `bundled-natives.test.ts` holds it to
+  # one rule moves the entries the SDK does not list as the single `expo-sdk`
+  # group, 8 days after release, and the acceptance suite gates that PR. The
+  # entries the SDK lists, and `@sentry/cli`, stay frozen there too and move by
+  # hand with `expo`. `bundled-natives.test.ts` holds it to
   # the pinned SDK, and a value of our own would let a native drift off that SDK
   # and turn `expo-doctor` red.
   expo:
@@ -212,18 +215,18 @@ catalogs:
     # blessed closure the gate cannot resolve. >= 7 days was measured
     # insufficient in 10 of 11 releases; the driver is publish skew inside one
     # release wave, reproduced at 57.98 min.
-    expo: '58.1.0'
+    expo: '58.1.2'
     expo-constants: '~58.0.16'
-    expo-file-system: '~58.0.15'
+    expo-file-system: '~58.0.17'
     expo-linking: '~58.0.17'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
     # localeConfig) via its config plugin. Tilde, never caret: a caret admits
     # minors of the SDK's major above bundledNativeModules, which is exactly what
     # turns expo-doctor red.
     expo-localization: '~58.0.5'
-    expo-router: '~58.0.33'
+    expo-router: '~58.0.35'
     expo-splash-screen: '~58.0.15'
-    expo-status-bar: '~58.0.5'
+    expo-status-bar: '~58.0.6'
     expo-system-ui: '~58.0.7'
     expo-updates: '~58.0.23'
     # Pure-JS, but its MAJOR tracks the SDK (58.0.3 in SDK 58),
@@ -234,10 +237,10 @@ catalogs:
     '@expo/html-elements': '58.0.3'
     react: '19.3.0'
     react-dom: '19.3.0'
-    react-native: '0.88.1'
+    react-native: '0.88.2'
     react-native-reanimated: '4.7.1'
     react-native-safe-area-context: '~5.11.1'
-    react-native-screens: '~4.30.1'
+    react-native-screens: '~4.31.0'
     react-native-svg: '15.16.0'
     react-native-web: '~0.21.4'
     react-native-worklets: '0.13.0'
@@ -260,7 +263,7 @@ catalogs:
     # catalog-boundary test is what holds this spec, and it compares the SPEC and
     # never the resolved version — a tilde spec legitimately resolves to a later
     # patch.
-    babel-preset-expo: '~58.0.27'
+    babel-preset-expo: '~58.0.29'
     eslint-config-expo: '~58.0.4'
     jest-expo: '~58.0.16'
     # Pinned EXACTLY by `jest-expo@58.0.16`'s own dependencies (rule R4): the
@@ -277,8 +280,9 @@ catalogs:
   # Nothing here is derivable from the pinned SDK, which is exactly what
   # assertion [2] of the catalog-boundary test enforces in the other direction:
   # a free package parked in the frozen catalog fails. Renovate manages this
-  # catalog on the normal cadence, except `@react-native/jest-preset`, which is
-  # frozen in apps and moves with the SDK upgrade (its comment below).
+  # catalog on the normal cadence, except `@react-native/jest-preset` and
+  # `@react-native/metro-config`, which are frozen in apps and move with the SDK
+  # upgrade (their comments below).
   mobile:
     # ESLint 9, deliberately BELOW the default catalog's ESLint 10:
     # `eslint-config-expo` (58, as 57) depends on `eslint-plugin-import`
@@ -304,7 +308,7 @@ catalogs:
     # default catalog in name only.
     jest: '30.5.2'
     '@types/jest': '30.0.0'
-    '@testing-library/react-native': '14.1.0'
+    '@testing-library/react-native': '14.1.1'
     # NOT Expo-owned: `jest-expo`'s non-optional peer is the CARET `^0.88.1`; it
     # is absent from `bundledNativeModules.json` and from expo's own
     # dependencies; and `@react-native/*` is React Native's namespace, not
@@ -319,11 +323,10 @@ catalogs:
     # itself peered the preset exactly only up to 0.86; from 0.87 it peers only
     # `react` and `@types/react`.
     #
-    # FROZEN IN APPS, MOVED BY THE SDK UPGRADE. The one `catalog:mobile` entry
-    # Renovate does not manage: the shared preset disables it, because one shared
+    # FROZEN IN APPS, MOVED BY THE SDK UPGRADE. Renovate does not manage it: the shared preset disables it, because one shared
     # cap cannot serve two SDKs (`~0.88` would offer 0.88.x to an app still on SDK
-    # 57, whose jest-expo peers `^0.86.3`). Devkit's own renovate.json moves it
-    # for this file alone, inside the `expo-sdk` group. When `expo`,
+    # 57, whose jest-expo peers `^0.86.3`). Devkit's own Renovate leaves it
+    # frozen too, as it does `react-native` and `jest-expo`. When `expo`,
     # `react-native` or `jest-expo` moves, re-read jest-expo's peer range and move
     # this with them (portfolio/how-to/mobile/sdk-upgrade.md).
     #
@@ -338,4 +341,13 @@ catalogs:
     # inconsistent, and the remedy was an SDK patch bump (57.0.20). The expo-doctor
     # canary in `devkit-ci.yml` is the only check that installs a scaffold, so it
     # is the only one that sees a tilde float.
-    '@react-native/jest-preset': '0.88.1'
+    '@react-native/jest-preset': '0.88.2'
+    # EXACT, AND EQUAL TO `react-native` ABOVE. No file of the app imports it: it
+    # is declared so that one version answers two peers. `react-native-worklets`
+    # peers it at `*`, and react-native's own `@react-native/community-cli-plugin`
+    # at exactly react-native's version, optionally. Undeclared, pnpm 12 installs
+    # the newest release for the first and then fails the install on the second:
+    # `unmet peer @react-native/metro-config, Installed: 0.88.2, Wanted: 0.88.1`
+    # (measured on pnpm 12.27.0; pnpm 11.1.2 picked 0.88.1 for both). Frozen in
+    # apps and moved by the SDK upgrade, as the preset above.
+    '@react-native/metro-config': '0.88.2'

@@ -18,9 +18,8 @@ The package holds its vendor packages as its own dependencies, each pinned at on
 as a peer: install the two side by side. The core holds no vendor package, so a host installs only the harnesses it
 passes to `createAgent`.
 
-Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
-RFC and decisions it links. Everything a run does once it has started, the tools, the event log, sessions, routing
-and media, is the core's: [`@galanov-and-co/agent`](../agent/README.md).
+Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus.
+Everything a run does once it has started, the tools, the event log, sessions, routing and media, is the core's: [`@galanov-and-co/agent`](../agent/README.md).
 
 In this file a path under `src/` or `tests/` is this package's, but for the ones the text gives to the core.
 
@@ -127,3 +126,5 @@ frames; how they are written and scrubbed is the core's [Recordings](../agent/RE
 
 `pnpm gen:codex-protocol` writes `src/protocol/` anew from the pinned binary;
 `tests/integration/codex-protocol.integration.test.ts` holds the committed files to it byte for byte.
+The generated types come from OpenAI Codex, under Apache-2.0; its notice is in [NOTICE](NOTICE), which the package
+ships.

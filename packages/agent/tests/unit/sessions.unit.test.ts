@@ -1,4 +1,4 @@
-// Sessions (RFC §11, D4, D9, D26, D27): the run's session registry, `sessionTools`, the step cap across sessions,
+// Sessions: the run's session registry, `sessionTools`, the step cap across sessions,
 // and children's resolution, fallback and breaker.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,8 +45,8 @@ const childIds = (logged: readonly LogEvent[]): string[] =>
     .filter((event) => event.parentSessionId !== undefined)
     .map((event) => event.sessionId);
 
-describe('the session registry (D4, D7)', () => {
-  it('names every session by its harness’s id; session.created records the harness, model and tooling (D29 S1)', async () => {
+describe('the session registry', () => {
+  it('names every session by its harness’s id; session.created records the harness, model and tooling', async () => {
     const first = fakeSetup({ attempts: [oneShot('a'), oneShot('b')] });
     const one = await collect(first.agent.run({ input: 'x', model: exact(), tooling: 'builtin' }));
     const two = await collect(first.agent.run({ input: 'x', model: exact() }));
@@ -62,8 +62,8 @@ describe('the session registry (D4, D7)', () => {
   });
 });
 
-describe('session_create (D26)', () => {
-  /** A one-item call refused at creation: a tool error whose one entry is the line (D29 S12). */
+describe('session_create', () => {
+  /** A one-item call refused at creation: a tool error whose one entry is the line. */
   const refusal = (line: string): string => JSON.stringify({ sessions: [{ error: line }] });
 
   it('creates a batch of children at once, logs session.created per child with its parent, prompt, category and tooling, and returns their ids', async () => {
@@ -161,7 +161,7 @@ describe('session_create (D26)', () => {
     });
   }
 
-  it('refuses a child above its creator’s tooling, and one at full on a harness with no workspace when the agent has one (D9)', async () => {
+  it('refuses a child above its creator’s tooling, and one at full on a harness with no workspace when the agent has one', async () => {
     const { agent, fake } = fakeSetup({
       harnesses: [
         {
@@ -315,7 +315,7 @@ describe('session_list and session_read', () => {
   });
 });
 
-describe('the step cap on session_create’s children (D27)', () => {
+describe('the step cap on session_create’s children', () => {
   it('starts only the child that fits; child 2 is never started or created; child 1, unacknowledged, is interrupted, then killed at 30 s, logged aborted', async () => {
     vi.useFakeTimers();
     const child1: FakeAttempt = {
@@ -353,7 +353,7 @@ describe('the step cap on session_create’s children (D27)', () => {
     expect(timeline.indexOf('fake-a:interrupt#1')).toBeLessThan(stopped);
     expect(timeline.indexOf('fake-a:kill#1')).toBeLessThan(stopped);
     expect(timeline.indexOf('fake-a:interrupt#1')).toBeLessThan(timeline.indexOf('fake-a:kill#1'));
-    // An unacknowledged child's attempt is logged by its creator's call and item (D29 S1).
+    // An unacknowledged child's attempt is logged by its creator's call and item.
     const attempts = ofType(logged, 'model.attempted').filter((e) => e.callId !== undefined);
     expect(attempts).toEqual([
       expect.objectContaining({
@@ -362,7 +362,7 @@ describe('the step cap on session_create’s children (D27)', () => {
         error: expect.objectContaining({ kind: 'aborted' }) as unknown,
       }),
     ]);
-    // The pending session_create never returns (D29 S12).
+    // The pending session_create never returns.
     expect(ofType(logged, 'tool.called')).toHaveLength(0);
     expect(final(reader.events)).toMatchObject({
       type: 'error',
@@ -373,7 +373,7 @@ describe('the step cap on session_create’s children (D27)', () => {
   });
 });
 
-describe('fallback and the breaker for children (RFC §10, D4, D6, D27)', () => {
+describe('fallback and the breaker for children', () => {
   /** fake-a then fake-b, as the `review` table orders them; the top session runs on fake-a first. */
   const twoHarnesses = (a: FakeAttempt[], b: FakeAttempt[], maxSteps?: number) =>
     fakeSetup({
@@ -384,7 +384,7 @@ describe('fallback and the breaker for children (RFC §10, D4, D6, D27)', () => 
       config: { tools: [sessionTools], ...(maxSteps === undefined ? {} : { maxSteps }) },
     });
 
-  /** Item `item`'s attempts: by its creator's call before the acknowledgement, by its id after (D29 S1). */
+  /** Item `item`'s attempts: by its creator's call before the acknowledgement, by its id after. */
   const ofChild = (logged: readonly LogEvent[], item: number, child?: string) =>
     ofType(logged, 'model.attempted')
       .filter(
@@ -417,7 +417,7 @@ describe('fallback and the breaker for children (RFC §10, D4, D6, D27)', () => 
     expect(final(events)).toMatchObject({ type: 'error', kind: 'max_steps' });
   });
 
-  it('a fresh child whose first cell of two fails invalid before its acknowledgement starts no second cell; its item answers that one option and the run goes on (D29 S12)', async () => {
+  it('a fresh child whose first cell of two fails invalid before its acknowledgement starts no second cell; its item answers that one option and the run goes on', async () => {
     const { agent, fake, fakes, logged } = twoHarnesses(
       [
         {
@@ -445,7 +445,7 @@ describe('fallback and the breaker for children (RFC §10, D4, D6, D27)', () => 
   });
 });
 
-describe('session_create settles per item (D29 S1, S12)', () => {
+describe('session_create settles per item', () => {
   const twoFakes = (a: FakeAttempt[], b: FakeAttempt[] = []) =>
     fakeSetup({
       harnesses: [
@@ -707,7 +707,7 @@ describe('session_create settles per item (D29 S1, S12)', () => {
   });
 });
 
-describe('statuses and sentences (D29 S3, S4)', () => {
+describe('statuses and sentences', () => {
   it('show only running, idle and error; an error row carries its sentence and no error_kind; an aborted turn shows idle', () => {
     const state = emptyState();
     state.terminal.set('e', { kind: 'auth', message: 'vendor text' });

@@ -22,9 +22,8 @@ import path from 'node:path';
 export type ImportClass = 'node' | 'react';
 
 /**
- * Every entry point the design allows, and what each may import (design §4.7,
- * "Package layout"). An export key missing here fails the boundary test, so a
- * new entry point is declared before it ships.
+ * Every entry point the package may have, and what each may import. An export key missing here fails the boundary
+ * test, so a new entry point is declared before it ships.
  */
 export const ENTRY_POLICY: Readonly<Record<string, readonly ImportClass[]>> = {
   '.': [],

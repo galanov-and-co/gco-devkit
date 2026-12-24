@@ -31,7 +31,7 @@ describe('formatDataSets', () => {
     }
   });
 
-  it('lists a pseudo tag’s own language’s sets, as the runtime resolves it: ar-XB as ar, en-XA as en (PD-108)', () => {
+  it('lists a pseudo tag’s own language’s sets, as the runtime resolves it: ar-XB as ar, en-XA as en', () => {
     expect(formatDataLanguage('ar-XB')).toBe('ar');
     expect(formatDataLanguage('en-XA')).toBe('en');
     expect(formatDataLanguage('hy')).toBe('hy');

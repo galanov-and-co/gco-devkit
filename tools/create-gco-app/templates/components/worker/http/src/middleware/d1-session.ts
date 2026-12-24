@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 
 import type { AppBindings } from '../env.js';
 import { bindings } from '../worker.generated.js';
@@ -39,6 +39,22 @@ export function d1Sessions(targets: readonly D1SessionTarget[]): MiddlewareHandl
     }
     await next();
   };
+}
+
+/** The env name of a D1 database this worker binds. */
+type D1BindingName = Extract<(typeof bindings)[number], { kind: 'd1' }>['name'];
+
+/**
+ * A session on the D1 database bound as `name` whose first query reads the primary, for a read that must see the
+ * latest write: an authorization check, above all. The request's own `d1_<database>` session may answer from a
+ * replica that is behind.
+ */
+export function primarySession(
+  c: Pick<Context<AppBindings>, 'env'>,
+  name: D1BindingName,
+): D1Database {
+  const raw = c.env as unknown as Readonly<Record<string, D1Database>>;
+  return raw[name]!.withSession('first-primary') as unknown as D1Database;
 }
 
 /** The session middleware for every D1 database this worker binds; `create-gco-app add binding` reaches it through `src/worker.generated.ts`. */

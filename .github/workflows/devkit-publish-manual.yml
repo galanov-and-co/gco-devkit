@@ -53,29 +53,3 @@ jobs:
     with:
       path: ${{ inputs.path }}
       ref: ${{ inputs.ref }}
-
-  renovate-dispatch:
-    name: Dispatch Renovate
-    # After a publish, start a Renovate run, so the pin of what just published moves without
-    # waiting for the daily cron. `!cancelled()` and not the default `success()`: the publish
-    # matrix is `fail-fast: false`, and a failed leg must not hold back the pins of the
-    # packages that did publish. Skipped when nothing published. Unforced: the run opens the
-    # first-party pin PR, whose rule admits any time, and no third-party branch outside its
-    # schedule.
-    needs: publish
-    if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
-    # runner-class: credential-bearing (write-scoped built-in token: `actions: write`)
-    #   The job's own `permissions:` below replaces the workflow's, so `actions: write` is all
-    #   its token holds; a write scope keeps it off the fleet
-    #   (`devkit/rules/reusable-workflows.md` §10). It checks nothing out, so `gh` takes the
-    #   repository from `GH_REPO`.
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch devkit-renovate.yml
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh workflow run devkit-renovate.yml --ref main

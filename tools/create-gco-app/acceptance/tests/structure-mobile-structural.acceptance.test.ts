@@ -155,7 +155,9 @@ async function assertMobileInstance(
   const releaseConfig = (await readJsonFile(
     projectDir,
     '.github/release-please-config.json',
-  )) as { packages?: Record<string, { 'release-type'?: string; component?: string }> };
+  )) as {
+    packages?: Record<string, { 'release-type'?: string; component?: string; 'exclude-paths'?: string[] }>;
+  };
   const entry = releaseConfig.packages?.[`mobile/${name}`];
   expect(
     entry,
@@ -165,6 +167,11 @@ async function assertMobileInstance(
     entry?.['release-type'],
     `${scaffold.mode}: mobile/${name} must be release-type "node"`,
   ).toBe('node');
+  const testFolders = [`mobile/${name}/tests`, `mobile/${name}/.maestro`];
+  expect(entry?.['exclude-paths']).toEqual(testFolders);
+  for (const folder of testFolders) {
+    expect(await scaffoldHas(projectDir, folder), `${scaffold.mode}: no ${folder}`).toBe(true);
+  }
   const releasePaths = await releasePackagePaths(projectDir);
   expect(releasePaths).toContain(`mobile/${name}`);
 

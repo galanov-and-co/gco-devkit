@@ -1,7 +1,7 @@
-// Decision 22 by D17's path: what each paid Pi attempt costs. The provider's own figure when its stream states one
+// What each paid Pi attempt costs. The provider's own figure when its stream states one
 // (`reported`), else an estimate at the provider's prices (`estimated`); a failed attempt that was sent and cut
 // before any figure, from the input tokens of the request the adapter built; `unknown` where neither can be had. A
-// run's total is the sum of every attempt. And the provider's fixed header on every chat request (D17 R3 (1)).
+// run's total is the sum of every attempt. And the provider's fixed header on every chat request.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -40,7 +40,7 @@ import {
 import { KEY, mockAgent, MODEL, openPi, PI, reading, specOf, table } from '../fake/pi-mock.js';
 
 const USAGE = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
-/** fal's final usage chunk, as package-measurements.md §2 records it: the figure beside the counts. */
+/** fal's final usage chunk, as captured live: the figure beside the counts. */
 const STATED = { ...USAGE, cost: 0.000152 };
 const SOL = 'openai/gpt-5.6-sol';
 const NO_FALLBACK = 'x-app-fal-disable-fallback';
@@ -71,7 +71,7 @@ async function ended(
 const costOf = (event: HarnessEvent): Cost | undefined =>
   event.type === 'turnEnd' || event.type === 'error' ? event.cost : undefined;
 
-describe('a turn that ended (decision 22)', () => {
+describe('a turn that ended', () => {
   it('is reported at the provider’s own figure when its final usage chunk carries one', async () => {
     const event = await ended(chatFetch(answer('hi', STATED)));
     expect(event).toMatchObject({ type: 'turnEnd', text: 'hi' });
@@ -132,7 +132,7 @@ describe('a turn that ended (decision 22)', () => {
   });
 });
 
-describe('an attempt that failed after its request was sent (decision 22)', () => {
+describe('an attempt that failed after its request was sent', () => {
   it('cut before any figure: estimated from the built request’s input tokens, output counted as zero', async () => {
     const chat = chatFetch(cutAfter('one, two'));
     const event = await ended(chat, 'count to three hundred');
@@ -230,7 +230,7 @@ describe('an attempt that failed after its request was sent (decision 22)', () =
   });
 });
 
-describe('a run’s total (decision 22)', () => {
+describe('a run’s total', () => {
   const finished = (logged: readonly LogEvent[]) =>
     logged.filter((event) => event.type === 'turn.finished');
 
@@ -358,7 +358,7 @@ describe('a run’s total (decision 22)', () => {
   });
 });
 
-describe('the provider’s fixed header (D17 R3 (1))', () => {
+describe('the provider’s fixed header', () => {
   it('every chat request carries x-app-fal-disable-fallback: 1, a retry’s included', async () => {
     const chat = chatFetch({ kind: 'status', status: 500 }, answer('hi', STATED));
     const { agent } = mockAgent({ open: openPi, fetch: chat.fetch });

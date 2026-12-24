@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.1.4](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.3...check-stale-overrides-v3.1.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* **check-stale-overrides:** pass a run whose only entries need no judging ([#2054](https://github.com/galanov-and-co/gco-devkit/issues/2054)) ([7056cb9](https://github.com/galanov-and-co/gco-devkit/commit/7056cb95c13083555391b09388a0ad620fe1f320))
+
+## [3.1.3](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.2...check-stale-overrides-v3.1.3) (2026-12-14)
+
+
+### Dependencies
+
+* update vitest monorepo to v5 ([#1499](https://github.com/galanov-and-co/gco-devkit/issues/1499)) ([04d5838](https://github.com/galanov-and-co/gco-devkit/commit/04d583828c1176571aa4e0401ec28ff5bc2056f0)), refs [#1395](https://github.com/galanov-and-co/gco-devkit/issues/1395)
+
 ## [3.1.2](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.1.1...check-stale-overrides-v3.1.2) (2026-12-02)
 
 

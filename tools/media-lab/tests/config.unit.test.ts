@@ -19,15 +19,15 @@ import type { MediaLabError } from '../src/errors.js';
 import { REFERENCE_ROLES } from '../src/types.js';
 
 /**
- * Contract §2 fixes the config shape; these tests state it independently rather
+ * The config shape is fixed; these tests state it independently rather
  * than reading it back out of the module under test. Nothing here touches the
  * network, a credential or the provider — the whole unit is pure functions over
  * a file plus one `tsx` transpile.
  */
 
-/** An endpoint whose descriptor publishes a cap (16), per contract §8. */
+/** An endpoint whose descriptor publishes a cap (16). */
 const PUBLISHED_CAP_ENDPOINT = 'openai/gpt-image-2/edit';
-/** An endpoint whose descriptor's cap is `'unknown'`, per contract §8. */
+/** An endpoint whose descriptor's cap is `'unknown'`. */
 const UNKNOWN_CAP_ENDPOINT = 'fal-ai/nano-banana-pro/edit';
 
 function arm(overrides: Partial<ArmConfig> = {}): ArmConfig {
@@ -74,8 +74,8 @@ async function asyncRefusal(run: () => Promise<unknown>): Promise<MediaLabError>
   throw new Error('expected a MediaLabError, but nothing was thrown');
 }
 
-describe('the RunConfig shape (step 2.1)', () => {
-  it('accepts contract §2’s worked example, resolving each arm’s descriptor', () => {
+describe('the RunConfig shape', () => {
+  it('accepts the worked example, resolving each arm’s descriptor', () => {
     const resolved = validateRunConfig(
       config({
         arms: [{ id: 'gpt-image-2', endpoint: PUBLISHED_CAP_ENDPOINT, params: { quality: 'high' } }],
@@ -116,7 +116,7 @@ describe('the RunConfig shape (step 2.1)', () => {
   });
 });
 
-describe('params composition (step 2.2, contract §2)', () => {
+describe('params composition', () => {
   it('composes a non-colliding merge subject-over-arm, and that is what gets hashed', () => {
     const a = arm({ params: { quality: 'high', guidance: 3 } });
     const s = subject({ params: { name: 'Ada', seedNote: 'x' } });
@@ -124,8 +124,8 @@ describe('params composition (step 2.2, contract §2)', () => {
     const composed = resolveParams(a, s);
 
     // Shallow and subject-last: every key from both sides, nothing invented,
-    // nothing dropped. This object — not either side alone — is what contract
-    // §5 hashes as `params` and what contract §6 records.
+    // nothing dropped. This object — not either side alone — is what the
+    // key hashes as `params` and what the manifest records.
     expect(composed).toEqual({ quality: 'high', guidance: 3, name: 'Ada', seedNote: 'x' });
     // Subject-last is structural, not observable as a winner: a key on both
     // sides is refused before the merge (see E_PARAM_COLLISION below), so the
@@ -157,7 +157,7 @@ describe('params composition (step 2.2, contract §2)', () => {
   });
 });
 
-describe('load-time refusals (step 2.2, contract §1)', () => {
+describe('load-time refusals', () => {
   it('refuses an unknown endpoint with E_ENDPOINT_UNKNOWN', () => {
     const error = refusal(() =>
       validateRunConfig(config({ arms: [arm({ endpoint: 'openai/not-a-model/edit' })] })),
@@ -224,7 +224,7 @@ describe('load-time refusals (step 2.2, contract §1)', () => {
     );
 
     // The descriptor still publishes nothing; the arm supplies the number the
-    // cross-product check measures against (contract §2, §8).
+    // cross-product check measures against.
     expect(resolved.arms[0]?.descriptor.referenceCap).toBe('unknown');
     expect(resolved.arms[0]?.referenceCap).toBe(9);
   });
@@ -238,12 +238,12 @@ describe('load-time refusals (step 2.2, contract §1)', () => {
   });
 
   /**
-   * Contract §2: "`arm.id` and `subject.id` must each be unique within their
-   * own list", a duplicate failing at load with `E_CONFIG_INVALID` naming the
-   * id, over two independent namespaces. The tests below pin the case §5's
-   * collision rule cannot reach — §2's own argument for the requirement: two
-   * arms sharing an id and an endpoint produce *equal* triples, so they are not
-   * "two distinct triples" and `E_KEY_COLLISION` never fires.
+   * "`arm.id` and `subject.id` must each be unique within their own list", a
+   * duplicate failing at load with `E_CONFIG_INVALID` naming the id, over two
+   * independent namespaces. The tests below pin the case the collision rule
+   * cannot reach: two arms sharing an id and an endpoint produce *equal*
+   * triples, so they are not "two distinct triples" and `E_KEY_COLLISION`
+   * never fires.
    */
   it('refuses a duplicate arm.id with E_CONFIG_INVALID, naming the id and both positions', () => {
     const error = refusal(() =>
@@ -265,7 +265,7 @@ describe('load-time refusals (step 2.2, contract §1)', () => {
     expect(error.message).toContain('arms[2]');
   });
 
-  it('refuses two arms that are identical, which contract §5’s collision rule cannot catch', () => {
+  it('refuses two arms that are identical, which the collision rule cannot catch', () => {
     // Same id *and* same endpoint: the (armId, subjectId, replicate) triples are
     // equal rather than distinct, so E_KEY_COLLISION never fires and both cells
     // resolve to one requestKey — one image rendered in two columns.
@@ -312,13 +312,13 @@ describe('load-time refusals (step 2.2, contract §1)', () => {
   });
 
   /**
-   * Contract §2's 64-character cap on `arm.id`, `subject.id` and `endpoint`,
-   * refused at load with `E_CONFIG_INVALID`. §6 is the reason it exists: those
-   * three are the only unbounded strings §6 declares un-droppable from a
+   * The 64-character cap on `arm.id`, `subject.id` and `endpoint`,
+   * refused at load with `E_CONFIG_INVALID`. The reason it exists: those
+   * three are the only unbounded strings that cannot be dropped from a
    * manifest record, so without the cap a pathological id produces a record
    * that is over 64 KB with nothing left to drop and no defined behaviour.
    *
-   * The measure is **UTF-8 bytes**, because §6's constraint is bytes in a JSON
+   * The measure is **UTF-8 bytes**, because the constraint is bytes in a JSON
    * record. The boundary cases below are ASCII, where bytes, code points and
    * UTF-16 code units all coincide; the astral cases at the end are the ones
    * that tell the three apart.
@@ -428,7 +428,7 @@ describe('load-time refusals (step 2.2, contract §1)', () => {
   it('refuses an astral id of 68 UTF-8 bytes, which both other candidate measures would accept', () => {
     // 17 astral code points: 68 UTF-8 bytes (over), 17 code points (under), 34
     // UTF-16 code units (under). Only a byte measure refuses it, and bytes are
-    // what §6's 64 KB record budget is denominated in — this test is what makes
+    // what the 64 KB record budget is denominated in — this test is what makes
     // the choice of measure load-bearing rather than incidental.
     const id = ASTRAL.repeat(17);
     expect([...id]).toHaveLength(17);
@@ -457,7 +457,7 @@ describe('load-time refusals (step 2.2, contract §1)', () => {
   });
 });
 
-describe('loading run.config.ts with tsx (step 2.2, contract §2)', () => {
+describe('loading run.config.ts with tsx', () => {
   let studyDir: string;
 
   beforeEach(() => {
@@ -509,7 +509,7 @@ describe('loading run.config.ts with tsx (step 2.2, contract §2)', () => {
   );
 
   it('loads a TypeScript config, type-only import and all, and resolves its arms', async () => {
-    // The type-only import is the form contract §2 fixes for a study in another
+    // The type-only import is the form for a study in another
     // repository. It is erased before execution, so it resolves nothing at
     // runtime — which is why the loader needs no built `dist/` to read a study.
     writeConfig(`
@@ -631,12 +631,12 @@ describe('loading run.config.ts with tsx (step 2.2, contract §2)', () => {
   });
 
   /**
-   * Contract §2: "A study with no subject axis — decisions.md §11's R1 row,
-   * 'arms × replicates with no subjects' — is expressed as **one subject
-   * carrying no references**, not as an empty list." So an empty `references`
-   * array is a first-class config, not a degenerate one: the minimum axis
-   * length that must hold is `subjects.length >= 1`, and nothing may refuse a
-   * subject for carrying nothing.
+   * A study with no subject axis — arms × replicates with no subjects — is
+   * expressed as **one subject carrying no references**, not as an empty
+   * list. So an empty `references` array is a first-class
+   * config, not a degenerate one: the minimum axis length that must hold is
+   * `subjects.length >= 1`, and nothing may refuse a subject for carrying
+   * nothing.
    */
   it('loads a subjectless study — one subject carrying no references', async () => {
     writeConfig(`
@@ -662,9 +662,9 @@ describe('loading run.config.ts with tsx (step 2.2, contract §2)', () => {
   });
 
   /**
-   * The other half of contract §2's minimum axis lengths — `arms.length >= 1`
+   * The other half of the minimum axis lengths — `arms.length >= 1`
    * and `subjects.length >= 1`. An empty axis is a config that resolves to no
-   * cells at all, and §2 makes refusing it contract rather than a choice.
+   * cells at all, so it is refused.
    */
   it.each([
     ['arms', `arms: [], subjects: [{ id: 'S1', references: [] }]`],

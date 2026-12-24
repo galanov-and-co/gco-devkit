@@ -126,7 +126,7 @@ describe('check', () => {
     ]);
   });
 
-  // decisions.md PD-111: translate writes a pseudo-locale from English, so the fix never marks a value of it manual.
+  // translate writes a pseudo-locale from English, so the fix never marks a value of it manual.
   it('invalid: a pseudo-locale value is fixed by translate alone; a real language may also be corrected by hand', () => {
     const root = translatedFixture('web-only');
     for (const tag of ['en-XA', 'fr']) translateWrite(root, tag, 'home.greeting', 'Uryyb, {nom}!');
@@ -154,7 +154,7 @@ describe('check', () => {
     ]);
   });
 
-  it('valid: an exact =N variant in a plurals: other language (PD-97)', () => {
+  it('valid: an exact =N variant in a plurals: other language', () => {
     const root = translatedFixture('plurals-other');
     translateWrite(root, 'tt', 'library.count', '{count, plural, =0 {хикәя юк} other {# хикәя}}');
     expect(lines(runCheck(root))).toEqual([]);
@@ -192,7 +192,7 @@ describe('check', () => {
     ]);
   });
 
-  it('unreviewed: a model entry without a review record; a transliterated entry is exempt (PD-20)', () => {
+  it('unreviewed: a model entry without a review record; a transliterated entry is exempt', () => {
     const root = translatedFixture('transliterated', { kinds: { 'sr-Latn': 'transliterated' } });
     translateWrite(root, 'sr', 'home.greeting', 'Здраво, {name}!', false);
     expect(lines(runCheck(root))).toEqual([
@@ -264,12 +264,14 @@ describe('check', () => {
   });
 
   it('a shipped language over the qualification threshold, naming the row', () => {
-    const root = translatedFixture('web-only', {
-      languages: {
-        ru: { keys: 100, failing: 6, lid: { ...cell, failed: 6 }, disputed: { ...cell, count: 1 } },
-        fr: { keys: 100, failing: 4, lid: { ...cell, failed: 4 }, disputed: { ...cell, count: 4 } },
-      },
+    const root = translatedFixture('web-only');
+    // Written after the fixture's last sync, which would correct a count its entries do not give.
+    const lock = readLock(path.join(root, 'i18n/translate.lock'));
+    Object.assign(lock.languages, {
+      ru: { keys: 100, failing: 6, lid: { ...cell, failed: 6 }, disputed: { ...cell, count: 1 } },
+      fr: { keys: 100, failing: 4, lid: { ...cell, failed: 4 }, disputed: { ...cell, count: 4 } },
     });
+    writeLock(path.join(root, 'i18n/translate.lock'), lock);
     expect(lines(runCheck(root))).toEqual([
       'i18n/ru.json: over the qualification threshold: 6 failing keys: 6 of 100 keys fail language-ID on balanced (fake fake-1). | omit ru in .gco.spec.json.',
     ]);

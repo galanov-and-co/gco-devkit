@@ -37,9 +37,10 @@ export type RawSchema = ReturnType<typeof rawSchema>;
  *
  * What a test gets back is a schema in which NOTHING carries that role — an absence the
  * fixture OWNS, rather than one it borrows from whichever role the shipped file happens to
- * leave spare. Step 5.1 gave `needs-human` the last uncarried role (`human-gated`), so a
- * borrowed one is no longer available; that is the same coupling that took sixteen tests
- * with it at step 4.12a, and this is the cure for it on the role axis.
+ * leave spare. The shipped schema gives `needs-human` the last uncarried role
+ * (`human-gated`), so a borrowed one is no longer available; that is the same coupling
+ * that took sixteen tests with it when `Start date` was deleted, and this is the cure for
+ * it on the role axis.
  */
 export function withoutRole(raw: RawSchema, role: string): void {
   const drop = (entry: Record<string, unknown>): void => {

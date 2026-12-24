@@ -30,7 +30,7 @@ import type { ManifestRecord } from '../src/output.js';
 import { UsageError } from '../src/run.js';
 
 // ---------------------------------------------------------------------------
-// A real repository, per test. Contract §11's helpers are shells over git, so
+// A real repository, per test. The helpers are shells over git, so
 // every behavioural assertion here is made against real `git log`, `git show`,
 // `git status` and `git interpret-trailers` output rather than against the
 // argv the helper assembled — an argv assertion cannot tell a commit that
@@ -88,8 +88,8 @@ const STUDY_REL = 'media-lab/study';
  * `studyDir` only, plus a clean `git status`. A helper that dropped a
  * `.media-lab-state.json` under `out/`, or a gitignored dotfile anywhere, passed
  * all three: the top-level listing never saw it and `git status` ignores what
- * `.gitignore` covers. Decisions.md §10's rule — "the moment a helper needs its
- * own state file, it has become the thing this plan deleted" — is about the
+ * `.gitignore` covers. The rule — "the moment a helper needs its
+ * own state file, it has become the thing it replaced" — is about the
  * whole tree, so the check is too. `.git/` is excluded because git's own
  * bookkeeping churns on every commit and is not the helper's state.
  */
@@ -113,7 +113,7 @@ beforeEach(() => {
   studyDir = path.join(repoRoot, STUDY_REL);
   io = { out: [], err: [] };
   git(['init', '-b', 'main']);
-  // Per-repo identity only — contract-external state (a global git config) is
+  // Per-repo identity only — outside state (a global git config) is
   // never touched by this suite.
   git(['config', 'user.name', 'Media Lab Test']);
   git(['config', 'user.email', 'media-lab@example.invalid']);
@@ -128,7 +128,7 @@ afterEach(() => {
   rmSync(repoRoot, { recursive: true, force: true });
 });
 
-/** One manifest record in contract §6's shape, with only what these tests read set. */
+/** One manifest record in the shape, with only what these tests read set. */
 function manifestRecord(overrides: Partial<ManifestRecord> & { runId: string }): ManifestRecord {
   return {
     v: 2,
@@ -168,7 +168,7 @@ function writeManifest(runId: string, records: readonly ManifestRecord[]): void 
   );
 }
 
-/** A runId in contract §3's shape, distinct per index. */
+/** A runId in the shape, distinct per index. */
 function runId(index: number): string {
   return `2026081${String(index % 10)}-14223${String(index % 10)}-a91f${String(index).padStart(2, '0')}`;
 }
@@ -180,7 +180,7 @@ function headTrailers(key: string): string[] {
   return raw === '' ? [] : raw.split('\n');
 }
 
-/** The same answer through `git interpret-trailers --parse`, the other parser §11 names. */
+/** The same answer through `git interpret-trailers --parse`, the other parser. */
 function headTrailersViaInterpret(): string[] {
   const message = git(['log', '-1', '--format=%B']);
   const parsed = execFileSync('git', ['interpret-trailers', '--parse'], {
@@ -193,7 +193,7 @@ function headTrailersViaInterpret(): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// 5.1 — sanitisation (contract §11, the commitlint rules `nightale` enforces)
+// Sanitisation (the commitlint rules `nightale` enforces)
 // ---------------------------------------------------------------------------
 
 describe('sanitiseWhy', () => {
@@ -236,7 +236,7 @@ describe('sanitiseWhy', () => {
 
   it('rejects a Pascal-Case why (subject-case bans pascal-case)', () => {
     expect(() => sanitiseWhy('WarmPalette3Plates')).toThrow(UsageError);
-    // Contract §11 names this exact string as one that aborts.
+    // This exact string has to abort.
     expect(() => sanitiseWhy('Warm Palette, 3 Plates')).toThrow(UsageError);
   });
 
@@ -278,7 +278,7 @@ describe('sanitiseWhy', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5.1 — keep
+// keep
 // ---------------------------------------------------------------------------
 
 describe('keep', () => {
@@ -299,10 +299,10 @@ describe('keep', () => {
    * that carry HEAD, "one trailer per run recorded against the pre-commit HEAD"
    * and "one trailer per run in the study" have identical answers — deleting the
    * `gitSha` filter in `trailerRuns` left this green while its differently-named
-   * siblings went red, so the property plan.md names here ("**exactly** the
+   * siblings went red, so the property here ("**exactly** the
    * runIds whose manifest `gitSha` equals HEAD before the commit") was pinned by
    * those siblings and not by this test. Run 3 records a sha this repository
-   * never had, so the two readings now disagree and only the contract's passes.
+   * never had, so the two readings now disagree and only the right one passes.
    */
   it('writes one Run trailer per run whose manifest records the pre-commit HEAD', () => {
     seedStudy();
@@ -436,15 +436,14 @@ describe('keep', () => {
   });
 
   /**
-   * **`E_NO_REPO`, exit 3** — §1's thirteenth code, ruled in on 2026-08-16.
+   * **`E_NO_REPO`, exit 3** — the thirteenth code.
    *
-   * This test previously asserted `isMediaLabError(caught) === false`: §1's
-   * table carried no row for §11's refusal, so the helper threw a plain `Error`
-   * that `cli.ts` mapped to exit 1 under §1's residual clause. The gap was
-   * reported rather than closed by inventing a code, §1 grew the row, and the
-   * expectation is inverted here rather than loosened — a refusal that is
-   * "some error" is not the assertion, the named code and the *refused to
-   * start* status are.
+   * This test previously asserted `isMediaLabError(caught) === false`: the
+   * table carried no row for the refusal, so the helper threw a plain `Error`
+   * that `cli.ts` mapped to exit 1 under the residual clause. The table now
+   * has the row, and the expectation is inverted here rather than loosened —
+   * a refusal that is "some error" is not the assertion, the named code and
+   * the *refused to start* status are.
    */
   it('refuses outside a git repository with E_NO_REPO, exit 3, and an actionable message', () => {
     const loose = mkdtempSync(path.join(tmpdir(), 'media-lab-nogit-'));
@@ -460,7 +459,7 @@ describe('keep', () => {
       expect(isMediaLabError(caught)).toBe(true);
       expect((caught as { code: string }).code).toBe('E_NO_REPO');
       // Exit 3, not 1: nothing was staged, committed or restored, so this is a
-      // precondition that failed — §1's "refused to start".
+      // precondition that failed: refused to start.
       expect((caught as { exitCode: number }).exitCode).toBe(3);
       // The exact refusal, not merely a message mentioning git: the sibling
       // guard ("is not inside THE git repository at …") carries the same two
@@ -505,7 +504,7 @@ describe('keep', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5.2 — drop
+// drop
 // ---------------------------------------------------------------------------
 
 describe('drop', () => {
@@ -636,7 +635,7 @@ describe('drop', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5.3 — log
+// log
 // ---------------------------------------------------------------------------
 
 describe('log', () => {
@@ -668,12 +667,12 @@ describe('log', () => {
   });
 
   /**
-   * §6: "`billableUnits: null` is a supported state… `log` prints a blank cost
+   * "`billableUnits: null` is a supported state… `log` prints a blank cost
    * column rather than a zero". A zero here is not a cosmetic difference — it is
    * the money surface of the one command a maintainer reads before deciding the
    * next experiment, telling them a billed run was free.
    *
-   * The row is `ok` with `accepted: true` and `costUsd: null`, which is §6's
+   * The row is `ok` with `accepted: true` and `costUsd: null`, which is the
    * definition of an unknown cost exactly: billed, amount unreported. A `cached`
    * row would be the *other* null and must still print `$0.00`.
    */
@@ -704,7 +703,7 @@ describe('log', () => {
   });
 
   /**
-   * The other half of §6's rule, and the half a blank column cannot express: a
+   * The other half of the rule, and the half a blank column cannot express: a
    * run that is **partly** priced prints what is known plus a marker for what is
    * not. Dropping the `+?` suffix understates a real bill silently, and reads as
    * a complete total rather than a floor.
@@ -785,7 +784,7 @@ describe('log', () => {
     seedStudy();
     const head = git(['rev-parse', 'HEAD']).trim();
     writeManifest(runId(1), [
-      // §6's skip row: a genuine failure carrying `error: null`. A helper using
+      // The skip row: a genuine failure carrying `error: null`. A helper using
       // `error !== null` as its failure predicate reports this run as fine.
       manifestRecord({
         runId: runId(1),
@@ -824,10 +823,10 @@ describe('log', () => {
   });
 
   /**
-   * §1 scopes `E_NO_REPO` to `keep`, `drop` **and `log`**, so the code is
+   * `E_NO_REPO` covers `keep`, `drop` **and `log`**, so the code is
    * asserted here too rather than only on the committing helpers. A bare
    * `toThrow(/is not inside a git repository/)` passes just as well against the
-   * plain `Error` this used to be — it names the message, not the contract — so
+   * plain `Error` this used to be — it names the message, not the code — so
    * the code and the status are pinned alongside it.
    */
   it('refuses outside a git repository with E_NO_REPO and exit 3', () => {
@@ -851,7 +850,7 @@ describe('log', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5.5 — the git-lfs assert (the helper; cli.ts wiring is step 5.5's own scope)
+// The git-lfs assert (the helper; the cli.ts wiring is tested in cli.unit.test.ts)
 // ---------------------------------------------------------------------------
 
 describe('assertGitLfs', () => {
@@ -1044,7 +1043,7 @@ describe('warn-don’t-refuse, on a non-ASCII study path', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §11's three refusal conditions say three different, true things
+// The three refusal conditions say three different, true things
 // ---------------------------------------------------------------------------
 
 describe('E_NO_REPO’s path messages', () => {
@@ -1059,7 +1058,7 @@ describe('E_NO_REPO’s path messages', () => {
 
     expect(isMediaLabError(caught)).toBe(true);
     expect((caught as { code: string }).code).toBe('E_NO_REPO');
-    // The refusal stands — `git add -A -- ''` scopes nothing, so §11's scoping
+    // The refusal stands — `git add -A -- ''` scopes nothing, so the scoping
     // would silently become repository-wide — but it no longer claims the root
     // "is not inside the git repository at <itself>".
     expect((caught as Error).message).toContain('is the root of the git repository');

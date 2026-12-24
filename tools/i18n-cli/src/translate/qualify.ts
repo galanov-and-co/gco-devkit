@@ -1,14 +1,15 @@
 /**
- * The qualification signals (decisions.md PD-15): a language's record recomputed from its lockfile
- * entries after every write, so the lockfile's signals always describe the translations it records. Keys assessed
- * are the model-written ones; a key fails when language-ID still mislabels its passage (`lid: failed`) or its review
- * is disputed; each signal names the cell behind it, the translator's for language-ID (it wrote the text) and the
- * reviewer's for disputes (it judged it), the cell behind most of that signal's keys. A batch's verdict is the lower
- * of translator's and reviewer's (`lower`), a run's the lowest of its batches', and the one on record after a run
- * `verdictAfter`'s. The threshold is `check`'s, `overThreshold`.
+ * The qualification signals: a language's record recomputed from its lockfile entries after every write, so the
+ * lockfile's signals always describe the translations it records. Keys assessed are the model-written ones; a key
+ * fails when language-ID still mislabels its passage (`lid: failed`) or its review is disputed; each signal names
+ * the cell behind it, the translator's for language-ID (it wrote the text) and the reviewer's for disputes (it
+ * judged it), the cell behind most of that signal's keys. A batch's verdict is the lower of translator's and
+ * reviewer's (`lower`), a run's the lowest of its batches', and the one on record after a run `verdictAfter`'s. The
+ * threshold is `check`'s, `overThreshold`.
  */
 import { overThreshold } from '../check/qualify.js';
 import type { Entry, LanguageRecord, ModelCell } from '../lock/format.js';
+import { omit } from '../omit.js';
 import type { Verdict } from './client.js';
 import { labelled } from './lid/index.js';
 import { unread } from './review.js';
@@ -23,7 +24,7 @@ export interface Judged extends Verdict {
 const RANK: Readonly<Record<Verdict['value'], number>> = { cannot: 0, usable: 1, native: 2 };
 
 /**
- * The lower verdict wins (decisions.md PD-15); on a tie, the earlier, but an unread answer (`unread`) never yields to a
+ * The lower verdict wins; on a tie, the earlier, but an unread answer (`unread`) never yields to a
  * readable one of the same value, so a verdict no model gave stays seen.
  */
 export const lower = <T extends Verdict>(a: T | undefined, b: T): T =>
@@ -82,6 +83,19 @@ export function languageRecord(tag: string, entries: Readonly<Record<string, Ent
     ...(disputedCell === undefined ? {} : { disputed: { ...disputedCell, count: disputed.length } }),
     ...(verdict === undefined ? {} : { verdict }),
   };
+}
+
+/**
+ * `previous` recomputed from `entries` and `verdict`. It gives the fields this version does not know; its `lid` and
+ * `disputed` blocks count entries, so one the entries left do not give is not carried.
+ */
+export function recomputed(
+  tag: string,
+  entries: Readonly<Record<string, Entry>>,
+  { previous, verdict }: { readonly previous: LanguageRecord | undefined; readonly verdict: LanguageRecord['verdict'] },
+): LanguageRecord {
+  const kept = omit<Partial<LanguageRecord>, 'lid' | 'disputed'>(previous ?? {}, 'lid', 'disputed');
+  return { ...kept, ...languageRecord(tag, entries, verdict) };
 }
 
 /** A judged verdict as the lockfile records it. */

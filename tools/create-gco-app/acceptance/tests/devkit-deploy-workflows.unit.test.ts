@@ -377,7 +377,7 @@ describe('the scaffolded callers', () => {
 
   it('the D1 staging migrations run in GitHub environment `stg` against wrangler env `staging`', async () => {
     const { parsed } = await rendered('common/release.yml.eta', [
-      { name: 'core', type: 'd1', path: 'databases/core', schemas: [] },
+      { name: 'core', type: 'd1', path: 'databases/core', schemas: ['public'] },
     ]);
     const migrate = parsed.jobs['migrate-d1-staging'];
     expect(migrate?.environment).toBe('stg');

@@ -425,6 +425,13 @@ for repo in "${REPOS[@]}"; do
           rc=1
         fi
       fi
+      # Renovate's non-major group merges through GitHub's native auto-merge (gco-portfolio#236).
+      if gh api --method PATCH "repos/$OWNER/$repo" -F allow_auto_merge=true >/dev/null; then
+        echo "auto-merge on  $repo"
+      else
+        echo "ERROR    $repo — could not turn on auto-merge (see above)"
+        rc=1
+      fi
       ;;
   esac
 done

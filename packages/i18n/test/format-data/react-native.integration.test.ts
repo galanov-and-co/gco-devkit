@@ -1,8 +1,8 @@
 /**
- * The `./react-native` entry installs the relative-time `other` fallback (decisions.md PD-55) and lookup plural
- * matching: in a fresh Node realm that loads the entry and then Hermes' 7 languages' data (uz-Cyrl with uz's plural
- * data, beside ru's), each prints CLDR 48's relative time of 3 days, and uz-Cyrl and sr-Latn select their own CLDR
- * plural rules. A fresh process, because the entry replaces the realm's `Intl` constructors.
+ * The `./react-native` entry installs the relative-time `other` fallback and lookup plural matching: in a fresh Node
+ * realm that loads the entry and then Hermes' 7 languages' data (uz-Cyrl with uz's plural data, beside ru's), each
+ * prints CLDR 48's relative time of 3 days, and uz-Cyrl and sr-Latn select their own CLDR plural rules. A fresh
+ * process, because the entry replaces the realm's `Intl` constructors.
  */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';

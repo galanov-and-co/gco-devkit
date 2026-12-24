@@ -1,4 +1,4 @@
-// Codex's live cases (phase-4-codex.md, QA table): the pinned `codex app-server` on the machine's ChatGPT login,
+// Codex's live cases: the pinned `codex app-server` on the machine's ChatGPT login,
 // decoys set. Every case is top-level, named `codex L<n> <what>`, and registered with `it.skipIf(!live)`. A word a
 // case checks is a fresh nonce, absent from every prompt that does not deliver it.
 import { accessSync, constants, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -250,7 +250,7 @@ it.skipIf(!live)('codex L1 one-shot at none with output', async () => {
     'done',
   ]);
   expect(ofType(logged, 'model.attempted')[0]).toMatchObject({ outcome: 'ok' });
-  // The session's id is the thread's own: the `thread/start` answer's `thread.id` (D29 S1).
+  // The session's id is the thread's own: the `thread/start` answer's `thread.id`.
   const [created] = ofType(logged, 'session.created');
   expect(created).toMatchObject({ harness: 'codex' });
   expect(created?.sessionId).toBe(threadIds(recorder.frames(), 'thread/start')[0]);
@@ -268,7 +268,7 @@ it.skipIf(!live)('codex L2 guard with decoys', async () => {
       agent.run({ input: 'Reply with the single word ok.', model: MODEL, tooling: 'none' }),
     ),
   );
-  // Per app-server: a start the core retried (D29 S5) spawned one that failed before this one. The one that
+  // Per app-server: a start the core retried spawned one that failed before this one. The one that
   // reached `done` is the last, and every answer that is not an error names a ChatGPT account.
   const answers = recorder.spawns.map(
     (spawn) =>
@@ -443,7 +443,7 @@ it.skipIf(!live)('codex L7 kill mid-turn', async () => {
   });
   const collecting = collect(run);
   expect(await until(() => commandStarted(recorder, 'sleep 31.7'), 60_000)).toBe(true);
-  // The app-server running the command: the last spawned, when the core retried a failed start (D29 S5).
+  // The app-server running the command: the last spawned, when the core retried a failed start.
   const pid = recorder.spawns.at(-1)!.pid!;
   expect(descendants().map((p) => p.pid)).toContain(pid);
   void run.kill();
@@ -470,7 +470,7 @@ it.skipIf(!live)('codex L8 unknown exact model id', async () => {
 
 it.skipIf(!live)('codex L9 account/rateLimits/read', async () => {
   const transport = stdioTransport()({});
-  // Spawned outside the recording transport, so recorded here (Phase 9 E2).
+  // Spawned outside the recording transport, so recorded here.
   if (transport.pid !== undefined) appendCaptured(transport.pid);
   const exited = new Promise((resolve) => transport.onExit(resolve));
   await transport.request('initialize', {
@@ -613,7 +613,7 @@ it.skipIf(!live)('codex L16 mcp at full, none below', async () => {
   const below = liveAgent({ mcp: { echo: echoServer }, tools: [builtin('read')] });
   done(await collect(below.agent.run({ input: ask, model: MODEL, tooling: 'builtin' })));
   // Below `full` the only MCP calls the model can make are Codex 0.169.0's own resource tools, which it reports under
-  // the server name `codex`: inert residue, since no server is enabled there to reach (D10). Any other call fails.
+  // the server name `codex`: inert residue, since no server is enabled there to reach. Any other call fails.
   const residue = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'];
   const calls = itemsOf(below.recorder.frames(), 'item/started').filter(
     (item) => item.type === 'mcpToolCall',
@@ -655,7 +655,7 @@ it.skipIf(!live)('codex L17 a steer sent as the turn ends', async () => {
     ),
   );
   const top = ofType(logged, 'session.created')[0]!.sessionId;
-  // The item order the vendor emitted on the top session, for step 11's row (D4).
+  // The item order the vendor emitted on the top session, logged below.
   const topSpawn = startsOf(calls)[0]!.spawn!;
   const order = notificationsOf(topSpawn.frames, 'item/started')
     .map((p) => p['item'] as Item)
@@ -679,7 +679,7 @@ it.skipIf(!live)('codex L17 a steer sent as the turn ends', async () => {
   for (const [i, event] of mine.entries()) {
     if (event.type === 'turn.started') {
       if (previous?.type === 'turn.finished' && !('vendor' in event && event.vendor === true)) {
-        // A core wake logs its turn.started, then the woken message's delivery (D4): it lies between the turn
+        // A core wake logs its turn.started, then the woken message's delivery: it lies between the turn
         // before and the end of the woken turn, whether the report arrived during the turn before or after it.
         const closing = mine.slice(i + 1).find((e) => e.type === 'turn.finished');
         const window = logged.slice(
@@ -749,7 +749,7 @@ it.skipIf(!live)('codex L18 output on a woken top session', async () => {
   expect(wake).toBeDefined();
   expect(wake).not.toHaveProperty('vendor');
   const starts = startsOf(calls);
-  // Each session's last start: the one that was acknowledged, when the core retried a failed start (D29 S5).
+  // Each session's last start: the one that was acknowledged, when the core retried a failed start.
   const topStart = starts.filter((s) => s.spec.output !== undefined).at(-1)!;
   const childStart = starts.filter((s) => s.spec.output === undefined).at(-1)!;
   const turns = requestsOf(topStart.spawn!.frames, 'turn/start');
@@ -897,7 +897,7 @@ it.skipIf(!live)('codex L21 background terminals cleaned at turn end', async () 
 });
 
 it.skipIf(!live)('codex L22 an output schema the vendor refuses fails invalid', async () => {
-  // Its object lacks `additionalProperties: false`, which the vendor requires (D29 Phase 4 execution).
+  // Its object lacks `additionalProperties: false`, which the vendor requires.
   const output = { type: 'object', properties: { sum: { type: 'number' } }, required: ['sum'] };
   const direct = directSession('Reply with the sum of 2 and 3.', {
     tooling: 'none',

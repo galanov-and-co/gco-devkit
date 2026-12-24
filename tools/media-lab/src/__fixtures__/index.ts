@@ -4,8 +4,7 @@
  *
  * **Captured versus hand-authored.** Every fixture file carries a
  * `__provenance` object naming which it is, the source it was authored from,
- * and whether it is still awaiting a real capture (plan step 1.13, run during
- * the maintainer's live 1.16 session). The live session replaces the *body* of
+ * and whether it is still awaiting a real capture. The live session replaces the *body* of
  * a fixture and flips its `kind` and `awaitingCapture` — it never renames a
  * file and never changes a test, because the tests read the fixtures through
  * this loader and assert on the classification, not on the payload's shape.
@@ -62,7 +61,7 @@ export function loadFixture(name: FixtureName): Record<string, unknown> {
  *
  * A captured payload carries whatever URL fal really returned, so any literal
  * copy of it goes stale the moment a hand-authored fixture is replaced by a
- * real capture (step 1.13). Absorbing that here is the loader's job — the
+ * real capture. Absorbing that here is the loader's job — the
  * classification assertions are about the outcome, not about the URL.
  */
 export function fixtureOutputUrl(name: FixtureName = 'result-ok'): string {

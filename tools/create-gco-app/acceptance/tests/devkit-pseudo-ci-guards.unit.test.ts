@@ -288,7 +288,7 @@ describe.each(GUARDED_STEPS)(
       expect(await readGuard(step)).toContain(`pnpm run ${script}`);
     });
 
-    it('NO-OPS with a named reason on a project scaffolded before this plan', async () => {
+    it('NO-OPS with a named reason on a project scaffolded before the script existed', async () => {
       // No such script — the shape of a repository scaffolded before the script
       // existed, when the `v1` tag moves. `pnpm run <missing>` exits 1, so a
       // guard that let this through would redden every one of them.
@@ -356,6 +356,8 @@ describe.each(GUARDED_STEPS)(
       expect(Object.keys(found!.step), `${step} may fail without failing CI`).not.toContain(
         'continue-on-error',
       );
+      // The owning job is light (gco-portfolio#236): it runs on every pull request, under no condition, the heavy-CI
+      // gate included.
       expect(
         Object.keys(found!.jobBody),
         `${found!.job}, the job running ${step}, carries a condition`,

@@ -1,6 +1,5 @@
 /**
- * The integrity-checked object cache and the input checks (contract.md §5,
- * layout §4). Plan steps 2.6 and 2.7.
+ * The integrity-checked object cache and the input checks.
  *
  * Two ideas carry this module, and both are corrections of a real defect:
  *
@@ -16,7 +15,7 @@
  *    is swept at the start of every `run`.
  *
  * Like every library module here it never exits the process itself: it throws a
- * `MediaLabError` carrying the named code and exit status, and Phase 3's CLI is
+ * `MediaLabError` carrying the named code and exit status, and the CLI is
  * the single place that turns one into a status.
  *
  * `requestKey` and `outputExt` are **inputs** here — the key is derived in
@@ -42,30 +41,30 @@ import { MediaLabError, type NamedErrorCode } from './errors.js';
 import { assertFullWrite, isAbsent } from './internal.js';
 import type { OutputExt } from './types.js';
 
-/** The object store, relative to the study directory (contract §4). Flat and hash-named. */
+/** The object store, relative to the study directory. Flat and hash-named. */
 export const OBJECTS_DIR = ['out', 'objects'] as const;
 
-/** In-flight scratch, gitignored and outside the LFS pattern (contract §4, §5). */
+/** In-flight scratch, gitignored and outside the LFS pattern. */
 export const TMP_DIR = ['out', '.tmp'] as const;
 
 /** The suffix an unfinished write carries while it is still in `out/.tmp/`. */
 export const PARTIAL_SUFFIX = '.partial';
 
 /**
- * Contract §5's size floor. The predicate is `size > 1024`, strictly — a
+ * The size floor. The predicate is `size > 1024`, strictly — a
  * ~130-byte LFS pointer and a zero-byte response both sit below it.
  */
 export const MIN_OBJECT_BYTES = 1024;
 
-/** Contract §5's two signatures, named once and shared by both tables below. */
+/** The two signatures, named once and shared by both tables below. */
 const PNG_SIGNATURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_SIGNATURE = Uint8Array.from([0xff, 0xd8, 0xff]);
 
 /**
- * Contract §5's magic-byte table for **stored objects**, keyed by `outputExt` —
+ * The magic-byte table for **stored objects**, keyed by `outputExt` —
  * what a vendor emits.
  *
- * `webp` is deliberately absent: §5 reserves it until §10 handles the
+ * `webp` is deliberately absent: it is reserved until the metadata strip handles the
  * container, so an unknown extension matches nothing and can never be served.
  */
 export const MAGIC_BYTES = {
@@ -74,13 +73,13 @@ export const MAGIC_BYTES = {
 } as const satisfies Record<OutputExt, Uint8Array>;
 
 /**
- * The extensions a **reference input** may carry (contract §5): "A reference
+ * The extensions a **reference input** may carry: "A reference
  * input must be PNG or JPEG — extensions `png`, `jpg`, `jpeg`, checked against
  * the same two signatures."
  *
  * **A separate set from `OutputExt`, which happens to coincide today.** An
  * output extension is what a vendor emits; an input extension is what a study
- * may supply, and §5 states the two are free to diverge. Declaring them apart
+ * may supply, and the two are free to diverge. Declaring them apart
  * is what lets `outputExt` change — a sixth descriptor emitting a new
  * container, `webp` leaving its reservation — without silently widening or
  * narrowing what a study may put in `in/`. The two tables share the byte
@@ -89,7 +88,7 @@ export const MAGIC_BYTES = {
  */
 export type ReferenceInputExt = 'png' | 'jpg' | 'jpeg';
 
-/** The signature each accepted reference-input extension is checked against (contract §5). */
+/** The signature each accepted reference-input extension is checked against. */
 export const REFERENCE_INPUT_MAGIC_BYTES = {
   png: PNG_SIGNATURE,
   jpg: JPEG_SIGNATURE,
@@ -101,24 +100,21 @@ export const REFERENCE_INPUT_EXTS = Object.keys(
   REFERENCE_INPUT_MAGIC_BYTES,
 ) as readonly ReferenceInputExt[];
 
-/** The opening bytes of a git-lfs pointer file (contract §5's text-input check). */
+/** The opening bytes of a git-lfs pointer file (the text-input check). */
 export const LFS_POINTER_PREFIX = 'version https://git-lfs';
 
 /**
- * The named code an input-check failure carries — contract §1's row for
- * `E_INPUT_INVALID`: "an input check in §5 fails — a reference that is absent,
- * at or under the size floor, an LFS pointer, or whose bytes do not match its
- * extension's signature; or a text input that is absent or an LFS pointer",
- * checked on **`run` only**.
+ * The named code an input-check failure carries. `E_INPUT_INVALID`: an input
+ * check fails — a reference that is absent, at or under the size floor, an LFS
+ * pointer, or whose bytes do not match its extension's signature; or a text
+ * input that is absent or an LFS pointer — checked on **`run` only**.
  *
- * Not `keep` or `drop`: §11 is explicit that "`keep` and `drop` do not run §5's
- * input checks. `E_INPUT_INVALID` is `run`'s alone" — the checks need to know
- * which inputs the config reads, which means loading `run.config.ts` and dragging
- * `tsx` into two helpers whose whole premise is that they are thin shells over
- * git. An earlier version of this comment said all three, which is the scope §1
- * carried before it was narrowed on 2026-08-16.
+ * Not `keep` or `drop`, which do not run the input checks: `E_INPUT_INVALID`
+ * is `run`'s alone. The checks need to know which inputs the config reads,
+ * which means loading `run.config.ts` and dragging `tsx` into two helpers
+ * whose whole premise is that they are thin shells over git.
  *
- * An earlier draft reused `E_NO_LFS`, whose §1 condition is literally "`git
+ * An earlier draft reused `E_NO_LFS`, whose condition is literally "`git
  * lfs` not installed". That misreports: a truncated, empty or wrong-signature
  * reference is not an LFS problem, and the remedy differs (regenerate the input
  * versus `git lfs pull`). `E_NO_LFS` is no longer raised from this module.
@@ -127,7 +123,7 @@ export const LFS_POINTER_PREFIX = 'version https://git-lfs';
  */
 export const INPUT_CHECK_CODE: NamedErrorCode = 'E_INPUT_INVALID';
 
-/** Where an object lives once it is servable. The filename is the key (decision 3). */
+/** Where an object lives once it is servable. The filename is the key. */
 export function objectPath(options: ObjectRef): string {
   return path.join(options.studyDir, ...OBJECTS_DIR, `${options.requestKey}.${options.ext}`);
 }
@@ -143,7 +139,7 @@ export function partialPath(options: ObjectRef): string {
 
 /** One object in one study — the three values every path here is built from. */
 export interface ObjectRef {
-  /** The resolved study directory (contract §1's `--study` resolution). */
+  /** The resolved study directory (the `--study` resolution). */
   studyDir: string;
   /** The 64-character lowercase hex key from `key.ts`. */
   requestKey: string;
@@ -166,7 +162,7 @@ export interface CacheProbe {
 }
 
 /**
- * Does `bytes` open with `ext`'s signature? An extension outside contract §5's
+ * Does `bytes` open with `ext`'s signature? An extension outside the
  * table — `webp`, today — matches nothing, so a reserved container can never
  * pass the check and then fail stripping.
  */
@@ -175,9 +171,9 @@ export function hasMagicBytes(bytes: Uint8Array, ext: OutputExt): boolean {
 }
 
 /**
- * The same question for a **reference input**, over its own extension set
- * (contract §5). Separate from {@link hasMagicBytes} so that a change to
- * `outputExt` cannot move what a study is allowed to supply, and vice versa.
+ * The same question for a **reference input**, over its own extension set. Separate
+ * from {@link hasMagicBytes} so that a change to `outputExt` cannot move what a study
+ * is allowed to supply, and vice versa.
  */
 export function hasReferenceMagicBytes(bytes: Uint8Array, ext: ReferenceInputExt): boolean {
   return startsWithSignature(bytes, REFERENCE_INPUT_MAGIC_BYTES[ext]);
@@ -192,7 +188,7 @@ function startsWithSignature(bytes: Uint8Array, magic: Uint8Array | undefined): 
 }
 
 /**
- * Contract §5's cache predicate, with its reason: the object exists **and**
+ * The cache predicate, with its reason: the object exists **and**
  * `size > 1024` **and** its magic bytes match `<ext>`.
  *
  * Only the signature's worth of bytes is read — the objects are megabytes and
@@ -221,7 +217,7 @@ export function probeObject(options: ObjectRef): CacheProbe {
   return { hit: true, reason: 'hit', size };
 }
 
-/** Contract §5's predicate as a boolean — what `-n`/`+N` and the runner ask. */
+/** The predicate as a boolean — what `-n`/`+N` and the runner ask. */
 export function isCached(options: ObjectRef): boolean {
   return probeObject(options).hit;
 }
@@ -229,7 +225,7 @@ export function isCached(options: ObjectRef): boolean {
 /** What `writeObject` is handed alongside the object it identifies. */
 export interface WriteObjectOptions extends ObjectRef {
   /**
-   * The bytes to store. Phase 3 strips metadata **before** calling this, so the
+   * The bytes to store. The runner strips metadata **before** calling this, so the
    * `.partial` already holds the stripped bytes — stripping after the write
    * would let the predicate certify, and the cache serve, an unstripped object.
    */
@@ -237,9 +233,8 @@ export interface WriteObjectOptions extends ObjectRef {
 }
 
 /**
- * Writes an object the way contract §5 requires: into
- * `out/.tmp/<requestKey>.<ext>.partial`, fsynced, then renamed into
- * `out/objects/`. Returns the object's path.
+ * Writes an object: into `out/.tmp/<requestKey>.<ext>.partial`, fsynced, then
+ * renamed into `out/objects/`. Returns the object's path.
  *
  * The rename is what makes the store atomic: `out/objects/` only ever gains a
  * complete, fsynced file, so a run killed at any point leaves nothing servable
@@ -249,15 +244,15 @@ export interface WriteObjectOptions extends ObjectRef {
  * the routine one.
  *
  * The write's returned byte count is asserted before the fsync, with the
- * shared {@link assertFullWrite} — the discipline contract §6 already fixes for
- * the manifest writer, applied here to the object writer. It is the one
- * truncation §5's predicate cannot see: POSIX permits `write(2)` to store fewer
- * bytes than it was handed, and these objects are megabytes, so a truncated
- * object still opens with the container's magic bytes and stays far above §5's
- * 1024-byte floor. The predicate would certify it and the cache would serve it
- * forever — the exact "served forever" failure the predicate exists to prevent,
- * arriving through the one door it cannot see. That is the `consequence`
- * sentence handed to the helper, which is per-caller precisely because what a
+ * shared {@link assertFullWrite} — the discipline of the manifest writer,
+ * applied here to the object writer. It is the one truncation the predicate
+ * cannot see: POSIX permits `write(2)` to store fewer bytes than it was
+ * handed, and these objects are megabytes, so a truncated object still opens
+ * with the container's magic bytes and stays far above the 1024-byte floor.
+ * The predicate would certify it and the cache would serve it forever — the
+ * exact "served forever" failure the predicate exists to prevent, arriving
+ * through the one door it cannot see. That is the `consequence` sentence
+ * handed to the helper, which is per-caller precisely because what a
  * truncation costs differs per file.
  *
  * The assertion runs **before** `fsyncSync` and therefore before the rename, so
@@ -265,8 +260,8 @@ export interface WriteObjectOptions extends ObjectRef {
  * next `run`'s sweep removes them, and `out/objects/` never gains the file.
  *
  * Every failure this function can raise — the short write, a failing `fsync`, a
- * failing `rename` — is a **mid-run I/O fault**, which contract §1 rules is not
- * an exit-3 condition: it becomes that cell's `error` outcome (§9) and folds to
+ * failing `rename` — is a **mid-run I/O fault**, which is not
+ * an exit-3 condition: it becomes that cell's `error` outcome and folds to
  * exit 1. So none of them is a `MediaLabError`, and the `renameSync` below is
  * deliberately left to throw node's own `EXDEV`/`ENOSPC` error rather than
  * being wrapped in one. {@link assertFullWrite} throws a plain `Error` for that
@@ -295,7 +290,7 @@ export function writeObject(options: WriteObjectOptions): string {
       expected: options.bytes.byteLength,
       file: scratch,
       consequence:
-        'A truncated object keeps its magic bytes and clears contract §5’s 1024-byte floor, ' +
+        'A truncated object keeps its magic bytes and clears the 1024-byte floor, ' +
         'so the predicate would certify it and the cache would serve it forever.',
     });
     fsyncSync(handle);
@@ -309,7 +304,7 @@ export function writeObject(options: WriteObjectOptions): string {
 
 /**
  * Deletes every entry under `out/.tmp/`, returning the names removed.
- * Contract §5: `run` does this at startup. The directory is scratch by
+ * `run` does this at startup. The directory is scratch by
  * definition — nothing in it is ever read back, so everything in it is stale.
  */
 export function sweepStalePartials(studyDir: string): string[] {
@@ -337,18 +332,18 @@ export function isLfsPointer(bytes: Uint8Array): boolean {
 }
 
 /**
- * Contract §5's check for a **hashed reference** — the full binary predicate:
+ * The check for a **hashed reference** — the full binary predicate:
  * exists, `size > 1024`, magic bytes match its extension. Throws
  * {@link INPUT_CHECK_CODE} at exit 3 on any failure.
  *
  * The extension comes from the file itself, since a reference is named by the
  * config rather than by a descriptor, and it is checked against
- * {@link REFERENCE_INPUT_MAGIC_BYTES} — the **input** set (contract §5), not
+ * {@link REFERENCE_INPUT_MAGIC_BYTES} — the **input** set, not
  * the `outputExt` table. `.jpeg` and `.jpg` are the same container and share
  * the JPEG signature; anything the input set does not govern refuses rather
  * than passing unchecked.
  *
- * §5's operational consequence, which the refusal message states outright: a
+ * The operational consequence, which the refusal message states outright: a
  * HEIC straight off a phone is refused and must be converted before it enters
  * `in/`. That is deliberate — the alternative is hashing bytes the vendor will
  * reject, and paying for the call to find out.
@@ -359,7 +354,7 @@ export function checkReferenceInput(file: string): void {
     const suffix = path.extname(file).toLowerCase();
     throw inputRefusal(
       file,
-      `its extension (${suffix === '' ? 'none' : suffix}) is not one contract §5 accepts for a reference input. ` +
+      `its extension (${suffix === '' ? 'none' : suffix}) is not one accepted for a reference input. ` +
         `A reference must be PNG or JPEG — ${REFERENCE_INPUT_EXTS.join(', ')} — so convert it to one of those ` +
         'before it enters `in/` (a HEIC straight off a phone lands here, and `sips -s format jpeg` or any ' +
         'converter settles it)',
@@ -395,7 +390,7 @@ export function checkReferenceInput(file: string): void {
 }
 
 /**
- * Contract §5's check for a **text input the config reads** — the style anchor,
+ * The check for a **text input the config reads** — the style anchor,
  * the overlay paragraph. An LFS-pointer check only: a 250-byte paragraph
  * legitimately fails the size floor and matches no signature, and must not be
  * run through the binary gate. Throws {@link INPUT_CHECK_CODE} at exit 3.
@@ -438,7 +433,7 @@ function signatureLength(ext: OutputExt): number {
 }
 
 /**
- * `webp` is reserved (contract §5) and every other extension is outside the
+ * `webp` is reserved and every other extension is outside the
  * table, so writing one would put a file in the store the predicate can never
  * certify. That is a descriptor defect rather than a precondition failure, so
  * it is a plain throw with no named exit code.
@@ -446,15 +441,15 @@ function signatureLength(ext: OutputExt): number {
 function assertServableExt(ext: OutputExt): void {
   if (!(ext in MAGIC_BYTES)) {
     throw new Error(
-      `cannot store an object with extension "${ext}": contract §5 governs png and jpg only, ` +
-        'and reserves webp until §10 handles the container',
+      `cannot store an object with extension "${ext}": only png and jpg are stored, ` +
+        'and webp is reserved until the metadata strip handles the container',
     );
   }
 }
 
 /**
  * The reference-input extension a filename claims, or `null` when it claims one
- * outside contract §5's input set. Resolved against
+ * outside the input set. Resolved against
  * {@link REFERENCE_INPUT_MAGIC_BYTES} rather than by hand, so the accepted set
  * has exactly one declaration.
  */
@@ -470,7 +465,7 @@ function inputRefusal(file: string, reason: string): MediaLabError {
     INPUT_CHECK_CODE,
     [
       `The input ${file} cannot be used: ${reason}.`,
-      'Every input the config reads is checked before use (contract §5): inputs are LFS-tracked,',
+      'Every input the config reads is checked before use: inputs are LFS-tracked,',
       'and a clone without `git lfs pull` leaves pointer files behind, so every requestKey would',
       'be silently wrong. Run `git lfs install && git lfs pull` in the study repository, or',
       'replace the input, then re-run.',

@@ -1,5 +1,5 @@
 /**
- * FormatJS data a runtime lacks, registered for a language (D13, option B; phase-7-cldr-data.md "Design").
+ * FormatJS data a runtime lacks, registered for a language.
  *
  * A set registered here formats through the FormatJS class it was registered with, in every engine, for the locale
  * `resolveFormatLocale` gives it; every other set keeps the engine's own `Intl`. Workers (`catalogFor`), Node

@@ -1,8 +1,8 @@
 /// <reference types="node" />
 /**
- * Format data under D13's option B (phase-7-cldr-data.md "Design"): the FormatJS data a runtime lacks, written for a
- * Worker (`/_i18n/intl/<tag>.json`, read by `catalogFor`) and a browser page (a module its island imports), and
- * registered in Node, where a build formats through FormatJS for the sets Node lacks.
+ * Format data: the FormatJS data a runtime lacks, written for a Worker (`/_i18n/intl/<tag>.json`, read by
+ * `catalogFor`) and a browser page (a module its island imports), and registered in Node, where a build formats
+ * through FormatJS for the sets Node lacks.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,8 +27,8 @@ import { assertNoRootPattern } from '../shared/root-pattern.js';
 import { carriedDataFile } from './carried-data.js';
 
 /**
- * The file name, without extension, a browser page's FormatJS time-zone data is written under beside its format data
- * (decisions.md PD-88). No language tag starts with `_`.
+ * The file name, without extension, a browser page's FormatJS time-zone data is written under beside its format data.
+ * No language tag starts with `_`.
  */
 const TIME_ZONE_DATA_FILE = '_tz';
 
@@ -147,8 +147,8 @@ export function carriedPayload(set: FormatDataSet, locale: string, from?: string
 
 /**
  * FormatJS's time-zone data: the argument `@formatjs/intl-datetimeformat/add-<set>-tz.js` passes to
- * `DateTimeFormat.__addTZData` (decisions.md PD-88). No entry exports it. `golden` ships to browsers;
- * Node, which pays no bundle or isolate memory for it, adds `all`.
+ * `DateTimeFormat.__addTZData`. No entry exports it. `golden` ships to browsers; Node, which pays no bundle or
+ * isolate memory for it, adds `all`.
  *
  * FormatJS resolves `Africa/Abidjan`'s links (`Africa/Accra`, `Atlantic/Reykjavik` and the rest) to it. Before
  * intl-datetimeformat 7.9.0 neither set has an entry for it, so every one of them would be refused; there it gets
@@ -173,9 +173,9 @@ export function readFormatData(tag: string, sets: readonly FormatDataSet[], from
 }
 
 /**
- * The sets a browser page in `tag` bundles: every set but those its resolved locale has on the allowlist (PD-44). A
- * pseudo page bundles its own language's (`ar-XB`: `ar`'s date and list; PD-108); any other tag goes as itself, so a
- * tag outside the registry (`pt-BR`) bundles every set.
+ * The sets a browser page in `tag` bundles: every set but those its resolved locale has on the allowlist. A pseudo
+ * page bundles its own language's (`ar-XB`: `ar`'s date and list); any other tag goes as itself, so a tag outside the
+ * registry (`pt-BR`) bundles every set.
  */
 export function browserFormatDataSets(tag: string): readonly FormatDataSet[] {
   const code = getPseudoLocale(tag) === undefined ? tag : formatDataLanguage(tag);

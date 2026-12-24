@@ -1,11 +1,11 @@
 /**
- * The arms' sample (phase-12-drill.md Design "Arms", "The arms' sample"): a seeded random sample of L23, the drill's
- * Tier 2–3 languages a model translates, stratified by tier (2 or 3) and script group (A: Latin, Cyrillic, Arabic,
- * Japanese; B: every other script, "Pricing"), allocated in proportion to the strata by largest remainder with at
- * least one per stratum. Each stratum's languages, in `languages.yaml` order, are shuffled by one generator seeded
- * from the recorded seed, the strata taken in the order Tier 2 A, Tier 2 B, Tier 3 A, Tier 3 B, so one seed always
- * draws the same tags. The first draw takes 36; each extension takes 18 more, the next languages in each stratum's
- * order by the same allocation, a stratum out of languages passing its share to the next stratum that has some.
+ * The arms' sample: a seeded random sample of L23, the drill's Tier 2–3 languages a model translates, stratified
+ * by tier (2 or 3) and script group (A: Latin, Cyrillic, Arabic, Japanese; B: every other script), allocated in
+ * proportion to the strata by largest remainder with at least one per stratum. Each stratum's languages, in
+ * `languages.yaml` order, are shuffled by one generator seeded from the recorded seed, the strata taken in the
+ * order Tier 2 A, Tier 2 B, Tier 3 A, Tier 3 B, so one seed always draws the same tags. The first draw takes 36;
+ * each extension takes 18 more, the next languages in each stratum's order by the same allocation, a stratum out
+ * of languages passing its share to the next stratum that has some.
  *
  * `pnpm exec tsx drill/arms-sample.ts <seed> <size>` prints the sample of `size` (36, 54, …) as JSON.
  */

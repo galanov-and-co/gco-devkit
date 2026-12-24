@@ -90,9 +90,10 @@ func OpenAPIValidation(doc *openapi3.T, opts OpenAPIValidationOptions) (Middlewa
 type nextKey struct{}
 
 // pathParam matches one template expression in a spec path, capturing its
-// name without the `.`, `;` or `?` prefix and `*` suffix it may carry. It is
-// oapi-codegen v2's pathParamRE (pkg/codegen/utils.go).
-var pathParam = regexp.MustCompile(`\{[.;?]?([^{}*]+)\*?\}`)
+// name without the `*` suffix it may carry. oapi-codegen v2's pathParamRE
+// (pkg/codegen/utils.go) also strips a `.`, `;` or `?` prefix, but kin-openapi
+// rejects a spec path carrying one, and main validates the spec first.
+var pathParam = regexp.MustCompile(`\{([^{}*]+)\*?\}`)
 
 // muxPath is the ServeMux path oapi-codegen v2's stdhttp template registers for
 // a spec path, its SwaggerUriToStdHttpUri: each parameter becomes a plain

@@ -26,7 +26,7 @@
  *     goes red on the mutation it exists to catch.
  *
  * WHY `.unit.test.ts`. Every assertion reads `DEVKIT_ROOT` or runs bash in a tmpdir;
- * nothing generates or installs a scaffold (`devkit/how-to/update-acceptance-suite.md`).
+ * nothing generates or installs a scaffold (`devkit/rules/acceptance-suite.md` §6).
  */
 
 import { execFileSync } from 'node:child_process';

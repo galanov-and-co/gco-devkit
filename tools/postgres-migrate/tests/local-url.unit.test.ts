@@ -29,7 +29,7 @@ describe('localUrl', () => {
   });
 
   it('is DB_URL when it is set, whatever the package', () => {
-    const url = 'postgres://someone:secret@db.internal:5433/elsewhere';
+    const url = 'postgres://someone:secret@db.example.test:5433/elsewhere';
     named('@postgres/core');
     expect(localUrl(root, { DB_URL: url, HOST_POSTGRES_CORE_PORT: '6543' })).toBe(url);
     named('not-a-db-package');

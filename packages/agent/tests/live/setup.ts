@@ -1,5 +1,5 @@
 // The live tier's setup, run in every live file before its cases: the decoy credentials, one event log directory
-// per live run, the logging `fetch` the API-key adapters take from Phase 6, and, when the file ends, the removal of
+// per live run, the logging `fetch` the API-key adapters take, and, when the file ends, the removal of
 // the transcripts its sessions kept and its temp dirs.
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';

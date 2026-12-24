@@ -1,4 +1,4 @@
-// P6 (D16): a picture part of `run()`'s input is bytes or an `https` link, with an optional `detail`. Codex passes a
+// A picture part of `run()`'s input is bytes or an `https` link, with an optional `detail`. Codex passes a
 // link through and refuses a part naming `detail`, `invalid`, `sent: false`. Pi's side, where `detail` is sent, is
 // that package's tests/unit/pictures.unit.test.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ const LINK = 'https://pictures.example/p.png?X-Amz-Signature=secret-part';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('a picture on Codex (P6)', () => {
+describe('a picture on Codex', () => {
   it('Codex sends a link as its URL', async () => {
     const started = startCodex(codexSpec(), [{ type: 'image', data: new URL(LINK) }]);
     await vi.waitFor(() => expect(started.server().paramsOf('turn/start')).toHaveLength(1));

@@ -9,8 +9,9 @@
  * Three things make this worth a scenario-wide sweep at the structure tier:
  *
  *  1. **`base` and `outDir` are one decision, not two.** Astro's `base` is a
- *     SERVING prefix and `outDir` an OUTPUT path; both wrangler templates point
- *     `[assets] directory` at the PARENT `dist`. Only the pairing keeps the URL
+ *     SERVING prefix and `outDir` an OUTPUT path; the static wrangler template
+ *     points `[assets] directory` at the PARENT `dist`, and in SSR mode the
+ *     adapter's Build Output names the assets. Only the pairing keeps the URL
  *     a page is generated for and the file that answers it in agreement — a
  *     conditional `base: '/'` with `outDir: 'dist/<name>/'` builds clean and
  *     404s every page on a Workers Static Assets deploy. So every assertion
@@ -35,8 +36,11 @@
  * is the breadth sweep over real scaffolds.
  */
 
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cleanupDir,
@@ -72,6 +76,22 @@ function expectedPair(componentName: string, websiteCount: number): BasePair {
 /** The serving path the pair implies, always with a trailing slash. */
 function servingPath(pair: BasePair): string {
   return pair.base === '/' ? '/' : `${pair.base}/`;
+}
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * The `worker` a scaffolded `cloudflare.config.ts` resolves to for `mode`, read through the website's own
+ * `scripts/cloudflare-config-names.ts` stand-in loader. It runs in a plain `node` child (type stripping): this
+ * suite's Vite cannot transform a website file, whose tsconfig extends a preset only an installed project has.
+ */
+async function resolvedWorker(websiteRoot: string, mode: string): Promise<Record<string, unknown>> {
+  const loader = pathToFileURL(path.join(websiteRoot, 'scripts', 'cloudflare-config-names.ts')).href;
+  const config = path.join(websiteRoot, 'src', 'config', 'templates', 'cloudflare.config.ts');
+  const script = `const { standInLoader } = await import(${JSON.stringify(loader)});
+process.stdout.write(JSON.stringify(await standInLoader().worker(${JSON.stringify(config)}, ${JSON.stringify(mode)})));`;
+  const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '-e', script]);
+  return JSON.parse(stdout) as Record<string, unknown>;
 }
 
 async function read(scaffold: GeneratedScaffold, ...parts: string[]): Promise<string> {
@@ -172,26 +192,39 @@ async function assertWebsiteBase(
   const vrt = await read(scaffold, website.dir, 'tests', 'vrt', 'home.vrt.test.ts');
   expect(vrt, `${label}: VRT home goto`).toContain(`page.goto('${localeServing}')`);
 
-  const workerFirst =
-    expected.base === '/'
-      ? 'run_worker_first = ["/"]'
-      : `run_worker_first = ["${expected.base}", "${expected.base}/"]`;
-  for (const template of ['wrangler.static.template.toml', 'wrangler.template.toml']) {
-    const wrangler = await read(
-      scaffold,
-      website.dir,
-      'src',
-      'config',
-      'templates',
-      template,
-    );
-    expect(wrangler, `${label}: ${template} exact component-root routes`).toContain(workerFirst);
-    // The env `routes` carry `/*` by design; the Worker-first list must not.
-    const workerFirstLine = wrangler.split('\n').find((line) => line.startsWith('run_worker_first'));
-    expect(workerFirstLine, `${label}: ${template} must not intercept localized assets`).not.toContain(
-      '*',
-    );
-  }
+  // Static: the TOML text is the config. SSR: `cloudflare.config.ts` derives the list from
+  // `base`, so read the value it resolves to rather than how it is written.
+  const workerFirst = expected.base === '/' ? ['/'] : [expected.base, `${expected.base}/`];
+  const staticConfig = await read(
+    scaffold,
+    website.dir,
+    'src',
+    'config',
+    'templates',
+    'wrangler.static.template.toml',
+  );
+  expect(staticConfig, `${label}: wrangler.static.template.toml exact component-root routes`).toContain(
+    `run_worker_first = [${workerFirst.map((p) => `"${p}"`).join(', ')}]`,
+  );
+  // The env routes carry `/*` by design; the Worker-first list must not.
+  const staticWorkerFirstLine = staticConfig
+    .split('\n')
+    .find((line) => /^\s*run_worker_first/.test(line));
+  expect(
+    staticWorkerFirstLine,
+    `${label}: wrangler.static.template.toml must not intercept localized assets`,
+  ).not.toContain('*');
+
+  const assets = (await resolvedWorker(path.join(scaffold.projectDir, website.dir), 'production'))['assets'] as
+    | { runWorkerFirst?: unknown }
+    | undefined;
+  expect(assets?.runWorkerFirst, `${label}: cloudflare.config.ts exact component-root routes`).toEqual(
+    workerFirst,
+  );
+  expect(
+    (assets?.runWorkerFirst as string[]).some((p) => p.includes('*')),
+    `${label}: cloudflare.config.ts must not intercept localized assets`,
+  ).toBe(false);
 
   return actual;
 }

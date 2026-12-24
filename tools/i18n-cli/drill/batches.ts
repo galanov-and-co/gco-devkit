@@ -1,7 +1,7 @@
 /**
- * The drill sample's batches (phase-12-drill.md "Pricing", decisions.md PD-122), from the tool's own `batches()` and
- * `insertPlants()`: the sample alone, and with 20 plants on a Tier 2–3 language, at script group A's ratio (0.62) and
- * group B's (1.86). A plant joins a random anchor's feature, so the plants' count is taken over 1,000 seeded draws.
+ * The drill sample's batches, from the tool's own `batches()` and `insertPlants()`: the sample alone, and with 20
+ * plants on a Tier 2–3 language, at script group A's ratio (0.62) and group B's (1.86). A plant joins a random
+ * anchor's feature, so the plants' count is taken over 1,000 seeded draws.
  *
  * `pnpm exec tsx drill/batches.ts` prints the counts and each batch's estimated output tokens, as JSON.
  */

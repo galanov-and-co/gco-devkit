@@ -1,4 +1,4 @@
-// A stdio MCP server for the inert-residue cases (D10): it appends `started`, then each message's method, to the file
+// A stdio MCP server for the inert-residue cases: it appends `started`, then each message's method, to the file
 // its first argument names, and serves one resource, `log://marker`, whose text is `reached`. A resource tool call
 // that reached it would leave the file, and its answer would carry the marker. No dependency: one JSON-RPC message per
 // line, as MCP's stdio transport frames them.

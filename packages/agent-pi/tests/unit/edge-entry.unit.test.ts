@@ -1,4 +1,4 @@
-// `pi()` through the core's edge entry (RFC §6, D17 R2): how the package resolves under `workerd`, what the edge
+// `pi()` through the core's edge entry: how the package resolves under `workerd`, what the edge
 // build refuses beside it, and where a run's folder is. On Node here; `tests/workers/` runs the same in `workerd`.
 import { existsSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

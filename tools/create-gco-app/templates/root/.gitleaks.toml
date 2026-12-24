@@ -11,10 +11,9 @@
 # an opaque hash records that someone silenced something, not what or why.
 
 [extend]
-# Inherit the upstream ruleset; the portfolio defines no custom rule. Every repository
-# commits its own copy of this file, so a custom rule added to one copy reaches no
-# other: a rule meant for every repository goes into each copy, or the file is
-# distributed another way.
+# Inherit the upstream ruleset, then add the custom rules at the end of this file.
+# Every repository commits its own copy of this file, so a custom rule added to one
+# copy reaches no other: a rule meant for every repository goes into each copy.
 useDefault = true
 
 # ---------------------------------------------------------------------------------
@@ -50,3 +49,49 @@ paths = [
 # next person to see a lockfile false positive would edit a block that was never in the
 # path. `Cargo.lock` IS the exception upstream misses (2 findings), and is deliberately
 # omitted: no GCO repo ships Rust. Add it in the repo that first does, not here.
+
+# ---------------------------------------------------------------------------------
+# Custom rules, from the first `[[rules]]` line to the end of the file. gco-devkit's
+# root copy and the create-gco-app template's copy carry this section byte for byte.
+#
+# The upstream ruleset misses both shapes (measured, v8.30.1): a fal key went
+# unreported in 12 of 12 placements, and a credential written as
+# `Authorization: Key <value>` escapes `generic-api-key` whatever its shape.
+# ---------------------------------------------------------------------------------
+
+[[rules]]
+id = "fal-api-key"
+description = "fal API key: a key id (a UUID) and its secret (32 hex characters), joined by a colon"
+# No keywords: a bare key with no name beside it must still be found.
+regex = '''(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{32}\b'''
+
+[[rules.allowlists]]
+description = """
+A secret half written as the hex digits in counting order, twice, is a hand-written
+test fixture, never a generated key.
+"""
+regexTarget = "match"
+regexes = ['''(?i):(0123456789abcdef){2}$''']
+
+[[rules]]
+id = "authorization-key-header"
+description = "Credential in an `Authorization: Key <value>` header, the scheme fal uses"
+# The separator takes `:`, `=` and `,`: header and JSON forms, assignments, and setter
+# calls such as `headers.set('Authorization', 'Key ...')`.
+# The value class leaves out `$`, `{`, `<` and quotes, so an interpolation
+# (`Key ${key}`, `Key $FAL_KEY`) or a placeholder (`Key <your-key>`) is no match.
+# The entropy floor sits below random hex: a random 20-character hex value falls under
+# 2.5 about once in 20,000 draws, a 32-character one practically never. It drops only
+# filler such as a repeated character. Word values are the allowlist's job.
+regex = '''(?i)\bauthorization["'`]?\s*[:=,]\s*["'`]?key\s+([a-z0-9._:/+=-]{20,})'''
+secretGroup = 1
+entropy = 2.5
+keywords = ["authorization"]
+
+[[rules.allowlists]]
+description = """
+A value of two or more single-case words joined by `-`, `_` or `.`, such as
+`fal-test-key-for-fixtures`, is a hand-written fixture. A generated key carries digits
+or mixed case.
+"""
+regexes = ['''^[a-z]+(?:[._-][a-z]+)+$''', '''^[A-Z]+(?:[._-][A-Z]+)+$''']

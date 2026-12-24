@@ -156,8 +156,8 @@ export const stallAt = (matches: (event: LogEvent) => boolean, ms: number): Even
 
 /**
  * Releases the manual gate, or the first-turn `hold`, of fake session `held` once fake session `ended` was closed: the
- * core closes a session whose events ended while it was idle, so a message sent after the release must resume it
- * (D29 S2). The gate or hold must be reached before `ended` closes: a release with neither pending does nothing, and
+ * core closes a session whose events ended while it was idle, so a message sent after the release must resume it.
+ * The gate or hold must be reached before `ended` closes: a release with neither pending does nothing, and
  * the test then hangs to its timeout.
  */
 export async function releaseAfterClose(

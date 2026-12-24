@@ -56,7 +56,7 @@
  *  |                           | website's own among them    |                   |
  *
  * PAGE WEIGHT (island hydration JS). `performance:page-weight` reported
- * `javascript: 0 B` on every hydrated page for its whole life before this plan:
+ * `javascript: 0 B` on every hydrated page while it read markup only:
  * island entries load through a runtime `import()` off `<astro-island>`
  * attributes, which markup-only discovery never parsed. Its positive therefore
  * parses the tool's own JSON report — never the printed table, whose columns are
@@ -332,12 +332,14 @@ async function installBrowsers(
 let lighthouseEnv: Record<string, string> = {};
 
 /**
- * Chromium will not start as root with its sandbox on (`Running as root without
- * --no-sandbox is not supported`), and the fleet runs its jobs as root (packed run
- * 44182296011). `autorun` hands every `--collect.*` flag to its `collect` step.
+ * Chromium's sandbox starts neither as root (`Running as root without --no-sandbox
+ * is not supported`) nor where the host lets no unprivileged user open a user
+ * namespace (`No usable sandbox!`), and the fleet's Linux runners are one or the
+ * other. The pages here are the scaffold's own. `autorun` hands every `--collect.*`
+ * flag to its `collect` step.
  */
 const lighthouseArgs: string[] = [
-  ...(process.getuid?.() === 0 ? ['--collect.settings.chromeFlags=--no-sandbox'] : []),
+  ...(process.platform === 'linux' ? ['--collect.settings.chromeFlags=--no-sandbox'] : []),
   // `autorun` hands every `--assert.*` flag to its `assert` step, which merges
   // it into the config's assertions: these two go off and the rest stay. The
   // header says why, and what the row asserts on TBT instead.
@@ -1756,14 +1758,14 @@ function websiteChecks(
             report.pages.map((p) => p.pagePath).join(', '),
         ).toBeDefined();
 
-        // (1) Island JS is MEASURED. Pre-Phase-3 this was 0 B: island entries
+        // (1) Island JS is MEASURED. It once read 0 B: island entries
         // load via a runtime import() off `<astro-island>` attributes, which the
         // markup-only discovery never parsed.
         const javascript = page!.assets.external['javascript'];
         expect(
           javascript?.transferSize ?? 0,
           `javascript transferSize is 0 on a page carrying a hydrated island — ` +
-            `island discovery has regressed to the pre-Phase-3 blind spot`,
+            `island discovery has regressed: it no longer follows the island's runtime import`,
         ).toBeGreaterThan(0);
 
         // (2) …and ATTRIBUTED to the island that pulls it in. Chunk FILENAMES
@@ -1936,8 +1938,7 @@ function websiteChecks(
         // `<script src>` for the chunk — or a Rollup that inlines it, which is
         // exactly what a STATIC import already does — would leave this negative
         // exiting non-zero and naming `javascript` while exercising no walk at
-        // all. That silent decay is the failure class this plan exists to fix,
-        // and this is the only proof in the suite covering the walk.
+        // all. This is the only proof in the suite covering the walk.
         const jsFiles = page!.assets.external['javascript']?.files ?? [];
         const largest = [...jsFiles].sort(
           (a, b) => b.transferSize - a.transferSize,

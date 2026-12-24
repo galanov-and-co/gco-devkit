@@ -21,6 +21,7 @@
  * cannot see anything must say so rather than report success.
  */
 
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -58,4 +59,15 @@ export function buildFrontendModeContent(mode: FrontendMode): string {
 /** The mode this component is in. */
 export async function detectFrontendMode(componentDir: string): Promise<FrontendMode> {
   return parseFrontendMode(await readFile(path.join(componentDir, FRONTEND_MODE_FILE), 'utf-8'));
+}
+
+/** The config file each mode's switch writes at the website root; the other mode's is deleted. */
+export const MODE_CONFIG_FILES = { static: 'wrangler.toml', ssr: 'cloudflare.config.ts' } as const;
+
+/**
+ * Whether a mode has been chosen: `pnpm mode:static` or `pnpm mode:ssr` wrote its config file. A fresh scaffold has
+ * neither, and nothing deploys it.
+ */
+export function modeChosen(componentDir: string): boolean {
+  return Object.values(MODE_CONFIG_FILES).some((file) => existsSync(path.join(componentDir, file)));
 }

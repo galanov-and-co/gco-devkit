@@ -2,7 +2,7 @@
  * UNIT — the scenario matrix's own documented shape.
  *
  * WHY THIS EXISTS. `scenarios.ts`'s header carried the scenario count in three
- * places and all three were wrong, in three different directions. A §9 shape
+ * places and all three were wrong, in three different directions. A shape
  * the scaffolder now refuses (`multi-postgres`) moved to `REFUSED_SCENARIOS`.
  * A number restated in prose and checked by nothing drifts every time the array
  * changes; these rows make the array the authority.
@@ -85,7 +85,7 @@ const shapeOf = ({ type, name, localized, role }: { type: string; name: string; 
   `${type}:${name}${role === undefined ? '' : `:${role}`}${localized === true ? ':localized' : ''}`;
 
 describe('the acceptance scenario matrix', () => {
-  it('carries 13 scenarios: the 12 §9 verification shapes the scaffolder accepts plus full-multi-stack', () => {
+  it('carries 13 scenarios: the 12 verification shapes the scaffolder accepts plus full-multi-stack', () => {
     expect(SCENARIOS).toHaveLength(13);
     expect(SCENARIOS.filter((s) => s.slug !== 'full-multi-stack')).toHaveLength(12);
   });

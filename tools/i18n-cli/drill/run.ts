@@ -1,13 +1,13 @@
 /**
- * The drill runner (phase-12-drill.md "Expected spend"): runs `gco-i18n translate` in a drill product under one owner
- * go-ahead, passing its flags through. A go-ahead's caps are cumulative over every lock it spends in (each row of a run
- * has its own product), so the runner passes `translate` what is left: the go-ahead's caps less the calls and output
- * tokens the other locks' ledgers hold for the id. It logs the run's start, the routing line, each call reserved and
- * the overrun marker (1.2×, logged, never a stop: plan.md Execution Setup rule 4, PD-49), and it stops the run when the
- * routing line is not cross-provider on both rows (PD-95, PD-96); under `--cross-model` (PD-129: Claude only), when a
- * row's translating model also reviews. After the run it reads the same rule back from the lock: each reviewed entry's
- * review cell must differ from its translator's (in provider, or under `--cross-model` in provider and model), and a
- * run with any that do not is logged (`self-reviews`) and exits 1. It exits with the run's own code when that is not 0.
+ * The drill runner: runs `gco-i18n translate` in a drill product under one owner go-ahead, passing its flags through.
+ * A go-ahead's caps are cumulative over every lock it spends in (each row of a run has its own product), so the
+ * runner passes `translate` what is left: the go-ahead's caps less the calls and output tokens the other locks'
+ * ledgers hold for the id. It logs the run's start, the routing line, each call reserved and the overrun marker
+ * (1.2×, logged, never a stop), and it stops the run when the routing line is not cross-provider on both rows; under
+ * `--cross-model` (Claude only), when a row's translating model also reviews. After the run it reads the same rule
+ * back from the lock: each reviewed entry's review cell must differ from its translator's (in provider, or under
+ * `--cross-model` in provider and model), and a run with any that do not is logged (`self-reviews`) and exits 1. It
+ * exits with the run's own code when that is not 0.
  *
  * `pnpm exec tsx drill/run.ts --root <product> --cli <dist/cli.js> --go-ahead <id> --caps <calls>,<tokens>
  * --marker <calls>,<tokens> --events <file> [--spent <lock>]… [--cross-model] -- <translate flags>`
@@ -116,7 +116,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const check = routingCheck(line, values['cross-model'] === true);
     event({ event: 'routing', line, pairs: check.pairs, crossProvider: check.crossProvider, crossModel: check.crossModel });
     if (!check.ok) {
-      event({ event: 'kill', why: values['cross-model'] === true ? 'a row\'s translating model also reviews (PD-129)' : 'the routing line is not cross-provider (PD-95, PD-96)' });
+      event({ event: 'kill', why: values['cross-model'] === true ? 'a row\'s translating model also reviews' : 'the routing line is not cross-provider' });
       process.kill(-(child.pid!), 'SIGKILL');
     }
   });
@@ -138,7 +138,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const settled = ledger.log.filter((r) => r.estimated !== true).reduce((n, r) => n + r.outputTokens, 0);
     if (!crossed && (ledger.calls > marker.calls || settled > marker.outputTokens)) {
       crossed = true;
-      event({ event: 'overrun-marker', calls: ledger.calls, settled, note: 'logged, not a stop (PD-49)' });
+      event({ event: 'overrun-marker', calls: ledger.calls, settled, note: 'logged, not a stop' });
     }
   }, 200);
   child.on('exit', (code, signal) => {

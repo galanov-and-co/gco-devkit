@@ -20,7 +20,6 @@ allowBuilds:
   # install script only compiles from source when no prebuilt binary matches;
   # the prebuilt ships as an optional dependency, so the build stays off.
   '@parcel/watcher': false
-  msw: true
   protobufjs: true
   sharp: true
   # Native builds for react-native-reanimated 4 + its worklets runtime, baked in
@@ -71,20 +70,21 @@ strictPeerDependencies: true
 # written before any component exists, the same reason `allowBuilds` above lists
 # the React Native native builds unconditionally — so an allowance for a package
 # this project never resolves (the mobile-only one in a project with no mobile
-# app, the OpenTelemetry ones in a project with no website) changes no install.
+# app) changes no install.
 # It is NOT safe from the weekly job, though: the checker grades an allowance
 # nothing resolves as stale, `--apply` strips it, and `add` never re-inserts an
 # allowance, so a later `add` of that component then fails to install. Keep such
 # entries when the weekly PR proposes removing them while you may still add the
 # component that needs them. The `overrides` have the same exposure and are
-# handled differently: each appears with the first component or database that
-# resolves its vulnerable copy — rendered by `create`, inserted by `add` — and a
-# project with none has no `overrides` block.
+# handled differently: each floor appears with the first component or database
+# that resolves its vulnerable copy — rendered by `create`, inserted by `add`.
 #
-# `overrides` holds emergency vulnerability floors
+# `overrides` holds two kinds of entry. The `catalog:` ones keep one release of a
+# package across the tree and suppress nothing: `deps:overrides:check` lists each
+# as SKIPPED with nothing to judge, and they never fail its run. The others are emergency vulnerability floors
 # (portfolio/rules/frontend/security.md §3): each forces a transitive that a
 # parent pins EXACTLY, so no range admits the fix, up to a patched release. This
-# file is the only place pnpm 11 reads overrides from.
+# file is the only place pnpm reads overrides from.
 #
 # `pnpm deps:overrides:check` REACHES THESE, and reports one that suppresses
 # nothing. `check-stale-overrides` reads THIS file — the `overrides` block and
@@ -106,13 +106,22 @@ strictPeerDependencies: true
 # Each RETIRE line stays, because the checker answers "does this still suppress
 # something today", which is a narrower question than "is the upstream constraint
 # the entry names still true".
-<% if (it.dependencies.overrides.length > 0) { -%>
 overrides:
+  # One release of i18n and of each FormatJS package that carries locale data, the
+  # catalog's: i18n-cli and i18n declare them by range, so without these entries
+  # i18n-cli resolves newer copies than the app's. `gco-i18n sync` refuses an i18n
+  # older than its own, and i18n is tested on the catalog's FormatJS releases only.
+  # RETIRE: not a workaround; keep while i18n-cli or i18n declares any of these by range.
+  '@formatjs/intl-datetimeformat': 'catalog:'
+  '@formatjs/intl-listformat': 'catalog:'
+  '@formatjs/intl-numberformat': 'catalog:'
+  '@formatjs/intl-pluralrules': 'catalog:'
+  '@formatjs/intl-relativetimeformat': 'catalog:'
+  '@galanov-and-co/i18n-cli>@galanov-and-co/i18n': 'catalog:'
 <% for (const override of it.dependencies.overrides) { -%>
   # <%= override.reason %>
   # RETIRE: <%= override.expiry %>
   '<%= override.selector %>': <%= override.floor %>
-<% } -%>
 <% } -%>
 
 peerDependencyRules:
@@ -123,6 +132,7 @@ peerDependencyRules:
     '<%= allowance.selector %>': '<%= allowance.allowed %>'
 <% } -%>
 
+<% /* gco-devkit's weekly release-age cleanup reads this template as well as each scaffold's copy, so an exception added here expires the same way. */ -%>
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # THE ONLY STANDING ENTRY: the first-party scope. No Expo / React-Native
@@ -130,16 +140,16 @@ minimumReleaseAgeExclude:
   # like everything else, and an SDK is adopted only once it is >= 8 days old, at
   # which point its whole blessed closure is mature and needs no exemption.
   #
-  # The one other form is a dated security exemption (tech-stack.md §4): an
-  # exact `name@version` that fixes an advisory the scan reports, commented
-  # with that advisory and the date it clears the window, and listed with that
-  # instant in scripts/check-maturity-gate.mjs too. Past the instant the check
-  # fails, and so does gco-doctor's supply-chain-gate in a project with a mobile
-  # component or an Expo catalog, until the entry is deleted from both files.
+  # Every other entry is an exact `name@version` (tech-stack.md §4), in one of
+  # two forms: a security exemption, which fixes an advisory the scan reports and
+  # is commented with that advisory; or an exception so that finishing a piece of
+  # work does not wait on a release younger than the window, commented with the
+  # work it serves. The weekly release-age cleanup opens the PR that deletes the
+  # entry and its comment once the version has cleared the window.
   #
-  # Widening this list is a security waiver governed by
-  # portfolio/rules/mobile/security.md §5, and `pnpm deps:maturity-gate:check`
-  # is what makes an ungoverned one fail.
+  # Widening this list is governed by tech-stack.md §4 and
+  # portfolio/rules/mobile/security.md §5. The Secret Scan check refuses an entry
+  # in any other form.
   #
   # ERR_PNPM_NO_MATURE_MATCHING_VERSION has two causes, and neither is fixed
   # here. An exact catalog pin whose target is younger than the gate: lower that
@@ -149,3 +159,7 @@ minimumReleaseAgeExclude:
   # names and its parent, and re-run the install once the window has passed,
   # never changing the catalog.
   - '@galanov-and-co/*'
+  # The website template's move of SSR mode to `cloudflare.config.ts` and `cf`
+  # (gco-devkit#2067): `cf` 1.2.0 is the first release whose `engines` admit the
+  # Node the shared CI setup installs.
+  - 'cf@1.2.0'

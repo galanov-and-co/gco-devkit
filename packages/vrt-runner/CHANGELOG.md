@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.1.5](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.1.4...vrt-runner-v2.1.5) (2026-12-22)
+
+
+### Dependencies
+
+* create-gco-app non-major updates and Playwright 1.66.0 ([#2134](https://github.com/galanov-and-co/gco-devkit/issues/2134)) ([5714634](https://github.com/galanov-and-co/gco-devkit/commit/5714634f14b8abbc30038c4996538a6baf11dc83))
+
+## [2.1.4](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.1.3...vrt-runner-v2.1.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* **vrt-runner:** bake pnpm 12.27.0 ([#2055](https://github.com/galanov-and-co/gco-devkit/issues/2055)) ([9c8ccce](https://github.com/galanov-and-co/gco-devkit/commit/9c8ccce45d9fce3dc83c1bcda48f27c3603fc552))
+
+## [2.1.3](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.1.2...vrt-runner-v2.1.3) (2026-12-14)
+
+
+### Dependencies
+
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
 ## [2.1.2](https://github.com/galanov-and-co/gco-devkit/compare/vrt-runner-v2.1.1...vrt-runner-v2.1.2) (2026-12-14)
 
 

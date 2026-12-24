@@ -1,10 +1,10 @@
 /**
- * Step 8's report (phase-12-drill.md step 8, Design "Signals and proposal", "D14 sample and retry"): each language's
- * signals after the option-C retry with the row behind each, the language-ID rate in passages beside its native
- * baseline (decisions.md PD-125), the Tier 0–1 drift measurement, the threshold distribution, the both-row
+ * The drill's report: each language's signals after the retry with the row behind each, the language-ID rate in
+ * passages beside its native baseline, the Tier 0–1 drift measurement, the threshold distribution, the both-row
  * comparison and the exclusion proposal. Nothing here calls a model.
  *
- * The proposal rule (the threshold, `check/qualify.ts`, as PD-125 amends its language-ID limb):
+ * The proposal rule (the threshold, `check/qualify.ts`, with its language-ID limb read in passages against the
+ * baseline):
  * - a `cannot` verdict proposes the language;
  * - otherwise it takes at least 5 failing keys (the lock's count) and either at least 10% of keys disputed, or the
  *   language-ID limb on Tiers 2–3: a passage failure rate of at least 5% where the native baseline is under 5%, and
@@ -25,7 +25,7 @@ export const FAILING_KEYS = 5;
 export interface Baseline {
   /** 1 − the accepted labels' cover on native text; null where there is no native text. */
   readonly baseline: number | null;
-  /** The native text was in the language's own variety (PD-125 item 3). */
+  /** The native text was in the language's own variety. */
   readonly ownVariety: boolean;
 }
 
@@ -114,7 +114,7 @@ export function signals(
   });
 }
 
-/** How many languages each candidate threshold would propose, for the owner to set it (Design "Signals and proposal"). */
+/** How many languages each candidate threshold would propose, for the owner to set it. */
 export function distribution(rows: readonly SignalRow[]): {
   readonly disputeRates: readonly number[];
   readonly lidRates: readonly number[];
@@ -203,7 +203,7 @@ export function side(
   };
 }
 
-/** The native baselines from step 3's labels file (`step-3-pd125/labels.json`); `others` have no own-variety text. */
+/** The native baselines from the labels file `labels.ts` writes; `others` have no own-variety text. */
 export function baselinesOf(labels: { readonly rows: readonly { readonly code: string; readonly decision?: { readonly acceptedCover?: number; readonly lid?: string } }[] }, others: readonly string[]): Record<string, Baseline> {
   return Object.fromEntries(
     labels.rows.map((r) => [r.code, { baseline: r.decision?.lid === 'on' && typeof r.decision.acceptedCover === 'number' ? 1 - r.decision.acceptedCover : null, ownVariety: !others.includes(r.code) }]),
@@ -225,10 +225,10 @@ export function markdown(report: {
   for (const r of proposed) out.push(`| ${r.tag} | ${r.tier} | ${r.judgement.reasons.join('; ')} |`);
   const noted = report.rows.filter((r) => r.judgement.notes.length > 0);
   if (noted.length > 0) {
-    out.push('', 'Not proposed on language-ID alone (PD-125 item 3):', '');
+    out.push('', 'Not proposed on language-ID alone:', '');
     for (const r of noted) out.push(`- ${r.tag}: ${r.judgement.notes.join('; ')}`);
   }
-  out.push('', '### Signals after the option-C retry', '', '| Language | Tier | Keys | Failing | Disputed | Disputed row | Language-ID passages | Rate (Wilson lower) | Baseline | Verdict | Verdict row | Key-level threshold |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
+  out.push('', '### Signals after the retry', '', '| Language | Tier | Keys | Failing | Disputed | Disputed row | Language-ID passages | Rate (Wilson lower) | Baseline | Verdict | Verdict row | Key-level threshold |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const r of report.rows) {
     const lid = r.lid === null ? '–' : `${r.lid.failed} of ${r.lid.passages}`;
     const rate = r.lid === null ? '–' : `${f3(r.lid.rate)} (${f3(r.lid.lower)})`;
@@ -331,7 +331,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   passesOut(rows, `${values.out}.passes.json`, writeFileSync);
 }
 
-/** Writes each language's pass under step 8's threshold, the bar run's `--passes`. */
+/** Writes each language's pass under the report's threshold, the bar run's `--passes`. */
 function passesOut(rows: readonly SignalRow[], file: string, write: (f: string, s: string) => void): void {
   write(file, `${JSON.stringify(Object.fromEntries(rows.map((r) => [r.tag, !r.judgement.proposed])), null, 1)}\n`);
 }

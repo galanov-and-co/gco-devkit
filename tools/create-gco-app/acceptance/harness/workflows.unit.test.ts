@@ -5,6 +5,7 @@
  * the inputs its `if:` reads.
  */
 import { describe, expect, it } from 'vitest';
+import { behindHeavyCiGate, HEAVY_CI_GATE } from './heavy-ci-gate.js';
 import { classifyRunStep, runsOnInputs, substituteInputs } from './workflows.js';
 
 describe('substituteInputs', () => {
@@ -56,6 +57,12 @@ describe('runsOnInputs', () => {
     expect(runsOnInputs('${{ inputs.has-bundle-size }}', {})).toBe(false);
     expect(runsOnInputs('${{ inputs.has-bundle-size }}', { 'has-bundle-size': '' })).toBe(false);
     expect(runsOnInputs(undefined, {})).toBe(true);
+  });
+
+  it('reads past the heavy-CI gate to the condition behind it', () => {
+    expect(runsOnInputs(HEAVY_CI_GATE, {})).toBe(true);
+    expect(runsOnInputs(behindHeavyCiGate('inputs.has-bundle-size'), { 'has-bundle-size': 'true' })).toBe(true);
+    expect(runsOnInputs(behindHeavyCiGate('inputs.has-bundle-size'), {})).toBe(false);
   });
 
   it('keeps a step whose if: reads anything but inputs', () => {

@@ -1,11 +1,11 @@
-// Claude's replay double (step 3.12) and what both its contract files share. The double plays a recording's frames
+// Claude's replay double and what both its contract files share. The double plays a recording's frames
 // into `createClaudeHarness({ query })`: each `query()` call takes the next call's frames; an `in` frame waits for the
 // adapter's next user message, whose uuid then stands for the recorded one in every later frame; a control-call
 // frame waits for that call; each recorded `mcp__gco__*` tool use runs our MCP handler, its result compared with the
 // recorded one. A recording ending `{ end: 'throw' }` throws its message, with its `code`; otherwise, after the last
-// frame, the iterator stays open until `Query.close()`, as the CLI does (D20). The calls keep the recording's order
+// frame, the iterator stays open until `Query.close()`, as the CLI does. The calls keep the recording's order
 // across queries: a frame waits until every earlier frame of another call is done, so children started in parallel
-// (D29 S1) report in the order they did live.
+// report in the order they did live.
 import type {
   AccountInfo,
   McpSdkServerConfigWithInstance,
@@ -36,7 +36,7 @@ export function observedTools(frames: readonly ClaudeFrame[], spec: SessionSpec)
     if (tool.startsWith('mcp__gco__')) return [tool.slice('mcp__gco__'.length)];
     const server = servers.find((name) => tool.startsWith(`mcp__${name}__`));
     if (server !== undefined) return [`${server}/${tool.slice(`mcp__${server}__`.length)}`];
-    // At the workspace the inherited servers' tools and `Skill` are the user's (D10); anywhere else they are a leak.
+    // At the workspace the inherited servers' tools and `Skill` are the user's; anywhere else they are a leak.
     if (spec.workspace && (tool.startsWith('mcp__') || tool === 'Skill')) return [];
     return [tool];
   });
@@ -62,7 +62,7 @@ export interface ReplayQuery {
 }
 
 export interface ReplayGates {
-  /** Holds the `accountInfo()` answer until it settles (D20's stop-during-guard case). */
+  /** Holds the `accountInfo()` answer until it settles (the stop-during-guard case). */
   readonly accountInfo?: Promise<void>;
 }
 
@@ -364,7 +364,7 @@ class ReplayCall {
   }
 }
 
-/** A `query` double over a recording's frames (step 3.12). */
+/** A `query` double over a recording's frames. */
 export function replayQuery(frames: readonly ClaudeFrame[], gates: ReplayGates = {}): ReplayQuery {
   let count = 0;
   const sequencer = new Sequencer(frames);

@@ -1,7 +1,7 @@
 /**
- * Native digits to ASCII (decisions.md PD-41 A2): the formatters print native
- * digits in `fa` and `ar`, so users type them into fields a numeric parse or a
- * digit strip reads.
+ * Native digits to ASCII: the formatters print native digits in `fa` and
+ * `ar`, so users type them into fields a numeric parse or a digit strip
+ * reads.
  */
 
 const DECIMAL = /\p{Nd}/u;

@@ -5,8 +5,9 @@
  *   node tools/create-gco-app/scripts/release-gate.mjs decide [--before-merge]
  *
  * It posts the commit status `create-gco-app release gate` on that pull request's head. `devkit-release-gate.yml` runs
- * it from `main`'s checkout after every `Release` run on `main`, after every `CI` run on the release branch, and daily;
- * a release step runs it with `--before-merge` immediately before it merges. Every other pull request gets `success`
+ * it from `main`'s checkout after every `Release` run on `main`, when a `CI` run on any
+ * `release-please--branches--main--components--*` branch is requested and when it completes, and daily; a release
+ * step runs it with `--before-merge` immediately before it merges. Every other pull request gets `success`
  * from the `release-gate` job in `devkit-ci.yml`, which posts the same context. The script needs no install.
  *
  * WHY. create-gco-app's catalog names the first-party packages a scaffold installs. The acceptance suite links the
@@ -14,16 +15,19 @@
  * development, but it never installs what the catalog pins. A pin can therefore name a version whose contract nothing
  * in this repository has run while every row stays green. That happened: `@galanov-and-co/check-stale-overrides` sat at
  * `^2.0.1` after the workspace package went to 3.0.0. 2.x reads `pnpm.overrides` from the root `package.json`, which
- * pnpm 11 ignores and the template does not emit, so every scaffolded project ran a green override check that had
+ * pnpm ignores and the template does not emit, so every scaffolded project ran a green override check that had
  * inspected nothing, for months (gco-devkit#501). So create-gco-app releases only when each first-party pin equals the
  * version `main` holds and no first-party library has a release pending.
  *
  * One `gh pr list` of every open pull request, read live (`--label` goes through the search index, which lags), gives
- * the release pull requests by head-ref prefix: create-gco-app's, with its head SHA, and every library's. It fetches
+ * the release pull requests by head-ref prefix: create-gco-app's, with its head SHA, and every library's. A pull
+ * request from a fork is dropped first: its author chose its branch name, so a fork branch named like a release branch
+ * is neither the release nor a pending library release. It fetches
  * `origin/main` and that head, with full history in a shallow checkout, and reads the catalog from the tree merging the
  * head into `origin/main` would produce (`git merge-tree --write-tree`). That tree is what the release publishes: the
  * release PR's squash applies only its own diff to `main`. A pin PR changes no release note; gco-wiki's
- * `portfolio/how-to/releases.md` step 5 says when the release PR's head takes `main`'s pins. The head's own catalog can
+ * `devkit/how-to/release-a-devkit-package.md` (A devkit Package the Scaffold Catalog Names, step 5) says when the
+ * release PR's head takes `main`'s pins. The head's own catalog can
  * be stale, the merge result is not. It then reports every condition that holds:
  *
  * - a first-party catalog pin in the merge result, in the default catalog or a named one, that differs from its
@@ -33,16 +37,15 @@
  * - an open library release pull request for a component the catalog names, the component mapped through
  *   `.github/release-please-config.json`;
  * - a first-party catalog package with no component in `.github/release-please-config.json`;
- * - the release PR's latest `CI` run, read once the tree is: missing, on another head, in progress, or
- *   unreadable; stale, its merge commit (`github.sha`, from its checkout step's `HEAD is now at` line) on a first parent
- *   whose `tools/create-gco-app/` differs from `origin/main`'s, or not readable; its `expo-doctor semantics canary`
- *   missing, not `success`, or with its link step not `skipped`; its cli-e2e shard missing, not `success`, or with
- *   its registry-path evidence step not `success`. A job or step is found by its display name, and one not found is a
- *   reason, never `skipped`.
+ * - the release PR's latest `CI` run on its head SHA from this repository (a fork's run on a branch of the same name
+ *   is skipped), read once the tree is: missing, in progress, or unreadable; stale, its merge commit (`github.sha`,
+ *   from its checkout step's `HEAD is now at` line) on a first parent whose `tools/create-gco-app/` differs from
+ *   `origin/main`'s, or not readable; its `expo-doctor semantics canary` missing, not `success`, or with its link step
+ *   not `skipped`; its cli-e2e shard missing, not `success`, or with its registry-path evidence step not `success`.
+ *   A job or step is found by its display name, and one not found is a reason, never `skipped`.
  *
  * WHY THE RUN. Every other run of cli.e2e and the expo-doctor canary installs the checkout, as the acceptance tiers
- * do, and on this private repository a pull request runs them only under the heavy gate (galanov-and-co/gco-portfolio#236),
- * so this PR's are the only registry installs of the pins the release ships. That
+ * do, so this PR's are the only registry installs of the pins the release ships. That
  * proof is only as fresh as the PR's last `CI` event: a pin PR merged since changes `tools/create-gco-app/` on `main`
  * and leaves the run stale. Each such reason names its remedy: a stale run or one that cannot be read, close and
  * reopen the release PR; a red canary or cli.e2e, fix it in a PR to main, then close and reopen the release PR; a run
@@ -57,8 +60,8 @@
  * `--before-merge` exits 1, since there is nothing to merge. `--before-merge` exits 0 only when it posted `success`. It
  * reads the run as plain `decide` does, so the required status carries the run's reasons on every
  * trigger, and the check before a merge refuses a run made before `main` last moved `tools/create-gco-app/`. A plain
- * `decide` on a Release trigger or the cron while the release PR's `CI` run is in progress posts `failure`; that run's
- * own completion decides again.
+ * `decide` on any trigger while the release PR's `CI` run is in progress posts `failure`, its own requested trigger
+ * included; that run's completion decides again.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -225,6 +228,15 @@ function readTree(git, head) {
   return { catalog, workspace, components };
 }
 
+/** The page size of the read of the release head's `CI` runs, which pages through every one. */
+export const RUNS_PAGE = 100;
+
+/** A workflow run whose head branch lives in the repository the run belongs to, never in a fork. */
+function fromThisRepository(run) {
+  const own = run.repository?.full_name;
+  return typeof own === 'string' && run.head_repository?.full_name === own;
+}
+
 /**
  * The reasons the release PR's latest `CI` run gives against the release, empty when it is fresh and
  * green. Every other run installs the checkout, and a private repository's other PRs run neither job off the heavy
@@ -238,22 +250,28 @@ function ciRunReasons(gh, git, head) {
   ];
   let run;
   try {
-    const listed = JSON.parse(
-      gh([
-        'api',
-        `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=1`,
-      ]),
-    );
-    if (!Array.isArray(listed?.workflow_runs)) throw new Error('the runs API returned no list');
-    run = listed.workflow_runs[0];
+    // Filtered by the head SHA and read through every page, newest first: runs on other heads, a fork's flood of runs
+    // on a branch of the same name included, are never listed, so none can push the release's own run off a page. A
+    // fork's run at the same SHA is listed, and skipped below. A response with no `workflow_runs` list fails `--jq`.
+    run = gh([
+      'api',
+      '--paginate',
+      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&head_sha=${head}&per_page=${RUNS_PAGE}`,
+      '--jq',
+      '.workflow_runs[] | tojson',
+    ])
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line))
+      .find((r) => r != null && r.head_sha === head && fromThisRepository(r));
   } catch (error) {
     return unread(error);
   }
-  if (run == null) return [`the release PR has no CI run; ${STALE_REMEDY}`];
-  const name = `CI run ${run.id}`;
-  if (run.head_sha !== head) {
-    return [`${name} is on ${String(run.head_sha).slice(0, 7)}, not the head ${head.slice(0, 7)}; wait for the head's CI run`];
+  // No run yet: the head was just pushed and its run is not requested, or no run was ever made on it.
+  if (run == null) {
+    return [`the release PR has no CI run on its head ${head.slice(0, 7)}; wait for one, or ${STALE_REMEDY}`];
   }
+  const name = `CI run ${run.id}`;
   if (run.status !== 'completed') return [`${name} is ${run.status}; wait for it to end`];
 
   let jobs;
@@ -353,10 +371,11 @@ export function decide(args, deps) {
         '--limit',
         '1000',
         '--json',
-        'number,headRefName,headRefOid',
+        'number,headRefName,headRefOid,isCrossRepository',
       ]),
     );
     if (!Array.isArray(open)) throw new Error('gh pr list returned no list');
+    open = open.filter((pr) => pr?.isCrossRepository !== true);
   } catch (error) {
     return fail(`listing the open pull requests failed, nothing posted: ${firstLine(error)}`);
   }

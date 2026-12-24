@@ -1,4 +1,4 @@
-// run.kill() mid-turn (RFC §14): the core kills the session at once, with no interrupt(); the turn is logged
+// run.kill() mid-turn: the core kills the session at once, with no interrupt(); the turn is logged
 // aborted, then exactly one run.stopped{killed}, and the run ends error aborted.
 import { expect } from 'vitest';
 

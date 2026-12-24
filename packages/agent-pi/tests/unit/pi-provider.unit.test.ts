@@ -1,4 +1,4 @@
-// Pi's provider registration against the mock server (D15, D22): every request carries
+// Pi's provider registration against the mock server: every request carries
 // `Authorization: <scheme> <the key in spec.access.apiKey>` and goes through the passed `fetch`; no decoy in the
 // environment reaches a request; and the model each session is registered with.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -54,7 +54,7 @@ async function final(run: AsyncIterable<{ type: string }>): Promise<unknown> {
   return last;
 }
 
-describe('Pi’s provider registration (D15, D22)', () => {
+describe('Pi’s provider registration', () => {
   it('every request carries Authorization: Key <the passed key> and goes through the passed fetch', async () => {
     for (const name of DECOYS) vi.stubEnv(name, `decoy-${name}`);
     const server = serve('hi', 'hi', 'hi', 'hi');
@@ -168,7 +168,7 @@ describe('Pi’s provider registration (D15, D22)', () => {
   });
 });
 
-describe('the model a session is registered with (D12, D17, D22)', () => {
+describe('the model a session is registered with', () => {
   const access = { kind: 'apiKey', provider: 'fal', apiKey: KEY, endpoint: fal.text } as const;
 
   it('both of the provider’s streams go out through the passed fetch, with the key', async () => {

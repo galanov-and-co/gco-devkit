@@ -53,7 +53,7 @@ export function feScript(
  * broken build fails identically every time, so a cleared memo would buy
  * one identical failure per caller instead of one. A build that HANGS rather
  * than failing fast pays the 8-minute timeout on each of them — that is the
- * case this guards, in the phase whose whole purpose is runtime.
+ * case this guards.
  */
 export function websiteBuildOnce(
   getScaffold: () => GeneratedScaffold,

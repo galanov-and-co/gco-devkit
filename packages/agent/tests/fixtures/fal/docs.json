@@ -3,7 +3,7 @@
   "note": "Replies no live call was made to give on purpose, read against fal's docs on 2026-10-07. This file is a unit fixture of docs-shaped frames, not a recording: fal has not been seen to send any of them. Each frame's body is one fal's docs print, at the status they give it, but for two, as their `ref` says: `rateLimited429` is fal's request-error shape at a status its docs name and print no body for, and `requestError404` is that shape at a status the docs do not list, staged.",
   "frames": {
     "statusCompletedWithError": {
-      "ref": "https://fal.ai/docs/model-apis/model-endpoints/queue, the status fields `error` (\"a human-readable error message\", present only if the request failed) and `error_type` (the plan's copy: docs/documentation_model-apis_inference_queue.md l.202-203); the other fields are the captured COMPLETED status of tests/fixtures/fal/probe.json. The live probe saw no failed job carry either field (probes/fal-live-report.md A4)",
+      "ref": "https://fal.ai/docs/model-apis/model-endpoints/queue, the status fields `error` (\"a human-readable error message\", present only if the request failed) and `error_type`; the other fields are the captured COMPLETED status of tests/fixtures/fal/probe.json. The live probe saw no failed job carry either field",
       "status": 200,
       "headers": { "content-type": "application/json" },
       "body": {
@@ -19,13 +19,13 @@
       }
     },
     "requestError404": {
-      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\": `{ detail: <string>, error_type }` (the plan's copy: docs/docs_model-apis_errors.md l.869-889). The docs list no 404 among the request errors: the status is staged, the body's shape is the docs'",
+      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\": `{ detail: <string>, error_type }`. The docs list no 404 among the request errors: the status is staged, the body's shape is the docs'",
       "status": 404,
       "headers": { "content-type": "application/json" },
       "body": { "detail": "Request not found", "error_type": "bad_request" }
     },
     "generationTimeout504": {
-      "ref": "https://fal.ai/docs/model-apis/errors, `generation_timeout` (status 504). The docs print only the array (the plan's copy: docs/docs_model-apis_errors.md l.98-107), inside the general structure that puts it in `detail` (l.43-47)",
+      "ref": "https://fal.ai/docs/model-apis/errors, `generation_timeout` (status 504). The docs print only the array, inside the general structure that puts it in `detail`",
       "status": 504,
       "headers": { "content-type": "application/json" },
       "body": {
@@ -95,13 +95,13 @@
       "body": { "detail": "Request timed out", "error_type": "request_timeout" }
     },
     "rateLimited429": {
-      "ref": "https://fal.ai/docs/model-apis/errors prints no 429 body; fal's reliability page names 429 among the replies its queue retries (probes/fal-report.md §5). The status is the documented one, the body is the docs' request-error shape (`detail` a string), its `error_type` left out because the docs list none for 429",
+      "ref": "https://fal.ai/docs/model-apis/errors prints no 429 body; fal's reliability page names 429 among the replies its queue retries. The status is the documented one, the body is the docs' request-error shape (`detail` a string), its `error_type` left out because the docs list none for 429",
       "status": 429,
       "headers": { "content-type": "application/json" },
       "body": { "detail": "Too many requests" }
     },
     "clientCancelled499": {
-      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\" `{ detail: <string>, error_type }`, with the `client_cancelled` error type and status 499 fal documents for a request whose cancel took effect (decisions.md D16 (e)). Built from the docs: Phase 3's cancels were each accepted and the jobs ran. Seen live once since, on 2026-10-12 (request 01a13195-466b-7c40-bcb0-e0cec4123a39, cancelled at once by the record run's media-cancel case): a result read answered 499 `{ detail: \"Request cancelled by the client.\", error_type: \"client_cancelled\" }` with no billable units; the four other cancels of the same live session (step 4.7) were accepted and their jobs ran. The `detail` wording is a placeholder; the adapter reads the status and `error_type`, never the wording",
+      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\" `{ detail: <string>, error_type }`, with the `client_cancelled` error type and status 499 fal documents for a request whose cancel took effect. Built from the docs: the live cancels of job-replies.json were each accepted and the jobs ran. Seen live once since, on 2026-10-12 (request 01a13195-466b-7c40-bcb0-e0cec4123a39, cancelled at once by the record run's media-cancel case): a result read answered 499 `{ detail: \"Request cancelled by the client.\", error_type: \"client_cancelled\" }` with no billable units; the four other cancels of the same live session were accepted and their jobs ran. The `detail` wording is a placeholder; the adapter reads the status and `error_type`, never the wording",
       "status": 499,
       "headers": { "content-type": "application/json" },
       "body": { "detail": "Request was cancelled", "error_type": "client_cancelled" }

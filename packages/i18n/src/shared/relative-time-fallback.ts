@@ -1,5 +1,5 @@
 /**
- * The relative-time `other` fallback (phase-7-cldr-data.md, gap (ii); decisions.md PD-55).
+ * The relative-time `other` fallback.
  *
  * FormatJS's `RelativeTimeFormat` throws when the plural category it selects is absent from the language's data
  * (`myv` selects `one` for 1 against data holding only `other`); ICU falls back to `other`. Wrapping the class's

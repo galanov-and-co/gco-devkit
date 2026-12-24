@@ -10,6 +10,8 @@ on:
       # without this entry a fix to it would reach no consumer until an unrelated
       # published change moved `v1` (devkit/rules/reusable-workflows.md §7).
       - 'tools/create-gco-app/scripts/check-override-firing.ts'
+      # Read at run time by `.github/actions/setup-scaffold-browsers`, for the Playwright version (same rule).
+      - 'tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'
   # Re-cut the tag deliberately after a fix that touches no published path — the paths
   # filter above cannot see one, so without this nothing moves `v1` off a broken tree.
   workflow_dispatch:
@@ -37,7 +39,12 @@ jobs:
     #   stops the workflow, and exempting the workflow needs a bypass actor, which
     #   `portfolio/rules/devops/security-scanning.md` §7 forbids at both levels. Keeping this token
     #   off the fleet is the whole control, not a layer of one.
-    runs-on: ubuntu-latest
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
+    runs-on: ubuntu-slim
+    # Stops a hung run (reusable-workflows.md §13): the last 20 green runs, 2026-12-02 to 12 (UTC) on `ubuntu-latest`,
+    # took at most 17 s. Doubled for the slower 1-vCPU runner and doubled again, rounded up to 5.
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:

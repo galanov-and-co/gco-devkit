@@ -1,8 +1,8 @@
-// The orchestration scenario of phase 2 step 11 against the golden list written before the implementation
+// The orchestration scenario against the golden list written before the implementation
 // (`golden/orchestration.json`): a top session, two children on `fake-a` and `fake-b`, one grandchild, tasks created,
 // held, logged and done, messages both ways, a process death mid-turn simulated by continuing from a copy of the log
 // taken while child s3's turn is the only one open, and the continue with the same run id. Each child is
-// acknowledged at once, so its creator's session_create returns (D29 S1, S12), then holds: the fakes' holds and the
+// acknowledged at once, so its creator's session_create returns, then holds: the fakes' holds and the
 // continue's manual gate fix the order the golden list states; the comparison aliases ids and leaves out the free
 // fields.
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -125,7 +125,7 @@ const config = (dir: string) => ({
   eventLog: [eventLogDir(dir)],
 });
 
-describe('orchestration against the golden list (RFC §11–§14, D4, D7)', () => {
+describe('orchestration against the golden list', () => {
   it('matches the golden list: the copy of the log at s3’s open turn, then the continue', async () => {
     const dir1 = join(scratch, 'run');
     const dir2 = join(scratch, 'copy');
@@ -275,7 +275,7 @@ describe('orchestration against the golden list (RFC §11–§14, D4, D7)', () =
     );
     await continued.done;
     expect(final(continued.events)).toMatchObject({ type: 'done', text: 'all done' });
-    // The holder s3 is resumed with its undelivered message, then the restart note (RFC §13).
+    // The holder s3 is resumed with its undelivered message, then the restart note.
     const [holder] = second.fakes[1]!.callsOf('start');
     expect(holder).toMatchObject({
       input: [

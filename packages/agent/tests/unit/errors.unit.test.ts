@@ -4,7 +4,7 @@ import { AgentError, errorSentence, noSessionSentence, type ErrorInfo } from '..
 
 const VENDOR = 'failed on a vendor error (a server error, overload or lost connection)';
 
-describe('errorSentence (D29 S4)', () => {
+describe('errorSentence', () => {
   const sentence = (error: ErrorInfo): string => errorSentence('s1', error);
 
   it('gives the fixed sentence of each kind exactly', () => {
@@ -58,7 +58,7 @@ describe('errorSentence (D29 S4)', () => {
   });
 });
 
-describe('noSessionSentence (D29 S12)', () => {
+describe('noSessionSentence', () => {
   it('lists each option tried in order, with its kind’s body', () => {
     expect(
       noSessionSentence([

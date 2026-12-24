@@ -30,23 +30,23 @@ import type { ManifestRecord } from '../src/output.js';
 import type { OutputExt } from '../src/types.js';
 
 /**
- * Steps 3.7 and 3.8 — byte-wise metadata stripping (contract §10) and the
- * manifest writer, `readManifest()` and its folds (contract §6).
+ * Byte-wise metadata stripping and the manifest writer, `readManifest()` and
+ * its folds.
  *
  * **No test here reads a real media file.** CI checks out LFS pointers rather
- * than content (phase-3-runner.md's QA note), so every PNG and JPEG below is
- * assembled byte by byte in this file. That is not a compromise: §10's rules
- * are container rules, so a hand-built container with a known chunk list is a
- * *stronger* fixture than a photograph — it can carry a `tEXt` chunk naming a
- * model, an `eXIf` block and an APNG control chunk at once, and the assertion
- * can name exactly which bytes must survive.
+ * than content, so every PNG and JPEG below is assembled byte by byte in this
+ * file. That is not a compromise: the rules are container rules, so a
+ * hand-built container with a known chunk list is a *stronger* fixture than a
+ * photograph — it can carry a `tEXt` chunk naming a model, an `eXIf` block and
+ * an APNG control chunk at once, and the assertion can name exactly which bytes
+ * must survive.
  *
  * "A stripped JPEG round-trips to identical pixels" is asserted without an
- * image library, as the phase requires: the entropy-coded scan from `SOS` to
- * the last byte is compared byte for byte against the input, which is a
- * stricter statement than pixel equality — identical scan bytes under identical
- * quantisation and Huffman tables decode to identical pixels by construction,
- * and it also catches a walker that re-emitted the scan rather than copying it.
+ * image library: the entropy-coded scan from `SOS` to the last byte is compared
+ * byte for byte against the input, which is a stricter statement than pixel
+ * equality — identical scan bytes under identical quantisation and Huffman
+ * tables decode to identical pixels by construction, and it also catches a
+ * walker that re-emitted the scan rather than copying it.
  */
 
 // ---------------------------------------------------------------------------
@@ -56,7 +56,7 @@ import type { OutputExt } from '../src/types.js';
 const PNG_SIGNATURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /**
- * The PNG CRC-32, built here so fixtures carry **real** CRCs. Contract §10's
+ * The PNG CRC-32, built here so fixtures carry **real** CRCs. The
  * whole argument for byte-wise removal is that "each PNG chunk carries its own
  * CRC, so removal needs no recomputation" — a fixture with fake CRCs could not
  * tell a copying implementation from a recomputing one.
@@ -143,7 +143,7 @@ const IDAT = IDAT_PARTS[0];
 const IEND = pngChunk('IEND', new Uint8Array(0));
 
 /**
- * A PNG carrying every kept chunk type and a representative of everything §10
+ * A PNG carrying every kept chunk type and a representative of everything the stripper
  * removes — the two text forms, `eXIf`, `tIME`, the APNG control chunks and an
  * unknown future type the allowlist must drop without enumerating it.
  */
@@ -187,7 +187,7 @@ function jpegSegment(marker: number, payload: Uint8Array): Uint8Array {
 /**
  * Entropy-coded scan data deliberately full of bytes a marker walk misreads:
  * a stuffed `FF 00`, a restart marker `FF D0`, and byte pairs that spell `FF
- * D8` (SOI) and `FF E1` (APP1/EXIF). Contract §10: "continuing past `SOS` is
+ * D8` (SOI) and `FF E1` (APP1/EXIF). "continuing past `SOS` is
  * the single most common way this task corrupts an image" — this is the fixture
  * that makes that failure visible instead of theoretical.
  */
@@ -211,7 +211,7 @@ const DHT = jpegSegment(0xc4, concat([Uint8Array.from([0]), filler(28, 43)]));
 const SOF0 = jpegSegment(0xc0, Uint8Array.from([8, 0, 64, 0, 64, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]));
 const SOS_HEADER = jpegSegment(0xda, Uint8Array.from([3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0]));
 
-/** A JPEG carrying the three kept `APPn` segments and everything §10 removes. */
+/** A JPEG carrying the three kept `APPn` segments and everything the stripper removes. */
 function jpegWithMetadata(): Uint8Array {
   return concat([SOI, APP0, APP1_EXIF, APP2, APP13, APP14, COM, DQT, DHT, SOF0, SOS_HEADER, scanData(), EOI]);
 }
@@ -240,9 +240,9 @@ function indexOfSequence(haystack: Uint8Array, needle: Uint8Array): number {
 }
 
 /**
- * Contract §5's cache predicate, reimplemented here rather than imported: the
- * point of every husk fixture is that §5 **cannot** tell an image from a
- * header-only file, so the tests state §5's three checks in full — exists, size
+ * The cache predicate, reimplemented here rather than imported: the
+ * point of every husk fixture is that the predicate **cannot** tell an image from a
+ * header-only file, so the tests state the three checks in full — exists, size
  * over 1024, magic bytes match — and show the husk clearing all three. An
  * imported helper would hide the very thing being demonstrated.
  */
@@ -268,7 +268,7 @@ function carriesScan(bytes: Uint8Array): boolean {
   return length >= 8 && bytes.byteLength > at + 2 + length;
 }
 
-/** Where the `SOS` marker starts — the point past which §10 copies verbatim. */
+/** Where the `SOS` marker starts — the point past which everything is copied verbatim. */
 function scanStart(bytes: Uint8Array): number {
   const index = indexOfSequence(bytes, Uint8Array.from([0xff, 0xda]));
   expect(index).toBeGreaterThan(0);
@@ -285,11 +285,11 @@ const KEY_1 = '1'.repeat(64);
 const KEY_2 = '2'.repeat(64);
 
 /**
- * A current-format record. `v` is **2** — contract §6, 2026-08-16: "`v` is 2 as
- * of 2026-08-16, raised from 1 when `accepted` and `error` were added; a field
- * addition raises it, so the version answers 'which fields should this record
- * have' rather than being decorative." The factory reads it from the module so
- * a future bump cannot leave these fixtures describing a version nobody writes.
+ * A current-format record. `v` is **2** — "`v` is 2 as of 2026-08-16, raised
+ * from 1 when `accepted` and `error` were added; a field addition raises it, so
+ * the version answers 'which fields should this record have' rather than being
+ * decorative." The factory reads it from the module so a future bump cannot
+ * leave these fixtures describing a version nobody writes.
  */
 function record(overrides: Partial<ManifestRecord> = {}): ManifestRecord {
   return {
@@ -345,10 +345,10 @@ function writeManifest(runId: string, lines: readonly string[]): string {
 }
 
 // ---------------------------------------------------------------------------
-// Contract §10 — metadata stripping
+// Metadata stripping
 // ---------------------------------------------------------------------------
 
-describe('stripMetadata over PNG (contract §10)', () => {
+describe('stripMetadata over PNG', () => {
   it('keeps the structural and colour chunks and drops everything else', () => {
     const stripped = stripMetadata({ bytes: pngWithMetadata(), ext: 'png' });
 
@@ -389,13 +389,13 @@ describe('stripMetadata over PNG (contract §10)', () => {
     }
     // The blind-grading constraint asserted on **bytes**, not on chunk names: a
     // path-only or type-only assertion passes green while the identity sits in
-    // the file (phase-3-runner.md, "Metadata stripping").
+    // the file.
     expect(asText).not.toContain('gpt-image-2');
     expect(asText).not.toContain('nano-banana-pro');
   });
 
   it('drops an unknown future chunk type without enumerating it', () => {
-    // The allowlist's whole point (contract §10): a chunk type invented after
+    // The allowlist's whole point: a chunk type invented after
     // this tool was written goes, with no code change.
     expect(pngChunkTypes(pngWithMetadata())).toContain('zzZz');
     expect(pngChunkTypes(stripMetadata({ bytes: pngWithMetadata(), ext: 'png' }))).not.toContain('zzZz');
@@ -432,13 +432,13 @@ describe('stripMetadata over PNG (contract §10)', () => {
     expect(stripped).toStrictEqual(buildPng([IHDR, IDAT, IEND]));
   });
 
-  it('refuses the IHDR + IEND husk contract §10 names, which clears §5 on every axis', () => {
-    // §10, amended: "a PNG of `IHDR + IEND` … clears every gate and is stored,
+  it('refuses the IHDR + IEND husk, which clears the cache predicate on every axis', () => {
+    // "a PNG of `IHDR + IEND` … clears every gate and is stored,
     // served and graded forever as an unrenderable paid object. The stripper
     // therefore asserts its output carries image data: `IDAT` for PNG."
     //
-    // The assertion is written the way §10's JPEG side is: the husk is first
-    // shown to satisfy contract §5's predicate on *every* axis — it exists, it
+    // The assertion is written the way the JPEG side is: the husk is first
+    // shown to satisfy the predicate on *every* axis — it exists, it
     // is over the 1024-byte floor, and its first eight bytes are the PNG magic
     // — so nothing downstream could catch it. `writeObject` would store it and
     // `isCached` would serve it forever, to the sheet and to a blind grader.
@@ -455,7 +455,7 @@ describe('stripMetadata over PNG (contract §10)', () => {
   });
 
   it('refuses a PNG whose only IDAT is empty — an empty zlib stream is no image', () => {
-    // The husk one step subtler than §10's: an `IDAT` is present, so an
+    // The husk one step subtler than the last: an `IDAT` is present, so an
     // assertion asked only "is there an IDAT chunk" passes, and the emitted
     // file still decodes to nothing. Requiring image *data* is what closes it.
     const empty = buildPng([IHDR, pngChunk('IDAT', new Uint8Array(0)), IEND]);
@@ -477,7 +477,7 @@ describe('stripMetadata over PNG (contract §10)', () => {
   it('emits image data whenever it emits anything at all', () => {
     // The property behind the three refusals above, asserted over every PNG
     // this file strips successfully: what comes out always carries a non-empty
-    // IDAT. It is the positive half of §10's assertion — a walk that quietly
+    // IDAT. It is the positive half of the assertion — a walk that quietly
     // stopped keeping IDATs would keep every refusal green and fail here.
     for (const source of [
       pngWithMetadata(),
@@ -518,7 +518,7 @@ describe('stripMetadata over PNG (contract §10)', () => {
   });
 });
 
-describe('stripMetadata over JPEG (contract §10)', () => {
+describe('stripMetadata over JPEG', () => {
   it('keeps APP0, APP2 and APP14 and drops every other APPn and COM', () => {
     const stripped = stripMetadata({ bytes: jpegWithMetadata(), ext: 'jpg' });
 
@@ -596,7 +596,7 @@ describe('stripMetadata over JPEG (contract §10)', () => {
   it('refuses a JPEG that reaches EOI without ever carrying a scan', () => {
     // The defect this test exists for: returning `SOI …segments… EOI` here
     // emits a file that opens FF D8 FF and — with a 4 KB ICC profile aboard —
-    // clears contract §5's predicate on *every* axis: it exists, it is over the
+    // clears the predicate on *every* axis: it exists, it is over the
     // 1024-byte floor, and its magic bytes match. `writeObject` would store it
     // and `isCached` would serve that unrenderable object forever, for a cell
     // that was paid for. There is no scan, so there is no image.
@@ -605,8 +605,8 @@ describe('stripMetadata over JPEG (contract §10)', () => {
     expect([noScan[0], noScan[1], noScan[2]]).toStrictEqual([0xff, 0xd8, 0xff]);
 
     expect(() => stripMetadata({ bytes: noScan, ext: 'jpg' })).toThrow(/start-of-scan/);
-    // §10 names this container as `SOI + segments + EOI`, and classifies the
-    // refusal as the container being unwalkable rather than unhandled — an
+    // This container is `SOI + segments + EOI`, and the refusal classifies it
+    // as unwalkable rather than unhandled — an
     // `unhandled-container` reason here would tell the operator to add a
     // descriptor format that already exists.
     let thrown: unknown;
@@ -623,7 +623,7 @@ describe('stripMetadata over JPEG (contract §10)', () => {
     // the marker rather than walked past: with `EOI` treated as a standalone
     // marker the walk continued into the trailing bytes, a stray `FF DA` fired
     // the SOS branch, and `SOI …segments… EOI …trailer` was emitted — a
-    // scanless file that clears §5's predicate on every axis, stored by
+    // scanless file that clears the predicate on every axis, stored by
     // `writeObject` and served by `isCached` forever.
     const trailing = concat([
       SOI,
@@ -677,9 +677,9 @@ describe('stripMetadata over JPEG (contract §10)', () => {
   });
 
   it('refuses a bare SOS marker at end of file — the truncated-download husk', () => {
-    // The third form of §10's husk, and the most reachable of the three: a CDN
+    // The third form of the husk, and the most reachable of the three: a CDN
     // download cut short mid-transfer ends exactly here. There is an `SOS`
-    // *marker* and no `SOS` *scan*, and §10 asks for the scan.
+    // *marker* and no `SOS` *scan*, and the stripper asks for the scan.
     const bare = concat([SOI, jpegSegment(0xe2, filler(2000, 101)), Uint8Array.from([0xff, 0xda])]);
 
     expect(clearsCachePredicate(bare, 'jpg')).toBe(true);
@@ -729,14 +729,14 @@ describe('stripMetadata over JPEG (contract §10)', () => {
   });
 });
 
-describe('what stripMetadata emits, over every input (contract §5, §10)', () => {
+describe('what stripMetadata emits, over every input', () => {
   /**
    * The property behind every husk refusal, stated once and checked against
    * inputs nobody chose by hand: **stripping either refuses, or emits bytes
    * that carry image data.** Never a third thing.
    *
    * The inputs are every prefix of a real container. That is deliberate: a
-   * truncated download is the failure mode §10's husk rule exists for, and a
+   * truncated download is the failure mode the husk rule exists for, and a
    * prefix sweep reaches the exact byte boundaries a hand-written fixture is
    * chosen to miss — including the one that ends immediately after `FF DA`,
    * which is the defect three hand-written husk tests and 82 green assertions
@@ -789,9 +789,9 @@ describe('what stripMetadata emits, over every input (contract §5, §10)', () =
     expect(emitted).toBeGreaterThan(0);
   });
 
-  it('emits nothing at all for a husk that would clear §5’s predicate', () => {
+  it('emits nothing at all for a husk that would clear the predicate', () => {
     // The negative direction, over every husk this file knows: each input is
-    // first shown to satisfy §5 on every axis — so no gate downstream could
+    // first shown to satisfy the predicate on every axis — so no gate downstream could
     // catch it — and then shown to produce no bytes whatsoever. A refusal is
     // the only outcome that keeps an unrenderable paid object out of the store.
     const husks: readonly { name: string; bytes: Uint8Array; ext: 'png' | 'jpg' }[] = [
@@ -826,8 +826,8 @@ describe('what stripMetadata emits, over every input (contract §5, §10)', () =
   });
 });
 
-describe('stripMetadata over an unhandled container (contract §5, §10)', () => {
-  it('refuses webp, which §5 reserves until §10 handles the container', () => {
+describe('stripMetadata over an unhandled container', () => {
+  it('refuses webp, which is reserved until the stripper handles it', () => {
     const webp = concat([ascii('RIFF'), uint32be(64), ascii('WEBPVP8 '), filler(48, 53)]);
 
     // `webp` is not an `OutputExt` today, so this is the shape of a descriptor
@@ -842,7 +842,7 @@ describe('stripMetadata over an unhandled container (contract §5, §10)', () =>
   });
 
   it('throws a plain Error, not a MediaLabError at exit 3', () => {
-    // Contract §1's exit-3 table is closed at thirteen codes and none covers a
+    // The exit-3 table is closed at thirteen codes and none covers a
     // container this tool cannot strip. It is a descriptor/vendor defect
     // surfacing mid-run, so it takes the same posture as cache.ts's short
     // write: a plain throw the runner records as that cell's `error` outcome.
@@ -858,9 +858,9 @@ describe('stripMetadata over an unhandled container (contract §5, §10)', () =>
   });
 
   it('retains none of the unstripped bytes when it refuses', () => {
-    // Contract §6: "Stripping failure discards the bytes… the unstripped
+    // "Stripping failure discards the bytes… the unstripped
     // provider bytes are **not** retained for diagnosis: retaining them
-    // anywhere under `out/` would put an unstripped object inside the tree §4
+    // anywhere under `out/` would put an unstripped object inside the tree
     // hands to a blind grader… The manifest record and the container's own
     // error are the diagnosis."
     //
@@ -898,10 +898,10 @@ describe('stripMetadata over an unhandled container (contract §5, §10)', () =>
 });
 
 // ---------------------------------------------------------------------------
-// Contract §6 — the manifest writer
+// The manifest writer
 // ---------------------------------------------------------------------------
 
-describe('appendManifestRecord (contract §6)', () => {
+describe('appendManifestRecord', () => {
   it('writes one JSONL line per record under out/<runId>/manifest.jsonl', () => {
     appendManifestRecord({ studyDir, runId: RUN_A, record: record() });
     appendManifestRecord({ studyDir, runId: RUN_A, record: record({ requestKey: KEY_2, outcome: 'cached' }) });
@@ -918,11 +918,11 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 
   it('stamps v: 2 — the version the added accepted and error fields raised it to', () => {
-    // Contract §6, 2026-08-16: "`v` is **2** as of 2026-08-16, raised from 1
-    // when `accepted` and `error` were added; a field addition raises it, so
-    // the version answers 'which fields should this record have' rather than
-    // being decorative." Asserted against the literal 2 rather than against the
-    // constant, so a bump that forgets the fields cannot pass by moving both.
+    // "`v` is **2** as of 2026-08-16, raised from 1 when `accepted` and
+    // `error` were added; a field addition raises it, so the version answers
+    // 'which fields should this record have' rather than being decorative."
+    // Asserted against the literal 2 rather than against the constant, so a
+    // bump that forgets the fields cannot pass by moving both.
     expect(MANIFEST_VERSION).toBe(2);
 
     appendManifestRecord({ studyDir, runId: RUN_A, record: record() });
@@ -944,7 +944,7 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 
   it('reduces a record over 64 KB rather than eliding it, naming what went', () => {
-    // Contract §6: a record over the ceiling is "**reduced, never elided and
+    // A record over the ceiling is "**reduced, never elided and
     // never silently truncated**". Eliding is the one unacceptable outcome —
     // "a paid cell with no row is invisible to `sheet`, to the fold, to the
     // exit status and to `show`" — so the row must exist, and it must still
@@ -973,8 +973,8 @@ describe('appendManifestRecord (contract §6)', () => {
     expect(row?.billableUnits).toBe(2);
     expect(row?.params).toStrictEqual({ quality: 'high', name: 'Ada' });
     expect(row?.referenceHashes).toStrictEqual(huge.referenceHashes);
-    // **Never elided and never truncated**, the two outcomes §6 forbids by
-    // name. Elided: the row is on disk and the read returns it. Truncated: a
+    // **Never elided and never truncated**, the two forbidden
+    // outcomes. Elided: the row is on disk and the read returns it. Truncated: a
     // dropped field is *absent*, never a shortened stand-in — a `prompt` cut to
     // fit would read as the prompt that was sent, which is a worse lie than an
     // absent one — and every field that survived is byte-identical to what was
@@ -986,12 +986,12 @@ describe('appendManifestRecord (contract §6)', () => {
     }
   });
 
-  it('keeps every identity and accounting field §6 names, on a fully reduced record', () => {
-    // §6 fixes the survivors by name, and its always-written list now names
+  it('keeps every identity and accounting field, on a fully reduced record', () => {
+    // The survivors are fixed by name, and the always-written list names
     // `accepted` and `error` among them. Asserted against the module's own
     // list rather than a hand-copied one, so the two cannot drift — and against
-    // §6's literal twenty names below, so the module's list cannot drift from
-    // the contract either.
+    // the literal twenty names below, so the module's list cannot drift
+    // either.
     const message = 'the result fetch failed after the submit was accepted';
     const huge = record({
       prompt: 'x'.repeat(40_000),
@@ -1024,7 +1024,7 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 
   it('partitions the record: the two lists cover it exactly, and neither overlaps', () => {
-    // **Contract §6's ratified claim, asserted structurally.** "The droppable
+    // **The partition, asserted structurally.** "The droppable
     // list is exhaustive, so the two lists partition the record and no future
     // field becomes silently droppable by omission." A partition is two
     // statements — total coverage and disjointness — and a test that checked
@@ -1033,7 +1033,7 @@ describe('appendManifestRecord (contract §6)', () => {
     // The compile-time half lives in `output.ts`: the lists derive from a
     // `Record<keyof ManifestRecordFields, 'always' | 'reducible'>`, so a new
     // field must be classified before the module builds. This is the runtime
-    // half, which also pins the classification against the contract's own text.
+    // half, which also pins the classification against a written list.
     const union = [...MANIFEST_ALWAYS_WRITTEN_FIELDS, ...MANIFEST_REDUCIBLE_FIELDS];
 
     expect([...union].sort()).toStrictEqual([...MANIFEST_FIELDS].sort());
@@ -1048,11 +1048,11 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 
   it('can never drop error, whatever the reduction is asked to fit', () => {
-    // `error` is un-droppable (§6's always-written list), because it is the
+    // `error` is un-droppable (the always-written list), because it is the
     // **diagnostic string**: a reduction able to drop it would lose the only
     // record of what the vendor said, on exactly the records an oversized vendor
     // error body produces. Not because it carries the failure classification —
-    // §6 rules that "`outcome` is the failure predicate, not `error`", and
+    // "`outcome` is the failure predicate, not `error`", and
     // `outcome` is on the same always-written list. Asserted on the field the
     // reduction is *driven* by — the
     // oversize is the error message itself, so a reduction with any appetite
@@ -1076,7 +1076,7 @@ describe('appendManifestRecord (contract §6)', () => {
     expect(row?.error !== null).toBe(true);
   });
 
-  it('drops as few fields as the ceiling needs, in §6’s fixed order', () => {
+  it('drops as few fields as the ceiling needs, in the fixed order', () => {
     // A record that fits once `prompt` is gone keeps `params` and
     // `referenceHashes`: reduction is not a licence to strip everything
     // droppable. `referenceHashes` is last on purpose — it is "the only record
@@ -1111,10 +1111,10 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 
   it('refuses only when the always-written fields alone still exceed the ceiling', () => {
-    // **The residual §6 says should never fire.** §2 now caps `arm.id`,
-    // `subject.id` and `endpoint` at 64 UTF-8 bytes at config load, so the
+    // **The residual that should never fire.** Config load caps `arm.id`,
+    // `subject.id` and `endpoint` at 64 UTF-8 bytes, so the
     // 70 KB subject id below is refused with `E_CONFIG_INVALID` long before a
-    // record is built — §6: a record irreducibly over the ceiling "cannot
+    // record is built — a record irreducibly over the ceiling "cannot
     // arise… A loud refusal reaching exit 1 through the per-cell catch remains
     // the residual, and should never fire."
     //
@@ -1139,12 +1139,11 @@ describe('appendManifestRecord (contract §6)', () => {
     expect(existsSync(manifestPath({ studyDir, runId: RUN_A }))).toBe(false);
   });
 
-  it('still refuses an oversize vendor error message — the residual §2’s caps do not reach', () => {
-    // **Why the residual above still matters.** §6 argues irreducibility
-    // "cannot arise" from §2's three 64-character caps — but the same amendment
-    // made `error` un-droppable, and `error` is a **vendor** string that §2 does
-    // not bound. A 70 KB provider message therefore produces exactly the record
-    // §6 says cannot exist: every droppable field gone and the line still over
+  it('still refuses an oversize vendor error message — the residual the caps do not reach', () => {
+    // **Why the residual above still matters.** The three 64-character caps
+    // do not cover `error`, which is un-droppable too and is a **vendor** string
+    // the config does not bound. A 70 KB provider message therefore produces exactly the record
+    // that should not exist: every droppable field gone and the line still over
     // the ceiling.
     //
     // `run.ts` is being told to bound the message at construction, which is the
@@ -1179,8 +1178,8 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 
   it('throws on a short write rather than leaving a torn line behind silently', async () => {
-    // POSIX permits `write(2)` to store fewer bytes than it was handed. §6
-    // fixes the discipline — "the write asserts the returned byte count equals
+    // POSIX permits `write(2)` to store fewer bytes than it was handed. The
+    // discipline is "the write asserts the returned byte count equals
     // the buffer length and throws on a short write" — and the throw is what
     // turns a torn manifest line into that cell's recorded `error` outcome
     // instead of silent data loss.
@@ -1208,7 +1207,7 @@ describe('appendManifestRecord (contract §6)', () => {
   it('re-seats the file on a line boundary so the tear costs one record, not two', async () => {
     // A short write stops mid-record, so the torn tail carries no newline — and
     // the next successful append concatenates onto it. Without the re-seat,
-    // records 2 *and* 3 below are lost and only one warning is raised: §6
+    // records 2 *and* 3 below are lost and only one warning is raised: the read
     // tolerates a torn line, but not a tear that eats the next paid cell's
     // cost, seed and reference hashes.
     appendManifestRecord({ studyDir, runId: RUN_A, record: record({ attempts: 1 }) });
@@ -1254,7 +1253,7 @@ describe('appendManifestRecord (contract §6)', () => {
   });
 });
 
-describe('a concurrent append (contract §6)', () => {
+describe('a concurrent append', () => {
   const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
   const SOURCE = path.join(PACKAGE_ROOT, 'src', 'output.ts');
 
@@ -1274,10 +1273,10 @@ describe('a concurrent append (contract §6)', () => {
    * against any implementation, including one that read-modify-writes the whole
    * file. Separate processes are what exercise `O_APPEND`'s one-write-per-record
    * discipline, which is the property that keeps every line individually
-   * parseable when a run has concurrency 4 (contract §1).
+   * parseable when a run has concurrency 4.
    *
-   * The children load `src/output.ts` through `tsx` — a runtime dependency per
-   * contract §2 — rather than `dist/`. Running against the build would let this
+   * The children load `src/output.ts` through `tsx` — a runtime
+   * dependency — rather than `dist/`. Running against the build would let this
    * pass on a **stale** `dist/output.js`, and compiling one from inside a unit
    * test couples it to type errors elsewhere in `src/` and races the other
    * executors' `prebuild`, which is `rm -rf dist`.
@@ -1373,12 +1372,12 @@ for (let i = 0; i < 30; i += 1) {
 });
 
 // ---------------------------------------------------------------------------
-// Contract §6 — readManifest, the only parser
+// readManifest, the only parser
 // ---------------------------------------------------------------------------
 
-describe('readManifest leniency (contract §6)', () => {
+describe('readManifest leniency', () => {
   it('preserves an unknown field verbatim', () => {
-    // §6: "There is no reserved `metrics` field. Reads preserve unknown fields,
+    // "There is no reserved `metrics` field. Reads preserve unknown fields,
     // so attaching scores later is provably not a format break."
     writeManifest(RUN_A, [JSON.stringify({ ...record(), metrics: { sharpness: 0.82 }, note: 'later' })]);
 
@@ -1401,8 +1400,8 @@ describe('readManifest leniency (contract §6)', () => {
     // the cost and the reference hashes of a cell that really ran.
     expect(records).toHaveLength(1);
     expect(records[0]?.requestKey).toBe(KEY_1);
-    // One warning per absent field, and **no version warning**: §6 makes an
-    // older `v` the field pass's business, not the version warning's.
+    // One warning per absent field, and **no version warning**: an
+    // older `v` is the field pass's business, not the version warning's.
     expect(seen).toHaveLength(2);
     for (const message of seen) expect(message).toContain(MANIFEST_WARNING.missingField);
     expect(seen.join('\n')).not.toContain(MANIFEST_WARNING.unknownVersion);
@@ -1411,12 +1410,12 @@ describe('readManifest leniency (contract §6)', () => {
   });
 
   it('reads a real v: 1 record as missing accepted and error, never as an unknown version', () => {
-    // **Contract §6's trigger, the older direction.** "`W_UNKNOWN_VERSION`
+    // **The trigger, the older direction.** "`W_UNKNOWN_VERSION`
     // fires when `v` exceeds the reader's own version, not when it differs — a
     // lower `v` is an older record the lenient read degrades field-by-field,
     // which is `W_MISSING_FIELD`'s job."
     //
-    // This is not a hypothetical shape: `v: 1` is what Phase 3 wrote during
+    // This is not a hypothetical shape: `v: 1` was written during
     // development, before `accepted` and `error` raised the version to 2, so
     // such rows exist in real study directories. The record is exactly two
     // fields short, and both warnings must name which — a version warning here
@@ -1439,7 +1438,7 @@ describe('readManifest leniency (contract §6)', () => {
   });
 
   it('warns W_UNKNOWN_VERSION only on a v beyond the reader’s own', () => {
-    // **The trigger, both directions, in one table.** §6 fixes it as *exceeds*,
+    // **The trigger, both directions, in one table.** It is *exceeds*,
     // never *differs*: v=3 is a newer writer whose fields this reader cannot
     // vouch for, while v=1 and v=0 are older shapes the field pass degrades.
     // The `v` this writer stamps is 2, and a record carrying it is unremarkable.
@@ -1447,7 +1446,7 @@ describe('readManifest leniency (contract §6)', () => {
       { v: 3, warns: true, why: 'a newer writer’s format' },
       { v: MANIFEST_VERSION + 9, warns: true, why: 'further ahead still' },
       { v: MANIFEST_VERSION, warns: false, why: 'this reader’s own version' },
-      { v: 1, warns: false, why: 'the pre-amendment shape, degraded field by field' },
+      { v: 1, warns: false, why: 'the older shape, degraded field by field' },
       { v: 0, warns: false, why: 'older still' },
     ];
 
@@ -1456,7 +1455,7 @@ describe('readManifest leniency (contract §6)', () => {
       const { sink, seen } = warnings();
 
       // Kept, never dropped, whichever side it falls on: a record from a newer
-      // writer still carries what a cell cost, and §6 preserves unknown fields
+      // writer still carries what a cell cost, and the read preserves unknown fields
       // precisely so it can.
       expect(readManifest(studyDir, RUN_A, { warn: sink }), why).toHaveLength(1);
       expect(
@@ -1467,7 +1466,7 @@ describe('readManifest leniency (contract §6)', () => {
   });
 
   it('warns W_UNKNOWN_VERSION on a v that is present but not a usable number', () => {
-    // §6 closes the warning set at three. Such a line parses (not
+    // The warning set is closed at three. Such a line parses (not
     // `W_TORN_LINE`) and carries the field (not `W_MISSING_FIELD`), so this is
     // the only warning left — and reading an uncomparable `v` as *older* is the
     // unsafe half of the guess, since it would apply the degrading read to what
@@ -1485,7 +1484,7 @@ describe('readManifest leniency (contract §6)', () => {
   });
 
   it('treats an absent v as the field pass’s business, not the version warning’s', () => {
-    // `v` is itself one of §6's fields, so its absence is named there — once,
+    // `v` is itself one of the fields, so its absence is named there — once,
     // by the warning that says which field went missing. Firing both would
     // report one defect twice.
     const noVersion = { ...record() } as Record<string, unknown>;
@@ -1499,10 +1498,10 @@ describe('readManifest leniency (contract §6)', () => {
     expect(seen.join('\n')).toContain('"v"');
   });
 
-  it('carries exactly contract §6’s three W_ warning names', () => {
-    // §6 names them: "`W_TORN_LINE` · `W_UNKNOWN_VERSION` · `W_MISSING_FIELD`.
+  it('carries exactly the three W_ warning names', () => {
+    // "`W_TORN_LINE` · `W_UNKNOWN_VERSION` · `W_MISSING_FIELD`.
     // They name a skipped line, never a process exit." A `W_` prefix is what
-    // keeps them off §1's exit-code table, which is closed at thirteen `E_`
+    // keeps them off the exit-code table, which is closed at thirteen `E_`
     // codes — a warning that ends a run is not lenient.
     expect(Object.values(MANIFEST_WARNING)).toStrictEqual([
       'W_TORN_LINE',
@@ -1512,12 +1511,11 @@ describe('readManifest leniency (contract §6)', () => {
     for (const name of Object.values(MANIFEST_WARNING)) expect(name.startsWith('W_')).toBe(true);
   });
 
-  it('checks exactly the fields §6 declares, including accepted and error', () => {
-    // The one definition of "the fields §6 fixes", diffable against the
-    // contract by eye. `accepted` is what the cost summary classifies a failed
-    // row by, and `error` is the field §6 added for an attempt's message — a
-    // read that did not notice either was absent would leave both silently
-    // undefined on every consumer.
+  it('checks exactly the declared fields, including accepted and error', () => {
+    // The one definition of the fixed fields, diffable by eye. `accepted` is
+    // what the cost summary classifies a failed row by, and `error` is the
+    // field for an attempt's message — a read that did not notice either was
+    // absent would leave both silently undefined on every consumer.
     expect(MANIFEST_FIELDS).toStrictEqual([
       'v', 'tool', 'gitSha', 'runId', 'requestKey', 'endpoint', 'armId', 'subjectId', 'replicate',
       'prompt', 'params', 'referenceHashes', 'seed', 'file', 'billableUnits', 'costUsd', 'ms',
@@ -1537,7 +1535,7 @@ describe('readManifest leniency (contract §6)', () => {
   });
 
   it('skips a torn line in the MIDDLE of the file with a named warning', () => {
-    // A short write throws mid-file (§6), so the torn line is wherever the run
+    // A short write throws mid-file, so the torn line is wherever the run
     // died — not conveniently at the end. Tolerating only a truncated final
     // line would drop every record after the tear.
     const torn = JSON.stringify(record({ requestKey: KEY_2 })).slice(0, 120);
@@ -1592,7 +1590,7 @@ describe('readManifest leniency (contract §6)', () => {
   });
 
   it('fails loudly when the manifest is an LFS pointer', () => {
-    // Contract §4 excludes manifests from the study's LFS patterns by
+    // Manifests are excluded from the study's LFS patterns by
     // construction, so a pointer here means the study is mis-tracked — and the
     // quiet failure is the dangerous one: ~130 bytes of pointer text parses as
     // no records, so every command reports an empty study.
@@ -1615,7 +1613,7 @@ describe('readManifest leniency (contract §6)', () => {
   });
 });
 
-describe('readManifest across runs (contract §6)', () => {
+describe('readManifest across runs', () => {
   it('reads every run in runId order when no runId is given', () => {
     writeManifest(RUN_B, [JSON.stringify(record({ runId: RUN_B, attempts: 3 }))]);
     writeManifest(RUN_A, [JSON.stringify(record({ runId: RUN_A, attempts: 1 }))]);
@@ -1637,10 +1635,10 @@ describe('readManifest across runs (contract §6)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Contract §6 — the fold and its two exceptions
+// The fold and its two exceptions
 // ---------------------------------------------------------------------------
 
-describe('foldManifest (contract §6)', () => {
+describe('foldManifest', () => {
   it('is last-wins per requestKey', () => {
     const folded = foldManifest([
       record({ outcome: 'error', attempts: 1 }),
@@ -1652,7 +1650,7 @@ describe('foldManifest (contract §6)', () => {
   });
 
   it('never lets a later refused, rate-limited or error supersede an ok', () => {
-    // §6's first exception: "a good image is not replaced by a broken row." The
+    // The first exception: "a good image is not replaced by a broken row." The
     // image is on disk and was paid for; a later failing attempt on the same
     // key does not un-generate it, and letting it win would flip the run's exit
     // status to 1 for a cell that succeeded.
@@ -1678,7 +1676,7 @@ describe('foldManifest (contract §6)', () => {
   });
 
   it('never lets a cached row supersede a real attempt record', () => {
-    // §6's second exception, and the money path: "`show` … would report
+    // The second exception, and the money path: "`show` … would report
     // `attempts: 0` and a null cost for an image that really cost money".
     const folded = foldManifest([
       record({ runId: RUN_A, outcome: 'ok', attempts: 3, costUsd: 0.219, billableUnits: 2 }),
@@ -1728,7 +1726,7 @@ describe('foldManifest (contract §6)', () => {
   });
 
   it('folds a refusalExhausted skip row as an attempt, never as a cache hit', () => {
-    // §6: "A key skipped for `refusalExhausted` still gets a record — `outcome:
+    // "A key skipped for `refusalExhausted` still gets a record — `outcome:
     // "refused"`, `attempts: 0`, `refusalExhausted: true`, `costUsd: null`…
     // It is not a `cached` row and must not fold as one." Its `attempts: 0` is
     // the only thing that makes it look like one, and a fold keyed on that
@@ -1744,7 +1742,7 @@ describe('foldManifest (contract §6)', () => {
       error: 'skipped: the refusal ceiling was reached on an earlier run',
     });
 
-    // Alone, it folds in — the empty-manifest failure §6 wrote it to prevent.
+    // Alone, it folds in — the empty-manifest failure it exists to prevent.
     expect(foldManifest([skip]).get(KEY_1)?.outcome).toBe('refused');
     expect(foldManifest([skip]).get(KEY_1)?.refusalExhausted).toBe(true);
 
@@ -1779,7 +1777,7 @@ describe('foldManifest (contract §6)', () => {
   });
 });
 
-describe('the cross-run fold as show reads it (contract §6)', () => {
+describe('the cross-run fold as show reads it', () => {
   it('keeps the original ok record when a later run recorded a cache hit', () => {
     writeManifest(RUN_A, [
       JSON.stringify(record({ runId: RUN_A, outcome: 'ok', attempts: 2, costUsd: 0.219, billableUnits: 2, ms: 8123 })),
@@ -1803,22 +1801,19 @@ describe('the cross-run fold as show reads it (contract §6)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Contract §6 — cost, and the two different nulls
+// Cost, and the two different nulls
 // ---------------------------------------------------------------------------
 
-describe('error stays null on every ok and cached row (contract §6)', () => {
+describe('error stays null on every ok and cached row', () => {
   /**
-   * §6: "`error` is `null` on every `ok` and every `cached` row, without
+   * "`error` is `null` on every `ok` and every `cached` row, without
    * exception. A row that needs to explain itself is not an `ok` row."
    *
-   * **This block used to be named for a predicate §6 rejects.** §6 rules that
-   * "`outcome` is the failure predicate, not `error`" — `error !== null` misses
-   * the `refusalExhausted` skip row, a genuine failure carrying `error: null` by
-   * the synthetic-row rule — so the old title claimed the suite pinned something
-   * the contract forbids consumers to rely on. The assertions were always right
-   * and are untouched: what they pin is the **null rule**, not a predicate.
+   * **This block pins the null rule, not a predicate.** "`outcome` is the failure
+   * predicate, not `error`" — `error !== null` misses the `refusalExhausted` skip
+   * row, a genuine failure carrying `error: null` by the synthetic-row rule.
    *
-   * Phases 4 and 5 read the manifest through `readManifest` and nothing else, so
+   * The sheet and the git helpers read the manifest through `readManifest` and nothing else, so
    * the rule has to survive every transformation this module applies. It never
    * *constructs* a record — that is `run.ts`'s job — so what is pinned here is
    * that nothing on the read side can produce an `ok` or `cached` row carrying a
@@ -1841,7 +1836,7 @@ describe('error stays null on every ok and cached row (contract §6)', () => {
 
     expect(rows.map((row) => failed(row))).toStrictEqual([false, false, true, true, true]);
     // The two agree here **because no row above is a `refusalExhausted` skip**:
-    // on real attempts the null rule and §6's `outcome` predicate coincide. That
+    // on real attempts the null rule and the `outcome` predicate coincide. That
     // is exactly why the tempting predicate survives casual testing — the row it
     // gets wrong is the synthetic one, asserted in the last test of this block.
     // The agreement is a property of these five rows, never a licence to use
@@ -1875,7 +1870,7 @@ describe('error stays null on every ok and cached row (contract §6)', () => {
     // The fold chooses whole records rather than merging fields, so an `ok`
     // that outlived a later `error` keeps its own null. A merging fold would
     // hand the surviving row the failure's message and make a paid, generated
-    // image read as a failure to Phases 4 and 5.
+    // image read as a failure.
     const folded = foldManifest([
       record({ requestKey: KEY_1, outcome: 'ok', error: null }),
       record({ requestKey: KEY_1, outcome: 'error', accepted: true, error: 'the result fetch failed' }),
@@ -1887,12 +1882,12 @@ describe('error stays null on every ok and cached row (contract §6)', () => {
     expect(failed(kept)).toBe(false);
   });
 
-  it('folds the synthetic rows with §6’s fixed values intact', () => {
-    // §6: "A `cached` row and a `refusalExhausted` skip row each carry
+  it('folds the synthetic rows with the fixed values intact', () => {
+    // "A `cached` row and a `refusalExhausted` skip row each carry
     // `accepted: false`, `ms: 0` and `error: null`." The skip row is the one
     // that must read as a *failure* despite its null error — which it does,
     // through its `refused` outcome, and **not** through `error !== null`, which
-    // reports it as fine. This is the row §6 points at when it rules "`outcome`
+    // reports it as fine. This is the row behind the rule "`outcome`
     // is the failure predicate, not `error`": `error` answers "did something go
     // wrong on the wire", the outcome answers "what is this row", and only the
     // second is the classification a consumer may branch on.
@@ -1916,7 +1911,7 @@ describe('error stays null on every ok and cached row (contract §6)', () => {
   });
 });
 
-describe('summariseCost (contract §6)', () => {
+describe('summariseCost', () => {
   it('sums an ok row at descriptor.price()’s value', () => {
     const summary = summariseCost([
       record({ requestKey: KEY_1, outcome: 'ok', costUsd: 0.219 }),
@@ -1929,7 +1924,7 @@ describe('summariseCost (contract §6)', () => {
   });
 
   it('counts a cached row as 0 and never as unknown cost', () => {
-    // §6: "A `cached` row is a different null. It contributes 0 to a run's cost
+    // "A `cached` row is a different null. It contributes 0 to a run's cost
     // total and is never counted as unknown-cost — a re-run is genuinely free,
     // and must not read as missing data."
     const summary = summariseCost([
@@ -1968,7 +1963,7 @@ describe('summariseCost (contract §6)', () => {
   });
 
   it('sums a billed refusal and counts rate-limits as unbilled, not unknown', () => {
-    // §9: a refusal arriving in a terminal status body is **billed** — "the
+    // A refusal arriving in a terminal status body is **billed** — "the
     // submit was accepted and billed" — and is recorded as `refused`, not
     // flattened to `error`. Its cost is real money and must be in the total.
     // The 429s beside it were never accepted into the queue, and folding them
@@ -1987,13 +1982,12 @@ describe('summariseCost (contract §6)', () => {
   });
 
   it('classifies an unpriced failure by accepted, not by billableUnits', () => {
-    // §6's ratified definition: "Unknown cost counts only rows that were billed
-    // and whose price is unknown — an `ok` or an `accepted: true` failure with
-    // `costUsd: null`… an `accepted: false` refusal cost nothing and is
-    // likewise not unknown."
+    // "Unknown cost counts only rows that were billed and whose price is
+    // unknown — an `ok` or an `accepted: true` failure with `costUsd: null`…
+    // an `accepted: false` refusal cost nothing and is likewise not unknown."
     //
     // The two rows below are indistinguishable to the old `billableUnits`
-    // inference — both null — and §6 puts them on opposite sides. The first is
+    // inference — both null — and they belong on opposite sides. The first is
     // a failure while collecting a generation fal had already accepted and
     // billed; the second is a submit-time 422 that cost nothing. Counting the
     // second as unknown is what "makes a run of cheap refusals read as a run of
@@ -2009,7 +2003,7 @@ describe('summariseCost (contract §6)', () => {
   });
 
   it('counts an accepted: false row as unbilled even where billableUnits is present', () => {
-    // §6 decides this by `accepted`, full stop — "an `accepted: false` refusal
+    // This is decided by `accepted`, full stop — "an `accepted: false` refusal
     // cost nothing and is likewise not unknown" — so a stray header on an
     // unaccepted request does not resurrect the old inference.
     const summary = summariseCost([
@@ -2021,8 +2015,8 @@ describe('summariseCost (contract §6)', () => {
   });
 
   it('counts an ok row with no amount as unknown whatever accepted says', () => {
-    // An `ok` produced an image, so it was paid for. §6 lists it first in the
-    // definition for exactly that reason.
+    // An `ok` produced an image, so it was paid for, whatever
+    // `accepted` says.
     const summary = summariseCost([record({ outcome: 'ok', costUsd: null, billableUnits: null })]);
 
     expect(summary.unknownCostCount).toBe(1);
@@ -2030,7 +2024,7 @@ describe('summariseCost (contract §6)', () => {
   });
 
   it('counts a refusalExhausted skip row as unbilled and contributes 0', () => {
-    // The new row shape §6 requires for a key skipped on an earlier run's
+    // The row shape for a key skipped on an earlier run's
     // refusal ceiling. No request was made, so nothing was accepted and nothing
     // was charged — but it is not a `cached` row either, and reading it as one
     // would report a permanently-refusing study as free *and* successful.
@@ -2051,11 +2045,10 @@ describe('summariseCost (contract §6)', () => {
 
   it('never infers billing from billableUnits on a v: 1 record missing accepted', () => {
     // The shape such a record really has on disk, not a manufactured one: a
-    // `v: 1` row written by Phase 3 before `accepted` and `error` raised the
-    // version to 2. §6's amended trigger says how it reads — **not** as an
-    // unknown version, but through field-by-field degradation naming the two
-    // absent fields. Asserted here so the premise cannot rot back into a
-    // comment nobody checks.
+    // `v: 1` row written before `accepted` and `error` raised the version to 2.
+    // It reads **not** as an unknown version, but through field-by-field
+    // degradation naming the two absent fields. Asserted here so the premise
+    // cannot rot back into a comment nobody checks.
     const preAmendment = { ...record({ v: 1, outcome: 'error', costUsd: null, billableUnits: 3 }) };
     delete (preAmendment as Record<string, unknown>)['accepted'];
     delete (preAmendment as Record<string, unknown>)['error'];
@@ -2068,7 +2061,7 @@ describe('summariseCost (contract §6)', () => {
 
     // No fallback: a missing `accepted` reads as not accepted, and the row is
     // unbilled. The legacy branch that inferred billing from `billableUnits`
-    // here is deleted — §6 decides billing by `accepted` and by nothing else,
+    // here is deleted — billing is decided by `accepted` and by nothing else,
     // and the inference was wrong in both directions, reading an accepted,
     // billed submit whose header was absent as provably free.
     const summary = summariseCost([readBack!]);

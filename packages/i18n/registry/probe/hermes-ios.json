@@ -1,9 +1,18 @@
 {
   "engine": "hermes-ios",
-  "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)",
-  "measuredAt": "2026-12-04T23:16:56.918Z",
-  "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 1395193,
+  "build": "hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.fj4probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)",
+  "measuredAt": "2026-12-14T17:13:32.477Z",
+  "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.13.1 ICU 78.3",
+  "formatjs": {
+    "@formatjs/intl-getcanonicallocales": "4.0.0",
+    "@formatjs/intl-locale": "5.5.3",
+    "@formatjs/intl-pluralrules": "7.2.1",
+    "@formatjs/intl-numberformat": "10.2.1",
+    "@formatjs/intl-datetimeformat": "8.2.3",
+    "@formatjs/intl-relativetimeformat": "13.0.6",
+    "@formatjs/intl-listformat": "9.1.3"
+  },
+  "wallMs": 1789833,
   "defaultLocale": "en-TH",
   "secondDefaultLocale": "ar-EG",
   "sets": [
