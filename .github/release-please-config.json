@@ -42,7 +42,8 @@
     "configs/stylelint": {
       "release-type": "node",
       "component": "config-stylelint",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["configs/stylelint/test-fixtures"]
     },
     "packages/workers-logging": {
       "release-type": "node",
@@ -60,6 +61,12 @@
       "component": "eslint-rules",
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["packages/eslint-rules/tests"]
+    },
+    "packages/failed-queue": {
+      "release-type": "node",
+      "component": "failed-queue",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/failed-queue/tests"]
     },
     "packages/i18n": {
       "release-type": "node",
@@ -89,6 +96,12 @@
       "component": "llm",
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["packages/llm/tests"]
+    },
+    "packages/mail": {
+      "release-type": "node",
+      "component": "mail",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/mail/tests"]
     },
     "packages/agent": {
       "release-type": "node",

@@ -17,6 +17,10 @@ See [index.js](index.js). Among them:
   /* stylelint-disable-next-line declaration-property-unit-disallowed-list -- <why rem/em is a bad fit here> */
   ```
 
+- **Tailwind v4 directives** pass `at-rule-no-unknown`: `@theme`, `@source`, `@plugin`, `@layer`, `@apply`,
+  `@utility` and `@custom-variant`, with `&` rules and `@media` nested in them. A shared component class is written as
+  `@utility`, so a build emits it only where a page uses it.
+
 ## Usage
 
 The config holds rules only. Overrides that name the project's file layout stay in the project:

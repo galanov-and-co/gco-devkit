@@ -674,6 +674,48 @@ importers:
         specifier: ^5.0.0
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.3.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/failed-queue:
+    devDependencies:
+      '@galanov-and-co/config-eslint':
+        specifier: workspace:*
+        version: link:../../configs/eslint
+      '@galanov-and-co/config-prettier':
+        specifier: workspace:*
+        version: link:../../configs/prettier
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../eslint-rules
+      '@galanov-and-co/vitest-no-skips':
+        specifier: workspace:*
+        version: link:../vitest-no-skips
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      '@vitest/coverage-istanbul':
+        specifier: 5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      eslint:
+        specifier: ^10.0.0
+        version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
+      globals:
+        specifier: ^17.0.0
+        version: 17.15.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.10.3
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.3.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/i18n:
     dependencies:
       '@formatjs/icu-messageformat-parser':
@@ -861,6 +903,48 @@ importers:
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.3.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/mail:
+    devDependencies:
+      '@galanov-and-co/config-eslint':
+        specifier: workspace:*
+        version: link:../../configs/eslint
+      '@galanov-and-co/config-prettier':
+        specifier: workspace:*
+        version: link:../../configs/prettier
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../eslint-rules
+      '@galanov-and-co/vitest-no-skips':
+        specifier: workspace:*
+        version: link:../vitest-no-skips
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      '@vitest/coverage-istanbul':
+        specifier: 5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      eslint:
+        specifier: ^10.0.0
+        version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
+      globals:
+        specifier: ^17.0.0
+        version: 17.15.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.10.3
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(jsdom@31.3.0)(vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/openapi-toolkit:
