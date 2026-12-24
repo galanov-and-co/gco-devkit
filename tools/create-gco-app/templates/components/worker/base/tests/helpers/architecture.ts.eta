@@ -6,35 +6,22 @@
  * so that architectural fitness tests can validate structural rules
  * without needing filesystem access at runtime.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { bindings } from '../../src/worker.generated.js';
+import { crossModuleQueries } from '../cross-module-queries.js';
 import {
   moduleImports,
   sourceFilesUnder,
   srcAliasImports,
-  stripComments,
   type AliasImportEntry,
   type ModuleImportEntry,
   type SourceFile,
 } from './import-scan.js';
+import { tableProblems } from './table-scan.js';
 
 export type { AliasImportEntry, ModuleImportEntry } from './import-scan.js';
-
-/** A single domain file's schema import data. */
-export interface ArchImportEntry {
-  domain: string;
-  file: string;
-  imports: string[];
-}
-
-/** A SQL string entry (for cross-domain SQL checks). */
-export interface SqlStringEntry {
-  module: string;
-  file: string;
-  domainPrefixes: string[];
-}
 
 /** Directories that are infrastructure, not domain modules. */
 const INFRASTRUCTURE_DIRS = new Set(['generated', 'i18n', 'middleware']);
@@ -42,19 +29,21 @@ const INFRASTRUCTURE_DIRS = new Set(['generated', 'i18n', 'middleware']);
 /** The generated list, read through its common shape: an empty list's element type is `never`. */
 const listed: readonly { readonly kind: string; readonly package?: string }[] = bindings;
 
-/** Pattern matchers — one per bound D1 schema package (`worker.generated.ts`). */
-const SCHEMA_IMPORT_PATTERNS: RegExp[] = listed.flatMap((binding) =>
-  binding.kind === 'd1' && binding.package !== undefined
-    ? [new RegExp(`${binding.package.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/schema\\S*`, 'g')]
-    : [],
-);
+<% if (it.role === 'durable-object') { -%>
+/** The import paths tables are under: the classes' module schemas, and one per bound D1 (`worker.generated.ts`). */
+<% } else { -%>
+/** The import paths tables are under, one per bound D1 (`worker.generated.ts`). */
+<% } -%>
+const SCHEMA_PATHS: readonly string[] = [
+<% if (it.role === 'durable-object') { -%>
+  '#schema',
+<% } -%>
+  ...listed.flatMap((binding) =>
+    binding.kind === 'd1' && binding.package !== undefined ? [`${binding.package}/schema`] : [],
+  ),
+];
 
 const SRC_DIR = resolve(import.meta.dirname, '../../src');
-
-/** Every `.ts` source file under `dir` (tests and declarations aside), by its path relative to `dir`. */
-function listSourceFiles(dir: string): string[] {
-  return sourceFilesUnder(dir).map((file) => file.path);
-}
 
 /**
  * Discover domain directories by filtering `src/` subdirectories
@@ -68,65 +57,21 @@ function discoverDomainDirs(): string[] {
   });
 }
 
-/**
- * Extract schema import paths from a TypeScript source file.
- * Only looks at import declarations, not comments or strings.
- */
-function extractSchemaImports(filePath: string): string[] {
-  const content = stripComments(readFileSync(filePath, 'utf-8'));
-  const imports: string[] = [];
-
-  for (const line of content.split('\n')) {
-    const trimmed = line.trim();
-    // Only match actual import statements
-    if (!trimmed.startsWith('import ')) continue;
-
-    for (const pattern of SCHEMA_IMPORT_PATTERNS) {
-      pattern.lastIndex = 0;
-      const matches = trimmed.match(pattern);
-      if (matches) {
-        for (const match of matches) {
-          // Strip trailing quote characters and semicolons
-          imports.push(match.replace(/['";\s]+$/g, ''));
-        }
-      }
-    }
-  }
-
-  return imports;
-}
-
-/**
- * Scan all domain directories and collect schema import metadata.
- *
- * Returns entries only for files that actually import a bound D1 schema.
- */
-export function scanArchitecturalImports(): ArchImportEntry[] {
-  const domains = discoverDomainDirs();
-  const entries: ArchImportEntry[] = [];
-
-  for (const domain of domains) {
-    const domainDir = resolve(SRC_DIR, domain);
-    const files = listSourceFiles(domainDir);
-
-    for (const file of files) {
-      const filePath = resolve(domainDir, file);
-      const imports = extractSchemaImports(filePath);
-
-      if (imports.length > 0) {
-        entries.push({ domain, file, imports });
-      }
-    }
-  }
-
-  return entries;
-}
-
 /** Every source file under `src/`, a file directly under it included, outside the infrastructure directories. */
 function sourceFiles(): SourceFile[] {
   return sourceFilesUnder(SRC_DIR).filter(
     (file) => !INFRASTRUCTURE_DIRS.has(file.path.split('/')[0] ?? ''),
   );
+}
+
+/** Every break of table ownership under `src/`: `tableProblems()` over its modules. */
+export function scanTableProblems(): string[] {
+  return tableProblems({
+    files: sourceFiles(),
+    modules: new Set(discoverDomainDirs()),
+    schemaPaths: SCHEMA_PATHS,
+    queries: crossModuleQueries,
+  });
 }
 
 /**
@@ -144,56 +89,4 @@ export function scanModuleImports(): ModuleImportEntry[] {
  */
 export function scanAliasImports(): AliasImportEntry[] {
   return srcAliasImports(SRC_DIR);
-}
-
-/**
- * Scan domain module source files for SQL string literals containing `domain__` prefixes.
- *
- * Only detects prefixes for known domain directories (e.g., `orders__`, `users__`).
- * Returns entries only for files that actually contain domain prefixes.
- */
-export function scanSqlStrings(): SqlStringEntry[] {
-  const domains = discoverDomainDirs();
-  const domainSet = new Set(domains);
-  const entries: SqlStringEntry[] = [];
-
-  if (domains.length === 0) {
-    return entries;
-  }
-
-  // Build a regex that only matches known domain prefixes followed by `__`
-  // e.g., /\b(orders|users)__/g
-  const domainPrefixPattern = new RegExp(`\\b(${domains.join('|')})__`, 'g');
-
-  for (const domain of domains) {
-    const domainDir = resolve(SRC_DIR, domain);
-    const files = listSourceFiles(domainDir);
-
-    for (const file of files) {
-      const filePath = resolve(domainDir, file);
-      const content = stripComments(readFileSync(filePath, 'utf-8'));
-
-      // Collect unique domain prefixes from string literals
-      const prefixes = new Set<string>();
-
-      domainPrefixPattern.lastIndex = 0;
-      let match;
-      while ((match = domainPrefixPattern.exec(content)) !== null) {
-        const domainName = match[1] ?? '';
-        if (domainSet.has(domainName)) {
-          prefixes.add(`${domainName}__`);
-        }
-      }
-
-      if (prefixes.size > 0) {
-        entries.push({
-          module: domain,
-          file,
-          domainPrefixes: [...prefixes].sort(),
-        });
-      }
-    }
-  }
-
-  return entries;
 }

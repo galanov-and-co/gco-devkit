@@ -1,5 +1,7 @@
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
+import { sql } from 'drizzle-orm';
+import { drizzle, type DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
@@ -18,21 +20,27 @@ import {
   type UpgradeObject,
 } from './shell-objects.js';
 
-<% /* import-x/order sorts the two `@/` imports by path, so the class's comes first when its stem sorts first. */ -%>
+<% /* import-x/order sorts the `@/` imports by path, so the class's comes where its stem sorts. */ -%>
 <% const classStem = it.classModuleStem(it.classes[0]); -%>
 <% const classFirst = classStem < 'object-shell'; -%>
 <% const classImport = `import { ${it.classes[0]} } from '@/${classStem}';`; -%>
-<% if (classFirst) { -%>
+<% if (classStem < 'example') { -%>
+<%~ classImport %>
+<% } -%>
+import { addItem, listItems } from '@/example';
+<% if (classFirst && classStem > 'example') { -%>
 <%~ classImport %>
 <% } -%>
 import {
   AccessorOnObjectClassError,
+  atomically,
   currentBookmark,
   GUARDED,
   isCreating,
   isGone,
   isNotSetUp,
   ObjectShell,
+  readTask,
   scheduleTask,
   shellHooks,
   SpendLimitError,
@@ -427,6 +435,7 @@ describe('restore', () => {
         await failure(() => instance.restoreObject({ bookmark: 'second' })),
         await failure(() => instance.eraseObject()),
         await failure(() => scheduleTask(instance, 'ok', { at: Date.now() })),
+        await failure(() => atomically(instance, () => 'ran')),
       ];
       const ran = calls.tasks.includes(name);
       release();
@@ -435,7 +444,7 @@ describe('restore', () => {
       return { during, ran, answer };
     });
     expect(outcome).toEqual({
-      during: Array.from({ length: 5 }, () => 'ObjectRestoringError'),
+      during: Array.from({ length: 6 }, () => 'ObjectRestoringError'),
       ran: false,
       answer: 'Error: no such bookmark',
     });
@@ -849,6 +858,122 @@ describe('guard', () => {
       .value as object;
     expect(GUARDED in ping).toBe(false);
     expect(new AccessorOnObjectClassError('A', 'b').name).toBe('AccessorOnObjectClassError');
+  });
+});
+
+describe('atomically', () => {
+  /** A second module's repository function, over a table of its own. */
+  const addNote = (db: DrizzleSqliteDODatabase, text: string): unknown =>
+    db.run(sql`INSERT INTO notes__note VALUES (${text})`);
+
+  /** Runs `fn` in a set-up object that also holds the second module's table; answers with every row after it. */
+  async function rowsAfter(
+    name: string,
+    fn: (object: <%= it.classes[0] %>, db: DrizzleSqliteDODatabase) => Promise<unknown>,
+  ): Promise<string[]> {
+    const stub = examples.get(examples.idFromName(name));
+    await stub.createObject();
+    return runInDurableObject(stub, async (object, state) => {
+      const db = drizzle(state.storage);
+      db.run(sql`CREATE TABLE notes__note (text TEXT NOT NULL) STRICT`);
+      await fn(object, db);
+      const notes = db.all<{ text: string }>(sql`SELECT text FROM notes__note`);
+      return [...(await listItems(db)), ...notes].map((row) =>
+        'name' in row ? row.name : row.text,
+      );
+    });
+  }
+
+  it("keeps both modules' rows, an inner block's too, but not those of an inner one whose throw is caught", async () => {
+    const rows = await rowsAfter('atomic-kept', async (object) => {
+      await atomically(object, async (tx) => {
+        await addItem(tx, 'item');
+        await atomically(object, (inner) => addNote(inner, 'note'));
+        const caught = atomically(object, (inner) => {
+          addNote(inner, 'dropped');
+          throw new Error('failed');
+        });
+        await expect(caught).rejects.toThrow('failed');
+      });
+    });
+    expect(rows).toEqual(['item', 'note']);
+  });
+
+  it.each<[string, (object: object) => Promise<unknown>]>([
+    [
+      'in the block',
+      (object) =>
+        atomically(object, async (tx) => {
+          await addItem(tx, 'item');
+          addNote(tx, 'note');
+          throw new Error('failed');
+        }),
+    ],
+    [
+      'in an inner block',
+      (object) =>
+        atomically(object, async (tx) => {
+          await addItem(tx, 'item');
+          await atomically(object, (inner) => {
+            addNote(inner, 'note');
+            throw new Error('failed');
+          });
+        }),
+    ],
+    [
+      'after an inner block ended',
+      (object) =>
+        atomically(object, async (tx) => {
+          await atomically(object, (inner) => addNote(inner, 'note'));
+          await addItem(tx, 'item');
+          throw new Error('failed');
+        }),
+    ],
+  ])(
+    "a throw %s undoes both modules' rows, and not a write made before it",
+    async (where, block) => {
+      const rows = await rowsAfter(`atomic ${where}`, async (object, db) => {
+        await addItem(db, 'alone');
+        await expect(block(object)).rejects.toThrow('failed');
+      });
+      expect(rows).toEqual(['alone']);
+    },
+  );
+
+  it.each([
+    { ok: false, rows: [] },
+    { ok: true, rows: ['item', 'note'] },
+  ])(
+    'undoIf refuses what is not ok: a result of ok $ok is returned and leaves the rows $rows',
+    async (row) => {
+      const answer = { ok: row.ok };
+      const rows = await rowsAfter(`atomic-undo-${row.ok}`, async (object) => {
+        const result = await atomically(
+          object,
+          async (tx) => {
+            await addItem(tx, 'item');
+            addNote(tx, 'note');
+            return answer;
+          },
+          { undoIf: ({ ok }) => !ok },
+        );
+        expect(result).toBe(answer);
+      });
+      expect(rows).toEqual(row.rows);
+    },
+  );
+
+  it('an undone block leaves no task and no alarm, and the next task is armed', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('atomic-task'));
+    await stub.createObject();
+    const seen = await runInDurableObject(stub, async (object, state) => {
+      const at = Date.now() + OK_DELAY_MS;
+      await atomically(object, () => scheduleTask(object, 'ok', { at }), { undoIf: () => true });
+      const undone = [await readTask(object, 'ok'), await state.storage.getAlarm()];
+      await atomically(object, () => scheduleTask(object, 'ok', { at }));
+      return { undone, armed: (await state.storage.getAlarm()) === at };
+    });
+    expect(seen).toEqual({ undone: [null, null], armed: true });
   });
 });
 

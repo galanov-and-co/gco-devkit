@@ -252,6 +252,173 @@ describe('each migration once', () => {
   });
 });
 
+describe('a trigger added by hand', () => {
+  const BREAK = '--> statement-breakpoint';
+  const kitFiles = sqlFiles(path.join(caseDir('trigger'), 'kit'));
+  const [file, kitText] = Object.entries(kitFiles).at(-1) ?? ['', ''];
+  const cut = kitText.lastIndexOf(BREAK);
+  const written = kitText.slice(0, cut);
+  const trigger = kitText.slice(cut + BREAK.length).trim();
+  const statement = trigger.replace(/;$/, '');
+
+  /** The post-step on the `trigger` case with `text` as its last migration, `breakpoints` its journal's value. */
+  async function runWith(text: string, breakpoints = true): Promise<{ dir: string; text: string }> {
+    const { dir } = copyCase('trigger');
+    writeFileSync(path.join(dir, file), text);
+    const journalPath = path.join(dir, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
+      entries: { breakpoints: boolean }[];
+    };
+    journal.entries.at(-1)!.breakpoints = breakpoints;
+    writeFileSync(journalPath, JSON.stringify(journal));
+    await postStep.postStepClass({ dir, label: LABEL });
+    return { dir, text: sqlFiles(dir)[file] ?? '' };
+  }
+
+  const plain = written.replaceAll(BREAK, '');
+  it.each([
+    ['first', `${trigger}\n${BREAK}\n${written}`, true],
+    ['in the chunk of another statement', `${written}\n${trigger}`, true],
+    ['last, with no `;` after its END', `${written}${BREAK}\n${statement}`, true],
+    ['with a comment before it', `${written}${BREAK}\n-- counts; members\n${trigger}`, true],
+    ['in a file with no breakpoints', `${trigger}\n${plain}`, false],
+  ])('is kept as written after every other statement: %s', async (_where, text, breakpoints) => {
+    const out = (await runWith(text, breakpoints)).text;
+    const { text: without } = await runWith(breakpoints ? written : plain, breakpoints);
+    const comment = text.includes('-- counts') ? '-- counts; members\n' : '';
+    const between = breakpoints ? `${BREAK}\n` : '\n';
+    expect(out).toBe(`${without.trimEnd()}${between}${comment}${statement};\n`);
+  });
+
+  it('may be alone in a custom migration, and replace an older one', async () => {
+    const header = '-- Custom SQL migration file, put your code below! --\n';
+    const drop = 'DROP TRIGGER IF EXISTS `member_added`';
+    expect((await runWith(`${header}${drop};\n${trigger}\n`)).text).toBe(
+      `${postStep.MARK}\n${header}${drop};${BREAK}\n${statement};\n`,
+    );
+  });
+
+  it('is dropped before every other statement', async () => {
+    const out = (await runWith(`${written}${BREAK}\nDROP TRIGGER \`old\`;`)).text;
+    expect(out.startsWith(`${postStep.MARK}\nDROP TRIGGER \`old\`;${BREAK}\n`)).toBe(true);
+  });
+
+  it('is left as it is by a second run', async () => {
+    const { dir, text } = await runWith(kitText);
+    expect(await postStep.postStepClass({ dir, label: LABEL })).toEqual([]);
+    expect(sqlFiles(dir)[file]).toBe(text);
+  });
+
+  it.each([
+    ['no END', trigger.slice(0, trigger.lastIndexOf('END;'))],
+    ['a breakpoint in its body', trigger.replace('  UPDATE', `${BREAK}\n  UPDATE`)],
+  ])('is refused with %s, naming it', async (_what, text) => {
+    await expect(runWith(`${written}${BREAK}\n${text}`)).rejects.toThrow(
+      /a trigger's body does not end with `; END`: CREATE TRIGGER `member_added`/,
+    );
+  });
+
+  it('is refused with ROLLBACK, which breaks the object, unless its migration was already processed', async () => {
+    const text = trigger.replace('  UPDATE', "  SELECT RAISE(ROLLBACK, 'no');\n  UPDATE");
+    await expect(runWith(text)).rejects.toThrow(
+      /the trigger `member_added` uses ROLLBACK, .* use ABORT/,
+    );
+    const processed = `${postStep.MARK}\n${text}\n`;
+    expect((await runWith(processed)).text).toBe(processed);
+  });
+});
+
+describe('a migration after a trigger', () => {
+  interface LaterSnapshot {
+    tables: Record<string, { name: string }>;
+    _meta: { tables: Record<string, string> };
+  }
+  /** One more migration: its SQL, and what it changes in the snapshot. */
+  interface Later {
+    readonly sql: string;
+    readonly change?: (snapshot: LaterSnapshot) => void;
+  }
+
+  /** The post-step on `steps`, added to the processed `trigger` case; answers with the tags it wrote. */
+  async function runLater(steps: readonly Later[]): Promise<string[]> {
+    const { dir } = await run('trigger');
+    const meta = (file: string) => path.join(dir, 'meta', file);
+    const journal = JSON.parse(readFileSync(meta('_journal.json'), 'utf8')) as {
+      entries: { idx: number; tag: string }[];
+    };
+    const snapshot = JSON.parse(readFileSync(meta('0001_snapshot.json'), 'utf8')) as LaterSnapshot;
+    for (const { sql, change } of steps) {
+      const idx = journal.entries.length;
+      snapshot._meta.tables = {};
+      change?.(snapshot);
+      writeFileSync(path.join(dir, `000${idx}_later.sql`), sql);
+      writeFileSync(meta(`000${idx}_snapshot.json`), JSON.stringify(snapshot));
+      journal.entries.push({ idx, tag: `000${idx}_later` });
+    }
+    writeFileSync(meta('_journal.json'), JSON.stringify(journal));
+    return postStep.postStepClass({ dir, label: LABEL });
+  }
+
+  /** drizzle-kit's rebuild of a table of two columns: `id` and `column`. */
+  const rebuild = (table: string, column = 'line'): Later => ({
+    sql: [
+      `CREATE TABLE \`__new_${table}\` (\`id\` integer PRIMARY KEY NOT NULL, \`${column}\` text)`,
+      `INSERT INTO \`__new_${table}\`("id", "${column}") SELECT "id", "${column}" FROM \`${table}\``,
+      `DROP TABLE \`${table}\``,
+      `ALTER TABLE \`__new_${table}\` RENAME TO \`${table}\``,
+    ].join(';--> statement-breakpoint\n'),
+  });
+  const rename = (from: string, to: string): Later => ({
+    sql: `ALTER TABLE \`${from}\` RENAME TO \`${to}\`;`,
+    change: ({ tables, _meta }) => {
+      tables[to] = { ...tables[from]!, name: to };
+      delete tables[from];
+      _meta.tables[`"${from}"`] = `"${to}"`;
+    },
+  });
+  const dropTable = (table: string): Later => ({
+    sql: `DROP TABLE \`${table}\`;`,
+    change: ({ tables }) => delete tables[table],
+  });
+  const dropTrigger: Later = { sql: 'DROP TRIGGER IF EXISTS member_added;' };
+  const createTrigger: Later = {
+    sql: 'CREATE TRIGGER IF NOT EXISTS `member_added` AFTER INSERT ON member BEGIN\n  DELETE FROM log;\nEND;',
+  };
+
+  it.each<[string, readonly Later[], string]>([
+    ['the table it is on', [rebuild('member', 'role')], 'member'],
+    ['that table, renamed since', [rename('member', 'kin'), rebuild('kin', 'role')], 'kin'],
+    ['a table its body names', [rebuild('log')], 'log'],
+    ['that one, renamed since', [rename('log', 'journal'), rebuild('journal')], 'journal'],
+    ['that one, the trigger created again', [dropTrigger, createTrigger, rebuild('log')], 'log'],
+  ])('is refused when it rebuilds %s', async (_what, steps, table) => {
+    await expect(runLater(steps)).rejects.toThrow(
+      `\`${table}\` is rebuilt while the trigger \`member_added\` names it`,
+    );
+  });
+
+  it.each<[string, readonly Later[]]>([
+    ['dropped in a migration before it', [dropTrigger, rebuild('log'), createTrigger]],
+    ['dropped in the same one', [{ sql: `${dropTrigger.sql}\n${rebuild('log').sql}` }]],
+    ['gone with its table', [dropTable('member'), rebuild('log')]],
+  ])('may rebuild the table once the trigger is %s', async (_what, steps) => {
+    expect(await runLater(steps)).toHaveLength(steps.length);
+  });
+
+  it('is refused when it drops a table the body names', async () => {
+    await expect(runLater([dropTable('log')])).rejects.toThrow(
+      '`log` is dropped while the trigger `member_added` names it',
+    );
+  });
+
+  it.each<[string, readonly Later[]]>([
+    ['the trigger is dropped', [dropTrigger, dropTable('log')]],
+    ["the trigger's own table is gone", [dropTable('member'), dropTable('log')]],
+  ])('may drop that table once %s', async (_what, steps) => {
+    expect(await runLater(steps)).toHaveLength(steps.length);
+  });
+});
+
 describe('the fill check from d1-migrate', () => {
   it('imports checkFills from @galanov-and-co/d1-migrate/rebuild-guard; no copy exists in the templates', () => {
     expect(readFileSync(SCRIPT, 'utf8')).toMatch(

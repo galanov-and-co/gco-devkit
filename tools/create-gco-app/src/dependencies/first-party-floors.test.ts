@@ -201,6 +201,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/eslint-rules/package.json',
   },
   {
+    name: '@galanov-and-co/eslint-rules',
+    floor: '5.0.0',
+    because:
+      "a Worker's `eslint.config.js` passes `schema-ownership` the list of cross-module queries, from 5.0.0; below it " +
+      'the rule refuses the option',
+    source: 'packages/eslint-rules/package.json',
+  },
+  {
     name: '@galanov-and-co/d1-migrate',
     floor: '2.1.0',
     because:

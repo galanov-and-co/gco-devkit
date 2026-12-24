@@ -6,11 +6,12 @@
 //   node acceptance/fixtures/object-post-step/capture.mjs --post-only  rewrite only the pool cases' post-step output
 // Each case is a list of schema steps that drizzle-kit (`dialect: 'sqlite', driver: 'durable-sqlite'`, the default
 // `index` prefix) generates in turn, under a pseudo-terminal that answers each rename prompt with the case's next key
-// (d1-migrate's `@lydell/node-pty`). The migrations directory as drizzle-kit wrote it, `migrations.js` left out, goes
+// (d1-migrate's `@lydell/node-pty`). A step's `triggers` are added to its migration, as a person adds them by hand. The migrations directory as drizzle-kit wrote it, `migrations.js` left out, goes
 // to `<case>/kit/`, and `<case>/case.json` holds the class's `withoutRowid` list. A pool case lives in the host
 // template's `tests/fixtures/post-step/`, with the post-step's output in `<case>/post/`; a unit-only case (refused,
 // or not applied in an object) lives beside this file.
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -75,7 +76,14 @@ const G = (action = 'cascade') =>
 const ACTIONS = ['cascade', 'set null', 'no action'];
 const slug = (a) => a.replace(' ', '-');
 
-/** @type {Record<string, { steps: string[]; keys?: string[][] }>} */
+/** Logs a member and counts it in its parent's row: several statements, and a `;` and an `END;` that end none. */
+const MEMBER_ADDED = `CREATE TRIGGER \`member_added\` AFTER INSERT ON \`member\` WHEN NEW.\`pid\` IS NOT NULL BEGIN
+  -- The log; the count follows
+  INSERT INTO \`log\` (\`line\`) SELECT CASE NEW.\`role\` WHEN 'owner' THEN 'added; owner' ELSE 'added' END;
+  UPDATE \`parent\` SET \`members\` = \`members\` + 1 WHERE \`id\` = NEW.\`pid\`;
+END;`;
+
+/** @type {Record<string, { steps: string[]; keys?: string[][]; triggers?: (string | undefined)[] }>} */
 const CASES = {
   'strict-first': {
     steps: [
@@ -331,6 +339,14 @@ const CASES = {
         `export const leaf = sqliteTable('leaf', { id: integer('id').primaryKey(), mid: integer('mid') });\n`,
     ],
   },
+  trigger: {
+    steps: [
+      P("text('n'), members: integer('members').notNull()"),
+      P("text('n').notNull(), members: integer('members').notNull()") +
+        `export const member = sqliteTable('member', { id: integer('id').primaryKey(), pid: integer('pid').references(() => parent.id), role: text('role') }, (t) => [index('member_pid_idx').on(t.pid)]);\nexport const log = sqliteTable('log', { id: integer('id').primaryKey(), line: text('line') });\n`,
+    ],
+    triggers: [undefined, MEMBER_ADDED],
+  },
   'later-child': {
     steps: [
       P() + C('cascade'),
@@ -408,6 +424,16 @@ for (const [name, c] of Object.entries(CASES)) {
     if (result.code !== 0 || /Error/.test(result.output)) {
       console.error(`${name} step ${i + 1} failed:\n${result.output}`);
       process.exit(1);
+    }
+    const trigger = c.triggers?.[i];
+    if (trigger !== undefined) {
+      const out = path.join(dir, 'out');
+      const sql =
+        readdirSync(out)
+          .filter((f) => f.endsWith('.sql'))
+          .sort()
+          .at(-1) ?? '';
+      appendFileSync(path.join(out, sql), `--> statement-breakpoint\n${trigger}`);
     }
   }
   const target = path.join(UNIT.has(name) ? UNIT_DIR : POOL_DIR, name);

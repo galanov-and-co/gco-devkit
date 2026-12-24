@@ -2,10 +2,9 @@
  * Architectural fitness tests.
  *
  * Validates structural rules across domain modules:
- * - Schema ownership: modules import only their own schema sub-path
+ * - Table ownership: modules use only their own tables, but for the listed cross-module queries
  * - Dependency direction: no circular dependencies between domain modules
  * - No deep imports: cross-module imports use barrel exports only
- * - Cross-domain SQL: modules reference only their own `domain__` prefixed tables
  *
  * All metadata is scanned at vitest config time (Node.js context) via
  * `tests/helpers/architecture.ts` and injected through Vite `define`.
@@ -16,70 +15,29 @@
 import { describe, expect, it } from 'vitest';
 
 <% if (it.role === 'durable-object') { -%>
-import type {
-  AliasImportEntry,
-  ArchImportEntry,
-  ModuleImportEntry,
-  SqlStringEntry,
-} from './helpers/architecture';
+import type { AliasImportEntry, ModuleImportEntry } from './helpers/architecture';
 <% } else { -%>
-import type { ArchImportEntry, ModuleImportEntry, SqlStringEntry } from './helpers/architecture';
+import type { ModuleImportEntry } from './helpers/architecture';
 <% } -%>
 
-import { bindings } from '@/worker.generated.js';
-
-declare const __ARCH_IMPORTS__: ArchImportEntry[];
+declare const __TABLE_PROBLEMS__: string[];
 declare const __MODULE_IMPORTS__: ModuleImportEntry[];
 <% if (it.role === 'durable-object') { -%>
 declare const __ALIAS_IMPORTS__: AliasImportEntry[];
 <% } -%>
-declare const __SQL_STRINGS__: SqlStringEntry[];
 
-/** The generated list, read through its common shape: an empty list's element type is `never`. */
-const listed: readonly { readonly kind: string; readonly package?: string }[] = bindings;
+// ---------------------------------------------------------------------------
+// Table ownership — modules use only their own tables (portfolio/rules/edge/modulith.md §6)
+// ---------------------------------------------------------------------------
 
-/** Schema package paths owned by this worker (one per bound D1, from `worker.generated.ts`). */
-const SCHEMA_PACKAGES = listed.flatMap((binding) =>
-  binding.kind === 'd1' && binding.package !== undefined ? [`${binding.package}/schema`] : [],
-);
-
-describe('architectural fitness: schema ownership', () => {
-  it('should have schema import data (zero or more entries)', () => {
-    expect(__ARCH_IMPORTS__.length).toBeGreaterThanOrEqual(0);
+describe('architectural fitness: table ownership', () => {
+  it("should use no other module's table outside the listed cross-module queries", () => {
+    expect(
+      __TABLE_PROBLEMS__,
+      "Call the other module's function in place of using its table, or list the query in " +
+        'tests/cross-module-queries.ts (see portfolio/rules/edge/modulith.md §6).',
+    ).toEqual([]);
   });
-
-  for (const entry of __ARCH_IMPORTS__) {
-    for (const importPath of entry.imports) {
-      const label = `${entry.domain}/${entry.file}`;
-      const matchedPkg = SCHEMA_PACKAGES.find(
-        (pkg) => importPath === pkg || importPath.startsWith(pkg + '/'),
-      );
-
-      if (!matchedPkg) continue;
-
-      if (importPath === matchedPkg) {
-        // Bare barrel import — not allowed in template (no exemptions configured)
-        it(`${label} should not use bare schema import`, () => {
-          expect.fail(
-            `Module '${entry.domain}' uses bare import '${importPath}'. ` +
-              `Use '${matchedPkg}/${entry.domain}' instead to preserve domain ownership boundaries.`,
-          );
-        });
-      } else {
-        // Sub-path import — must match the file's own domain
-        const schemaDomain = importPath.slice(matchedPkg.length + 1);
-
-        it(`${label} should only import from its own schema (${entry.domain})`, () => {
-          expect(
-            schemaDomain,
-            `Cross-domain schema import detected in '${label}': ` +
-              `imports '${importPath}' but belongs to domain '${entry.domain}'. ` +
-              `Each domain module must only import from '${matchedPkg}/${entry.domain}'.`,
-          ).toBe(entry.domain);
-        });
-      }
-    }
-  }
 });
 
 // ---------------------------------------------------------------------------
@@ -168,8 +126,8 @@ describe('architectural fitness: no deep imports', () => {
     }
   });
 });
-
 <% if (it.role === 'durable-object') { -%>
+
 // ---------------------------------------------------------------------------
 // A host's source imports its own files through #/, never @/ (portfolio/rules/edge/modulith.md §2): each caller
 // compiles the host's source to read its classes' types, and reads @/ as its own src/.
@@ -185,29 +143,4 @@ describe('architectural fitness: a host imports through #/', () => {
     ).toEqual([]);
   });
 });
-
 <% } -%>
-// ---------------------------------------------------------------------------
-// Cross-domain SQL strings — modules reference only own tables (portfolio/rules/edge/modulith.md §6)
-// ---------------------------------------------------------------------------
-
-describe('architectural fitness: cross-domain SQL strings', () => {
-  it('should have SQL string data (zero or more entries)', () => {
-    expect(__SQL_STRINGS__.length).toBeGreaterThanOrEqual(0);
-  });
-
-  for (const entry of __SQL_STRINGS__) {
-    const ownPrefix = `${entry.module}__`;
-    const foreignPrefixes = entry.domainPrefixes.filter((p) => p !== ownPrefix);
-
-    if (foreignPrefixes.length > 0) {
-      it(`${entry.module}/${entry.file} should not reference other domains' tables`, () => {
-        expect.fail(
-          `File '${entry.module}/${entry.file}' contains SQL referencing foreign domain tables: ` +
-            `${foreignPrefixes.join(', ')}. ` +
-            `Only '${ownPrefix}' prefixed tables are allowed (see portfolio/rules/edge/modulith.md §6).`,
-        );
-      });
-    }
-  }
-});
