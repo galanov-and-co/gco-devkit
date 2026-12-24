@@ -33,7 +33,8 @@ function tableKey(table: string): string {
 
 /** The table a schema export names by convention: `auditLog` of `users` is `users__audit_log`. */
 function tableOf(module: string, exported: string): string {
-  return `${module}__${exported.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()}`;
+  const entity = exported.startsWith(`${module}__`) ? exported.slice(module.length + 2) : exported;
+  return `${module}__${entity.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()}`;
 }
 
 /** The functions a file declares at its top level, each with its node: `function f() {}` and `const f = () => {}`. */

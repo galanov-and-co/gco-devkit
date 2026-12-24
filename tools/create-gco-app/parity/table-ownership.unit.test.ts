@@ -11,7 +11,6 @@ import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { crossModuleQueries } from '../templates/components/worker/base/tests/cross-module-queries.js';
 import { tableProblems } from '../templates/components/worker/base/tests/helpers/table-scan.js';
 
 const MODULES = ['audit', 'orders', 'users'];
@@ -71,7 +70,9 @@ interface Case {
   readonly what: string;
   readonly file?: string;
   readonly code: string;
-  /** The architecture test's problems with an empty list, and with `LISTED` in it. */
+  /** The tables of the entry, `LISTED`'s when left out. */
+  readonly tables?: string[];
+  /** The architecture test's problems with an empty list, and with the entry in it. */
   readonly unlisted: readonly string[];
   readonly listed: readonly string[];
 }
@@ -93,6 +94,19 @@ const CASES: readonly Case[] = [
     what: 'an arrow function and a renamed import',
     code: "import { profile as p } from '#schema/users';\nexport const ordersWithBuyers = () => p;\n",
     unlisted: [USE],
+    listed: [],
+  },
+  {
+    what: 'an export that carries its module, as its table does',
+    code: "import { users__profile } from '#schema/users';\n" + fn('return users__profile;'),
+    unlisted: [USE],
+    listed: [],
+  },
+  {
+    what: 'an entry of two tables',
+    tables: ['users__profile', 'audit__event'],
+    code: IMPORT + fn('return [profile, sql`SELECT * FROM audit__event`];'),
+    unlisted: [USE, `src/${FILE}: ordersWithBuyers uses audit__event`],
     listed: [],
   },
   {
@@ -145,23 +159,20 @@ const CASES: readonly Case[] = [
 ];
 
 describe("a module's use of another module's tables", () => {
-  it.each(CASES)('$what', ({ file = FILE, code, unlisted, listed }) => {
+  it.each(CASES)('$what', ({ file = FILE, code, tables = LISTED.tables, unlisted, listed }) => {
+    const queries = [{ ...LISTED, tables }];
     expect(scan(file, code, [])).toEqual(unlisted);
-    expect(scan(file, code, [LISTED])).toEqual(listed);
+    expect(scan(file, code, queries)).toEqual(listed);
     // The lint reads one file at a time, so an entry's unused table and another file's entry are the test's alone.
     const inFile = listed.filter(
       (line) => !line.endsWith('does not use users__profile') && file === FILE,
     );
     expect(lint(file, code, []).length > 0, 'lint with an empty list').toBe(unlisted.length > 0);
-    expect(lint(file, code, [LISTED]).length > 0, 'lint with the entry').toBe(inFile.length > 0);
+    expect(lint(file, code, queries).length > 0, 'lint with the entry').toBe(inFile.length > 0);
   });
 
   it("refuses a host's relative import of another module's schema outside a schema file", () => {
     const code = "import { profile } from '../users/schema.js';\n" + fn('return profile;');
     expect(scan(FILE, code, [])).toEqual([USE]);
-  });
-
-  it('starts with an empty list', () => {
-    expect(crossModuleQueries).toEqual([]);
   });
 });
