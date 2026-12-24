@@ -1,5 +1,15 @@
 # Changelog
 
+## [11.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v11.0.0...create-gco-app-v11.1.0) (2026-12-24)
+
+
+### Features
+
+* **create-gco-app:** list a Worker's cross-module queries in `tests/cross-module-queries.ts`, read by the lint rule and the architecture test, which refuse every other use of another module's table, by import or in SQL. An existing Worker takes eslint-rules 5.0, copies `tests/cross-module-queries.ts`, `tests/helpers/table-scan.ts`, `tests/helpers/architecture.ts`, `tests/architecture.unit.test.ts` and `vitest.unit.config.ts`, and passes `crossModuleQueries` to `local/schema-ownership` in `eslint.config.js`, in the same change ([a20a61b](https://github.com/galanov-and-co/gco-devkit/commit/a20a61b3e14ead8ec895ff0221e76a5a163618d8))
+* **create-gco-app:** module-owned tables and atomically() ([#2162](https://github.com/galanov-and-co/gco-devkit/issues/2162)) ([a20a61b](https://github.com/galanov-and-co/gco-devkit/commit/a20a61b3e14ead8ec895ff0221e76a5a163618d8))
+* **create-gco-app:** take a trigger in a Durable Object's migration. Start it with `pnpm exec drizzle-kit generate --custom --name <name> --config drizzle/<Class>.config.ts`, write the trigger in the new file, then run `pnpm db:generate`, which keeps it as written. `db:generate` refuses a trigger that uses `ROLLBACK`, which breaks the object, and a rebuild or a drop of a table a trigger names: drop the trigger in a migration first, and after a rebuild create it again. An existing host copies the new `scripts/object-post-step.mjs` ([a20a61b](https://github.com/galanov-and-co/gco-devkit/commit/a20a61b3e14ead8ec895ff0221e76a5a163618d8))
+* **create-gco-app:** write several modules' tables all or nothing in a Durable Object with `atomically(object, fn, { undoIf })`: a throw, or a result `undoIf` says yes to, undoes every write made while the block is open and its scheduled tasks. An existing host copies the new `src/object-shell.ts` ([a20a61b](https://github.com/galanov-and-co/gco-devkit/commit/a20a61b3e14ead8ec895ff0221e76a5a163618d8))
+
 ## [11.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.5...create-gco-app-v11.0.0) (2026-12-24)
 
 
