@@ -649,7 +649,7 @@ describe("run — two-website i18n build artifacts [run]", () => {
           ).toContain("export const USER_FACING_LOCALES = ['en'] as const;");
 
           await runOrThrow(cwd, "pnpm", ["run", "mode:static"], "English-only mode:static");
-          // A search of `['en']` for another language once had the type `never`, which failed both.
+          // A search of the `['en']` tuple for another language has the type `never`, which fails both.
           for (const script of ["lint:tsc", "lint:code"])
             await runOrThrow(cwd, "pnpm", ["run", script], `English-only ${script}`);
           // The default reporter beside the JSON one prints what a run that reports no test failed on.
