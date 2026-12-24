@@ -33,7 +33,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--postgres <name>` | Add the project's Postgres database (one per project; a new module is a schema in it) | `--postgres core` |
 | `--i18n [worker]` | Give a worker the i18n part, for one that shows people text: bare, every `--worker`; with a name, that worker or `--durable-object` host (repeatable) | `--i18n api` |
 | `--max-tier <n>` | Ship English and every language of tiers 0 to n (0–3, default 1); sets the spec's `i18n.maxTier` | `--max-tier 2` |
-| `--cloudflare-token-secret <name>` | The GitHub secret that holds the project's own Cloudflare token; sets the spec's `cloudflareTokenSecret`, which the generated deploy workflows pass on (default: the shared token's name) | `--cloudflare-token-secret CLOUDFLARE__CI__MY_PRODUCT_TOKEN` |
+| `--cloudflare-token-secret <name>` | The GitHub secret that holds the project's own Cloudflare token, or one for each environment as `staging=<name>,production=<name>`; sets the spec's `cloudflareTokenSecret`, which the generated deploy workflows pass on (default: the shared token's name) | `--cloudflare-token-secret CLOUDFLARE__CI__MY_PRODUCT_TOKEN` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
 | `--no-seed-wiki` | Do not seed the project section into a `gco-wiki` checkout | |
@@ -374,7 +374,8 @@ The following variables are available in `.eta` template files:
 - `package.json` (project name + npm metadata)
 - `.gco.spec.json` (scaffold manifest: version, org, domain, components, and the `i18n` block
   `{ "defaultLocale": "en", "maxTier": 1 }`; optionally `cloudflareTokenSecret`, which the next `add` writes into the
-  generated deploy workflows)
+  generated deploy workflows: one secret's name for both environments, or
+  `{ "staging": "<name>", "production": "<name>" }` when each has a token of its own)
 - `i18n/`: the product's messages, shared by every localized component. `en.json` (every key with its `context`),
   `brief.md` (the translation brief, a stub to fill: `gco-i18n check` refuses it empty), the pseudo-locale catalogs
   `en-XA.json` and `ar-XB.json`, a translated catalog `<tag>.json` for every language the spec ships, and

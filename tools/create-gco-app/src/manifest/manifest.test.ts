@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach } from 'vitest';
 import { readCheckedManifest, readManifest, DEFAULT_I18N } from './read.js';
 import type { DatabaseResource } from './read.js';
+import { parseTokenSecretFlag } from './token-secret.js';
 import { appendComponent, appendDatabase, appendSchemaToDatabase, updateComponentBindings } from './write.js';
 import { checkProject } from './check.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK, WHOLE_FILE_MARK } from '../generated/marks.js';
@@ -269,6 +270,35 @@ describe('cloudflareTokenSecret', () => {
 
   it.each(['own-token', 'GITHUB_TOKEN', 'A }} ${{ x', '', 7])('%j is refused: no GitHub secret has that name', async (value) => {
     await expect(readManifest(await specWith(value))).rejects.toThrow('cloudflareTokenSecret');
+  });
+
+  it('may name one for each environment, kept in a rewrite of the spec', async () => {
+    const each = { staging: 'CLOUDFLARE__CI__OWN_STAGING_TOKEN', production: 'CLOUDFLARE__CI__OWN_PRODUCTION_TOKEN' };
+    const dir = await specWith(each);
+    const manifest = await readManifest(dir);
+    expect(manifest.spec.cloudflareTokenSecret).toEqual(each);
+    await appendComponent(dir, manifest, { type: 'worker', name: 'api', path: 'edge/workers/api' });
+    expect(await readSpec(dir)).toMatchObject({ cloudflareTokenSecret: each });
+  });
+
+  // An environment left out would deploy with the shared token, and nobody would be told.
+  it.each([
+    { value: { staging: 'OWN_TOKEN' }, refusal: 'one each for "staging" and "production"' },
+    { value: { staging: 'OWN_TOKEN', production: 'OWN_TOKEN', prod: 'OWN_TOKEN' }, refusal: 'one each for "staging" and "production"' },
+    { value: { staging: 'OWN_TOKEN', production: '' }, refusal: 'for production, must name a GitHub secret' },
+    { value: { staging: 'own-token', production: 'OWN_TOKEN' }, refusal: 'for staging, must name a GitHub secret' },
+    { value: null, refusal: 'must name a GitHub secret' },
+    { value: ['OWN_TOKEN'], refusal: 'must name a GitHub secret' },
+  ])('$value is refused', async ({ value, refusal }) => {
+    await expect(readManifest(await specWith(value))).rejects.toThrow(refusal);
+  });
+
+  it('`--cloudflare-token-secret` takes one name, or one for each environment', () => {
+    expect(parseTokenSecretFlag('OWN_TOKEN')).toBe('OWN_TOKEN');
+    expect(parseTokenSecretFlag('staging=OWN_A,production=OWN_B')).toEqual({ staging: 'OWN_A', production: 'OWN_B' });
+    for (const value of ['staging=OWN_A', 'staging=OWN_A,production=', 'staging=OWN_A,production=OWN_B,production=OWN_C']) {
+      expect(() => parseTokenSecretFlag(value), value).toThrow('--cloudflare-token-secret');
+    }
   });
 });
 

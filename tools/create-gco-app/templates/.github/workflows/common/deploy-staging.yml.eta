@@ -122,8 +122,8 @@ jobs:
       # GitHub environment `stg`, which holds the deploy door's variables and secrets. The reusable deploys
       # workers and websites to wrangler env `staging` from it.
       environment: stg
-<% if (it.cloudflareTokenSecret) { -%>
-      cloudflare-api-token-secret: <%= it.cloudflareTokenSecret %>
+<% if (it.tokenSecrets) { -%>
+      cloudflare-api-token-secret: <%= it.tokenSecrets.staging %>
 <% } -%>
 <% const stagingUrl = (c) => { const site = it.websiteHost(c.name); return `https://${site.stagingHost}${site.atRoot ? '' : site.base}`; }; -%>
 <% if (websiteComponents.length === 1) { -%>

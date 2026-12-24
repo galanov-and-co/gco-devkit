@@ -128,7 +128,7 @@ jobs:
           database-name: DB_<%= schema.toUpperCase() %>
           environment: staging
           migrations-path: <%= d1.path %>
-          cloudflare-api-token: ${{ secrets.<%= it.cloudflareTokenSecret ?? 'CLOUDFLARE__CI__WORKERS_RW_TOKEN' %> }}
+          cloudflare-api-token: ${{ secrets.<%= it.tokenSecrets?.staging ?? 'CLOUDFLARE__CI__WORKERS_RW_TOKEN' %> }}
 <% } -%>
 <% } -%>
 <% } -%>
