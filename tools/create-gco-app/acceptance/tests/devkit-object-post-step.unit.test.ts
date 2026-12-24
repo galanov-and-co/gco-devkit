@@ -317,6 +317,94 @@ describe('a trigger added by hand', () => {
       /a trigger's body does not end with `; END`: CREATE TRIGGER `member_added`/,
     );
   });
+
+  it('is refused with ROLLBACK, which breaks the object, unless its migration was already processed', async () => {
+    const text = trigger.replace('  UPDATE', "  SELECT RAISE(ROLLBACK, 'no');\n  UPDATE");
+    await expect(runWith(text)).rejects.toThrow(
+      /the trigger `member_added` uses ROLLBACK, .* use ABORT/,
+    );
+    const processed = `${postStep.MARK}\n${text}\n`;
+    expect((await runWith(processed)).text).toBe(processed);
+  });
+});
+
+describe('a migration after a trigger', () => {
+  interface LaterSnapshot {
+    tables: Record<string, { name: string }>;
+    _meta: { tables: Record<string, string> };
+  }
+  /** One more migration: its SQL, and what it changes in the snapshot. */
+  interface Later {
+    readonly sql: string;
+    readonly change?: (snapshot: LaterSnapshot) => void;
+  }
+
+  /** The post-step on `steps`, added to the processed `trigger` case; answers with the tags it wrote. */
+  async function runLater(steps: readonly Later[]): Promise<string[]> {
+    const { dir } = await run('trigger');
+    const meta = (file: string) => path.join(dir, 'meta', file);
+    const journal = JSON.parse(readFileSync(meta('_journal.json'), 'utf8')) as {
+      entries: { idx: number; tag: string }[];
+    };
+    const snapshot = JSON.parse(readFileSync(meta('0001_snapshot.json'), 'utf8')) as LaterSnapshot;
+    for (const { sql, change } of steps) {
+      const idx = journal.entries.length;
+      snapshot._meta.tables = {};
+      change?.(snapshot);
+      writeFileSync(path.join(dir, `000${idx}_later.sql`), sql);
+      writeFileSync(meta(`000${idx}_snapshot.json`), JSON.stringify(snapshot));
+      journal.entries.push({ idx, tag: `000${idx}_later` });
+    }
+    writeFileSync(meta('_journal.json'), JSON.stringify(journal));
+    return postStep.postStepClass({ dir, label: LABEL });
+  }
+
+  /** drizzle-kit's rebuild of a table of two columns: `id` and `column`. */
+  const rebuild = (table: string, column = 'line'): Later => ({
+    sql: [
+      `CREATE TABLE \`__new_${table}\` (\`id\` integer PRIMARY KEY NOT NULL, \`${column}\` text)`,
+      `INSERT INTO \`__new_${table}\`("id", "${column}") SELECT "id", "${column}" FROM \`${table}\``,
+      `DROP TABLE \`${table}\``,
+      `ALTER TABLE \`__new_${table}\` RENAME TO \`${table}\``,
+    ].join(';--> statement-breakpoint\n'),
+  });
+  const rename = (from: string, to: string): Later => ({
+    sql: `ALTER TABLE \`${from}\` RENAME TO \`${to}\`;`,
+    change: ({ tables, _meta }) => {
+      tables[to] = { ...tables[from]!, name: to };
+      delete tables[from];
+      _meta.tables[`"${from}"`] = `"${to}"`;
+    },
+  });
+  /** Drops `member`, which the trigger is on. */
+  const dropTable: Later = {
+    sql: 'DROP TABLE `member`;',
+    change: ({ tables }) => delete tables['member'],
+  };
+  const dropTrigger: Later = { sql: 'DROP TRIGGER IF EXISTS member_added;' };
+  const createTrigger: Later = {
+    sql: 'CREATE TRIGGER IF NOT EXISTS `member_added` AFTER INSERT ON member BEGIN\n  DELETE FROM log;\nEND;',
+  };
+
+  it.each<[string, readonly Later[], string]>([
+    ['the table it is on', [rebuild('member', 'role')], 'member'],
+    ['that table, renamed since', [rename('member', 'kin'), rebuild('kin', 'role')], 'kin'],
+    ['a table its body names', [rebuild('log')], 'log'],
+    ['that one, renamed since', [rename('log', 'journal'), rebuild('journal')], 'journal'],
+    ['that one, the trigger created again', [dropTrigger, createTrigger, rebuild('log')], 'log'],
+  ])('is refused when it rebuilds %s', async (_what, steps, table) => {
+    await expect(runLater(steps)).rejects.toThrow(
+      `\`${table}\` is rebuilt while the trigger \`member_added\` names it`,
+    );
+  });
+
+  it.each<[string, readonly Later[]]>([
+    ['dropped in a migration before it', [dropTrigger, rebuild('log'), createTrigger]],
+    ['dropped in the same one', [{ sql: `${dropTrigger.sql}\n${rebuild('log').sql}` }]],
+    ['gone with its table', [dropTable, rebuild('log')]],
+  ])('may rebuild the table once the trigger is %s', async (_what, steps) => {
+    expect(await runLater(steps)).toHaveLength(steps.length);
+  });
 });
 
 describe('the fill check from d1-migrate', () => {

@@ -11,8 +11,11 @@
 //     parents first, drops the old ones leaves first, then renames them and creates their indexes.
 //   - A dropped table a surviving table referenced is dropped after the rebuild that removes the reference, and an
 //     `ADD` of a key column gains the snapshot's `ON UPDATE` / `ON DELETE` actions, which drizzle-kit leaves out.
-// A trigger, which drizzle-kit does not know and a person adds to the new migration by hand, is kept as written: each
-// `DROP TRIGGER` goes before the other statements and each `CREATE TRIGGER` after them, so no rebuild drops it.
+// drizzle-kit does not know triggers, so a person writes one by hand, in a migration of its own:
+//   pnpm exec drizzle-kit generate --custom --name <name> --config drizzle/<Class>.config.ts
+// starts the file, and `pnpm db:generate`, run once the trigger is in it, finishes it. The trigger is kept as written:
+// each `DROP TRIGGER` goes before the other statements and each `CREATE TRIGGER` after them. A later rebuild of a table
+// the trigger names is refused, since it drops the trigger or fails under it.
 // What it cannot rewrite it refuses, naming the tables, so `db:generate` puts the class's directory back as it was.
 // Each migration is processed once: the first line of its `.sql` carries MARK, and a marked file is never read again.
 import { checkFills, splitStatements } from '@galanov-and-co/d1-migrate/rebuild-guard';
@@ -290,14 +293,20 @@ const TOKEN = new RegExp(
 );
 
 /**
- * Takes the trigger statements, each with the comments before it, out of a migration, since d1-migrate's check reads
- * every `;` as a statement's end. A trigger's body holds more of them, and ends at an `END` right after one.
+ * A `CREATE TRIGGER` or `DROP TRIGGER`: the trigger's name, its text with the comments before it, and its words in
+ * upper case, a quoted name or string being one word with its quotes.
+ * @typedef {{ name: string, text: string, words: string[] }} TriggerStatement
+ */
+
+/**
+ * Takes the trigger statements out of a migration, since d1-migrate's check reads every `;` as a statement's end. A
+ * trigger's body holds more of them, and ends at an `END` right after one.
  * @param {string} sql
- * @returns {{ sql: string, drops: string[], creates: string[] }} the rest of the migration, and the triggers
+ * @returns {{ sql: string, drops: TriggerStatement[], creates: TriggerStatement[] }} the rest of the migration, and the triggers
  */
 function takeTriggers(sql) {
   let rest = '';
-  /** @type {{ drops: string[], creates: string[] }} */
+  /** @type {{ drops: TriggerStatement[], creates: TriggerStatement[] }} */
   const taken = { drops: [], creates: [] };
   /** The statement being read: where it starts, where its last token ends, and its tokens but the comments. */
   let start = 0;
@@ -306,14 +315,17 @@ function takeTriggers(sql) {
   let tokens = [];
   const close = (/** @type {string} */ by, /** @type {number} */ at) => {
     const next = at + by.length;
-    const kind = tokens[1] === 'TRIGGER' ? tokens[0] : undefined;
-    if (kind === 'CREATE' && tokens.slice(-2).join(' ') !== '; END') {
+    const words = tokens.map((token) => token.toUpperCase());
+    const kind = words[1] === 'TRIGGER' ? words[0] : undefined;
+    if (kind === 'CREATE' && words.slice(-2).join(' ') !== '; END') {
       if (by === ';') return false;
       const line = sql.slice(start).trim().split('\n', 1)[0];
       throw new PostStepRefusal([`a trigger's body does not end with \`; END\`: ${line}`]);
     }
     if (kind === 'CREATE' || kind === 'DROP') {
-      taken[kind === 'CREATE' ? 'creates' : 'drops'].push(sql.slice(start, end).trim());
+      const name = unquote(tokens[words[2] === 'IF' ? words.indexOf('EXISTS') + 1 : 2] ?? '');
+      const statement = { name, text: sql.slice(start, end).trim(), words };
+      taken[kind === 'CREATE' ? 'creates' : 'drops'].push(statement);
       rest += by === BREAKPOINT ? by : '';
     } else rest += sql.slice(start, next);
     start = next;
@@ -323,7 +335,7 @@ function takeTriggers(sql) {
   for (const { 0: token, index } of sql.matchAll(TOKEN)) {
     if ((token === ';' || token === BREAKPOINT) && close(token, index)) continue;
     if (token.startsWith('--') || token.startsWith('/*')) continue;
-    tokens.push(token.toUpperCase());
+    tokens.push(token);
     end = index + token.length;
   }
   close('', sql.length);
@@ -331,8 +343,48 @@ function takeTriggers(sql) {
 }
 
 /**
+ * A trigger the class's objects hold: every table its text names, and the table or view it is `on`, left out when the
+ * snapshots lack it.
+ * @typedef {{ name: string, on?: string, tables: string[] }} Trigger
+ */
+
+/**
+ * The triggers a migration's `DROP TRIGGER`s leave, under its table renames.
+ * @param {Trigger[]} triggers @param {TriggerStatement[]} drops @param {Snapshot} next
+ * @returns {Trigger[]}
+ */
+function keptTriggers(triggers, drops, next) {
+  const renames = tableRenames(next);
+  const renamed = (/** @type {string} */ table) => renames.get(table) ?? table;
+  const dropped = new Set(drops.map((d) => fold(d.name)));
+  return triggers
+    .filter((t) => !dropped.has(fold(t.name)))
+    .map((t) => ({ ...t, on: t.on && renamed(t.on), tables: t.tables.map(renamed) }));
+}
+
+/**
+ * The triggers after a migration, from those before it. A dropped table takes its own with it.
+ * @param {Trigger[]} triggers @param {string} sql @param {Snapshot} next
+ * @returns {Trigger[]}
+ */
+function triggersAfter(triggers, sql, next) {
+  const { drops, creates } = takeTriggers(sql);
+  const names = [...Object.keys(next.tables), ...Object.keys(next.views ?? {})];
+  const kept = keptTriggers(triggers, drops, next);
+  const created = creates.map(({ name, text, words }) => {
+    const on = fold(unquote(words[words.indexOf('ON') + 1] ?? ''));
+    return {
+      name,
+      on: names.find((n) => fold(n) === on),
+      tables: names.filter((n) => readsTable(text, n)),
+    };
+  });
+  return [...kept.filter((t) => t.on === undefined || names.includes(t.on)), ...created];
+}
+
+/**
  * @typedef {{ sql: string, breakpoints: boolean, previousSnapshot: Snapshot | null, newSnapshot: Snapshot,
- *   withoutRowid?: string[] }} MigrationInput
+ *   withoutRowid?: string[], triggers?: Trigger[] }} MigrationInput `triggers`: those the earlier migrations left
  */
 
 /** drizzle-kit's file, read by d1-migrate's fill check before anything is rewritten. @param {MigrationInput} input */
@@ -443,6 +495,13 @@ export async function postStepMigration(input) {
   const refused = [...fillCheck({ ...input, sql })];
   if (refused.length > 0) throw new PostStepRefusal(refused);
   refused.push(...typeCheck(input));
+  for (const { name, words } of creates) {
+    if (words.includes('ROLLBACK')) {
+      refused.push(
+        `the trigger \`${name}\` uses ROLLBACK, which breaks the object: use ABORT, as in RAISE(ABORT, …), which undoes the statement and throws`,
+      );
+    }
+  }
 
   const next = input.newSnapshot;
   const statements = splitStatements(sql, input.breakpoints).map(classify);
@@ -485,7 +544,13 @@ export async function postStepMigration(input) {
   }
   const bothEdges = [...edges(prev.tables.values()), ...edges(nextTables.values())];
 
+  const kept = keptTriggers(input.triggers ?? [], drops, next);
   for (const table of new Set([...rebuiltByKit, ...rewrite])) {
+    for (const trigger of kept.filter((t) => t.tables.includes(table))) {
+      refused.push(
+        `\`${table}\` is rebuilt while the trigger \`${trigger.name}\` names it, and the rebuild drops the trigger or fails under it: drop the trigger in a migration of its own first, and create it again in one after the rebuild`,
+      );
+    }
     for (const [view, definition] of prev.views) {
       const old = [...renames].find(([, to]) => to === table)?.[0];
       if (readsTable(definition, table) || (old !== undefined && readsTable(definition, old))) {
@@ -634,8 +699,8 @@ export async function postStepMigration(input) {
   const replay = replayDrops(written, input.previousSnapshot);
   if (replay.length > 0) throw new PostStepRefusal(replay);
 
-  const body = [...drops, ...written.map((s) => s.text), ...creates]
-    .map((text) => `${text};`)
+  const body = [...drops, ...written, ...creates]
+    .map((s) => `${s.text};`)
     .join(input.breakpoints ? `${BREAKPOINT}\n` : '\n');
   return `${MARK}\n${body}\n`;
 }
@@ -665,6 +730,8 @@ export async function postStepClass({ dir, withoutRowid = [], label = dir }) {
   const writes = [];
   /** @type {Snapshot | null} */
   let previous = null;
+  /** @type {Trigger[]} */
+  let triggers = [];
   for (const entry of journal.entries) {
     const snapshotPath = path.join(dir, 'meta', snapshotName(entry.tag));
     const file = path.join(label, `${entry.tag}.sql`);
@@ -684,6 +751,7 @@ export async function postStepClass({ dir, withoutRowid = [], label = dir }) {
           previousSnapshot: previous,
           newSnapshot: snapshot,
           withoutRowid,
+          triggers,
         });
         writes.push([sqlPath, out]);
       } catch (error) {
@@ -692,6 +760,7 @@ export async function postStepClass({ dir, withoutRowid = [], label = dir }) {
         throw error;
       }
     }
+    triggers = triggersAfter(triggers, sql, snapshot);
     previous = snapshot;
   }
   for (const [file, text] of writes) writeFileSync(file, text);
