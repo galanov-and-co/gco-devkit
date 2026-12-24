@@ -1,5 +1,43 @@
 # Changelog
 
+## [11.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.5...create-gco-app-v11.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **do-scheduler:** name the calls scheduleTask, cancelTask and readTask
+* **do-scheduler:** `schedule()`, `cancel()` and `task()` are now `scheduleTask()`, `cancelTask()` and `readTask()`, with no alias. To upgrade: rename the three calls, their arguments unchanged; add `attempts` where code compares the whole result of `task()`; and read `schedule_task`, `cancel_task` or `read_task` as the `operation` of a spend-limit error and its log line. The table is unchanged, so tasks stored under 1.x run on time.
+
+### Features
+
+* **create-gco-app:** call do-scheduler 2.0 by its new names in a Durable Object host: its shell exports `scheduleTask()`, `cancelTask()` and `readTask()`. An existing host takes do-scheduler 2.0, copies the new `src/object-shell.ts` and renames its calls in the same change; until its catalog pins 2.0.0, `add durable-object` is refused ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **create-gco-app:** deploy with a Cloudflare token of the project's own: `create --cloudflare-token-secret <name>`, or `cloudflareTokenSecret` in `.gco.spec.json`, names its GitHub secret in every generated deploy workflow ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **create-gco-app:** let a Durable Object class erase its objects for good with `eraseForGood`: an erased object answers `Gone` to every later call ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **create-gco-app:** refuse a change that loses a Durable Object class: a host's `db:check-base` and every Worker deploy fail when a class is missing from the config or marked deleted, renamed or transferred. A wanted change takes the pull request label `class-change` and the deploy input `class-change` ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **create-gco-app:** report an object's last migration bookmarks, running code version and the class's own values in `objectStatus()` ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **create-gco-app:** restore a Durable Object to an earlier point: `restoreObject()` takes a bookmark, or a time in the last 30 days, and answers with the bookmark that undoes it. Until the object has restarted, every other call throws `ObjectRestoringError`, which the caller retries, and `fetch` answers 503 ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **create-gco-app:** restore a Durable Object, guard its class ([#2159](https://github.com/galanov-and-co/gco-devkit/issues/2159)) ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **create-gco-app:** serve a website at the root of a host of its own ([#1990](https://github.com/galanov-and-co/gco-devkit/issues/1990)) ([a82ab5a](https://github.com/galanov-and-co/gco-devkit/commit/a82ab5af91bbf86ea91af32f61f7cf4aa3dd11cd))
+* **create-gco-app:** verify an SSR website's release by a `deploy_check` log line of its own, so its invocation logs may be off ([069157a](https://github.com/galanov-and-co/gco-devkit/commit/069157ae7aa0549358532bc405223532bf1befc0))
+* **do-scheduler:** list the tasks being retried as retryingTasks in status() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** name the calls scheduleTask, cancelTask and readTask ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** name the calls scheduleTask, cancelTask, readTask ([#2150](https://github.com/galanov-and-co/gco-devkit/issues/2150)) ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** return a task's attempts from readTask() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** take a product's own fields in logSweepSummary() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+
+
+### Bug Fixes
+
+* **create-gco-app:** an English-only website passes its own tests ([#1998](https://github.com/galanov-and-co/gco-devkit/issues/1998)) ([b6f81d7](https://github.com/galanov-and-co/gco-devkit/commit/b6f81d7a95977663a7e56de61929720550dcc853)), refs [#1987](https://github.com/galanov-and-co/gco-devkit/issues/1987)
+* **do-scheduler:** end a run without an error when a task's handler empties the object's storage ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** keep the table and the alarm right after a transaction that is rolled back ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** repair a late alarm at the next scheduleTask() or cancelTask() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+
+
+### Dependencies
+
+* **create-gco-app:** Update first-party pins ([#2157](https://github.com/galanov-and-co/gco-devkit/issues/2157)) ([11abc28](https://github.com/galanov-and-co/gco-devkit/commit/11abc2879abc44e7267ae2f3707ff14388b5f12f))
+
 ## [10.6.5](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.4...create-gco-app-v10.6.5) (2026-12-24)
 
 
