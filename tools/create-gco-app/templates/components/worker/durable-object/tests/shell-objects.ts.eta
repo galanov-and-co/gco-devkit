@@ -1,10 +1,16 @@
-import type { DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite';
+import { drizzle, type DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite';
 
 import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
+import { standInPointInTime } from './helpers/bookmarks.js';
 
 import type { Env } from '@/env';
 import { countItems } from '@/example';
-import { ObjectShell, scheduleTask, type ClassMigrations } from '@/object-shell';
+import {
+  ObjectShell,
+  scheduleTask,
+  type ClassMigrations,
+  type ObjectShellOptions,
+} from '@/object-shell';
 
 /**
  * The shell tests' classes: test-only, exported by `tests/entry.ts` and bound by the test config. The test and the
@@ -59,11 +65,15 @@ export const OK_DELAY_MS = 60_000;
  * An object whose product hooks the tests drive by its name: `setup-throws-*` makes external data then throws,
  * `spend-cap-*` runs SQL that the test makes throw the spend-limit message, `held-create-*` holds its setup's outside
  * call open and `held-erase-*` its external delete's, `flaky-*` fails its first setup and its first external delete,
- * and a name holding `scheduled` schedules its `ok` task first, `OK_DELAY_MS` out, or due now for a name holding `due`; each counts the setups that
- * finished, and its `ok` task records its name.
+ * and a name holding `scheduled` schedules its `ok` task first, `OK_DELAY_MS` out, or due now for a name holding `due`;
+ * each counts the setups that finished, and its `ok` task records its name.
  */
 export class HookedObject extends ObjectShell<'ok', HookedObject> {
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(
+    ctx: DurableObjectState,
+    env: Env,
+    options?: Partial<ObjectShellOptions<'ok', HookedObject>>,
+  ) {
     const name = ctx.id.name ?? ctx.id.toString();
     super(ctx, env, {
       name: 'HookedObject',
@@ -106,7 +116,9 @@ export class HookedObject extends ObjectShell<'ok', HookedObject> {
         if (name.startsWith('held-erase')) await outsideCall(name, 'external delete failed');
         external.delete(name);
       },
+      ...options,
     });
+    standInPointInTime(ctx.storage);
   }
 
   /** A domain write. */
@@ -121,6 +133,21 @@ export class HookedObject extends ObjectShell<'ok', HookedObject> {
   }
 }
 
+/** A `HookedObject` whose erase is for good, with values of its own in its status, one named as the scheduler's. */
+export class ForGoodObject extends HookedObject {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, {
+      name: 'ForGoodObject',
+      eraseForGood: true,
+      status: () => ({ items: itemsIn(drizzle(ctx.storage)), paused: 'mine' }),
+    });
+  }
+
+  fetch(): Response {
+    return new Response('here');
+  }
+}
+
 /** The migrations the next `UpgradeObject` to start is constructed with; a test sets them before it starts one. */
 export const upgrade: { migrations: ClassMigrations } = { migrations: exampleMigrations };
 
@@ -128,6 +155,7 @@ export const upgrade: { migrations: ClassMigrations } = { migrations: exampleMig
 export class UpgradeObject extends ObjectShell {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env, { name: 'UpgradeObject', migrations: upgrade.migrations });
+    standInPointInTime(ctx.storage);
   }
 }
 

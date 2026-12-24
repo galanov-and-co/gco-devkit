@@ -3,6 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
+import { pointInTime, resetPointInTime } from './helpers/bookmarks.js';
 import {
   calls,
   external,
@@ -12,6 +13,9 @@ import {
   OK_DELAY_MS,
   SPEND_CAP_MESSAGE,
   upgrade,
+  type ForGoodObject,
+  type HookedObject,
+  type UpgradeObject,
 } from './shell-objects.js';
 
 <% /* import-x/order sorts the two `@/` imports by path, so the class's comes first when its stem sorts first. */ -%>
@@ -23,14 +27,17 @@ import {
 <% } -%>
 import {
   AccessorOnObjectClassError,
+  currentBookmark,
   GUARDED,
   isCreating,
+  isGone,
   isNotSetUp,
   ObjectShell,
   scheduleTask,
   shellHooks,
   SpendLimitError,
   type ClassMigrations,
+  type RestorePoint,
 } from '@/object-shell';
 <% if (!classFirst) { -%>
 <%~ classImport %>
@@ -58,6 +65,7 @@ function useHooks(): void {
 }
 
 afterEach(() => {
+  resetPointInTime();
   upgrade.migrations = exampleMigrations;
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -237,6 +245,289 @@ describe('upgrade', () => {
     expect((await stub.objectStatus()).schema).toEqual({ when: second!.when + 1000, tag: null });
     expect(migrated).toEqual([]);
   });
+});
+
+/** A log line, with the fields the tests read. */
+interface Line {
+  readonly event?: string;
+  readonly bookmark?: string;
+  readonly at?: number;
+  readonly migration?: string;
+}
+
+/** What was logged since `captureLogs()`. */
+const logged: Line[] = [];
+
+/** Keeps the console quiet and its lines in `logged`. */
+function captureLogs(): void {
+  logged.length = 0;
+  for (const method of ['info', 'log', 'warn', 'error'] as const) {
+    vi.spyOn(console, method).mockImplementation((line) => logged.push(line as Line));
+  }
+}
+
+function linesOf(event: string): Line[] {
+  return logged.filter((line) => line.event === event);
+}
+
+describe('bookmarks', () => {
+  beforeEach(captureLogs);
+
+  /** An object created with the class's first migration only. */
+  async function atFirst(name: string): Promise<DurableObjectStub<UpgradeObject>> {
+    upgrade.migrations = cut(1);
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName(name));
+    await stub.createObject();
+    return stub;
+  }
+
+  it('a start with a migration to run records and logs one bookmark first; a create and a start with none record nothing', async () => {
+    const stub = await atFirst('bookmark-one');
+    expect((await stub.objectStatus()).bookmarks).toEqual([]);
+
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const { bookmarks } = await stub.objectStatus();
+    expect(bookmarks).toHaveLength(1);
+    expect(bookmarks[0]).toMatchObject({ migration: second!.tag });
+    expect(bookmarks[0]!.bookmark).toMatch(/^bookmark-\d+$/);
+    expect(Math.abs(Date.now() - bookmarks[0]!.at)).toBeLessThan(60_000);
+    expect(linesOf('object_bookmark')).toMatchObject([
+      { objectName: 'bookmark-one', ...bookmarks[0] },
+    ]);
+
+    await evictDurableObject(stub);
+    expect((await stub.objectStatus()).bookmarks).toEqual(bookmarks);
+    expect(linesOf('object_bookmark')).toHaveLength(1);
+  });
+
+  it('a migration that fails at each of ten starts keeps the bookmark of the first', async () => {
+    const stub = await atFirst('bookmark-failing');
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const [earlier] = (await stub.objectStatus()).bookmarks;
+
+    upgrade.migrations = withFailingThird();
+    await evictDurableObject(stub);
+    const failing = env.UPGRADE_OBJECT.idFromName('bookmark-failing');
+    // Each failed start resets the object, so the next call starts it again.
+    for (let start = 0; start < 10; start++) {
+      await expect(env.UPGRADE_OBJECT.get(failing).objectStatus()).rejects.toThrow();
+    }
+    expect(linesOf('object_schema_upgrade_failed')).toHaveLength(10);
+    const recorded = linesOf('object_bookmark').filter((l) => l.migration === '0002_failing');
+    expect(recorded).toHaveLength(1);
+
+    upgrade.migrations = exampleMigrations;
+    const { bookmarks } = await env.UPGRADE_OBJECT.get(failing).objectStatus();
+    expect(bookmarks).toEqual([
+      { bookmark: recorded[0]!.bookmark, at: recorded[0]!.at, migration: '0002_failing' },
+      earlier,
+    ]);
+  });
+
+  it('a sixth bookmark drops the oldest', async () => {
+    const stub = await atFirst('bookmark-kept');
+    await runInDurableObject(stub, (_instance, state) => {
+      const entry = (n: number) => ({ bookmark: `old-${n}`, at: n, migration: `old-${n}` });
+      state.storage.kv.put('__object_bookmarks', [5, 4, 3, 2, 1].map(entry));
+    });
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const { bookmarks } = await stub.objectStatus();
+    expect(bookmarks.map((b) => b.migration)).toEqual([
+      second!.tag,
+      'old-5',
+      'old-4',
+      'old-3',
+      'old-2',
+    ]);
+  });
+
+  it('a bookmark that cannot be read is one log line, and the migration runs', async () => {
+    const stub = await atFirst('bookmark-unavailable');
+    pointInTime.currentFails = new Error('no history here');
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const status = await stub.objectStatus();
+    expect(status.schema?.tag).toBe(second!.tag);
+    expect(status.bookmarks).toEqual([]);
+    expect(linesOf('object_bookmark_unavailable')).toMatchObject([
+      { migration: second!.tag, error: 'Error: no history here' },
+    ]);
+  });
+});
+
+describe('restore', () => {
+  useHooks();
+  beforeEach(captureLogs);
+
+  function hooked(name: string): DurableObjectStub<HookedObject> {
+    return env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+  }
+
+  it('currentBookmark() is the bookmark of the object now', async () => {
+    const bookmark = await runInDurableObject(hooked('restore-current'), (instance) =>
+      currentBookmark(instance),
+    );
+    expect(bookmark).toMatch(/^bookmark-\d+$/);
+  });
+
+  it.each([
+    ['a bookmark', () => ({ bookmark: 'saved' }), 'saved'],
+    ['a time', (now: number) => ({ time: now - 60_000 }), undefined],
+  ] as const)(
+    'to %s sets that point, answers with and logs the bookmark that undoes it, then restarts the object',
+    async (kind, pointAt, expected) => {
+      const stub = hooked(`restore-${kind}`);
+      await stub.createObject();
+      const point = pointAt(Date.now()) as RestorePoint;
+      const target = expected ?? `bookmark-at-${point.time!}`;
+      starts.length = 0;
+
+      expect(await stub.restoreObject(point)).toEqual({ undoBookmark: `undo-${target}` });
+      expect(pointInTime.restores).toEqual([target]);
+      expect(linesOf('object_restore')).toMatchObject([
+        { objectName: `restore-${kind}`, bookmark: target, undoBookmark: `undo-${target}` },
+      ]);
+      expect(starts).toEqual([]);
+      // The answer has time to leave: the object still runs, and tells a caller to retry.
+      await scheduler.wait(300);
+      await expect(stub.write('before the restart')).rejects.toMatchObject({
+        name: 'ObjectRestoringError',
+        retryable: true,
+      });
+
+      // The restart breaks the stub, as any `abort()` does: the next call takes a new one.
+      await vi.waitFor(async () => expect(await hooked(`restore-${kind}`).write('after')).toBe(1), {
+        timeout: 5000,
+      });
+      expect(starts).toEqual(['HookedObject']);
+    },
+  );
+
+  it('a restore fails every other call and holds the alarm from its start; when Cloudflare refuses the bookmark the object answers again', async () => {
+    clockAhead();
+    const name = 'restore-held-scheduled-due';
+    const stub = hooked(name);
+    await stub.createObject();
+    let release = (): void => undefined;
+    pointInTime.hold = new Promise((resolve) => (release = resolve));
+    pointInTime.restoreFails = new Error('no such bookmark');
+    const outcome = await runInDurableObject(stub, async (instance) => {
+      const restore = instance.restoreObject({ bookmark: 'unknown' }).catch(String);
+      const alarm = instance.alarm();
+      const failure = (call: () => unknown): Promise<string> =>
+        Promise.resolve()
+          .then(call)
+          .then(JSON.stringify, (error: Error) => error.name);
+      const during = [
+        await failure(() => instance.write('during')),
+        await failure(() => instance.createObject()),
+        await failure(() => instance.restoreObject({ bookmark: 'second' })),
+        await failure(() => instance.eraseObject()),
+        await failure(() => scheduleTask(instance, 'ok', { at: Date.now() })),
+      ];
+      const ran = calls.tasks.includes(name);
+      release();
+      const answer = await restore;
+      await alarm;
+      return { during, ran, answer };
+    });
+    expect(outcome).toEqual({
+      during: Array.from({ length: 5 }, () => 'ObjectRestoringError'),
+      ran: false,
+      answer: 'Error: no such bookmark',
+    });
+    expect(pointInTime.restores).toEqual([]);
+    expect(calls.tasks).toContain(name);
+    expect(await stub.write('after')).toBe(1);
+  });
+
+  it('two restores as the first calls after a start: one is set, the other fails, and the alarm then runs nothing', async () => {
+    clockAhead();
+    const name = 'restore-twice-scheduled-due';
+    const stub = hooked(name);
+    await stub.createObject();
+    await runInDurableObject(stub, (_instance, { storage }) => storage.deleteAlarm());
+    await evictDurableObject(stub);
+    const answers = await runInDurableObject(stub, async (instance) => {
+      const settled = await Promise.allSettled([
+        instance.restoreObject({ bookmark: 'first' }),
+        instance.restoreObject({ bookmark: 'second' }),
+      ]);
+      await instance.alarm();
+      return settled;
+    });
+    expect(answers).toMatchObject([
+      { status: 'rejected', reason: { name: 'ObjectRestoringError' } },
+      { status: 'fulfilled', value: { undoBookmark: 'undo-second' } },
+    ]);
+    expect(pointInTime.restores).toEqual(['second']);
+    expect(calls.tasks).not.toContain(name);
+  });
+
+  it('during a restore `fetch` answers 503, and an erase for good fails and leaves no mark', async () => {
+    const stub = env.FOR_GOOD_OBJECT.get(env.FOR_GOOD_OBJECT.idFromName('restore-good'));
+    await stub.createObject();
+    await stub.restoreObject({ bookmark: 'saved' });
+    const fetched = await stub.fetch('http://object/');
+    expect([fetched.status, await fetched.json()]).toEqual([
+      503,
+      { restoring: true, method: 'fetch' },
+    ]);
+    await expect(stub.eraseObject()).rejects.toThrow('being restored');
+    const mark = await runInDurableObject(stub, (_instance, { storage }) =>
+      storage.kv.get('__object_erased'),
+    );
+    expect(mark).toBeUndefined();
+  });
+
+  it('an object not set up takes a bookmark, so a restore to before it was created can be undone', async () => {
+    const stub = hooked('restore-not-set-up');
+    expect(await stub.restoreObject({ bookmark: 'undo' })).toEqual({ undoBookmark: 'undo-undo' });
+    expect(pointInTime.restores).toEqual(['undo']);
+  });
+
+  it.each([
+    ['a time in the future', () => ({ time: Date.now() + 60_000 })],
+    ['a time over 30 days ago', () => ({ time: Date.now() - 30 * 86_400_000 - 60_000 })],
+    ['a time that is no number', () => ({ time: Number.NaN })],
+    ['both a bookmark and a time', () => ({ bookmark: 'a', time: Date.now() })],
+    ['neither', () => ({})],
+    ['an empty bookmark', () => ({ bookmark: '' })],
+  ])('refuses %s, with nothing set', async (what, point) => {
+    const stub = hooked(`restore-refused-${what}`);
+    await stub.createObject();
+    await expect(stub.restoreObject(point() as RestorePoint)).rejects.toThrow('restoreObject()');
+    expect(pointInTime.restores).toEqual([]);
+    expect(await stub.write('still there')).toBe(1);
+  });
+
+  it.each([
+    ['a time on an object not set up', 'restore-refused-time', false, { time: 0 }],
+    ['any restore during a create', 'held-create-restore', false, { bookmark: 'a' }],
+    ['any restore during an erase', 'held-erase-restore', true, { bookmark: 'a' }],
+  ] as const)(
+    'answers "not set up" to %s, with nothing set',
+    async (_what, name, created, point) => {
+      const stub = hooked(name);
+      if (created) await stub.createObject();
+      const outside = created
+        ? stub.eraseObject()
+        : name.startsWith('held')
+          ? stub.createObject()
+          : undefined;
+      if (outside !== undefined) await vi.waitFor(() => expect(held.has(name)).toBe(true));
+      const at = 'time' in point ? { time: Date.now() - 1000 } : point;
+      expect(await stub.restoreObject(at)).toEqual({ notSetUp: true, method: 'restoreObject' });
+      if (outside !== undefined) {
+        await runInDurableObject(stub, () => held.get(name)!(false));
+        await outside;
+      }
+      expect(pointInTime.restores).toEqual([]);
+    },
+  );
 });
 
 describe('create', () => {
@@ -501,6 +792,7 @@ describe('guard', () => {
       'eraseObject',
       'objectStatus',
       'resetSchedulerBreaker',
+      'restoreObject',
     ]);
   });
 
@@ -583,24 +875,168 @@ describe('erase', () => {
     expect(await stub.eraseObject()).toEqual({ notSetUp: true, method: 'eraseObject' });
   });
 
-  it("objectStatus() reports the schema version and the scheduler's status", async () => {
+  it("objectStatus() reports the schema version, the running version and the scheduler's status", async () => {
     const stub = examples.get(examples.idFromName('erase-status'));
     await stub.createObject();
     const alarm = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
     expect(await stub.objectStatus()).toEqual({
       schema: { when: second!.when, tag: second!.tag },
+      bookmarks: [],
       nextAlarm: alarm,
       paused: false,
       trip: null,
       failedTaskCount: 0,
       failedTasks: [],
       retryingTasks: [],
+      version: env.CF_VERSION_METADATA,
+      own: {},
     });
   });
 });
 
 // The scheduler across the create and the erase: the setup's `scheduleTask()`, an alarm during a held setup or a held
 // external delete, and a retried setup.
+it("objectStatus() lists the class's own values apart from the shell's, which they cannot replace", async () => {
+  const stub = env.FOR_GOOD_OBJECT.get(env.FOR_GOOD_OBJECT.idFromName('own-status'));
+  await stub.createObject();
+  await stub.write('a');
+  const status = await stub.objectStatus();
+  expect(status.own).toEqual({ items: 1, paused: 'mine' });
+  expect(status.paused).toBe(false);
+});
+
+describe('erase for good', () => {
+  function forGood(name: string): DurableObjectStub<ForGoodObject> {
+    return env.FOR_GOOD_OBJECT.get(env.FOR_GOOD_OBJECT.idFromName(name));
+  }
+
+  /** Gains an entry at each `deleteAll()` of the running instance. */
+  function countDeletes(stub: DurableObjectStub<ForGoodObject>): Promise<true[]> {
+    const deletes: true[] = [];
+    return runInDurableObject(stub, (_instance, { storage }) => {
+      const deleteAll = storage.deleteAll.bind(storage);
+      storage.deleteAll = (options) => {
+        deletes.push(true);
+        return deleteAll(options);
+      };
+      return deletes;
+    });
+  }
+
+  /** What each call answers on an object erased for good. */
+  async function answers(stub: DurableObjectStub<ForGoodObject>): Promise<unknown[]> {
+    const fetched = await stub.fetch('http://object/');
+    return [
+      await stub.write('late'),
+      await stub.createObject(),
+      await stub.restoreObject({ bookmark: 'before' }),
+      await stub.objectStatus(),
+      [fetched.status, await fetched.json()],
+      await stub.eraseObject(),
+    ];
+  }
+
+  const goneTo = (method: string) => ({ gone: true, method });
+  const ALL_GONE = [
+    ...['write', 'createObject', 'restoreObject', 'objectStatus'].map(goneTo),
+    [410, goneTo('fetch')],
+    undefined,
+  ];
+
+  it('every call is answered "gone", a create included, in the same instance and after a restart; a second erase is done', async () => {
+    clockAhead();
+    const name = 'good-scheduled-due';
+    const stub = forGood(name);
+    await stub.createObject();
+    await stub.write('a');
+    await stub.eraseObject();
+
+    const deletes = await countDeletes(stub);
+    expect(await answers(stub)).toEqual(ALL_GONE);
+    expect(deletes).toHaveLength(0);
+    await evictDurableObject(stub);
+    expect(await answers(stub)).toEqual(ALL_GONE);
+    expect(isGone(await stub.createObject())).toBe(true);
+    expect(pointInTime.restores).toEqual([]);
+
+    await runInDurableObject(stub, (instance) => instance.alarm());
+    expect(calls.tasks).not.toContain(name);
+    expect(await tablesOf(stub)).toEqual({});
+  });
+
+  it('without the option, an erased object can be created again', async () => {
+    const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('erase-again'));
+    await stub.createObject();
+    await stub.eraseObject();
+    await stub.createObject();
+    expect(await stub.write('again')).toBe(1);
+  });
+
+  it('the mark is written in the same step as `deleteAll()`', async () => {
+    const stub = forGood('good-atomic');
+    await stub.createObject();
+    const marks = await runInDurableObject(stub, async (instance, { storage }) => {
+      const seen: unknown[] = [];
+      const deleteAll = storage.deleteAll.bind(storage);
+      storage.deleteAll = (options) => {
+        // Runs once the step that called `deleteAll()` ends, before anything that awaited it.
+        queueMicrotask(() => seen.push(storage.kv.get('__object_erased')));
+        return deleteAll(options);
+      };
+      await instance.eraseObject();
+      return seen;
+    });
+    expect(marks).toEqual([true]);
+  });
+
+  it('an object never set up is marked with nothing deleted outside, and a late create finds it gone', async () => {
+    const stub = forGood('good-never');
+    await stub.eraseObject();
+    expect(calls.externalRead.has('good-never')).toBe(false);
+    await evictDurableObject(stub);
+    expect(await stub.createObject()).toEqual(goneTo('createObject'));
+  });
+
+  it('an erase during a create waits for it, then erases what it made; a second erase joins the first', async () => {
+    const name = 'held-create-good';
+    const stub = forGood(name);
+    const create = stub.createObject();
+    await vi.waitFor(() => expect(held.has(name)).toBe(true));
+    const deletes = await countDeletes(stub);
+    const erases = [stub.eraseObject(), stub.eraseObject()];
+    const late = stub.createObject();
+    expect(await stub.write('during')).toEqual({ notSetUp: true, method: 'write' });
+    await runInDurableObject(stub, () => held.get(name)!(false));
+
+    expect(await create).toBeUndefined();
+    expect(await Promise.all(erases)).toEqual([undefined, undefined]);
+    expect(deletes).toHaveLength(1);
+    expect(await late).toEqual(goneTo('createObject'));
+    expect(calls.externalRead.get(name)).toBe(0);
+  });
+
+  it('a failed setup and a failed erase leave no mark: the object can be created, then erased', async () => {
+    const stub = forGood('flaky-good');
+    await runInDurableObject(stub, async (instance) => {
+      await expect(instance.createObject()).rejects.toThrow('setup failed');
+      await instance.createObject();
+      expect(instance.write('kept')).toBe(1);
+    });
+    await stub.eraseObject();
+    expect(await stub.write('late')).toEqual(goneTo('write'));
+
+    const erasing = forGood('held-erase-good');
+    await erasing.createObject();
+    await runInDurableObject(erasing, async (instance) => {
+      const erase = instance.eraseObject().catch(String);
+      await vi.waitFor(() => expect(held.has('held-erase-good')).toBe(true));
+      held.get('held-erase-good')!(true);
+      expect(await erase).toBe('Error: external delete failed');
+      expect(instance.write('kept')).toBe(1);
+    });
+  });
+});
+
 describe('create and erase race with the scheduler', () => {
   /** Settles the outside call `name` holds open, once the object has made it. */
   async function settle(stub: DurableObjectStub, name: string, fails: boolean): Promise<void> {

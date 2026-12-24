@@ -62,6 +62,13 @@ on:
         required: false
         type: boolean
         default: false
+      class-change:
+        description: >-
+          Set true to let the deploy drop a Durable Object class Cloudflare holds for the Worker, or mark it deleted,
+          renamed or transferred. Without it such a deploy fails before upload, on staging too.
+        required: false
+        type: boolean
+        default: false
       cloudflare-api-token-secret:
         description: >-
           The name of the secret holding the Cloudflare token, read in the jobs that set `environment:`. A caller
@@ -238,8 +245,8 @@ jobs:
     #   before it, the longest was 65 s (n=4 gco-iam runs, 2026-08-13 to 2026-08-28). Departs from 2 x measured (5):
     #   one success exercises no wait. Analytic bound of each step at its limits, in minutes: the job's other steps
     #   1.1 (the longest run before the check); wrangler reader install 2; route check 0.5 per declared zone (2
-    #   requests per zone, 15 s each), 1 for the IAM Worker's two zones. Worst case about 4 min with two zones;
-    #   doubled and rounded up to 5: 10.
+    #   requests per zone, 15 s each), 1 for the IAM Worker's two zones; class check 1 (at most 4 requests, 15 s
+    #   each). Worst case about 5 min with two zones; doubled: 10.
     timeout-minutes: 10
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
@@ -269,15 +276,17 @@ jobs:
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
-      # Before the migration: a deploy the route guard refuses must change nothing, the database
+      # Before the migration: a deploy the route or the class guard refuses must change nothing, the database
       # included. `deploy-workers` checks again before it uploads.
-      - name: Check routes before the migration
+      - name: Check routes and classes before the migration
         uses: galanov-and-co/gco-devkit/.github/actions/check-routes@v1
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
+          class-change: ${{ inputs.class-change }}
           cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
+          cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 
       - name: Apply D1 migrations
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
@@ -374,8 +383,8 @@ jobs:
     #   gco-iam, 2026-08-28 to 2026-10-03). Departs from 2 x measured (5): one success exercises no retry or wait.
     #   Analytic bound of each step at its limits, in minutes: the job's other steps 0.75; wrangler reader install
     #   2; route guard 1 per declared zone (2 requests per zone in each of the two checks, 15 s each), 2 for the IAM
-    #   Worker's two zones; read-back 4.25 (4 status reads cut at 60 s, 5 s apart: 255 s). Worst case about 9 min
-    #   with two zones; doubled and rounded up to 5: 20.
+    #   Worker's two zones; class guard 1 (at most 4 requests, 15 s each); read-back 4.25 (4 status reads cut at
+    #   60 s, 5 s apart: 255 s). Worst case about 10 min with two zones; doubled: 20.
     timeout-minutes: 20
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
@@ -436,6 +445,7 @@ jobs:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
+          class-change: ${{ inputs.class-change }}
           cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
           cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 

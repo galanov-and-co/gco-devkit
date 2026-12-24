@@ -237,6 +237,7 @@ export const WEBSITE_I18N_CLOSURE: readonly string[] = [
   'src/i18n/server-t/time-zone.ts',
   'src/locale-router.ts',
   'src/middleware.ts',
+  'src/utils/deploy-check.ts',
   'src/utils/staging-noindex.ts',
 ];
 

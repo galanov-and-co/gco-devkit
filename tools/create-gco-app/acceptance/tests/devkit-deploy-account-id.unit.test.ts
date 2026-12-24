@@ -1,13 +1,13 @@
 /**
- * UNIT — the Cloudflare account id reaches every wrangler step of `gco-workers-deploy.yml`, and only those.
+ * UNIT — the Cloudflare account id reaches every step of `gco-workers-deploy.yml` that addresses the account, and only those.
  *
  * Without `CLOUDFLARE_ACCOUNT_ID` wrangler has to look the account up; Cloudflare documents the variable with
  * account-owned tokens. So the reusable takes an optional account-id secret, `CLOUDFLARE__CI_PROD__ACCOUNT_ID`, and
- * hands it to the two
- * actions that run wrangler against the API: `deploy-workers` sets it on the deploy and the read-back, and
- * `apply-d1-migrations` gives it to wrangler-action as `accountId`, the one place wrangler-action reads it from.
- * The route guard addresses zones, never the account, so neither guard step nor `check-routes` takes it. Unset,
- * the value is empty, and wrangler treats an empty value as unset. The secret is read by the name the input
+ * hands it to the
+ * actions that read or change the account: `deploy-workers` sets it on the class guard, the deploy and the read-back,
+ * `apply-d1-migrations` gives it to wrangler-action as `accountId`, the one place wrangler-action reads it from, and
+ * `check-routes` sets it on the class guard. The route guard addresses zones, never the account. Unset, the value is
+ * empty: wrangler treats that as unset, and the class guard looks the account up. The secret is read by the name the input
  * `cloudflare-account-id-secret` gives, which defaults to that full name; no old-name fallback remains.
  */
 
@@ -30,7 +30,7 @@ interface Input {
 }
 
 const WORKFLOW = '.github/workflows/gco-workers-deploy.yml';
-const TAKERS = ['apply-d1-migrations', 'deploy-workers'];
+const TAKERS = ['apply-d1-migrations', 'check-routes', 'deploy-workers'];
 const SECRET = '${{ secrets[inputs.cloudflare-account-id-secret] }}';
 const INPUT = '${{ inputs.cloudflare-account-id }}';
 
@@ -64,7 +64,7 @@ describe('gco-workers-deploy.yml', () => {
     expect(workflow.on.workflow_call.secrets['CLOUDFLARE_ACCOUNT_ID']).toBeUndefined();
   });
 
-  it('passes the secret to the actions that run wrangler, and to no other', () => {
+  it('passes the secret to the actions that address the account, and to no other', () => {
     const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
     const given = steps.filter((step) => step.with?.['cloudflare-account-id'] !== undefined);
     expect(given.map(actionOf).sort()).toEqual(TAKERS);
@@ -113,25 +113,26 @@ it('no run: script reads it: only env and wrangler-action carry it', () => {
     expect(step.run, step.name).not.toMatch(/CLOUDFLARE_ACCOUNT_ID|CLOUDFLARE__CI_PROD__ACCOUNT_ID|cloudflare-account-id/);
 });
 
-it('deploy-workers sets it on the deploy and the read-back alone, never on the route guard', () => {
+it('deploy-workers sets it on the class guard, the deploy and the read-back alone, never on the route guard', () => {
   const steps = action('deploy-workers').runs.steps;
+  const setting = [
+    'Check Durable Object classes before the deploy',
+    'Deploy to ${{ inputs.environment }}',
+    'Read back the deployed version',
+  ];
   expect(
     steps.filter((step) => step.env?.['CLOUDFLARE_ACCOUNT_ID'] === INPUT).map((step) => step.name),
-  ).toEqual(['Deploy to ${{ inputs.environment }}', 'Read back the deployed version']);
-  const others = steps.filter(
-    (step) =>
-      !['Deploy to ${{ inputs.environment }}', 'Read back the deployed version'].includes(
-        step.name ?? '',
-      ),
-  );
+  ).toEqual(setting);
+  const others = steps.filter((step) => !setting.includes(step.name ?? ''));
   for (const step of others) expect(namesIt(step.env), step.name).toBe(false);
   const guards = steps.filter((step) => step.run?.includes('route-guard.mjs'));
   expect(guards).toHaveLength(2);
   for (const step of guards) expect(step.env?.['CLOUDFLARE_ACCOUNT_ID'], step.name).toBeUndefined();
 });
 
-it('check-routes neither takes nor sets it: the route guard addresses zones', () => {
+it('check-routes sets it on the class guard alone: the route guard addresses zones', () => {
   const { inputs, runs } = action('check-routes');
-  expect(inputs['cloudflare-account-id']).toBeUndefined();
-  for (const step of runs.steps) expect(namesIt(step.env), step.name).toBe(false);
+  expect(inputs['cloudflare-account-id']).toMatchObject({ required: false, default: '' });
+  const setting = runs.steps.filter((step) => namesIt(step.env));
+  expect(setting.map((step) => step.name)).toEqual(['Check Durable Object classes']);
 });

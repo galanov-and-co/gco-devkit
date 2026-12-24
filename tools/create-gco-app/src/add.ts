@@ -100,7 +100,7 @@ import {
   type TemplateContext,
 } from './engine/template.js';
 import { BINDING_KINDS } from './scaffold/binding-kinds.js';
-import type { DatabaseResource, DatabaseType } from './manifest/read.js';
+import type { DatabaseResource, DatabaseType, GcoSpec } from './manifest/read.js';
 import { assertProductSyncable, projectI18nTool, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import {
   componentCatalogNames,
@@ -661,6 +661,7 @@ export async function addComponent(
     org: manifest.spec.org,
     orgRepo: `${manifest.spec.org}/${manifest.name}`,
     domain: manifest.spec.domain,
+    cloudflareTokenSecret: manifest.spec.cloudflareTokenSecret,
     componentName: name,
     componentPath,
     components: allComponentsAfterAdd,
@@ -1126,6 +1127,7 @@ export async function addDatabase(
     org: manifest.spec.org,
     orgRepo: `${manifest.spec.org}/${manifest.name}`,
     domain: manifest.spec.domain,
+    cloudflareTokenSecret: manifest.spec.cloudflareTokenSecret,
     dbName: name,
     dbPath,
     databases: databasesAfterAdd,
@@ -1333,6 +1335,7 @@ export async function addSchema(
     org: manifest.spec.org,
     orgRepo: `${manifest.spec.org}/${manifest.name}`,
     domain: manifest.spec.domain,
+    cloudflareTokenSecret: manifest.spec.cloudflareTokenSecret,
     dbName,
     dbPath: db.path,
     schemaName,
@@ -1417,7 +1420,7 @@ function kindList(): string {
 
 /** The render context of `component` among `components`, for a project read from its manifest. */
 function componentRenderContext(
-  manifest: { name: string; spec: { org: string; domain: string; databases: DatabaseResource[] } },
+  manifest: { name: string; spec: Omit<GcoSpec, 'components'> },
   component: Component,
   components: Component[],
 ): TemplateContext {
@@ -1426,6 +1429,7 @@ function componentRenderContext(
     org: manifest.spec.org,
     orgRepo: `${manifest.spec.org}/${manifest.name}`,
     domain: manifest.spec.domain,
+    cloudflareTokenSecret: manifest.spec.cloudflareTokenSecret,
     componentName: component.name,
     componentPath: component.path,
     components,

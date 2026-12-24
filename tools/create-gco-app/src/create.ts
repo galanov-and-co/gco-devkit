@@ -88,6 +88,8 @@ export interface CreateOptions {
    * shape: the templates read their languages from what `gco-i18n sync` writes.
    */
   i18n?: I18nBlock;
+  /** The spec's `cloudflareTokenSecret` (`--cloudflare-token-secret`); omitted, the spec holds none. */
+  cloudflareTokenSecret?: string | undefined;
   /**
    * The workers, of `components.worker` or `durableObjects`, that take the i18n part (`--i18n`); every other worker
    * carries no i18n.
@@ -220,7 +222,7 @@ async function preflight(targetDir: string): Promise<void> {
 
 async function writeRootManifest(
   targetDir: string,
-  options: Pick<CreateOptions, 'projectName' | 'org' | 'domain'> & { i18n: I18nBlock },
+  options: Pick<CreateOptions, 'projectName' | 'org' | 'domain' | 'cloudflareTokenSecret'> & { i18n: I18nBlock },
   context: TemplateContext,
 ): Promise<void> {
   const pkgTemplatePath = path.join(TEMPLATES_DIR, 'root', 'package.json.eta');
@@ -240,6 +242,7 @@ async function writeRootManifest(
     org: options.org,
     domain: options.domain,
     i18n: options.i18n,
+    cloudflareTokenSecret: options.cloudflareTokenSecret,
     components: [],
     databases: [],
   };
@@ -711,6 +714,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     org,
     orgRepo: `${org}/${projectName}`,
     domain,
+    cloudflareTokenSecret: options.cloudflareTokenSecret,
     componentName: '',
     componentPath: '',
     components: requestedComponents,
@@ -725,7 +729,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   };
 
   // 4. Write root manifest
-  await writeRootManifest(targetDir, { projectName, org, domain, i18n }, rootContext);
+  const { cloudflareTokenSecret } = options;
+  await writeRootManifest(targetDir, { projectName, org, domain, i18n, cloudflareTokenSecret }, rootContext);
 
   // 5. Scaffold root files (includes e2e/ subtree)
   await scaffoldRoot(targetDir, rootContext);

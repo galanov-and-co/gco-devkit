@@ -671,6 +671,7 @@ describe('configFor: the config the tail reads', () => {
 interface CfVerifyModule {
   cfTailArgs: (worker: string, versionId: string) => string[];
   cfProbeBlocker: (worker: unknown) => string | undefined;
+  runMarker: (env: Record<string, string>) => string;
   configFor: (
     servicePath: string,
     environment: string,
@@ -694,15 +695,55 @@ describe('the version probe of a Build Output release', () => {
   it.each([
     [undefined, /does not turn observability on/],
     [{ enabled: false }, /does not turn observability on/],
-    [{ enabled: true, logs: { invocationLogs: false } }, /invocation logs off/],
-    [{ enabled: true, logs: { enabled: false } }, /invocation logs off/],
+    [{ enabled: true, logs: { enabled: false } }, /turns Workers Logs off/],
   ])('cfProbeBlocker: observability %j cannot show the probe', (observability, reason) => {
     expect(cfVerify.cfProbeBlocker({ name: 'w', observability })).toMatch(reason);
   });
 
-  it('cfProbeBlocker: observability on, invocation logs not turned off, is no blocker', () => {
+  it('cfProbeBlocker: observability on is no blocker, with invocation logs on or off', () => {
     expect(cfVerify.cfProbeBlocker({ observability: { enabled: true } })).toBeUndefined();
     expect(cfVerify.cfProbeBlocker({ observability: { enabled: true, logs: { invocationLogs: true } } })).toBeUndefined();
+    expect(cfVerify.cfProbeBlocker({ observability: { enabled: true, logs: { invocationLogs: false } } })).toBeUndefined();
+  });
+
+  it('the marker has the one form the website logs, in CI and by hand', () => {
+    const source = readFileSync(
+      path.join(DEVKIT_ROOT, 'tools/create-gco-app/templates/components/website/src/utils/deploy-check.ts'),
+      'utf-8',
+    );
+    const form = new RegExp(/^const MARK = \/(.+)\/;$/m.exec(source)?.[1] ?? 'the template has no MARK');
+    expect(cfVerify.runMarker({ GITHUB_RUN_ID: '19283746551', GITHUB_RUN_ATTEMPT: '2' })).toBe('19283746551-2');
+    expect(cfVerify.runMarker({ GITHUB_RUN_ID: '19283746551', GITHUB_RUN_ATTEMPT: '2' })).toMatch(form);
+    expect(cfVerify.runMarker({})).toMatch(form);
+  });
+
+  // The log a website with invocation logs off gives: its own lines, each under the version that wrote it, of which
+  // the tail prints those its filter asks for.
+  it.each([
+    ['the released version answers', 'v2', 'pass'],
+    ['another version answers', 'v1', 'fail'],
+  ] as const)('log lines alone: %s', async (_case, answering, result) => {
+    const marker = `4711-${answering.slice(1)}`;
+    const [, , , , , filters] = cfVerify.cfTailArgs('spk-web-staging', 'v2');
+    const recorded = ['other_event', 'deploy_check'].map((event) => ({
+      source: { event, level: 'info', ...(event === 'deploy_check' ? { mark: marker } : {}) },
+      $workers: { event: { request: { path: '/' } }, scriptVersion: { id: answering } },
+    }));
+    const code = `
+      const { value } = JSON.parse(process.argv[1]).filters[0];
+      for (const line of ${JSON.stringify(recorded)})
+        if (line.$workers.scriptVersion.id === value) console.log(JSON.stringify(line));
+      setInterval(() => {}, 1000);`;
+    const row = await check(
+      'Version probe',
+      { versionId: 'v2', hasMain: true, cfWorker: 'spk-web-staging', marker },
+      {
+        spawnTail: () => spawn(process.execPath, ['-e', code, filters ?? ''], { stdio: ['ignore', 'pipe', 'pipe'] }),
+        ...(result === 'fail' ? { tailTimeoutMs: 1200 } : {}),
+      },
+    );
+    expect(row.result, row.detail).toBe(result);
+    if (result === 'fail') expect(row.detail).toContain('must write the `deploy_check` line');
   });
 
   it('configFor: the Worker by name, its bundle as main, with no wrangler reader', async () => {

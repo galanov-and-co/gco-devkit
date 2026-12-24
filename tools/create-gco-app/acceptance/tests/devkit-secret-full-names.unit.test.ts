@@ -1,7 +1,7 @@
 /**
  * UNIT — the CI secret names (`portfolio/rules/secrets.md` §7): every
  * `gco-*` reusable declares and reads each renamed CI secret under its full name alone, with no old-name fallback (the
- * last was `CLOUDFLARE_API_TOKEN`), and `gco-workers-deploy.yml` reads its Cloudflare token and account id by a name its caller may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
+ * last was `CLOUDFLARE_API_TOKEN`), and every deploy workflow reads its Cloudflare token by a name its caller may set. That such a read reaches an environment secret the reusable does not declare, when the caller passes
  * `secrets: inherit`, was measured once: a one-off proof run in gco-devkit on 2026-11-13 (the PR that added this
  * file cites the run) read both an undeclared and a declared stub of the environment its job bound. The proof
  * workflows were then removed; this file holds the read shape that relies on it.
@@ -80,24 +80,27 @@ describe('no reusable keeps an old secret name', () => {
     expect(using).toEqual({});
   });
 
-  it('gco-workers-deploy.yml reads its token and account id through its inputs alone', () => {
-    const exprs = expressions(read('gco-workers-deploy.yml'));
-    expect(exprs.filter((e) => e.includes('secrets[inputs.cloudflare-api-token-secret]'))).toEqual(
-      Array(3).fill('secrets[inputs.cloudflare-api-token-secret]'),
-    );
-    expect(exprs.filter((e) => e.includes('secrets[inputs.cloudflare-account-id-secret]'))).toEqual(
-      Array(2).fill('secrets[inputs.cloudflare-account-id-secret]'),
-    );
+  // An `||` after the read would deploy with another token when the named secret is empty.
+  it.each([
+    ['gco-workers-deploy.yml', 3],
+    ['gco-website-deploy-staging.yml', 2],
+    ['gco-website-deploy-production.yml', 2],
+    ['gco-release-deploy-staging.yml', 2],
+  ])('%s reads its Cloudflare token by the name it is given, the shared one by default, and no other', (file, reads) => {
+    const tokenReads = expressions(read(file)).filter((e) => /secrets.*(TOKEN|token)/.test(e) && /CLOUDFLARE|cloudflare/.test(e));
+    expect(tokenReads).toEqual(Array(reads).fill('secrets[inputs.cloudflare-api-token-secret]'));
+    expect(load(file).on.workflow_call?.inputs?.['cloudflare-api-token-secret']).toMatchObject({
+      required: false,
+      type: 'string',
+      default: 'CLOUDFLARE__CI__WORKERS_RW_TOKEN',
+    });
   });
 
-  it.each([
-    'gco-release-deploy-staging.yml',
-    'gco-website-deploy-production.yml',
-    'gco-website-deploy-staging.yml',
-  ])('%s reads the Workers token by its full name alone', (file) => {
-    const reads = expressions(read(file)).filter((e) => e.includes('CLOUDFLARE'));
-    expect(reads.length).toBeGreaterThan(0);
-    for (const e of reads) expect(e).toBe('secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN');
+  it('gco-workers-deploy.yml reads its account id through its input alone', () => {
+    const exprs = expressions(read('gco-workers-deploy.yml'));
+    expect(exprs.filter((e) => e.includes('secrets[inputs.cloudflare-account-id-secret]'))).toEqual(
+      Array(3).fill('secrets[inputs.cloudflare-account-id-secret]'),
+    );
   });
 });
 

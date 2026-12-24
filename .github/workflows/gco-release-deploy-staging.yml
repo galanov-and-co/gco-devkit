@@ -48,6 +48,14 @@ on:
         required: false
         type: string
         default: ''
+      cloudflare-api-token-secret:
+        description: >-
+          The name of the secret holding the Cloudflare token, read in the job that sets `environment:`. A caller
+          with a token of its own names it here and calls with `secrets: inherit`. No other name is read: the deploy
+          stops when that secret is empty.
+        required: false
+        type: string
+        default: CLOUDFLARE__CI__WORKERS_RW_TOKEN
     secrets:
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
@@ -295,7 +303,7 @@ jobs:
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ env.WRANGLER_ENV }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
 
       - name: Verify the live site
         if: inputs.verify-url != '' && steps.route.outputs.target == 'workers' && steps.route.outputs.frontend == 'true'
@@ -308,7 +316,7 @@ jobs:
           # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
           # https://example.com/admin/ for a frontend that serves a path (several on one host).
           version-probe-path: /
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+          cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
 
       - name: Post-deploy smoke check
         if: inputs.smoke-check-urls != '' && steps.route.outputs.target != 'skip'

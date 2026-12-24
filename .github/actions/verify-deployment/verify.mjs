@@ -22,10 +22,13 @@
  *    A Build Output release (deployed by cf) is probed with `cf observability tail --worker <name>`
  *    filtered to the version (`cfTailArgs`), from the locked cf (CF_BIN) in an empty directory
  *    outside the checkout (PROBE_DIR; default `$RUNNER_TEMP/gco-cf-probe`, or a fresh one under
- *    the system temp directory when RUNNER_TEMP is unset). It streams Workers Logs invocation
- *    events, which carry the request headers (a header named like `x-deploy-check` is not
- *    redacted). The Build Output's Worker config must turn observability and its invocation logs
- *    on, else the probe fails before any tail with that reason (`cfProbeBlocker`).
+ *    the system temp directory when RUNNER_TEMP is unset). It streams Workers Logs, where the
+ *    website writes one `deploy_check` line with the marker of a request marked in this script's
+ *    form, digits-digits (`src/utils/deploy-check.ts` in create-gco-app's website template). An
+ *    invocation log shows the marker too, in the request headers, so a website without that line
+ *    passes while its invocation logs are on. The Build Output's Worker config must turn
+ *    observability and Workers Logs on, else the probe fails before any tail with that reason
+ *    (`cfProbeBlocker`).
  * 5. Project hook: <service-path>/scripts/verify-deploy.sh, run with $1 = site URL and
  *    DEPLOY_ENVIRONMENT set. The Cloudflare token is removed from its environment. It is killed
  *    after 3 minutes, the figure the deploy jobs' timeout-minutes are derived from.
@@ -48,6 +51,9 @@ export const MARKER_HEADER = 'x-deploy-check';
 
 /** Every request this script makes is bounded: a hung connection fails its check instead of the job. */
 export const FETCH_TIMEOUT_MS = 15_000;
+
+const CF_LINE_HINT =
+  "With invocation logs off, the website must write the `deploy_check` line (create-gco-app's src/utils/deploy-check.ts).";
 
 /** `o.tailTarget`: the config arguments the tail ran with (`configFor`); a static Worker's are `--env <env>`. */
 function tailFailureHint(o) {
@@ -89,14 +95,19 @@ export function cfTailArgs(worker, versionId) {
   return ['observability', 'tail', '--worker', worker, '--filters', JSON.stringify(filters)];
 }
 
+/** The marker of one run. The website logs no other form, so a run by hand sends digits too. */
+export function runMarker(env) {
+  return `${env.GITHUB_RUN_ID ?? process.pid}-${env.GITHUB_RUN_ATTEMPT ?? Date.now()}`;
+}
+
 /** Why `cf observability tail` cannot see the probe for this Build Output Worker config, or undefined. */
 export function cfProbeBlocker(worker) {
   const observability = worker?.observability;
   if (observability?.enabled !== true) {
     return 'the Worker config does not turn observability on, so Workers Logs record no request for the tail';
   }
-  if (observability.logs?.enabled === false || observability.logs?.invocationLogs === false) {
-    return 'the Worker config turns Workers Logs invocation logs off, so the tail sees no request';
+  if (observability.logs?.enabled === false) {
+    return 'the Worker config turns Workers Logs off, so the tail sees no log line';
   }
   return undefined;
 }
@@ -234,7 +245,7 @@ async function checkVersion(o, d) {
       if (d.now() >= deadline) {
         return {
           result: 'fail',
-          detail: `no tail event from version ${o.versionId} carried the marker within ${d.tailTimeoutMs / 1000} s (${sent} request(s) sent to ${url})`,
+          detail: `no tail event from version ${o.versionId} carried the marker within ${d.tailTimeoutMs / 1000} s (${sent} request(s) sent to ${url})${o.cfWorker === undefined ? '' : `. ${CF_LINE_HINT}`}`,
         };
       }
       if (d.now() >= nextSend) {
@@ -383,7 +394,7 @@ async function main() {
       tailTarget: target,
       cfWorker,
       probeBlocker,
-      marker: `${env.GITHUB_RUN_ID ?? `local-${process.pid}`}-${env.GITHUB_RUN_ATTEMPT ?? Date.now()}`,
+      marker: runMarker(env),
     },
     {
       spawnTail: (id) =>

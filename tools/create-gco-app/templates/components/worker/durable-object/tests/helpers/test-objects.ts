@@ -6,6 +6,7 @@
 export const TEST_OBJECTS = {
   POST_STEP_OBJECT: 'PostStepObject',
   HOOKED_OBJECT: 'HookedObject',
+  FOR_GOOD_OBJECT: 'ForGoodObject',
   UPGRADE_OBJECT: 'UpgradeObject',
   FIELD_FUNCTION_OBJECT: 'FieldFunctionObject',
   GET_ACCESSOR_OBJECT: 'GetAccessorObject',

@@ -165,7 +165,9 @@ describe('structure — a host of Durable Object classes [structure]', () => {
       };
       expect(pkg.imports?.['#schema/*'], `${label}: the schema import path`).toBe('./src/*/schema.ts');
       expect(pkg.scripts?.['db:generate'], `${label}: db:generate`).toBe('node ./scripts/db-generate.mjs');
-      expect(pkg.scripts?.['db:check-base'], `${label}: db:check-base`).toBe('node ./scripts/check-migrations-base.mjs');
+      expect(pkg.scripts?.['db:check-base'], `${label}: db:check-base`).toBe(
+        'node ./scripts/check-migrations-base.mjs && node ./scripts/check-classes-base.mjs',
+      );
       const eslint = await readFile(path.join(dir, 'eslint.config.js'), 'utf-8');
       expect(eslint, `${label}: the host's schemas in schemaPaths`).toMatch(/schemaPaths = \[\s*'#schema'/);
     }
