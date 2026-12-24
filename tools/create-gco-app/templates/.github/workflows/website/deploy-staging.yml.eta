@@ -30,5 +30,8 @@ jobs:
       # Several websites share the host and none serves its `/`, so the verify checks this one's path.
       verify-url: https://staging.<%= it.domain %>/<%= it.componentName %>/
 <% } -%>
+<% if (it.cloudflareTokenSecret) { -%>
+      cloudflare-api-token-secret: <%= it.cloudflareTokenSecret %>
+<% } -%>
       github-environment: stg
     secrets: inherit

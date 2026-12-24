@@ -8,7 +8,7 @@ import {
   RELEASE_DEPS_PENDING_NOTICE,
 } from '../create.js';
 import { formatUnboundNotice } from '../add.js';
-import { DEFAULT_I18N } from '../manifest/read.js';
+import { DEFAULT_I18N, requireSecretName } from '../manifest/read.js';
 import type { I18nBlock } from '../manifest/read.js';
 import { reportFor } from '../scaffold/apply-issue-schema.js';
 import { outsideAnyRepository, shellLine } from '../scaffold/outside-any-repository.js';
@@ -41,6 +41,10 @@ export function registerCreate(program: Command): void {
       '--max-tier <n>',
       'Ship English and every language of tier 0 to n (0-3; default: 1): the spec\'s i18n.maxTier',
     )
+    .option(
+      '--cloudflare-token-secret <name>',
+      "The GitHub secret holding the project's own Cloudflare token: the spec's cloudflareTokenSecret",
+    )
     .option('--no-install', 'Skip pnpm install')
     .option('--no-git', 'Skip git init')
     // gco-devkit#227: the caller's way to refuse the corpus write. `seedWiki`
@@ -58,6 +62,9 @@ export function registerCreate(program: Command): void {
       let i18n: I18nBlock;
       try {
         i18n = resolveMaxTier(opts.maxTier);
+        if (opts.cloudflareTokenSecret !== undefined) {
+          requireSecretName(opts.cloudflareTokenSecret, '--cloudflare-token-secret');
+        }
       } catch (err) {
         p.log.error(err instanceof Error ? err.message : String(err));
         process.exit(1);
@@ -211,6 +218,7 @@ export function registerCreate(program: Command): void {
           domain,
           targetDir,
           i18n,
+          cloudflareTokenSecret: opts.cloudflareTokenSecret,
           components: {
             website: websiteNames.length > 0 ? websiteNames : undefined,
             worker: workerNames.length > 0 ? workerNames : undefined,
@@ -322,6 +330,7 @@ interface CliOptions {
   org?: string;
   domain?: string;
   maxTier?: string;
+  cloudflareTokenSecret?: string;
   website?: string[];
   worker?: string[];
   /** `--durable-object`: the hosts to create. */

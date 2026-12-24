@@ -1,7 +1,7 @@
 name: Check Worker Routes
 description: >-
-  The route guard's pre-deploy check, on its own: fails on a config the guard refuses, or on a
-  production route change the dispatch did not declare. Changes nothing.
+  The route guard's and the class guard's pre-deploy checks, on their own: fails on a config the route guard refuses,
+  or on a production route change or a lost Durable Object class the dispatch did not declare. Changes nothing.
 
 # A deploy must serve at least one declared route, may not use a custom domain, and may not change
 # a production route the dispatch did not declare. `deploy-workers` runs the same check before it
@@ -26,6 +26,14 @@ inputs:
     description: "'true' allows a production route change. Ignored on any other environment"
     required: false
     default: 'false'
+  class-change:
+    description: "'true' allows a deploy that drops a live Durable Object class, or marks it deleted, renamed or transferred"
+    required: false
+    default: 'false'
+  cloudflare-account-id:
+    description: 'Cloudflare account id, for the class guard. Empty: looked up from the token'
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -43,6 +51,17 @@ runs:
       env:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
       run: bash "$GITHUB_ACTION_PATH/../deploy-workers/install-wrangler-reader.sh"
+
+    - name: Check Durable Object classes
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        CLASS_CHANGE: ${{ inputs.class-change }}
+        READER_DIR: ${{ steps.reader.outputs.dir }}
+      run: node "$GITHUB_ACTION_PATH/../deploy-workers/class-guard.mjs"
 
     - name: Check routes
       shell: bash

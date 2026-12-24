@@ -276,15 +276,17 @@ jobs:
         with:
           ref: ${{ needs.validate.outputs.tag }}
 
-      # Before the migration: a deploy the route guard refuses must change nothing, the database
+      # Before the migration: a deploy the route or the class guard refuses must change nothing, the database
       # included. `deploy-workers` checks again before it uploads.
-      - name: Check routes before the migration
+      - name: Check routes and classes before the migration
         uses: galanov-and-co/gco-devkit/.github/actions/check-routes@v1
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
+          class-change: ${{ inputs.class-change }}
           cloudflare-api-token: ${{ secrets[inputs.cloudflare-api-token-secret] }}
+          cloudflare-account-id: ${{ secrets[inputs.cloudflare-account-id-secret] }}
 
       - name: Apply D1 migrations
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1

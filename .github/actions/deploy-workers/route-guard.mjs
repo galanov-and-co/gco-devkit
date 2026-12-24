@@ -418,7 +418,11 @@ async function main() {
   const environment = process.env.ENVIRONMENT ?? '';
   const token = process.env.CLOUDFLARE_API_TOKEN ?? '';
   if (environment === '') throw new GuardError('ENVIRONMENT is not set.');
-  if (token === '') throw new GuardError('CLOUDFLARE_API_TOKEN is not set.');
+  if (token === '') {
+    throw new GuardError(
+      'the Cloudflare token is empty: the secret the deploy names with `cloudflare-api-token-secret` has no value.',
+    );
+  }
   const common = {
     mode,
     environment,

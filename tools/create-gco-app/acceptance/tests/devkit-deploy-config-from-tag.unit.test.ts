@@ -256,6 +256,7 @@ describe('the route guard runs before any D1 migration', () => {
       'service-path': '${{ inputs.service-path }}',
       environment: '${{ inputs.environment }}',
       'route-change': '${{ inputs.route-change }}',
+      'class-change': '${{ inputs.class-change }}',
     });
   });
 

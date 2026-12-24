@@ -27,6 +27,9 @@ COMMANDS
                              that worker or --durable-object host (repeatable)
       --max-tier <n>         Ship English and every language of tiers 0 to n
                              (0-3; default 1): the spec's i18n.maxTier
+      --cloudflare-token-secret <name>
+                             The GitHub secret holding the project's own
+                             Cloudflare token: the spec's cloudflareTokenSecret
       --no-install           Skip pnpm install
       --no-git               Skip git init
       --no-seed-wiki         Do not seed the project section into a
