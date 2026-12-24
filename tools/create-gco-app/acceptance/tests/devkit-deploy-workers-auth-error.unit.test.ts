@@ -2,10 +2,12 @@
  * UNIT — the `deploy-workers` deploy step, EXECUTED: the command it runs for each route
  * guard verdict, and the missing route permission it names.
  *
- * When the route guard reads the routes unchanged (`command` = versions), the step runs
+ * When only the Worker version changes (`command` = versions), the step runs
  * `wrangler versions upload` and `wrangler versions deploy <id>@100%`, never
- * `wrangler deploy`: that one PUTs the routes even when they are unchanged, and a deploy
- * token without Workers Routes Edit is refused there (gco-platform run 41750120590).
+ * `wrangler deploy`: that one PUTs the routes its config declares even when they are
+ * unchanged, and a deploy token without Workers Routes Edit is refused there (gco-platform
+ * run 41750120590). When it must run with unchanged routes, it gets the copy of the config
+ * without them (DEPLOY_CONFIG, `devkit-leave-routes-out.unit.test.ts`).
  *
  * wrangler uploads the version, then publishes routes with
  * `PUT /accounts/<id>/workers/scripts/<name>/routes`, falling back to
@@ -115,6 +117,7 @@ function run(
     WRANGLER_SPEC: 'wrangler@0.0.0-test',
     DRY_RUN: dryRun,
     COMMAND: command,
+    DEPLOY_CONFIG: '',
     ...extraEnv,
   };
   let code = 0;
@@ -212,6 +215,20 @@ describe('deploy step: routes or migrations to write (command = deploy)', () => 
     expect(r.calls).toEqual(['--yes wrangler@0.0.0-test deploy --env production']);
     // The read-back step reads `${{ runner.temp }}/gco-wrangler-output.ndjson`.
     expect(readFileSync(path.join(r.temp, 'gco-wrangler-output.ndjson'), 'utf-8')).toContain('"version_id":"v1"');
+  });
+});
+
+describe('deploy step: a deploy that leaves unchanged routes out', () => {
+  it.each([
+    ['succeeds', 0],
+    ['fails', 1],
+  ])('wrangler deploy reads the copy without routes, removed when it %s', (label, exitCode) => {
+    const copy = path.join(work, `wrangler.${label}.json`);
+    writeFileSync(copy, '{}');
+    const r = run('Uploaded w\n', exitCode, '', 'false', 'deploy', true, exitCode, { DEPLOY_CONFIG: copy });
+    expect(r.code, r.out).toBe(exitCode);
+    expect(r.calls).toEqual([`--yes wrangler@0.0.0-test deploy --env production --config ${copy}`]);
+    expect(existsSync(copy)).toBe(false);
   });
 });
 

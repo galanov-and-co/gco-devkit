@@ -15,7 +15,8 @@
  *    Worker, and restores the Build Output alone into a deploy directory outside the checkout;
  *  - the route guard, against a local stand-in for Cloudflare's zone, route and trigger reads,
  *    reads that Build Output's routes, bound to its Worker (a route bound to any other name fails
- *    the guard), and chooses the `cf` deploy;
+ *    the guard), and chooses the `cf` deploy, with the routes left out since they are unchanged;
+ *  - "Leave unchanged routes out of the deploy" takes them out of the restored Build Output alone;
  *  - `deploy-build-output`'s deploy step as a dry run (the website's installed cf, run by path, in
  *    place of the lockfile install) exits 0 in the deploy directory and reads the environment's
  *    assets there.
@@ -185,7 +186,32 @@ async function chooseConfig(
   return { ...result, outputs: await outputs(githubOutput) };
 }
 
-/** The route guard's pre mode on the restored Build Output, against the stand-in. */
+/** "Leave unchanged routes out of the deploy", on the Build Output restored into `deployDir`. */
+async function leaveRoutesOut(website: string, environment: string, deployDir: string) {
+  return runCommand(
+    'bash',
+    [
+      '--noprofile',
+      '--norc',
+      '-e',
+      '-c',
+      await actionStep('Leave unchanged routes out of the deploy'),
+    ],
+    {
+      cwd: website,
+      timeout: 60_000,
+      env: {
+        GITHUB_ACTION_PATH: ACTION_DIR,
+        ENVIRONMENT: environment,
+        READER_DIR: '',
+        DEPLOY_DIR: deployDir,
+      },
+      unsetEnv: isTestRunnerEnv,
+    },
+  );
+}
+
+/** The route guard's pre mode on the release's Build Output, against the stand-in. */
 async function routeGuard(
   website: string,
   environment: string,
@@ -350,12 +376,7 @@ describe('build — an SSR website release deploys through deploy-workers with n
                   })),
                 };
                 scriptReads.length = 0;
-                const guard = await routeGuard(
-                  website,
-                  environment,
-                  path.join(deployDir, BUILD_OUTPUT),
-                  scratch,
-                );
+                const guard = await routeGuard(website, environment, own, scratch);
                 expect(guard.exitCode, `${environment}: the route guard\n${guard.output}`).toBe(0);
                 expect(guard.outputs['routes'], `${environment}: the routes the guard read`).toBe(
                   want.triggers.map((trigger) => trigger.pattern).join(', '),
@@ -363,6 +384,22 @@ describe('build — an SSR website release deploys through deploy-workers with n
                 expect(guard.outputs['command'], `${environment}: the deploy the guard chose`).toBe(
                   'cf',
                 );
+
+                expect(
+                  guard.outputs['leave-routes-out'],
+                  `${environment}: the routes are unchanged`,
+                ).toBe('true');
+                const left = await leaveRoutesOut(website, environment, deployDir);
+                expect(left.exitCode, `${environment}: leave routes out\n${left.output}`).toBe(0);
+                const handed = await declared(path.join(deployDir, BUILD_OUTPUT));
+                expect(
+                  handed.triggers.filter((trigger) => trigger.type === 'fetch'),
+                  `${environment}: the routes cf gets`,
+                ).toEqual([]);
+                expect(
+                  await declared(path.join(website, own)),
+                  `${environment}: the release's Build Output changed`,
+                ).toEqual(want);
 
                 const dryRun = await cfDryRun(deployDir, environment, cfBin, scratch);
                 expect(

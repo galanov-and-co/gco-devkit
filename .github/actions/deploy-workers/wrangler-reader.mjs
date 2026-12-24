@@ -142,7 +142,8 @@ export function checkCanary(read) {
 
 /**
  * Loads wrangler from `<installDir>/node_modules/wrangler`, proves it on the canary, and
- * returns `{ version, read }`.
+ * returns `{ version, read, readRaw }`. `readRaw` parses a config file and resolves nothing; it is
+ * undefined in a wrangler without that export, which only leave-routes-out.mjs needs.
  */
 export async function loadReader(installDir) {
   const manifest = path.join(installDir, 'node_modules', 'wrangler', 'package.json');
@@ -162,5 +163,10 @@ export async function loadReader(installDir) {
   }
   const read = (configPath, env) => readConfig({ config: configPath, env }, { hideWarnings: true });
   checkCanary(read);
-  return { version, read };
+  const rawConfig = wrangler.experimental_readRawConfig;
+  const readRaw =
+    typeof rawConfig === 'function'
+      ? (configPath) => rawConfig({ config: configPath }, { useRedirectIfAvailable: false }).rawConfig
+      : undefined;
+  return { version, read, readRaw };
 }

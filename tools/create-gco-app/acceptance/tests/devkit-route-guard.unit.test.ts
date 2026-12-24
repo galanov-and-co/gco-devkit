@@ -63,7 +63,7 @@ interface GuardModule {
     fetch: typeof fetch;
     token: string;
     base: string;
-  }) => Promise<{ lines: string[]; routes: Route[]; command?: 'versions' | 'deploy' }>;
+  }) => Promise<{ lines: string[]; routes: Route[]; command?: 'versions' | 'deploy'; leaveRoutesOut?: boolean }>;
 }
 interface ReaderModule {
   loadReader: (dir: string) => Promise<{ version: string; read: Read }>;
@@ -609,6 +609,23 @@ describe('pre mode', () => {
     expect(cleared.lines.at(-1)).toBe('Deploy: wrangler deploy (cron schedules change).');
   });
 
+  // `wrangler deploy` writes the whole route list of its config, so the deploy gets a config without routes only when
+  // every one is unchanged: with one added or removed it needs them all.
+  it('routes are left out of a wrangler deploy only when none is added or removed', async () => {
+    const newCron = NO_DEV.replace('[env.production]', '[env.staging.triggers]\ncrons = ["*/5 * * * *"]\n[env.production]');
+    const extra = { pattern: 'staging.example.com/old/*', script: 'w-staging' };
+    const result = async (name: string, toml: string, routes: Zone['routes']) => {
+      zones['example.com'] = { id: 'z1', routes };
+      const { command, leaveRoutesOut } = await run('pre', 'staging', config(`leave-out-${name}`, toml));
+      return { command, leaveRoutesOut };
+    };
+    expect(await result('unchanged', newCron, [STAGING_LIVE])).toEqual({ command: 'deploy', leaveRoutesOut: true });
+    expect(await result('added', newCron, [])).toEqual({ command: 'deploy', leaveRoutesOut: false });
+    expect(await result('removed', newCron, [STAGING_LIVE, extra])).toEqual({ command: 'deploy', leaveRoutesOut: false });
+    // `versions` writes no trigger, so its config stays the declared one.
+    expect(await result('versions', NO_DEV, [STAGING_LIVE])).toEqual({ command: 'versions', leaveRoutesOut: false });
+  });
+
   it('a refused trigger read fails the guard, naming Workers Scripts Read', async () => {
     zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
     scripts['w-staging'] = { status: 403 };
@@ -867,11 +884,11 @@ describe('route-guard.mjs as the composite runs it', () => {
     expect(r.outputs).toBe('');
   });
 
-  it('pre: unchanged routes exit 0 and write the routes and command outputs', async () => {
+  it('pre: unchanged routes exit 0 and write the routes, command and leave-routes-out outputs', async () => {
     zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
     const r = await cli('pre', 'staging', TWO_ENVS.replaceAll(/^(\[env\.\w+\])$/gm, '$1\nworkers_dev = false\npreview_urls = false'));
     expect(r.status, r.out).toBe(0);
-    expect(r.outputs).toBe('routes=staging.example.com/*\ncommand=versions\n');
+    expect(r.outputs).toBe('routes=staging.example.com/*\ncommand=versions\nleave-routes-out=false\n');
   });
 
   it('pre: an empty token stops the deploy, naming the input that names its secret', async () => {
@@ -893,7 +910,7 @@ describe('route-guard.mjs as the composite runs it', () => {
     const r = await cli('pre', 'staging', HOST);
     expect(r.status, r.out).toBe(0);
     expect(r.out).toContain('No route declared, so live routes were not compared.');
-    expect(r.outputs).toBe('routes=\ncommand=deploy\n');
+    expect(r.outputs).toBe('routes=\ncommand=deploy\nleave-routes-out=false\n');
   });
 });
 
@@ -918,7 +935,9 @@ interface CfGuardModule {
     deployOnly: string[];
   };
   CF_DEPLOY: string;
-  runGuard: (options: Record<string, unknown>) => Promise<{ lines: string[]; routes: Route[]; command?: string }>;
+  runGuard: (
+    options: Record<string, unknown>,
+  ) => Promise<{ lines: string[]; routes: Route[]; command?: string; leaveRoutesOut?: boolean }>;
 }
 const cfGuard = guard as unknown as CfGuardModule;
 
@@ -991,16 +1010,25 @@ describe('a Build Output release, guarded', () => {
       'Declared: staging.spike.example/* (spike.example)',
       'Live routes already match.',
       'workers.dev: false, preview URLs: false',
-      'Deploy: cf deploy --prebuilt --no-provision --force (writes every trigger the Build Output declares).',
+      'Deploy: cf deploy --prebuilt --no-provision --force (writes every trigger but the unchanged routes).',
     ]);
+    expect(result.leaveRoutesOut).toBe(true);
     expect(requests.map((r) => r.url)).toEqual(['/zones?name=spike.example', '/zones/z5/workers/routes']);
   });
 
-  it('pre, a staging route difference: printed, command cf', async () => {
+  it('pre, a staging route difference: printed, command cf, which writes the routes', async () => {
     zones['spike.example'] = { id: 'z5', routes: [] };
-    const result = await runBuildOutput('pre', 'staging', workerConfig('staging'));
-    expect(result.command).toBe('cf');
-    expect(result.lines.join('\n')).toMatch(/To add: staging\.spike\.example\/\*[\s\S]*The deploy applies this difference/);
+    const added = await runBuildOutput('pre', 'staging', workerConfig('staging'));
+    expect(added.command).toBe('cf');
+    expect(added.leaveRoutesOut).toBe(false);
+    expect(added.lines.join('\n')).toMatch(/To add: staging\.spike\.example\/\*[\s\S]*The deploy applies this difference/);
+    zones['spike.example'].routes = [
+      { pattern: 'staging.spike.example/*', script: 'spk-web-staging' },
+      { pattern: 'staging.spike.example/old/*', script: 'spk-web-staging' },
+    ];
+    const removed = await runBuildOutput('pre', 'staging', workerConfig('staging'));
+    expect(removed.leaveRoutesOut).toBe(false);
+    expect(removed.lines.join('\n')).toMatch(/To remove: staging\.spike\.example\/old\/\*[\s\S]*writes every trigger the Build Output declares/);
   });
 
   it('pre, a production route difference is refused without route-change, before any deploy', async () => {
@@ -1066,6 +1094,6 @@ describe('a Build Output release, guarded', () => {
       encoding: 'utf-8',
     });
     expect(stdout).toContain('Route guard (pre), config read from');
-    expect(readFileSync(outFile, 'utf-8')).toBe('routes=staging.spike.example/*\ncommand=cf\n');
+    expect(readFileSync(outFile, 'utf-8')).toBe('routes=staging.spike.example/*\ncommand=cf\nleave-routes-out=true\n');
   });
 });
