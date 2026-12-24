@@ -11,8 +11,17 @@ gco-doctor --list            # list available rules
 ```
 
 Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
-`expo-notifier`, `deploy`, `goose-version`, `binding-parity`, `version-metadata`. Exits non-zero if
-any rule reports an error.
+`expo-notifier`, `deploy`, `goose-version`, `binding-parity`, `version-metadata`, `api-areas`. Exits
+non-zero if any rule reports an error.
+
+`api-areas` finds in `.gco.spec.json` what `create-gco-app` refuses to add. A Worker or Go service
+records one of `"area"`, for an API at `/api/<area>`, and `"internal": true`, for no public address;
+both, or either on another component, is an error. So is an area that is not one plain segment (or
+one inside another, `user/session`), that two components share, or whose spec would take the name of
+another file of `packages/openapi/`. While `user/session` is an area, a path in
+`packages/openapi/user.yaml` that starts with `/session`, or with a path parameter, is an error too:
+the nested API would take its requests. A website named `api`, `edge` or `server` is an error. A
+component with neither is of a project from before areas: it keeps working at its address, and warns.
 
 `binding-parity` holds a Worker's D1 bindings in `.gco.spec.json`, in its generated
 `src/worker.generated.ts` and in each env the template writes (the top level, `[env.staging]`
