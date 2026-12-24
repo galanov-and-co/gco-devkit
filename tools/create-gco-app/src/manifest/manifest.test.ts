@@ -1236,6 +1236,11 @@ describe('readManifest — a website\'s own domain', () => {
     ]);
   });
 
+  it("reads a website whose domain is the project's as one that shares it", async () => {
+    const dir = await projectWith([{ name: 'www', type: 'website', path: 'website/www', domain: 'example.com' }]);
+    expect((await readManifest(dir)).spec.components[0]?.domain).toBe('example.com');
+  });
+
   it.each([
     [
       'a domain on a worker',
@@ -1262,6 +1267,19 @@ describe('readManifest — a website\'s own domain', () => {
         { name: 'help', type: 'website', path: 'website/help', domain: 'docs.example.org' },
       ],
       'Website "docs" in .gco.spec.json has "domain": "docs.example.org" is website "help"\'s domain already.',
+    ],
+    [
+      "a domain that is another website's staging host",
+      [
+        { name: 'docs', type: 'website', path: 'website/docs', domain: 'docs.example.org' },
+        { name: 'help', type: 'website', path: 'website/help', domain: 'staging.docs.example.org' },
+      ],
+      'Website "help" in .gco.spec.json has "domain": "staging.docs.example.org" is the staging host of website "docs".',
+    ],
+    [
+      "a domain that is the project's staging host",
+      [{ name: 'status', type: 'website', path: 'website/status', domain: 'staging.example.com' }],
+      'Website "status" in .gco.spec.json has "domain": "staging.example.com" is the staging host of the project.',
     ],
   ])('refuses %s, naming the fix', async (_what, components, message) => {
     const dir = await projectWith(components);

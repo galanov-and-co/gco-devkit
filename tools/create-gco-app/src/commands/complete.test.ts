@@ -96,12 +96,13 @@ describe('computeCompletions — completion <shell>', () => {
 });
 
 describe('computeCompletions — create', () => {
-  it('emits all 13 flags for "--"', async () => {
+  it('emits all 14 flags for "--"', async () => {
     const result = await computeCompletions(['create', '--']);
     expect(result).toEqual([
       '--org',
       '--domain',
       '--website',
+      '--website-domain',
       '--worker',
       '--durable-object',
       '--go',
@@ -173,12 +174,13 @@ describe('computeCompletions — add', () => {
     expect(await computeCompletions(['add', 'schema', 'main', 'ledger', '--'])).toEqual(['--type']);
   });
 
-  it('offers no flag once --type is given, nor on other verbs', async () => {
+  it('offers no flag once --type or --domain is given, and each verb only its own', async () => {
     expect(await computeCompletions(['add', 'schema', '--type', 'd1', 'main', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'database', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'binding', 'svc', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'worker', 'api', '--'])).toEqual(['--i18n']);
-    expect(await computeCompletions(['add', 'website', 'main', '--'])).toEqual([]);
+    expect(await computeCompletions(['add', 'website', 'main', '--'])).toEqual(['--domain']);
+    expect(await computeCompletions(['add', 'website', 'main', '--domain', 'app.example.com', '--'])).toEqual([]);
   });
 
   it('emits d1, postgres after add schema --type', async () => {
@@ -481,6 +483,7 @@ describe('__complete (CLI end-to-end)', () => {
       '--org',
       '--domain',
       '--website',
+      '--website-domain',
       '--worker',
       '--durable-object',
       '--go',

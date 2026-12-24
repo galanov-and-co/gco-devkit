@@ -61,12 +61,17 @@ export function siteHosts(
   return [...new Set([projectDomain, ...own])].map((host) => placement(host, projectDomain));
 }
 
-/** A host name: two or more dot-separated labels of lowercase letters, digits and inner hyphens. */
-const HOST_NAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/**
+ * A host name: two or more dot-separated labels of lowercase letters, digits and inner hyphens. The last label is no
+ * number, which only an IP address ends in.
+ */
+const HOST_NAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?!\d+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
  * Why `domain` cannot be the own domain of website `name`, or undefined when it can: a host name, not the project's
- * `--domain` (a website on it leaves `domain` out), and no other website's.
+ * `--domain` (a website on it leaves `domain` out), no other website's, and no host another of them brings: beside its
+ * production host, a site takes `staging.<host>`, and an apex's production verify needs `www.<host>` to redirect to it.
+ * Two Workers must never route one host, so the refusal holds whichever of the two sites is the bare one.
  */
 export function websiteDomainProblem(
   name: string,
@@ -82,5 +87,20 @@ export function websiteDomainProblem(
   }
   const other = components.find((c) => c.type === 'website' && c.name !== name && c.domain === domain);
   if (other !== undefined) return `"${domain}" is website "${other.name}"'s domain already`;
+
+  const sites = [
+    { host: projectDomain, site: 'the project', domainOf: "the project's domain" },
+    ...components.flatMap((c) =>
+      c.type === 'website' && c.name !== name && c.domain !== undefined
+        ? [{ host: c.domain, site: `website "${c.name}"`, domainOf: `website "${c.name}"'s domain` }]
+        : [],
+    ),
+  ];
+  for (const { host, site, domainOf } of sites) {
+    for (const kind of ['staging', 'www']) {
+      if (domain === `${kind}.${host}`) return `"${domain}" is the ${kind} host of ${site}`;
+      if (host === `${kind}.${domain}`) return `"${domain}" would have the ${kind} host "${host}", which is ${domainOf}`;
+    }
+  }
   return undefined;
 }

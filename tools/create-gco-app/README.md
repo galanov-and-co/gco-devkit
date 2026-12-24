@@ -81,14 +81,15 @@ npx @galanov-and-co/create-gco-app create my-product \
 Each of the three serves at `/` of its own host. The host is what the website's `PROD_SITE_URL`, robots sitemap,
 PageSpeed target and Worker routes name, and its staging host is `staging.<host>`. The routes name `--domain` as their
 zone for a host that is `--domain` or a subdomain of it, and the host itself otherwise, which must then be the apex of
-a Cloudflare zone of its own. A domain must be a lowercase host name, not `--domain` itself, and no other website's.
+a Cloudflare zone of its own. A domain must be a lowercase host name that is not `--domain`, another website's domain,
+or the `staging.` or `www.` host of either.
 
 Every HTTP Worker is routed at `/edge/<worker>/*` on `--domain` and on each website's own host, in its staging and
 production environments, so a website calls the project's Workers on its own origin: the generated API client's
 default base URL is the relative `/edge/<worker>`. `add website <name> --domain <host>` leaves an existing Worker's
 `wrangler.toml` as it is, because the file is yours, and prints the two routes to add to it. The scaffold routes no Go
-service (`/server/*`): the hub gateway serves those on the routes the product's app file declares, so a website on a
-host of its own reaches one only where that file declares the host.
+service (`/server/*`): the server you deploy it to decides which hosts it answers on, so a website on a host of its own
+reaches one only once you route `/server/*` on that host there.
 
 Universal SSL covers a zone's apex and its first-level subdomains only, so the staging host of a subdomain website
 (`staging.account.myproduct.dev`) is two levels deep and needs a certificate of its own before its first staging

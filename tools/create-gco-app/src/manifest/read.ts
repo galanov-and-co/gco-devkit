@@ -112,7 +112,7 @@ async function projectName(projectRoot: string, specName: unknown): Promise<stri
  */
 export async function readManifest(projectRoot: string): Promise<ProjectManifest> {
   const { specName, spec } = await parseSpec(projectRoot);
-  assertManifestExpected(spec.components, spec.databases);
+  assertManifestExpected(spec);
   return { name: await projectName(projectRoot, specName), spec };
 }
 

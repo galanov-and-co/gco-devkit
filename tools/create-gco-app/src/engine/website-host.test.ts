@@ -87,6 +87,8 @@ describe('websiteDomainProblem', () => {
     ['https://docs.example.org'],
     ['-docs.example.org'],
     ['docs..example.org'],
+    // An IP address, the one host whose last label is a number.
+    ['docs.example.1'],
     [''],
   ])('refuses %j as no host name', (domain) => {
     expect(websiteDomainProblem('docs', domain, 'example.com', components)).toContain('is not a host name');
@@ -102,6 +104,31 @@ describe('websiteDomainProblem', () => {
     expect(websiteDomainProblem('signin', 'account.example.org', 'example.com', components)).toBe(
       `"account.example.org" is website "account"'s domain already`,
     );
+  });
+
+  // Two sites collide when one's own host is the other's staging host or the `www.` host its apex redirects from.
+  it.each([
+    ['staging.example.com', `"staging.example.com" is the staging host of the project`],
+    ['staging.account.example.org', `"staging.account.example.org" is the staging host of website "account"`],
+    ['www.example.com', `"www.example.com" is the www host of the project`],
+    ['www.account.example.org', `"www.account.example.org" is the www host of website "account"`],
+  ])("refuses %s, a host another site's domain brings", (domain, problem) => {
+    expect(websiteDomainProblem('status', domain, 'example.com', components)).toBe(problem);
+  });
+
+  it.each([
+    ['staging.example.org', `"example.org" would have the staging host "staging.example.org", which is website "beta"'s domain`],
+    ['www.example.org', `"example.org" would have the www host "www.example.org", which is website "beta"'s domain`],
+  ])("refuses a domain that brings %s, another site's own", (taken, problem) => {
+    expect(websiteDomainProblem('docs', 'example.org', 'example.com', [website('beta', taken)])).toBe(problem);
+    expect(websiteDomainProblem('docs', 'example.org', taken, [])).toBe(
+      problem.replace(`website "beta"'s domain`, "the project's domain"),
+    );
+  });
+
+  it('accepts a www or staging host whose bare domain no site serves', () => {
+    expect(websiteDomainProblem('docs', 'www.example.org', 'example.com', components)).toBeUndefined();
+    expect(websiteDomainProblem('docs', 'staging.example.org', 'example.com', components)).toBeUndefined();
   });
 });
 

@@ -27,7 +27,9 @@ export interface Mismatch {
   fix: string;
 }
 
-type ManifestExpectation = (components: Component[], databases: DatabaseResource[]) => Mismatch[];
+type ManifestSpec = Pick<ProjectManifest['spec'], 'components' | 'databases' | 'domain'>;
+
+type ManifestExpectation = (components: Component[], databases: DatabaseResource[], projectDomain: string) => Mismatch[];
 
 /** A retired `frontend` component is never read as an alias; a recorded `path` keeps its directory. */
 const noFrontendComponents: ManifestExpectation = (components) => {
@@ -346,11 +348,12 @@ const hostClassesReadable: ManifestExpectation = (components) =>
 
 /**
  * Only a website records a `domain`: its own production host, at whose root it serves (`websiteHost`). Each is a host
- * name, and no two websites record the same one.
+ * name, and shares no host with another website or the project (`websiteDomainProblem`). One equal to the project's
+ * `domain` is read as none (`websiteHost`).
  */
-const websiteDomainsReadable: ManifestExpectation = (components) =>
+const websiteDomainsReadable: ManifestExpectation = (components, _databases, projectDomain) =>
   components
-    .filter((c) => c.domain !== undefined)
+    .filter((c) => c.domain !== undefined && !(c.type === 'website' && c.domain === projectDomain))
     .flatMap((c) => {
       if (c.type !== 'website') {
         return [
@@ -363,7 +366,7 @@ const websiteDomainsReadable: ManifestExpectation = (components) =>
       const value: unknown = c.domain;
       const problem =
         typeof value === 'string'
-          ? websiteDomainProblem(c.name, value, '', components)
+          ? websiteDomainProblem(c.name, value, projectDomain, components)
           : `${JSON.stringify(value)} is not a host name`;
       if (problem === undefined) return [];
       return [
@@ -397,8 +400,8 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   websiteDomainsReadable,
 ];
 
-function manifestMismatches(components: Component[], databases: DatabaseResource[]): Mismatch[] {
-  return MANIFEST_EXPECTATIONS.flatMap((expectation) => expectation(components, databases));
+function manifestMismatches({ components, databases, domain }: ManifestSpec): Mismatch[] {
+  return MANIFEST_EXPECTATIONS.flatMap((expectation) => expectation(components, databases, domain));
 }
 
 function refusal(found: Mismatch[]): Error {
@@ -410,8 +413,8 @@ function refusal(found: Mismatch[]): Error {
 }
 
 /** Refuse a manifest that breaks an expectation, naming every one it breaks. Runs on every read. */
-export function assertManifestExpected(components: Component[], databases: DatabaseResource[]): void {
-  const found = manifestMismatches(components, databases);
+export function assertManifestExpected(spec: ManifestSpec): void {
+  const found = manifestMismatches(spec);
   if (found.length > 0) throw refusal(found);
 }
 
@@ -595,7 +598,7 @@ export async function checkProject(
   options: CheckOptions = {},
 ): Promise<Mismatch[]> {
   const { components, databases } = manifest.spec;
-  const unread = manifestMismatches(components, databases);
+  const unread = manifestMismatches(manifest.spec);
   const structure = [...(await recordedPathsExist(root, manifest))];
   // The structure the manifest implies is read only from a manifest this version reads.
   if (unread.length === 0) {

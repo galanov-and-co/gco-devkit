@@ -849,6 +849,7 @@ export async function addComponent(
     removedFiles,
     staleAfterRebase: [
       ...staleAfterRebase(projectRoot, component, manifest.spec.components, rebasedFiles),
+      ...(await staleWebsitesHelper(projectRoot, component)),
       // An edited router rule of the first website still matches the root its base has left.
       ...(keptRouterRules.length > 0 ? ['compose.yaml'] : []),
     ],
@@ -975,6 +976,17 @@ function staleAfterRebase(
     ),
   );
   return [...rootStale, ...websiteStale];
+}
+
+/**
+ * The e2e suite's `websites.ts`, when the added website has a domain of its own and the project's copy reads none: it
+ * then looks for that website under `/<name>/`, not at its root. `add` never re-renders `e2e/`, so the file is named.
+ */
+async function staleWebsitesHelper(projectRoot: string, added: Component): Promise<string[]> {
+  if (added.type !== 'website' || added.domain === undefined) return [];
+  const relPath = 'e2e/helpers/websites.ts';
+  const helper = await readTextOrNull(path.join(projectRoot, relPath));
+  return helper === null || helper.includes('.domain') ? [] : [relPath];
 }
 
 /**

@@ -773,6 +773,23 @@ describe('addComponent — a website with a domain of its own', () => {
     );
   }, 120_000);
 
+  it('names an e2e helper that reads no domain, and leaves it as it is', async () => {
+    const helper = path.join(tmpDir, 'e2e', 'helpers', 'websites.ts');
+    const reading = "base: declared.length === 1 ? '/' : `/${component.name}/`,\n";
+    await mkdir(path.dirname(helper), { recursive: true });
+    await writeFile(helper, reading);
+    await addComponent('website', 'main', { projectRoot: tmpDir });
+
+    // A website on the project's domain serves where the helper looks for it.
+    expect((await addComponent('website', 'docs', { projectRoot: tmpDir })).staleAfterRebase).not.toContain(
+      'e2e/helpers/websites.ts',
+    );
+    expect(
+      (await addComponent('website', 'account', { projectRoot: tmpDir, domain: 'account.example.org' })).staleAfterRebase,
+    ).toEqual(['e2e/helpers/websites.ts']);
+    expect(await readText(helper)).toBe(reading);
+  });
+
   it('rebases the website alone on the project domain when a second one arrives there', async () => {
     await addComponent('website', 'account', { projectRoot: tmpDir, domain: 'account.example.org' });
     await addComponent('website', 'main', { projectRoot: tmpDir });
@@ -859,6 +876,7 @@ describe('addComponent — a website with a domain of its own', () => {
   it.each([
     ['worker', 'api', 'api.example.org', 'Only a website has a domain of its own'],
     ['website', 'docs', 'test.example.com', "is the project's --domain"],
+    ['website', 'docs', 'staging.test.example.com', "is the staging host of the project"],
     ['website', 'docs', 'Docs.Example.org', 'is not a host name'],
     ['website', 'docs', 'localhost', 'is not a host name'],
   ] as const)('refuses %s %s with domain %s', async (type, name, domain, message) => {

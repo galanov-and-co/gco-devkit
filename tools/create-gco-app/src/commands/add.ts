@@ -306,11 +306,12 @@ export function registerAdd(program: Command): void {
           }
 
           // A second website moves the first one's URL, by its base or by the
-          // stack's host for it, so this can be due without a re-render.
+          // stack's host for it, and a website on a host of its own serves at
+          // its root, so this can be due without a re-render.
           if (result.staleAfterRebase.length > 0) {
             console.warn(
               `\nUpdate by hand — these are yours to own, so they were left ` +
-                `untouched, but the URL they target has moved:`,
+                `untouched, but they target a URL a website does not serve at:`,
             );
             for (const file of result.staleAfterRebase) {
               console.warn(`  ${file}`);
