@@ -6,9 +6,10 @@
 //
 // Content is held to what `--apply` produces: entries leave `overrides` and `peerDependencyRules.allowedVersions`, and
 // entries leave the lockfile's `overrides`. No line is added or edited, so a tampered file cannot repoint a package.
-// One exception, in a lockfile: a removed override on a direct dependency makes pnpm rewrite that importer's `specifier`
+// Two exceptions, in a lockfile. A removed override on a direct dependency makes pnpm rewrite that importer's `specifier`
 // and, for a catalog dependency, add a `catalogs` entry. Both are accepted only when they match the checkout's manifest
-// and catalog and the resolved version is unchanged. A re-resolution that moved a package is refused: the run goes red
+// and catalog and the resolved version is unchanged. And pnpm puts back the peer range a removed override had replaced in
+// another package's entry, which picks no version. A re-resolution that moved a package is refused: the run goes red
 // and a person makes that change. One exception, in the workspace file: the whitespace line the yaml serializer leaves
 // where a map's first entry and the blank line after it were.
 
@@ -209,6 +210,65 @@ const rewindDirectDependencyEdits = async (workspace, file, before, after) => {
   return withoutAddedCatalogEntries(before, rewound, moved, catalog);
 };
 
+/** The peer ranges the lockfile records under `packages`, keyed by package and peer, with the line of each. */
+const peerRanges = (lines) => {
+  const ranges = new Map();
+  let inPackages = false;
+  let id;
+  let block;
+  lines.forEach((line, index) => {
+    if (/^\S/.test(line)) inPackages = line === 'packages:';
+    const field = inPackages ? /^( +)([^ ].*?):(?: (.*))?$/.exec(line) : null;
+    const depth = field?.[1].length;
+    if (depth === 2) id = field[2];
+    else if (depth === 4) block = field[2];
+    else if (depth === 6 && block === 'peerDependencies') {
+      const name = unquote(field[2]);
+      ranges.set(JSON.stringify([id, name]), { index, name, value: field[3] });
+    }
+  });
+  return ranges;
+};
+
+/** The ranges of the lockfile overrides that `after` lacks, by the name of the package each one targets. */
+const removedOverrides = (before, after) => {
+  const read = (lines) => {
+    const start = lines.indexOf('overrides:');
+    if (start === -1) return [];
+    const end = lines.findIndex((line, index) => index > start && !/^ {2}\S/.test(line));
+    return lines.slice(start + 1, end === -1 ? undefined : end);
+  };
+  const kept = new Set(read(after));
+  const removed = new Map();
+  for (const line of read(before).filter((entry) => !kept.has(entry))) {
+    const [, selector, range] = /^ {2}(.+?): (.+)$/.exec(line) ?? [];
+    const target = unquote(selector)?.split('>').at(-1);
+    if (target) removed.set(target.replace(/(?<=.)@.*$/, ''), unquote(range));
+  }
+  return removed;
+};
+
+/** A version range on one line, quoted or starting as no YAML indicator does. */
+const RANGE = /^(?:[\d^~][\w.^~<>=|*+ -]*|'[\w.^~<>=|*+ -]+')$/;
+
+/** Undoes each peer range pnpm restored because the override that had replaced it is gone. */
+const rewindPeerRanges = (before, after) => {
+  const original = peerRanges(before);
+  const overrides = removedOverrides(before, after);
+  const rewound = [...after];
+  for (const [key, { index, name, value }] of peerRanges(after)) {
+    const old = original.get(key);
+    if (
+      old &&
+      overrides.has(name) &&
+      unquote(old.value) === overrides.get(name) &&
+      RANGE.test(value)
+    )
+      rewound[index] = before[old.index];
+  }
+  return rewound;
+};
+
 /** The lines heading the two blocks `--apply` removes workspace entries from, as `[text, index]`. */
 const entryBlockHeads = (lines) => {
   const heads = new Map();
@@ -255,7 +315,10 @@ const assertOnlyRemovals = async (workspace, file, beforeText, afterText) => {
   const isWorkspaceFile = file === WORKSPACE_FILE;
   const after = isWorkspaceFile
     ? withSerializerBlanksRestored(before, afterText.split('\n'))
-    : await rewindDirectDependencyEdits(workspace, file, before, afterText.split('\n'));
+    : rewindPeerRanges(
+        before,
+        await rewindDirectDependencyEdits(workspace, file, before, afterText.split('\n')),
+      );
   const rules = isWorkspaceFile ? WORKSPACE_RULES : LOCKFILE_RULES;
   // Whole lines first: a blank or comment line is invisible to the block check, yet can change a YAML value.
   if (

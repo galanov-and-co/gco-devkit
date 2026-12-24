@@ -31,7 +31,13 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { ComparisonResult, VarKeys, WorkerNames } from './worker-names.ts';
+import {
+  compareConfigNames,
+  type ComparisonResult,
+  type ConfigSide,
+  type VarKeys,
+  type WorkerNames,
+} from './worker-names.ts';
 
 /** The two wrangler calls the check needs, behind a seam tests can replace. */
 export interface WorkerNameReader {
@@ -280,6 +286,21 @@ export async function checkReaderCanary(
     : { kind: 'reader-fault', expected: CANARY_NAMES, actual, version: reader.version };
 }
 
+/** One `wrangler.toml` as a side of `compareConfigNames`, its rejections naming `label`. */
+export function wranglerSide(
+  reader: WorkerNameReader,
+  configPath: string,
+  label: string,
+): ConfigSide {
+  return {
+    // Promises that reject on a throw: `compareConfigNames` awaits each side.
+    names: () => new Promise((resolve) => resolve(readWorkerNames(reader, configPath, label))),
+    ...(reader.varKeys === undefined
+      ? {}
+      : { varKeys: () => new Promise((resolve) => resolve(reader.varKeys!(configPath))) }),
+  };
+}
+
 /**
  * Proves the reader, then reads the next file (written under `tmpDir`), then
  * the current one. The next file is read first so a template fault is
@@ -300,25 +321,8 @@ export async function compareWorkerNames(options: {
   const nextPath = path.join(tmpDir, 'next', 'wrangler.toml');
   await mkdir(path.dirname(nextPath), { recursive: true });
   await writeFile(nextPath, nextText, 'utf8');
-
-  let next: WorkerNames;
-  try {
-    next = readWorkerNames(reader, nextPath, nextLabel);
-  } catch (error) {
-    return { kind: 'next-rejected', message: messageOf(error) };
-  }
-  let current: WorkerNames;
-  try {
-    current = readWorkerNames(reader, currentPath, 'wrangler.toml');
-  } catch (error) {
-    return { kind: 'current-rejected', message: messageOf(error) };
-  }
-  if (reader.varKeys === undefined) return { kind: 'compared', current, next };
-  return {
-    kind: 'compared',
-    current,
-    next,
-    currentVars: reader.varKeys(currentPath),
-    nextVars: reader.varKeys(nextPath),
-  };
+  return compareConfigNames({
+    next: wranglerSide(reader, nextPath, nextLabel),
+    current: wranglerSide(reader, currentPath, 'wrangler.toml'),
+  });
 }

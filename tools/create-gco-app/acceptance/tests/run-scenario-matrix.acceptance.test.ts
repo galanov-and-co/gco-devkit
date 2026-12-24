@@ -19,7 +19,7 @@
  *  4. The structural per-instance CI-emission guarantee: each instance
  *     of a multi-* scenario gets its OWN generated CI workflow file — both
  *     `worker-api-ci.yml` and `worker-edge-ci.yml` exist; per-D1 `d1-*-ci.yml`.
- *  5. (retired) F5 — per-DB postgres host-port offsets. A project has one
+ *  5. (retired) per-DB postgres host-port offsets. A project has one
  *     Postgres database, so there is no second container to collide with;
  *     `structure-refused-scenarios` asserts the two-database shape is refused.
  *  6. The lefthook family matches the hooks the scaffolder actually emits,
@@ -199,8 +199,7 @@ const EXPECTED_LATER_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
  * carries the check, while `run-worker-checks` registers one row fewer for
  * `edge`. That was measured, by mutation, not reasoned about.
  *
- * 12 rows — the figure the phase decided on ("12 of instance 2's 71 tests are
- * kept").
+ * 12 rows: 12 of instance 2's 71 tests are kept.
  */
 const EXPECTED_LATER_INSTANCE_ROWS: Record<PerInstanceFamily, readonly string[]> = {
   website: ['build:positive', 'lint:astro:positive', 'performance:page-weight:react-island'],
@@ -233,15 +232,13 @@ const EXPECTED_LOCALIZED_ROWS: readonly string[] = [
  * only other root assertion in this file is that *some* scenario exercises the
  * family — which stays true however wrong the list is. That gap is not
  * theoretical: this matrix has already drifted on root once (it claimed
- * `root:commitlint`, which nothing runs), and it had drifted again —
- * `deps:maturity-gate:check` was executed by two rows in `run-root-checks` while
- * the matrix declared neither.
+ * `root:commitlint`, which nothing runs), and once by leaving out a check that
+ * `run-root-checks` ran.
  *
  * Split in two because the root family is scenario-dependent in exactly one way:
  * the openapi pair is gated on a worker or go component.
  */
 const EXPECTED_ROOT_ALWAYS: readonly string[] = [
-  'deps:maturity-gate:check',
   'deps:overrides:check',
   'gco-doctor',
   'scan:osv',

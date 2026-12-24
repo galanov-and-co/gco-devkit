@@ -1,5 +1,28 @@
 # Changelog
 
+## [8.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.3...i18n-cli-v8.1.0) (2026-12-19)
+
+
+### Features
+
+* **deploy:** deploy a Vite-built website's Build Output with cf ([#2083](https://github.com/galanov-and-co/gco-devkit/issues/2083)) ([2203448](https://github.com/galanov-and-co/gco-devkit/commit/2203448b14c6046eb1eede1f1b9345dd9aa01276))
+
+## [8.0.3](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.2...i18n-cli-v8.0.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* **i18n-cli:** sync drops the lock entries of messages deleted from the catalog ([68e3ae2](https://github.com/galanov-and-co/gco-devkit/commit/68e3ae27d5698098fb02cf8b079dc53a50b5e3ba)), refs [#1931](https://github.com/galanov-and-co/gco-devkit/issues/1931)
+* **i18n-cli:** sync keeps a lock entry another process rewrote while it ran ([46349b0](https://github.com/galanov-and-co/gco-devkit/commit/46349b009abda227ce9950bf7d3ba8debae5c713)), refs [#1931](https://github.com/galanov-and-co/gco-devkit/issues/1931)
+* **i18n:** the picker returns focus after a press on a control that takes none ([c5d6c43](https://github.com/galanov-and-co/gco-devkit/commit/c5d6c439a87d3ecbcdcd75a72b4bf222ffe6dc9f)), refs [#1894](https://github.com/galanov-and-co/gco-devkit/issues/1894)
+
+## [8.0.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.1...i18n-cli-v8.0.2) (2026-12-15)
+
+
+### Dependencies
+
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
 ## [8.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.0...i18n-cli-v8.0.1) (2026-12-14)
 
 

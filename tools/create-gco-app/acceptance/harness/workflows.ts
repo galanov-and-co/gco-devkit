@@ -10,12 +10,12 @@
  * scaffolder never emits, and pure-content tests over the scaffold would never
  * notice.
  *
- * THE §2 RULE this enforces: "every check must be auto-invoked somewhere, and
+ * THE RULE this enforces: "every check must be auto-invoked somewhere, and
  * is the SAME command in CI and locally." Concretely for the structure tier: every CI `run:`
  * step that invokes a PROJECT SCRIPT (`pnpm <script>` / `pnpm run <script>` /
  * `pnpm --filter X <script>` / `make <target>`) MUST map to a real script in
  * the right scaffolded `package.json` or a real `Makefile` target. A
- * project-script step with no scaffolded counterpart is a §2 violation.
+ * project-script step with no scaffolded counterpart is a violation.
  *
  * THE PIPELINE (this file):
  *   parse caller workflow
@@ -41,6 +41,7 @@ import { parse as parseYaml } from 'yaml';
 // scaffolder and `exec.ts`'s import-time signal handlers into the default
 // `pnpm test` graph via every consumer of this file.
 import { DEVKIT_ROOT } from './devkit-root.js';
+import { splitHeavyCiGate } from './heavy-ci-gate.js';
 
 /** A `uses:` reference, plus where it was found. */
 export interface UsesRef {
@@ -238,7 +239,11 @@ const INPUT_CONDITION = /^(?:\$\{\{\s*)?(!?)\s*inputs\.([A-Za-z0-9_-]+)\s*(?:\}\
  */
 export function runsOnInputs(condition: string | undefined, inputs: Record<string, string>): boolean {
   if (condition === undefined) return true;
-  const match = INPUT_CONDITION.exec(condition.trim());
+  // The heavy-CI gate decides whether the suite runs in CI at all, never which of its checks run: read past it, so a
+  // gated suite's checks are still mapped as the suite runs them on a dispatch.
+  const gated = splitHeavyCiGate(condition);
+  if (gated !== undefined && gated.inner === undefined) return true;
+  const match = INPUT_CONDITION.exec((gated?.inner ?? condition).trim());
   if (match === null) return true;
   const value = inputs[match[2]!];
   const truthy = value !== undefined && value !== '' && value !== 'false';
@@ -333,7 +338,7 @@ function readJobWith(rawJob: unknown): Record<string, string> {
 
 /**
  * Patterns that mark a `run:` step as INFRASTRUCTURE — setup that is NOT a
- * project verification check and so is exempt from the §2 "maps to a scaffolded
+ * project verification check and so is exempt from the "maps to a scaffolded
  * script" rule. Each is a substring/prefix test against the FIRST meaningful
  * command line of the `run:` body.
  *

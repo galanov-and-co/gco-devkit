@@ -3,10 +3,10 @@
  *
  * Product: `i18n.defaultLocale` (must be `en`), `maxTier` (the product set is
  * every registry language up to it), `omit` (languages taken out of the product
- * set, and so out of every component and Worker; decisions.md PD-37),
- * `index.maxTier` (narrows what search engines index), `keep` (terms never
- * translated). Component: `i18n.maxTier` narrows the product set, `add` names
- * extra languages from inside it.
+ * set, and so out of every component and Worker), `index.maxTier` (narrows what
+ * search engines index), `keep` (terms never translated). Component:
+ * `i18n.maxTier` narrows the product set, `add` names extra languages from
+ * inside it.
  *
  * Unknown keys are refused (so `content` is, until long-form lands), and every
  * problem is reported at once. Hand-written rather than zod: this is the only

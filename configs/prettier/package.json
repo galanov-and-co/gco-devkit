@@ -2,6 +2,7 @@
   "name": "@galanov-and-co/config-prettier",
   "version": "2.0.1",
   "description": "Shared Prettier configuration",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

@@ -19,8 +19,8 @@ const pseudoState = (lock: Lock): string =>
   canonical(PSEUDO.map((tag) => [lock.entries[tag], lock.languages[tag], lock.files[`i18n/${tag}.json`]]));
 
 /**
- * Phase 12 step 10's flow on the fixtures: the web+mobile+Worker product's lock and its non-English, non-pseudo
- * catalogs merged into the web-only product, whose own lock and pseudo-locales were written from a different en.json.
+ * The import flow on the fixtures: the web+mobile+Worker product's lock and its non-English, non-pseudo catalogs
+ * merged into the web-only product, whose own lock and pseudo-locales were written from a different en.json.
  */
 function flow(): { source: string; target: string; before: Lock } {
   const source = translatedFixture('web-mobile-worker', {
@@ -43,7 +43,7 @@ function flow(): { source: string; target: string; before: Lock } {
   return { source, target, before: readLock(path.join(target, LOCK)) };
 }
 
-describe('lock import (step 9)', () => {
+describe('lock import', () => {
   it('check reports no hand-edit refusal after the catalogs are copied and the lock imported', () => {
     const { source, target } = flow();
     importLock(path.join(source, LOCK), path.join(target, LOCK));

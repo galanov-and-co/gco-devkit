@@ -1,4 +1,4 @@
-// fal's media live cases (phase-8-fal-media-and-docs.md, QA L1–L7, moved to P1's jobs): `image()` and `imageTools`
+// fal's media live cases: `image()` and `imageTools`
 // on the owner's fal key, passed in code with the decoys set. Every request is read from the logging `fetch` (setup.ts), which the fal
 // adapter's own `fetch` calls go through. Each case is top-level, named `fal L<n> <what>`, registered with
 // `it.skipIf(!live)`. Every job is one image; every case but L1 and L6 runs at the endpoint's lowest quality and
@@ -44,7 +44,7 @@ const FIXTURES = join(import.meta.dirname, '../../../agent/tests/fixtures');
 const REFERENCE = new Uint8Array(readFileSync(join(FIXTURES, 'reference.png')));
 const PROMPT = 'Redraw this scene as a flat paper cut-out, keeping the moon and the hill.';
 
-/** fal's request path for a job, in the owner/alias form the submit returns (`probes/fal-live-report.md` A1). */
+/** fal's request path for a job, in the owner/alias form the submit returns. */
 const REQUEST_URL = /^https:\/\/queue\.fal\.run\/openai\/gpt-image-2\.5\/requests\/[0-9a-f-]{36}$/;
 const INITIATE_URL = 'https://rest.fal.ai/storage/upload/initiate';
 const SIGN_URL = 'https://api.fal.ai/v1/storage/files/sign';
@@ -118,7 +118,7 @@ it.skipIf(!live)('fal L1 image() on image-high', async () => {
   expect(state.cost.usd).toBeCloseTo(units * price.unit_price, 10);
 
   // The keyed requests carry the passed key, by its hash, on scheme `Key`; the upload's PUT and the downloads carry
-  // no credential; nothing carries a decoy; every request carries the no-fallback header (decision 8).
+  // no credential; nothing carries a decoy; every request carries the no-fallback header.
   const keyed = sent.filter((entry) => entry.scheme !== undefined);
   expect(keyed.filter((entry) => entry.scheme !== 'Key' || entry.hash !== hashOf(key))).toEqual([]);
   expect(sent.filter((entry) => !entry.sent.includes('x-app-fal-disable-fallback'))).toEqual([]);
@@ -131,7 +131,7 @@ it.skipIf(!live)('fal L1 image() on image-high', async () => {
     'content-type',
     'x-app-fal-disable-fallback',
   ]);
-  // D16: the reference went up once, private and with its lifetime, and the submit carried a link signed for it,
+  // The reference went up once, private and with its lifetime, and the submit carried a link signed for it,
   // with no num_images.
   const initiates = sent.filter((entry) => entry.url === INITIATE_URL);
   expect(initiates).toHaveLength(1);
@@ -361,7 +361,7 @@ function sizeCheckImage(): Uint8Array {
   );
 }
 
-// The data-URI size check (step 3): no package code, a bare `fetch` on the logging wrapper, so the reading is fal's
+// The data-URI size check: no package code, a bare `fetch` on the logging wrapper, so the reading is fal's
 // own answer to a reference image of the story pipeline's size sent in `image_urls` as a data URI.
 it.skipIf(!live)(
   'fal L3 a reference image of the story pipeline’s size goes as a data URI',
@@ -384,7 +384,7 @@ it.skipIf(!live)(
     const submitText = await submit.text();
     const size = { bytes: image.length, dataUriChars: uri.length, width: 1086, height: 1448 };
     console.log(`fal L3 submit ${JSON.stringify({ ...size, status: submit.status })}`);
-    // A 413 or a 422 here is the reading that adds the upload route (step 3).
+    // A 413 or a 422 here is the reading that adds the upload route.
     expect(submit.status, `${JSON.stringify(size)} ${submitText.slice(0, 600)}`).toBe(200);
     const job = JSON.parse(submitText) as { status_url: string; response_url: string };
     const statuses: string[] = [];

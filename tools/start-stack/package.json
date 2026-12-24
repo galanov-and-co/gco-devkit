@@ -3,6 +3,7 @@
   "version": "2.1.3",
   "type": "module",
   "description": "Docker Compose stack orchestration with automatic port conflict resolution",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

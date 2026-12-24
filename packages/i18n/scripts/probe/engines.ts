@@ -6,7 +6,7 @@
  * (README "Re-probing the engines"). Node, the FormatJS realm and the fakes
  * need nothing beyond this package's devDependencies.
  *
- * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211).
+ * Ported from the spike's probe (`spike/probe/probe-intl.mjs` at cdb54211).
  */
 
 import type * as Esbuild from 'esbuild';
@@ -41,9 +41,9 @@ export function runNode(codes: readonly string[], inputs: Inputs): EngineRun {
 }
 
 /**
- * The second default locale every engine that can be started under one is probed under (decisions.md PD-141):
- * Arabic as written in Egypt, whose script and digits are not English's, so output borrowed from the default shows.
- * `lcAll` is the `LC_ALL` Node and workerd read at startup, `locale` a browser context's.
+ * The second default locale every engine that can be started under one is probed under: Arabic as written in
+ * Egypt, whose script and digits are not English's, so output borrowed from the default shows. `lcAll` is the
+ * `LC_ALL` Node and workerd read at startup, `locale` a browser context's.
  */
 export const SECOND_DEFAULT = { lcAll: 'ar_EG.UTF-8', locale: 'ar-EG' } as const;
 
@@ -110,6 +110,18 @@ const FORMATJS_PACKAGES = [
   'intl-listformat',
 ] as const;
 
+/** Every FormatJS package a runtime is polyfilled with, by its full name. */
+const POLYFILLS = ['intl-getcanonicallocales', 'intl-locale', ...FORMATJS_PACKAGES].map((name) => `@formatjs/${name}`);
+
+/** The release of each polyfill installed in `dir`, a node_modules holding @formatjs/*. */
+export const formatjsVersions = (dir: string): Record<string, string> =>
+  Object.fromEntries(
+    POLYFILLS.map((name) => {
+      const { version } = JSON.parse(readFileSync(path.join(dir, name, 'package.json'), 'utf8')) as { version: string };
+      return [name, version];
+    }),
+  );
+
 /** The code, then the code with its last subtag removed: the lookup FormatJS's `supportedLocalesOf` does. */
 export function truncationChain(code: string): string[] {
   const parts = code.split('-');
@@ -117,9 +129,9 @@ export function truncationChain(code: string): string[] {
 }
 
 /**
- * The FormatJS polyfills (forced over a fresh realm's native Intl) with, per code, every locale-data file on
- * its truncation chain and on its CLDR alias target's (`kmr` loads `ku`, decisions.md PD-54): what a runtime
- * loading the language's own data under option B can resolve it to. `dir` is a node_modules holding
+ * The FormatJS polyfills (forced over a fresh realm's native Intl) with, per code, every locale-data file on its
+ * truncation chain and on its CLDR alias target's (`kmr` loads `ku`): what a runtime loading the language's own
+ * data can resolve it to. `dir` is a node_modules holding
  * @formatjs/* and esbuild.
  */
 export async function runFormatjs(
@@ -129,9 +141,8 @@ export async function runFormatjs(
   aliasOf: (code: string) => string,
 ): Promise<EngineRun & { readonly files: Record<string, string[]>; readonly loadErrors: Record<string, string> }> {
   const esbuild = (await import(pathToFileURL(path.join(dir, 'esbuild', 'lib', 'main.js')).href)) as typeof Esbuild;
-  const pkgs = ['intl-getcanonicallocales', 'intl-locale', ...FORMATJS_PACKAGES];
   const entry =
-    pkgs.map((p) => `import "@formatjs/${p}/polyfill-force.js";`).join('\n') +
+    POLYFILLS.map((name) => `import "${name}/polyfill-force.js";`).join('\n') +
     '\nimport "@formatjs/intl-datetimeformat/add-golden-tz.js";\n';
   const built = await esbuild.build({
     stdin: { contents: entry, resolveDir: dir, loader: 'js' },
@@ -158,11 +169,8 @@ export async function runFormatjs(
       }
     }
   }
-  const versions = pkgs
-    .map((p) => {
-      const pkg = JSON.parse(readFileSync(path.join(dir, '@formatjs', p, 'package.json'), 'utf8')) as { version: string };
-      return `${p}@${pkg.version}`;
-    })
+  const versions = Object.entries(formatjsVersions(dir))
+    .map(([name, version]) => `${name.replace('@formatjs/', '')}@${version}`)
     .join(' ');
   const context = createContext({});
   runInContext(polyfill, context);
@@ -199,9 +207,9 @@ const THROW_GUARD = `(function (I) {
   });
 })(Intl);`;
 
-/** workerd's `--version` line, e.g. `workerd 2026-09-20`. */
+/** The first line of workerd's `--version`, e.g. `workerd 2026-09-20`; since 2026-12-10 a second one names its V8. */
 export function workerdVersion(bin: string): string {
-  return execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
+  return execFileSync(bin, ['--version'], { encoding: 'utf8' }).split('\n', 1)[0]!.trim();
 }
 
 /**
@@ -281,10 +289,10 @@ interface PlaywrightType {
 /**
  * The build string a Playwright browser is recorded under. WebKit's names Playwright's browser revision too
  * (`webkit 26.6 (playwright webkit v2359)`): Playwright ships new WebKit builds under one version string
- * (1.63.0's v2359 and 1.64.0-alpha's v2367 both report 26.6), and CI holds WebKit to its build alone
- * (decisions.md PD-70), so the version string cannot identify it. The revision is read from the path of the
- * executable Playwright launches (`…/webkit-2359/…`), which is the build that runs, platform overrides included.
- * Chromium and Firefox are re-probed in CI, so a moved build that prints differently fails on its verdicts.
+ * (1.63.0's v2359 and 1.64.0-alpha's v2367 both report 26.6), and CI holds WebKit to its build alone, so the
+ * version string cannot identify it. The revision is read from the path of the executable Playwright launches
+ * (`…/webkit-2359/…`), which is the build that runs, platform overrides included. Chromium and Firefox are
+ * re-probed in CI, so a moved build that prints differently fails on its verdicts.
  */
 function playwrightBuildOf(target: 'chromium' | 'webkit' | 'firefox', type: PlaywrightType, browser: PlaywrightBrowser): string {
   const version = `${target} ${browser.version()}`;

@@ -19,9 +19,8 @@ The package holds its vendor packages as its own dependencies, each pinned at on
 as a peer: install the two side by side. The core holds no vendor package, so a host installs only the harnesses it
 passes to `createAgent`.
 
-Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
-RFC and decisions it links. Everything a run does once it has started, the tools, the event log, sessions, routing
-and media, is the core's: [`@galanov-and-co/agent`](../agent/README.md).
+Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus.
+Everything a run does once it has started, the tools, the event log, sessions, routing and media, is the core's: [`@galanov-and-co/agent`](../agent/README.md).
 
 In this file a path under `src/` or `tests/` is this package's, but for the ones the text gives to the core.
 

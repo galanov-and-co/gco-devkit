@@ -1,4 +1,4 @@
-// `createAgent({ harnesses })` takes each harness as its own package's factory built it (D17 R2): the core carries no
+// `createAgent({ harnesses })` takes each harness as its own package's factory built it: the core carries no
 // adapter, so the one a run starts is the one passed in under the harness's name. The harnesses here are built by
 // hand over the fake adapter, as a harness package's factory builds one over its vendor's.
 import { existsSync, readFileSync } from 'node:fs';

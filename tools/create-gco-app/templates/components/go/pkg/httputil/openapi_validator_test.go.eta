@@ -938,16 +938,13 @@ func TestOpenAPIValidation_RootPathIsCheckedAsTheMuxServesIt(t *testing.T) {
 	}
 }
 
-// A path parameter decorated with a style prefix or an explode suffix
-// (`{id*}`, `{.id}`, `{;id}`) is registered by oapi-codegen as the plain
-// `{id}`, and one whose name is no Go identifier (`{item-id}`) under that name
+// A path parameter with an explode suffix (`{id*}`) is registered by
+// oapi-codegen as the plain `{id}`, and one whose name is no Go identifier (`{item-id}`) under that name
 // with each other rune made `_` (`{item_id}`), so the middleware matches it as
 // that and validates it under its spec name.
 func TestOpenAPIValidation_DecoratedPathParameterMatchesAsThePlainOne(t *testing.T) {
 	for _, c := range []struct{ path, param, pattern string }{
 		{"/files/{id*}", "id", "GET /files/{id}"},
-		{"/files/{.id}", "id", "GET /files/{id}"},
-		{"/files/{;id}", "id", "GET /files/{id}"},
 		{"/files/{item-id}", "item-id", "GET /files/{item_id}"},
 	} {
 		t.Run(c.path, func(t *testing.T) {

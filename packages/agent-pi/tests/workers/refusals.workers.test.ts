@@ -1,4 +1,4 @@
-// What the edge build exports and refuses, inside `workerd` (RFC §6): the same entry a Worker's bundler resolves
+// What the edge build exports and refuses, inside `workerd`: the same entry a Worker's bundler resolves
 // the package to.
 import * as edge from '@galanov-and-co/agent';
 import { readdirSync } from 'node:fs';

@@ -146,7 +146,7 @@ export async function regenerateDevScaffold(
     seedWiki: false,
   });
 
-  // F15: surface worker/go components left unbound by an ambiguous DB spec.
+  // Surface worker/go components left unbound by an ambiguous DB spec.
   const unboundNotice = formatUnboundNotice(result.unboundComponents);
   if (unboundNotice.length > 0) {
     console.warn(`\n${unboundNotice.join('\n')}\n`);

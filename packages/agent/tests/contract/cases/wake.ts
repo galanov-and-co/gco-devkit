@@ -1,4 +1,4 @@
-// Wake between turns (D4): a report reaching an idle creator starts its next turn through `turn()`, and a second
+// Wake between turns: a report reaching an idle creator starts its next turn through `turn()`, and a second
 // report reaching it during that turn is a mid-turn `message()` the harness accepts. The case paces both by events,
 // not by how long the model writes: the first child's turn end reaches the core only after the creator's first turn
 // has ended, and the second child's only once the woken turn calls `hold`, whose result waits for the core's

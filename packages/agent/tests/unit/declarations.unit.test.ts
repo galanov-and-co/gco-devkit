@@ -1,10 +1,10 @@
-// The readable overview of what each harness and provider supports (D28): an adapter phase that adds a declaration
+// The readable overview of what each harness and provider supports: a new adapter, which adds a declaration,
 // accepts this snapshot's diff, so every change to the declarations is a visible diff.
 import { describe, expect, it } from 'vitest';
 
 import * as declarations from '../../src/declarations/index.js';
 
-describe('the declarations index (D28)', () => {
+describe('the declarations index', () => {
   it('matches its snapshot', () => {
     expect({
       harnesses: declarations.harnesses,

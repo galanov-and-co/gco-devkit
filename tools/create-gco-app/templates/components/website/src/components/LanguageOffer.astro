@@ -4,11 +4,15 @@
  * `lang-offer` cookie, which keeps it closed on every page.
  *
  * In SSR mode the server decides it from the request's `Accept-Language` and cookies and renders the whole line, so
- * it arrives with the page and moves nothing (`serverOffer`, `src/i18n/offer.ts`); `src/scripts/language-picker.ts`
- * binds its close button and link. It carries none of the picker module's `data-lang-offer` hooks on its root, so
- * the module neither decides nor fetches it again. In static mode the page is built before any request, so the line
- * ships hidden and empty, and the module decides it, fetches its three strings from `_i18n/offer/<tag>.json` (which
- * `gco-i18n sync` writes) and fills the line, the link and the close button's accessible name.
+ * it arrives with the page and moves nothing (`serverOffer` from `src/i18n/server-t`, over `src/i18n/offer.ts`);
+ * `src/scripts/language-picker.ts` binds its close button and link. It carries none of the picker module's
+ * `data-lang-offer` hooks on its root, so the module neither decides nor fetches it again. In static mode the page is
+ * built before any request, so the line ships hidden and empty, and the module decides it, fetches its three strings
+ * from `_i18n/offer/<tag>.json` (which `gco-i18n sync` writes) and fills the line, the link and the close button's
+ * accessible name.
+ *
+ * The line is an `<aside>` landmark named by its own text, so it sits in a landmark outside `<main>` and its name
+ * is the offered language's line, with no key of its own.
  */
 import { textDirection } from '@/i18n/document-locale.ts';
 import { pickerHref } from '@/i18n/picker-href.ts';
@@ -30,7 +34,8 @@ const line = offer === 'browser' ? undefined : offer;
 
 {offer !== undefined && (
   <div class="mx-auto max-w-4xl px-4">
-    <div
+    <aside
+      aria-labelledby="lang-offer-line"
       data-lang-offer={line ? undefined : `${servingBasePath}_i18n/offer`}
       data-lang-suggestion={line ? '' : undefined}
       lang={line?.tag}
@@ -51,7 +56,9 @@ const line = offer === 'browser' ? undefined : offer;
         <path d="M3 12h18"></path>
       </svg>
       <p class="flex-1">
-        <span data-lang-offer-line>{line?.line}</span>{' '}
+        <span id="lang-offer-line" data-lang-offer-line>
+          {line?.line}
+        </span>{' '}
         <a
           data-lang-offer-link
           href={line && pickerHref(servingBasePath, line.tag, route)}
@@ -78,6 +85,6 @@ const line = offer === 'browser' ? undefined : offer;
           <path d="M6 6l12 12M18 6 6 18"></path>
         </svg>
       </button>
-    </div>
+    </aside>
   </div>
 )}

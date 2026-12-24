@@ -80,6 +80,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '4.2.0',
+    because:
+      'it is the first release whose `@formatjs/intl-getcanonicallocales` peer admits 4.x, the major this catalog ' +
+      'pins; 4.1.x peers it at `^3.0.0`, which a project under `strictPeerDependencies` refuses',
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:

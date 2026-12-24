@@ -3,7 +3,7 @@
  * must not reach a repository enclosing `$TMPDIR`.
  *
  * The mechanism is driven with lefthook's own postinstall, as the install in a scaffold copy runs it (an explicit
- * `pnpm install`, or the one pnpm 11 starts before a `pnpm run` in a copy without `node_modules`), from a copy laid
+ * `pnpm install`, or the one pnpm starts before a `pnpm run` in a copy without `node_modules`), from a copy laid
  * out as the suite lays one out: `<root>/<suite root>/<mkdtemp>/<project>`, with `<root>` inside a repository.
  */
 

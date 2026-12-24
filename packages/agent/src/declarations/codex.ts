@@ -1,4 +1,4 @@
-// Codex's declaration, as pure data (D28): what the harness supports, read by the declarations index and the
+// Codex's declaration, as pure data: what the harness supports, read by the declarations index and the
 // registries. The adapter itself is its own package's, @galanov-and-co/agent-codex.
 import type { HarnessDeclaration } from '../contracts.js';
 
@@ -9,7 +9,7 @@ export const codex = {
   auth: ['subscription'],
   textProtocols: [],
   toolLevels: ['read', 'all'],
-  // The tools nested in `exec` beside ours at each level (D10, D11). Accepted residue, inert by design: `exec` and
+  // The tools nested in `exec` beside ours at each level. Accepted residue, inert by design: `exec` and
   // `wait` themselves; on Codex 0.169.0, which has no tool or feature switch for them, `apply_patch` on a thread with
   // no environment (`none`, and `full` with no `builtin` entry), offered and refused when called, and the MCP resource
   // tools at every level, which below `full` reach no server, since none is enabled there.

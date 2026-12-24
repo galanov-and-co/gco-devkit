@@ -5,12 +5,12 @@ name: CI
 # under the standard heavy gate:
 #   github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
 # It reads `visibility`, never `private == false`: an event without a repository payload leaves both null, and null
-# equals false but never 'public'. On this private repository the gate is false on a pull request, so a pull request
-# runs setup (with the light contract tests), the planner, parity, the preset check and the release-gate status; the
-# full run is a dispatch of devkit-acceptance-nightly.yml, or local (devkit/how-to/update-acceptance-suite.md). A public
-# gco-devkit, whose minutes are free, gets them back on every pull request, as does the org variable GCO_HEAVY_CI set to
-# 'true'. create-gco-app's release PR is the one exception: it runs the cli.e2e shard and the canary, which
-# release-gate.mjs reads.
+# equals false but never 'public'. gco-devkit is public, its minutes are free, and the gate is true on every pull
+# request, so every heavy job runs. On a private copy the gate is false on a pull request unless the org variable
+# GCO_HEAVY_CI is 'true': a pull request then runs setup (with the light contract tests), the planner, parity, the
+# preset check and the release-gate status, and the full run is a dispatch of devkit-acceptance-nightly.yml, or local
+# (devkit/how-to/update-acceptance-suite.md). create-gco-app's release PR is the one exception: off the gate it still
+# runs the cli.e2e shard and the canary, which release-gate.mjs reads.
 on:
   # Every pull_request type the run reacts to, and never `labeled`, `unlabeled` or `edited`: `ready_for_review` starts
   # the acceptance jobs a draft skipped (devkit-draft-gate-ready-trigger.unit.test.ts), and no listed type fires
@@ -27,9 +27,9 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Least privilege: the job only reads the repo. Reading @galanov-and-co/* packages no
-# longer needs a `packages:` scope on the built-in token — it authenticates with the
-# GH__CI__PACKAGES_R_TOKEN organization secret (see the auth step below).
+# Least privilege: the jobs only read the repo. A job that installs @galanov-and-co/* packages
+# or pulls the vrt-runner image adds `packages: read` of its own: each is published from this
+# repository and linked to it, so the built-in token reads it (see the `test` job's auth step).
 permissions:
   contents: read
 
@@ -73,22 +73,14 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-
-      # These dependency-free guards run before install: the exact release-age
-      # exceptions must expire on schedule (gco-portfolio#170).
-      - name: Test security dependency guards
-        run: node --test check-security-lockfile.test.mjs
-
-      - name: Check exact release-age exceptions
-        run: node check-maturity-gate.mjs
 
       - name: Test the install stall watchdog
         run: node --test ci-install.test.mjs
@@ -159,7 +151,7 @@ jobs:
       # The release gate's contract on this file: the job and step names release-gate.mjs reads (the canary's link
       # step, the cli.e2e evidence step, the release-PR exception to the heavy gate). Its file also lives under
       # scripts/, outside the step above, and otherwise runs only in the heavy shards, so a rename would surface only as
-      # a red release gate on the next release PR. The whole file runs (79 tests, about a second): a `-t` filter
+      # a red release gate on the next release PR. The whole file runs (81 tests, about a second): a `-t` filter
       # reports every other test as skipped, which vitest-no-skips fails under CI.
       - name: Run the release gate's devkit-ci.yml contract
         timeout-minutes: 10
@@ -188,7 +180,8 @@ jobs:
     name: Test shard (${{ matrix.shard }})
     # Heavy (galanov-and-co/gco-portfolio#236): every shard under the heavy gate; off it, create-gco-app's release PR alone,
     # and there only the cli.e2e shard, whose registry install release-gate.mjs reads. `Build & Test` allows the skip
-    # off the gate everywhere else. The nightly runs every shard, step for step, on dispatch (devkit-acceptance-nightly.yml).
+    # off the gate everywhere else. The nightly runs every shard, step for step, on its schedule while the repository is
+    # public and on dispatch (devkit-acceptance-nightly.yml).
     if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
@@ -209,6 +202,9 @@ jobs:
         # Under the heavy gate, the keys of ci-test-shards.json; off it, the cli.e2e shard alone (the release PR's).
         # devkit-test-shards-contract.unit.test.ts holds the list equal to the map's keys.
         shard: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && '["create-gco-app-1","create-gco-app-2","create-gco-app-cli-e2e","i18n-1","i18n-2","agent-pi-i18n-cli","d1-migrate","others"]' || '["create-gco-app-cli-e2e"]') }}
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -216,22 +212,24 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # The create-gco-app e2e tests scaffold a project into a temp dir and run a
       # real `pnpm install` there; that project pulls @galanov-and-co/* from GitHub
       # Packages. This step is the only thing that authenticates that install.
       #
-      # The credential is the GH__CI__PACKAGES_R_TOKEN organization secret (a classic PAT
-      # with read:packages). The built-in GITHUB_TOKEN cannot read these packages: they
-      # are `repository: null` (unlinked), so a repo-scoped token has no route to them.
+      # The credential is the job's built-in token. Every @galanov-and-co/* package a
+      # scaffold installs is published from this repository and linked to it, so the
+      # token reads them under the job's `packages: read`; no organization secret is
+      # involved. A package another repository published would need an Actions access
+      # grant to this repository on its settings page, and no scaffold installs one.
       #
       # WHY NOT ~/.npmrc, WHICH IS WHAT THIS USED TO WRITE (#304). On this self-hosted
       # fleet ~/.npmrc is /root/.npmrc inside the runner container, and that path is on
@@ -252,31 +250,17 @@ jobs:
       # (`pnpm -r run test` -> vitest -> tsx -> `create` -> `pnpm install` in a temp
       # dir). Pointing npm's userconfig at the file this job wrote makes every one of
       # them read exactly that file, independent of $HOME and of anything else on the
-      # box. A composite action cannot do this — it cannot read `secrets` — which is why
-      # the credential is written here and not in setup-node-pnpm.
+      # box.
       #
       # THE LEADING NEWLINE IS NOT COSMETIC. `actions/setup-node` writes its npmrc with
       # no trailing newline, so a bare `echo … >>` SPLICES the credential onto the end of
       # its last line and yields a corrupt registry URL and no _authToken at all. Only a
       # printf with a leading \n is safe (acceptance/harness/ci-secrets.ts).
-      #
-      # An absent secret interpolates to the EMPTY STRING, so branch on -z and never
-      # write a bare `_authToken=` line — that turns a clear 403 into an anonymous 401
-      # buried in the pnpm log. The github.token fallback is the backout, and it
-      # announces itself.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          else
-            echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN."
-          fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
           printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
@@ -294,13 +278,11 @@ jobs:
       #   "No authorization header was set"  -> no credential reached pnpm. CI plumbing:
       #                                          this repo's problem, start with the path
       #                                          printed by the step above.
-      #   "An authorization header was used" -> the credential was sent and the registry
-      #                                          rejected it. The secret is expired,
-      #                                          revoked, out of scope, or has been
-      #                                          "modernized" into a fine-grained PAT or
-      #                                          an App token, neither of which GitHub
-      #                                          Packages accepts. Rotate it as a CLASSIC
-      #                                          PAT; nothing in this repo can fix it.
+      #   "An authorization header was used" -> the token was sent and the registry
+      #                                          refused it: the job lacks
+      #                                          `packages: read`, or the package is no
+      #                                          longer linked to this repository (read
+      #                                          its settings page).
       #
       # NOT a gate and deliberately not fatal: `continue-on-error` keeps a registry blip
       # from failing a run whose tests would have passed. Its whole job is to put the
@@ -323,7 +305,7 @@ jobs:
           cd / && rm -rf "$probe"
 
       # Pin Go to the version the scaffolded services declare
-      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.26.12`) so the
+      # (tools/create-gco-app/dependencies/go/go.mod → `go 1.27.5`) so the
       # go the scaffolder tests run (the generated Makefile's `go list`, and
       # go-stand-in.test.ts's comparisons against the real go) never
       # triggers a slow GOTOOLCHAIN download. Their `go mod tidy` is a stand-in
@@ -347,6 +329,11 @@ jobs:
       - name: Install procps (if ps is absent)
         run: |
           if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
+
+      # tools/postgres-migrate's `test:go` runs `go test -race`, which needs cgo, so a C compiler.
+      - name: Install a C compiler (if gcc is absent)
+        run: |
+          if ! command -v gcc; then sudo apt-get update; sudo apt-get install -y --no-install-recommends gcc libc6-dev; fi
 
       # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
       # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
@@ -404,11 +391,11 @@ jobs:
             console.log(`cli.e2e installed from the registry: ${marker}`);
           '
 
-  # The acceptance parity guard (create-gco-app's update-acceptance-suite how-to): what the acceptance suite holds
-  # cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the suite
-  # without the shared scaffolds, the inventory check generates the structure scenarios without installing them,
-  # and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an earlier one
-  # failed, so one red guard does not hide another.
+  # The acceptance parity guard (`devkit/how-to/update-acceptance-suite.md`, The parity guard): what the acceptance
+  # suite holds cannot shrink without a red line in the PR. No step installs or runs a scaffold: collection lists the
+  # suite without the shared scaffolds, the inventory check generates the structure scenarios without installing
+  # them, and the structure tier (`structure-` files) reads no shared scaffold. Each guard step runs even when an
+  # earlier one failed, so one red guard does not hide another.
   # The parity guards as a matrix from the planner (`acceptance-shards.mjs parity`): the `checks` entry runs the
   # guards that read the whole suite, then the `structure-*` files that fit beside them under the planner's wall
   # bound; only files that do not fit open `structure-<n>` entries. Every entry pays a full setup and install, so a
@@ -441,17 +428,22 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
+
+      # structure-compose-config renders each scaffold's stack with `docker compose config`.
+      - name: Setup Docker Compose
+        if: ${{ matrix.files != '' }}
+        uses: ./.github/actions/setup-docker-compose
 
       # Fails on an undeclared, duplicate or unregistered RUN_ROWS key, without building a scaffold. It keeps the listing
       # in the job's temp directory, and the inventory check below reads it instead of listing the suite again
@@ -588,7 +580,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
 
       - name: Decide which acceptance work this run needs
         id: changes
@@ -650,6 +642,9 @@ jobs:
       # Every entry reports, so one red file does not hide another.
       fail-fast: false
       matrix: ${{ fromJSON(needs.planner.outputs.matrix) }}
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -657,28 +652,22 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # Each scaffold's own `pnpm install` reads @galanov-and-co/* from GitHub Packages, nested under vitest. Same
       # credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
           printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
@@ -701,6 +690,19 @@ jobs:
       - name: Install procps (if ps is absent)
         run: |
           if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
+
+      # The generated Go services' tests run with `-race`, which needs cgo, so a C compiler.
+      - name: Install a C compiler (if gcc is absent)
+        run: |
+          if ! command -v gcc; then sudo apt-get update; sudo apt-get install -y --no-install-recommends gcc libc6-dev; fi
+
+      # The run tier starts generated stacks with `docker compose`.
+      - name: Setup Docker Compose
+        uses: ./.github/actions/setup-docker-compose
+
+      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version.
+      - name: Setup the scaffolds' browsers
+        uses: ./.github/actions/setup-scaffold-browsers
 
       # Samples free space every 10 s on the filesystems the suite writes to, the temp dir and the workspace, and keeps
       # each one's lowest free figure; the summary step below reports it against the box's admission floor.
@@ -792,6 +794,9 @@ jobs:
     # executions, each with its own set-up, in both workflows, started 2026-11-17 to 18 (UTC): visual n=31, 879 s;
     # Hermes n=26, 654 s. The derived worst case is 1,533 s, 25.6 min, doubled and rounded up to 5, so 55.
     timeout-minutes: 55
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -802,21 +807,15 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # Same credential, file and export as the `test` job's step of this name; the reasons are in the comment there.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
           printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"
@@ -836,21 +835,18 @@ jobs:
       # hosted image does not carry. Only the visual file needs it.
       - name: Install the scaffolds' Playwright Chromium
         if: ${{ needs.planner.outputs.visual == 'true' }}
-        run: |
-          version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
-          npx --yes "playwright@${version}" install --with-deps chromium
+        uses: ./.github/actions/setup-scaffold-browsers
 
       # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image — an UNLINKED (repository: null) container package, so the built-in
-      # GITHUB_TOKEN cannot read it. A classic read:packages PAT authenticates
-      # ghcr.io too, so the pull uses the same organization secret.
+      # image. It is linked to this repository, so the built-in token reads it under the
+      # job's `packages: read`, as it reads the npm packages.
       - name: Log in to ghcr.io
         if: ${{ needs.planner.outputs.visual == 'true' }}
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       # A stock hosted runner has 6-9 GB free. The visual file refuses its image build under 10 GB free
       # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`), and the Hermes file used 5.7 GiB of / at its peak (a
@@ -957,13 +953,13 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
-      # Hosted-only Actions caches (reusable-workflows.md §11): the fleet binds
-      # its pnpm store from the host, so a cache there only restores and tars
-      # what is already on disk.
+      # Hosted-only Actions caches (reusable-workflows.md §11): on the fleet a hit is
+      # not faster than a plain install. The numbers are in
+      # .github/actions/setup-node-pnpm/action.yml.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install dependencies
@@ -1139,10 +1135,10 @@ jobs:
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a
   # malformed edit fails at PR time instead of landing portfolio-wide on merge.
   # Deliberately isolated: no pnpm/Node-deps/Go/packages-auth — just checkout + the
-  # validator, from the Renovate image the action pins. It MUST be
-  # `devkit-renovate.yml`'s exact `renovate-version` (the source of truth for the
-  # Renovate version that processes this config in production): the action reads it
-  # (`renovate-workflow`) and fails while the majors differ, and
+  # validator, from the Renovate image the action pins. It MUST be the exact
+  # `renovate-version` of create-gco-app's template `renovate.yml` (the Renovate version
+  # every scaffold runs in production; gco-devkit's own runs from gco-portfolio): the
+  # action reads it (`renovate-workflow`) and fails while the majors differ, and
   # devkit-renovate-validator-action.unit.test.ts fails while the versions differ. No `--strict`:
   # the preset deliberately keeps `fileMatch` (Renovate 43 auto-migrates it correctly — see
   # the corepack decisions doc), and `--strict` would fail on that deliberate choice.
@@ -1181,7 +1177,7 @@ jobs:
         uses: ./.github/actions/validate-renovate-config
         with:
           files: configs/renovate/default.json renovate.json tools/create-gco-app/templates/root/renovate.json
-          renovate-workflow: .github/workflows/devkit-renovate.yml
+          renovate-workflow: tools/create-gco-app/templates/.github/workflows/common/renovate.yml
 
   # The expo-doctor SEMANTICS CANARY (`tools/create-gco-app/scripts/expo-doctor-canary.mjs`).
   #
@@ -1221,14 +1217,15 @@ jobs:
   expo-doctor-canary:
     name: expo-doctor semantics canary
     if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') || github.head_ref == 'release-please--branches--main--components--create-gco-app' }}
-    # runner-class: fleet, like Build & Test. It consumes GH__CI__PACKAGES_R_TOKEN to install
-    #   a scaffolded project. It writes nothing: `permissions: contents: read`
-    #   and no write-scoped built-in token, so the hosted-only rule for credential-bearing jobs
-    #   (`portfolio/rules/devops/cicd.md` §7) does not reach it.
+    # runner-class: fleet, like Build & Test. It installs a scaffolded project with the built-in
+    #   token. It writes nothing: `contents: read` and `packages: read`, no write scope, so the
+    #   hosted-only rule for credential-bearing jobs (`portfolio/rules/devops/cicd.md` §7) does not
+    #   reach it.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -1239,7 +1236,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       # The scaffolded project installs @galanov-and-co/* from GitHub Packages, and that
@@ -1249,15 +1246,9 @@ jobs:
       # trap as the `ci` job above; see the comment block there for why $HOME is wrong.
       - name: Authenticate to GitHub Packages (npm)
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-          FALLBACK_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
         run: |
           NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"
-          TOKEN="${GH_PACKAGES_TOKEN:-}"
-          if [ -z "$TOKEN" ]; then
-            echo "::warning title=GitHub Packages auth::GH__CI__PACKAGES_R_TOKEN is empty (missing or misnamed). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
-            TOKEN="$FALLBACK_TOKEN"
-          fi
           touch "$NPMRC_PATH"
           chmod 0600 "$NPMRC_PATH"
           printf '\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" >> "$NPMRC_PATH"

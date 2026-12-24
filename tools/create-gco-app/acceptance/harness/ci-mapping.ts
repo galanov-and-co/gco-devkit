@@ -4,9 +4,9 @@
  *
  * This sits ON TOP of `workflows.ts` (which does the parse / resolve / classify)
  * and `structural.ts` (which reads scaffolded scripts / targets / workspaces).
- * It is the §2 enforcement utility: for one scaffold it produces a verdict —
- * every `project-script` / `make` `run:` step either MAPS to a real local
- * command or is a §2 VIOLATION.
+ * It enforces the rule `workflows.ts` states (a check is the same command in CI
+ * and locally): for one scaffold it produces a verdict — every `project-script`
+ * / `make` `run:` step either MAPS to a real local command or is a VIOLATION.
  *
  * MATRIX STEPS. A `run:` step whose `working-directory` is still
  * `${{ matrix.* }}` after input substitution runs once per matrix entry. Such a
@@ -35,7 +35,7 @@
  * fired): a native Expo app has no `pnpm run build` dist artifact — it ships via
  * EAS/store from `mobile/deploy.yml`. Likewise the e2e reusable builds only `inputs.website-
  * path`, never a mobile package. So a `pnpm build` matrix step never runs in
- * `mobile/*`, and treating mobile as a candidate would be a false §2 violation
+ * `mobile/*`, and treating mobile as a candidate would be a false violation
  * (mobile has no `build` script — correctly). Mobile's real CI checks are
  * validated through its OWN per-instance caller (`mobile-<name>-ci.yml` →
  * `gco-mobile-ci.yml`), which passes a CONCRETE `service-path` and therefore
@@ -89,7 +89,7 @@ export interface CiMappingReport {
   readonly analysis: ScaffoldCiAnalysis;
   /** Project-script / make steps that mapped to a real command. */
   readonly hits: readonly MappingHit[];
-  /** §2 violations — a project-script / make step with no scaffolded counterpart. */
+  /** Violations — a project-script / make step with no scaffolded counterpart. */
   readonly violations: readonly MappingViolation[];
   /**
    * Matrix steps that expanded to zero candidate packages (gated-off / empty
@@ -194,7 +194,7 @@ export async function checkCiMapping(
             job: step.job,
             reason:
               `CI step \`make ${check}\` has no matching target in ` +
-              `${makefileRel(dir)} (§2: a CI check with no local command).`,
+              `${makefileRel(dir)} (a CI check with no local command).`,
           });
         }
       } else {
@@ -212,7 +212,7 @@ export async function checkCiMapping(
             job: step.job,
             reason:
               `CI step \`pnpm ${check}\` has no matching script in ` +
-              `${pkgJsonRel(dir)} (§2: a CI check with no local command).`,
+              `${pkgJsonRel(dir)} (a CI check with no local command).`,
           });
         }
       }

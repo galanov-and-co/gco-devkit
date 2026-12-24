@@ -1,6 +1,6 @@
 /**
- * How a data set of a registry language resolves in an engine (phase-5-registry.md "Format resolution"). Shared
- * by the registry test, which refuses what does not resolve, and the correctness suite, which formats what does.
+ * How a data set of a registry language resolves in an engine. Shared by the registry test, which refuses what does
+ * not resolve, and the correctness suite, which formats what does.
  */
 import { formatLocaleRefusals } from '../../scripts/registry/format-resolve.ts';
 import { browserFormatDataSets, readPayload } from '../../src/build/format-data.js';
@@ -53,8 +53,8 @@ export function resolve(code: string, set: DataSet, engine: Engine): Way {
 }
 
 /**
- * How a set resolves once the app runs under D13's option B: shipped, loaded (the language's or its proxy's), or,
- * for plural rules the engine does not claim, selected with the language's plural locale (decisions.md PD-140).
+ * How a set resolves once the app loads what its engine lacks: shipped, loaded (the language's or its proxy's), or,
+ * for plural rules the engine does not claim, selected with the language's plural locale.
  */
 export type Resolution = 'ships' | 'proxy ships' | 'loads' | 'proxy loads' | 'plural locale';
 
@@ -64,11 +64,11 @@ export function pluralLocaleIn(code: string, engine: Engine, locales: Readonly<R
   return named !== undefined && getLanguage(named)?.capabilities[engine].plural === true ? named : undefined;
 }
 
-/** The runtimes CI runs; Hermes is re-probed at release and in products (decisions.md PD-05). */
+/** The runtimes CI runs; Hermes is re-probed at release and in products. */
 export const CI_ENGINES = ['node', 'workerd', ...BROWSER_ENGINES] as const satisfies readonly Engine[];
 
 /**
- * Whether the app loads `set` of `code` in `engine` under option B: plural rules through `pluralRuleFor` (the
+ * Whether the app loads `set` of `code` in `engine`: plural rules through `pluralRuleFor` (the
  * registry's always-other rule); every other set when that runtime's loader lists it (Node and workerd by
  * `formatDataSets`, a browser page by the allowlist) and FormatJS has its resolved locale's data.
  */

@@ -1,4 +1,4 @@
-// Codex's event translation (phase-4-codex.md step 10; D5, D12, D17, D29 S1 and S5): the acknowledgement at the
+// Codex's event translation: the acknowledgement at the
 // `thread/start` or `thread/resume` answer, none on a failure before it, a retry's `start` on a new app-server,
 // text, usage and the turn's end, and what the run's end removes.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { codexSpec, completed, onThread, startCodex } from '../fake/codex-sessio
 
 const types = (events: HarnessEvent[]): string[] => events.map((event) => event.type);
 
-describe('the acknowledgement (D29 S1)', () => {
+describe('the acknowledgement', () => {
   it('the thread/start answer emits acknowledged{ sessionId: thread.id } before turn/start is sent', async () => {
     // The order the adapter acts in: each event as it is pushed, each frame as it is sent.
     const order: string[] = [];
@@ -65,7 +65,7 @@ describe('the acknowledgement (D29 S1)', () => {
     expect(started.server().paramsOf('turn/start')[0]).toMatchObject({ threadId: resumed });
   });
 
-  it('a thread/resume answer naming another thread is acknowledged with the id Codex returned: the core decides (D29 S11)', async () => {
+  it('a thread/resume answer naming another thread is acknowledged with the id Codex returned: the core decides', async () => {
     const started = startCodex(codexSpec({ resumeId: 'thread-asked' }), 'hi', {
       script: { ...HAPPY, 'thread/resume': thread('thread-other') },
     });
@@ -134,7 +134,7 @@ describe('the acknowledgement (D29 S1)', () => {
   });
 });
 
-describe('a retry’s start (D29 S5)', () => {
+describe('a retry’s start', () => {
   it('after an exit following the acknowledgement, the retry resumes the thread with RETRY_NOTE on a new app-server', async () => {
     const started = startCodex();
     await flush(5);
@@ -166,7 +166,7 @@ describe('a retry’s start (D29 S5)', () => {
     expect(started.server().methods()).not.toContain('thread/resume');
   });
 
-  it('no Codex error carries a retry delay (the generated protocol has none, step 9)', async () => {
+  it('no Codex error carries a retry delay (the generated protocol has none)', async () => {
     const started = startCodex();
     await flush(5);
     started.server().emit(
@@ -187,7 +187,7 @@ describe('a retry’s start (D29 S5)', () => {
 });
 
 describe('the turn’s events', () => {
-  it('passes text deltas, ends the turn with the final message, tokens and an unknown cost (D17)', async () => {
+  it('passes text deltas, ends the turn with the final message, tokens and an unknown cost', async () => {
     const started = startCodex();
     await flush(5);
     const server = started.server();
@@ -578,7 +578,7 @@ describe('the turn’s events', () => {
   });
 });
 
-describe('background terminals are cleaned at each turn’s end (D29 Phase 4 execution)', () => {
+describe('background terminals are cleaned at each turn’s end', () => {
   const CLEAN = 'thread/backgroundTerminals/clean';
 
   it.each([
@@ -763,7 +763,7 @@ describe('edges of the session', () => {
   });
 });
 
-describe('the run’s end removes each recorded rollout (D16, D29)', () => {
+describe('the run’s end removes each recorded rollout', () => {
   const home = mkdtempSync(join(tmpdir(), 'codex-end-'));
   afterAll(() => rmSync(home, { recursive: true, force: true }));
   const rollout = (id: string) => {

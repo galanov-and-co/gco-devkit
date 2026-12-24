@@ -1,6 +1,6 @@
 /**
- * The drill's arm 2 and its control (phase-12-drill.md "Quality checks"), and arm 2's qualification effect, limb (d).
- * They live only in the drill: nothing here ships.
+ * The drill's arm 2 and its control, and arm 2's qualification effect, limb (d). They live only in the drill: nothing
+ * here ships.
  *
  * - `arms`: per language, 40 items: its 20 plants with their translations from a quality report, and 20 sentence-length
  *   sample units as decoys, each matched to a plant by English length, with the product's translations, shuffled under
@@ -8,8 +8,8 @@
  *   the English, the translation and the back-translation; the control reviews them in a plain review call. All three
  *   run on the default row's reviewer cell, each a fresh session. The arms record flags (a correction) only.
  * - `effect`: per language, arm 2 back-translates and reviews every sentence-length unit; each flagged unit takes the
- *   option-C retry on the retry row (translate, then review) unless the drill already retried it, and arm 2 judges the
- *   retried translations again. A unit still flagged after that counts as disputed.
+ *   retry on the retry row (translate, then review) unless the drill already retried it, and arm 2 judges the retried
+ *   translations again. A unit still flagged after that counts as disputed.
  *
  * Every call goes through `translate`'s budget module under one go-ahead id and both caps, recorded in the ledger of a
  * lock file of the drill's own before it is made, as `translate` records its calls. The caps the runner passes are what
@@ -299,15 +299,15 @@ export async function runEffect(spender: Spender, tag: string, cells: { judge: C
   return effectUnits(keys, first.flags, input.retriedKeys, retried, again?.flags);
 }
 
-/** A unit's option-C retry: its translation on the retry row, and the review's result. */
+/** A unit's retry: its translation on the retry row, and the review's result. */
 export interface Retried {
   readonly translation: string;
   readonly reviewed: 'pass' | 'corrected' | 'unanswered';
 }
 
 /**
- * The option-C retry of each flagged unit the drill had not retried: one translate call on the retry row's translator
- * with the flag as the note (`why: <reason>`), then one review on its reviewer, keeping a correction.
+ * The retry of each flagged unit the drill had not retried: one translate call on the retry row's translator with the
+ * flag as the note (`why: <reason>`), then one review on its reviewer, keeping a correction.
  */
 export async function retryFlagged(
   spender: Spender,

@@ -1,6 +1,6 @@
 /**
  * portfolio/rules/i18n.md §4, "never rely on the runtime's ambient locale", for a language the engine does not
- * claim (decisions.md PD-139): Node has no `ny` locale, and its own `Intl` formats and sorts `ny` with the host's
+ * claim: Node has no `ny` locale, and its own `Intl` formats and sorts `ny` with the host's
  * default locale. The package must print one string and one order whatever that default is. Each case is a
  * process of its own (`host-default-child.ts`), since ICU reads `LC_ALL` once at startup.
  */

@@ -147,7 +147,7 @@ describe('issues capture', () => {
     it('sets the band at capture when --incident states this is one', async () => {
       const { code, calls, text } = await run([...argv, '--priority', 'P0', '--incident']);
       expect(code).toBe(EXIT_OK);
-      // The Status is the BOARD's; the incident band is the ISSUE's (plan step 4.4).
+      // The Status is the BOARD's; the incident band is the ISSUE's.
       expect(fieldWrites(calls).map((write) => [write.surface, write.fieldId, write.optionId])).toEqual([
         ['project', 'PVTSSF_status', 'opt_inbox'],
         ['issue', 'IFSS_priority_org', 'ifo_p0'],

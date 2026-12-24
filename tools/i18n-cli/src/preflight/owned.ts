@@ -1,11 +1,11 @@
 /**
  * The Owned files row: every `sync` output whose hash the lock holds must still be what `sync` wrote, and every
- * catalog translate wrote must agree, key by key, with the lock's entries: one the lock's `files` lists, and a shipped
- * language's that holds a key the lock has an entry for. The one allowed edit is a catalog value marked
- * `"manual": true`, and never in a pseudo-locale's catalog: translate writes those from English, so none
- * of their values is manual (decisions.md PD-111). The lock is no tamper seal: a value edited together with its entry
- * passes (PD-113). A sync output that differs from its recorded hash but equals what sync would write now is sync's
- * own output, as a merge leaves it, so it passes too; the next sync records its hash.
+ * catalog translate wrote must agree, key by key, with the lock's entries: one the lock's `files` lists, and a
+ * shipped language's that holds a key the lock has an entry for. The one allowed edit is a catalog value marked
+ * `"manual": true`, and never in a pseudo-locale's catalog: translate writes those from English, so none of their
+ * values is manual. The lock is no tamper seal: a value edited together with its entry passes. A sync output that
+ * differs from its recorded hash but equals what sync would write now is sync's own output, as a merge leaves it, so
+ * it passes too; the next sync records its hash.
  */
 import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { existsSync, readFileSync } from 'node:fs';
@@ -87,7 +87,7 @@ export interface OwnedContext {
 export function ownedProblems(product: Product, lock: Lock, context: OwnedContext): Problem[] {
   const problems: Problem[] = [];
   // Two branches that translated neighbouring keys conflict on the lock's entry lines, and taking either side's lines
-  // leaves values that differ from their entries, which no restore changes (decisions.md PD-12).
+  // leaves values that differ from their entries, which no restore changes.
   const merge = SEE_RECOVERY;
   const english = new Set(typeof product.en === 'object' ? Object.keys(product.en) : []);
   let regenerated: ReadonlyMap<string, string> | undefined | null = null;
@@ -100,7 +100,7 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
       // An unreadable catalog is the Catalogs row's, and so is one holding a value that is no message.
       if (typeof catalog !== 'object' || shapeless(catalog).length > 0) continue;
       // Decided per key, from the values against the lock's entries; the catalog's own recorded hash is not compared,
-      // so a merge that takes one side's hash over both sides' entries is no edit (decisions.md PD-12, PD-113).
+      // so a merge that takes one side's hash over both sides' entries is no edit.
       const { unrecorded, edited, deleted } = editedKeys(tag, catalog, { lock, english });
       const refuse = (keys: readonly string[], fix: string): void => {
         if (keys.length > 0) problems.push({ file, problem: `edited by hand (${keys.join(', ')}); translate owns this file.`, fix });

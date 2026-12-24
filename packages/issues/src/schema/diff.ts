@@ -2,13 +2,13 @@
 // CI job and the agent hub's scan-time check all call it, so they cannot disagree about what
 // drift is. It returns findings, never prose; the CLI formats them.
 //
-// PURE. It reads nothing — the caller hands it the live store — and a live surface the caller
-// did not read is a surface it does not judge: the hub's board scan carries the project and
-// the organization's issue fields and no labels (RFC §13), so it passes those two and gets
-// no label findings, rather than a false "every label is missing".
+// PURE. It reads nothing — the caller hands it the live store — and a live surface the caller did
+// not read is a surface it does not judge: the hub's board scan carries the project and the
+// organization's issue fields and no labels, so it passes those two and gets no label findings,
+// rather than a false "every label is missing".
 //
 // `diffSchema` raises TWELVE FINDING CLASSES and no thirteenth. There is NO undeclared-label
-// finding: a label nothing declares is not drift (D18), so a repository's own labels are its
+// finding: a label nothing declares is not drift, so a repository's own labels are its
 // business.
 
 import type { IssueSchema, SchemaField } from './types.js';

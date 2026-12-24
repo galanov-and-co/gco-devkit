@@ -5,6 +5,7 @@
  */
 export const SSR_PACKAGES: readonly string[] = [
   '@astrojs/cloudflare',
+  'cf',
   '@cloudflare/workers-types',
   'satori',
   'satori-html',

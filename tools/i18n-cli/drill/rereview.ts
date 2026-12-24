@@ -1,28 +1,28 @@
 /**
- * Step 9's re-review (decisions.md PD-133 item 3, PD-134): step 5's final translations of a language's 128 keys
- * reviewed again on Claude alone under PD-129's cross-model rule, then judged as step 5 was (`report.ts` `judge()`).
- * It lives only in the drill: nothing here ships.
+ * The re-review: the drill's final translations of a language's 128 keys reviewed again on Claude alone under the
+ * cross-model rule (no model reviews its own translation), then judged as the drill was (`report.ts` `judge()`). It
+ * lives only in the drill: nothing here ships.
  *
- * Each key goes by the cell step 5's lock says translated it:
+ * Each key goes by the cell the drill's lock says translated it:
  *
  * - **First-pass keys** (the default row's translator, Opus): the default row's reviewer (Fable) reviews them in two
  *   rounds, as `translate` reviews a batch; language-ID labels the batch's passages and a mislabelled passage's keys
  *   are translated again with the corrective note and reviewed (Opus, then Fable), and the same passages labelled
- *   again; then the option-C retry (Fable translates, Opus reviews, one round) takes the keys still disputed or
- *   mislabelled, or every key after a `cannot` verdict, as `translate`'s `retryRow` does.
- * - **Retried keys** (the retry row's translator, Fable, in step 5): the retry row's reviewer (Opus) reviews them in
- *   one round and language-ID labels them again. They take no second retry.
+ *   again; then the retry (Fable translates, Opus reviews, one round) takes the keys still disputed or mislabelled,
+ *   or every key after a `cannot` verdict, as `translate`'s `retryRow` does.
+ * - **Retried keys** (the retry row's translator, Fable, in the drill): the retry row's reviewer (Opus) reviews them
+ *   in one round and language-ID labels them again. They take no second retry.
  *
  * A correction is kept only when it passes `translate`'s validators. A batch's verdict is the lower of its calls'
- * (`lower`), a `cannot` replaced by its retry's, as in `translate`. The language's verdict is the lower of step 5's
- * translator's own verdict (`translatorVerdict`) and the latest batch's, step 5's rule, so the 34 are judged as the
- * other languages were (the coordinator's ruling on PD-134). The latest batch is step 5's last, as `batches` cut the
- * language's keys for it: the re-review splits that batch by group, so its verdict is the lower of every re-review
- * batch holding any of its keys. `strictest` keeps the lower of the translator's and every batch's beside it.
+ * (`lower`), a `cannot` replaced by its retry's, as in `translate`. The language's verdict is the lower of the
+ * drill's translator's own verdict (`translatorVerdict`) and the latest batch's, the drill's rule, so the 34 are
+ * judged as the other languages were. The latest batch is the drill's last, as `batches` cut the language's keys for
+ * it: the re-review splits that batch by group, so its verdict is the lower of every re-review batch holding any of
+ * its keys. `strictest` keeps the lower of the translator's and every batch's beside it.
  *
  * Every call goes through `Spender`: the go-ahead's ledger, in a lock of the re-review's own, written before and
  * after each call. The lock also takes each language's entries and record, so `lid-rates.ts` and `judge()` read the
- * re-reviewed catalogs as they read step 5's.
+ * re-reviewed catalogs as they read the drill's.
  */
 
 import { compileSource, compileTranslation } from '@galanov-and-co/i18n/build';
@@ -62,8 +62,8 @@ export interface RereviewCells {
   readonly retry: Cells;
 }
 
-/** One language as step 5 left it. */
-export interface Step5Language {
+/** One language as the drill left it. */
+export interface DrillLanguage {
   readonly tag: string;
   readonly en: SourceCatalog;
   readonly product: string;
@@ -76,20 +76,20 @@ export interface Step5Language {
 type Verdict = NonNullable<LanguageRecord['verdict']>;
 
 /**
- * Step 5's translator's own verdict, where the lock can give it. The lock records one verdict per language, the
+ * The drill's translator's own verdict, where the lock can give it. The lock records one verdict per language, the
  * latest batch's lower of its calls', with the cell that returned it (ties to the earlier call, the translator's). A
  * cell that is its row's translator (`cells`: the default row's or the retry row's) returned the value itself, so no
- * review set it: the value stands as the translator's. Any other cell's value is a review's (step 5's reviews were
+ * review set it: the value stands as the translator's. Any other cell's value is a review's (the drill's reviews were
  * Codex's), and the lock keeps no translator verdict apart from it, so there is none.
  */
 export function translatorVerdict(recorded: LanguageRecord | undefined, cells: RereviewCells): { verdict?: Verdict; why: string } {
   const verdict = recorded?.verdict;
-  if (verdict === undefined) return { why: 'step 5 recorded no verdict' };
+  if (verdict === undefined) return { why: 'the drill recorded no verdict' };
   const translators = [cells.first.translator, cells.retry.translator];
   if (!translators.some((t) => t.row === verdict.row && t.provider === verdict.provider && t.model === verdict.model)) {
-    return { why: `step 5's verdict is ${verdict.provider} ${verdict.model}'s on ${verdict.row}, not its row's translator, so a review's; the lock keeps no translator verdict apart from it` };
+    return { why: `the drill's verdict is ${verdict.provider} ${verdict.model}'s on ${verdict.row}, not its row's translator, so a review's; the lock keeps no translator verdict apart from it` };
   }
-  return { verdict, why: `step 5's verdict, returned by ${verdict.provider} ${verdict.model}, ${verdict.row}'s translator` };
+  return { verdict, why: `the drill's verdict, returned by ${verdict.provider} ${verdict.model}, ${verdict.row}'s translator` };
 }
 
 /** Whether `a` and `b` are one provider's one model. */
@@ -122,17 +122,17 @@ export interface Rereviewed {
   readonly tag: string;
   readonly groups: { readonly firstPass: readonly string[]; readonly retried: readonly string[] };
   readonly translatorVerdict: { readonly verdict?: Verdict; readonly why: string };
-  /** The latest batch's verdict, without step 5's translator's: the lower of the re-review batches holding a key of step 5's last batch. */
+  /** The latest batch's verdict, without the drill's translator's: the lower of the re-review batches holding a key of the drill's last batch. */
   readonly lastBatch: Verdict;
-  /** The language's verdict, step 5's rule: the lower of `translatorVerdict` and `lastBatch`. */
+  /** The language's verdict, the drill's rule: the lower of `translatorVerdict` and `lastBatch`. */
   readonly verdict: Verdict;
   /** The lower of `translatorVerdict` and every re-review batch's verdict, recorded beside `verdict`. */
   readonly strictest: Verdict;
   readonly batches: readonly BatchRecord[];
   /** The record `judge()` reads, from the re-reviewed entries. */
   readonly record: LanguageRecord;
-  /** Step 5's record (Codex reviews among them), beside it. */
-  readonly step5: LanguageRecord | undefined;
+  /** The drill's record (Codex reviews among them), beside it. */
+  readonly drill: LanguageRecord | undefined;
   readonly catalog: TranslationCatalog;
   readonly entries: Readonly<Record<string, Entry>>;
 }
@@ -140,7 +140,7 @@ export interface Rereviewed {
 const cellOf = (c: ModelCell): ModelCell => ({ row: c.row, provider: c.provider, model: c.model });
 
 /** The re-review of one language: every call through `spender`, language-ID through `lid` where the language is labelled. */
-export async function rereview(spender: Spender, language: Step5Language, cells: RereviewCells, lid: LanguageId | undefined): Promise<Rereviewed> {
+export async function rereview(spender: Spender, language: DrillLanguage, cells: RereviewCells, lid: LanguageId | undefined): Promise<Rereviewed> {
   const { tag, en } = language;
   const source: CompiledSource = compileSource(en);
   const catalog: Record<string, TranslationCatalog[string]> = { ...language.catalog };
@@ -152,12 +152,13 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   const firstPass = keys.filter((k) => !retriedKeys.has(k));
   const retried = keys.filter((k) => retriedKeys.has(k));
   const unitOf = (key: string): Unit => ({ key, english: en[key]! });
-  // PD-129: no model reviews its own translation. Refused before any call when a key's re-reviewer would be step 5's translator.
+  // No model reviews its own translation. Refused before any call when a key's re-reviewer would be the drill's
+  // translator.
   const own = keys.filter((k) => {
     const translator = language.entries[k]?.translator;
     return translator === undefined || sameModel(translator, (retriedKeys.has(k) ? cells.retry : cells.first).reviewer);
   });
-  if (own.length > 0) throw new Error(`${tag}: refused before any call: ${own.length} keys would be reviewed by step 5's translator or have none (${own.slice(0, 3).join(', ')}…)`);
+  if (own.length > 0) throw new Error(`${tag}: refused before any call: ${own.length} keys would be reviewed by the drill's translator or have none (${own.slice(0, 3).join(', ')}…)`);
   const labels = lid !== undefined && labelled(tag);
   const context = () => ({ en, product: language.product, keep: language.keep, catalog });
 
@@ -233,7 +234,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
       await relabel(byKey, found.map(({ passage }) => passageOf(texts(passage.keys))));
       verdict = lower(verdict, again.verdict);
     }
-    // The option-C retry, as `translate`'s `retryRow`.
+    // The retry, as `translate`'s `retryRow`.
     const cannot = verdict.value === 'cannot';
     const failing = [...byKey.values()].filter((s) => cannot || s.result === 'disputed' || s.lid !== undefined);
     if (failing.length > 0) {
@@ -256,7 +257,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     records.push({ group: 'retried', keys: batch.units.map((u) => u.key), verdict: recordedVerdict(verdict), corrective: [], retried: [] });
   }
 
-  // The first-pass keys' batches, then the retried keys'; the verdict reads step 5's batches, not this order.
+  // The first-pass keys' batches, then the retried keys'; the verdict reads the drill's batches, not this order.
   for (const b of batches(firstPass.map(unitOf), ratio)) await firstPassBatch(b);
   for (const b of batches(retried.map(unitOf), ratio)) await retriedBatch(b);
 
@@ -275,10 +276,11 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     };
   }
   const mine = translatorVerdict(language.recorded, cells);
-  // Step 5's last batch, as `translate` cut the language's keys; the re-review batches holding any of its keys stand for it.
-  const step5Last = new Set(batches(keys.map(unitOf), ratio).at(-1)?.units.map((u) => u.key));
+  // The drill's last batch, as `translate` cut the language's keys; the re-review batches holding any of its keys
+  // stand for it.
+  const drillLast = new Set(batches(keys.map(unitOf), ratio).at(-1)?.units.map((u) => u.key));
   const lastBatch = records
-    .filter((r) => r.keys.some((k) => step5Last.has(k)))
+    .filter((r) => r.keys.some((k) => drillLast.has(k)))
     .map((r) => r.verdict)
     .reduce<Verdict | undefined>((a, b) => lower(a, b), undefined)!;
   const verdict = lower(mine.verdict, lastBatch);
@@ -292,22 +294,22 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     strictest,
     batches: records,
     record: languageRecord(tag, entries, verdict),
-    step5: language.recorded,
+    drill: language.recorded,
     catalog: Object.fromEntries(Object.keys(en).flatMap((k) => (catalog[k] === undefined ? [] : [[k, catalog[k]]]))),
     entries,
   };
 }
 
-/** Step 5's shard that holds `tag`: the drill root's `shard-*` whose lock records it. */
-export function shardOf(step5: string, tag: string): string {
-  const shards = readdirSync(step5).filter((d) => d.startsWith('shard-')).map((d) => path.join(step5, d));
+/** The drill's shard that holds `tag`: the drill root's `shard-*` whose lock records it. */
+export function shardOf(drill: string, tag: string): string {
+  const shards = readdirSync(drill).filter((d) => d.startsWith('shard-')).map((d) => path.join(drill, d));
   const found = shards.filter((root) => existsSync(path.join(root, 'i18n/translate.lock')) && tag in readLock(path.join(root, 'i18n/translate.lock')).languages);
-  if (found.length !== 1) throw new Error(`${tag} is in ${found.length} of step 5's shards, not 1`);
+  if (found.length !== 1) throw new Error(`${tag} is in ${found.length} of the drill's shards, not 1`);
   return found[0]!;
 }
 
-/** `tag` as step 5's shard `root` left it. */
-export function step5Language(root: string, tag: string): Step5Language {
+/** `tag` as the drill's shard `root` left it. */
+export function drillLanguage(root: string, tag: string): DrillLanguage {
   const read = (file: string): string => readFileSync(path.join(root, file), 'utf8');
   const lock = readLock(path.join(root, 'i18n/translate.lock'));
   const spec = JSON.parse(read('.gco.spec.json')) as { i18n: { keep?: string[] } };
@@ -337,7 +339,7 @@ export interface RereviewRecord {
 /**
  * A `Spender.before` keeping the go-ahead `id`'s `total` across its shards: it refuses a call once this shard's ledger
  * and those of `others` (the other shards' locks, read at each call) reach it. Shards running at once may each pass
- * the check on the same reading, so the total can be overrun by at most one call per shard (PD-134).
+ * the check on the same reading, so the total can be overrun by at most one call per shard.
  */
 export function acrossShards(id: string, total: { readonly calls: number; readonly outputTokens: number }, others: readonly string[]): (ledger: Ledger) => void {
   return (ledger) => {
@@ -361,7 +363,7 @@ export function acrossShards(id: string, total: { readonly calls: number; readon
  */
 export async function runRereview(
   spender: Spender,
-  input: { readonly step5: string; readonly tags: readonly string[]; readonly out: string; readonly cells: RereviewCells; readonly lid: LanguageId | undefined; readonly now?: () => string },
+  input: { readonly drill: string; readonly tags: readonly string[]; readonly out: string; readonly cells: RereviewCells; readonly lid: LanguageId | undefined; readonly now?: () => string },
 ): Promise<RereviewRecord> {
   mkdirSync(path.join(input.out, 'i18n'), { recursive: true });
   const hold = takeHold(path.join(input.out, RUN_FILE), { timeoutMs: 0 });
@@ -374,7 +376,7 @@ export async function runRereview(
 
 async function runRereviewAlone(
   spender: Spender,
-  input: { readonly step5: string; readonly tags: readonly string[]; readonly out: string; readonly cells: RereviewCells; readonly lid: LanguageId | undefined; readonly now?: () => string },
+  input: { readonly drill: string; readonly tags: readonly string[]; readonly out: string; readonly cells: RereviewCells; readonly lid: LanguageId | undefined; readonly now?: () => string },
 ): Promise<RereviewRecord> {
   const now = input.now ?? ((): string => new Date().toISOString());
   const file = path.join(input.out, 'rereview.json');
@@ -399,17 +401,17 @@ async function runRereviewAlone(
   try {
     for (const tag of input.tags) {
       if (tag in results) continue;
-      const root = shardOf(input.step5, tag);
+      const root = shardOf(input.drill, tag);
       for (const name of ['en.json', 'brief.md']) {
         const target = path.join(input.out, 'i18n', name);
         if (!existsSync(target)) writeFileSync(target, readFileSync(path.join(root, 'i18n', name)));
       }
-      const done = await rereview(spender, step5Language(root, tag), input.cells, input.lid);
+      const done = await rereview(spender, drillLanguage(root, tag), input.cells, input.lid);
       const { catalog, entries, ...kept } = done;
       // Read back on the lock as it would be, before anything is written: a language that fails stays out of the lock
       // and the record, so a resume re-reviews it and its entries cannot fail the read-back of a later language.
       const self = selfReviews({ ...spender.lock, entries: { ...spender.lock.entries, [tag]: entries } }, true);
-      if (self.length > 0) throw new Error(`${self.length} entries reviewed on their translator's model, PD-129: ${self.slice(0, 3).join(', ')}`);
+      if (self.length > 0) throw new Error(`${self.length} entries reviewed on their translator's model: ${self.slice(0, 3).join(', ')}`);
       writeFileSync(path.join(input.out, 'i18n', `${tag}.json`), `${JSON.stringify(catalog, null, 2)}\n`);
       spender.lock.entries[tag] = entries;
       spender.lock.languages[tag] = done.record;
@@ -429,7 +431,7 @@ async function runRereviewAlone(
 }
 
 /**
- * `pnpm exec tsx drill/rereview.ts --step5 <step 5's drill dir> --out <product root> --go-ahead <id> --max-calls <n>
+ * `pnpm exec tsx drill/rereview.ts --drill <the drill's dir> --out <product root> --go-ahead <id> --max-calls <n>
  * --max-output-tokens <n> --total <calls>,<tokens> [--spent <other shard's out dir>]… --languages <tag,…>`: the caps
  * are this shard's, with headroom; `--total` is the go-ahead's, kept across this shard and every `--spent` shard
  * (`acrossShards`), each of which must exist. Claude alone: the default row's cells route as `translate --providers
@@ -440,7 +442,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { parseArgs } = await import('node:util');
   const { values } = parseArgs({
     options: {
-      step5: { type: 'string' },
+      drill: { type: 'string' },
       out: { type: 'string' },
       'go-ahead': { type: 'string' },
       'max-calls': { type: 'string' },
@@ -479,7 +481,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const spender = new Spender(path.join(out, 'i18n/translate.lock'), { goAhead: id, maxCalls: Number(need('max-calls')), maxOutputTokens: Number(need('max-output-tokens')) }, client, acrossShards(id, total, others));
   const lid = tags.some((t) => labelled(t)) ? await (await import('../src/translate/lid/runtime.js')).glotlid((await import('../src/translate/lid/model.js')).modelPath()) : undefined;
   try {
-    const record = await runRereview(spender, { step5: path.resolve(need('step5')), tags, out, cells: { first, retry }, lid });
+    const record = await runRereview(spender, { drill: path.resolve(need('drill')), tags, out, cells: { first, retry }, lid });
     process.stdout.write(`${Object.keys(record.languages).length} languages re-reviewed, ${record.calls.length} calls\n`);
   } finally {
     await lid?.close();

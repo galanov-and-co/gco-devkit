@@ -136,6 +136,22 @@ describe('evaluateCapabilityGate', () => {
     );
   });
 
+  it('says a capability could not be probed, not that it is absent, when its check could not run', () => {
+    const unprobed: CapabilityEnvironment = {
+      ...env(['docker-dind', 'go'], ['node', 'pnpm', 'go', 'docker', 'browsers']),
+      cause: () => 'the pull failed',
+      unprobed: (cap) => cap === 'docker-dind',
+    };
+    expect(() => evaluateCapabilityGate(RUN, 'run', unprobed)).toThrow(
+      /but COULD NOT BE PROBED on this host[^]*why "docker-dind" could not be probed: the pull failed/,
+    );
+    // With another capability truly absent, the headline says so and each cause keeps its own word.
+    const mixed = { ...unprobed, present: (cap: Capability) => cap !== 'docker-dind' && cap !== 'go' };
+    expect(() => evaluateCapabilityGate(RUN, 'run', mixed)).toThrow(
+      /but ABSENT on this host[^]*why "go" is absent[^]*why "docker-dind" could not be probed/,
+    );
+  });
+
   it('skips — with a visible reason — when the absent capability is undeclared', () => {
     const gate = evaluateCapabilityGate(RUN, 'run', env(['go'], ['node', 'pnpm', 'go']));
     expect(gate.skip).toBe(true);
@@ -300,25 +316,30 @@ describe('mountCovering', () => {
 });
 
 describe('dindVisible', () => {
+  /** A daemon that already holds the image and answers its `docker run` as `daemon` does. */
+  const holding =
+    (daemon: ProbeRunner): ProbeRunner =>
+    (command, options) =>
+      command[1] === 'image' ? { ok: true, stdout: 'sha256:0\n' } : daemon(command, options);
   /** A daemon that mounts `-v <host>:/probe` and answers `cat /probe/marker` from the host's file. */
-  const sharingDaemon: ProbeRunner = (command) => {
+  const sharingDaemon: ProbeRunner = holding((command) => {
     const mount = command[command.indexOf('-v') + 1]!;
     const hostDir = mount.slice(0, mount.indexOf(':/probe'));
     return { ok: true, stdout: readFileSync(path.join(hostDir, 'marker'), 'utf8') + '\n' };
-  };
+  });
   const failing =
     (cause: string): ProbeRunner =>
-    (): ProbeOutcome => ({ ok: false, cause });
+    holding((): ProbeOutcome => ({ ok: false, cause }));
   const table = '600 500 0:51 / / rw - overlay overlay rw\n';
 
   it('is present when the container reads back the marker written on the host', () => {
-    expect(dindVisible(sharingDaemon, scratch(), table)).toEqual({ present: true });
+    expect(dindVisible(sharingDaemon, scratch(), { mountinfo: table })).toEqual({ present: true });
   });
 
   it('is absent when the daemon does not see the host path, naming the dir, its mount and the exit', () => {
     // A DinD sidecar without the bind: the mount resolves to an empty directory in the daemon's own filesystem.
     const base = scratch();
-    const verdict = dindVisible(failing("`docker run …` exited 1 after 900 ms; stderr: cat: can't open"), base, table);
+    const verdict = dindVisible(failing("`docker run …` exited 1 after 900 ms; stderr: cat: can't open"), base, { mountinfo: table });
     expect(verdict.present).toBe(false);
     expect(verdict.cause).toMatch(
       new RegExp(`^marker in ${base}/cga-dind-probe-\\w+, on mount / \\(overlay overlay\\): \`docker run …\` exited 1 `),
@@ -326,17 +347,17 @@ describe('dindVisible', () => {
   });
 
   it('is absent on a timeout, carrying the runner\'s cause', () => {
-    const verdict = dindVisible(failing('`docker run …` timed out after 120001 ms (budget 120000 ms)'), scratch(), table);
+    const verdict = dindVisible(failing('`docker run …` timed out after 120001 ms (budget 120000 ms)'), scratch(), { mountinfo: table });
     expect(verdict.cause).toContain('timed out after 120001 ms (budget 120000 ms)');
   });
 
   it('leaves the mount out where there is no mount table', () => {
-    const verdict = dindVisible(failing('x'), scratch(), null);
+    const verdict = dindVisible(failing('x'), scratch(), { mountinfo: null });
     expect(verdict.cause).toMatch(/^marker in \S+: x$/);
   });
 
   it('is absent when the container prints something other than the marker, quoting it', () => {
-    const verdict = dindVisible(() => ({ ok: true, stdout: 'some-other-token\n' }), scratch(), table);
+    const verdict = dindVisible(holding(() => ({ ok: true, stdout: 'some-other-token\n' })), scratch(), { mountinfo: table });
     expect(verdict.present).toBe(false);
     expect(verdict.cause).toMatch(/: the container printed "some-other-token", not the marker's token$/);
   });
@@ -345,12 +366,12 @@ describe('dindVisible', () => {
     const base = scratch();
     let seen: readonly string[] = [];
     dindVisible(
-      (command) => {
+      holding((command) => {
         seen = command;
         return { ok: false, cause: 'x' };
-      },
+      }),
       base,
-      table,
+      { mountinfo: table },
     );
     const mount = seen[seen.indexOf('-v') + 1]!;
     expect(path.dirname(mount.slice(0, mount.indexOf(':/probe')))).toBe(base);
@@ -362,9 +383,44 @@ describe('dindVisible', () => {
 
   it('is absent, not a throw, when the base cannot be written, naming the base', () => {
     const base = path.join(scratch(), 'missing');
-    const verdict = dindVisible(sharingDaemon, base, table);
+    const verdict = dindVisible(sharingDaemon, base, { mountinfo: table });
     expect(verdict.present).toBe(false);
     expect(verdict.cause).toMatch(new RegExp(`^could not write the marker under ${base}: ENOENT`));
+  });
+
+  /** A daemon without the image: its first `failures` pulls fail, then `sharingDaemon` answers. */
+  const pulling = (failures: number, inspectCause = '`docker image inspect …` exited 1; stderr: No such image: x') => {
+    const pulls: number[] = [];
+    const sleeps: number[] = [];
+    const daemon: ProbeRunner = (command, options) => {
+      if (command[1] === 'image') return { ok: false, cause: inspectCause };
+      if (command[1] !== 'pull') return sharingDaemon(command, options);
+      pulls.push(options.timeoutMs);
+      return pulls.length <= failures ? { ok: false, cause: `pull ${String(pulls.length)} refused` } : { ok: true, stdout: '' };
+    };
+    return { pulls, sleeps, probe: () => dindVisible(daemon, scratch(), { mountinfo: table, sleep: (ms) => sleeps.push(ms) }) };
+  };
+
+  it('pulls a missing image apart from the run, retrying a refused pull after a pause', () => {
+    const fresh = pulling(2);
+    expect(fresh.probe()).toEqual({ present: true });
+    expect(fresh.pulls).toEqual([300_000, 300_000, 300_000]);
+    expect(fresh.sleeps).toEqual([20_000, 60_000]);
+  });
+
+  it('says it could not probe when every pull fails, not that the mount is invisible', () => {
+    const refused = pulling(3);
+    expect(refused.probe()).toEqual({
+      present: false,
+      cause: 'pulling the probe image failed 3 times, the last: pull 3 refused',
+      unprobed: true,
+    });
+  });
+
+  it('neither pulls nor waits when the daemon does not answer', () => {
+    const down = pulling(0, 'Cannot connect to the Docker daemon');
+    expect(down.probe()).toEqual({ present: false, cause: 'Cannot connect to the Docker daemon' });
+    expect([down.pulls, down.sleeps]).toEqual([[], []]);
   });
 });
 
@@ -451,10 +507,15 @@ describe('verdicts shared with the forks (gco-devkit#1340)', () => {
 
   it('reads a verdict for every capability, an absent one with its cause', () => {
     const verdicts = parseSharedVerdicts(
-      JSON.stringify({ ...present, docker: { present: false, cause: '`docker info` exited 1' } }),
+      JSON.stringify({
+        ...present,
+        docker: { present: false, cause: '`docker info` exited 1' },
+        'docker-dind': { present: false, cause: 'the pull failed', unprobed: true },
+      }),
     );
     expect(verdicts?.get('node')).toEqual({ present: true });
     expect(verdicts?.get('docker')).toEqual({ present: false, cause: '`docker info` exited 1' });
+    expect(verdicts?.get('docker-dind')).toEqual({ present: false, cause: 'the pull failed', unprobed: true });
   });
 
   it.each([
@@ -463,6 +524,7 @@ describe('verdicts shared with the forks (gco-devkit#1340)', () => {
     ['an unknown capability', JSON.stringify({ ...present, gpu: { present: true } }), /unknown capability gpu/],
     ['a missing capability', JSON.stringify({ ...present, go: undefined }), /go has no valid verdict/],
     ['an absent verdict with no cause', JSON.stringify({ ...present, go: { present: false } }), /go has no valid verdict/],
+    ['a present verdict marked unprobed', JSON.stringify({ ...present, go: { present: true, unprobed: true } }), /go has no valid verdict/],
     ['a present flag that is not a boolean', JSON.stringify({ ...present, go: { present: 'yes' } }), /go has no valid verdict/],
   ])('refuses %s rather than reading it as present or absent', (_label, raw, message) => {
     expect(() => parseSharedVerdicts(raw)).toThrow(message);
@@ -493,13 +555,15 @@ describe('verdicts shared with the forks (gco-devkit#1340)', () => {
     // A fork's view: the verdicts say Docker is absent, whatever this host has. Reading them, not probing, is what
     // gives the shared cause back; a probe would name `docker info` or a container run instead. A fresh module
     // instance reads the env as a fork's first import does.
-    const verdicts = JSON.stringify({ ...present, docker: { present: false, cause: 'shared by the main process' } });
+    const docker = { present: false, cause: 'shared by the main process', unprobed: true };
+    const verdicts = JSON.stringify({ ...present, docker });
     vi.stubEnv(PROBE_VERDICTS_ENV, verdicts);
     vi.resetModules();
     try {
       const fresh = await import('./capabilities.js');
       expect(fresh.has('docker')).toBe(false);
       expect(fresh.hostCapabilityEnvironment().cause?.('docker')).toBe('shared by the main process');
+      expect(fresh.hostCapabilityEnvironment().unprobed?.('docker')).toBe(true);
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();

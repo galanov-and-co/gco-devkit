@@ -49,7 +49,7 @@ export function rewriteLiterals(message: string, rewrite: (text: string) => stri
   return out + message.slice(at);
 }
 
-/** URLs and email addresses, which a transform leaves as they are (decisions.md PD-21 strips them the same way). */
+/** URLs and email addresses, which a transform leaves as they are. */
 const PROTECTED = /\b(?:https?:\/\/|www\.)\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gu;
 
 /**

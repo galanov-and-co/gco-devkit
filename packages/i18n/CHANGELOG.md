@@ -1,5 +1,42 @@
 # Changelog
 
+## [4.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.2.1...i18n-v4.3.0) (2026-12-19)
+
+
+### Features
+
+* **deploy:** deploy a Vite-built website's Build Output with cf ([#2083](https://github.com/galanov-and-co/gco-devkit/issues/2083)) ([2203448](https://github.com/galanov-and-co/gco-devkit/commit/2203448b14c6046eb1eede1f1b9345dd9aa01276))
+
+## [4.2.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.2.0...i18n-v4.2.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **i18n:** the language picker returns focus to its trigger however it closes ([b79e359](https://github.com/galanov-and-co/gco-devkit/commit/b79e359c62911b789eb090584835937c29492089)), refs [#1894](https://github.com/galanov-and-co/gco-devkit/issues/1894)
+* **i18n:** the picker leaves focus and a selection alone when the person went elsewhere ([2cb31d7](https://github.com/galanov-and-co/gco-devkit/commit/2cb31d762ff62d75553cc44fe3db435e6e21ab28)), refs [#1894](https://github.com/galanov-and-co/gco-devkit/issues/1894)
+* **i18n:** the picker returns focus after a press on a control that takes none ([c5d6c43](https://github.com/galanov-and-co/gco-devkit/commit/c5d6c439a87d3ecbcdcd75a72b4bf222ffe6dc9f)), refs [#1894](https://github.com/galanov-and-co/gco-devkit/issues/1894)
+
+## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.1.2...i18n-v4.2.0) (2026-12-15)
+
+
+### Features
+
+* **i18n:** admit @formatjs/intl-getcanonicallocales 4 and move FormatJS minors ([#2010](https://github.com/galanov-and-co/gco-devkit/issues/2010)) ([91734f8](https://github.com/galanov-and-co/gco-devkit/commit/91734f8ad477e493c7f6ce3663382eea35347005))
+
+## [4.1.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.1.1...i18n-v4.1.2) (2026-12-14)
+
+
+### Dependencies
+
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
+## [4.1.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.1.0...i18n-v4.1.1) (2026-12-14)
+
+
+### Dependencies
+
+* update vitest monorepo to v5 ([#1499](https://github.com/galanov-and-co/gco-devkit/issues/1499)) ([04d5838](https://github.com/galanov-and-co/gco-devkit/commit/04d583828c1176571aa4e0401ec28ff5bc2056f0)), refs [#1395](https://github.com/galanov-and-co/gco-devkit/issues/1395)
+
 ## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.0.2...i18n-v4.1.0) (2026-12-13)
 
 

@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 // `tests/probes.integration.test.ts` alongside the unit tests (unlike
 // `vitest.unit.config.ts`/`vitest.integration.config.ts`, this config sets
 // no `include`). That file's whole suite is `describe.skipIf(!LLM_PROBE)`
-// (phase-2-llm-backends.md: "Probes never run in `test:unit`"), so a bare
+// (probes never run in `test:unit`), so a bare
 // `vitest run` with `LLM_PROBE` unset — the common case, e.g. an editor's
 // default test runner — would otherwise fail on an "unexpected skip" this
 // gate cannot tell apart from a real regression. Mirrors the same allowlist

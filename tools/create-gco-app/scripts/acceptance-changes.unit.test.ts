@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
 import { CATALOG_PATH, catalogPins, CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
-import { fleetFiles, HERMES_FILE, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
+import { fleetFiles, HERMES_FILE, LOCAL_FILES, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
   nonReleaseFiles,
@@ -33,6 +33,7 @@ import {
   NIGHTLY_WORKFLOW,
   githubApi,
   linkedPackageDirs,
+  localAnnotation,
   readWorkspace,
   stepLog,
   summary,
@@ -663,6 +664,44 @@ describe('the selection behind the path rule', () => {
     expect({ visual: mobile.visual, hermes: mobile.hermes }).toEqual({ visual: false, hermes: true });
   });
 
+  it('a change that selects only a local file sets no run flag and names the file and its command', () => {
+    const e2e = 'acceptance/tests/run-e2e-checks.acceptance.test.ts';
+    const d = decideFiles([`tools/create-gco-app/${e2e}`]);
+    expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected, local: d.local }).toEqual({
+      run: false,
+      visual: false,
+      hermes: false,
+      selected: [e2e],
+      local: [e2e],
+    });
+    const command = `GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES=55 GCO_ACCEPTANCE_CAPS=node,pnpm,go,docker,docker-dind,browsers pnpm -C tools/create-gco-app test:acceptance:shared ${e2e}`;
+    expect(stepLog(d)).toContain(`run locally, no CI job runs them (1): ${e2e}\n  ${command}\n`);
+    expect(summary(d)).toContain(`run locally, no CI job runs them (1): ${e2e}`);
+    expect(summary(d)).toContain(command);
+    expect(localAnnotation(d)).toBe(
+      `::warning title=Acceptance files to run locally::No CI job runs ${e2e}. Run them locally before merge: ${command}\n`,
+    );
+  });
+
+  it('a change that selects everything names every local file beside the fleet files', () => {
+    const d = decideFiles(['tools/create-gco-app/src/index.ts']);
+    expect(d.selection?.all).toBe(true);
+    expect(d.run).toBe(true);
+    expect([...d.local].sort()).toEqual([...LOCAL_FILES].sort());
+    for (const local of LOCAL_FILES) expect(fleetFiles(d.selected)).not.toContain(local);
+    expect(stepLog(d)).toMatch(/^run locally, no CI job runs them \(4\): /m);
+  });
+
+  it('a selection with no local file names none and annotates nothing: the hy-e2e fixture', () => {
+    const d = decideFiles(['tools/create-gco-app/acceptance/fixtures/hy-e2e/values.ts']);
+    expect(d.selected).toEqual(['acceptance/tests/run-i18n-hy-e2e.acceptance.test.ts']);
+    expect(d.run).toBe(true);
+    expect(d.local).toEqual([]);
+    expect(localAnnotation(d)).toBe('');
+    expect(stepLog(d)).not.toContain('run locally');
+    expect(summary(d)).not.toContain('run locally');
+  });
+
   it('a change whose selection holds no fleet file sets no flag: the scaffold list alone', () => {
     const d = decideFiles(['tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
     expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected }).toEqual({
@@ -873,11 +912,13 @@ describe('the nightly', () => {
     const { repo } = mergeRepo({ write: { 'tools/create-gco-app/a.ts': 'a\n' } });
     return { repo, sha: sh(repo, ['rev-parse', 'HEAD']), tree: sh(repo, ['rev-parse', 'HEAD^{tree}']) };
   };
-  /** An API holding one green-or-not run, `run`, behind the tree's full-run artifact. */
-  const api = (tree: string, run: Record<string, unknown>) => (p: string): unknown =>
-    p.includes('/artifacts?')
-      ? { artifacts: [{ name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 9 } }] }
-      : { html_url: 'https://example.invalid/9', ...run };
+  /** An API holding a repository of `visibility` and one green-or-not run, `run`, behind the tree's full-run artifact. */
+  const api = (tree: string, run: Record<string, unknown>, visibility = 'public') => (p: string): unknown =>
+    p === 'repos/o/r'
+      ? { visibility }
+      : p.includes('/artifacts?')
+        ? { artifacts: [{ name: fullRunArtifactName(tree), expired: false, workflow_run: { id: 9 } }] }
+        : { html_url: 'https://example.invalid/9', ...run };
   const env = (event: string) => ({ GITHUB_EVENT_NAME: event, GITHUB_REPOSITORY: 'o/r' });
 
   it.each([['schedule'], ['workflow_dispatch']])('skips on %s when a green nightly of the sha exists', (event) => {
@@ -906,6 +947,33 @@ describe('the nightly', () => {
     const { repo, sha, tree } = main();
     const ghApi = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: sha });
     expect(decide(repo, env('schedule'), deps({ ghApi })).run).toBe(true);
+  });
+
+  it.each([['private'], ['internal']])('runs nothing on a schedule when the repository is %s', (visibility) => {
+    const { repo, tree } = main();
+    const ghApi = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) }, visibility);
+    const d = decide(repo, env('schedule'), deps({ ghApi }));
+    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect({ hermes: d.hermes, selected: d.selected }).toEqual({ hermes: false, selected: [] });
+    expect(d.reason).toBe(`schedule: o/r is ${visibility}, not public: a scheduled run runs nothing`);
+  });
+
+  it('runs on a dispatch whatever the visibility, never reading it', () => {
+    const { repo, tree } = main();
+    const lookup = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) }, 'private');
+    const ghApi = (p: string): unknown => {
+      if (p === 'repos/o/r') throw new Error('a dispatch read the visibility');
+      return lookup(p);
+    };
+    expect(decide(repo, env('workflow_dispatch'), deps({ ghApi })).run).toBe(true);
+  });
+
+  it('fails on a schedule when the visibility lookup errs, instead of running or skipping', () => {
+    const { repo } = main();
+    const ghApi = (): unknown => {
+      throw new Error('HTTP 403');
+    };
+    expect(() => decide(repo, env('schedule'), deps({ ghApi }))).toThrow('HTTP 403');
   });
 
   it('fails on an API error instead of running or skipping', () => {

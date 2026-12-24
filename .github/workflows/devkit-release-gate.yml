@@ -10,16 +10,24 @@ name: Release gate
 # `tools/create-gco-app/scripts/release-gate.mjs` holds the rules and the reasons. Every other pull request gets the
 # status from `devkit-ci.yml`'s `release-gate` job.
 #
-# A library release PR opens, and a release PR merges, only in a Release run, so the decision runs when one ends; a
-# head pushed to the release branch outside a Release run gets its verdict when its CI run ends; the daily cron decides
-# again whatever happened in between. The branch filter and the `if:` read the triggering run's branch, since a
-# `workflow_run` job's own ref is always `main`, and the `if:` keeps a CI run on `main` from starting a runner.
+# The release PRs are opened and refreshed from outside this repository, and each open or push starts that PR's `CI`
+# run; a release PR merges in a push to `main`, whose `Release` run cuts the release. So the decision runs when a
+# `CI` run on any release branch is requested or completes (a library release PR that opens or moves blocks
+# create-gco-app's at once, before its own checks end) and when a `Release` run on `main` completes. A library release
+# PR closed without merging starts no run; the daily cron decides again whatever happened in between. The branch
+# filter and the `if:` read the triggering run's branch, since a `workflow_run` job's own ref is always `main`, and the
+# `if:` keeps a CI run on `main` and a requested `Release` run from starting a runner.
+# A `workflow_run` job holds this repository's write token whatever started the run it follows, and the branch filter
+# matches a fork's branch of the same name too, so the `if:` also refuses a run whose head is not in this repository:
+# a fork's pull request named like a release branch decides nothing. The script skips fork pull requests and fork
+# runs again on its own reads, and lists the release PR's `CI` runs by its head SHA, so a fork's runs on a branch of
+# the same name cannot push the release's own run off the list.
 
 on:
   workflow_run:
     workflows: [Release, CI]
-    types: [completed]
-    branches: [main, release-please--branches--main--components--create-gco-app]
+    types: [requested, completed]
+    branches: [main, 'release-please--branches--main--components--*']
   # 16:00 Bangkok.
   schedule:
     - cron: '0 9 * * *'
@@ -31,26 +39,31 @@ jobs:
     name: Decide create-gco-app's release gate
     if: >-
       ${{ github.event_name == 'schedule'
-      || (github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_branch == 'main')
+      || (github.event.workflow_run.head_repository.full_name == github.repository
+      && ((github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_branch == 'main'
+      && github.event.action == 'completed')
       || (github.event.workflow_run.name == 'CI'
-      && github.event.workflow_run.head_branch == 'release-please--branches--main--components--create-gco-app') }}
+      && startsWith(github.event.workflow_run.head_branch, 'release-please--branches--main--components--')))) }}
     # runner-class: otherwise excluded — a verdict must not queue behind a busy fleet; the hosted image carries gh.
-    runs-on: ubuntu-latest
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
+    runs-on: ubuntu-slim
     # No run history. Measured on its sibling, the Release workflow's hosted `Classify released paths` job (a
     # full-history checkout and a script, so an upper bound): every execution 2026-11-13 to 19 (UTC), n=20, the
     # longest 16 s, its checkout 8 s. This job adds one fetch that unshallows the checkout, since the merge result needs
     # the base (9.2 s on 2026-11-24 from a laptop: 982 commits, 21 MB), one `git merge-tree`, about thirty-five
     # `git show` reads, two `git rev-parse` reads and six `gh` calls: the pull request list, the four reads of the
-    # release PR's latest `CI` run (the run, its jobs, the canary job's log and the merge commit it checked out) and
-    # the status, under a minute together. The derived worst case is under 2 minutes; doubled and
-    # rounded up, 5 (reusable-workflows.md §13).
+    # release PR's latest `CI` run (the runs on its head SHA, the run's jobs, the canary job's log and the merge commit
+    # it checked out) and the status, under a minute together. The runs read is one page unless forks flood the head
+    # SHA, and the runs API lists at most 1,000 runs, so ten pages. The derived worst case is under 2 minutes; doubled
+    # and rounded up, 5 (reusable-workflows.md §13).
     timeout-minutes: 5
     # On the job, never the workflow: a skipped run joins no group, and a newer trigger replaces a pending one.
     concurrency:
       group: release-gate-decide
       cancel-in-progress: true
     permissions:
-      # gco-devkit is private: the checkout and the script's fetches read it.
+      # The checkout, the script's `git fetch` and its commits API read use this token.
       contents: read
       pull-requests: read
       # The release PR's latest CI run, its jobs and the canary job's log.

@@ -78,6 +78,8 @@ describe('path-filtered workflows and the root install inputs', () => {
       'postgres-core-ci.yml': true,
       // validate-renovate-config installs nothing.
       'renovate-config.yml': false,
+      // scripts/release-deps.mjs installs nothing; of the four it reads only the lockfile.
+      'release-deps.yml': 'partly',
       'website-web-ci.yml': true,
       'worker-api-ci.yml': true,
     });

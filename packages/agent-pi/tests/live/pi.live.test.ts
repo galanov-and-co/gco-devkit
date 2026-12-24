@@ -1,4 +1,4 @@
-// Pi's live cases (phase-6-pi.md, QA table): the pinned Pi over fal's OpenRouter endpoint with the owner's fal key
+// Pi's live cases: the pinned Pi over fal's OpenRouter endpoint with the owner's fal key
 // passed in code, decoys set. Every case is top-level, named `pi L<n> <what>`, and registered with
 // `it.skipIf(!live)`. A word a case checks is a fresh nonce, absent from every prompt that does not deliver it.
 // L2 is tests/live/pi-on-fal.live.test.ts, and L10 is in tests/live/cross-harness.live.test.ts.
@@ -255,7 +255,7 @@ it.skipIf(!live)('pi L4 argument parity', async () => {
   expect(seen).toEqual(['7']);
 });
 
-// A recorded probe that passes either way (D25): what the pinned `read` tool gives for an image file.
+// A recorded probe that passes either way: what the pinned `read` tool gives for an image file.
 it.skipIf(!live)('pi L5 read on an image file', async () => {
   const { agent, recorder } = piAgent({ tools: [builtin('read')] });
   done(
@@ -505,7 +505,7 @@ it.skipIf(!live)('pi L12 a steer sent as the turn ends', async () => {
       const vendor = 'vendor' in event && event.vendor === true;
       shape.push(vendor ? 'turn.started{vendor}' : 'turn.started');
       if (previous?.type === 'turn.finished' && !vendor) {
-        // A core wake logs its turn.started, then the woken message's delivery (D4).
+        // A core wake logs its turn.started, then the woken message's delivery.
         const closing = mine.slice(i + 1).find((e) => e.type === 'turn.finished');
         const window = logged.slice(
           logged.indexOf(previous),
@@ -632,7 +632,7 @@ it.skipIf(!live)('pi L14 a transient retry resumes the cut-off turn', async () =
   decoyReading('pi L14', from);
 });
 
-// Added to the phase: what Pi reports for a turn cut off after a request it paid for. The first request, a tool
+// What Pi reports for a turn cut off after a request it paid for. The first request, a tool
 // call, is answered; the second is refused at the connection.
 it.skipIf(!live)('pi L15 a turn cut off after a paid request logs its usage', async () => {
   const record = defineTool({

@@ -18,7 +18,7 @@ interface Row {
 }
 
 /**
- * The runtime RFC §16 category table.
+ * The category table.
  * `satisfies Record<Category, Row>` makes the table total at compile time: a
  * `Category` with no row here is a type error, not a runtime gap.
  */

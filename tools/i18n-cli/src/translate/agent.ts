@@ -33,7 +33,7 @@ export interface AgentRun extends AsyncIterable<AgentEvent> {
   kill(): Promise<void>;
 }
 
-/** The one access the tool declares for a harness (decisions.md PD-178): the vendor CLI's subscription login, never a key. */
+/** The one access the tool declares for a harness: the vendor CLI's subscription login, never a key. */
 export interface HarnessOptions {
   readonly auth: 'subscription';
 }

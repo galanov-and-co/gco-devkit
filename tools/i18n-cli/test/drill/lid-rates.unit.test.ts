@@ -1,4 +1,4 @@
-/** The drill's passage-level language-ID rate (decisions.md PD-125, the S-B ruling). */
+/** The drill's passage-level language-ID rate. */
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

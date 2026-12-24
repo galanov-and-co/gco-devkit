@@ -272,7 +272,7 @@ async function createSuiteRoot(): Promise<string> {
 }
 
 /**
- * Create an isolated, empty temp directory for a scenario's Phase-1 output.
+ * Create an isolated, empty temp directory for a scenario's scaffold output.
  * The returned path is `<suiteRoot>/<slug>-<rand>` and is NOT pre-created as a
  * project — `createProject()` itself does `mkdir`.
  *
@@ -311,7 +311,7 @@ export function projectDirFor(scenarioDir: string, projectName: string): string 
  * A copy without `node_modules` relies on the suite's launcher: `pnpm exec
  * vitest` exports `pnpm_config_verify_deps_before_run=false`, so a `pnpm run`
  * inside the copy runs the script as is. Launched any other way (an IDE runner,
- * `node_modules/.bin/vitest`), pnpm 11 installs the copy first.
+ * `node_modules/.bin/vitest`), pnpm installs the copy first.
  *
  * A read set that omits a file its check reads makes the check fail for that
  * reason instead of the mutation's, so a negative that declares one pins its

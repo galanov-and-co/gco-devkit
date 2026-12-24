@@ -23,6 +23,7 @@ export function branchPatterns(rule: Rule, prefixes?: string[]): RegExp[];
 export const CONFIG_FILES: readonly string[];
 export function readRepoConfig(get: Get, org: string, repo: string): Promise<Config>;
 export function githubReader(token: string, fetchImpl?: typeof fetch): Get;
+export function readAll<T>(get: Get, path: string, pick: (body: unknown) => T[]): Promise<T[]>;
 export function check(options: {
   org: string;
   presetConfig: Config;

@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.3](https://github.com/galanov-and-co/gco-devkit/compare/agent-pi-v1.0.2...agent-pi-v1.0.3) (2026-12-17)
+
+
+### Dependencies
+
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
+## [1.0.2](https://github.com/galanov-and-co/gco-devkit/compare/agent-pi-v1.0.1...agent-pi-v1.0.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **agent-pi:** run on pi 1.10.0 ([#1937](https://github.com/galanov-and-co/gco-devkit/issues/1937)) ([c0964fd](https://github.com/galanov-and-co/gco-devkit/commit/c0964fd03d8b02a3693f20c2af9b6b2453bc1cf3))
+* **agent:** refuse a path holding % or \ on the edge build ([#1913](https://github.com/galanov-and-co/gco-devkit/issues/1913)) ([5c2c1bf](https://github.com/galanov-and-co/gco-devkit/commit/5c2c1bfe39a2127130807391ea127581e925f35d)), refs [#1883](https://github.com/galanov-and-co/gco-devkit/issues/1883)
+
+
+### Dependencies
+
+* update vitest monorepo to v5 ([#1499](https://github.com/galanov-and-co/gco-devkit/issues/1499)) ([04d5838](https://github.com/galanov-and-co/gco-devkit/commit/04d583828c1176571aa4e0401ec28ff5bc2056f0)), refs [#1395](https://github.com/galanov-and-co/gco-devkit/issues/1395)
+
 ## [1.0.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-pi-v1.0.0...agent-pi-v1.0.1) (2026-11-13)
 
 

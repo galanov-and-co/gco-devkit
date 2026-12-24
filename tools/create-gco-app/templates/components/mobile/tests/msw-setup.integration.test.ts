@@ -1,5 +1,5 @@
 /**
- * Template-baseline integration test — proves the MSW (`msw/native`) server is
+ * Template-baseline integration test — proves the MSW (`@msw/react-native`) server is
  * live and intercepting so a fresh scaffold's `test:integration` run is
  * non-empty and meaningful. Per-test handlers use absolute URLs (the native
  * server has no document origin to resolve relative paths against). Replace /
@@ -29,7 +29,7 @@ const OVERRIDE_HEALTH = { status: 'ok', source: 'override' };
 /** Set by the override case; the premise the reset case rests on. */
 let overrideRan = false;
 
-describe('MSW integration setup (msw/native)', () => {
+describe('MSW integration setup (@msw/react-native)', () => {
   it('intercepts a mocked JSON GET request, overriding the default handler', async () => {
     server.use(
       http.get('http://localhost/api/integration-health', () => HttpResponse.json(OVERRIDE_HEALTH)),

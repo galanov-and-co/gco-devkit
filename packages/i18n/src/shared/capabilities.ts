@@ -63,7 +63,7 @@ export interface IntlCapabilityReport {
   readonly missingLocaleData: readonly string[];
 }
 
-/** The data set each data-bearing constructor formats, checked at the locale that formats it (PD-112). */
+/** The data set each data-bearing constructor formats, checked at the locale that formats it. */
 const DATA_SET: Partial<Record<RequiredIntlApi, FormatDataSet>> = {
   DateTimeFormat: 'date',
   ListFormat: 'list',
@@ -94,7 +94,7 @@ function hasLocaleData(constructor: LocaleAwareConstructor, locale: string): boo
 
 /**
  * The locales `tag` needs plural rules for: its own, unless its plurals are only `other` (FormatJS ships none for
- * it, PD-107), and the locale its numbers and its relative times format as where that is another language's.
+ * it), and the locale its numbers and its relative times format as where that is another language's.
  */
 function pluralLocales(tag: string): string[] {
   const formatsAs = [resolveFormatLocale(tag, 'number'), resolveFormatLocale(tag, 'relativeTime')];
@@ -116,7 +116,7 @@ export function detectIntlCapabilities(locales: readonly LocaleTag[] = []): Intl
       continue;
     }
     for (const locale of locales) {
-      // A language without its own collation sorts in root order, which is correct for it (PD-112).
+      // A language without its own collation sorts in root order, which is correct for it.
       if (api === 'Collator') continue;
       // A language CLDR has no data for in a set formats it with its registry format locale (ace's dates as id's),
       // so that locale's data is the one it needs.

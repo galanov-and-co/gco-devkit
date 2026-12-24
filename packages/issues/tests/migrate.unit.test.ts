@@ -1,8 +1,8 @@
-// Plan steps 4.9 and 4.10: the value copy's batcher and the read-back comparator.
+// The value copy's batcher and the read-back comparator.
 //
 // Both are one-off machinery the operator runs once, which is exactly why they are tested:
 // the run happens under a freeze, immediately before an irreversible deletion, and a defect
-// found on the day has nowhere to go. Each test here is one way the phase could be lost.
+// found on the day has nowhere to go. Each test here is one way the migration could be lost.
 
 import { describe, expect, it } from 'vitest';
 
@@ -104,7 +104,7 @@ const mutations = (calls: readonly Call[]): Call[] => calls.filter((call) => cal
 
 const context = (gh: ReturnType<typeof makeGh>['gh']) => createVerbContext({ gh, log: () => undefined });
 
-describe('the value copy (plan step 4.9)', () => {
+describe('the value copy', () => {
   it('batches 137 writes into seven requests, each alias carrying its own write', async () => {
     const { gh, calls } = copyGh();
     const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(137) });
@@ -157,7 +157,7 @@ describe('the value copy (plan step 4.9)', () => {
     expect(calls[0]?.query).toContain('o1: setIssueFieldValue(input: { issueId: "I_1"');
   });
 
-  // The record, not the run, is what step 4.10 and a retry are built on. A mid-batch abort
+  // The record, not the run, is what the read-back gate and a retry are built on. A mid-batch abort
   // that says only "it failed" forces the operator to guess which of 137 writes landed.
   it('aborts mid-batch with a loud record of what landed, and sends no later batch', async () => {
     const { gh, calls } = copyGh({ refuse: (alias) => alias === 'o10' });
@@ -197,7 +197,7 @@ describe('the value copy (plan step 4.9)', () => {
   });
 
   // A non-null alias means the request raised no error for it. It does NOT mean the store
-  // holds the value — and after step 4.11 there is no way to find out.
+  // holds the value — and once the project fields are deleted there is no way to find out.
   it('counts a write the store did not read back as not landed', async () => {
     const { gh } = copyGh({ corrupt: (alias) => alias === 'o2' });
     const report = await copyValues({ pauseMs: 0, context: context(gh), writes: writes(10) });
@@ -276,7 +276,7 @@ describe('the value copy (plan step 4.9)', () => {
   });
 });
 
-describe('the read-back gate (plan step 4.10)', () => {
+describe('the read-back gate', () => {
   const dump: DumpRow[] = [
     { ref: 'gco-wiki#1', priority: 'P1', effort: 'M', groomed: '2026-08-14' },
     { ref: 'gco-wiki#2', priority: 'P2', effort: 'S', groomed: '2026-08-15' },
@@ -289,7 +289,7 @@ describe('the read-back gate (plan step 4.10)', () => {
   });
 
   // The dump this gate exists to check writes an empty cell as `""`, not as an absent key —
-  // that is what the step 4.2 scan produced for all 693 rows, and what `dumpValueCount` and
+  // that is what the pre-copy scan produced for all 693 rows, and what `dumpValueCount` and
   // `buildCopyWrites` already read as "no value to copy". The store reports an unset issue
   // field by returning no value node at all. Compared literally the two disagree on every
   // empty cell, and the gate fails on rows that were never migrated because there was nothing
@@ -359,7 +359,7 @@ describe('the read-back gate (plan step 4.10)', () => {
     expect(compareToDump({ dump: emptied, live: emptied })).toEqual([]);
     expect(compareToDump({ dump, live: emptied })).toHaveLength(6);
     expect(readBackReport(compareToDump({ dump, live: emptied }), dump.length).join('\n')).toContain(
-      'Step 4.11 deletes the project fields and cannot be undone',
+      'Deleting the project fields cannot be undone',
     );
   });
 
@@ -478,7 +478,7 @@ describe('building the write list from the dump (the ref → id map)', () => {
     expect(built.ok).toBe(false);
   });
 
-  it('refuses a dump that is not the step 4.2 shape', () => {
+  it('refuses a dump that is not the shape the scan wrote', () => {
     expect(parseDump('nonsense').ok).toBe(false);
     expect(parseDump('{"rows": []}').ok).toBe(false);
     const truncated = JSON.stringify({ meta: { items: 5, values: 0 }, rows: [{ ref: 'a#1', repository: 'o/a', number: 1 }] });
@@ -567,7 +567,7 @@ describe('the field ids the write list needs', () => {
     expect(built.ok).toBe(false);
     if (built.ok) return;
     expect(built.message[0]).toContain('no field id for priority, effort, groomed');
-    expect(built.message.join('\n')).toContain('created by plan step 4.8');
+    expect(built.message.join('\n')).toContain('Create the organization issue fields first');
   });
 
   it('refuses when only the date field is missing, which no option check would catch', () => {

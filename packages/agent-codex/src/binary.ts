@@ -1,4 +1,4 @@
-// The Codex binary (D14): never `codex` from PATH. `@openai/codex` aliases one platform package per target
+// The Codex binary: never `codex` from PATH. `@openai/codex` aliases one platform package per target
 // (`@openai/codex-<platform>` = `npm:@openai/codex@<version>-<platform>`), each a dependency of `@openai/codex`, not of
 // ours, so it is resolved from `@openai/codex`'s own location, and `vendor/<triple>/bin/codex` is spawned by its
 // absolute path. A missing package is an immediate error naming it.

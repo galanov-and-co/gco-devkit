@@ -1,0 +1,9 @@
+import { expect, test } from '@playwright/test';
+
+test('<%= it.componentName %> worker health endpoint responds @smoke', async ({ request }) => {
+  const response = await request.get('/edge/<%= it.componentName %>/health');
+  expect(response.ok()).toBe(true);
+
+  const body = (await response.json()) as { status?: unknown };
+  expect(body.status).toBe('healthy');
+});

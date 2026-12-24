@@ -1,10 +1,10 @@
 /**
- * The scope-shrink class (decisions.md PD-11, PD-43): a language that left a component's shipped or indexed set since
- * `--base`, compared through the resolved-sets file `sync` commits, so the base's registry never needs installing. A
- * removal passes when the installed registry excludes the language, or when a commit in `base..HEAD`, or the message
- * being written (`--message-file`, lefthook's `commit-msg`), carries an `i18n-scope: <reason>` trailer. The range is
- * read only from complete history: unless the message carries a trailer, a shallow checkout's edge reachable from the
- * base or from HEAD is refused.
+ * The scope-shrink class: a language that left a component's shipped or indexed set since `--base`, compared through
+ * the resolved-sets file `sync` commits, so the base's registry never needs installing. A removal passes when the
+ * installed registry excludes the language, or when a commit in `base..HEAD`, or the message being written
+ * (`--message-file`, lefthook's `commit-msg`), carries an `i18n-scope: <reason>` trailer. The range is read only from
+ * complete history: unless the message carries a trailer, a shallow checkout's edge reachable from the base or from
+ * HEAD is refused.
  *
  * A base that names a remote's branch has no commit to compare with in a repository that has no remote at all (a
  * scaffold not yet pushed), or when the remote answers that it has no such branch (a remote added, nothing pushed

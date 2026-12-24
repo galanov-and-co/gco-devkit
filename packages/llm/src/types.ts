@@ -1,15 +1,8 @@
 /**
  * Public types for @galanov-and-co/llm.
- *
- * Contract: runtime RFC §20 (portfolio/planning/20260823-agent-runtime/rfc.md),
- * refined by phase-1-llm-foundation.md — module layout, field names and the
- * `{ kind: 'transient' | 'limit' | 'fatal' }` shape for `ClassifiedError`
- * (the RFC's own §20 prose still says `rate_limited(until?) | auth | other`;
- * this package and decisions.md D5/D6 correct it, and the RFC catches up in
- * a later revision — see plan.md Phase 2 step 2.6).
  */
 
-/** The two vendors this package speaks to. A third vendor is one new value here (principle 8, RFC §1). */
+/** The two vendors this package speaks to. A third vendor is one new value here. */
 export type Provider = 'claude' | 'codex';
 
 /**
@@ -20,7 +13,7 @@ export type Provider = 'claude' | 'codex';
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /**
- * The runtime RFC §16 category table's rows, verbatim. A category with no
+ * The category table's rows. A category with no
  * row is refused by `models()` — the table is total, never open-ended.
  */
 export type Category =
@@ -38,7 +31,7 @@ export type Category =
  * A JSON Schema object, hand-written to exactly match the MCP SDK's own
  * `Tool.inputSchema` shape (`@modelcontextprotocol/sdk@1.30.0`) so a
  * caller's zod-derived schema (e.g. the wiki server's) passes straight
- * through, with no cast, in Phase 2's tool translation.
+ * through, with no cast, in the backends' tool translation.
  */
 export interface JsonSchema {
   type: 'object';
@@ -52,7 +45,7 @@ export type ToolResult = string | { content: { type: string; [key: string]: unkn
 
 /**
  * A caller-supplied function handed to the model as a callable tool.
- * `prompt.ts` (Phase 2) translates one `Tool` into both vendors' native
+ * `prompt.ts` translates one `Tool` into both vendors' native
  * shapes — an in-process MCP server on Claude, `dynamicTools` on Codex.
  */
 export interface Tool {
@@ -77,7 +70,7 @@ export interface McpServerSpec {
 /**
  * What a session may use beyond the model itself.
  * `builtin` defaults to `true` (the vendor's own agent loop and toolset);
- * `builtin: false` is bare mode (RFC §19, §20) — no built-in tools, hooks,
+ * `builtin: false` is bare mode — no built-in tools, hooks,
  * project settings, MCP servers or session file beyond what `tools`/`mcp`
  * name, and `resumeId` is rejected alongside it.
  */
@@ -89,7 +82,7 @@ export interface Tooling {
    * Raise the vendor's per-result cap for this call, in tokens. Left unset,
    * each vendor's default applies — measured at roughly 12,000–15,000
    * estimated tokens for a Claude in-process tool, and no observed limit on
-   * Codex (decisions.md D5 of the wiki retrieval plan). A caller that hands a
+   * Codex. A caller that hands a
    * tool which can legitimately return more than that — a whole-document
    * `read`, say — must set this, or the result is silently spilled to a file
    * on Claude and the model never sees it.
@@ -127,7 +120,7 @@ export interface Usage {
   usd?: number;
 }
 
-/** The arguments to `prompt()` (RFC §20). No caller ever names a vendor flag beyond `provider`/`vendorOptions`. */
+/** The arguments to `prompt()`. No caller ever names a vendor flag beyond `provider`/`vendorOptions`. */
 export interface PromptArgs {
   provider: Provider;
   model: string;
@@ -140,7 +133,7 @@ export interface PromptArgs {
 
 /**
  * One event in a `prompt()` stream. `init` carries the vendor's own session
- * id (stored as `vendor_session_id`, RFC §20); the stream always ends in
+ * id (stored as `vendor_session_id`); the stream always ends in
  * `done` (with usage) or `error` (with the classification below).
  */
 export type TurnEvent =
@@ -168,11 +161,11 @@ export type TurnEvent =
   /**
    * A mid-turn question from the session. **Codex only today**: the app-server's
    * `item/tool/requestUserInput`, which this package then answers with an
-   * empty map — nothing ever waits on a human (RFC §20). Claude's equivalent
+   * empty map — nothing ever waits on a human. Claude's equivalent
    * is a *control request* (`subtype: 'elicitation'`), answered through a
    * callback rather than appearing in the message stream `query()` yields,
    * and this package wires up no such callback; the kind is kept in the union
-   * because the runtime's driver maps it to `needs_human` (RFC §24) and one
+   * because the runtime's driver maps it to `needs_human` and one
    * vendor already produces it, so removing it would make adding it back a
    * breaking change (README's event-stream table records this).
    */
@@ -201,7 +194,7 @@ export type TurnEvent =
 
 /**
  * `classifyError`'s result. `transient` is retried by the caller (up to two
- * more times, RFC §20); `limit` cools the account, with `until` when the
+ * more times); `limit` cools the account, with `until` when the
  * vendor states a reset time; `fatal` is written at once — no retry.
  */
 export interface ClassifiedError {

@@ -1,6 +1,6 @@
-// The Codex transport (phase-4-codex.md steps 5 and 6): JSON-RPC over the app-server's stdio, its environment
-// (D15, D29), the subscription flag at spawn, and a pending call rejected on a spawn error or an exit. Then the
-// `turn/start` and `turn/steer` frames the adapter sends over it (steps 10 and 11; D4, D12).
+// The Codex transport: JSON-RPC over the app-server's stdio, its environment,
+// the subscription flag at spawn, and a pending call rejected on a spawn error or an exit. Then the
+// `turn/start` and `turn/steer` frames the adapter sends over it.
 import type { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -200,7 +200,7 @@ describe('the Codex transport', () => {
     expect(transport.pid).toBe(9137);
   });
 
-  it('spawns `app-server` with the fixed `-c` pairs: the ChatGPT login, plugins and shell snapshot off (D15, D29)', () => {
+  it('spawns `app-server` with the fixed `-c` pairs: the ChatGPT login, plugins and shell snapshot off', () => {
     const spawn = fakeSpawn(fakeChild());
     stdioTransport({ spawn, binary: () => '/abs/codex' })({});
     expect(spawn.calls[0]!.args).toEqual([
@@ -215,7 +215,7 @@ describe('the Codex transport', () => {
     expect(CODEX_ARGS).toContain('forced_login_method="chatgpt"');
   });
 
-  it('turns off every fixed feature for every process, each value after a `-c`, whatever the session asks (D29)', () => {
+  it('turns off every fixed feature for every process, each value after a `-c`, whatever the session asks', () => {
     const spawn = fakeSpawn(fakeChild(), fakeChild());
     const factory = stdioTransport({ spawn, binary: () => '/abs/codex' });
     factory({});
@@ -227,7 +227,7 @@ describe('the Codex transport', () => {
     }
   });
 
-  it('gives the child the allowlist plus CODEX_HOME, a session’s childEnv entry winning, and no credential (D15, D29)', () => {
+  it('gives the child the allowlist plus CODEX_HOME, a session’s childEnv entry winning, and no credential', () => {
     process.env['CODEX_HOME'] = '/a';
     const spawn = fakeSpawn(fakeChild(), fakeChild());
     const factory = stdioTransport({ spawn, binary: () => '/abs/codex' });
@@ -273,7 +273,7 @@ const agentItem = (server: Server, id: string) =>
 const steerIds = (server: Server): string[] =>
   server.paramsOf('turn/steer').map((params) => params['clientUserMessageId'] as string);
 
-describe('every turn/start of a session with output carries its outputSchema (D12)', () => {
+describe('every turn/start of a session with output carries its outputSchema', () => {
   it('the first, the wake’s, the steer re-send’s and the one after thread/resume', async () => {
     const started = startCodex(codexSpec({ output: schema }));
     await flush(5);
@@ -314,7 +314,7 @@ describe('every turn/start of a session with output carries its outputSchema (D1
   });
 });
 
-describe('turn/steer and the message ids (D4)', () => {
+describe('turn/steer and the message ids', () => {
   it('start sends thread/start then turn/start with the input; with resumeId, thread/resume instead', async () => {
     const fresh = startCodex(codexSpec(), 'first');
     await flush(5);
@@ -419,7 +419,7 @@ describe('turn/steer and the message ids (D4)', () => {
   });
 });
 
-describe('the unanswered-steer re-send at a completed turn (D4)', () => {
+describe('the unanswered-steer re-send at a completed turn', () => {
   async function steered(steers: readonly string[]) {
     const started = startCodex();
     await flush(5);

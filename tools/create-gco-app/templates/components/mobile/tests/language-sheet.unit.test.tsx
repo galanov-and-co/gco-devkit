@@ -309,7 +309,9 @@ describe('the language sheet', () => {
     // `sk` starts Slovak's tag, and is inside Danish's own name: Slovak first, though Danish sorts before it.
     expect(rowOf('da').own.toLowerCase()).toContain('sk');
     await fireEvent.changeText(screen.getByTestId('language-search'), 'sk');
-    expect(listed().slice(0, 2)).toEqual(['sk', 'da']);
+    // Not the second row: a product that ships Saraiki lists its tag, `skr`, between the two.
+    expect(listed()[0]).toBe('sk');
+    expect(listed()).toContain('da');
   });
 
   it('shows the empty status, announced, when nothing matches', async () => {

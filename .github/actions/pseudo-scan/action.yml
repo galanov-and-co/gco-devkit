@@ -2,7 +2,8 @@ name: Pseudo-locale Scan
 description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
-  upload list and the parts of its upload form; a source-map part is not read) or over an `expo export --no-bytecode`
+  upload list and the parts of its upload form; a source-map part is not read), over a Vite-built website's Build Output
+  (what `cf deploy --prebuilt` uploads; i18n-cli 8.1.0 or later), or over an `expo export --no-bytecode`
   of one platform (its JavaScript bundle, not Hermes bytecode). The product installs @galanov-and-co/i18n-cli 4.1.0
   or later, which reads the upload form, and 5.0.1 or later for a Worker that declares no assets; the job has
   installed the product's dependencies.
@@ -18,6 +19,13 @@ inputs:
     description: 'For wrangler: the wrangler environment the dry run builds'
     required: false
     default: 'production'
+  build-output-scanned:
+    description: >-
+      'true' when an earlier job of the run scanned a Vite-built website's Build Output (gco-website-ci's Build
+      Website, where the build left it): a website with cloudflare.config.ts is then skipped with a notice. Any other
+      website is scanned as before.
+    required: false
+    default: 'false'
   expo-platform:
     description: 'For expo: `ios` or `android` (the two exports differ)'
     required: false
@@ -44,6 +52,7 @@ runs:
         TARGET: ${{ inputs.target }}
         WRANGLER_ENV: ${{ inputs.wrangler-env }}
         EXPO_PLATFORM: ${{ inputs.expo-platform }}
+        BUILD_OUTPUT_SCANNED: ${{ inputs.build-output-scanned }}
       run: |
         set -euo pipefail
         # A fresh directory per run: a reused wrangler outdir keeps the last run's chunks, which the scan would read.
@@ -51,51 +60,50 @@ runs:
         echo "dir=$out" >> "$GITHUB_OUTPUT"
         case "$TARGET" in
           wrangler)
-            # An Astro SSR build writes its Worker's config to dist/server/wrangler.json, or under a `base` to
-            # dist/<name>/server/wrangler.json, and points wrangler at it from .wrangler/deploy/config.json, outside
-            # dist/. A dist/ downloaded as an artifact or extracted from a release lacks that pointer, and
-            # wrangler.toml's entry point exists only in the build. More than one written config is refused: the
-            # scan would otherwise check a Worker chosen by glob order.
-            #
-            # A release archive (gco-devkit#739) holds one SSR build per environment, moved whole into dist/<env>/
-            # (dist/<env>/[<name>/]server/wrangler.json), and the one for WRANGLER_ENV is the config. A written config
-            # is flattened for the environment it was built for, so it is read with --config and no --env: wrangler
-            # applies --env again and renames the Worker <name>-<env>-<env> (wrangler 4.164.0). Static mode keeps
-            # wrangler.toml with --env.
-            config=()
-            release=()
-            for candidate in "dist/$WRANGLER_ENV/server/wrangler.json" "dist/$WRANGLER_ENV"/*/server/wrangler.json; do
-              if [[ -f "$candidate" ]]; then release+=("$candidate"); fi
+            if [[ "${BUILD_OUTPUT_SCANNED:-}" == true && -f cloudflare.config.ts ]]; then
+              echo "::notice::$PWD deploys a Build Output with cf, scanned in the job whose build left it: not scanned again"
+              : > "$out/skip"
+              exit 0
+            fi
+            # A Vite-built website (cloudflare.config.ts) deploys a Build Output with `cf deploy --prebuilt`, and a cf
+            # dry run prints only a count of the assets, so the scan walks the Build Output itself
+            # (the scan step's `--build-output`). A release holds one per environment, dist/<env>/[<name>/], and the
+            # one for WRANGLER_ENV must have been built in that mode; a pull-request build left its own at
+            # .cloudflare/output/v1/ (its client assets are those of a deploy-mode build). Nothing runs wrangler then.
+            build_output=()
+            for candidate in "dist/$WRANGLER_ENV/config.json" "dist/$WRANGLER_ENV"/*/config.json; do
+              if [[ -f "$candidate" && -f "$(dirname "$candidate")/workers/default/worker.config.json" ]]; then
+                build_output+=("$(dirname "$candidate")")
+              fi
             done
-            if (( ${#release[@]} > 1 )); then
-              echo "::error::the release's $WRANGLER_ENV build holds more than one Worker config (${release[*]})"
+            if (( ${#build_output[@]} > 1 )); then
+              echo "::error::the release's $WRANGLER_ENV build holds more than one Build Output (${build_output[*]})"
               exit 1
             fi
-            if (( ${#release[@]} == 1 )); then
-              # The adapter records the environment it flattened as targetEnvironment; the release keeps the build for
-              # WRANGLER_ENV here only if that is the environment it was made for.
-              built="$(CONFIG="${release[0]}" node -p "require(require('path').resolve(process.env.CONFIG)).targetEnvironment ?? 'no environment (no CLOUDFLARE_ENV)'")"
-              if [[ "$built" != "$WRANGLER_ENV" ]]; then
-                echo "::error::${release[0]} was built for $built, not $WRANGLER_ENV: release an SSR website through its build:release script"
+            if (( ${#build_output[@]} == 1 )); then
+              mode="$(CONFIG="${build_output[0]}/config.json" node -p "require(require('path').resolve(process.env.CONFIG)).buildContext?.mode ?? '(none recorded)'")"
+              if [[ "$mode" != "$WRANGLER_ENV" ]]; then
+                echo "::error::${build_output[0]} was built in mode $mode, not $WRANGLER_ENV: build each environment with \`astro build --mode $WRANGLER_ENV\`"
                 exit 1
               fi
-              config=(--config "${release[0]}")
-              echo "Using ${release[0]}, the release's $WRANGLER_ENV build"
-            elif [[ ! -f .wrangler/deploy/config.json ]]; then
-              written=()
-              for candidate in dist/server/wrangler.json dist/*/server/wrangler.json; do
-                if [[ -f "$candidate" ]]; then written+=("$candidate"); fi
-              done
-              if (( ${#written[@]} > 1 )); then
-                echo "::error::the build wrote more than one Worker config (${written[*]}); a frontend's dist/ holds one"
-                exit 1
-              fi
-              if (( ${#written[@]} == 1 )); then
-                config=(--config "${written[0]}")
-                echo "Using ${written[0]}, the config the build wrote"
-              fi
+            elif [[ -f .cloudflare/output/v1/config.json ]]; then
+              build_output=(.cloudflare/output/v1)
             fi
-            if (( ${#config[@]} > 0 )); then target=("${config[@]}"); config_env=''; else target=(--env "$WRANGLER_ENV"); config_env="$WRANGLER_ENV"; fi
+            if (( ${#build_output[@]} == 1 )); then
+              echo "Scanning the Build Output ${build_output[0]}: what cf deploy --prebuilt uploads"
+              echo "$PWD/${build_output[0]}" > "$out/build-output"
+              exit 0
+            fi
+            # A Wrangler SSR build (server/wrangler.json, which the Astro adapter wrote before version 15) is a
+            # layout CI no longer deploys (deploy-workers refuses it), so it is refused here too. Every other
+            # component is dry-run from wrangler.toml with --env.
+            for candidate in dist/server/wrangler.json dist/*/server/wrangler.json dist/*/*/server/wrangler.json; do
+              if [[ -f "$candidate" ]]; then
+                echo "::error::$candidate is a Wrangler SSR build, a layout CI no longer deploys: an SSR website deploys a Build Output per environment (cloudflare.config.ts and cf)"
+                exit 1
+              fi
+            done
+            target=(--env "$WRANGLER_ENV")
             # The upload list is printed only at debug level; the dry run holds no Cloudflare token. --outfile is the
             # upload form, the body a deploy sends: the scan reads the script from it. WRANGLER_WRITE_LOGS=true: the
             # debug log file's "Writing logs to" line is how the scan knows a log without an upload list is
@@ -112,9 +120,9 @@ runs:
             # unstable_readConfig is an UNSTABLE wrangler API: if it throws, is gone, or answers in another shape, no
             # answer is written, the scan gets no --no-assets, and a log without an assets line still exits 2. A
             # failure here is loud, never a silent pass.
-            if WRANGLER_CONFIG="${config[1]:-}" CONFIG_ENV="$config_env" ANSWER="$out/assets" pnpm exec node -e '
+            if CONFIG_ENV="$WRANGLER_ENV" ANSWER="$out/assets" pnpm exec node -e '
               const c = require("wrangler").unstable_readConfig(
-                { config: process.env.WRANGLER_CONFIG || undefined, env: process.env.CONFIG_ENV || undefined },
+                { env: process.env.CONFIG_ENV },
                 { hideWarnings: true, useRedirectIfAvailable: true },
               );
               const has = (key) => Object.prototype.hasOwnProperty.call(c, key);
@@ -157,7 +165,15 @@ runs:
       run: |
         set -euo pipefail
         # gco-i18n exits 1 on a finding and 2 when it read nothing, so a scan that checked nothing never passes.
-        if [[ "$TARGET" != wrangler ]]; then
+        if [[ -f "$OUT/skip" ]]; then
+          echo "Skipped: the Build Output was scanned in the job whose build left it"
+        elif [[ -s "$OUT/build-output" ]]; then
+          if ! pnpm exec gco-i18n pseudo-scan --help | grep -qF -- --build-output; then
+            echo "::error::a Build Output is scanned with gco-i18n pseudo-scan --build-output: install @galanov-and-co/i18n-cli 8.1.0 or later"
+            exit 1
+          fi
+          pnpm exec gco-i18n pseudo-scan --build-output "$(cat "$OUT/build-output")"
+        elif [[ "$TARGET" != wrangler ]]; then
           pnpm exec gco-i18n pseudo-scan --dir "$OUT/export"
         else
           # The assets are read from the upload list in the log, the script from the upload form: every part of it

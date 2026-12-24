@@ -5,7 +5,7 @@
  * WHY THIS IS A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or
  * reads a scaffold. Every assertion either reads `DEVKIT_ROOT` — devkit's own
  * `.github/**` — or exercises the notifier against a COMMITTED fixture. Per
- * `devkit/how-to/update-acceptance-suite.md`, a test that never reads a generated
+ * `devkit/rules/acceptance-suite.md` §6, a test that never reads a generated
  * scaffold belongs in a `*.unit.test.ts`, where the default `pnpm test` gates it on
  * every PR.
  *
@@ -171,10 +171,8 @@ describe('readCatalogPin — block-scoped, comment-skipping, fail-closed', () =>
       const parsed = asRecord(parseYaml(text));
       const catalogs = asRecord(parsed?.['catalogs']) ?? {};
 
-      // The catalog NAME is derived, never spelled: this file's Expo catalog is renamed
-      // from `mobile` to `expo` by a later phase of the same plan, and a hard-coded name
-      // here would make this cross-check a casualty of that rename rather than a guard
-      // that survives it.
+      // The catalog NAME is derived, never spelled: a hard-coded name here
+      // would break this cross-check when the catalog is renamed.
       const named = Object.entries(catalogs).find(
         ([, entries]) => asRecord(entries)?.['expo'] !== undefined,
       );
@@ -958,8 +956,8 @@ describe('the reusable and the composite action', () => {
       typeof step['uses'] === 'string' ? step['uses'] : '';
     const setup = steps.find((step) => usesOf(step).startsWith('actions/setup-node'));
     expect(setup?.['uses']).toBe('actions/setup-node@v7');
-    // `cicd.md` §5: pinned, and matched to the `engines.node` floor gco-devkit declares.
-    expect(asRecord(setup?.['with'])?.['node-version']).toBe('26.13.1');
+    // `cicd.md` §5: pinned to an exact version; which one is Renovate's to move.
+    expect(asRecord(setup?.['with'])?.['node-version']).toMatch(/^\d+\.\d+\.\d+$/);
 
     const run = steps.find((step) => typeof step['run'] === 'string');
     expect(String(run?.['run'])).toBe('node "${GITHUB_ACTION_PATH}/expo-adoptable.mjs"');

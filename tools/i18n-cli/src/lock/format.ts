@@ -1,6 +1,6 @@
 /**
- * `i18n/translate.lock` (decisions.md PD-12): JSON with every key sorted and one record per line, so two branches
- * that translate different keys or languages merge without conflict.
+ * `i18n/translate.lock`: JSON with every key sorted and one record per line, so two branches that translate
+ * different keys or languages merge without conflict.
  *
  * Records are open: a field this version does not name is kept, sorted, on read and write. The format is extended
  * that way, never by changing a field named here: the `single-provider` marker on a review is such a field.
@@ -25,7 +25,7 @@ export interface Review extends ModelCell {
   readonly result: 'pass' | 'corrected' | 'disputed';
   /** Why the reviewer disputed it. */
   readonly reason?: string;
-  /** Reviewed on the translator's provider: only one was logged in (decisions.md PD-18). */
+  /** Reviewed on the translator's provider: only one was logged in. */
   readonly 'single-provider'?: true;
 }
 
@@ -41,7 +41,7 @@ export interface Entry {
   readonly [field: string]: unknown;
 }
 
-/** One language's qualification signals and verdict (decisions.md PD-15), each with the cell behind it. */
+/** One language's qualification signals and verdict, each with the cell behind it. */
 export interface LanguageRecord {
   /** Keys assessed. */
   readonly keys: number;

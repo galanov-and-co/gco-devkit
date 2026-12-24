@@ -115,14 +115,14 @@ describe('translate: translate, validate, review', () => {
     expect(result.languages['fr']).toMatchObject({ translated: 1, disputed: [] });
   });
 
-  it('the batch verdict is the lower of translator and reviewer (PD-15)', async () => {
+  it('the batch verdict is the lower of translator and reviewer', async () => {
     const root = synced();
     const client = fakeClient({ keep: KEEP, verdict: (r) => (r.kind === 'review' ? { value: 'usable', reason: 'stiff' } : { value: 'native' }) });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'] });
     expect(result.languages['fr']?.verdict).toEqual({ value: 'usable', reason: 'stiff' });
   });
 
-  it('batches by the output budget: a fake refusing any call estimated over it is never refused (PD-17)', async () => {
+  it('batches by the output budget: a fake refusing any call estimated over it is never refused', async () => {
     const root = synced();
     const budget = 30;
     const client = fakeClient({

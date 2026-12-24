@@ -335,12 +335,12 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 ];
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
-  ["node","node v26.13.1 (ICU 78.3, CLDR 48.0)","2026-12-08T20:04:39.979Z"],
-  ["workerd","workerd 2026-11-29 (compatibility date 2026-11-29)","2026-12-09T06:22:41.228Z"],
-  ["chromium","chromium 159.0.8154.6","2026-12-09T06:22:50.678Z"],
-  ["webkit","webkit 27.2 (playwright webkit v2388)","2026-12-04T18:25:46.482Z"],
-  ["gecko","firefox 159.0","2026-12-04T18:26:14.691Z"],
-  ["hermes-ios","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-12-04T23:16:56.918Z"],
+  ["node","node v26.14.0 (ICU 78.3, CLDR 48.0)","2026-12-15T00:05:23.460Z"],
+  ["workerd","workerd 2026-12-10 (compatibility date 2026-12-10)","2026-12-22T05:46:38.902Z"],
+  ["chromium","chromium 160.0.8195.19","2026-12-22T05:44:03.272Z"],
+  ["webkit","webkit 27.2 (playwright webkit v2405)","2026-12-22T05:44:25.251Z"],
+  ["gecko","firefox 162.0","2026-12-22T05:44:21.156Z"],
+  ["hermes-ios","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.fj4probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-12-14T17:13:32.477Z"],
   ["hermes-android","hermes {\"Bytecode Version\":99,\"Static Hermes\":true,\"JIT Enabled\":false,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"260318099.0.5\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-12-05T02:24:53.443Z"],
 ];
 

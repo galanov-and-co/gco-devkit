@@ -21,8 +21,8 @@ export { createVerbContext, runGraphql } from './context.js';
 export type { GraphqlError, GraphqlReply, Logger, VerbContext, VerbContextOptions } from './context.js';
 export { canonicalOrder, carriersOf, carriesRole, planQuery, query, querySearchText } from './query.js';
 export type { Carrier, QueryFilter, QueryPlan, QueryRead, QueryResult } from './query.js';
-// Plan steps 4.9 and 4.10: one-off migration machinery, exported so the operator's run is the
-// tested code rather than a script written on the day.
+// One-off migration machinery, exported so the operator's run is the tested code rather than
+// a script written on the day.
 export {
   buildCopyWrites,
   compareToDump,

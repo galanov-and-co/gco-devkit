@@ -1,6 +1,6 @@
 import type { Effort } from './contracts.js';
 
-/** Every error the package reports carries one of these kinds (D6). */
+/** Every error the package reports carries one of these kinds. */
 export const ERROR_KINDS = [
   'limit',
   'transient',
@@ -19,20 +19,20 @@ export type ErrorKind = (typeof ERROR_KINDS)[number];
 export interface ErrorInfo {
   kind: ErrorKind;
   message: string;
-  /** A subscription limit's reset time, ISO 8601, when the vendor gives one (D19). */
+  /** A subscription limit's reset time, ISO 8601, when the vendor gives one. */
   resetsAt?: string;
-  /** The retries made, on the last failure of a retried turn or attempt (D29 S4, S5). */
+  /** The retries made, on the last failure of a retried turn or attempt. */
   retries?: number;
-  /** A vendor's `Retry-After`, in milliseconds, when the adapter has one (D29 S5). */
+  /** A vendor's `Retry-After`, in milliseconds, when the adapter has one. */
   retryAfterMs?: number;
   /**
    * Where the package knows no request left: a media submit's failure with no submit request sent, or a turn's
-   * with no model request sent, which has no cost and is left out of the run's total (decision 22).
+   * with no model request sent, which has no cost and is left out of the run's total.
    */
   sent?: false;
 }
 
-/** One failed attempt of a run, as the final `error` lists it (RFC §10). */
+/** One failed attempt of a run, as the final `error` lists it. */
 export interface AttemptError {
   harness: string;
   model: string;
@@ -40,7 +40,7 @@ export interface AttemptError {
   error: ErrorInfo;
 }
 
-/** A harness the breaker skipped, with the time it is skipped until (D19). */
+/** A harness the breaker skipped, with the time it is skipped until. */
 export interface SkippedHarness {
   harness: string;
   until: string;
@@ -58,7 +58,7 @@ interface AgentErrorDetails {
   cause?: unknown;
 }
 
-/** The package's one error class. Adapters report their vendor's failures as one of these (D6). */
+/** The package's one error class. Adapters report their vendor's failures as one of these. */
 export class AgentError extends Error {
   readonly kind: ErrorKind;
   readonly resetsAt?: string;
@@ -93,7 +93,7 @@ export class AgentError extends Error {
     };
   }
 
-  /** The same error with the retries made (D29 S4). */
+  /** The same error with the retries made. */
   withRetries(retries: number): AgentError {
     return new AgentError(this.kind, this.message, {
       ...(this.resetsAt === undefined ? {} : { resetsAt: this.resetsAt }),
@@ -108,7 +108,7 @@ export class AgentError extends Error {
 
 const VENDOR = 'failed on a vendor error (a server error, overload or lost connection)';
 
-/** A kind's fixed body: built from the kind and its structured fields alone, never the vendor's message (D29 S4). */
+/** A kind's fixed body: built from the kind and its structured fields alone, never the vendor's message. */
 function body(error: ErrorInfo, transient: (vendor: string) => string): string {
   switch (error.kind) {
     case 'limit':
@@ -130,7 +130,7 @@ function body(error: ErrorInfo, transient: (vendor: string) => string): string {
 
 /**
  * A session's error as a model reads it: the `error` of `session_list` and `session_read`, the tool error of a
- * `session_message` to it, and its report to its creator (D29 S4).
+ * `session_message` to it, and its report to its creator.
  */
 export function errorSentence(sessionId: string, error: ErrorInfo): string {
   const text = body(error, (vendor) =>
@@ -141,7 +141,7 @@ export function errorSentence(sessionId: string, error: ErrorInfo): string {
   return `Session ${sessionId} ${text}; create a new session.`;
 }
 
-/** One option a fresh session tried or skipped, in resolution order (D29 S12). */
+/** One option a fresh session tried or skipped, in resolution order. */
 export interface NoSessionOption {
   readonly harness: string;
   readonly model: string;
@@ -149,7 +149,7 @@ export interface NoSessionOption {
   readonly error: ErrorInfo;
 }
 
-/** A `session_create` item left with no cell, as its `{ error }` entry (D29 S12). */
+/** A `session_create` item left with no cell, as its `{ error }` entry. */
 export function noSessionSentence(options: readonly NoSessionOption[]): string {
   const parts = options.map(
     (option) =>
@@ -165,7 +165,7 @@ export function noSessionSentence(options: readonly NoSessionOption[]): string {
 /**
  * A media job's submit that got no reply to read: the request failed at the connection, its reply's body could not
  * be read, or no reply came in the time a request is given. Whether the provider took the job is not known, so the
- * job is submitted nowhere else (RFC §17).
+ * job is submitted nowhere else.
  */
 export class SubmitUnanswered extends AgentError {
   constructor(message: string, cause: unknown) {

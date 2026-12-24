@@ -49,5 +49,4 @@ jobs:
     # `secrets:` line is what bounds delivery, not the reusable's `runs-on`. Never replace
     # this block with `secrets: inherit` (portfolio/rules/secrets.md §4, cicd.md §7).
     secrets:
-      GH__CI__LIGHTHOUSE_CI_TOKEN: ${{ secrets.GH__CI__LIGHTHOUSE_CI_TOKEN }}
       GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}

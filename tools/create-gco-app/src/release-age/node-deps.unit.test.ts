@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('node:child_process', () => ({ execFile }));
 
-import { nodeReleaseAgeDeps, parseGateMinutes, parsePublishTime } from './node-deps.js';
+import { nodeReleaseAgeDeps, parseGateMinutes } from './node-deps.js';
 
 /** An `execFile` stand-in that calls back with `stdout`, as `promisify` expects. */
 function answering(stdout: string) {
@@ -23,26 +23,6 @@ describe('parseGateMinutes', () => {
   });
 });
 
-describe('parsePublishTime', () => {
-  const timeMap = JSON.stringify({
-    created: '2019-02-26T11:45:21.738Z',
-    '11.12.0': '2026-11-10T16:07:00.457Z',
-    '11.13.0': '2026-11-16T16:30:08.495Z',
-  });
-
-  it("picks the version's entry from the time map", () => {
-    expect(parsePublishTime(timeMap, '11.12.0')).toEqual(new Date('2026-11-10T16:07:00.457Z'));
-  });
-
-  it.each([
-    ['a version the map lacks', timeMap, '9.9.9'],
-    ['a bare string', '"2026-11-10T16:07:00.457Z"', '11.12.0'],
-    ['an unparseable date', JSON.stringify({ '11.12.0': 'soon' }), '11.12.0'],
-  ])('refuses %s', (_label, stdout, version) => {
-    expect(() => parsePublishTime(stdout, version)).toThrow(/no publish time/);
-  });
-});
-
 describe('nodeReleaseAgeDeps asks pnpm itself', () => {
   afterEach(() => {
     execFile.mockReset();
@@ -59,12 +39,5 @@ describe('nodeReleaseAgeDeps asks pnpm itself', () => {
       ['config', 'get', 'minimumReleaseAge'],
       { cwd: '/project', env, encoding: 'utf-8', timeout: 60_000 },
     ]);
-  });
-
-  it('reads the publish time with `pnpm view <name>@<version> time --json`', async () => {
-    execFile.mockImplementation(answering(JSON.stringify({ '11.12.0': '2026-11-10T16:07:00.457Z' })));
-    const deps = nodeReleaseAgeDeps({ cwd: '/project', log: vi.fn() });
-    expect(await deps.publishedAt('@sentry/core', '11.12.0')).toEqual(new Date('2026-11-10T16:07:00.457Z'));
-    expect(execFile.mock.calls[0]?.slice(0, 2)).toEqual(['pnpm', ['view', '@sentry/core@11.12.0', 'time', '--json']]);
   });
 });

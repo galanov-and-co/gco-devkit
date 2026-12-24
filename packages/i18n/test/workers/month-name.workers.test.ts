@@ -1,5 +1,5 @@
 /**
- * The month-name exception's control (decisions.md PD-52) in the fixture Worker: a fixture registry with `ny`'s
+ * The month-name exception's control in the fixture Worker: a fixture registry with `ny`'s
  * `cldr.date` set true, and `ny`'s own CLDR date data served at `/_i18n/intl/ny.json`, so `catalogFor` loads it; it
  * prints "2026 M01 15", and the root-pattern assert throws naming `ny` and `date`. The exception itself is in
  * `format-data.workers.test.ts`.

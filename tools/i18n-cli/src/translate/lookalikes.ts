@@ -1,7 +1,7 @@
 /**
- * The look-alike fold (decisions.md PD-137): a letter of another script that a model writes for one of the
- * language's own that looks the same is written as the language's own before the validators read the message. It
- * runs on a model's answer in `translate` alone: `check` and a `manual` value keep the script check's refusal.
+ * The look-alike fold: a letter of another script that a model writes for one of the language's own that looks the
+ * same is written as the language's own before the validators read the message. It runs on a model's answer in
+ * `translate` alone: `check` and a `manual` value keep the script check's refusal.
  */
 import { rewriteLiterals } from '@galanov-and-co/i18n/build';
 
@@ -29,8 +29,8 @@ export interface Folded {
  * ICU, come back unchanged.
  *
  * The exemptions are the script check's, with its limits. An email address is its ASCII part: a look-alike letter
- * before that part is folded (`æme@x.dk` becomes `ӕme@x.dk`). A URL ends where its stretch of literal text ends, so
- * the tail a placeholder splits off is folded (`https://x.dk/{id}/æ`). A `keep` term is found as the literal text
+ * before that part is folded (`æme@example.invalid` becomes `ӕme@example.invalid`). A URL ends where its stretch of literal text ends, so
+ * the tail a placeholder splits off is folded (`https://example.invalid/{id}/æ`). A `keep` term is found as the literal text
  * spells it, so one whose apostrophe ICU doubles is folded, and the keep-term check then refuses the message.
  */
 export function foldLookalikes(message: string, tag: string, keep: readonly string[]): Folded {

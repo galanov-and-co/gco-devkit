@@ -23,7 +23,7 @@ export const WORKER = [
   '',
 ].join('\n');
 
-/** `uv run`'s arguments for the worker at `worker` on the model at `model`: S7's pinned runtime. */
+/** `uv run`'s arguments for the worker at `worker` on the model at `model`, on its pinned runtime. */
 export const uvArgs = (worker: string, model: string): string[] => [
   'run', '--no-project', '--python', '3.12', '--with', 'fasttext-wheel==0.9.2', '--with', 'numpy<2', 'python', worker, model,
 ];

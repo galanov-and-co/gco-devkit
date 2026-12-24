@@ -1,4 +1,4 @@
-// Our tools on Claude's in-process MCP server `gco` (D13): each listing and result carries `alwaysLoad` and, with a
+// Our tools on Claude's in-process MCP server `gco`: each listing and result carries `alwaysLoad` and, with a
 // cap, `maxResultSizeChars`; a call reaches the core's call-back with the model's arguments as sent.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -20,7 +20,7 @@ async function connect(tools: SessionTools) {
   return client;
 }
 
-describe('the gco tool server (D13)', () => {
+describe('the gco tool server', () => {
   it('lists every tool with its schema, alwaysLoad, and maxResultSizeChars = min(tokens x 4, 500000)', async () => {
     const calls: ToolCall[] = [];
     const client = await connect({

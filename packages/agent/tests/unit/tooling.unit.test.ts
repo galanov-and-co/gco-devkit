@@ -13,7 +13,7 @@ const echo = defineTool({
   maxResultTokens: 10,
 });
 
-describe('builtin (RFC §8, D10)', () => {
+describe('builtin', () => {
   it("takes 'read' or 'all' and nothing else", () => {
     expect(builtin('read')).toEqual({ kind: 'builtin', level: 'read' });
     expect(builtin('all')).toEqual({ kind: 'builtin', level: 'all' });
@@ -21,7 +21,7 @@ describe('builtin (RFC §8, D10)', () => {
   });
 });
 
-describe('defineTool (D13)', () => {
+describe('defineTool', () => {
   it('returns the tool as given, JSON Schema in', () => {
     expect(echo).toMatchObject({
       kind: 'tool',
@@ -72,7 +72,7 @@ describe('defineTool (D13)', () => {
   });
 });
 
-describe('the tooling matrix (RFC §8): the agent is the ceiling, a level only removes', () => {
+describe('the tooling matrix: the agent is the ceiling, a level only removes', () => {
   async function specsAt(
     tools: ToolEntry[],
     extra: { workspace?: boolean; mcp?: Record<string, { command: string }> },

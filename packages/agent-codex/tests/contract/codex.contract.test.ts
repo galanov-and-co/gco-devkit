@@ -1,6 +1,6 @@
-// The contract suite on Codex's recordings (D3): the replay double plays each case's process sections into the
-// adapter. A case on `by-design/codex.ts` replays its docs frame. Beside the suite: the double's own guarantees
-// (step 14), and one replay case per server request a recording provoked.
+// The contract suite on Codex's recordings: the replay double plays each case's process sections into the
+// adapter. A case on `by-design/codex.ts` replays its docs frame. Beside the suite: the double's own guarantees,
+// and one replay case per server request a recording provoked.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +39,7 @@ const PACKAGE_ROOT = resolve(import.meta.dirname, '../../../agent');
 
 /**
  * The spec change a live trigger made, where the adapter itself, not the vendor's frames, decides the case: the
- * unknown model is refused against the recorded `model/list` answer (D15).
+ * unknown model is refused against the recorded `model/list` answer.
  */
 const SPEC_OF: Readonly<Record<string, (spec: SessionSpec) => SessionSpec>> = {
   'error-invalid': (spec) => ({ ...spec, model: 'gpt-no-such-model-0' }),
@@ -180,7 +180,7 @@ const provoked = [
 ].sort();
 
 describe('the codex recordings', () => {
-  it('carry each `config/read` answer reduced to its MCP server names as server-<n> placeholders, never the machine’s config (D11)', () => {
+  it('carry each `config/read` answer reduced to its MCP server names as server-<n> placeholders, never the machine’s config', () => {
     const answers = readdirSync(join(RECORDINGS_DIR, 'codex'))
       .filter((name) => name.endsWith('.json'))
       .flatMap((name) =>
@@ -216,7 +216,7 @@ describe('codex replay double', () => {
     expect(provoked).toEqual(['item/tool/call', 'mcpServer/elicitation/request']);
   });
 
-  it('mcpServer/elicitation/request: the L16 capture replays at full, our answer equal to the recorded accept (D11)', async () => {
+  it('mcpServer/elicitation/request: the L16 capture replays at full, our answer equal to the recorded accept', async () => {
     const name = 'request-mcpServer-elicitation-request';
     const sections = sectionsOf(name);
     expect(
@@ -356,7 +356,7 @@ describe('the codex replay double’s process', () => {
     expect(transport.exited).toBe(true);
   });
 
-  it('a section that exited with no signal, or ended running, exits when its stdin ends (D20)', async () => {
+  it('a section that exited with no signal, or ended running, exits when its stdin ends', async () => {
     for (const end of [{ end: 'exit', signal: null } as const, undefined]) {
       const transport = replayTransport(initialize(end)).transport({});
       const exited = exitOf(transport);
@@ -635,7 +635,7 @@ describe('the codex replay double’s process', () => {
   });
 });
 
-describe('the vendor’s refusal of an output schema (D29 Phase 4 execution)', () => {
+describe('the vendor’s refusal of an output schema', () => {
   it('replays live as invalid, naming the vendor’s message', async () => {
     const sections = sectionsOf('schema-refused');
     const double = replayTransport(sections);

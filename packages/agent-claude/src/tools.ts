@@ -1,4 +1,4 @@
-// Our tools as Claude's in-process MCP server `gco` (D13), on the MCP SDK's low-level request handlers so each JSON
+// Our tools as Claude's in-process MCP server `gco`, on the MCP SDK's low-level request handlers so each JSON
 // Schema passes through as written. Every listing and every result carries `anthropic/alwaysLoad`, so no tool hides
 // behind tool search, and with a cap `anthropic/maxResultSizeChars`, which the CLI honours per tool.
 

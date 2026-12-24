@@ -1,4 +1,4 @@
-// A registry over fake declarations, for `createAgentFrom` (D2). Test-only.
+// A registry over fake declarations, for `createAgentFrom`. Test-only.
 import type {
   Build,
   HarnessDeclaration,

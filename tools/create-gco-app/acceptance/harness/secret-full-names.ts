@@ -1,6 +1,6 @@
 /**
- * The CI secrets' move to their full names (`portfolio/rules/secrets.md` §7, hub host plan 13.1), as data and pure
- * checks over a reusable's text.
+ * The CI secrets' move to their full names (`portfolio/rules/secrets.md` §7), as data and pure checks over a
+ * reusable's text.
  *
  * Two gco-devkit releases carried the move. In the first, every `gco-*` reusable that declared a renamed secret also
  * declared its full name, both `required: false`, and read `secrets.<FULL> || secrets.<OLD>`, so each consumer
@@ -20,7 +20,6 @@ import { parse as parseYaml } from 'yaml';
  */
 export const FULL_NAMES: Readonly<Record<string, string>> = {
   PACKAGES_READ_TOKEN: 'GH__CI__PACKAGES_R_TOKEN',
-  LHCI_GITHUB_APP_TOKEN: 'GH__CI__LIGHTHOUSE_CI_TOKEN',
   GOOGLE_PSI_API_KEY: 'GOOGLE__CI__PSI_R_TOKEN',
   SENTRY_AUTH_TOKEN: 'SENTRY__CI__RW_TOKEN',
   CLOUDFLARE_API_TOKEN: 'CLOUDFLARE__CI__WORKERS_RW_TOKEN',

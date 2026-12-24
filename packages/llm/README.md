@@ -9,10 +9,6 @@ does the vendor plumbing — nothing else — so the agent runtime's driver and 
 `ask` tool both sit on the same surface: a category routing table with one pure lookup, an
 effort scale that maps onto both vendors, error classification and usage normalisation.
 
-Design: `portfolio/planning/20260823-agent-runtime/rfc.md` §16 and §20, in the
-[gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus. Execution plan:
-`devkit/planning/20260828-wiki-context-retrieval/` (same corpus).
-
 ## Node-only
 
 This is a **tooling library**, not a runtime library (`portfolio/rules/packages/shared-packages.md`
@@ -24,7 +20,7 @@ depends on Node built-ins and never runs in a Cloudflare Worker or on Hermes.
 this package does not (`zod: ^4.0.0`, `@anthropic-ai/sdk: >=0.93.0`); the workspace currently resolves
 `zod@3.25.76`, outside that range. Undeclared rather than fixed because `backends/claude.ts` never
 imports `zod` itself (see that file's module doc comment) and bumping the workspace's shared `zod`
-resolution is a cross-package change outside this phase's scope — see `src/backends/claude.ts`.
+resolution is a cross-package change — see `src/backends/claude.ts`.
 
 ## Prerequisites
 
@@ -48,8 +44,7 @@ that bare mode (`tooling.builtin: false`) creates no new file under `~/.claude/p
 
 ## Probes
 
-`tests/probes.integration.test.ts` carries the four integration probes phase-2-llm-backends.md
-specifies — bare-mode isolation, the tool-result size ceiling per vendor (default and raised),
+`tests/probes.integration.test.ts` carries four integration probes — bare-mode isolation, the tool-result size ceiling per vendor (default and raised),
 Codex `dynamicTools` vs. a real stdio MCP server, and whether a resumed conversation still calls
 a re-passed tool. They are gated by `LLM_PROBE=1` and never run otherwise — `test:unit` never sees
 them, and `test:integration` without the flag skips the whole file cleanly (`NoUnexpectedSkips`
@@ -67,10 +62,8 @@ nothing from a login directory is logged or asserted on beyond file presence, an
 is printed verbatim** — each leg logs a derived boolean, a reply length and at most a short excerpt
 with paths and `$HOME` redacted. The second rule matters because an over-cap Claude result is
 spilled to a file whose path the model can relay, and that path names the account. The numbers a
-run produces feed
-`devkit/planning/20260828-wiki-context-retrieval/decisions.md` D5 in the `gco-wiki` corpus — this
-package's own tests never assert a specific vendor number, since a vendor cap is expected to move
-independently of a release here.
+run produces are read by hand: this package's own tests never assert a specific vendor number,
+since a vendor cap is expected to move independently of a release here.
 
 ## Install
 
@@ -81,7 +74,7 @@ Published to GitHub Packages under `@galanov-and-co/`, not the public npm regist
 @galanov-and-co:registry=https://npm.pkg.github.com
 ```
 
-and authenticate with a classic PAT scoped `read:packages` (`PACKAGES_READ_TOKEN` in CI — see
+and authenticate with a classic PAT scoped `read:packages` (`GH__CI__PACKAGES_R_TOKEN` in CI — see
 `devkit/how-to/read-github-packages-in-ci.md` in the `gco-wiki` corpus for the full transport
 chain and debugging a 401/403):
 
@@ -167,7 +160,7 @@ produces:
 | `compacted` | `compact_boundary`, manual or automatic | a `contextCompaction` item |
 
 `question` on Claude is the one declared kind no backend emits. It is kept in the union because the
-runtime's driver maps it to `needs_human` (RFC §24) and a second vendor already produces it;
+runtime's driver maps it to `needs_human` and a second vendor already produces it;
 removing it would make adding it back a breaking change.
 
 The `init` event's `vendorInit` (each vendor's raw session-start payload — Codex's
@@ -178,8 +171,8 @@ change under this package without a semver-major.
 
 ## The category table
 
-The runtime RFC §16 table — the constant `models(category)` reads. A category with
-no row is refused: the table is total, never open-ended.
+This table is the constant `models(category)` reads. A category with no row is refused: the
+table is total, never open-ended.
 
 | Category            | claude            | codex                    |
 | -------------------- | ------------------ | ------------------------- |
@@ -215,7 +208,7 @@ vendor error codes (`rate_limit`/`overloaded` → `limit`; `authentication_faile
 (`rateLimitExceeded`/`usageLimitExceeded` → `limit`; `unauthorized`/`badRequest` → `fatal`) and raw
 Node/HTTP-shaped errors (`ENOENT` → `fatal`; status `429` → `limit`; `401`/`403` → `fatal`; `5xx`/`ECONNRESET` →
 `transient`); anything else — including a shape neither vendor sends today — falls back to
-`transient`, so the caller's own retry budget (up to two more attempts, RFC §20), not this
+`transient`, so the caller's own retry budget (up to two more attempts), not this
 function, bounds how long a genuinely bad but unrecognisable error keeps retrying.
 
 Usage from either vendor normalises into one shape — `{ input, cached, output, model, usd? }` —

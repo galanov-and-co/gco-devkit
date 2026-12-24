@@ -1,6 +1,5 @@
 /**
- * The pseudo-locales' fixed transforms (design §4.4; phase-9-translate.md "Pseudo transforms"), which `gco-i18n
- * translate` writes instead of calling a model:
+ * The pseudo-locales' fixed transforms, which `gco-i18n translate` writes instead of calling a model:
  *
  * - `en-XA`: every literal letter accented, the message bracketed and padded by about 30%, so clipped, concatenated
  *   or hard-coded text shows;

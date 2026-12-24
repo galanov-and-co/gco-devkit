@@ -1,7 +1,7 @@
 /**
- * The root-pattern assert (phase-7-cldr-data.md "Root-pattern assert"): an engine that claims a language without its
- * date data prints the ICU root pattern, `2026 M01 15`, instead of the language's month names. Workers and Node only;
- * the browser formatter never imports this module, so a visitor's older browser never throws.
+ * The root-pattern assert: an engine that claims a language without its date data prints the ICU root pattern, `2026
+ * M01 15`, instead of the language's month names. Workers and Node only; the browser formatter never imports this
+ * module, so a visitor's older browser never throws.
  */
 import { resolveFormatLocale } from '../registry/format-locale.js';
 import { I18nError } from './errors.js';

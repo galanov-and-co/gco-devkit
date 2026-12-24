@@ -19,20 +19,24 @@ runs:
 
     # THE ACTIONS CACHE IS HOSTED-ONLY, AND THE EXPRESSION'S DIRECTION IS LOAD-BEARING.
     #
-    # WHY IT IS OFF ON THE FLEET. gco-infra binds a persistent per-runner pnpm store onto
-    # the path pnpm actually chooses, `/actions-runner/_work/.pnpm-store`
-    # (`docker/gco-runner/compose.runner-pair.yml`), as a MOUNT POINT so `rm -rf` returns
-    # EBUSY and no reclaimer can destroy warm caching. The store is already warm on disk
-    # before this action runs, so an Actions cache there duplicates it at a cost:
+    # WHY IT IS OFF ON THE FLEET. The fleet's runners are freerun hosts. Each host has its own
+    # Actions cache server, so `cache: pnpm` would work there, and a job starts with an empty
+    # pnpm store. It is off because a hit is not faster than a plain install. Measured with
+    # this repository's own lockfile (a 2.7 GB store of 69,500 files, a 0.87 GB cache entry),
+    # setup-node plus install:
     #
-    #   * MEASURED, same commit, `checks / Project Standards Check` on gco-ci-light:
-    #     setup+install took 5m31s with the cache MISSING and 5m26s with it HITTING. The
-    #     restore spends 2m10s pulling ~900 MB to save 1m59s of install. Net: ~5 seconds.
-    #   * On a MISS the post step tars the 1.2-2.1 GiB / 72-108k-inode store. Measured at
-    #     4m17s and still unfinished when the job's `timeout-minutes` killed it — which
-    #     GitHub reports as a CANCELLED job with every substantive step green.
-    #   * The entries also crowd the repository's 10 GiB Actions cache ceiling, LRU-evicting
-    #     the hosted jobs' caches (Gradle, for one) that have no host-side equivalent.
+    #   * Busy host, jobs side by side: 119-124 s with a hit, 80-90 s with no cache (3 each).
+    #     Unpacking the store writes as many files as the install does, and reads the entry
+    #     from the same disk first.
+    #   * Quiet host: 17 s with a hit (2 jobs), 12-15 s with no cache (3 jobs).
+    #   * A miss also pays for the save in the post step: 6-142 s.
+    #   * A hit won only when five jobs restored an entry just saved on their host: about
+    #     25 s against 68 s.
+    #   * Entries are 0.6-1.4 GB each and share the host's disk budget with its container
+    #     images, so they can push images out.
+    #
+    # Measure again before opening this gate, for example after a change to the hosts' disks
+    # or to their cache server.
     #
     # WRITE THE TERNARY THIS WAY ROUND. `A && 'pnpm' || ''` works; the natural-reading
     # inverse `runner.environment == 'self-hosted' && '' || 'pnpm'` DOES NOT, because `''`
@@ -64,17 +68,17 @@ runs:
     # Authenticate to GitHub Packages so pnpm can read private @galanov-and-co/* deps.
     # Must run before any install step.
     #
-    # The credential is the organization Actions secret PACKAGES_READ_TOKEN (a classic
-    # PAT with read:packages). A composite action cannot read the `secrets` context, but
-    # it DOES inherit the calling job's environment — so each gco-* reusable maps the
+    # The credential is the organization Actions secret GH__CI__PACKAGES_R_TOKEN (a
+    # classic PAT with read:packages). A composite action cannot read the `secrets` context,
+    # but it DOES inherit the calling job's environment — so each gco-* reusable maps the
     # secret once at workflow level as GH_PACKAGES_TOKEN, and this step reads it from the
     # shell environment.
     #
-    # The github.token fallback is the backout, not the model: the built-in token is
-    # scoped to its own repo and cannot read a `repository: null` (unlinked) package, so
-    # it only works where a legacy per-package grant still covers the calling repo — and
-    # those are being retired. It announces itself with a ::warning so a 403 downstream
-    # is immediately attributable, and never silently rescues a broken secret.
+    # The github.token fallback reads only packages linked to the CALLING repository, and
+    # only in a job that grants `packages: read`. The packages gco-devkit publishes are
+    # linked to gco-devkit, so in any other repository the fallback reads none of them. It
+    # announces itself with a ::warning so a 403 downstream is immediately attributable,
+    # and never silently rescues a broken secret.
     #
     # An undeclared or unset secret interpolates to the EMPTY STRING, not to "unset" —
     # hence the -z test. Writing a bare `_authToken=` line would degrade a 403 into a
@@ -86,10 +90,10 @@ runs:
       run: |
         TOKEN="${GH_PACKAGES_TOKEN:-}"
         if [ -z "$TOKEN" ]; then
-          echo "::warning title=GitHub Packages auth::GH_PACKAGES_TOKEN is empty (neither GH__CI__PACKAGES_R_TOKEN nor PACKAGES_READ_TOKEN delivered). Falling back to github.token, which cannot read unlinked @galanov-and-co/* packages — expect a 403."
+          echo "::warning title=GitHub Packages auth::GH_PACKAGES_TOKEN is empty (GH__CI__PACKAGES_R_TOKEN not delivered). Falling back to github.token, which reads only packages linked to this repository, and only with packages: read — anywhere but gco-devkit, expect a 403."
           TOKEN="$FALLBACK_TOKEN"
         else
-          echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN or PACKAGES_READ_TOKEN."
+          echo "Authenticating to npm.pkg.github.com with GH__CI__PACKAGES_R_TOKEN."
         fi
         # WHERE the credential goes is not obvious, and getting it wrong fails silently.
         # actions/setup-node's `registry-url` (set above) REDIRECTS npm's userconfig to a

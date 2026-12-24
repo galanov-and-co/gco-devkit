@@ -1,6 +1,6 @@
-// The contract suite on fal's media provider (D3), with the owner's fal key and the decoys set: every media case runs
+// The contract suite on fal's media provider, with the owner's fal key and the decoys set: every media case runs
 // on the provider's own calls, or is refused by design from tests/contract/by-design/fal.ts. Each job is one image at
-// the endpoint's lowest quality and smallest named size, its reference uploaded and signed (D16 (b)). `AGENT_RECORD=1`
+// the endpoint's lowest quality and smallest named size, its reference uploaded and signed. `AGENT_RECORD=1`
 // (`pnpm test:record`) writes each case's exchanges, with no `Authorization` value, no bytes and no link fal handed
 // out (tests/live/fal-recorder.ts).
 import { readFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ const adapter: MediaContractAdapter = {
   effort: 'low',
   auth: { provider: 'fal', apiKey: live ? falKey() : 'no-live-key' },
   input: { prompt: PROMPT, images: [REFERENCE], size: 'square' },
-  // A size the endpoint's schema refuses once the job runs (`probes/fal-live-report.md` A4, `greater_than`).
+  // A size the endpoint's schema refuses once the job runs (`greater_than`).
   refusedInput: { prompt: PROMPT, images: [REFERENCE], size: { width: -1, height: 0 } },
   media: () => {
     recorder.reset();

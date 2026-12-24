@@ -24,6 +24,15 @@ on:
         required: false
         type: string
         default: ''
+      skip-github-pull-request:
+        description: >-
+          `true` cuts releases only, and leaves the release PRs as they are. A caller that refreshes its
+          release PRs on a daily `schedule` passes the expression `github.event_name == 'push'`, so a merge to
+          `main` no longer rewrites every open release PR and starts its checks
+          (galanov-and-co/gco-portfolio#236). `false` (default) also opens and updates the release PRs, as before.
+        required: false
+        type: boolean
+        default: false
     secrets:
       # The GCO App's key, from which the job mints release-please's token. Every caller passes
       # `secrets: inherit`, so it arrives from the bound environment or the organization.
@@ -59,7 +68,9 @@ jobs:
     #   repository; the token minted below is narrowed, the key is not. The
     #   workflow-level block also grants `contents: write` — that one expires with
     #   the job. Either alone pins this job.
-    runs-on: ubuntu-latest
+    #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
+    #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
+    runs-on: ubuntu-slim
     environment: ${{ inputs.github-environment }}
     timeout-minutes: 10
     outputs:
@@ -88,6 +99,13 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # The repository's name, read from `GITHUB_REPOSITORY` (`<owner>/<name>`), which every event sets:
+      # a `schedule` run's payload is not the push payload, so the mint does not read
+      # `github.event.repository.name`.
+      - name: Name the repository
+        id: repo
+        run: echo "name=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
       # release-please's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
       # the `GH__CI__RELEASE_PLEASE_RW_TOKEN` PAT, narrowed to this repository and to
       # what release-please writes: the release commit, tags and releases (contents), the release pull
@@ -100,7 +118,7 @@ jobs:
           app-id: ${{ vars.GCO_APP_ID }}
           private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
+          repositories: ${{ steps.repo.outputs.name }}
           permission-contents: write
           permission-issues: write
           permission-pull-requests: write
@@ -112,3 +130,4 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: ${{ inputs.config-file }}
           manifest-file: ${{ inputs.manifest-file }}
+          skip-github-pull-request: ${{ inputs.skip-github-pull-request }}

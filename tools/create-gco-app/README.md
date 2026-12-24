@@ -6,7 +6,7 @@ Creates, extends, and upgrades full-stack monorepo projects with a website (Astr
 
 ## Requirements
 
-- Node.js 22+
+- Node.js 26.5+
 - pnpm 11
 
 ## Usage
@@ -237,7 +237,7 @@ npx @galanov-and-co/create-gco-app dev use-published-deps
 ```
 
 `use-local-deps` validates the devkit checkout and writes `link:` entries for the `@galanov-and-co/*` packages into the
-`overrides:` block of the consumer's `pnpm-workspace.yaml` — the only place pnpm 11 reads overrides from.
+`overrides:` block of the consumer's `pnpm-workspace.yaml` — the only place pnpm reads overrides from.
 `use-published-deps` removes those internal overrides while preserving unrelated overrides. It cleans both
 `pnpm-workspace.yaml` and the legacy `pnpm.overrides` block in `package.json`, which projects that ran the command
 before gco-devkit#483 still carry.
@@ -294,8 +294,11 @@ records workflow moves with the catalog's `wrangler`, only when the catalog's
 
 ## Upgrading
 
-`add` refuses a catalog entry a release line behind and links the upgrade how-to's section for the running
-create-gco-app's major: follow it, then run `add` again.
+`add` refuses a catalog entry a release line behind and links the upgrade how-to: take its sections in order, from the
+first one the project does not carry yet, then run `add` again.
+
+`add` runs `gco-i18n sync` with the i18n-cli the project has installed, or with its own when the project has none
+installed. It refuses an installed one of another major than its own, or below the release its templates need.
 
 ## Template Variables
 
@@ -392,3 +395,9 @@ The following variables are available in `.eta` template files:
 - Playwright test scaffold
 - Page object model base class
 - Global setup with wait-for-server helper
+
+## Licence
+
+The tool's code is licensed under Apache-2.0. The templates it copies into a project, everything under `templates/`,
+are licensed under MIT-0 ([`templates/LICENSE`](templates/LICENSE)), so a generated project owes Galanov & Co no notice
+and carries no licence file of ours.

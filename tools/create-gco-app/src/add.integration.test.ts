@@ -5,7 +5,7 @@
  * addComponent() directly, and asserts the expected files and config changes.
  */
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, readdir, readFile, readlink, stat, symlink, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -30,7 +30,6 @@ import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { describePostgresMigrateCatalogChange, planCatalog } from './scaffold/project-files/workspace.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import { NEEDED_FLOORS } from './dependencies/needed-floors.js';
-import createGcoAppPackage from '../package.json' with { type: 'json' };
 import { getDependencySources } from './dependencies/sources.js';
 import { isExactVersion } from './dependencies/catalog-shape.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, RELEASE_END_MARK } from './generated/marks.js';
@@ -114,13 +113,42 @@ async function installAtRoot(name: string, version: string): Promise<void> {
   await writeFile(path.join(dir, 'package.json'), JSON.stringify({ name, version }), 'utf-8');
 }
 
-/** Every file under `dir` with its content, and every directory, by relative path. */
+const I18N_CLI = '@galanov-and-co/i18n-cli';
+/** This checkout's i18n-cli, the one create-gco-app bundles. */
+const BUNDLED_I18N_CLI = path.join(import.meta.dirname, '../../i18n-cli');
+const BUNDLED_I18N_CLI_MAJOR = semver.major(
+  (JSON.parse(readFileSync(path.join(BUNDLED_I18N_CLI, 'package.json'), 'utf-8')) as { version: string }).version,
+);
+/** A release of the bundled tool's major that is never the bundled one. */
+const OTHER_I18N_CLI = `${BUNDLED_I18N_CLI_MAJOR}.999.0`;
+
+/** The bundled i18n-cli's code installed at the project root as release `OTHER_I18N_CLI`, with its dependencies. */
+async function installOtherI18nCli(): Promise<void> {
+  await installAtRoot(I18N_CLI, OTHER_I18N_CLI);
+  const dir = path.join(tmpDir, 'node_modules', ...I18N_CLI.split('/'));
+  const pkg = JSON.parse(await readText(path.join(BUNDLED_I18N_CLI, 'package.json'))) as object;
+  await writeFile(path.join(dir, 'package.json'), JSON.stringify({ ...pkg, version: OTHER_I18N_CLI }), 'utf-8');
+  await cp(path.join(BUNDLED_I18N_CLI, 'dist'), path.join(dir, 'dist'), { recursive: true });
+  await symlink(path.join(BUNDLED_I18N_CLI, 'node_modules'), path.join(dir, 'node_modules'));
+}
+
+/** Every file under `dir` with its content, every link with its target, and every directory, by relative path. */
 async function treeOf(dir: string): Promise<Record<string, string>> {
   const tree: Record<string, string> = {};
-  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
-    const full = path.join(entry.parentPath, entry.name);
-    tree[path.relative(dir, full)] = entry.isDirectory() ? '(directory)' : await readText(full);
-  }
+  // One directory at a time: a recursive `readdir` also lists what a link leads to, and the link `installOtherI18nCli`
+  // makes leads into pnpm's store, whose links form cycles.
+  const walk = async (at: string): Promise<void> => {
+    for (const entry of await readdir(at, { withFileTypes: true })) {
+      const full = path.join(at, entry.name);
+      const rel = path.relative(dir, full);
+      if (entry.isSymbolicLink()) tree[rel] = `(link) ${await readlink(full)}`;
+      else if (entry.isDirectory()) {
+        tree[rel] = '(directory)';
+        await walk(full);
+      } else tree[rel] = await readText(full);
+    }
+  };
+  await walk(dir);
   return tree;
 }
 
@@ -418,6 +446,38 @@ describe('addComponent — a second website rebases the first', () => {
     // Named, not rewritten.
     expect(result.rebasedFiles).not.toContain('e2e/smoke.e2e.test.ts');
     expect(await readText(smokePath)).toContain("page.goto('/en/')");
+  }, 120_000);
+
+  it('gives an added worker its own smoke test, and touches no e2e file the project has', async () => {
+    const projectRoot = path.join(tmpDir, 'app');
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: projectRoot,
+      components: { website: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const e2e = (name: string): string => path.join(projectRoot, 'e2e', name);
+    const userSmoke = await readText(e2e('smoke.e2e.test.ts'));
+    await writeFile(e2e('jobs.smoke.e2e.test.ts'), '// mine\n', 'utf-8');
+
+    const added = await addComponent('worker', 'api', { projectRoot });
+    const kept = await addComponent('worker', 'jobs', { projectRoot });
+    // A host serves no HTTP, so it has no health endpoint to check.
+    await addDurableObject('tenant', { projectRoot });
+
+    expect(added.scaffoldedFiles).toContain('e2e/api.smoke.e2e.test.ts');
+    const smoke = await readText(e2e('api.smoke.e2e.test.ts'));
+    expect(smoke).toContain("test('api worker health endpoint responds @smoke'");
+    expect(smoke).toContain("request.get('/edge/api/health')");
+    expect(kept.scaffoldedFiles).not.toContain('e2e/jobs.smoke.e2e.test.ts');
+    expect(await readText(e2e('jobs.smoke.e2e.test.ts'))).toBe('// mine\n');
+    expect(await fileExists(e2e('tenant.smoke.e2e.test.ts'))).toBe(false);
+    expect(await readText(e2e('smoke.e2e.test.ts'))).toBe(userSmoke);
   }, 120_000);
 
   it('reports a generated wrangler.toml whose root route becomes stale after rebase', async () => {
@@ -943,6 +1003,8 @@ describe('add durable-object', () => {
     const result = await addDurableObject('tenant', { projectRoot: tmpDir });
 
     expect(result.created).toBe(true);
+    // The new host is a released `node` package: the `add` CLI tells the user to write its release-deps.txt.
+    expect(result.releaseDepsPending).toBe(true);
     expect(result.host).toEqual({
       type: 'worker',
       name: 'tenant',
@@ -1078,6 +1140,8 @@ describe('add durable-object', () => {
     const result = await addDurableObject('tenant', { projectRoot: tmpDir });
 
     expect(result.addedClass).toBeUndefined();
+    // An existing host was enrolled when it was created: nothing new to pin.
+    expect(result.releaseDepsPending).toBe(false);
     expect(result.host.classes).toEqual(['Room']);
     expect(await exportedClasses()).toEqual(['Room']);
     expect(await hostFile('src/classes.generated.ts')).not.toContain('Tenant');
@@ -1124,7 +1188,8 @@ describe('add durable-object', () => {
 describe('worker wrangler.toml gets DB binding when D1 database exists', () => {
   it('wrangler.toml references the D1 database by name', async () => {
     // Add D1 database first so it's visible when worker is scaffolded
-    await addDatabase('d1', 'main', { projectRoot: tmpDir });
+    // A D1 database releases no node package, so it leaves no release-deps.txt to pin.
+    expect((await addDatabase('d1', 'main', { projectRoot: tmpDir })).releaseDepsPending).toBe(false);
     await addComponent('worker', 'api', { projectRoot: tmpDir });
 
     const wranglerPath = path.join(tmpDir, 'edge', 'workers', 'api', 'wrangler.toml');
@@ -1163,12 +1228,13 @@ describe('component-to-database binding model', () => {
   });
 
   it('implicit-binds a go service to the only postgres in the project', async () => {
-    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    // A Postgres database enrolls a released node package, so its release-deps.txt is pending.
+    expect((await addDatabase('postgres', 'main', { projectRoot: tmpDir })).releaseDepsPending).toBe(true);
     const result = await addComponent('go', 'svc', { projectRoot: tmpDir });
 
     expect(result.component.databases).toEqual(['main']);
 
-    // F15: a bound component is not reported as ambiguously unbound.
+    // A bound component is not reported as ambiguously unbound.
     expect(result.ambiguouslyUnbound).toBeNull();
   });
 
@@ -1566,7 +1632,7 @@ describe('component-to-database binding model', () => {
 
     expect(result.component.bindings).toBeUndefined();
 
-    // F15: an ambiguous spec must report the unbound component.
+    // An ambiguous spec must report the unbound component.
     expect(result.ambiguouslyUnbound).not.toBeNull();
     expect(result.ambiguouslyUnbound?.component.name).toBe('api');
     expect(result.ambiguouslyUnbound?.dbType).toBe('d1');
@@ -1580,7 +1646,7 @@ describe('component-to-database binding model', () => {
     const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
     expect(result.component.bindings).toBeUndefined();
 
-    // F15: a stateless worker (no d1 at all) is NOT ambiguously unbound.
+    // A stateless worker (no d1 at all) is NOT ambiguously unbound.
     expect(result.ambiguouslyUnbound).toBeNull();
   });
 
@@ -2702,6 +2768,20 @@ describe('addSchema users to analytics d1 database', () => {
     expect(databases[0]?.schemas).toEqual(['public', 'users']);
   });
 
+  it('renders the staging migration of the new schema into release.yml, and refuses an unmarked one first', async () => {
+    const release = path.join(tmpDir, '.github', 'workflows', 'release.yml');
+    await addSchema('analytics', 'users', { projectRoot: tmpDir });
+    const rendered = await readText(release);
+    expect(rendered.match(/database-name: \S+/g)).toEqual(['database-name: DB_PUBLIC', 'database-name: DB_USERS']);
+
+    await writeFile(release, rendered.split('\n').slice(1).join('\n'), 'utf-8');
+    const before = await treeOf(tmpDir);
+    await expect(addSchema('analytics', 'events', { projectRoot: tmpDir })).rejects.toThrow(
+      /release\.yml is a file create-gco-app writes, and it is not marked as generated/,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
   it('throws when schema already exists', async () => {
     await addSchema('analytics', 'users', { projectRoot: tmpDir });
 
@@ -3796,6 +3876,11 @@ describe('addComponent — openapiConfigChanged', () => {
       const after = existsSync(config) ? readFileSync(config, 'utf-8') : null;
       // The field is what the file did, not a guess from the component type.
       expect(result.openapiConfigChanged).toBe(after !== before);
+      // The release-deps notice's field: what release-please-config.json enrolled the component as.
+      const releaseConfig = (await readJson(path.join(tmpDir, '.github', 'release-please-config.json'))) as {
+        packages: Record<string, { 'release-type': string }>;
+      };
+      expect(result.releaseDepsPending).toBe(releaseConfig.packages[result.component.path]?.['release-type'] === 'node');
       return result.openapiConfigChanged;
     };
 
@@ -3997,7 +4082,7 @@ describe('add i18n', () => {
     const own = `${await readText(request)}// the product's own line\n`;
     await writeFile(request, own, 'utf-8');
     const pkgFile = path.join(worker, 'package.json');
-    const ownPkg = (await readText(pkgFile)).replace('--max-gzip 280316', '--max-gzip 400000');
+    const ownPkg = (await readText(pkgFile)).replace('--max-gzip 332725', '--max-gzip 400000');
     expect(ownPkg).toContain('--max-gzip 400000');
     await writeFile(pkgFile, ownPkg, 'utf-8');
     // The hook it holds is the part's own, so it is kept unnamed.
@@ -4116,8 +4201,6 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   const WORKSPACE = 'pnpm-workspace.yaml';
   const sources = async (): Promise<Record<string, string>> => (await getDependencySources()).catalog;
   const major = (version: string): number => Number(version.split('.')[0]);
-  /** The link every refusal names: the upgrade how-to's section for the running create-gco-app's major. */
-  const SECTION = `${UPGRADE_HOWTO_URL}#to-create-gco-app-${major(createGcoAppPackage.version)}`;
   const I18N = '@galanov-and-co/i18n';
   /** i18n's needed floor's release line: the cases below spell i18n's ranges from it, not from a fixed major. */
   const I18N_LINE = semver.major(NEEDED_FLOORS[I18N]!);
@@ -4341,7 +4424,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     expect(await catalogOf()).toEqual(before);
   });
 
-  it('refuses an entry a major behind before writing anything, naming it, the major and the section', async () => {
+  it('refuses an entry a major behind before writing anything, naming it, the major and the upgrade guide', async () => {
     const vitest = major((await sources())['vitest']!);
     await writeCatalog((catalog) => {
       catalog['vitest'] = `^${vitest - 1}.0.0`;
@@ -4354,7 +4437,8 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     await expect(refusal).rejects.toThrow(
       `Nothing was changed: the catalog in ${path.join(tmpDir, WORKSPACE)} is too old for the files this add writes:\n` +
         `  vitest: ^${vitest - 1}.0.0 admits no vitest ${vitest}.x\n` +
-        `Updating it can need changes elsewhere in the project: follow ${SECTION}, then run the command again.`,
+        'Updating it can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
+        `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });
@@ -4381,6 +4465,25 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
     await expect(addDatabase('d1', 'main', { projectRoot: tmpDir })).rejects.toThrow(
       `'@galanov-and-co/d1-migrate': ^${d1 - 1}.0.0 admits no @galanov-and-co/d1-migrate ${d1}.x`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('refuses add mobile on a mobile catalog that lacks a name the app takes from it, leaving the project unchanged', async () => {
+    const { catalogs } = await getDependencySources();
+    const mobile = { ...catalogs['mobile'] };
+    delete mobile['@react-native/metro-config'];
+    await writeCatalog(() => undefined);
+    const wsPath = path.join(tmpDir, WORKSPACE);
+    const workspace = parseYaml(await readFile(wsPath, 'utf-8')) as Record<string, unknown>;
+    await writeFile(wsPath, stringifyYaml({ ...workspace, catalogs: { expo: catalogs['expo'], mobile } }));
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('mobile', 'app', { projectRoot: tmpDir })).rejects.toThrow(
+      `Nothing was changed: ${wsPath} lacks catalog entries the files this add writes need:\n` +
+        "  catalogs.mobile: '@react-native/metro-config'\n" +
+        'Adding one can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
+        `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
   });
@@ -4572,6 +4675,83 @@ describe("add refuses on the i18n preflight before writing anything (gco-devkit#
   }, 240_000);
 });
 
+// create-gco-app's own i18n-cli is the newest of its range, and a project pins one release; the preflight refuses a tool
+// that is not the release the project resolves, so these pass only when both the preflight and the sync run the
+// project's.
+describe('add runs the i18n-cli the project has installed (gco-devkit#1988)', () => {
+  it.each([
+    ['website', {}, 'website/docs/src/i18n/messages.d.ts'],
+    ['mobile', {}, 'mobile/docs/src/utils/i18n/messages.d.ts'],
+    ['worker', { i18n: true }, 'edge/workers/docs/src/i18n/catalog.ts'],
+  ] as const)('add %s syncs a project on another release of the same major', async (type, options, written) => {
+    await installOtherI18nCli();
+
+    await addComponent(type, 'docs', { ...options, projectRoot: tmpDir, skipInstall: true });
+
+    expect(await fileExists(path.join(tmpDir, written))).toBe(true);
+  }, 240_000);
+
+  it('add i18n syncs a project on another release of the same major', async () => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await installOtherI18nCli();
+
+    expect((await addI18n('api', { projectRoot: tmpDir })).changed).toBe(true);
+    expect(await fileExists(path.join(tmpDir, 'edge/workers/api/src/i18n/catalog.ts'))).toBe(true);
+  }, 240_000);
+
+  // The project's tool loads its own i18n, which can be newer than the one the project pins: its own
+  // `gco-i18n sync` refuses that project too, so `add` does, with that tool's report.
+  it("refuses, with nothing written, what the project's own tool refuses", async () => {
+    await installOtherI18nCli();
+    await installAtRoot('@galanov-and-co/i18n', '2.0.0');
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(
+      `installed 2.0.0; gco-i18n ${OTHER_I18N_CLI} compiles for`,
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it.each([
+    ['of an older major', () => installAtRoot(I18N_CLI, `${BUNDLED_I18N_CLI_MAJOR - 1}.9.9`), /needs .* or later.*pnpm install/s],
+    ['of a newer major', () => installAtRoot(I18N_CLI, `${BUNDLED_I18N_CLI_MAJOR + 1}.0.0`), /newest create-gco-app/],
+    [
+      'that does not load',
+      async () => {
+        await installOtherI18nCli();
+        await rm(path.join(tmpDir, 'node_modules', I18N_CLI, 'dist'), { recursive: true });
+      },
+      /cannot be loaded.*Delete the project's `node_modules`, run `pnpm install`/s,
+    ],
+  ])('refuses an installed i18n-cli %s, with nothing written', async (_label, install, refusal) => {
+    await addComponent('worker', 'api', { projectRoot: tmpDir });
+    await install();
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+    await expect(addI18n('api', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+    expect(await treeOf(tmpDir)).toEqual(before);
+  }, 240_000);
+
+  it('refuses an installed i18n-cli below a floor raised inside its major, naming the catalog entry to set', async () => {
+    const raised = `${BUNDLED_I18N_CLI_MAJOR}.999.1`;
+    await installOtherI18nCli();
+    const before = await treeOf(tmpDir);
+
+    const floors: Record<string, string> = NEEDED_FLOORS;
+    const floor = NEEDED_FLOORS[I18N_CLI]!;
+    floors[I18N_CLI] = raised;
+    try {
+      await expect(addComponent('website', 'docs', { projectRoot: tmpDir })).rejects.toThrow(
+        `Set its entry in the catalog of ${path.join(tmpDir, 'pnpm-workspace.yaml')} to ${raised} or later`,
+      );
+    } finally {
+      floors[I18N_CLI] = floor;
+    }
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+});
+
 describe('add website refuses before its first write, keeping the first website\'s ignored build output', () => {
   // When the project is a git repository's top directory, the rollback leaves ignored paths as they are, so only a
   // refusal before the first write keeps the first website's ignored `dist/`, which adding a second one removes. One
@@ -4689,26 +4869,38 @@ describe('ensureDockerIgnoreEntries — the root .dockerignore entries a worker 
     const before = '# Dependencies (installed inside container)\nnode_modules/\n\ndist/\n.wrangler/';
     await writeFile(file(), before, 'utf-8');
 
-    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/node_modules/', '**/.wrangler/']);
-    expect(await readText(file())).toBe(`${before}\n**/node_modules/\n**/.wrangler/\n`);
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([
+      '**/node_modules/',
+      '**/.wrangler/',
+      '**/.cloudflare/',
+    ]);
+    expect(await readText(file())).toBe(
+      `${before}\n**/node_modules/\n**/.wrangler/\n**/.cloudflare/\n`,
+    );
   });
 
-  it('creates the file with both entries when the project has none', async () => {
+  it('creates the file with every entry when the project has none', async () => {
     expect(existsSync(file())).toBe(false);
 
-    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/node_modules/', '**/.wrangler/']);
-    expect(await readText(file())).toBe('**/node_modules/\n**/.wrangler/\n');
+    expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([
+      '**/node_modules/',
+      '**/.wrangler/',
+      '**/.cloudflare/',
+    ]);
+    expect(await readText(file())).toBe('**/node_modules/\n**/.wrangler/\n**/.cloudflare/\n');
   });
 
   it('writes only the entry that is missing', async () => {
-    await writeFile(file(), '**/node_modules/\n.wrangler/\n', 'utf-8');
+    await writeFile(file(), '**/node_modules/\n**/.cloudflare/\n.wrangler/\n', 'utf-8');
 
     expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual(['**/.wrangler/']);
-    expect(await readText(file())).toBe('**/node_modules/\n.wrangler/\n**/.wrangler/\n');
+    expect(await readText(file())).toBe(
+      '**/node_modules/\n**/.cloudflare/\n.wrangler/\n**/.wrangler/\n',
+    );
   });
 
-  it('leaves a file that has both unchanged', async () => {
-    const before = 'dist/\n**/node_modules/\n  **/.wrangler/  \n';
+  it('leaves a file that has them all unchanged', async () => {
+    const before = 'dist/\n**/node_modules/\n  **/.wrangler/  \n**/.cloudflare/\n';
     await writeFile(file(), before, 'utf-8');
 
     expect(await ensureDockerIgnoreEntries(tmpDir)).toEqual([]);

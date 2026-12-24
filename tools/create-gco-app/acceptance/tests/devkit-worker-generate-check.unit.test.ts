@@ -43,10 +43,10 @@ const SCRIPT = path.join(
 
 // The stand-in `exec`s the fixture codegen, so the check's child IS the codegen. That covers the check's own half:
 // catching the signal, forwarding it to codegen's process group, waiting for that group to empty, then restoring. The
-// nested cases below add the level pnpm 11.1.2 has: a codegen with no signal handling that spawns a writer with none
-// either, as orval-codegen.mjs spawns `pnpm exec orval`. The real pnpm is not run; pnpm 11.27.1 and later put the
-// script in a further group of their own and relay only SIGINT and SIGTERM to it, so the check forwards a SIGHUP as
-// SIGTERM, and a test asserts which signal arrives.
+// nested cases below add a level: a codegen with no signal handling that spawns a writer with none either, as
+// orval-codegen.mjs spawns `pnpm exec orval`. The real pnpm is not run. With no terminal it puts the script in a
+// further group of its own, and not every pnpm relays a SIGHUP to it, so the check forwards a SIGHUP as SIGTERM, and a
+// test asserts which signal arrives.
 const PNPM_STAND_IN = String.raw`#!/bin/bash
 if [[ "$*" == "run openapi:codegen" ]]; then exec "$NODE" "$CODEGEN"; fi
 echo "pnpm stand-in: unexpected arguments: $*" >&2
@@ -395,7 +395,7 @@ describe('worker generate-check', () => {
   });
 
   /**
-   * Codegen two levels down, as pnpm 11.1.2 runs it: the check's child (the stand-in, exec'd into this wrapper) has no
+   * Codegen two levels down: the check's child (the stand-in, exec'd into this wrapper) has no
    * signal handling and spawns a writer that has none either, as orval-codegen.mjs spawns `pnpm exec orval`. A signal
    * forwarded to the child alone kills the wrapper and leaves the writer to write after the restore.
    */

@@ -1,9 +1,7 @@
 /**
  * The Claude backend: `query()` from `@anthropic-ai/claude-agent-sdk`.
  *
- * Contract: phase-2-llm-backends.md's design table and the runtime RFC §20
- * verified-premises table (Claude row). Option mapping, one line per design
- * bullet:
+ * Option mapping:
  *
  * - `options.model`, `options.effort` ← `args.model`, `args.effort` (the SDK's
  *   `effort` accepts the same five names this package uses, verified against
@@ -24,14 +22,14 @@
  *     project (`.claude/settings.json`) and local settings, and the CLAUDE.md
  *     chain those sources enable ("Must include 'project' to load CLAUDE.md
  *     files"). `[]` is documented as "SDK isolation mode". Confirmed by the
- *     phase-2 probe: a bare-mode session quoted a CLAUDE.md from a directory
+ *     bare-mode probe: a bare-mode session quoted a CLAUDE.md from a directory
  *     above the probe's `cwd`.
  *   - `options.strictMcpConfig = true` — its doc comment: "Only use MCP
  *     servers passed via the `mcpServers` option ..., ignoring all other MCP
  *     configurations: project `.mcp.json`, user settings, plugins, and
  *     on-disk agent frontmatter". `settingSources` does not gate this path
  *     (it is called out as a *separate* set of sources in that same doc
- *     comment), which is why the phase-2 probe still saw ambient MCP
+ *     comment), which is why the bare-mode probe still saw ambient MCP
  *     servers (`gco-wiki-mcp`, `cloudflare-documentation`,
  *     `plugin:context7:context7`, `idea`, …) neither named in `tooling.mcp`
  *     nor built from `tooling.tools`.
@@ -43,7 +41,7 @@
  *     settings" and independent of `settingSources` (`--settings` semantics),
  *     so it still applies with `settingSources: []`; without it, claude.ai
  *     connectors are auto-fetched by default regardless of `settingSources`,
- *     which is why the phase-2 probe saw them attached in bare mode.
+ *     which is why the bare-mode probe saw them attached in bare mode.
  *   - `options.systemPrompt = { type: 'custom', prompt: BARE_SYSTEM_PROMPT }`
  *     — none of the above touches the system prompt: left unset, the SDK
  *     still renders the entire `claude_code` preset (`Options.systemPrompt`'s
@@ -66,15 +64,15 @@
  *   since the SDK replaces rather than merges (`Options.env` doc comment).
  * - `options.resume` ← `args.resumeId`.
  *
- * Issue encountered (recorded per the phase brief): the installed SDK's
- * `tool()` / `createSdkMcpServer({ tools })` helpers require each tool's
- * `inputSchema` to be a Zod raw shape (`AnyZodRawShape`), not the JSON
- * Schema this package's `Tool.inputSchema` already is (Phase 1's design:
- * "hand-written to exactly match the MCP SDK's own `Tool.inputSchema`
- * shape"). Passing a plain JSON Schema object where the SDK expects a Zod
- * shape would either fail at runtime (`zodToJsonSchema` is called on it,
- * confirmed by `grep zodToJsonSchema sdk.mjs`) or silently produce the wrong
- * wire shape. Bypassing `tool()`/`createSdkMcpServer` and building the
+ * Issue encountered: the installed SDK's `tool()` /
+ * `createSdkMcpServer({ tools })` helpers require each tool's `inputSchema`
+ * to be a Zod raw shape (`AnyZodRawShape`), not the JSON Schema this
+ * package's `Tool.inputSchema` already is (hand-written to exactly match the
+ * MCP SDK's own `Tool.inputSchema` shape). Passing a plain JSON Schema
+ * object where the SDK expects a Zod shape would either fail at runtime
+ * (`zodToJsonSchema` is called on it, confirmed by
+ * `grep zodToJsonSchema sdk.mjs`) or silently produce the wrong wire shape.
+ * Bypassing `tool()`/`createSdkMcpServer` and building the
  * in-process server directly on `@modelcontextprotocol/sdk`'s low-level
  * `Server` (reached via `McpServer.server`, documented as "the underlying
  * Server instance, useful for advanced operations like ... setting custom
@@ -122,8 +120,8 @@ const BARE_SYSTEM_PROMPT =
 
 /**
  * Claude's documented per-tool result ceiling, in characters
- * (`anthropic/maxResultSizeChars`; measurements.md §4 of the wiki retrieval
- * plan, "raisable per tool up to 500,000 characters"). `Tooling.maxResultTokens`
+ * (`anthropic/maxResultSizeChars`, raisable per tool up to 500,000
+ * characters). `Tooling.maxResultTokens`
  * is spent in two units on this vendor — `maxResultSizeChars = tokens × 4` on
  * the tool, `MAX_MCP_OUTPUT_TOKENS = tokens` on the session — so a caller
  * asking for more than a quarter of this would silently exceed the ceiling in
@@ -139,12 +137,8 @@ export const CLAUDE_MAX_RESULT_TOKENS = CLAUDE_MAX_RESULT_SIZE_CHARS / CHARS_PER
  * Turn a token budget into Claude's per-tool `_meta` fragment
  * (`anthropic/maxResultSizeChars`) — the one place the four-characters-per-
  * token conversion and the 500,000-character bound above are spent into the
- * vendor's own wire shape (C7 of the wiki retrieval follow-up plan,
- * `devkit/planning/20260828-wiki-context-retrieval/retrieval-quality-follow-up.md`:
- * "the package exports one helper that turns a token count into the per-tool
- * `_meta` fragment, and the server calls it instead of restating the
- * conversion"). `buildToolServer` below and any external caller (the wiki
- * server's `server.ts`, C6) both go through this function rather than each
+ * vendor's own wire shape. `buildToolServer` below and any external caller
+ * (the wiki server's `server.ts`) both go through this function rather than each
  * re-deriving `tokens * CHARS_PER_TOKEN`.
  *
  * **Throws, rather than clamps, above the bound** — the same choice
@@ -284,8 +278,8 @@ function buildToolServer(
       name: tool.name,
       description: tool.description,
       inputSchema: tool.inputSchema,
-      // `alwaysLoad: true` on every handed tool (phase-2-llm-backends.md
-      // step 2.1): the SDK defers a tool's schema behind tool search unless
+      // `alwaysLoad: true` on every handed tool:
+      // the SDK defers a tool's schema behind tool search unless
       // `_meta['anthropic/alwaysLoad']` says otherwise (createSdkMcpServer's
       // own doc comment), and ask's fixed order needs every tool's schema
       // visible on turn one.
@@ -405,8 +399,8 @@ export function buildOptions(args: PromptArgs): Record<string, unknown> {
     // preset when the option is left unset (`Options.systemPrompt`'s own doc
     // comment: `{ type: 'preset', preset: 'claude_code' }`). That preset is
     // itself instruction text the adapter never passed — exactly what
-    // `builtin: false` promises not to inject (RFC §18, §20) and what the
-    // runtime RFC §32 Phase 0 check tests for. `excludeDynamicSections` does
+    // `builtin: false` promises not to inject.
+    // `excludeDynamicSections` does
     // not fix this: its own doc comment says the stripped content is
     // "re-injected as the first user message", so the text still reaches the
     // model, just relocated — not a removal. Replace the preset outright; a

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { FRONTEND_MODE_FILE } from './frontend-mode.ts';
+import { FRONTEND_MODE_FILE, MODE_CONFIG_FILES } from './frontend-mode.ts';
 import { bundledScript, skipReason, withBundleIgnored } from './worker-bundle.ts';
 
 /**
@@ -23,12 +23,12 @@ afterAll(() => {
   if (work) rmSync(work, { recursive: true, force: true });
 });
 
-/** A website root holding a `wrangler.toml` (or not) and the mode re-export the switch writes. */
-function website(mode: 'static' | 'ssr', withWranglerToml = true): string {
+/** A website root holding its mode's config file (or not) and the mode re-export the switch writes. */
+function website(mode: 'static' | 'ssr', withConfig = true): string {
   const dir = mkdtempSync(path.join(work, 'website-'));
   mkdirSync(path.join(dir, path.dirname(FRONTEND_MODE_FILE)), { recursive: true });
   writeFileSync(path.join(dir, FRONTEND_MODE_FILE), MODE_LINE[mode]);
-  if (withWranglerToml) writeFileSync(path.join(dir, 'wrangler.toml'), 'name = "website"\n');
+  if (withConfig) writeFileSync(path.join(dir, MODE_CONFIG_FILES[mode]), '\n');
   return dir;
 }
 
@@ -42,7 +42,9 @@ describe('skipReason', () => {
   });
 
   it('has nothing to bundle before a mode is chosen', async () => {
-    expect(await skipReason(website('static', false))).toMatch(/^no wrangler\.toml/);
+    expect(await skipReason(website('static', false))).toMatch(
+      /^no wrangler\.toml or cloudflare\.config\.ts/,
+    );
   });
 });
 

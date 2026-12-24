@@ -1,5 +1,5 @@
-// The W5 scan (D22): the bundle of this package's server entry holds Pi's adapter and none of Pi's OAuth code. Pi's OAuth flows
-// are reached only through `pi-ai/dist/auth/oauth/load.js` or the `bun-oauth.js` entry, so a bundler's input list
+// The OAuth scan: the bundle of this package's server entry holds Pi's adapter and none of Pi's OAuth code. Pi's OAuth
+// flows are reached only through `pi-ai/dist/auth/oauth/load.js` or the `bun-oauth.js` entry, so a bundler's input list
 // shows whether the adapter pulls them in. The guard beside it: the adapter imports no `pi-ai/providers/*` factory,
 // each of which imports the OAuth loader statically.
 import { build } from 'esbuild';
@@ -34,7 +34,7 @@ async function inputsOf(entry: string): Promise<string[]> {
   return Object.keys(result.metafile.inputs);
 }
 
-describe('the W5 scan on the server entry’s bundle (D22)', () => {
+describe('the OAuth scan on the server entry’s bundle', () => {
   let inputs: string[] = [];
   beforeAll(async () => {
     inputs = await inputsOf('src/index.ts');
@@ -66,7 +66,7 @@ describe('the W5 scan on the server entry’s bundle (D22)', () => {
   }, 60_000);
 });
 
-describe('the guard on this package’s sources (D22)', () => {
+describe('the guard on this package’s sources', () => {
   const files = fs
     .readdirSync(PI_FOLDER)
     .filter((name) => name.endsWith('.ts'))
@@ -89,7 +89,7 @@ describe('the guard on this package’s sources (D22)', () => {
     expect(isFactory('@earendil-works/pi-ai/models')).toBe(false);
   });
 
-  it('imports nothing from providers/fal: the endpoint and the key come in the spec (D15)', () => {
+  it('imports nothing from providers/fal: the endpoint and the key come in the spec', () => {
     const fromFal = files.flatMap((file) =>
       importsOf(file).filter((specifier) => specifier.includes('providers/fal')),
     );

@@ -1,6 +1,6 @@
 /**
- * S4's three FormatJS gaps in Node, on the FormatJS path forced per language as S4's realm did: every set of each
- * language registered through `registerFormatData`, whatever Node prints (phase-7-cldr-data.md Q1).
+ * FormatJS's three gaps in Node, on the FormatJS path forced per language: every set of each
+ * language registered through `registerFormatData`, whatever Node prints.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
@@ -63,7 +63,7 @@ describe('the forced FormatJS path in Node', () => {
     }).toEqual(KMR);
   }, FORMAT_DATA_TIMEOUT_MS);
 
-  it('formats an ar-XB page’s bundled sets with ar’s data, as ar (PD-108)', () => {
+  it('formats an ar-XB page’s bundled sets with ar’s data, as ar', () => {
     const sets = ['date', 'list'] as const;
     registerFormatData('ar-XB', readFormatData('ar-XB', sets), CLASSES);
     registerFormatData('ar', readFormatData('ar', sets), CLASSES);

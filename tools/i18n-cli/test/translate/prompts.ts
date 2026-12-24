@@ -1,5 +1,5 @@
 /**
- * The prompts a run sends, recorded by the fake client: the brief (step 4) and review (step 5) snapshots are the
+ * The prompts a run sends, recorded by the fake client: the brief and review snapshots are the
  * first translate and first review prompt of one language in a freshly synced fixture.
  */
 import { fakeClient } from '../../src/translate/client.js';
@@ -15,7 +15,7 @@ export const SOL: Cell = { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-so
 export const CELLS = { translator: OPUS, reviewer: SOL };
 export const FABLE: Cell = { row: RETRY_ROW, provider: 'claude', model: 'fable', effort: 'high' };
 export const ASTRA: Cell = { row: RETRY_ROW, provider: 'codex', model: 'astra', effort: 'high' };
-/** The option-C retry row's cells. */
+/** The retry row's cells. */
 export const RETRY = { translator: FABLE, reviewer: ASTRA };
 export const KEEP = ['Nightale'];
 

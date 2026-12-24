@@ -12,6 +12,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  BUILD_OUTPUT,
   BUILD_RELEASE_COMMAND,
   BUILD_RELEASE_SCRIPT,
   buildRelease,
@@ -49,93 +50,104 @@ describe('buildRelease', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  /** A stand-in for `pnpm run build:<env>`: writes the SSR layout the adapter writes, for `wrote`'s environment. */
+  /** The Build Output `astro build --mode <mode>` writes, recording `mode` and naming `worker`. */
+  function writeBuildOutput(mode: string | undefined, worker: string | null = `web-${mode}`): void {
+    const output = path.join(root, BUILD_OUTPUT);
+    rmSync(output, { recursive: true, force: true });
+    mkdirSync(path.join(output, 'workers/default/assets'), { recursive: true });
+    writeFileSync(
+      path.join(output, 'config.json'),
+      JSON.stringify({ buildContext: mode === undefined ? {} : { isPreview: false, mode } }),
+    );
+    writeFileSync(
+      path.join(output, 'workers/default/worker.config.json'),
+      JSON.stringify(worker === null ? {} : { name: worker }),
+    );
+    writeFileSync(path.join(output, 'workers/default/assets/index.css'), String(mode));
+    // What Astro still writes to its outDir beside the Build Output: no part of the release.
+    mkdirSync(path.join(root, 'dist/server'), { recursive: true });
+    writeFileSync(path.join(root, 'dist/server-pages.json'), '[]');
+  }
+
+  /** A stand-in for `pnpm run build:<env>` that builds in `built(env)`'s mode. */
   function fakeBuild(
     calls: string[],
-    wrote: (env: string) => string | undefined = (env) => env,
+    built: (env: string) => string | undefined = (env) => env,
   ): RunBuild {
-    return (script, environment) => {
-      calls.push(`${script} CLOUDFLARE_ENV=${environment}`);
-      const target = wrote(environment);
-      mkdirSync(path.join(root, 'dist/client'), { recursive: true });
-      writeFileSync(path.join(root, 'dist/client/index.css'), environment);
-      if (target !== undefined) {
-        mkdirSync(path.join(root, 'dist/server'), { recursive: true });
-        writeFileSync(
-          path.join(root, 'dist/server/wrangler.json'),
-          JSON.stringify({ targetEnvironment: target }),
-        );
-      }
+    return (script) => {
+      calls.push(script);
+      writeBuildOutput(built(script.replace(/^build:/, '')));
       return 0;
     };
   }
 
-  it('builds each environment with CLOUDFLARE_ENV into dist/<env>/', () => {
+  it("copies each environment's Build Output into dist/<env>/, and nothing else", () => {
     mkdirSync(path.join(root, 'dist/stale'), { recursive: true });
     const calls: string[] = [];
     buildRelease(root, fakeBuild(calls));
-    expect(calls).toEqual([
-      'build:staging CLOUDFLARE_ENV=staging',
-      'build:production CLOUDFLARE_ENV=production',
-    ]);
+    expect(calls).toEqual(['build:staging', 'build:production']);
     expect(readdirSync(path.join(root, 'dist')).sort()).toEqual(['production', 'staging']);
     for (const env of ['staging', 'production']) {
       const config = JSON.parse(
-        readFileSync(path.join(root, 'dist', env, 'server/wrangler.json'), 'utf-8'),
-      ) as { targetEnvironment?: unknown };
-      expect(config.targetEnvironment).toBe(env);
-      expect(readFileSync(path.join(root, 'dist', env, 'client/index.css'), 'utf-8')).toBe(env);
+        readFileSync(path.join(root, 'dist', env, 'config.json'), 'utf-8'),
+      ) as { buildContext?: { mode?: unknown } };
+      expect(config.buildContext?.mode).toBe(env);
+      expect(
+        readFileSync(path.join(root, 'dist', env, 'workers/default/assets/index.css'), 'utf-8'),
+      ).toBe(env);
     }
     expect(existsSync(path.join(root, RELEASE_WORK_DIR))).toBe(false);
   });
 
-  it('keeps a build under a base, as a website of several writes it', () => {
-    buildRelease(root, (script, environment) => {
-      mkdirSync(path.join(root, 'dist/main/server'), { recursive: true });
-      writeFileSync(
-        path.join(root, 'dist/main/server/wrangler.json'),
-        JSON.stringify({ targetEnvironment: environment }),
-      );
-      return script === `build:${environment}` ? 0 : 1;
+  it('keeps no base directory: a website of several carries its base inside the assets', () => {
+    // The Build Output's root is the same under any base; the assets sit under `assets/<name>/`.
+    buildRelease(root, (script) => {
+      const env = script.replace(/^build:/, '');
+      writeBuildOutput(env);
+      mkdirSync(path.join(root, BUILD_OUTPUT, 'workers/default/assets/main'), { recursive: true });
+      writeFileSync(path.join(root, BUILD_OUTPUT, 'workers/default/assets/main/robots.txt'), env);
+      return 0;
     });
     for (const env of ['staging', 'production']) {
-      expect(existsSync(path.join(root, 'dist', env, 'main/server/wrangler.json')), env).toBe(true);
+      expect(
+        readFileSync(
+          path.join(root, 'dist', env, 'workers/default/assets/main/robots.txt'),
+          'utf-8',
+        ),
+      ).toBe(env);
     }
   });
 
-  it('refuses a build that wrote two Worker configs', () => {
+  it('refuses a build in another mode', () => {
+    expect(() =>
+      buildRelease(
+        root,
+        fakeBuild([], () => 'development'),
+      ),
+    ).toThrow(
+      /the staging build's \.cloudflare\/output\/v1\/config\.json records mode "development"/,
+    );
+  });
+
+  it('refuses a Build Output that names no Worker', () => {
     expect(() =>
       buildRelease(root, () => {
-        for (const base of ['main', 'admin']) {
-          mkdirSync(path.join(root, 'dist', base, 'server'), { recursive: true });
-          writeFileSync(path.join(root, 'dist', base, 'server/wrangler.json'), '{}');
-        }
+        writeBuildOutput('staging', null);
         return 0;
       }),
-    ).toThrow(/wrote more than one Worker config/);
+    ).toThrow(/names no Worker/);
   });
 
-  it('refuses a build CLOUDFLARE_ENV did not reach', () => {
-    expect(() =>
-      buildRelease(
-        root,
-        fakeBuild([], () => 'staging'),
-      ),
-    ).toThrow(/production build's dist\/server\/wrangler.json is for "staging"/);
+  it('refuses a build that wrote no Build Output: a static build', () => {
+    expect(() => buildRelease(root, () => 0)).toThrow(/not an SSR build/);
   });
 
-  it('refuses a static build', () => {
-    expect(() =>
-      buildRelease(
-        root,
-        fakeBuild([], () => undefined),
-      ),
-    ).toThrow(/not an SSR build/);
+  it("refuses a stale Build Output: the build's own is removed before it runs", () => {
+    writeBuildOutput('staging');
+    expect(() => buildRelease(root, () => 0)).toThrow(/not an SSR build/);
   });
 
   it('stops on a failed build', () => {
-    expect(() => buildRelease(root, () => 2)).toThrow(
-      'pnpm run build:staging (CLOUDFLARE_ENV=staging) exited 2.',
-    );
+    expect(() => buildRelease(root, () => 2)).toThrow('pnpm run build:staging exited 2.');
   });
 });

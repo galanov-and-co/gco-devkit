@@ -4,15 +4,15 @@
  * pnpm's `minimumReleaseAge` picks the newest parent version past the gate even when that parent's exact-pinned
  * dependencies are still inside it, and never falls back to an older parent. Between the two crossings a fresh
  * resolution fails with `ERR_PNPM_NO_MATURE_MATCHING_VERSION`. That gap is minutes long, so this waits for the
- * version pnpm named to pass the gate, then resolves again.
+ * versions pnpm named to pass the gate, then resolves again.
  *
  * The gate is never weakened: no `minimumReleaseAgeExclude`, no override, no lower age. Only this exact error, a
- * message naming one package@version, a successful registry lookup and a wait inside the limit lead to a retry.
+ * message naming every version it counts with its publish time, and a wait inside the limit lead to a retry.
  * Anything else returns the failed attempt as it is, its output intact.
  *
- * Retried more than once because a parent's exact children clear one after another: on 2026-11-17 `@sentry/core`
- * 11.12.0 passed the gate at 16:07:00Z and its sibling `@sentry/server-utils` 11.12.0 at 16:09:07Z, so a retry
- * timed for the first failed on the second. A retry only follows a failure naming a version not yet waited for.
+ * pnpm names every version of the resolution that is too young, so one wait covers a parent's exact children, which
+ * clear one after another. Retried more than once because the retry resolves afresh, and can pick a parent that
+ * passed the gate during the wait. A retry only follows a failure naming no version already waited for.
  *
  * Every side effect is injected, and nothing here imports from create-gco-app, so the module moves as-is.
  */
@@ -40,40 +40,42 @@ export interface InstallResult {
 export interface ImmatureVersion {
   readonly name: string;
   readonly version: string;
+  readonly publishedAt: Date;
 }
 
 export interface ReleaseAgeDeps {
   /** The `minimumReleaseAge` in force where the install runs, in minutes. Rejects when it cannot be read. */
   gateMinutes(): Promise<number>;
-  /** When the registry pnpm uses published `name@version`. Rejects when the lookup fails. */
-  publishedAt(name: string, version: string): Promise<Date>;
   now(): Date;
   sleep(ms: number): Promise<void>;
   log(line: string): void;
 }
 
 /** The pnpm whose message form the parser reads: the one scaffolds pin. Later forms are not parsed, and fail as before. */
-export const PARSED_PNPM_VERSION = '11.1.2';
+export const PARSED_PNPM_VERSION = '12.27.0';
 
 const ERROR_CODE = /\bERR_PNPM_[A-Z0-9_]+\b/g;
-const IMMATURE =
-  /\[ERR_PNPM_NO_MATURE_MATCHING_VERSION\] Version (\S+) \(released [^)]*\) of (\S+) does not meet the minimumReleaseAge constraint/g;
+const COUNT = /(\d+) versions? (?:does|do) not meet the minimumReleaseAge constraint:/g;
+// `\s+`: pnpm wraps its error text to the terminal's width.
+const IMMATURE = /(\S+)@(\S+)\s+was\s+published\s+at\s+(\S+),\s+within\s+the\s+minimumReleaseAge\s+cutoff/g;
 
 /**
- * The one package@version pnpm {@link PARSED_PNPM_VERSION} names as too young, or `undefined` when the output carries any other pnpm
- * error code, a form that names no single version, or two different versions.
+ * Every package@version pnpm {@link PARSED_PNPM_VERSION} names as too young, or `undefined` when the output carries any
+ * other pnpm error code, or does not name with a publish time each version it counts.
  */
-export function parseImmatureVersion(raw: string): ImmatureVersion | undefined {
-  // With colour forced (`FORCE_COLOR`, `color=always`) pnpm puts escape codes inside the brackets.
+export function parseImmatureVersions(raw: string): ImmatureVersion[] | undefined {
+  // With colour forced (`FORCE_COLOR`, `color=always`) pnpm puts escape codes around the code and each line's start.
   const output = stripVTControlCharacters(raw);
   const codes = new Set(output.match(ERROR_CODE) ?? []);
   if (codes.size !== 1 || !codes.has('ERR_PNPM_NO_MATURE_MATCHING_VERSION')) return undefined;
-  const named = [...output.matchAll(IMMATURE)].map(([, version = '', name = '']) => ({ name, version }));
-  const [first] = named;
-  if (first === undefined || named.some((n) => n.name !== first.name || n.version !== first.version)) {
-    return undefined;
-  }
-  return first;
+  const counts = [...output.matchAll(COUNT)].map(([, count]) => Number(count));
+  const named = [...output.matchAll(IMMATURE)].map(([, name = '', version = '', at = '']) => ({
+    name,
+    version,
+    publishedAt: new Date(at),
+  }));
+  if (counts.length !== 1 || counts[0] !== named.length || named.length === 0) return undefined;
+  return named.some((n) => Number.isNaN(n.publishedAt.getTime())) ? undefined : named;
 }
 
 /** How long until a version published at `publishedAt` passes a gate of `gateMinutes`, plus the settle margin. */
@@ -88,7 +90,7 @@ interface Waited {
   ms: number;
 }
 
-type Plan = { wait: true; target: string; ms: number } | { wait: false; reason?: string };
+type Plan = { wait: true; targets: string[]; ms: number } | { wait: false; reason?: string };
 
 /**
  * Whether to wait before the next attempt, and for how long. A declined wait on this error says why, so a red that
@@ -96,16 +98,16 @@ type Plan = { wait: true; target: string; ms: number } | { wait: false; reason?:
  */
 async function plan(result: InstallResult, waited: Waited, deps: ReleaseAgeDeps): Promise<Plan> {
   const { targets: waitedFor, ms: waitedMs } = waited;
-  const immature = parseImmatureVersion(result.output);
+  const immature = parseImmatureVersions(result.output);
   if (immature === undefined) return { wait: false };
-  const target = `${immature.name}@${immature.version}`;
-  if (waitedFor.has(target)) return { wait: false, reason: `not waiting for ${target} again: it was already waited for` };
+  const targets = immature.map((v) => `${v.name}@${v.version}`);
+  const target = targets.join(', ');
+  const again = targets.filter((t) => waitedFor.has(t)).join(', ');
+  if (again !== '') return { wait: false, reason: `not waiting for ${again} again: it was already waited for` };
   let ms: number;
   try {
-    const [gateMinutes, publishedAt] = await Promise.all([
-      deps.gateMinutes(),
-      deps.publishedAt(immature.name, immature.version),
-    ]);
+    const gateMinutes = await deps.gateMinutes();
+    const publishedAt = new Date(Math.max(...immature.map((v) => v.publishedAt.getTime())));
     ms = releaseAgeWaitMs({ publishedAt, gateMinutes, now: deps.now() });
   } catch (error) {
     return { wait: false, reason: `not waiting for ${target}: ${error instanceof Error ? error.message : String(error)}` };
@@ -119,7 +121,7 @@ async function plan(result: InstallResult, waited: Waited, deps: ReleaseAgeDeps)
         `past the ${seconds(RELEASE_AGE_WAIT_LIMIT_MS)} s limit${already}`,
     };
   }
-  return { wait: true, target, ms };
+  return { wait: true, targets, ms };
 }
 
 function seconds(ms: number): string {
@@ -142,15 +144,16 @@ export async function installWithReleaseAgeRetry(
       if (next.reason !== undefined) deps.log(next.reason);
       break;
     }
+    const target = next.targets.join(', ');
     if (attempt > MAX_INSTALL_ATTEMPTS) {
-      deps.log(`not waiting for ${next.target}: the install already ran ${String(MAX_INSTALL_ATTEMPTS)} times`);
+      deps.log(`not waiting for ${target}: the install already ran ${String(MAX_INSTALL_ATTEMPTS)} times`);
       break;
     }
     deps.log(
-      `waiting ${seconds(next.ms)} s for ${next.target} to pass the release-age gate, ` +
+      `waiting ${seconds(next.ms)} s for ${target} to pass the release-age gate, ` +
         `then retrying the install (attempt ${String(attempt)} of ${String(MAX_INSTALL_ATTEMPTS)})`,
     );
-    waited.targets.add(next.target);
+    for (const t of next.targets) waited.targets.add(t);
     waited.ms += next.ms;
     await deps.sleep(next.ms);
     result = await install();

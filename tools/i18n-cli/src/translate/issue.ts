@@ -1,12 +1,12 @@
 /**
- * The exclusion issue (decisions.md PD-26, PD-93): when a run leaves a
- * shipped language over the qualification threshold, one issue per language in gco-devkit, through the REST API with
- * the operator's `gh` credentials. Title "`<tag>` fails language qualification", label `language-qualification`, the
- * product's evidence as the body; an open issue with that label and title gets the evidence as a comment instead.
- * A new issue follows capture (PD-93's addendum): it also carries `needs-triage`, so grooming lists it, and capture's
- * default issue type, `Task`. Either way the issue is then put on the `GCO Portfolio` project by
- * `@galanov-and-co/issues`' `add`, which seeds `Status=Inbox` on an issue carrying none (work-tracking §1). A comment, like a capture's dedupe hit, relabels nothing. The owner's
- * ruling closes the issue through the registry PR that adds the `excluded` entry.
+ * The exclusion issue: when a run leaves a shipped language over the qualification threshold, one issue per language
+ * in gco-devkit, through the REST API with the operator's `gh` credentials. Title "`<tag>` fails language
+ * qualification", label `language-qualification`, the product's evidence as the body; an open issue with that label
+ * and title gets the evidence as a comment instead. A new issue follows capture: it also carries `needs-triage`, so
+ * grooming lists it, and capture's default issue type, `Task`. Either way the issue is then put on the `GCO
+ * Portfolio` project by `@galanov-and-co/issues`' `add`, which seeds `Status=Inbox` on an issue carrying none
+ * (work-tracking §1). A comment, like a capture's dedupe hit, relabels nothing. The owner's ruling closes the issue
+ * through the registry PR that adds the `excluded` entry.
  *
  * Both labels and the type are declared in `@galanov-and-co/issues`' `issue-schema.yaml`, and their names are read
  * from it by key (work-tracking §3); `issues schema apply` makes the labels. GitHub creates a missing label on a POST
@@ -76,7 +76,7 @@ export interface Evidence {
   readonly date: string;
   /** The run that found it, named in the first line; `gco-i18n translate` when not given. */
   readonly source?: string;
-  /** The ruling the exclusion already stands under (`decisions.md PD-133`); without one, the owner rules on it. */
+  /** The ruling the exclusion already stands under; without one, the owner rules on it. */
   readonly ruled?: string;
 }
 

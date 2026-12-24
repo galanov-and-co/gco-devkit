@@ -1,6 +1,6 @@
 /**
- * The quality checks' bars (phase-12-drill.md Design "Quality checks", Q2 "Q2 quality checks"): a fixture that clears
- * every limb reads kept, and one fixture per limb, failing only that limb, reads not kept naming it.
+ * The quality checks' bars: a fixture that clears every limb reads kept, and one fixture per limb, failing
+ * only that limb, reads not kept naming it.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -41,7 +41,7 @@ describe('statistics', () => {
     expect(cutoffC([1, 2, 3, 4])).toBeCloseTo(3.25 + 1.5 * 1.5);
   });
 
-  it('bounds by Wilson as PD-122 reads it: 0.0861 at 6 of 33, 0.1068 at 7', () => {
+  it('bounds by Wilson: 0.0861 at 6 of 33, 0.1068 at 7', () => {
     expect(wilson(6, 33).lower).toBeCloseTo(0.0861, 4);
     expect(wilson(7, 33).lower).toBeCloseTo(0.1068, 4);
     expect(wilson(0, 20).upper).toBeCloseTo(0.1611, 4);
@@ -364,7 +364,7 @@ describe('arm 3', () => {
   });
 
   it('(b) fails alone for a probe where no variant loads', () => {
-    expect(bar({ costs: { arm3: { ranAsRequired: false, templateWallMinutes: 10 } } }).failed).toEqual(['(b) runs as PD-86 requires']);
+    expect(bar({ costs: { arm3: { ranAsRequired: false, templateWallMinutes: 10 } } }).failed).toEqual(['(b) runs as a local child process']);
   });
 
   it('(c) fails alone at 25 minutes', () => {

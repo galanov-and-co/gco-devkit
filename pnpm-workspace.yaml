@@ -17,37 +17,13 @@ minimumReleaseAgeExclude:
   # org scope, which the registry publisher-locks; every other exemption is pinned to
   # an exact version. An ERR_PNPM_NO_MATURE_MATCHING_VERSION is normally a reason
   # to lower the target or wait. A reviewed security fix may be excepted only
-  # exceptionally: pinned to exact bytes, automatically expired by the root guard
-  # (check-maturity-gate.mjs), and tracked for retirement in gco-portfolio#170. Do
-  # not add a vendor glob or a new third-party version without a separate security
-  # review.
+  # exceptionally, pinned to exact bytes (the Secret Scan check refuses any other
+  # form). The weekly release-age run (gco-portfolio's release-age-exceptions.yml) deletes it
+  # once it has matured. Do not add a vendor glob or a new third-party version
+  # without a separate security review.
   - "@galanov-and-co/*"
-  # Dated owner exemption (owner 2026-12-13, finish pi upgrade without waiting), in
-  # place of an advisory: packages/agent-pi moves to pi 1.10.0 (gco-devkit#1884), and these
-  # six are 1.10.0's own @earendil-works closure. Remove all six from the first instant,
-  # 2026-12-18T22:19:54Z: the root guard (check-maturity-gate.mjs) refuses each from its own
-  # instant, so CI fails from then until they are gone.
-  - "@earendil-works/chord@1.10.0"
-  - "@earendil-works/pi-ai@1.10.0"
-  - "@earendil-works/pi-codemode@1.10.0"
-  - "@earendil-works/pi-durable@1.10.0"
-  - "@earendil-works/pi-schema@1.10.0"
-  - "@earendil-works/pi-telemetry@1.10.0"
 
-# GHSA-rgj7-g3m4-5g8c (sharp, fixed 0.35.4), GHSA-wq5f-xc86-pv6w (sharp, fixed
-# 0.35.5) and the current undici advisories (fixed 7.30.1): miniflare
-# 5.20260815.0-alpha, under @cloudflare/vitest-pool-workers 0.23.0 (packages/i18n's
-# workerd tests), pins both exactly, so no in-range update reaches the fix. The
-# `undici@7` key moves every undici 7 request onto the 8 line, which miniflare's own
-# newest release (5.20261208.1) declares; jsdom's undici ^8 is untouched, and the
-# workerd suites of packages/i18n, packages/agent-pi and packages/do-scheduler pass on
-# it. Remove once no package in the tree declares undici 7. Zod 4.4.3 is also
-# exact-pinned by pool-workers; GHSA-mrhx-c7xc-m3w5 is fixed in 4.6.6. Remove the
-# Zod 4 override once the pool pins a patched release.
 overrides:
-  "sharp@0.35.2": 0.35.6
-  "undici@7": "^8.0.0"
-  "zod@4": "^4.6.6"
   # minimatch floors: GHSA-g3hv-75wg-m249 (fixed only in 11.0.1+), GHSA-cf2h-pxjq-68xw
   # (11.0.0 to 11.0.6), GHSA-hqmv-qgp3-jx75 (11.0.3 to 11.0.7) and GHSA-c859-jr93-m5j4
   # (7.4.0 to 11.0.7), all fixed in 11.0.8, and GHSA-3924-r96c-gp9w (11.0.6 to 11.0.9),
@@ -62,16 +38,23 @@ overrides:
   "@typescript-eslint/typescript-estree>minimatch": "^11.0.10"
   "@expo/fingerprint>minimatch": "^11.0.10"
   # GHSA-37g9-w4hg-h9qr (ws, unbounded automatic pong responses; fixed in 8.23.0 and 7.5.14).
-  # miniflare (under wrangler and the vitest pools) pins ws 8.21.0 exactly, so no in-range
-  # update reaches the fix; every other ws 7 and 8 copy took it in range. RETIRE when every
+  # miniflare 5.20261127.1-beta (under wrangler, @cloudflare/vitest-plugin and
+  # packages/agent-pi) pins ws 8.21.0 exactly, so no in-range update reaches the fix;
+  # every other ws 7 and 8 copy took it in range. RETIRE when every
   # miniflare in the tree declares ws >= 8.23.0 (`pnpm why -r ws` shows no 8.x below it
   # without this line).
   "ws@8": "^8.23.0"
+  # domutils: GHSA-67qx-9g9r-35qr, GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, GHSA-pvqx-4ghw-x6gp,
+  # GHSA-5pwf-qwq7-cwxj and GHSA-f3vc-4w2g-4762 (CPU or stack exhaustion on nested documents, up
+  # to 4.0.2; fixed in 4.1.0). htmlparser2 8 (under config-stylelint's postcss-html 1) declares
+  # domutils ^3 and only re-exports it and calls its `getFeed`, which 4 keeps. RETIRE when no
+  # htmlparser2 8 remains in the tree (`pnpm why -r htmlparser2`).
+  "htmlparser2@8>domutils": "^4.1.2"
 
 allowBuilds:
   esbuild: true
   ffmpeg-static: true
-  # workerd (through @cloudflare/vitest-pool-workers in packages/i18n) checks from its
+  # workerd (through miniflare, under wrangler and @cloudflare/vitest-plugin) checks from its
   # postinstall that the platform binary its optional dependency installed runs.
   workerd: true
   # lefthook installs the git hooks from its own postinstall. pnpm blocks the
@@ -91,21 +74,25 @@ allowBuilds:
   protobufjs: false
 
 catalog:
-  # DECLARATIVE TODAY - this entry binds nothing yet. No package.json in this repo
-  # resolves `@playwright/test` through `catalog:`, and the lockfile's
-  # `catalogs.default` block carries no entry for it, so nothing installs at this
-  # version. The Playwright this repo actually installs comes from
-  # `configs/playwright`'s peer range and `tools/capture-animation`'s
-  # `playwright-core` devDependency, neither of which routes through here.
-  # Exact rather than caret so that the day a package does adopt `catalog:`, it
-  # cannot pick up whatever npm serves that day: the runner image bakes browsers for
+  # `packages/ui` resolves this for its screenshot tests, which run inside the vrt-runner image:
+  # the image named in its `vrt:*` scripts must bake the same Playwright version.
+  # `configs/playwright`'s peer range and `tools/capture-animation`'s `playwright-core`
+  # devDependency do not route through here.
+  # Exact rather than caret so that an install cannot pick up whatever npm serves
+  # that day: the runner image bakes browsers for
   # ONE Playwright version with no CDN to fall back to. Moving it is a contract
   # change: see gco-infra `docker/gco-runner/Dockerfile` `ARG PLAYWRIGHT_VERSION`.
-  "@playwright/test": "1.65.1"
+  "@playwright/test": "1.66.0"
   "@types/jsdom": "^30.0.0"
   "@types/node": "^26.1.1"
+  # Both exact, at the version create-gco-app's scaffold catalog pins
+  # (tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml): the template lint gates link
+  # config-eslint from this checkout, so they parse with this typescript-eslint.
+  # `toolchain-alignment.test.ts` fails when the two differ, and Renovate moves them in one PR.
+  "@typescript-eslint/parser": "8.74.0"
   jsdom: "^31.0.0"
   prettier: "^3.8.3"
   smol-toml: "^1.3.4"
   typescript: "^6.0.3"
+  typescript-eslint: "8.74.0"
   vitest: "^5.0.0"

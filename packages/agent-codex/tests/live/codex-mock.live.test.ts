@@ -1,8 +1,8 @@
-// Codex's live case on the local mock provider (phase-4-codex.md, QA L23): the pinned `codex app-server` on a temp
+// Codex's live case on the local mock provider: the pinned `codex app-server` on a temp
 // `CODEX_HOME` whose `config.toml` points at a local Responses server, so no login and no spend. Its own file, so it
 // runs alone: a live run is a whole file, and `codex.live.test.ts`'s other cases use the machine's ChatGPT login. Live,
 // not integration: Codex runs the command under bubblewrap on Linux, which a container under Docker's default
-// seccomp profile, the CI fleet's, refuses (D29).
+// seccomp profile, the CI fleet's, refuses.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -42,7 +42,7 @@ function callOutput(bodies: readonly Record<string, unknown>[], callId: string):
 }
 
 // No thread or user config refused it on 0.157.1, where it was measured, so the adapter cleans the thread's
-// background terminals when a turn completes (D29 Phase 4 execution); this pins that the vendor's clean ends the
+// background terminals when a turn completes; this pins that the vendor's clean ends the
 // command, as the adapter calls it.
 it.skipIf(!live)(
   'codex L23 a command left running outlives turn/completed until the clean ends it',

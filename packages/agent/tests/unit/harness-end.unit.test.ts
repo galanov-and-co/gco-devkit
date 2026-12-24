@@ -1,4 +1,4 @@
-// Harness.end() (D16, D29 Phase 4 execution): once per harness the run created, after every close() has settled and
+// Harness.end(): once per harness the run created, after every close() has settled and
 // before the final event, on every outcome.
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -55,7 +55,7 @@ async function runTo(
   return reader.events;
 }
 
-describe('Harness.end() (D16, D29)', () => {
+describe('Harness.end()', () => {
   it.each<Outcome>(['done', 'error', 'stopped', 'killed'])(
     'a run ending %s calls end() once, after run.stopped and every close() has settled, before the final event',
     async (outcome) => {

@@ -1,6 +1,6 @@
 /**
- * The one split of a message into text and tagged spans (decisions.md PD-02).
- * `t.html` and `t.jsx` both render it; neither entry exports it.
+ * The one split of a message into text and tagged spans. `t.html` and `t.jsx`
+ * both render it; neither entry exports it.
  */
 
 /** A tag of the message with its content, split the same way. */

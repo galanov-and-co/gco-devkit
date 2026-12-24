@@ -3,17 +3,16 @@ name: <%= it.componentName %> - Mobile E2E (Android)
 # Thin caller for the shared mobile Android E2E reusable
 # (galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1).
 #
-# Nightly + manual Android E2E via Maestro. NON-BLOCKING (not a PR gate) until
+# Manual Android E2E via Maestro. NON-BLOCKING (not a PR gate) until
 # the suite proves stable: the emulator boot adds minutes and residual
 # flakiness to every run. The APK is built on the Linux runner via prebuild +
 # Gradle — no macOS, no EAS quota. iOS E2E is a manual pre-release step, run
 # with `pnpm test:e2e` against an installed iOS Simulator build; CI runs
 # Android only (portfolio/rules/mobile/testing.md §4).
 
+# No schedule: in a private repository gco-mobile-e2e-android.yml runs only on dispatch or with
+# vars.GCO_HEAVY_CI 'true', so a cron would only start a run that skips (gco-portfolio#236).
 on:
-  schedule:
-    # 06:00 UTC nightly.
-    - cron: '0 6 * * *'
   workflow_dispatch: {}
 
 permissions:
@@ -25,6 +24,9 @@ concurrency:
 
 jobs:
   e2e:
+    # The heavy-CI gate (gco-portfolio#236), the reusable's own: pinned by devkit-heavy-ci-gate.unit.test.ts.
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1
     with:
       component-name: <%= it.componentName %>

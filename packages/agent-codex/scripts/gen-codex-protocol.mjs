@@ -1,4 +1,4 @@
-// Generates the Codex app-server protocol types from the pinned binary (D14; phase-4-codex.md step 2):
+// Generates the Codex app-server protocol types from the pinned binary:
 // `codex app-server generate-ts --experimental`, written to src/protocol, or to the directory given as
 // the first argument (the regeneration test's temp dir). The binary is the platform package `@openai/codex` aliases,
 // resolved as src/binary.ts resolves it, never `codex` on PATH. It runs with an empty temp

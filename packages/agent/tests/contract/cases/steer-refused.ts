@@ -1,4 +1,4 @@
-// A mid-turn message the harness does not accept (D4): `message()` reports it refused, the core queues it and
+// A mid-turn message the harness does not accept: `message()` reports it refused, the core queues it and
 // delivers it as the next turn's input through `turn()`, after the turn it was refused in is logged finished.
 import { expect } from 'vitest';
 

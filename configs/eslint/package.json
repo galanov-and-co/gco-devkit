@@ -3,6 +3,7 @@
   "version": "4.0.1",
   "type": "module",
   "description": "Shared ESLint configuration for strict TypeScript projects",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "eslint": "^10.0.0",
     "globals": "^17.3.0",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:"
   }
 }

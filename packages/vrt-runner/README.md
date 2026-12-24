@@ -7,7 +7,7 @@ and CI.
 ## Image
 
 - Registry: `ghcr.io/galanov-and-co/vrt-runner`
-- Base: `mcr.microsoft.com/playwright:v1.65.1` (browsers + fonts + libs)
+- Base: `mcr.microsoft.com/playwright:v1.66.0` (browsers + fonts + libs)
 - Adds: corepack (pinned; the base's Node no longer bundles it) in place of the
   base's global yarn, and `pnpm` via `corepack prepare pnpm@<pinned> --activate`, cached in
   `COREPACK_HOME=/opt/corepack` so any uid can run it
@@ -55,13 +55,16 @@ source of truth is `packages/vrt-runner/version.txt`.
 
 ## How Renovate keeps things in sync
 
-Two mechanisms in `configs/renovate/default.json`:
+Two mechanisms, in this repository's `renovate.json` and `configs/renovate/default.json`:
 
 1. **pnpm pin inside `packages/vrt-runner/Dockerfile`** — the `ARG
    PNPM_VERSION=…` line is annotated with `# renovate: datasource=npm
-   depName=pnpm`, which Renovate's built-in `dockerfile` manager recognises
-   natively. When a new pnpm release ships, Renovate opens a PR against the
-   Dockerfile.
+   depName=pnpm`. Renovate's `dockerfile` manager does not read an `ARG`, so a
+   regex manager in this repository's `renovate.json` does, and its `pnpm`
+   group moves the line in the same PR as the scaffold's pin
+   (`tools/create-gco-app/dependencies/package-manager/package.json`) and the
+   repository root's. `tools/create-gco-app/src/package-manager-alignment.test.ts`
+   fails when the image's pnpm and the scaffold's differ.
 
 2. **`ghcr.io/galanov-and-co/vrt-runner:vX.Y.Z` references** in both
    `tools/create-gco-app/templates/components/website/package.json.eta`

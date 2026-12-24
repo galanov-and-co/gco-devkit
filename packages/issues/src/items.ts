@@ -267,7 +267,7 @@ interface ScanReply {
  *
  * The measured whole-board cost is **16 points** over eight pages of 100 (762 items,
  * 2026-09-16), against the 405 a `gh project item-list` paid for the same board. A page is
- * TWO points, not one, since plan step 4.4 added `issueFieldValues` to the content selection:
+ * TWO points, not one, because `issueFieldValues` is in the content selection:
  * measured on the same page with that one selection as the only variable, 1 point without and
  * 2 with. It refuses to START below the floor.
  */
@@ -442,8 +442,8 @@ export interface WriteTarget {
  * THE DISPATCH IS THE SCHEMA'S, not the caller's: `location` decides, so a field that moves
  * between surfaces moves without a verb changing. `Status` is a project field and stays one —
  * its transitions are the board's workflow and the built-in closure automation writes nothing
- * else (proposal §5) — while `Priority`, `Effort` and `Groomed` are facts about the issue and
- * are written on it (plan step 4.4).
+ * else — while `Priority`, `Effort` and `Groomed` are facts about the issue and
+ * are written on it.
  */
 export async function writeField({
   context,
@@ -675,7 +675,7 @@ async function readRationales({
  * The band is printed IN FULL at any size: there is no cap, by design. A large P0 population
  * is a legitimate state — it says severe items have gone unaddressed.
  *
- * `items` arrives from the band search (plan step 4.5), and THE SEARCH IS NOT TRUSTED TO HAVE
+ * `items` arrives from the band search, and THE SEARCH IS NOT TRUSTED TO HAVE
  * FILTERED. Measured 2026-09-16: a value predicate GitHub cannot parse is dropped rather than
  * refused — `project:galanov-and-co/6 field.start-date:"P1"` returns 693, the whole board.
  * So a qualifier this package spells wrong, or one GitHub stops honouring, does not fail: it

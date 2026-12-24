@@ -47,7 +47,7 @@ function foreignLetter(script: string): RegExp {
   return pattern;
 }
 
-/** What never counts as a language's own letters (decisions.md PD-21): URLs, email addresses. */
+/** What never counts as a language's own letters: URLs, email addresses. */
 const URL = /\b(?:https?:\/\/|www\.)\S+/giu;
 const EMAIL = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gu;
 
@@ -58,9 +58,9 @@ export interface Part {
 }
 
 /**
- * `text` cut at what never counts as a language's own letters (decisions.md PD-21): the `keep` terms, then URLs and
- * email addresses in what is left. The script check reads the `own` parts and `translate`'s look-alike fold rewrites
- * them, so neither sees what the other exempts.
+ * `text` cut at what never counts as a language's own letters: the `keep` terms, then URLs and email addresses in
+ * what is left. The script check reads the `own` parts and `translate`'s look-alike fold rewrites them, so neither
+ * sees what the other exempts.
  */
 export function parts(text: string, keep: readonly string[]): Part[] {
   let all: Part[] = [{ text, own: true }];

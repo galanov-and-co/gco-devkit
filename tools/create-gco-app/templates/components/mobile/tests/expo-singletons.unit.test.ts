@@ -17,8 +17,8 @@
  * two bundles never share an instance.
  *
  * WHY THE EXCLUSION LIST IS NOT EMPTY. Deriving the set makes this tree red on
- * arrival, in five directions, and none of the five can be deduped:
- * `@expo/metro`, `@react-native/normalize-colors`, `@sentry/cli`,
+ * arrival, in four directions, and none of the four can be deduped:
+ * `@react-native/normalize-colors`, `@sentry/cli`,
  * `flow-parser` and `pretty-format` are asked for at ranges that DO NOT
  * INTERSECT, so there is no version to dedupe to at all. Each was decided
  * explicitly before this gate was wired in, with its reason and its expiry
@@ -108,11 +108,10 @@ describe('every derived member installed under the mobile app resolves to one ve
   });
 
   it('the packages the hazard actually lives in are singletons, not exclusions', () => {
-    // The five exclusions are a build-time bundler, a web-only colour shim, a
-    // build-time upload CLI, a build-time Flow parser and a test formatter. This pins that
-    // none of them is `react`, a React renderer, or the scheduler behind one —
-    // i.e. that the list has not drifted into covering the thing the gate exists
-    // for. Asserted against the SUBTREE directly, so it holds even if an
+    // The five exclusions are build-time asset path helpers, a web-only colour shim,
+    // a build-time upload CLI, a build-time Flow parser and a test formatter. This pins that none of them
+    // is `react`, a React renderer, or the scheduler behind one — i.e. that the
+    // list has not drifted into covering the thing the gate exists for. Asserted against the SUBTREE directly, so it holds even if an
     // exclusion were added for one of them.
     for (const name of [
       'react',
@@ -132,7 +131,7 @@ describe('the singleton exclusion list is bounded, justified and self-retiring',
     // Pinned by NAME, so any entry beyond these is a deliberate act with a review attached
     // rather than a line someone adds to make a red gate green.
     expect(SINGLETON_EXCLUSIONS.map((entry) => entry.name)).toEqual([
-      '@expo/metro',
+      '@react-native/asset-utils',
       '@react-native/normalize-colors',
       '@sentry/cli',
       'flow-parser',

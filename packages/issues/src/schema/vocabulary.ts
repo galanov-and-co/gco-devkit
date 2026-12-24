@@ -1,5 +1,5 @@
 // The loaded schema, read the way code reads it: by KEY, by ROLE and by WRITER, never by a
-// display string (plan steps 2.4 and 2.11).
+// display string.
 //
 // Every name a verb writes, compares or prints comes out of `issue-schema.yaml` through
 // these functions. The loader has already refused a schema that drops a code key or breaks
@@ -115,7 +115,7 @@ export interface Choice {
 
 /**
  * The choice a flag value names, matched case-insensitively against each choice's key and
- * display name (step 2.4a): `xs`, `XS` and `Xs` all name `XS`. `null` on a miss.
+ * display name: `xs`, `XS` and `Xs` all name `XS`. `null` on a miss.
  */
 export function resolveChoice(choices: readonly Choice[], input: string): Choice | null {
   const wanted = input.trim().toLowerCase();
@@ -138,7 +138,7 @@ export function bothForms(choices: readonly Choice[]): string {
 }
 
 /**
- * The typed enums, built from KEYS (step 2.4): what a consumer iterates and compares instead
+ * The typed enums, built from KEYS: what a consumer iterates and compares instead
  * of display strings. `name` stays data — look it up here when you need to print or match it.
  */
 export interface SchemaEnums {

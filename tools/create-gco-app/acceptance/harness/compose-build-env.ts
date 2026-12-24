@@ -30,12 +30,13 @@ import {
 } from '../../../start-stack/src/compose-bake-workaround.js';
 import {
   BUILDX_BUILDER_ENV,
+  E2E_IMAGE_FILE_NEED_GB,
   IMAGE_FILE_HOOK_TIMEOUT_MS,
   heldTurn,
   takeImageFileTurn,
 } from './build-cache.js';
 
-export { IMAGE_FILE_HOOK_TIMEOUT_MS };
+export { E2E_IMAGE_FILE_NEED_GB, IMAGE_FILE_HOOK_TIMEOUT_MS };
 
 /**
  * Take this file's turn on the Docker engine for its image builds: call it in a `beforeAll` with
@@ -43,7 +44,7 @@ export { IMAGE_FILE_HOOK_TIMEOUT_MS };
  * ends (`setup.ts` prunes and stops the builder, and releases the turn).
  *
  * `needGb` is the free Docker disk this file's builds take, measured for the file; without it the
- * turn asks for the largest file's figure (`IMAGE_FILE_NEED_GB`).
+ * turn asks for the default (`IMAGE_FILE_NEED_GB`, 30 GB). The e2e file passes {@link E2E_IMAGE_FILE_NEED_GB}.
  */
 export async function reserveImageFile(opts: { readonly needGb?: number } = {}): Promise<void> {
   const builder = process.env[BUILDX_BUILDER_ENV];

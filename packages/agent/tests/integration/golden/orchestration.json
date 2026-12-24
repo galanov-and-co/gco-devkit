@@ -1,6 +1,6 @@
 {
   "about": [
-    "Hand-written from RFC §11-§14, D4 and D7 before the implementation (phase 2 step 1); reworked for D29 S1, S7 and S12 in phase 4 step 4.0a-c, where each change from the phase 2 list was checked against D29: session.created carries category, harness, model and effort, session.started is gone, and a child's session.created, model.attempted and turn.started come before its creator's session_create returns.",
+    "Hand-written from the design before the implementation, and reworked by hand since: session.created carries category, harness, model and effort, session.started is gone, and a child's session.created, model.attempted and turn.started come before its creator's session_create returns.",
     "Scenario: the top session s1 (category work-a, fake-a) creates tasks k1 and k2 and two children, s2 on fake-a and s3 on fake-b.",
     "s2 holds k1, creates the grandchild s4 on fake-b, whose report reaches s2 mid-turn; s2 marks k1 done and its report wakes s1.",
     "s1 messages s3 while s3's turn is open; m3 is not accepted and stays queued.",

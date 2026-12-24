@@ -27,10 +27,10 @@ const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Re
   '@galanov-and-co/eslint-rules': { version: '4.2.0', peers: { eslint: '^9.39.0 || ^10.0.0' } },
   '@galanov-and-co/gco-doctor': { version: '7.1.0', peers: {} },
   '@galanov-and-co/i18n': {
-    version: '4.1.0',
+    version: '4.2.0',
     peers: {
       '@formatjs/intl-datetimeformat': '^8.2.0',
-      '@formatjs/intl-getcanonicallocales': '^3.0.0',
+      '@formatjs/intl-getcanonicallocales': '^3.0.0 || ^4.0.0',
       '@formatjs/intl-listformat': '^9.1.0',
       '@formatjs/intl-locale': '^5.0.0',
       '@formatjs/intl-numberformat': '^10.1.0',

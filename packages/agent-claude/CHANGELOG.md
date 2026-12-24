@@ -1,11 +1,20 @@
 # Changelog
 
+## [1.1.3](https://github.com/galanov-and-co/gco-devkit/compare/agent-claude-v1.1.2...agent-claude-v1.1.3) (2026-12-22)
+
+
+### Dependencies
+
+* Update agent vendor pins ([#2130](https://github.com/galanov-and-co/gco-devkit/issues/2130)) ([6b231dc](https://github.com/galanov-and-co/gco-devkit/commit/6b231dc960c9ef960f3e00fc71341080e1d5bd96))
+
+## [1.1.2](https://github.com/galanov-and-co/gco-devkit/compare/agent-claude-v1.1.1...agent-claude-v1.1.2) (2026-12-15)
+
+
+### Dependencies
+
+* Update agent vendor pins ([#1953](https://github.com/galanov-and-co/gco-devkit/issues/1953)) ([3f7287c](https://github.com/galanov-and-co/gco-devkit/commit/3f7287cc05c05b1831ebd2ae948e5e1105c28f0b))
+
 ## [1.1.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-claude-v1.1.0...agent-claude-v1.1.1) (2026-12-14)
-
-
-### Bug Fixes
-
-* **agent:** refuse a path holding % or \ on the edge build ([#1913](https://github.com/galanov-and-co/gco-devkit/issues/1913)) ([5c2c1bf](https://github.com/galanov-and-co/gco-devkit/commit/5c2c1bfe39a2127130807391ea127581e925f35d)), closes [#1883](https://github.com/galanov-and-co/gco-devkit/issues/1883)
 
 
 ### Dependencies

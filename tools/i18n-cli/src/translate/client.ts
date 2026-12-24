@@ -281,11 +281,11 @@ export interface AgentClient extends ModelClient {
 
 /**
  * How long one call may run before it fails: the drill's longest calls took minutes, and a vendor process that stops
- * answering otherwise holds the run for ever (a re-review once waited 35 minutes on one, PD-134).
+ * answering otherwise holds the run for ever (a re-review once waited 35 minutes on one).
  */
 export const CALL_TIMEOUT_MS = 20 * 60_000;
 
-/** The one access the client declares for a harness (decisions.md PD-178): the vendor CLI's subscription login, never a key. */
+/** The one access the client declares for a harness: the vendor CLI's subscription login, never a key. */
 const SUBSCRIPTION = { auth: 'subscription' } as const;
 
 /** Each of `providers` as its own harness package builds it on the subscription login: what the agent takes under the provider's name. */
@@ -297,11 +297,11 @@ async function built(providers: readonly Provider[]): Promise<Parameters<AgentMo
  * The client on `@galanov-and-co/agent`: one agent for the process, created at the first call with the harnesses of
  * the providers the run is on, each built by its own harness package (`claude()` of `@galanov-and-co/agent-claude`,
  * `codex()` of `@galanov-and-co/agent-codex`), and every call a run on the request's cell with no tools and none of
- * the user's settings. The run is on the providers `logins` found (the CLIs' own status commands unless a test
- * passes its own) that `providers` names, every one found when it names none (`--providers`, PD-129): `loggedIn`
- * answers those, and the harness package of no other provider is imported. A call that ends in an error rejects, and
- * so does one that runs past `callTimeoutMs`: it rejects at the deadline, and its run is then killed without the call
- * waiting for the kill; `run` stops there.
+ * the user's settings. The run is on the providers `logins` found (the CLIs' own status commands unless a test passes
+ * its own) that `providers` names, every one found when it names none (`--providers`): `loggedIn` answers those, and
+ * the harness package of no other provider is imported. A call that ends in an error rejects, and so does one that
+ * runs past `callTimeoutMs`: it rejects at the deadline, and its run is then killed without the call waiting for the
+ * kill; `run` stops there.
  */
 export async function agentClient(
   options: { readonly callTimeoutMs?: number; readonly logins?: () => Promise<readonly Provider[]>; readonly providers?: readonly Provider[] } = {},

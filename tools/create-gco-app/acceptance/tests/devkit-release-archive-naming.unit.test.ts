@@ -23,7 +23,7 @@
  * This guard reads the devkit actions + reusables straight from `DEVKIT_ROOT`
  * (no scaffold generation — a few ms of I/O) and asserts, for every archive-name
  * site: (1) the raw `$PACKAGE_NAME-…​.tar.gz` construction is GONE, and (2) the
- * sanitizing expansion is present. Per `devkit/how-to/update-acceptance-suite.md`,
+ * sanitizing expansion is present. Per `devkit/rules/acceptance-suite.md` §1,
  * a positive without a negative is the vacuous-pass shape this suite exists to
  * catch, so the detector is exercised against the pre-fix construction too, and
  * the sanitizer itself is proven by RUNNING the exact bash expansion.

@@ -69,6 +69,7 @@ cells where a sound answer exists:
 | `js-yaml@` (convergence) | `SKIPPED` — matches on the declared range alone |
 | `js-yaml@latest`, `js-yaml@npm:…` (range is not semver) | `SKIPPED` — pnpm can only match these by string equality against a declared specifier |
 | `parent>child`, `parent@ver>child` | `SKIPPED` — the lockfile does not record which parent declared an edge |
+| any parseable key whose specifier is `catalog:` or `catalog:<name>` | `SKIPPED` — the catalog holds the version, so the entry sets no floor of its own. Never removable |
 | a malformed key (`>child`, `parent>`, a name pnpm would reject) | `SKIPPED` — previously it silently became a name that matched nothing |
 
 **`NEEDED` is a claim the lockfile can be wrong about.** It reads a resolution
@@ -216,7 +217,8 @@ Some entries are looked at and then deliberately left unjudged: a cap or hold-do
 (`SKIPPED — held down, not held up`), or a key such as `eslint>minimatch` whose edge
 the lockfile cannot decide (`SKIPPED — undecidable from the lockfile`). Both are
 decided **after** the probe has run and both lockfiles were read, and keeping a needed
-override cannot change either one. Failing on them would fail every scheduled run with
+override cannot change either one. A `catalog:` specifier is withheld too, with no probe:
+the catalog holds its version, and whatever updates the catalog keeps it current. Failing on them would fail every scheduled run with
 nothing anyone could fix. So when **every source was read, and every entry in them is
 either empty or withheld this way**, the run exits `0` and prints a note naming each
 withheld entry:

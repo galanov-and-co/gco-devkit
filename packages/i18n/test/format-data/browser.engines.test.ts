@@ -1,9 +1,8 @@
 /**
- * A browser page's format data (D13, option B; phase-7-cldr-data.md step 4, Q1) in Chromium, WebKit and Gecko: each
- * page bundles `writeFormatData`'s module for its language, as a product's island does, and formats through the
- * package's `.` entry. A language and set on the browser allowlist is not bundled and formats natively; one off it
- * is bundled and formats through FormatJS, as FormatJS prints it in Node. Setup as
- * `test/registry/registry.engines.test.ts` describes.
+ * A browser page's format data in Chromium, WebKit and Gecko: each page bundles `writeFormatData`'s module for its
+ * language, as a product's island does, and formats through the package's `.` entry. A language and set on the
+ * browser allowlist is not bundled and formats natively; one off it is bundled and formats through FormatJS, as
+ * FormatJS prints it in Node. Setup as `test/registry/registry.engines.test.ts` describes.
  */
 
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
@@ -215,7 +214,7 @@ const FORCED = ['kmr', 'he', 'haw', 'ba', 'uz-Cyrl', 'new', ...Object.keys(RELAT
 
 describe('the forced FormatJS path in Chromium', () => {
   it(
-    'prints S4’s three gaps as CLDR 48 does: kmr, the 9, the he list, haw, and the chain check',
+    'prints FormatJS’s three gaps as CLDR 48 does: kmr, the 9, the he list, haw, and the chain check',
     async () => {
       const forced = Object.fromEntries(FORCED.map((code) => [code, readFormatData(code, FORMAT_DATA_SETS)]));
       const script = await pageScript(
@@ -257,7 +256,7 @@ globalThis.out = out;
   );
 });
 
-/** hy's page, its date set formatting through FormatJS, in each case PD-88 names; each a string or `threw: <message>`. */
+/** hy's page, its date set formatting through FormatJS, in each case: the page's own zone, split zones and an unknown one; each a string or `threw: <message>`. */
 const ZONES_PAGE = `
 import { formatDate, toLocaleTag } from '@galanov-and-co/i18n';
 const at = (timeZone) => { try { return formatDate(${LATE}, toLocaleTag('hy'),
@@ -268,7 +267,7 @@ globalThis.out = { engineZone: new Intl.DateTimeFormat().resolvedOptions().timeZ
   split: ${JSON.stringify(SPLIT_ZONES)}.map(([zone, offset]) => [at(zone), at(offset)]), unknown: at(${JSON.stringify(UNKNOWN_ZONE)}) };
 `;
 
-describe('PD-88: time zones on the FormatJS date path in Chromium, the page in Asia/Yerevan', () => {
+describe('time zones on the FormatJS date path in Chromium, the page in Asia/Yerevan', () => {
   it(
     'with timeZones: formats Asia/Yerevan and the page’s own zone as +04:00, splits the zones FormatJS cannot format',
     async () => {

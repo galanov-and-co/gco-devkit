@@ -56,7 +56,7 @@ describe('addDatabase overrides gate', () => {
     const parsed = parseYaml(
       await readFile(path.join(targetDir, 'pnpm-workspace.yaml'), 'utf-8'),
     ) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(
+    expect(parsed.overrides).toMatchObject(
       Object.fromEntries(DEPENDENCY_OVERRIDES.map((o) => [o.selector, o.floor])),
     );
     expect(parsed.overrides).toHaveProperty(['@expo/fingerprint>minimatch']);

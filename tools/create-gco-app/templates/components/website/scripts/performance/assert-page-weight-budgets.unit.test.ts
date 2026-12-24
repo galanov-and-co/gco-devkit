@@ -1001,7 +1001,7 @@ describe('extractExternalAssets() — page discovery', () => {
   }
 
   it('counts fonts and images reachable only through CSS url()', async () => {
-    // The step-3.1 regression. The shipped checker marked a stylesheet processed
+    // The shipped checker once marked a stylesheet processed
     // BEFORE recursing into it, so the recursion`s first-line guard was always
     // true and no CSS url() reference was ever counted — `fonts` read 0 B on a
     // project whose CSS loads 19 woff2 files. The default scaffold`s global.css

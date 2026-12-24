@@ -1,7 +1,6 @@
 # The GCO language registry: the source of `@galanov-and-co/i18n/registry`.
 #
-# Moved from the 2026-09 language research snapshot (gco-wiki
-# portfolio/notes/2026/09/ai-first-localization/languages.yaml), whose `explicit_holds` became
+# Moved from the 2026-09 language research snapshot, whose `explicit_holds` became
 # `excluded` with `evidence` and `ruled` added. `pnpm -C packages/i18n registry:build` compiles this
 # file into src/registry/*.generated.ts; runtime entry points never parse YAML, and
 # `registry:check` fails when the generated modules are stale.
@@ -14,16 +13,16 @@ meta:
 # case, whatever CLDR's in-sentence form (`Dansk`, not `dansk`).
 #
 # Per language, beside the research fields: `plurals` (`other` where CLDR 48 has no plural rules for it),
-# `format_locale` (the locale that formats every data set CLDR lacks for it; phase-5-registry.md step 4),
-# `cldr` (per data set, whether CLDR 48 has the language's own data: decisions.md PD-52) and `capabilities`
-# (per engine and set, whether the engine claims the language and printed CLDR's data: decisions.md PD-139).
+# `format_locale` (the locale that formats every data set CLDR lacks for it),
+# `cldr` (per data set, whether CLDR 48 has the language's own data) and `capabilities`
+# (per engine and set, whether the engine claims the language and printed CLDR's data).
 # `plurals`, `cldr` and `capabilities` are
 # written by `scripts/registry-probe.ts write`, never by hand; `glotlid` is the GlotLID v3 seed label,
 # `glotlid_accepted` the labels GlotLID gives the language's own text (its seed alone when absent) and `lid` the
-# language-ID switch. The Phase 12 drill wrote `glotlid_accepted` and `lid: off` from native text
+# language-ID switch. The translation drill wrote `glotlid_accepted` and `lid: off` from native text
 # (tools/i18n-cli/drill/labels.ts); `glotlid_accepted` only where `lid` is on, since language-ID never reads the
 # labels of a `lid: off` language. `tet`'s seed is `tdt_Latn`, Tetun Dili, the variety Timor-Leste made official;
-# decisions.md PD-133 counts `tet_Latn` as tet and `tzm_Tfng` as zgh.
+# `tet_Latn` counts as tet and `tzm_Tfng` as zgh.
 languages:
   - code: ar
     name: "Arabic (Modern Standard)"
@@ -4102,7 +4101,7 @@ languages:
     translation_confidence: medium
     summary: "Morocco's official Amazigh standard in Tifinagh, no CLDR coverage level, in Google Translate and NLLB (tzm_Tfng) with an active Wikipedia; held pending cldr_or_manual evidence."
 
-# Pseudo-locales (decisions.md PD-10): beside the languages, not among them. No tier; never returned by the
+# Pseudo-locales: beside the languages, not among them. No tier; never returned by the
 # functions that feed lists, sitemaps, hreflang, the language page or negotiation; `resolveSets` adds both to
 # every component's set outside production. `ar-XB` is English text in bidi controls, so its script is Latin.
 pseudo:
@@ -4732,26 +4731,26 @@ excluded:
     evidence: "research snapshot evidence.jsonl, code za (portfolio/notes/2026/09/ai-first-localization)"
     ruled: "2026-09-25"
 # The engine builds `capabilities` was measured on, written with it by `registry-probe.ts write`; the verdicts
-# are in registry/probe/<engine>.json. The hermes columns are FormatJS as shipped (decisions.md PD-05).
+# are in registry/probe/<engine>.json. The hermes columns are FormatJS as shipped.
 probed:
   - engine: node
-    build: node v26.13.1 (ICU 78.3, CLDR 48.0)
-    measured: 2026-12-08T20:04:39.979Z
+    build: node v26.14.0 (ICU 78.3, CLDR 48.0)
+    measured: 2026-12-15T00:05:23.460Z
   - engine: workerd
-    build: workerd 2026-11-29 (compatibility date 2026-11-29)
-    measured: 2026-12-09T06:22:41.228Z
+    build: workerd 2026-12-10 (compatibility date 2026-12-10)
+    measured: 2026-12-22T05:46:38.902Z
   - engine: chromium
-    build: chromium 159.0.8154.6
-    measured: 2026-12-09T06:22:50.678Z
+    build: chromium 160.0.8195.19
+    measured: 2026-12-22T05:44:03.272Z
   - engine: webkit
-    build: webkit 27.2 (playwright webkit v2388)
-    measured: 2026-12-04T18:25:46.482Z
+    build: webkit 27.2 (playwright webkit v2405)
+    measured: 2026-12-22T05:44:25.251Z
   - engine: gecko
-    build: firefox 159.0
-    measured: 2026-12-04T18:26:14.691Z
+    build: firefox 162.0
+    measured: 2026-12-22T05:44:21.156Z
   - engine: hermes-ios
-    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-12-04T23:16:56.918Z
+    build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.fj4probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
+    measured: 2026-12-14T17:13:32.477Z
   - engine: hermes-android
     build: 'hermes {"Bytecode Version":99,"Static Hermes":true,"JIT Enabled":false,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"260318099.0.5","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.p105probe.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
     measured: 2026-12-05T02:24:53.443Z

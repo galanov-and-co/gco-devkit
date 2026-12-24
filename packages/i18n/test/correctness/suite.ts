@@ -1,13 +1,14 @@
 /**
- * The correctness suite, ported from S6 (`spike/runtime/test/correctness.test.mjs`), in a form every engine runs:
- * it imports only the runtime (`src/shared`), no Node, and returns each case's actual and expected output for the
- * harness to compare. Node (`correctness.integration.test.ts`), workerd (`correctness.workers.test.ts`), Chromium
- * (`correctness.engines.test.ts`) and Hermes (the scratch app, results.md) run it on a plan built by `plan.ts`.
+ * The correctness suite, ported from the runtime spike (`spike/runtime/test/correctness.test.mjs`), in a form every
+ * engine runs: it imports only the runtime (`src/shared`), no Node, and returns each case's actual and expected
+ * output for the harness to compare. Node (`correctness.integration.test.ts`), workerd
+ * (`correctness.workers.test.ts`), Chromium (`correctness.engines.test.ts`) and Hermes (a scratch app) run it on a
+ * plan built by `plan.ts`.
  *
- * Expected output is the engine's own `Intl`, at the locale the registry resolves each data set to (Phase 5's
- * `resolveFormatLocale`), with every interpolated value between FSI and PDI; where the app loads a set's FormatJS
- * data in that runtime (D13's option B), the suite registers the plan's data through `registerFormatData`, as
- * the runtime's loader does, and expects FormatJS's own output, computed in Node by `plan.ts`.
+ * Expected output is the engine's own `Intl`, at the locale the registry resolves each data set to
+ * (`resolveFormatLocale`), with every interpolated value between FSI and PDI; where the app loads a set's FormatJS
+ * data in that runtime, the suite registers the plan's data through `registerFormatData`, as the runtime's loader
+ * does, and expects FormatJS's own output, computed in Node by `plan.ts`.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
@@ -42,10 +43,10 @@ export interface LanguageCase {
   /** `he` only: (iii)'s list of two Latin items, as ICU prints it. */
   readonly list?: Loaded;
   /**
-   * `other`: the registry's always-other rule. Otherwise the language's own plural probe, compiled for it, the
-   * tag its rules are the engine's under (`locale`) and its plural locale (`unclaimed`, decisions.md PD-140), the
-   * reference in an engine that does not claim `locale`. An engine that does not claim `locale` where no plural
-   * locale is named fails the language's `plural claim` case: it would select with its default locale.
+   * `other`: the registry's always-other rule. Otherwise the language's own plural probe, compiled for it, the tag
+   * its rules are the engine's under (`locale`) and its plural locale (`unclaimed`), the reference in an engine
+   * that does not claim `locale`. An engine that does not claim `locale` where no plural locale is named fails the
+   * language's `plural claim` case: it would select with its default locale.
    */
   readonly plural?: 'other' | { readonly locale: string; readonly unclaimed?: string; readonly catalog: CompiledCatalog };
 }
@@ -143,7 +144,7 @@ function fixedCases(en: Loose): CaseResult[] {
     ['en time short', en('short', { when: DAY }), iso(intl({ timeStyle: 'short' }))],
     ['en percent', en('percent', { n: 0.25 }), iso(new Intl.NumberFormat('en', { style: 'percent' }).format(0.25))],
     ['en integer', en('integer', { n: 3.7 }), iso('4')],
-    // Q2: an argument is isolated; a message without one is its catalog text, byte for byte.
+    // An argument is isolated; a message without one is its catalog text, byte for byte.
     ['isolation', codePoints(en('bang', { name: 'Bob (admin)' })), codePoints('⁨Bob (admin)⁩!')],
     ['isolation control: no argument', codePoints(en('plain')), codePoints(ENGLISH.plain)],
     ['stripIsolates', codePoints(stripIsolates(en('twoArgs', { a: 'x', b: 'y' }))), codePoints('x and y')],
@@ -202,7 +203,7 @@ function languageCases(language: LanguageCase, en: CompiledCatalog): CaseResult[
   } else if (plural !== undefined) {
     const own = tFor(language.code, plural.catalog);
     // The engine the suite runs in decides, not the committed record the plan was built from: WebKit's record is
-    // macOS's, and Playwright's Linux WebKit does not claim every language that record claims (decisions.md PD-70).
+    // macOS's, and Playwright's Linux WebKit does not claim every language that record claims.
     const claimed = Intl.PluralRules.supportedLocalesOf([plural.locale], { localeMatcher: 'lookup' }).length > 0;
     if (!claimed && plural.unclaimed === undefined) {
       // The plan holds the language's plural rules to be this engine's, and the engine would select with its default

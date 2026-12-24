@@ -1,5 +1,5 @@
-// The cross-harness live cases (phase-4-codex.md, QA L11–L13): Claude and Codex in one agent, each on the machine's
-// subscription login, decoys set; and phase-6-pi.md's L10, a Pi top session over fal with a Codex child. Every case
+// The cross-harness live cases: Claude and Codex in one agent, each on the machine's
+// subscription login, decoys set; and `pi L10`, a Pi top session over fal with a Codex child. Every case
 // is top-level, named `codex L<n> <what>` or `pi L<n> <what>`, registered with `it.skipIf(!live)`.
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -51,7 +51,7 @@ const claudeCell = (priority: number) =>
 const codexCell = (priority: number) =>
   ({ harness: 'codex', model: CODEX.id, effort: CODEX.effort, priority }) as const;
 
-// The plan's categories on the cheapest models: `retrieval` tries Codex first, then Claude, as the shipped table's
+// Test categories on the cheapest models: `retrieval` tries Codex first, then Claude, as the shipped table's
 // priorities do; `review` has both at one priority, in the order a tie keeps when its random pick is near 1.
 const table: RoutingTable = {
   codexchild: { kind: 'text', cells: [codexCell(0)] },
@@ -141,12 +141,12 @@ it.skipIf(!live)('codex L11 a Claude top session starts a Codex child', async ()
   );
   const [top, child] = ofType(logged, 'session.created');
   expect(child).toMatchObject({ parentSessionId: top?.sessionId, harness: 'codex' });
-  // The answer that named a thread: a start the core retried (D29 S5) may have answered with an error first.
+  // The answer that named a thread: a start the core retried may have answered with an error first.
   const threadIds = (answersOf(recorder.frames(), 'thread/start') as { thread?: { id: string } }[])
     .map((answer) => answer.thread?.id)
     .filter((id) => id !== undefined);
   expect(threadIds).toEqual([child?.sessionId]);
-  // Logged before its creator's `session_create` call returns (D29 S1).
+  // Logged before its creator's `session_create` call returns.
   const creating = ofType(logged, 'tool.calling').filter(
     (e) => e.sessionId === top?.sessionId && e.tool === 'session_create',
   );
@@ -187,7 +187,7 @@ it.skipIf(!live)('codex L12 fallback from a Codex with no login to Claude', asyn
 });
 
 it.skipIf(!live)('codex L13 the breaker skips a spent Claude for Codex', async () => {
-  // A replayed Claude limit whose reset is an hour ahead trips the breaker in this fork (D19).
+  // A replayed Claude limit whose reset is an hour ahead trips the breaker in this fork.
   const resetsAt = Math.floor(Date.now() / 1000) + 3600;
   const frames = framesOf(
     join(
@@ -264,7 +264,7 @@ it.skipIf(!live)('pi L10 a Pi top session starts a Codex child', async () => {
       }),
     ),
   );
-  // For Phase 9 E12: the run and the nonce its log holds as a tool argument.
+  // For a reader of the live run's log: the run and the nonce its log holds as a tool argument.
   console.log(`pi L10 runId ${runId} nonce ${word} eventLogDir ${liveEventLogDir}`);
   expect(seen).toEqual([word]);
   const [top, child] = ofType(logged, 'session.created');

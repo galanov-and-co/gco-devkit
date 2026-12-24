@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.2.9](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.8...postgres-migrate-v3.2.9) (2026-12-22)
+
+
+### Dependencies
+
+* Update non-major dependencies ([#2133](https://github.com/galanov-and-co/gco-devkit/issues/2133)) ([e61097d](https://github.com/galanov-and-co/gco-devkit/commit/e61097d7e50a006fa0ec848e8f30ca7f54a6b5b0))
+
+## [3.2.8](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.7...postgres-migrate-v3.2.8) (2026-12-15)
+
+
+### Dependencies
+
+* **create-gco-app:** update go toolchain to v1.27.5 ([#1673](https://github.com/galanov-and-co/gco-devkit/issues/1673)) ([a7d2b42](https://github.com/galanov-and-co/gco-devkit/commit/a7d2b4226a81a3864028b0bb112dc7664e0419aa))
+
 ## [3.2.7](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.2.6...postgres-migrate-v3.2.7) (2026-12-14)
 
 

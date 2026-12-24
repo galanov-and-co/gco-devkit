@@ -67,7 +67,7 @@ describe('the reviewer runs on the other provider\'s cell of the translator\'s r
   });
 });
 
-describe('the option-C retry on the retry row (PD-27)', () => {
+describe('the retry on the retry row', () => {
   it('a key disputed on the default row and passed on the retry row is undisputed, the lockfile naming the retry row', async () => {
     const root = synced();
     const client = fakeClient({ keep: KEEP, review: disputesOn('home.greeting', [DEFAULT_ROW]) });
@@ -143,7 +143,7 @@ describe('the option-C retry on the retry row (PD-27)', () => {
     expect(lockOf(root).languages['gn']).toMatchObject({ lid: { ...cell(FABLE), failed } });
   });
 
-  it('with no retry row (--category, or options A and B), nothing runs on the retry row', async () => {
+  it('with no retry row (--category), nothing runs on the retry row', async () => {
     const root = synced();
     const client = fakeClient({ keep: KEEP, review: disputesOn('home.greeting', [DEFAULT_ROW]) });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'] });

@@ -1,0 +1,98 @@
+name: Deploy a Build Output with cf
+description: >-
+  The cf half of deploy-workers, for a release that holds a Build Output per environment: installs cf and its
+  whole closure from the repository's lockfile, then runs one `cf deploy --prebuilt --no-provision --force` (a dry
+  run: `cf deploy --prebuilt --dry-run`) in the deploy directory deploy-target.mjs restored the tree into.
+  deploy-workers calls it; the route guard and the read-back around it stay there.
+
+inputs:
+  deploy-dir:
+    description: 'The deploy directory: it holds `.cloudflare/output/v1/` and nothing else (deploy-target.mjs)'
+    required: true
+  importer:
+    description: "The service's lockfile importer, whose locked cf is installed"
+    required: true
+  environment:
+    description: 'The environment deployed, for the log'
+    required: true
+  command:
+    description: "The route guard's `command` output; a real deploy runs only when it is `cf`"
+    required: false
+    default: ''
+  dry-run:
+    description: "'true' runs `cf deploy --prebuilt --dry-run` and needs no credential"
+    required: false
+    default: 'false'
+  cloudflare-api-token:
+    description: 'Cloudflare API token. Not read on a dry run.'
+    required: false
+    default: ''
+  cloudflare-account-id:
+    description: >-
+      Cloudflare account id. Empty (the default): cf looks the account up from the token, as wrangler does.
+    required: false
+    default: ''
+
+outputs:
+  bin:
+    description: "The installed cf's executable, which the read-back and verify-deployment run"
+    value: ${{ steps.cf.outputs.bin }}
+  spec:
+    description: 'The locked cf, as `cf@<version>`'
+    value: ${{ steps.cf.outputs.spec }}
+
+runs:
+  using: composite
+  steps:
+    # cf takes its own dependencies by caret, so `npx` of an exact cf would still run whatever those resolve to
+    # that day. Its whole closure is installed instead, at the versions and integrity the repository's lockfile
+    # records, under $RUNNER_TEMP, with no install script (resolve-locked-tool's closure.mjs). verify-deployment,
+    # later in the same job, reuses this install.
+    - name: Install cf and its closure from the repository's lockfile
+      id: cf
+      uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
+      with:
+        tool: cf
+        importer: ${{ inputs.importer }}
+        install: 'true'
+
+    # One command. --prebuilt deploys the restored tree as built, with no build and no project install;
+    # --no-provision creates no resource a binding names (a missing one fails the deploy instead); --force
+    # replaces an active traffic split without a prompt and lets the upload proceed in CI over conflicting
+    # remote changes, such as a dashboard edit. It writes the version and every trigger the Build Output
+    # declares, so the route guard has already passed or refused the routes. Nothing here runs
+    # `cf workers versions create`. It runs in the deploy directory, where no cloudflare.config.ts, .env or
+    # package.json changes what cf loads, with telemetry off. A dry run reads the tree and stops before the API.
+    - name: Deploy to ${{ inputs.environment }} with cf
+      shell: bash
+      working-directory: ${{ inputs.deploy-dir }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        CF_SEND_TELEMETRY: 'false'
+        CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false'
+        CF_BIN: ${{ steps.cf.outputs.bin }}
+        CF_SPEC: ${{ steps.cf.outputs.spec }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        COMMAND: ${{ inputs.command }}
+      run: |
+        # Not -e: the exit status is read from PIPESTATUS after tee.
+        set +e -uo pipefail
+        # An empty input is no credential, not an empty one.
+        [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]] || unset CLOUDFLARE_API_TOKEN
+        [[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]] || unset CLOUDFLARE_ACCOUNT_ID
+        # The read-back reads the version from this log (cf writes no output file); the path is fixed so the two agree.
+        log="$RUNNER_TEMP/gco-cf-deploy.log"
+        rm -f "$log"
+        echo "Deploying with $CF_SPEC and its closure (from the repository's lockfile; no project install), in $PWD"
+        if [[ "$DRY_RUN" == "true" ]]; then
+          echo "Dry run: nothing uploads, and the route guard and read-back are skipped"
+          "$CF_BIN" deploy --prebuilt --dry-run 2>&1 | tee -a "$log"
+          exit "${PIPESTATUS[0]}"
+        fi
+        if [[ "$COMMAND" != cf ]]; then
+          echo "::error::The route guard chose no cf deploy (got '$COMMAND'), so nothing was deployed."
+          exit 1
+        fi
+        "$CF_BIN" deploy --prebuilt --no-provision --force 2>&1 | tee -a "$log"
+        exit "${PIPESTATUS[0]}"

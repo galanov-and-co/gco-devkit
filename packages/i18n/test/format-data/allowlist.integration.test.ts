@@ -1,8 +1,7 @@
 /**
- * The browser allowlist decides a page's format data (decisions.md PD-44; phase-7-cldr-data.md Q2, Q3): with a
- * fixture `capabilities` row marking one browser engine as lacking `de`'s number set, the generated allowlist drops
- * it, and `de`'s page module then bundles and registers the number set. On the committed rows `de`'s module is
- * empty (`write.integration.test.ts`).
+ * The browser allowlist decides a page's format data: with a fixture `capabilities` row marking one browser
+ * engine as lacking `de`'s number set, the generated allowlist drops it, and `de`'s page module then bundles
+ * and registers the number set. On the committed rows `de`'s module is empty (`write.integration.test.ts`).
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

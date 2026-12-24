@@ -1,4 +1,4 @@
-// The SDK options for one Claude session (RFC §9, D10, D11, D15): the tools per level, what the session may call
+// The SDK options for one Claude session: the tools per level, what the session may call
 // without a prompt, the system prompt, which settings and MCP servers it inherits, and its child environment.
 import type {
   CanUseTool,
@@ -22,11 +22,11 @@ export const PROMPT = readFileSync(new URL('./prompt.md', import.meta.url), 'utf
 export const TOOL_SERVER = 'gco';
 
 /**
- * Variables the adapter sets for the CLI. No vendor work outlives its turn (D29, 2026-10-04): at 0.3.283 this variable
+ * Variables the adapter sets for the CLI. No vendor work outlives its turn: at 0.3.283 this variable
  * drops `run_in_background` from the Bash and Agent tool schemas and runs every subagent in the foreground (the bundled
  * CLI 2.1.283's `Sl()`; `sdk.d.ts` l.3222). It goes in the child env and in the flag layer's `settings.env`, since the
  * CLI applies user, project and local settings' `env` over the child env, in the order user, project, local, flag,
- * policy. Managed (policy) settings still win over the flag layer: accepted (D29), the machine's administrator decides
+ * policy. Managed (policy) settings still win over the flag layer: accepted, the machine's administrator decides
  * there. A process a command detaches itself (`nohup … &`, `setsid`) is out of reach (Claude's `knownGaps`).
  */
 export const FIXED_ENV = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } as const;
@@ -39,7 +39,7 @@ export interface OptionsInput {
   /** The in-process server answering our tools. */
   readonly toolServer: McpSdkServerConfigWithInstance;
   readonly abortController: AbortController;
-  /** The host's environment, of which only the allowlist passes (D15). */
+  /** The host's environment, of which only the allowlist passes. */
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
@@ -58,12 +58,12 @@ function mcpConfig(server: McpServer): McpServerConfig {
   };
 }
 
-/** Whether the session takes the user's and project's settings and servers: `full` with `workspace` (RFC §7.2). */
+/** Whether the session takes the user's and project's settings and servers: `full` with `workspace`. */
 export const inheritsWorkspace = (spec: SessionSpec): boolean =>
   spec.tooling === 'full' && spec.workspace;
 
 /**
- * At `workspace`, a tool no rule allows asks here (D11; D29, Phase 3 review). Allowed: a server from user, project or
+ * At `workspace`, a tool no rule allows asks here. Allowed: a server from user, project or
  * local settings, and the agent's own `agent.mcp` servers, which the CLI stamps `dynamic` (live probe, 2026-10-04).
  * Denied: every other source the CLI 2.1.283 stamps (`sdk.d.ts` l.231-244; the CLI's `sU()`: `sdk`, `plugin`, or the
  * scope `claudeai`, `managed`, `enterprise`, `agent`, or a `dynamic` server that is not the agent's), and a tool of no
@@ -72,7 +72,7 @@ export const inheritsWorkspace = (spec: SessionSpec): boolean =>
  * or its git root in the CLI's global `.claude.json`), or when a `PreToolUse` hook in user, project or local settings
  * answers allow, trusted or not. A project `permissions.defaultMode: "bypassPermissions"` does not get past this check
  * (live probes, 2026-10-04, CLI 2.1.283). The built-ins stay fixed by `tools`. So `workspace` trusts the workspace's
- * config, and is for a workspace the host trusts (D29, Phase 3 review).
+ * config, and is for a workspace the host trusts.
  */
 const inheritedServers =
   (agentServers: readonly string[]): CanUseTool =>
@@ -107,7 +107,7 @@ export function claudeOptions(input: OptionsInput): Options {
     tools,
     allowedTools,
     // The servers the session inherits are not known before it starts, and `allowedTools` takes no wildcard: at
-    // `workspace` a tool no rule allows asks `canUseTool`, which allows a configured server's (D11). Elsewhere
+    // `workspace` a tool no rule allows asks `canUseTool`, which allows a configured server's. Elsewhere
     // `dontAsk` denies it.
     ...(inherits
       ? { permissionMode: 'default', canUseTool: inheritedServers(agentServers) }
@@ -118,7 +118,7 @@ export function claudeOptions(input: OptionsInput): Options {
         : { type: 'preset', preset: 'claude_code' },
     settingSources: inherits ? ['user', 'project', 'local'] : [],
     ...(inherits ? {} : { strictMcpConfig: true }),
-    // At `workspace`, a user's fallback setting would swap the model (D6); otherwise no claude.ai connector loads.
+    // At `workspace`, a user's fallback setting would swap the model; otherwise no claude.ai connector loads.
     settings: inherits
       ? { fallbackModel: [], enableAllProjectMcpServers: true, env: FIXED_ENV }
       : { disableClaudeAiConnectors: true, env: FIXED_ENV },

@@ -1,8 +1,9 @@
 {
   "name": "@galanov-and-co/i18n-cli",
-  "version": "8.0.1",
+  "version": "8.1.0",
   "type": "module",
   "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -80,6 +81,6 @@
     "tsx": "^4.22.5",
     "typescript": "^6.0.0",
     "vitest": "^5.0.0",
-    "wrangler": "4.169.1"
+    "wrangler": "4.173.1"
   }
 }

@@ -1,6 +1,6 @@
-// `query()` (plan step 2.7) and `issues list` (step 2.8): role filters, the cost decision —
-// one Search request for an issue-field filter, board pages for a `Status` filter — and the
-// selection `ready --all` shares.
+// `query()` and `issues list`: role filters, the cost decision — one Search request for an
+// issue-field filter, board pages for a `Status` filter — and the selection `ready --all`
+// shares.
 
 import { describe, expect, it } from 'vitest';
 
@@ -20,13 +20,14 @@ const shipped = loadSchema();
  * ONE issue-field carrier (`Approved`: `human-gated`) and ONE label carrier (`bot`:
  * `pr-check-exempt`), and nothing else carrying either role.
  *
- * The carrier is pushed, not borrowed — and since step 5.1 the shipped carriers are STRIPPED
- * first, which is the same discipline one step further. Until step 4.12a the fixtures here
- * reached for the shipped schema's `Start date` because nothing read or wrote it; deleting it
- * took sixteen tests with it. Reaching for a role because the shipped file happened to leave
- * it spare is the same coupling: step 5.1 gave `needs-human` `human-gated` and `no-issue`
- * `pr-check-exempt`, and every assertion below that says "the carriers are exactly these two"
- * would have started reading the shipped label set instead of the fixture's own declaration.
+ * The carrier is pushed, not borrowed — and the shipped carriers are STRIPPED first,
+ * which is the same discipline one step further. The fixtures here once reached for the
+ * shipped schema's `Start date` because nothing read or wrote it; deleting it took
+ * sixteen tests with it. Reaching for a role because the shipped file happened to leave
+ * it spare is the same coupling: the shipped schema now gives `needs-human`
+ * `human-gated` and `no-issue` `pr-check-exempt`, and every assertion below that says
+ * "the carriers are exactly these two" would have started reading the shipped label set
+ * instead of the fixture's own declaration.
  */
 function issueSide(raw: RawSchema): void {
   withoutRole(raw, 'human-gated');
@@ -39,7 +40,7 @@ function issueSideSchema(): IssueSchema {
   return mutatedSchema(issueSide);
 }
 
-/** `issueSideSchema()` with the ordering field put back on the project, as it stood before step 4.3. */
+/** `issueSideSchema()` with the ordering field put back on the project, as it stood before it moved to the organization. */
 function orderingOnProject(): IssueSchema {
   return mutatedSchema((raw) => {
     issueSide(raw);
@@ -53,7 +54,7 @@ function orderingOnProject(): IssueSchema {
  * The shipped schema with NOTHING carrying `human-gated` — the fixture for the two assertions
  * about an uncarried role.
  *
- * Since step 5.1 all nine roles are carried, so there is no spare role left to name; the
+ * All nine roles are carried, so there is no spare role left to name; the
  * property under test is what `planQuery` does when a role has no carriers, which is a
  * property of `planQuery` and not of which role the shipped file forgot to use. The fixture
  * declares the absence, so the property survives the next label that takes a role.
@@ -109,8 +110,8 @@ describe('planQuery — the cost decision', () => {
     expect(planned.ok && querySearchText(issueSideSchema(), planned.plan)).toBe('project:galanov-and-co/6 label:"bot" no:field.approved');
   });
 
-  // The sort is what used to force the board here, and since plan step 4.3 moved `Priority`
-  // to the organization it no longer does — so the two halves are asserted against schemas
+  // The sort is what used to force the board here, and with `Priority` on the
+  // organization it no longer does — so the two halves are asserted against schemas
   // that differ ONLY in the ordering field's location.
   it('reads the board for a canonical sort only while the ordering field is on the project', () => {
     const onIssue = planQuery(issueSideSchema(), { role: 'pr-check-exempt', sort: 'canonical' });
@@ -274,7 +275,7 @@ describe('issues list', () => {
   it('refuses a role the loaded schema gives no carrier — before any call', async () => {
     // The fourth refusal, split out and driven against a schema that DECLARES the absence.
     // It rode in the loop above on `human-gated`, which was refused only because the shipped
-    // label set had not yet claimed that role; step 5.1 claimed it, and the row would have
+    // label set had not yet claimed that role; it has since, and the row would have
     // gone green against a `list` that had stopped refusing at all.
     const { code, calls } = await run(['list', '--role', 'human-gated'], { nodes }, { schema: uncarried() });
     expect(code).toBe(EXIT_REFUSED);

@@ -93,7 +93,7 @@ import { installCurrencyNameFallback } from '../shared/currency-name-fallback.js
 import { installPluralRulesLookup } from '../shared/plural-rules-lookup.js';
 import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js';
 
-// The relative-time `other` fallback (decisions.md PD-55): FormatJS throws where a language's data lacks the plural
+// The relative-time `other` fallback: FormatJS throws where a language's data lacks the plural
 // category its rules select; every locale-data import after this entry registers through the wrapped class.
 installRelativeTimeFallback(Intl.RelativeTimeFormat as object);
 // A currency the language's data has no name for prints as its code, as ICU prints it, never as an empty name.

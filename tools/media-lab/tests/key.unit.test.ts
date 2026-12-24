@@ -15,8 +15,8 @@ import {
 } from '../src/key.js';
 
 /**
- * Steps 2.3–2.5. Every assertion here is offline and deterministic: the whole
- * module is pure functions over bytes, which is why contract §5 can be checked
+ * Every assertion here is offline and deterministic: the whole
+ * module is pure functions over bytes, which is why the key can be checked
  * exhaustively without a credential or a network.
  */
 
@@ -58,7 +58,7 @@ const REJECTION_MESSAGE =
 /**
  * Catches a canonicalisation rejection so its code, exit status and the two
  * diagnostics in its message can be asserted. A refusal is an ordinary
- * `MediaLabError` — that is what makes Phase 3's CLI able to catch it — so the
+ * `MediaLabError` — that is what makes the CLI able to catch it — so the
  * reason and the value path are read out of the message rather than off extra
  * fields.
  */
@@ -162,7 +162,7 @@ describe('canonicalJson — sparse arrays', () => {
   });
 
   it('refuses a reference list assembled by index that left a gap', () => {
-    // Contract §2 merges a subject's references with `sharedReferences` sorted
+    // A subject's references merge with `sharedReferences`, sorted
     // by an explicit integer `order`, and `refs[order] = hash` is the natural
     // assembly. A missing `order` leaves a hole rather than a short array.
     const refs: string[] = [];
@@ -207,7 +207,7 @@ describe('canonicalJson — nesting depth', () => {
   }
 
   it('serialises a value sitting exactly on the bound', () => {
-    // 63 wraps + the leaf = depth 64, the deepest level §5's canonical form may
+    // 63 wraps + the leaf = depth 64, the deepest level the canonical form may
     // contain. Round-tripping it proves the bound admits, rather than merely
     // tolerates, the last accepted level.
     const onTheBound = nestObjects(63);
@@ -236,7 +236,7 @@ describe('canonicalJson — nesting depth', () => {
   });
 
   it('measures the depth from the top-level value, so a key input refuses inside params', () => {
-    // The value contract §5 hashes is the five-field record, so a `params` value
+    // The value that is hashed is the five-field record, so a `params` value
     // is already at depth 3 and the path is the diagnostic that matters.
     const rejection = rejectionOf(() =>
       requestKey(baseInput({ params: { nested: nestObjects(64) } })),
@@ -250,7 +250,7 @@ describe('canonicalJson — nesting depth', () => {
     // The defect this bound closes. Unbounded, the walk overflowed the stack at
     // roughly 1950 levels of object nesting (measured on Node 26.5.0) and threw
     // a `RangeError` — not a `MediaLabError`, so `isMediaLabError()`, which
-    // narrows by `instanceof`, could not see it and Phase 3's CLI would have
+    // narrows by `instanceof`, could not see it and the CLI would have
     // died with a stack trace instead of printing the code and exiting 3. That
     // is the same defect class as the bespoke error class this module removed.
     for (const deep of [nestObjects(5000), nestArrays(5000)]) {
@@ -272,7 +272,7 @@ describe('canonicalJson — nesting depth', () => {
 
   it('leaves realistic params far inside the bound', () => {
     // Teeth on the other side: the bound must never refuse a request a study
-    // could plausibly write. §5's record puts a `params` value at depth 3, and
+    // could plausibly write. The record puts a `params` value at depth 3, and
     // every generation parameter across the five candidate endpoints is a scalar
     // or a one-level object.
     const key = requestKey(
@@ -409,7 +409,7 @@ describe('canonicalJson — rejections carry a named error', () => {
     // The message used to read `value.constructor.name`, which assumes
     // `constructor` resolves. It does not for an object whose prototype chain
     // ends at a prototype-less object — the property access threw a bare
-    // `TypeError`, which `isMediaLabError` cannot narrow, so Phase 3's CLI
+    // `TypeError`, which `isMediaLabError` cannot narrow, so the CLI
     // would have died with a stack trace instead of exiting 3. `rejectionOf`
     // rethrows anything that is not a `MediaLabError`, so this test fails loudly
     // if the raw throw comes back.
@@ -431,7 +431,7 @@ describe('canonicalJson — rejections carry a named error', () => {
   it('is a MediaLabError, so isMediaLabError narrows it and the CLI exits 3', () => {
     // This is the bug the single-mechanism fix closes and the reason the test
     // exists. A bespoke error class outside the `MediaLabError` hierarchy is
-    // invisible to `isMediaLabError`, so Phase 3's CLI would fall through its
+    // invisible to `isMediaLabError`, so the CLI would fall through its
     // named-exit branch and the process would die with a stack trace instead of
     // printing `E_NOT_CANONICAL` and exiting 3. Pin it.
     let caught: unknown;
@@ -448,7 +448,7 @@ describe('canonicalJson — rejections carry a named error', () => {
     expect(caught.exitCode).toBe(ExitCode.Refused);
   });
 
-  it('surfaces the reason and the path for every one of §5’s conditions', () => {
+  it('surfaces the reason and the path for every one of the conditions', () => {
     const cases: [() => unknown, CanonicalRejectionReason, string][] = [
       [(): unknown => canonicalJson({ params: { steps: undefined } }), 'undefined', '$.params.steps'],
       [
@@ -566,7 +566,7 @@ describe('requestKey', () => {
   });
 
   it('hashes exactly the five fields, so nothing else can be folded in', () => {
-    // Contract §5's four exclusions are enforced structurally, and the check
+    // The four exclusions are enforced structurally, and the check
     // that a seed, an upload URL, an `armId` or a `subjectId` cannot even be
     // *declared* on `RequestKeyInput` is a compile-time one in `src/key.ts`
     // (`RequestKeyInputExcludesSeedUrlAndLabels`), asserted beside the type it
@@ -601,7 +601,7 @@ describe('requestKey', () => {
   });
 });
 
-describe('requestKey — the Definition of Done cases', () => {
+describe('requestKey — what does and does not change it', () => {
   it('gives the same key for two upload URLs of the same bytes', () => {
     /** What an upload leaves the runner holding: a fresh URL and the bytes. */
     interface UploadedReference {
@@ -610,7 +610,7 @@ describe('requestKey — the Definition of Done cases', () => {
     }
 
     // One file, uploaded twice. Two real uploads return two different
-    // persistent CDN URLs (measurements.md, step 1.16); the bytes are identical.
+    // persistent CDN URLs (measured on the live API); the bytes are identical.
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9, 9]);
     const firstUpload: UploadedReference = {
       url: 'https://v3b.fal.media/files/b/0aa676ef/one_reference.png',
@@ -678,7 +678,7 @@ describe('requestKey — the Definition of Done cases', () => {
 });
 
 describe('the resolved params composition is what the key hashes', () => {
-  // Plan Phase 2 QA: "a non-colliding `params` merge resolves subject-over-arm
+  // "A non-colliding `params` merge resolves subject-over-arm
   // **and is what the key hashes**". `config.unit.test.ts` owns the first half
   // and never calls `requestKey`; the join is the clause's whole point, so it
   // is asserted here, over both functions at once.
@@ -693,7 +693,7 @@ describe('the resolved params composition is what the key hashes', () => {
     params: { guidance_scale: 3.5 },
   };
 
-  /** The composed literal contract §2 says the merge must produce. */
+  /** The composed literal the merge must produce. */
   const composedLiteral = { quality: 'high', num_inference_steps: 28, guidance_scale: 3.5 };
 
   it('hashes the arm-and-subject composition, not either side alone', () => {
@@ -749,7 +749,7 @@ describe('deriveSeed', () => {
   });
 
   it('masks the high bit, so the vendor never folds the value into int32 range', () => {
-    // Step 1.16's live call sent 2 520 724 266 and fal echoed 373 240 619 — a
+    // A live call sent 2 520 724 266 and fal echoed 373 240 619 — a
     // difference of exactly 2**31 - 1. Masking prevents the fold; the vendor
     // reports it nowhere, so it cannot be detected after the fact.
     for (let replicate = 0; replicate < 512; replicate += 1) {
@@ -790,7 +790,7 @@ describe('deriveSeed', () => {
 
 describe('the seed is absent from key derivation', () => {
   it('produces a key that is sha256 of a seed-free canonical form', () => {
-    // Contract §5: the seed derives from the key, so hashing it would be an
+    // The seed derives from the key, so hashing it would be an
     // infinite regress. Asserting that a literal written here mentions no seed
     // proves nothing about `requestKey`; asserting that `requestKey`'s output
     // *equals* sha256 of that seed-free string does — fold a seed in and the

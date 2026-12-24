@@ -1,7 +1,7 @@
 /**
  * Scoped syncs run concurrently: lefthook's parallel hooks run each component's `i18n:sync --component <name>`, and
  * `pnpm -r --workspace-concurrency=2` runs two at once. Each re-reads the lock while it holds it and applies its own
- * changes there, so none of them loses another's (gco-devkit#715 review, decisions.md PD-114).
+ * changes there, so none of them loses another's.
  */
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';

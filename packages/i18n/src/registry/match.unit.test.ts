@@ -30,8 +30,8 @@ const TABLE: readonly Row[] = [
   [['zh-SG'], ALL, 'production', 'zh-Hans', 'zh-SG is zh-Hans-SG'],
   [['zh-Hant-CN'], ALL, 'production', 'zh-Hant', 'an explicit script wins over the region'],
   [['zh-TW'], ['en', 'zh-Hans'], 'production', 'en', 'never Simplified for a Traditional request'],
-  // PD-133 excluded pa-Arab: the registry holds pa in Gurmukhi alone, and step 1 gives that script before CLDR's
-  // likely pa-Arab-PK is read, as kk-AF is kk-Cyrl-AF.
+  // pa-Arab is excluded: the registry holds pa in Gurmukhi alone, and step 1 gives that script before CLDR's likely
+  // pa-Arab-PK is read, as kk-AF is kk-Cyrl-AF.
   [['pa-PK'], ALL, 'production', 'pa', 'pa-PK is pa-Guru-PK: the registry script'],
   [['pa-IN'], ALL, 'production', 'pa', 'pa-IN is pa-Guru-IN'],
   [['pa'], ALL, 'production', 'pa', 'bare pa is Gurmukhi'],
@@ -62,7 +62,7 @@ const TABLE: readonly Row[] = [
   [['tnf'], ALL, 'production', 'fa', 'tnf is fa-AF'],
   [['cnr'], ALL, 'production', 'sr-Latn', 'cnr is sr-ME, which CLDR writes in Latin (sr-Latn-ME)'],
   [['swc'], ALL, 'production', 'sw', 'swc is sw-CD'],
-  // Step 0: a script-less tag of a single-script registry language takes that script (decisions.md PD-75).
+  // Step 0: a script-less tag of a single-script registry language takes that script.
   [['mni'], ALL, 'production', 'mni-Mtei', 'a script-less request takes the only registry script'],
   [['mni'], ['en', 'mni-Beng'], 'production', 'en', 'step 1 has no any-script fallback: Meitei is not Bengali'],
   [['az'], ['az-Arab', 'en'], 'production', 'en', 'az is az-Latn; step 1 never takes a foreign script'],
@@ -106,7 +106,7 @@ const TABLE: readonly Row[] = [
   [['en-DE'], ['en-GB', 'en'], 'production', 'en', 'and on to en by truncation'],
   [['pt-AO'], ['pt-BR', 'pt'], 'production', 'pt-BR', 'pt-AO → pt-PT → pt; pt-BR is pt and declared first'],
   [['zh-MO'], ['zh-Hant-TW', 'zh-Hant'], 'production', 'zh-Hant-TW', 'zh-Hant-MO → zh-Hant-HK → zh-Hant, which is zh-Hant-TW'],
-  // Step 0: the chain is compared as locales, never spellings (decisions.md PD-75).
+  // Step 0: the chain is compared as locales, never spellings.
   [['zh-MO'], ['zh-TW', 'zh-HK'], 'production', 'zh-HK', 'zh-HK is zh-Hant-HK, the parent of zh-Hant-MO'],
   [['pt-US'], ['pt-PT', 'pt-BR'], 'production', 'pt-BR', 'pt-BR is pt, the truncation parent of pt-US'],
   [['fr-CH'], ['fr-CA', 'fr-FR'], 'production', 'fr-FR', 'fr-FR is fr'],

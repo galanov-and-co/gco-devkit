@@ -1,17 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Galanov & Co default Renovate preset",
-  "extends": [
-    "config:recommended",
-    ":dependencyDashboard",
-    ":disableRateLimiting",
-    "group:monorepos"
-  ],
-  "schedule": ["on monday"],
+  "description": "Galanov & Co default Renovate preset. ONE WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). Branches open and refresh on Mondays and Tuesdays, UTC, only (`schedule`). TUESDAY IS FOR THE LATE CRON: a repository's Renovate cron is Monday 08:00 UTC, and GitHub starts it 12 to 20 hours late, so on 2026-12-15 every run began on Tuesday and a Monday-only window would have opened nothing for a week. One cron run a week still means one batch; `updateNotScheduled: false` keeps every other run off an open branch, so a PR runs CI once a week plus the runs a merge or rebase asks for. Security fixes (`vulnerabilityAlerts`, which ignores `schedule`) and the rules below that set `schedule: [\"at any time\"]` open at once. Every minor, patch, pin and digest shares one group, which merges itself once EVERY check has passed, not only the required ones: gco-portfolio's `merge-updates.yml` merges it daily, since GitHub's auto-merge (`platformAutomerge`) waits for the required checks alone; every major waits for approval on the Dependency Dashboard. NO PILE-UP: `rebaseWhen: conflicted` never rebases a bot branch because main moved, `prConcurrentLimit: 3` caps the open bot PRs per repository (security fixes come on top, uncapped), and Renovate's default hourly limit stays. A red group stays as it is until the next week's run and costs no CI while it waits; the deps session fixes it. Expected volume: one light-checked PR a week per repository, merged the same day. `gitIgnoredAuthors` names the GCO App's bot: under an App token GitHub writes the App as the author of Renovate's commits, whatever RENOVATE_GIT_AUTHOR says, and without this entry Renovate takes its own branch for one somebody else edited and never rebuilds it on a conflict.",
+  "extends": ["config:recommended", ":dependencyDashboard", "group:monorepos"],
+  "schedule": ["* * * * 1,2"],
+  "updateNotScheduled": false,
   "timezone": "UTC",
   "minimumReleaseAge": "7 days",
   "rebaseWhen": "conflicted",
   "automerge": false,
+  "platformAutomerge": false,
+  "gitIgnoredAuthors": ["329586839+galanov-and-co-bot[bot]@users.noreply.github.com"],
+  "prConcurrentLimit": 3,
   "labels": ["dependencies", "bot"],
   "commitMessagePrefix": "chore(deps):",
   "toolSettings": {
@@ -37,25 +36,32 @@
       "minimumReleaseAge": "8 days"
     },
     {
-      "description": "Group routine npm updates",
-      "matchManagers": ["npm"],
+      "description": "One non-major PR a week per repository: every manager's minor, patch, pin and digest moves together, and it merges itself once every check has passed. A later rule that sets its own group takes a package out of it, and sets `automerge: false`, since this rule's `automerge` would otherwise carry over to it: only this group merges itself.",
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "groupName": "npm non-major dependencies",
-      "groupSlug": "npm-non-major"
+      "groupName": "non-major dependencies",
+      "groupSlug": "non-major",
+      "automerge": true
     },
     {
-      "description": "Give `@galanov-and-co/postgres-migrate` its own PR, out of 'npm non-major dependencies'. Its release can move the `goose-version` pin, and gco-doctor's goose-version rule then fails every Go service whose go.mod still requires the old goose. In the npm group, that would take every other npm update red with it. A postgres-migrate PR that moves the pin needs the `go get github.com/pressly/goose/v3@<pin> && go mod tidy` gco-doctor names, in each Go service, before it merges. This rule must sit after the npm group rule: later packageRules win.",
+      "description": "Every major waits for approval on the Dependency Dashboard: it opens no branch and no PR, so it runs no CI until someone ticks it there and means to land it. This holds for review, not for a blocker, so it names no blocking issue; a major held for a blocker gets its own rule that does (the `deferred-update` convention). A repository may turn it off for a package beside the rule that says why.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Give `@galanov-and-co/postgres-migrate` its own PR, out of 'non-major dependencies'. Its release can move the `goose-version` pin, and gco-doctor's goose-version rule then fails every Go service whose go.mod still requires the old goose. In the npm group, that would take every other npm update red with it. A postgres-migrate PR that moves the pin needs the `go get github.com/pressly/goose/v3@<pin> && go mod tidy` gco-doctor names, in each Go service, before it merges. This rule must sit after the non-major group rule: later packageRules win.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["@galanov-and-co/postgres-migrate"],
       "groupName": "postgres-migrate",
-      "groupSlug": "postgres-migrate"
+      "groupSlug": "postgres-migrate",
+      "automerge": false
     },
     {
-      "description": "Give `@galanov-and-co/check-stale-overrides` its own PR, out of 'npm non-major dependencies', on no schedule. `gco-check-overrides.yml` refuses `--apply` from a checker below its floor, so a repository locked below it gets a red run and no removal until this bump merges (gco-devkit#1468). The rule lifts only Renovate's schedule: a consumer's Renovate workflow still runs on its Monday cron or a manual dispatch, so a bump needed sooner takes a `workflow_dispatch`. This rule must sit after the npm group rule: later packageRules win.",
+      "description": "Give `@galanov-and-co/check-stale-overrides` its own PR, out of 'non-major dependencies', on no schedule. `gco-check-overrides.yml` refuses `--apply` from a checker below its floor, so a repository locked below it gets a red run and no removal until this bump merges (gco-devkit#1468). The rule lifts only Renovate's schedule: a consumer's Renovate workflow still runs on its Monday cron or a manual dispatch, so a bump needed sooner takes a `workflow_dispatch`. This rule must sit after the non-major group rule: later packageRules win.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["@galanov-and-co/check-stale-overrides"],
       "groupName": "check-stale-overrides",
       "groupSlug": "check-stale-overrides",
+      "automerge": false,
       "schedule": ["at any time"]
     },
     {
@@ -63,52 +69,26 @@
       "matchPackageNames": ["@formatjs/intl-*", "@galanov-and-co/i18n", "@galanov-and-co/i18n-cli"],
       "matchUpdateTypes": ["major"],
       "groupName": "formatjs with i18n",
+      "automerge": false,
       "groupSlug": "formatjs-i18n"
     },
     {
-      "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'npm non-major dependencies'. These two keys move only after the runner images (gco-infra's `gco-runner` `ARG PLAYWRIGHT_VERSION`, and `vrt-runner`) carry their browser revisions, which `setup-browser-cache`'s `assert-baked-browsers` enforces: a Playwright ahead of the image fails every browser job with `PLAYWRIGHT / RUNNER-IMAGE SKEW`, and in the npm group that took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`, and the `playwright` binary the guard runs comes from `@playwright/test`. This rule must sit after the npm group rule: later packageRules win. WAITS 10 DAYS, LONGER THAN THE IMAGES, SO THE IMAGES' PULL REQUESTS OPEN FIRST. gco-infra's `ARG PLAYWRIGHT_VERSION` is tracked as npm `@playwright/test` by a custom manager in gco-infra's renovate.json, and vrt-runner's `FROM mcr.microsoft.com/playwright` by the dockerfile manager; neither is an npm-manager update, so both keep the preset's 7 days. The 3 days between are for landing the image, baking it with the outgoing version beside the new one (`ARG PLAYWRIGHT_TRANSITION_VERSION`) and launching boxes from it. The wait orders the pull requests and nothing more: merge this group only once every live `gco-ci` box runs an image that bakes its version.",
+      "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'non-major dependencies'. Visual regression tests run the project's own Playwright against the browsers baked into the `vrt-runner` image, and Playwright resolves a browser by an exact revision, so these two keys move together with a `vrt-runner` release that carries their browsers. In the npm group, a Playwright ahead of the image took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`. This rule must sit after the non-major group rule: later packageRules win. WAITS 10 DAYS, SO THE IMAGE'S PULL REQUEST OPENS FIRST: vrt-runner's `FROM mcr.microsoft.com/playwright` is tracked by the dockerfile manager in gco-devkit and keeps the preset's 7 days, and the 3 days between are for merging it and releasing the image. The wait orders the pull requests and nothing more: merge this group only with a `vrt-runner` tag that carries its version.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["@playwright/test", "playwright-core"],
       "groupName": "playwright",
       "groupSlug": "playwright",
+      "automerge": false,
       "minimumReleaseAge": "10 days"
     },
     {
-      "description": "Group routine Go module updates",
-      "matchManagers": ["gomod"],
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "groupName": "gomod non-major dependencies",
-      "groupSlug": "gomod-non-major"
-    },
-    {
-      "description": "Leave goose's go.mod requirement alone in consuming projects. A project's goose follows the `goose-version` file its database package's installed `@galanov-and-co/postgres-migrate` publishes: the migration image builds the Go program that requires that version and the Go `Makefile` runs it, and gco-doctor's goose-version rule fails a go.mod whose `github.com/pressly/goose/v3` differs, naming the version to set. A gomod bump of goose alone would move go.mod past that pin and turn the whole 'gomod non-major dependencies' group red, so this preset disables goose for the gomod manager. It moves when a postgres-migrate update moves the pin, and gco-doctor then names the go.mod line to change. gco-devkit's own renovate.json re-enables it for create-gco-app's template go.mod, which moves with the pin in one PR.",
+      "description": "Leave goose's go.mod requirement alone in consuming projects. A project's goose follows the `goose-version` file its database package's installed `@galanov-and-co/postgres-migrate` publishes: the migration image builds the Go program that requires that version and the Go `Makefile` runs it, and gco-doctor's goose-version rule fails a go.mod whose `github.com/pressly/goose/v3` differs, naming the version to set. A gomod bump of goose alone would move go.mod past that pin and turn the whole 'non-major dependencies' group red, so this preset disables goose for the gomod manager. It moves when a postgres-migrate update moves the pin, and gco-doctor then names the go.mod line to change. gco-devkit's own renovate.json re-enables it for create-gco-app's template go.mod, which moves with the pin in one PR.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/pressly/goose/v3"],
       "enabled": false
     },
     {
-      "description": "Group routine GitHub Actions updates",
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "groupName": "github-actions non-major dependencies",
-      "groupSlug": "github-actions-non-major"
-    },
-    {
-      "description": "Group routine Dockerfile updates",
-      "matchManagers": ["dockerfile"],
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "groupName": "dockerfile non-major dependencies",
-      "groupSlug": "dockerfile-non-major"
-    },
-    {
-      "description": "Group routine Docker Compose updates",
-      "matchManagers": ["docker-compose"],
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "groupName": "docker-compose non-major dependencies",
-      "groupSlug": "docker-compose-non-major"
-    },
-    {
-      "description": "Freeze the Expo-owned catalog. `catalog:expo` holds exactly the packages whose version the pinned Expo SDK decides — `expo` itself, the `expo-*` / `@expo/*` runtime packages, `react`, `react-native`, the SDK-blessed native community packages and the tooling Expo pins (`jest-expo`, `eslint-config-expo`, `babel-preset-expo`, `test-renderer`). The compatibility mapping lives in Expo's own `bundledNativeModules.json` and is invisible to Renovate, and an incompatible bump typically crashes at runtime rather than failing the build. Live apps take SDK upgrades deliberately (`portfolio/how-to/mobile/sdk-upgrade.md`), never on Renovate's schedule, and the adoptable-SDK notifier — not Renovate — is the staleness signal for this catalog. ALL update types are disabled (not just majors) because `react-native` and other 0.x packages treat a semver-minor bump as breaking. TWO EXPLICIT LITERALS, NEVER A GLOB: `pnpm.catalog.mobile*` would freeze the free mobile catalog too and `pnpm.catalog.*` would swallow the default catalog, so this rule names `pnpm.catalog.expo` and the ESLint cap below names `pnpm.catalog.mobile`. The devkit repo's own renovate.json re-enables and groups this catalog as a single 'expo-sdk' PR for the create-gco-app template only; scaffolded apps keep it frozen. `catalog:mobile` holds what the mobile app needs and Expo does NOT decide, and it rides the normal cadence except `@react-native/jest-preset`, which the rule below freezes, subject to the ESLint cap below.",
+      "description": "Freeze the Expo-owned catalog. `catalog:expo` holds exactly the packages whose version the pinned Expo SDK decides — `expo` itself, the `expo-*` / `@expo/*` runtime packages, `react`, `react-native`, the SDK-blessed native community packages and the tooling Expo pins (`jest-expo`, `eslint-config-expo`, `babel-preset-expo`, `test-renderer`). The compatibility mapping lives in Expo's own `bundledNativeModules.json` and is invisible to Renovate, and an incompatible bump typically crashes at runtime rather than failing the build. Live apps take SDK upgrades deliberately (`portfolio/how-to/mobile/sdk-upgrade.md`), never on Renovate's schedule, and the adoptable-SDK notifier — not Renovate — is the staleness signal for this catalog. ALL update types are disabled (not just majors) because `react-native` and other 0.x packages treat a semver-minor bump as breaking. TWO EXPLICIT LITERALS, NEVER A GLOB: `pnpm.catalog.mobile*` would freeze the free mobile catalog too and `pnpm.catalog.*` would swallow the default catalog, so this rule names `pnpm.catalog.expo` and the ESLint cap below names `pnpm.catalog.mobile`. The devkit repo's own renovate.json re-enables and groups this catalog as a single 'expo-sdk' PR for the create-gco-app template only; scaffolded apps keep it frozen. `catalog:mobile` holds what the mobile app needs and Expo does NOT decide, and it rides the normal cadence except `@react-native/jest-preset` and `@react-native/metro-config`, which rules below freeze, subject to the ESLint cap below.",
       "matchDepTypes": ["pnpm.catalog.expo"],
       "enabled": false
     },
@@ -119,8 +99,13 @@
       "allowedVersions": "<10"
     },
     {
-      "description": "Freeze `@react-native/jest-preset` in every repo. The SDK's `jest-expo` decides the preset's line: jest-expo 58 peers it at `^0.88.1`, not optional, so a preset off that line fails `pnpm install` under `strictPeerDependencies: true` (jest-expo 57 peered `^0.86.3`). `react-native` no longer binds it: 0.86 peered the preset at exactly its own version, but from 0.87 react-native peers only `react` and `@types/react`. A cap cannot do this freeze's work, because one shared value cannot serve two SDKs: `~0.88` would offer 0.88.x to an app still on SDK 57, whose jest-expo peers `^0.86.3`, and that is `ERR_PNPM_PEER_DEP_ISSUES` for its whole `npm non-major dependencies` group, the incident the previous `~0.86` cap was written for (`@react-native/jest-preset@0.87.0` against `jest-expo@57.0.4`'s `^0.86.2`). The template keeps the preset EXACTLY equal to `catalog:expo`'s `react-native`, which keeps it on the SDK's line, and create-gco-app's mobile integration test asserts the equality; a Renovate bump inside jest-expo's caret would install but break that equality. So the preset moves only with the SDK upgrade (`portfolio/how-to/mobile/sdk-upgrade.md` step 8), in every project. SHARED PRESET, for the same reason as the ESLint cap above: a consuming app extends this preset and nothing else. gco-devkit's own renovate.json re-enables it for create-gco-app's template catalog alone, inside the `expo-sdk` group, so it moves in the same PR as `react-native` and `jest-expo`. Not a suppression of a finding: it carries no `allowedVersions`, so `check-stale-overrides` does not grade it.",
+      "description": "Freeze `@react-native/jest-preset` in every repo. The SDK's `jest-expo` decides the preset's line: jest-expo 58 peers it at `^0.88.1`, not optional, so a preset off that line fails `pnpm install` under `strictPeerDependencies: true` (jest-expo 57 peered `^0.86.3`). `react-native` no longer binds it: 0.86 peered the preset at exactly its own version, but from 0.87 react-native peers only `react` and `@types/react`. A cap cannot do this freeze's work, because one shared value cannot serve two SDKs: `~0.88` would offer 0.88.x to an app still on SDK 57, whose jest-expo peers `^0.86.3`, and that is `ERR_PNPM_PEER_DEP_ISSUES` for its whole `non-major dependencies` group, the incident the previous `~0.86` cap was written for (`@react-native/jest-preset@0.87.0` against `jest-expo@57.0.4`'s `^0.86.2`). The template keeps the preset EXACTLY equal to `catalog:expo`'s `react-native`, which keeps it on the SDK's line, and create-gco-app's mobile integration test asserts the equality; a Renovate bump inside jest-expo's caret would install but break that equality. So the preset moves only with the SDK upgrade (`portfolio/how-to/mobile/sdk-upgrade.md` step 8), in every project. SHARED PRESET, for the same reason as the ESLint cap above: a consuming app extends this preset and nothing else. gco-devkit's own renovate.json re-enables it for create-gco-app's template catalog alone, inside the `expo-sdk` group, so it moves in the same PR as `react-native` and `jest-expo`. Not a suppression of a finding: it carries no `allowedVersions`, so `check-stale-overrides` does not grade it.",
       "matchPackageNames": ["@react-native/jest-preset"],
+      "enabled": false
+    },
+    {
+      "description": "Freeze `@react-native/metro-config` in every repo: it moves only with `react-native`, in the SDK upgrade (`portfolio/how-to/mobile/sdk-upgrade.md` step 8). `@react-native/community-cli-plugin`, a dependency of `react-native`, peers it at exactly react-native's own version, so any other release fails `pnpm install` under `strictPeerDependencies: true`. The template declares it equal to `catalog:expo`'s `react-native`, and create-gco-app's mobile integration test asserts the equality. SHARED PRESET, for the same reason as the rule above.",
+      "matchPackageNames": ["@react-native/metro-config"],
       "enabled": false
     },
     {
@@ -149,7 +134,7 @@
       "allowedVersions": "<14"
     },
     {
-      "description": "Hold a product's FormatJS packages that carry locale data at or below the releases `packages/i18n` tests (its devDependencies, which the create-gco-app catalog pins): `portfolio/rules/mobile/security.md` \u00a75. Renovate then moves a product's exact pin only to the tested release, in `npm non-major dependencies` (or `formatjs with i18n` on a major), and never to a patch nothing here tested. gco-devkit's own copies are left out by file, so its `formatjs` group still moves the tested releases, and that group moves these literals with them (renovate.json's regex manager). `!pnpm-lock.yaml`: Renovate matches `matchFileNames` against the lock file too, and a package file the negations exclude would otherwise match through its lock file.",
+      "description": "Hold a product's FormatJS packages that carry locale data at or below the releases `packages/i18n` tests (its devDependencies, which the create-gco-app catalog pins): `portfolio/rules/mobile/security.md` \u00a75. Renovate then moves a product's exact pin only to the tested release, in `non-major dependencies` (or `formatjs with i18n` on a major), and never to a patch nothing here tested. gco-devkit's own copies are left out by file, so its `formatjs` group still moves the tested releases, and that group moves these literals with them (renovate.json's regex manager). `!pnpm-lock.yaml`: Renovate matches `matchFileNames` against the lock file too, and a package file the negations exclude would otherwise match through its lock file.",
       "matchFileNames": [
         "!tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
         "!packages/i18n/package.json",
@@ -158,7 +143,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-datetimeformat"],
-      "allowedVersions": "<=8.2.2"
+      "allowedVersions": "<=8.2.3"
     },
     {
       "description": "Hold a product's `@formatjs/intl-listformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -170,7 +155,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-listformat"],
-      "allowedVersions": "<=9.1.2"
+      "allowedVersions": "<=9.1.3"
     },
     {
       "description": "Hold a product's `@formatjs/intl-numberformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -182,7 +167,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-numberformat"],
-      "allowedVersions": "<=10.1.2"
+      "allowedVersions": "<=10.2.1"
     },
     {
       "description": "Hold a product's `@formatjs/intl-pluralrules` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -194,7 +179,7 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-pluralrules"],
-      "allowedVersions": "<=7.1.2"
+      "allowedVersions": "<=7.2.1"
     },
     {
       "description": "Hold a product's `@formatjs/intl-relativetimeformat` at or below the release `packages/i18n` tests: the reason is on the `@formatjs/intl-datetimeformat` rule above.",
@@ -206,16 +191,16 @@
         "!pnpm-lock.yaml"
       ],
       "matchPackageNames": ["@formatjs/intl-relativetimeformat"],
-      "allowedVersions": "<=13.0.5"
+      "allowedVersions": "<=13.0.6"
     },
     {
-      "description": "Hold `typescript` below 7, except on a specifier whose first number is 7 or above with only `^`, `~`, `=`, `v`, `>` or spaces before it. `typescript-eslint` (peers `<6.1.0`), `@astrojs/check`, `@astrojs/svelte`, `svelte-check`, `openapi-typescript` and `@galanov-and-co/config-typescript` (peers `^5.0.0 || ^6.0.0`) do not admit 7, and every repository on this preset that declares `typescript` also declares `typescript-eslint`. `matchCurrentValue` leaves out a specifier of that shape, so a package on one (freerun's `checks/oci`, `checks/github` and `checks/receiver`) keeps its in-line updates; a plain `<7` cap stops them. Any other specifier stays held, even on a 7.x lockfile, such as `>=6.0.0` or `<8`. The matcher reads only that first number, so `>6` stays held and `^10 || ^6` is left out. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when each package above admits 7, config-typescript's through a release that widens its peer (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while any 7.x exists. Renovate proposes 7 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
+      "description": "Hold `typescript` below 7, except on a specifier whose first number is 7 or above with only `^`, `~`, `=`, `v`, `>` or spaces before it. `typescript-eslint` (peers `<6.1.0`), `@astrojs/check`, `@astrojs/svelte`, `svelte-check`, `openapi-typescript` and `@galanov-and-co/config-typescript` (peers `^5.0.0 || ^6.0.0`) do not admit 7, and every repository on this preset that declares `typescript` also declares `typescript-eslint`. `matchCurrentValue` leaves out a specifier of that shape, so a package on one (freerun's `checks/oci`, `checks/github` and `checks/receiver`) keeps its in-line updates; a plain `<7` cap stops them. Any other specifier stays held, even on a 7.x lockfile, such as `>=6.0.0` or `<8`. The matcher reads only that first number, so `>6` stays held and `^10 || ^6` is left out. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when each package above admits 7, config-typescript's through a release that widens its peer (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while any 7.x exists. Renovate proposes 7 at its first run inside the repository's Renovate schedule (Mondays, UTC), on the Dependency Dashboard for approval, after this rule goes.",
       "matchPackageNames": ["typescript"],
       "matchCurrentValue": "!/^[\\^~=v>\\s]*([7-9]|[1-9][0-9])/",
       "allowedVersions": "<7"
     },
     {
-      "description": "Hold `stylelint` on 17 and, in the next rule, `stylelint-config-standard` on 40. `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` `>= 11 < 18`; `@galanov-and-co/config-stylelint` 1.0.0 peers `stylelint` ^17.10.0 and `stylelint-config-standard` ^40.0.0; `stylelint-config-standard` 41 peers `stylelint` ^18. Every repository on this preset that declares `stylelint` also declares `stylelint-use-logical`. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire both rules together when `stylelint-use-logical` admits 18 and a config-stylelint release takes it and config-standard 41 (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports these caps as needed while a newer major exists. Renovate proposes both majors at its first run inside the repository's Renovate schedule (Mondays, UTC) after the rules go.",
+      "description": "Hold `stylelint` on 17 and, in the next rule, `stylelint-config-standard` on 40. `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` `>= 11 < 18`; `@galanov-and-co/config-stylelint` 1.0.0 peers `stylelint` ^17.10.0 and `stylelint-config-standard` ^40.0.0; `stylelint-config-standard` 41 peers `stylelint` ^18. Every repository on this preset that declares `stylelint` also declares `stylelint-use-logical`. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire both rules together when `stylelint-use-logical` admits 18 and a config-stylelint release takes it and config-standard 41 (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports these caps as needed while a newer major exists. Renovate proposes both majors at its first run inside the repository's Renovate schedule (Mondays, UTC), on the Dependency Dashboard for approval, after the rules go.",
       "matchPackageNames": ["stylelint"],
       "allowedVersions": "<18"
     },
@@ -229,16 +214,6 @@
       "matchPackageNames": ["stylelint-use-logical"],
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
-    },
-    {
-      "description": "Hold `msw` on 2. msw 3 removes `msw/native`, which the mobile template's and nightale's mobile tests import, and under `msw/node` the template's test fails both ways it can load. It also breaks the integration setup of the website template and of freerun's, gco-iam's and nightale's web frontends until two edits are made: `onUnhandledRequest` becomes `onUnhandledFrame`, and the integration config stops resolving the `browser` condition. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it in the PR that moves the catalog to msw 3, once the mobile tests pass on it and the website template carries both edits (gco-devkit#1475). Each of those frontends' msw 3 PRs needs the same edits, and a catalog-only PR does not run freerun's website suite, so a green one proves nothing there. Nothing signals that: `check-stale-overrides` reports this cap as needed while a newer major exists. Renovate proposes msw 3 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
-      "matchPackageNames": ["msw"],
-      "allowedVersions": "<3"
-    },
-    {
-      "description": "Hold `dotenv` on 17. dotenv 18's own `dotenv` bin replaces dotenv-cli's wherever a package declares both, so `dotenv -- <command>` exits 1: the website template and freerun's, gco-iam's and nightale's web frontends. SUPPRESSION, SO IT CARRIES A RETIREMENT CONDITION (`tools/check-stale-overrides/src/renovate.ts`): retire it when those scripts use one CLI (gco-devkit#1513). Nothing signals that: `check-stale-overrides` reports this cap as needed while a newer major exists. Renovate proposes dotenv 18 at its first run inside the repository's Renovate schedule (Mondays, UTC) after this rule goes.",
-      "matchPackageNames": ["dotenv"],
-      "allowedVersions": "<18"
     },
     {
       "description": "A Renovate major (`renovate-version`, the `renovate` manager below) waits for approval on the Dependency Dashboard unless the repository validates it. Only gco-devkit's \"Validate Renovate preset\" job validates this preset on a new major, so a repository that merged its own bump first would run the preset on a major nobody validated. A repository that runs gco-devkit's validate-renovate-config action with `renovate-workflow` (create-gco-app's `renovate-config.yml`) is held by it instead: the action fails its bump PR until gco-devkit has merged the same major. Such a repository turns this approval off in its own renovate.json, beside the workflow that justifies it; one without that workflow keeps it, so it gets no unvalidated major by default. The approval is the interim default until every member runs that workflow. Minors and patches are not held: they open once they clear the 7-day gate. The PR note says when to merge, so whoever approves or merges is told; it also reaches the repositories that opt out, where the workflow enforces it. AFTER gco-devkit's merge the preset is validated only on the new major while other repositories still run the previous one: an adopting repository's renovate-config job is then red on every run until its own bump merges, and gco-devkit's major PR carries a note to merge the others next.",
@@ -260,15 +235,6 @@
     }
   ],
   "customManagers": [
-    {
-      "customType": "regex",
-      "description": "The `@galanov-and-co/issues` version the daily schema-verify gate runs, pinned in `devkit-issues-schema-verify.yml`'s `with.version`. Renovate's built-in `github-actions` manager reads `uses:` refs and NOT a reusable workflow's `with:` inputs, so without this manager the literal is a pin nothing tracks — and `portfolio/rules/devops/cicd.md` §5 wants the literal visible precisely so it can be bumped deliberately rather than rot. The registry is GitHub Packages: the name does not exist on the public npm registry, and a manager pointed at the default would report nothing rather than fail. `devkit-issues-schema-verify-contract.unit.test.ts` asserts this manager still sees the pin — if you edit `fileMatch` or `matchStrings`, that guard is what tells you whether Renovate can.",
-      "fileMatch": ["^\\.github/workflows/devkit-issues-schema-verify\\.yml$"],
-      "matchStrings": ["version: \"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""],
-      "datasourceTemplate": "npm",
-      "depNameTemplate": "@galanov-and-co/issues",
-      "registryUrlTemplate": "https://npm.pkg.github.com"
-    },
     {
       "customType": "regex",
       "description": "expo-doctor pin, tracked in every place the literal can appear. (1) `expo-doctor-canary.mjs` — the semantics canary, which MUST pin: `pnpm dlx expo-doctor` floats to whatever is newest, so a canary for release-to-release drift would itself drift release to release and change what it measures on an unchanged commit. (2) `gco-mobile-ci.yml` — the CI invocation, a SECOND literal rather than an import, because a reusable workflow cannot import from create-gco-app at all. Both are matched here so neither is a pin Renovate cannot see (`portfolio/rules/devops/security-scanning.md` §2), and so a bump arrives as one PR moving both rather than as a silent skew between the canary and the check it is a canary for.",
@@ -394,7 +360,7 @@
     },
     {
       "customType": "regex",
-      "description": "The Renovate version a repository runs: `renovate-version` in its Renovate workflow (`renovatebot/github-action`'s input), an exact version such as `\"43.288.0\"`. A major-only value (`\"43\"`) would run the newest 43.x on the day it ships, past the release-age gate, so it is not matched. Renovate's github-actions manager reads `uses:` refs and not a step's `with:` inputs, so without this manager every bump is a hand edit in every repository. Looked up as the npm package `renovate`, which carries release timestamps, so the preset's 7-day `minimumReleaseAge` applies to every release: minors and patches open as ordinary pull requests once they clear it, and a major also waits for the approval rule above. Line-anchored, so a comment that quotes the key, or a value followed by a comment, is not rewritten. Not the docker datasource: GHCR gives no publish timestamps, and Docker Hub answers 403 past page 10 of this image's tags unless `RENOVATE_DOCKER_MAX_PAGES` is 10 or less, which only gco-devkit's `devkit-renovate.yml` sets; elsewhere every release would stay pending under the gate, silently. Matches the scaffolded `.github/workflows/renovate.yml`, gco-devkit's `devkit-renovate.yml` and create-gco-app's template under `templates/.github/workflows/`. gco-devkit's renovate.json groups it with the validate-renovate-config image pin, whose major must match; a caller that passes `renovate-workflow` to that action fails while its `renovate-version` and the action's image differ in major, and that action refuses a `renovate-version` line this manager would not move. `devkit-renovate-validator-action.unit.test.ts` asserts this manager still captures each pin.",
+      "description": "The Renovate version a repository runs: `renovate-version` in its Renovate workflow (`renovatebot/github-action`'s input), an exact version such as `\"43.288.0\"`. A major-only value (`\"43\"`) would run the newest 43.x on the day it ships, past the release-age gate, so it is not matched. Renovate's github-actions manager reads `uses:` refs and not a step's `with:` inputs, so without this manager every bump is a hand edit in every repository. Looked up as the npm package `renovate`, which carries release timestamps, so the preset's 7-day `minimumReleaseAge` applies to every release: minors and patches open as ordinary pull requests once they clear it, and a major also waits for the approval rule above. Line-anchored, so a comment that quotes the key, or a value followed by a comment, is not rewritten. Not the docker datasource: GHCR gives no publish timestamps, and Docker Hub answers 403 past page 10 of this image's tags unless `RENOVATE_DOCKER_MAX_PAGES` is 10 or less, which only gco-devkit's Renovate run (gco-portfolio's `devkit-renovate.yml`) sets; elsewhere every release would stay pending under the gate, silently. Matches the scaffolded `.github/workflows/renovate.yml`, gco-portfolio's `devkit-renovate.yml` and create-gco-app's template under `templates/.github/workflows/`. gco-devkit's renovate.json groups it with the validate-renovate-config image pin, whose major must match; a caller that passes `renovate-workflow` to that action fails while its `renovate-version` and the action's image differ in major, and that action refuses a `renovate-version` line this manager would not move. `devkit-renovate-validator-action.unit.test.ts` asserts this manager still captures each pin.",
       "managerFilePatterns": ["/(^|/)\\.github/workflows/(.+/)?[^/]+\\.ya?ml$/"],
       "matchStrings": ["\\n\\s+renovate-version: [\"']?(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)[\"']?\\s*\\n"],
       "datasourceTemplate": "npm",
