@@ -31,8 +31,9 @@ export const calls = {
 };
 
 /**
- * The outside calls held open, by object name: a `held-create-*` setup or a `held-erase-*` external delete awaits
- * its entry, which the test settles from inside the object (`runInDurableObject`), `true` making it fail.
+ * The outside calls held open, by object name: a `held-create-*` setup, a `held-erase-*` external delete or a
+ * `held-task-*` `ok` task awaits its entry, which the test settles from inside the object (`runInDurableObject`),
+ * `true` making it fail.
  */
 export const held = new Map<string, (fails: boolean) => void>();
 
@@ -64,9 +65,9 @@ export const OK_DELAY_MS = 60_000;
 /**
  * An object whose product hooks the tests drive by its name: `setup-throws-*` makes external data then throws,
  * `spend-cap-*` runs SQL that the test makes throw the spend-limit message, `held-create-*` holds its setup's outside
- * call open and `held-erase-*` its external delete's, `flaky-*` fails its first setup and its first external delete,
- * and a name holding `scheduled` schedules its `ok` task first, `OK_DELAY_MS` out, or due now for a name holding `due`;
- * each counts the setups that finished, and its `ok` task records its name.
+ * call open, `held-erase-*` its external delete's and `held-task-*` its `ok` task's, `flaky-*` fails its first setup
+ * and its first external delete, and a name holding `scheduled` schedules its `ok` task first, `OK_DELAY_MS` out, or due
+ * now for a name holding `due`; each counts the setups that finished, and its `ok` task records its name.
  */
 export class HookedObject extends ObjectShell<'ok', HookedObject> {
   constructor(
@@ -80,8 +81,9 @@ export class HookedObject extends ObjectShell<'ok', HookedObject> {
       migrations: exampleMigrations,
       tasks: {
         ok: {
-          run: () => {
+          run: async () => {
             calls.tasks.push(name);
+            if (name.startsWith('held-task')) await outsideCall(name, 'task failed');
           },
         },
       },
