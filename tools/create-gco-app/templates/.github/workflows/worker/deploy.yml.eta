@@ -123,8 +123,8 @@ jobs:
       class-change: ${{ inputs.class-change }}
       # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
       enable-pseudo-scan: true
-<% if (it.cloudflareTokenSecret) { -%>
-      cloudflare-api-token-secret: <%= it.cloudflareTokenSecret %>
+<% if (it.tokenSecrets) { const { staging, production } = it.tokenSecrets; -%>
+      cloudflare-api-token-secret: <%= staging === production ? staging : `\${{ inputs.environment == 'production' && '${production}' || '${staging}' }}` %>
 <% } -%>
       github-environment: ${{ inputs.environment == 'production' && 'prod' || 'stg' }}
     secrets: inherit

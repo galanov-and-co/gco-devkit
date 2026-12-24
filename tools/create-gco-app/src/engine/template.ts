@@ -5,6 +5,7 @@ import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { Binding } from '../manifest/bindings.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import { tokenSecrets, type TokenSecretSpec } from '../manifest/token-secret.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { bindingFragmentPath, bindingTarget, isKnownSlot, kindFillsSlot, type BindingTargetValue } from '../scaffold/binding-kinds.js';
 import { classModuleStem } from '../manifest/classes.js';
@@ -88,8 +89,11 @@ export interface TemplateContext {
   org: string;
   orgRepo: string;
   domain: string;
-  /** The project's own Cloudflare token secret, by name (`.gco.spec.json`). Undefined takes the workflows' default. */
-  cloudflareTokenSecret?: string | undefined;
+  /**
+   * The project's own Cloudflare token secret, by name, or one for each environment (`.gco.spec.json`). Undefined
+   * takes the workflows' default. A template reads `it.tokenSecrets`.
+   */
+  cloudflareTokenSecret?: TokenSecretSpec | undefined;
   componentName?: string;
   componentPath?: string;
   workflowFileName?: string;
@@ -261,6 +265,8 @@ export async function renderTemplate(
       classModuleStem,
       // Whether a component is a worker that serves HTTP, the test of every OpenAPI site (`isHttpWorker`).
       isHttpWorker,
+      // The project's own Cloudflare token secret of each environment, by name (`../manifest/token-secret.ts`).
+      tokenSecrets: tokenSecrets(context.cloudflareTokenSecret),
       // Where a website of this graph serves: its host, zone and base (`./website-host.ts`).
       websiteHost: (name: string) => websiteHost(name, context.components, context.domain),
       // Every host a website of this graph serves on, the project's domain first: an HTTP Worker's routes.

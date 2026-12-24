@@ -7,12 +7,12 @@
  *   node route-guard.mjs pre    before the deploy
  *   node route-guard.mjs post   after it
  *
- * A Build Output release (BUILD_OUTPUT set: the restored `.cloudflare/output/v1/`, from
- * deploy-target.mjs) is read from its entry Worker's `worker.config.json` instead
- * (`buildOutputConfig`): its `fetch` triggers are the routes (`zone` is the zone name), its
- * `domains` are custom domains and refused, and its `scheduled` triggers, `workersDev` and
- * `previewUrls` are printed. The same route checks apply; `pre` then always chooses `cf`, the one
- * `cf deploy --prebuilt --no-provision --force` that writes every trigger the Build Output declares.
+ * A Build Output release (BUILD_OUTPUT set: the release's own Build Output, which deploy-target.mjs
+ * names) is read from its entry Worker's `worker.config.json` instead (`buildOutputConfig`): its
+ * `fetch` triggers are the routes (`zone` is the zone name), its `domains` are custom domains and
+ * refused, and its `scheduled` triggers, `workersDev` and `previewUrls` are printed. The same route
+ * checks apply; `pre` then always chooses `cf`, the one `cf deploy --prebuilt --no-provision --force`
+ * that writes every trigger its Build Output declares.
  *
  * Runs in the service directory. Environment: READER_DIR (from install-wrangler-reader.sh),
  * ENVIRONMENT, ROUTE_CHANGE ('true' or anything else), CLOUDFLARE_API_TOKEN, and optionally
@@ -39,10 +39,14 @@
  *             write no trigger, so a token with Workers Scripts Edit and only Workers Routes
  *             Read (a deploy token that cannot change routes) deploys.
  *   deploy    anything else, and always a config that declares no route. `wrangler deploy`
- *             writes every trigger, and the routes whenever the config declares any, so a
- *             routed Worker's token needs Workers Routes Edit. A config that declares no route
- *             writes no route: its earlier routes stay bound. A Worker that declares any
- *             Durable Object migration takes this path on every deploy, applied or not.
+ *             writes every trigger, and the routes whenever the config declares any. A config
+ *             that declares no route writes no route: its earlier routes stay bound. A Worker
+ *             that declares any Durable Object migration takes this path on every deploy,
+ *             applied or not.
+ *
+ * `pre` also writes `leave-routes-out`: `true` when `deploy` or `cf` is chosen and the live routes
+ * match the declared ones (leave-routes-out.mjs says why). The guard itself changes nothing and reads
+ * the declared routes, before the deploy and after.
  *
  * The schedule and workers.dev reads use the account of the declared zone and need Workers
  * Scripts Read on the Worker; `pre` makes them only when the rest already allows `versions`.
@@ -306,7 +310,8 @@ function list(routes) {
 }
 
 /**
- * The guard. Returns `{ lines, routes }` on success and throws GuardError otherwise.
+ * The guard. Returns `{ lines, routes }` on success, with `{ command, leaveRoutesOut }` before the
+ * deploy, and throws GuardError otherwise.
  * `read` is the wrangler config reader; `fetch` and `base` reach Cloudflare.
  */
 export async function runGuard({
@@ -357,6 +362,7 @@ export async function runGuard({
   if (diff.removed.length > 0) lines.push(`To remove: ${list(diff.removed)}`);
 
   if (mode === 'pre') {
+    const unchanged = declared.length > 0 && !changed;
     if (changed && environmentKind === 'production' && !routeChange) {
       throw new GuardError(
         `${lines.join('\n')}\nThe production routes would change, and this dispatch did not say so. ` +
@@ -368,8 +374,8 @@ export async function runGuard({
     if (buildOutput !== undefined) {
       if (config.crons.length > 0) lines.push(`Cron schedules: ${config.crons.join(', ')}`);
       lines.push(`workers.dev: ${config.workersDev ?? '(default)'}, preview URLs: ${config.previewUrls ?? '(default)'}`);
-      lines.push(`Deploy: ${CF_DEPLOY} (writes every trigger the Build Output declares).`);
-      return { lines, routes: declared, command: 'cf' };
+      lines.push(`Deploy: ${CF_DEPLOY} (writes every trigger ${unchanged ? 'but the unchanged routes' : 'the Build Output declares'}).`);
+      return { lines, routes: declared, command: 'cf', leaveRoutesOut: unchanged };
     }
     let reason = deployReason({ changed, config });
     if (reason === undefined && declared.length === 0) {
@@ -392,7 +398,7 @@ export async function runGuard({
         ? 'Deploy: wrangler versions upload, then versions deploy at 100% (writes no trigger).'
         : `Deploy: wrangler deploy (${reason}).`,
     );
-    return { lines, routes: declared, command };
+    return { lines, routes: declared, command, leaveRoutesOut: unchanged && command === 'deploy' };
   }
 
   if (diff.added.length > 0) {
@@ -445,7 +451,10 @@ async function main() {
   }
   for (const line of result.lines) console.log(line);
   writeOutput('routes', result.routes.map((r) => r.pattern).join(', '));
-  if (result.command !== undefined) writeOutput('command', result.command);
+  if (result.command !== undefined) {
+    writeOutput('command', result.command);
+    writeOutput('leave-routes-out', result.leaveRoutesOut);
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

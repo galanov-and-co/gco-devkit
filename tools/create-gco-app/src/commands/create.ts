@@ -8,8 +8,9 @@ import {
   RELEASE_DEPS_PENDING_NOTICE,
 } from '../create.js';
 import { formatUnboundNotice } from '../add.js';
-import { DEFAULT_I18N, requireSecretName } from '../manifest/read.js';
+import { DEFAULT_I18N } from '../manifest/read.js';
 import type { I18nBlock } from '../manifest/read.js';
+import { parseTokenSecretFlag, type TokenSecretSpec } from '../manifest/token-secret.js';
 import { reportFor } from '../scaffold/apply-issue-schema.js';
 import { outsideAnyRepository, shellLine } from '../scaffold/outside-any-repository.js';
 
@@ -49,7 +50,8 @@ export function registerCreate(program: Command): void {
     )
     .option(
       '--cloudflare-token-secret <name>',
-      "The GitHub secret holding the project's own Cloudflare token: the spec's cloudflareTokenSecret",
+      "The GitHub secret holding the project's own Cloudflare token, or staging=<name>,production=<name>: " +
+        "the spec's cloudflareTokenSecret",
     )
     .option('--no-install', 'Skip pnpm install')
     .option('--no-git', 'Skip git init')
@@ -66,10 +68,11 @@ export function registerCreate(program: Command): void {
       // Resolve the languages FIRST: a malformed tier must fail before any prompt is
       // answered or any directory is created, not after a half-built scaffold.
       let i18n: I18nBlock;
+      let cloudflareTokenSecret: TokenSecretSpec | undefined;
       try {
         i18n = resolveMaxTier(opts.maxTier);
         if (opts.cloudflareTokenSecret !== undefined) {
-          requireSecretName(opts.cloudflareTokenSecret, '--cloudflare-token-secret');
+          cloudflareTokenSecret = parseTokenSecretFlag(opts.cloudflareTokenSecret);
         }
       } catch (err) {
         p.log.error(err instanceof Error ? err.message : String(err));
@@ -226,7 +229,7 @@ export function registerCreate(program: Command): void {
           domain,
           targetDir,
           i18n,
-          cloudflareTokenSecret: opts.cloudflareTokenSecret,
+          cloudflareTokenSecret,
           components: {
             website: websiteNames.length > 0 ? websiteNames : undefined,
             worker: workerNames.length > 0 ? workerNames : undefined,

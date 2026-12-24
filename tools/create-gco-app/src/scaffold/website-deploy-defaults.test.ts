@@ -32,6 +32,7 @@ import { standInResolver } from '../../../gco-doctor/src/cloudflare-config.js';
 import { readManifest } from '../../../gco-doctor/src/manifest.js';
 import { deployRule } from '../../../gco-doctor/src/rules/deploy.js';
 import { createProject, type CreateOptions } from '../create.js';
+import type { TokenSecretSpec } from '../manifest/token-secret.js';
 
 const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
 let suiteRoot: string;
@@ -345,13 +346,14 @@ describe('the callers pass the deploy inputs', () => {
     }
   });
 
-  it("every deploy names the project's own Cloudflare token when the spec does, and none otherwise", async () => {
-    const targetDir = path.join(suiteRoot, 'own-token');
+  /** A project whose spec names its own Cloudflare token. */
+  async function ownTokenProject(projectName: string, cloudflareTokenSecret: TokenSecretSpec): Promise<string> {
+    const targetDir = path.join(suiteRoot, projectName);
     await createProject({
-      projectName: 'own-token',
+      projectName,
       org: 'galanov-and-co',
       domain: 'own-token.dev',
-      cloudflareTokenSecret: 'CLOUDFLARE__CI__OWN_TOKEN',
+      cloudflareTokenSecret,
       targetDir,
       components: { website: ['main'], worker: ['api'] },
       databases: { d1: ['main'] },
@@ -359,6 +361,11 @@ describe('the callers pass the deploy inputs', () => {
       git: false,
       seedWiki: false,
     });
+    return targetDir;
+  }
+
+  it("every deploy names the project's own Cloudflare token when the spec does, and none otherwise", async () => {
+    const targetDir = await ownTokenProject('own-token', 'CLOUDFLARE__CI__OWN_TOKEN');
     const callers = [
       'website-main-deploy-staging.yml',
       'website-main-deploy-production.yml',
@@ -375,6 +382,22 @@ describe('the callers pass the deploy inputs', () => {
     const release = await readFile(path.join(targetDir, '.github/workflows/release.yml'), 'utf-8');
     expect(release).toContain('cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__OWN_TOKEN }}');
     expect(release).not.toContain('CLOUDFLARE__CI__WORKERS_RW_TOKEN');
+  });
+
+  it("every deploy names its own environment's token when the spec names one for each", async () => {
+    const targetDir = await ownTokenProject('two-tokens', { staging: 'OWN_STAGING', production: 'OWN_PRODUCTION' });
+    const named = async (file: string) =>
+      (await workflow(targetDir, file)).jobs['deploy']?.with['cloudflare-api-token-secret'];
+    expect(await named('website-main-deploy-staging.yml')).toBe('OWN_STAGING');
+    expect(await named('website-main-deploy-production.yml')).toBe('OWN_PRODUCTION');
+    expect(await named('deploy-staging.yml')).toBe('OWN_STAGING');
+    // One caller for both: the environment the dispatch picks chooses the name.
+    expect(await named('worker-deploy.yml')).toBe(
+      "${{ inputs.environment == 'production' && 'OWN_PRODUCTION' || 'OWN_STAGING' }}",
+    );
+    const release = await readFile(path.join(targetDir, '.github/workflows/release.yml'), 'utf-8');
+    expect(release).toContain('cloudflare-api-token: ${{ secrets.OWN_STAGING }}');
+    expect(release).not.toContain('OWN_PRODUCTION');
   });
 
   it('a sole website verifies staging, from its own caller and from the release\'s staging deploy', async () => {

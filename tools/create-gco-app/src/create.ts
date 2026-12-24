@@ -57,6 +57,7 @@ import { withHostClasses, withI18n, withWebsiteDomain } from './manifest/write.j
 import { classNameProblem, hostClassName } from './manifest/classes.js';
 import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
+import type { TokenSecretSpec } from './manifest/token-secret.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { RELEASE_DEPS_SCRIPT, renderWorkflows } from './scaffold/project-files/workflows.js';
@@ -90,7 +91,7 @@ export interface CreateOptions {
    */
   i18n?: I18nBlock;
   /** The spec's `cloudflareTokenSecret` (`--cloudflare-token-secret`); omitted, the spec holds none. */
-  cloudflareTokenSecret?: string | undefined;
+  cloudflareTokenSecret?: TokenSecretSpec | undefined;
   /**
    * The workers, of `components.worker` or `durableObjects`, that take the i18n part (`--i18n`); every other worker
    * carries no i18n.

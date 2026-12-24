@@ -59,10 +59,11 @@ runs:
     # One command. --prebuilt deploys the restored tree as built, with no build and no project install;
     # --no-provision creates no resource a binding names (a missing one fails the deploy instead); --force
     # replaces an active traffic split without a prompt and lets the upload proceed in CI over conflicting
-    # remote changes, such as a dashboard edit. It writes the version and every trigger the Build Output
-    # declares, so the route guard has already passed or refused the routes. Nothing here runs
-    # `cf workers versions create`. It runs in the deploy directory, where no cloudflare.config.ts, .env or
-    # package.json changes what cf loads, with telemetry off. A dry run reads the tree and stops before the API.
+    # remote changes, such as a dashboard edit. It writes the version and every trigger the restored Build
+    # Output declares: the route guard has already passed or refused the routes, and deploy-workers has taken
+    # unchanged ones out. Nothing here runs `cf workers versions create`. It runs in the deploy directory,
+    # where no cloudflare.config.ts, .env or package.json changes what cf loads, with telemetry off. A dry
+    # run reads the tree and stops before the API.
     - name: Deploy to ${{ inputs.environment }} with cf
       shell: bash
       working-directory: ${{ inputs.deploy-dir }}

@@ -4,6 +4,7 @@ import type { Component } from '../engine/template.js';
 import { assertManifestExpected, refuseUnexpectedProject } from './check.js';
 import type { CheckOptions } from './check.js';
 import { SPEC_FILENAME } from './find.js';
+import { requireTokenSecret, type TokenSecretSpec } from './token-secret.js';
 
 export type DatabaseType = 'd1' | 'postgres';
 
@@ -44,10 +45,10 @@ export interface GcoSpec {
   /** Absent in a spec written before the block existed; `add` of a localized component refuses that spec. */
   i18n?: I18nBlock;
   /**
-   * The name of the GitHub secret that holds the project's own Cloudflare token. The generated workflows deploy with
-   * it; absent, they use the shared workflows' default.
+   * The GitHub secret that holds the project's own Cloudflare token, by name: one for both environments, or one each.
+   * The generated workflows deploy with it; absent, they use the shared workflows' default.
    */
-  cloudflareTokenSecret?: string;
+  cloudflareTokenSecret?: TokenSecretSpec;
   components: Component[];
   databases: DatabaseResource[];
 }
@@ -60,21 +61,6 @@ export interface ProjectManifest {
 /** The block as declared, or `undefined` when there is none to pass through. */
 function readI18n(raw: unknown): I18nBlock | undefined {
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as I18nBlock) : undefined;
-}
-
-/** A GitHub secret's name, since the generated workflows write it into an expression. */
-function readTokenSecret(raw: unknown, specPath: string): string | undefined {
-  if (raw === undefined) return undefined;
-  if (typeof raw !== 'string') throw new Error(`"cloudflareTokenSecret" in ${specPath} must be a string`);
-  return requireSecretName(raw, `"cloudflareTokenSecret" in ${specPath}`);
-}
-
-/** `name`, refused when GitHub would take no secret of that name; `where` names its source in the refusal. */
-export function requireSecretName(name: string, where: string): string {
-  if (!/^(?!GITHUB_)[A-Z_][A-Z0-9_]*$/.test(name)) {
-    throw new Error(`${where} must name a GitHub secret (capitals, digits and _); got "${name}".`);
-  }
-  return name;
 }
 
 /** The spec file's object, refused with its path when the file is not valid JSON or holds anything else. */
@@ -107,7 +93,7 @@ async function parseSpec(projectRoot: string): Promise<{ specName: unknown; spec
   }
 
   const i18n = readI18n(spec['i18n']);
-  const cloudflareTokenSecret = readTokenSecret(spec['cloudflareTokenSecret'], specPath);
+  const tokenSecret = spec['cloudflareTokenSecret'];
   const components = (spec['components'] as Component[] | undefined) ?? [];
   const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
 
@@ -117,7 +103,9 @@ async function parseSpec(projectRoot: string): Promise<{ specName: unknown; spec
       org,
       domain,
       ...(i18n === undefined ? {} : { i18n }),
-      ...(cloudflareTokenSecret === undefined ? {} : { cloudflareTokenSecret }),
+      ...(tokenSecret === undefined
+        ? {}
+        : { cloudflareTokenSecret: requireTokenSecret(tokenSecret, `"cloudflareTokenSecret" in ${specPath}`) }),
       components,
       databases,
     },

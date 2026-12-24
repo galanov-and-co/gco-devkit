@@ -2,10 +2,12 @@
  * UNIT — the `deploy-workers` deploy step, EXECUTED: the command it runs for each route
  * guard verdict, and the missing route permission it names.
  *
- * When the route guard reads the routes unchanged (`command` = versions), the step runs
+ * When only the Worker version changes (`command` = versions), the step runs
  * `wrangler versions upload` and `wrangler versions deploy <id>@100%`, never
- * `wrangler deploy`: that one PUTs the routes even when they are unchanged, and a deploy
- * token without Workers Routes Edit is refused there (gco-platform run 41750120590).
+ * `wrangler deploy`: that one PUTs the routes its config declares even when they are
+ * unchanged, and a deploy token without Workers Routes Edit is refused there (gco-platform
+ * run 41750120590). When it must run with unchanged routes, it gets the copy of the config
+ * without them (DEPLOY_CONFIG, `devkit-leave-routes-out.unit.test.ts`).
  *
  * wrangler uploads the version, then publishes routes with
  * `PUT /accounts/<id>/workers/scripts/<name>/routes`, falling back to
@@ -28,7 +30,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const ACTION = path.join(DEVKIT_ROOT, '.github/actions/deploy-workers/action.yml');
-const BOOTSTRAP = /::error::The route publish was refused .*Zone › Workers Routes › Edit/;
+const BOOTSTRAP = /::error::The route publish was refused: .*Zone › Workers Routes › Edit/;
 
 interface Step {
   id?: string;
@@ -115,6 +117,7 @@ function run(
     WRANGLER_SPEC: 'wrangler@0.0.0-test',
     DRY_RUN: dryRun,
     COMMAND: command,
+    DEPLOY_CONFIG: '',
     ...extraEnv,
   };
   let code = 0;
@@ -146,6 +149,16 @@ describe('deploy step: route-publish authentication error', () => {
     ['the zone-routes fallback', '/zones/zone123/workers/routes'],
   ])('%s with code 10000 exits non-zero with the bootstrap instruction', (_label, resource) => {
     const r = run(`Uploaded nightale-web-production\n${routeError(resource)}`, 1);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(BOOTSTRAP);
+  });
+
+  it('a route publish refused in the words "No access to the specified resource" does too', () => {
+    const refused = routeError('/accounts/acc123/workers/scripts/w/routes').replace(
+      'Authentication error [code: 10000]',
+      'No access to the specified resource',
+    );
+    const r = run(refused, 1);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(BOOTSTRAP);
   });
@@ -215,6 +228,20 @@ describe('deploy step: routes or migrations to write (command = deploy)', () => 
   });
 });
 
+describe('deploy step: a deploy that leaves unchanged routes out', () => {
+  it.each([
+    ['succeeds', 0],
+    ['fails', 1],
+  ])('wrangler deploy reads the copy without routes, removed when it %s', (label, exitCode) => {
+    const copy = path.join(work, `wrangler.${label}.json`);
+    writeFileSync(copy, '{}');
+    const r = run('Uploaded w\n', exitCode, '', 'false', 'deploy', true, exitCode, { DEPLOY_CONFIG: copy });
+    expect(r.code, r.out).toBe(exitCode);
+    expect(r.calls).toEqual([`--yes wrangler@0.0.0-test deploy --env production --config ${copy}`]);
+    expect(existsSync(copy)).toBe(false);
+  });
+});
+
 describe('deploy step: no verdict', () => {
   it.each([[''], ['Deploy']])('command %j fails without calling wrangler', (command) => {
     const r = run('Uploaded w\n', 0, '', 'false', command);
@@ -256,15 +283,14 @@ describe('action: a dry run reads no token and calls no Cloudflare API', () => {
     const reading = action.runs.steps.filter((step) =>
       Object.values(step.env ?? {}).some((value) => value.includes('inputs.cloudflare-api-token')),
     );
-    expect(reading.map((step) => step.name)).toEqual([
-      'Check routes before the deploy',
-      'Check Durable Object classes before the deploy',
-      'Deploy to ${{ inputs.environment }}',
-      'Read back the deployed version',
-      'Check routes after the deploy',
+    const notDry = "inputs.dry-run != 'true'";
+    const notCf = "steps.target.outputs.layout != 'cf'";
+    expect(reading.map((step) => [step.name, step.if])).toEqual([
+      ['Check routes before the deploy', notDry],
+      ['Check Durable Object classes before the deploy', `${notDry} && ${notCf}`],
+      ['Deploy to ${{ inputs.environment }}', notCf],
+      ['Read back the deployed version', notDry],
+      ['Check routes after the deploy', notDry],
     ]);
-    for (const step of reading.filter((s) => !s.name?.startsWith('Deploy to'))) {
-      expect(step.if, step.name).toContain("inputs.dry-run != 'true'");
-    }
   });
 });

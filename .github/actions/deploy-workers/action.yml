@@ -180,8 +180,8 @@ runs:
     # Fails before anything uploads on a custom domain, a zone_id or bare-string route, a
     # pattern another Worker holds, or a production route change the dispatch did not
     # declare with `route-change`; a config with no route passes. Writes `command`, the deploy the
-    # next step runs (route-guard.mjs says when each is chosen). A Build Output release is read from
-    # its Worker config (BUILD_OUTPUT) and always takes `cf`.
+    # deploy step runs (route-guard.mjs says when each is chosen), and `leave-routes-out`. A Build Output
+    # release is read from its Worker config (BUILD_OUTPUT, the release's own tree) and always takes `cf`.
     - name: Check routes before the deploy
       id: guard-pre
       if: inputs.dry-run != 'true'
@@ -192,7 +192,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-        BUILD_OUTPUT: ${{ steps.target.outputs.layout == 'cf' && format('{0}/.cloudflare/output/v1', steps.target.outputs.deploy-dir) || '' }}
+        BUILD_OUTPUT: ${{ steps.target.outputs.config }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
 
     # Fails before anything uploads when the deploy would lose a Durable Object class Cloudflare holds for the Worker
@@ -210,22 +210,33 @@ runs:
         READER_DIR: ${{ steps.reader.outputs.dir }}
       run: node "$GITHUB_ACTION_PATH/class-guard.mjs"
 
+    # When the guard found the routes unchanged, takes them out of the config the deploy gets (leave-routes-out.mjs
+    # says why): for wrangler a copy of the wrangler config (`config`), for cf the Build Output restored into the
+    # deploy directory.
+    - name: Leave unchanged routes out of the deploy
+      id: routeless
+      if: steps.guard-pre.outputs.leave-routes-out == 'true'
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        READER_DIR: ${{ steps.reader.outputs.dir }}
+        DEPLOY_DIR: ${{ steps.target.outputs.deploy-dir }}
+      run: node "$GITHUB_ACTION_PATH/leave-routes-out.mjs"
+
     # WHICH COMMAND. When the route guard finds nothing but the Worker version to change
     # (`command` = versions; route-guard.mjs lists what it compares: routes, cron schedules,
     # workers.dev state, and what only `wrangler deploy` applies), the deploy is
     # `wrangler versions upload` then `wrangler versions deploy <id>@100%`. Neither writes a
-    # trigger. `wrangler deploy` PUTs the Worker's routes whenever the config declares any,
-    # even unchanged ones, so a deploy token that holds Workers Scripts Edit and only Workers
-    # Routes Read is refused on that PUT after the upload (gco-platform staging-leg run
-    # 41750120590). Anything else (`command` = deploy) still runs `wrangler deploy`, which then
-    # needs Workers Routes Edit; where routes change only through an admin path, that path runs
-    # first and this deploy then reads the routes unchanged. A config that declares no route
-    # always takes `wrangler deploy`, which then writes no route, so its earlier routes stay
-    # bound.
+    # trigger. Anything else (`command` = deploy) runs `wrangler deploy`, on the step above's copy
+    # of the config when the routes are unchanged (DEPLOY_CONFIG). So only a deploy that changes
+    # routes needs Workers Routes Edit; where routes change only through an admin path, that path
+    # runs first and this deploy then reads the routes unchanged. A config that declares no route
+    # always takes `wrangler deploy`, which then writes no route, so its earlier routes stay bound.
     #
-    # On the deploy path a route publish refused with Cloudflare's authentication error (code
-    # 10000) is named. The match is on the routes call, because a refused upload also returns
-    # 10000 and must not get this message.
+    # On the deploy path a route publish refused for want of a permission (code 10000, or "No
+    # access to the specified resource") is named. The match is on the routes call, because a
+    # refused upload returns the same and must not get this message.
     #
     # A dry run is `wrangler deploy --dry-run`, with `--outdir` so the summary can list what
     # would upload: wrangler resolves and bundles as either command would here, and stops before
@@ -242,6 +253,7 @@ runs:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         DRY_RUN: ${{ inputs.dry-run }}
         COMMAND: ${{ steps.guard-pre.outputs.command }}
+        DEPLOY_CONFIG: ${{ steps.routeless.outputs.config }}
       run: |
         # Not -e: the exit status is read from PIPESTATUS after tee.
         set +e -uo pipefail
@@ -281,12 +293,16 @@ runs:
             exit "$?"
             ;;
           deploy)
+            if [[ -n "$DEPLOY_CONFIG" ]]; then
+              trap 'rm -f "$DEPLOY_CONFIG"' EXIT
+              target+=(--config "$DEPLOY_CONFIG")
+            fi
             wrangler deploy "${target[@]}"
             status=$?
             if [[ "$status" -ne 0 ]]; then
               if grep -Eq '/(workers/scripts/[^/)]+|zones/[^/)]+/workers)/routes\)' "$log" &&
-                grep -q '\[code: 10000\]' "$log"; then
-                echo "::error::The route publish was refused (Cloudflare authentication error 10000): this token cannot write the Worker's routes. The new version is uploaded but serves on the old routes. Re-dispatch with a CLOUDFLARE_API_TOKEN that has Zone › Workers Routes › Edit on the zone (the shared organization token CLOUDFLARE__CI__WORKERS_RW_TOKEN has it), or apply the route change through the admin path first."
+                grep -Eq '\[code: 10000\]|No access to the specified resource' "$log"; then
+                echo "::error::The route publish was refused: this token cannot write the Worker's routes. The new version is uploaded but serves on the old routes. Re-dispatch with a CLOUDFLARE_API_TOKEN that has Zone › Workers Routes › Edit on the zone (the shared organization token CLOUDFLARE__CI__WORKERS_RW_TOKEN has it), or apply the route change through the admin path first."
               fi
             fi
             exit "$status"
@@ -343,7 +359,7 @@ runs:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         ENVIRONMENT: ${{ inputs.environment }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-        BUILD_OUTPUT: ${{ steps.target.outputs.layout == 'cf' && format('{0}/.cloudflare/output/v1', steps.target.outputs.deploy-dir) || '' }}
+        BUILD_OUTPUT: ${{ steps.target.outputs.config }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" post
 
     - name: Publish summary
@@ -358,6 +374,7 @@ runs:
         TARGETS: ${{ steps.read-back.outputs.targets }}
         ROUTES: ${{ steps.guard-post.outputs.routes }}
         COMMAND: ${{ steps.guard-pre.outputs.command }}
+        ROUTES_LEFT_OUT: ${{ steps.guard-pre.outputs.leave-routes-out }}
       run: |
         echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
         echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
@@ -373,6 +390,8 @@ runs:
         # crons or workers.dev publishes none either.
         if [ "$COMMAND" = versions ]; then
           NO_TARGETS='(none: versions deploy publishes no targets; routes above)'
+        elif [ "$ROUTES_LEFT_OUT" = true ]; then
+          NO_TARGETS='(none written: the routes above are unchanged)'
         elif [ "$COMMAND" = cf ]; then
           NO_TARGETS='(the Build Output triggers; routes above)'
         else
