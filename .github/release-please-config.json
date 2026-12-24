@@ -61,6 +61,12 @@
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["packages/eslint-rules/tests"]
     },
+    "packages/failed-queue": {
+      "release-type": "node",
+      "component": "failed-queue",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/failed-queue/tests"]
+    },
     "packages/i18n": {
       "release-type": "node",
       "component": "i18n",

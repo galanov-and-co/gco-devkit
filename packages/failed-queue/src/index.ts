@@ -1,0 +1,169 @@
+import { asWritten, contentType } from './body.js';
+import {
+  acknowledge,
+  listQueues,
+  peek,
+  pull,
+  push,
+  readMetrics,
+  type Access,
+  type NewMessage,
+  type PulledMessage,
+  type Queue,
+} from './cloudflare.js';
+
+/** The most messages Cloudflare takes or gives in one call. */
+const BATCH = 100;
+/** Cloudflare takes 256 KB (256,000 bytes) in one call, and adds up to 100 bytes of its own to each message. */
+const BATCH_BYTES = 250_000;
+const OWN_BYTES = 100;
+/** Far longer than one batch takes. After a stopped run, what it had pulled is free again when this is over. */
+const RESERVED_MS = 5 * 60_000;
+
+export interface FailedQueueSettings extends Access {
+  /** The first words of the queues' names, such as `gco-mail`. No other queue is touched. */
+  prefixes: readonly string[];
+  /** The environment's code, with which the queues' names end, such as `prod`. */
+  environment: string;
+}
+
+export interface FailedQueue {
+  name: string;
+  /** Cloudflare's count, which can lag behind. */
+  count: number;
+  /** When its oldest message was written, in milliseconds since 1970, or `null` if Cloudflare doesn't say. */
+  oldestAt: number | null;
+}
+
+export interface FailedMessage {
+  id: string;
+  /** When it was written, in milliseconds since 1970. */
+  writtenAt: number;
+  /** How often it has been pulled from the failed queue. */
+  tries: number;
+  /** What was written: a value, or a text. A body of another type stays as Cloudflare gave it. */
+  body: unknown;
+}
+
+/** The failed queues of the environment whose names start with one of the first words. */
+export async function showFailedQueues(settings: FailedQueueSettings): Promise<FailedQueue[]> {
+  const queues = await listQueues(settings);
+  const failed = queues.filter(({ queue_name: name }) => normalName(settings, name) !== undefined);
+  return Promise.all(
+    failed.map(async (queue) => {
+      const metrics = await readMetrics(settings, queue);
+      return {
+        name: queue.queue_name,
+        count: metrics.backlog_count,
+        oldestAt: metrics.oldest_message_timestamp_ms || null,
+      };
+    }),
+  );
+}
+
+/** Up to 100 messages of a failed queue, none of which is taken out. `more` says that there may be others. */
+export async function lookAtMessages(
+  settings: FailedQueueSettings,
+  name: string,
+): Promise<{ messages: FailedMessage[]; more: boolean }> {
+  normalNameOrThrow(settings, name);
+  const queue = find(await listQueues(settings), name);
+  const { backlog_count: count } = await readMetrics(settings, queue);
+  const messages = await peek(settings, queue, BATCH);
+  return {
+    messages: messages.map((message) => ({
+      id: message.id,
+      writtenAt: message.timestamp_ms,
+      tries: message.attempts,
+      body: (asWritten(message) ?? message).body,
+    })),
+    more: messages.length === BATCH || messages.length < count,
+  };
+}
+
+/**
+ * Writes the messages of a failed queue back to its normal queue, as many as lay there at the start or `limit` of them.
+ * Each is deleted only once it is written, so a run that stops halfway loses none, but a message can come twice.
+ */
+export async function sendAllAgain(
+  settings: FailedQueueSettings,
+  name: string,
+  limit = Infinity,
+): Promise<{ sent: number; left: number }> {
+  const normal = normalNameOrThrow(settings, name);
+  const queues = await listQueues(settings);
+  const from = find(queues, name);
+  const to = find(queues, normal);
+  const { backlog_count: atStart } = await readMetrics(settings, from);
+
+  const wanted = Math.min(atStart, limit);
+  let sent = 0;
+  while (sent < wanted) {
+    const pulled = await pull(settings, from, {
+      batch_size: Math.min(BATCH, wanted - sent),
+      visibility_timeout_ms: RESERVED_MS,
+    });
+    if (pulled.length === 0) break;
+    for (const part of inParts(pulled)) {
+      await push(
+        settings,
+        to,
+        part.map(({ message }) => message),
+      );
+      await acknowledge(
+        settings,
+        from,
+        part.map(({ leaseId }) => leaseId),
+      );
+      sent += part.length;
+    }
+  }
+  return { sent, left: Math.max(0, atStart - sent) };
+}
+
+/** `gco-mail-prod` for `gco-mail-failed-prod`, or `undefined` for a queue that isn't one of ours that failed. */
+function normalName(settings: FailedQueueSettings, name: string): string | undefined {
+  const { prefixes, environment } = settings;
+  const end = `-failed-${environment}`;
+  if (!name.endsWith(end)) return undefined;
+  const start = name.slice(0, -end.length);
+  const isOurs = prefixes.some((prefix) => start === prefix || start.startsWith(`${prefix}-`));
+  return isOurs ? `${start}-${environment}` : undefined;
+}
+
+function normalNameOrThrow(settings: FailedQueueSettings, name: string): string {
+  const normal = normalName(settings, name);
+  if (normal === undefined) throw new Error(`"${name}" isn't a failed queue of these settings`);
+  return normal;
+}
+
+function find(queues: Queue[], name: string): Queue {
+  const queue = queues.find(({ queue_name }) => queue_name === name);
+  if (!queue) throw new Error(`There is no queue ${name}`);
+  return queue;
+}
+
+interface Resend {
+  leaseId: string;
+  message: NewMessage;
+}
+
+/** The pulled messages in parts that Cloudflare takes in one write. Throws if one can't be written back unchanged. */
+function inParts(pulled: PulledMessage[]): Resend[][] {
+  const parts: Resend[][] = [];
+  let bytes = Infinity;
+  for (const raw of pulled) {
+    const message = asWritten(raw);
+    if (!message) {
+      throw new Error(`A message of type ${contentType(raw)} can't be written back unchanged`);
+    }
+    const size = new TextEncoder().encode(JSON.stringify(message.body)).length + OWN_BYTES;
+    if (bytes + size > BATCH_BYTES) {
+      parts.push([]);
+      bytes = 0;
+    }
+    parts.at(-1)?.push({ leaseId: raw.lease_id, message });
+    bytes += size;
+  }
+  return parts;
+}

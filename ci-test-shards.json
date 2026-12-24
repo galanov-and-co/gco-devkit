@@ -16,6 +16,7 @@
       "packages/agent-codex",
       "packages/do-scheduler",
       "packages/eslint-rules",
+      "packages/failed-queue",
       "packages/issues",
       "packages/llm",
       "packages/mail",
