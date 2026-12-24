@@ -68,6 +68,11 @@ interface ShellOptionsBase<Self> {
    */
   readonly deleteExternal?: (object: Self) => Promise<void> | void;
   /**
+   * The class's own values for `objectStatus()`, which lists them under `own`: what a sweep of the class reads. A class
+   * cannot declare `objectStatus()` itself.
+   */
+  readonly status?: (object: Self) => Promise<OwnStatus> | OwnStatus;
+  /**
    * Whether an erased object stays erased: every later call then returns `Gone`, `createObject()` included. Left out,
    * an erased object can be created again. A name that will be used again needs it left out.
    */
@@ -112,6 +117,9 @@ export function isGone(value: unknown): value is Gone {
   return typeof value === 'object' && value !== null && (value as Partial<Gone>).gone === true;
 }
 
+/** The values a class adds to its objects' status, by name. */
+export type OwnStatus = Readonly<Record<string, string | number | boolean | null>>;
+
 /** A point in the object's history, recorded just before a migration ran on it. */
 export interface MigrationBookmark {
   /** Cloudflare's point-in-time bookmark, which `restoreObject()` takes for 30 days. */
@@ -134,15 +142,19 @@ export interface Restored {
 }
 
 /**
- * `objectStatus()`'s answer: the schema version, the recent bookmarks, and the scheduler's status (the next alarm, the
- * pause, a trip with its recorded version, the failed tasks and the tasks being retried) in the shape do-scheduler's
- * `logSweepSummary` takes.
+ * `objectStatus()`'s answer: the schema version, the recent bookmarks, the running version, the class's own values, and
+ * the scheduler's status (the next alarm, the pause, a trip with its recorded version, the failed tasks and the tasks
+ * being retried) in the shape do-scheduler's `logSweepSummary` takes.
  */
 export interface ObjectStatus extends SchedulerStatus {
   /** The newest migration applied: its journal `when` and tag, or null when the class has none. */
   readonly schema: { readonly when: number; readonly tag: string | null } | null;
   /** The bookmarks recorded before the last migrations, newest first, at most 5. */
   readonly bookmarks: readonly MigrationBookmark[];
+  /** The version of the code the object runs, which can be older than the last deploy's; null when it is not bound. */
+  readonly version: WorkerVersionMetadata | null;
+  /** The values of the class's `status` hook; empty with none. */
+  readonly own: OwnStatus;
 }
 
 /** A class declared a `get` or `set` accessor, an entry point the guard cannot wrap: declare a method instead. */
@@ -250,7 +262,10 @@ const ON_NOT_SET_UP = new Set(['createObject', 'restoreObject']);
 /** The method that passes the guard on an object erased for good. */
 const ERASE = 'eraseObject';
 
-/** The type-only key of the class's task names, which `scheduleTask()`, `cancelTask()` and `readTask()` read from its type. */
+/**
+ * The type-only key of the class's task names, which `scheduleTask()`, `cancelTask()` and `readTask()` read from its
+ * type.
+ */
 declare const TASK_NAMES: unique symbol;
 
 /**
@@ -259,7 +274,10 @@ declare const TASK_NAMES: unique symbol;
  * `ObjectShell`, or `ObjectShell<never, Room>` when it passes hooks, which are otherwise given `unknown`.
  */
 export class ObjectShell<Name extends string = never, Self = unknown> extends DurableObject<Env> {
-  /** The class's task names, for the types of `scheduleTask()`, `cancelTask()` and `readTask()` alone: no such property exists. */
+  /**
+   * The class's task names, for the types of `scheduleTask()`, `cancelTask()` and `readTask()` alone: no such property
+   * exists.
+   */
   declare readonly [TASK_NAMES]?: Name;
 
   /** The class's Drizzle database. */
@@ -368,15 +386,22 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
   }
 
   /**
-   * The object's schema version, bookmarks and scheduler status, in the shape do-scheduler's `logSweepSummary` takes. It
-   * writes nothing; as the first call after a start it performs the start's pending re-arm, as every call does.
+   * The object's schema version, bookmarks, running version, own values and scheduler status, in the shape
+   * do-scheduler's `logSweepSummary` takes. It writes nothing; as the first call after a start it performs the start's
+   * pending re-arm, as every call does.
    */
   async objectStatus(): Promise<ObjectStatus> {
     const state = stateOf(this);
     const when = lastApplied(this.ctx);
     const entry = state.migrations.journal.entries.find((e) => e.when === when);
     const schema = when === undefined ? null : { when, tag: entry?.tag ?? null };
-    return { ...(await state.scheduler.status()), schema, bookmarks: bookmarksOf(this.ctx) };
+    return {
+      ...(await state.scheduler.status()),
+      schema,
+      bookmarks: bookmarksOf(this.ctx),
+      version: this.env.CF_VERSION_METADATA ?? null,
+      own: (await state.options.status?.(this)) ?? {},
+    };
   }
 
   /**
@@ -388,9 +413,9 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
   }
 
   /**
-   * Delegates to the scheduler, the object's one alarm owner. An alarm first awaits the erase, the create or the restore
-   * in flight: on an object then not set up it does nothing and leaves no alarm; after an erase or a restore that
-   * failed, the object is still set up and the scheduler runs the wake.
+   * Delegates to the scheduler, the object's one alarm owner. An alarm first awaits the erase, the create or the
+   * restore in flight: on an object then not set up it does nothing and leaves no alarm; after an erase or a restore
+   * that failed, the object is still set up and the scheduler runs the wake.
    */
   async alarm(): Promise<void> {
     const state = stateOf(this);
@@ -439,7 +464,9 @@ export async function scheduleTask<Name extends string>(
   return undefined;
 }
 
-/** Removes the class's task `name` for `target.ref` from `object`, if there is one, as do-scheduler's `cancelTask()`. */
+/**
+ * Removes the class's task `name` for `target.ref` from `object`, if there is one, as do-scheduler's `cancelTask()`.
+ */
 export async function cancelTask<Name extends string>(
   object: ObjectShell<Name, never>,
   name: NoInfer<Name>,
@@ -450,8 +477,8 @@ export async function cancelTask<Name extends string>(
 
 /**
  * Reads the class's task `name` for `target.ref` on `object`, as do-scheduler's `readTask()`: its `cron`, its next
- * `dueAt` and how often it was tried, or `null` when there is none. It writes nothing. A module function, not a member of the object, so no RPC caller
- * reaches it.
+ * `dueAt` and how often it was tried, or `null` when there is none. It writes nothing. A module function, not a member
+ * of the object, so no RPC caller reaches it.
  */
 export function readTask<Name extends string>(
   object: ObjectShell<Name, never>,
@@ -471,8 +498,8 @@ export function isCreating(object: object): boolean {
 }
 
 /**
- * The object's bookmark now, to save before a restore: `restoreObject()` goes back to it. Cloudflare keeps no history in
- * local development, where this throws. A module function, not a member of the object, so no RPC caller reaches it.
+ * The object's bookmark now, to save before a restore: `restoreObject()` goes back to it. Cloudflare keeps no history
+ * in local development, where this throws. A module function, not a member of the object, so no RPC caller reaches it.
  */
 export async function currentBookmark(object: object): Promise<string> {
   return stateOf(object).ctx.storage.getCurrentBookmark();
@@ -650,8 +677,9 @@ type Method = (this: object, ...args: unknown[]) => unknown;
 
 /**
  * The wrapper: on an object not set up or erased for good, the typed result (a 404 or a 410 for `fetch`); otherwise,
- * while the scheduler's start left the alarm's re-arm pending, the re-arm and then the method; with nothing pending, the method, called directly.
- * The re-arm clears its mark before its first await, so a method the call reaches inside itself is called directly.
+ * while the scheduler's start left the alarm's re-arm pending, the re-arm and then the method; with nothing pending,
+ * the method, called directly. The re-arm clears its mark before its first await, so a method the call reaches inside
+ * itself is called directly.
  */
 function guard(name: string, method: Method): Method {
   const wrapper = function (this: object, ...args: unknown[]): unknown {
@@ -725,8 +753,8 @@ async function recordBookmark(
 
 /**
  * Brings a set-up object's schema to the class's newest migration, once its bookmark is recorded: with no migrations
- * table nothing runs; a table with no row is older than any migration. A failure is logged, naming the object and the migrations being applied,
- * then rethrown; drizzle's migrator rolls them all back.
+ * table nothing runs; a table with no row is older than any migration. A failure is logged, naming the object and the
+ * migrations being applied, then rethrown; drizzle's migrator rolls them all back.
  */
 async function upgradeSchema(instance: object, ctx: DurableObjectState): Promise<void> {
   const state = stateOf(instance);

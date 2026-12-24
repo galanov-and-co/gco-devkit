@@ -829,7 +829,7 @@ describe('erase', () => {
     expect(await stub.eraseObject()).toEqual({ notSetUp: true, method: 'eraseObject' });
   });
 
-  it("objectStatus() reports the schema version and the scheduler's status", async () => {
+  it("objectStatus() reports the schema version, the running version and the scheduler's status", async () => {
     const stub = examples.get(examples.idFromName('erase-status'));
     await stub.createObject();
     const alarm = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
@@ -842,12 +842,23 @@ describe('erase', () => {
       failedTaskCount: 0,
       failedTasks: [],
       retryingTasks: [],
+      version: env.CF_VERSION_METADATA,
+      own: {},
     });
   });
 });
 
 // The scheduler across the create and the erase: the setup's `scheduleTask()`, an alarm during a held setup or a held
 // external delete, and a retried setup.
+it("objectStatus() lists the class's own values apart from the shell's, which they cannot replace", async () => {
+  const stub = env.FOR_GOOD_OBJECT.get(env.FOR_GOOD_OBJECT.idFromName('own-status'));
+  await stub.createObject();
+  await stub.write('a');
+  const status = await stub.objectStatus();
+  expect(status.own).toEqual({ items: 1, paused: 'mine' });
+  expect(status.paused).toBe(false);
+});
+
 describe('erase for good', () => {
   function forGood(name: string): DurableObjectStub<ForGoodObject> {
     return env.FOR_GOOD_OBJECT.get(env.FOR_GOOD_OBJECT.idFromName(name));

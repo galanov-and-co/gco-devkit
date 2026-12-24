@@ -366,8 +366,8 @@ The following variables are available in `.eta` template files:
 - `compose.cloudflare.yaml` service entry
 
 **Durable Object host** (`edge/workers/<host>/`)
-- A Worker with no route and no HTTP app; `src/object-shell.ts` gives each class its storage, schema upgrades and
-  scheduler
+- A Worker with no route and no HTTP app; `src/object-shell.ts` gives each class its storage, schema upgrades,
+  scheduler, restore to an earlier point and erase
 - A module per class, `src/<stem>.ts`, with its Drizzle migrations under `drizzle/<Class>/`
 - Wrangler config, Vitest (unit + integration with Cloudflare pool)
 - Docker setup, CI workflow (`worker-<host>-ci.yml`)
