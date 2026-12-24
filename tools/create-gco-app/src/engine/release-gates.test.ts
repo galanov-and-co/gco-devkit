@@ -17,6 +17,7 @@
  * - a matrix left empty by its excludes as ONE job with an empty `matrix.path`;
  * - the staging deploy's paths as what its dispatch step's own script, run under bash with a
  *   fake `gh`, sends to `deploy-staging.yml`;
+ * - `migrate-d1-staging`'s D1s as the `migrations-path` of each apply step whose own `if:` holds;
  * - every job that starts as succeeding, except where a case sets the result of
  *   `migrate-d1-staging` to `failure` or `cancelled`.
  */
@@ -46,6 +47,9 @@ interface JobState {
 }
 
 interface Step {
+  uses?: string;
+  if?: string;
+  with?: Record<string, string>;
   run?: string;
   env?: Record<string, string>;
 }
@@ -201,6 +205,14 @@ function dispatchedPaths(job: Job, state: Record<string, JobState>): string {
   }
 }
 
+/** The D1 packages the migration job applies: each apply step's path, when the step's own `if:` holds. */
+function migratedPaths(job: Job, state: Record<string, JobState>): string[] {
+  return (job.steps ?? [])
+    .filter((s) => s.uses?.includes('/apply-d1-migrations@'))
+    .filter((s) => s.if === undefined || truthy(evaluate(s.if, needsOf(job, state))))
+    .map((s) => s.with?.['migrations-path'] ?? '');
+}
+
 /**
  * One release run, job by job in `needs` order: `absent`, `skipped`, `runs`, the matrix paths
  * a matrix job starts, or the result `ended` sets for a job that starts. A job that starts
@@ -230,7 +242,9 @@ function simulate(jobs: Jobs, release: JobState, ended: Partial<Record<string, R
               ? JSON.stringify(matrixPaths(job, state))
               : name === 'deploy-staging'
                 ? dispatchedPaths(job, state)
-                : 'runs';
+                : name === 'migrate-d1-staging'
+                  ? JSON.stringify(migratedPaths(job, state))
+                  : 'runs';
     cells.push(`${label}=${cell}`);
   }
   return cells.join(' ');
@@ -286,7 +300,7 @@ function table(
   jobs: Jobs,
   migrateResult: 'failure' | 'cancelled' | undefined = undefined,
 ): { outcomes: string[]; expected: string[] } {
-  const hasD1 = set.databases.some((db) => db.type === 'd1');
+  const d1s = set.databases.filter((db) => db.type === 'd1');
   const ended = migrateResult === undefined ? {} : { 'migrate-d1-staging': migrateResult };
   const outcomes: string[] = [];
   const expected: string[] = [];
@@ -296,10 +310,12 @@ function table(
     const shipped = released.filter((c) => c.type !== 'mobile').map((c) => c.path);
     // A product of mobile apps alone renders no artifact jobs at all.
     const artifacts = !shipsArtifacts(set) ? 'absent' : shipped.length > 0 ? JSON.stringify(shipped) : 'skipped';
-    // Migrations run when the release names a worker or a D1 path, by exact path. D1 paths
-    // are not release packages, so among these subsets only a worker starts them.
-    const migrates = hasD1 && released.some((c) => c.type === 'worker');
-    const migrate = !hasD1 ? 'absent' : migrates ? (migrateResult ?? 'runs') : 'skipped';
+    // A D1 is migrated when the release names a worker that binds it, or the D1's own path, by exact path. D1
+    // paths are not release packages, so among these subsets only a binding worker starts a migration.
+    const bound = d1s.filter((db) => released.some((c) => c.bindings?.some((b) => b.kind === 'd1' && b.to === db.name)));
+    const migrates = bound.length > 0;
+    const migrated = JSON.stringify(bound.flatMap((db) => db.schemas.map(() => db.path)));
+    const migrate = d1s.length === 0 ? 'absent' : migrates ? (migrateResult ?? migrated) : 'skipped';
     // A migration that started and did not succeed holds the staging deploy back.
     const deploy = migrates && migrateResult !== undefined && artifacts !== 'absent' ? 'skipped' : artifacts;
     expected.push(`${label} upload=${artifacts} migrate=${migrate} deploy=${deploy}`);
@@ -334,12 +350,12 @@ const SETS: ComponentSet[] = [
     name: 'several mobile + api + web, with a D1 database',
     components: [
       { name: 'web', type: 'website', path: 'website/web' },
-      { name: 'api', type: 'worker', path: 'edge/workers/api' },
+      { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] },
       { name: 'svc', type: 'go', path: 'server/svc' },
       { name: 'rider', type: 'mobile', path: 'mobile/rider' },
       { name: 'driver', type: 'mobile', path: 'mobile/driver' },
     ],
-    databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] }],
+    databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] }],
   },
   {
     name: 'mobile only',
@@ -349,16 +365,38 @@ const SETS: ComponentSet[] = [
   {
     name: 'mobile only, with a D1 database',
     components: [{ name: 'app', type: 'mobile', path: 'mobile/app' }],
-    databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] }],
+    databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] }],
   },
   {
     // A released path that merely STARTS WITH a migration path must not start migrations.
     name: 'a component whose path extends a worker path, with a D1 database',
     components: [
-      { name: 'api', type: 'worker', path: 'edge/workers/api' },
+      { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] },
       { name: 'api-v2', type: 'website', path: 'edge/workers/api-v2' },
     ],
-    databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] }],
+    databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] }],
+  },
+  {
+    name: 'workers binding no D1, one, the other and both, beside a D1 nobody binds',
+    components: [
+      { name: 'web', type: 'worker', path: 'edge/workers/web' },
+      { name: 'api', type: 'worker', path: 'edge/workers/api', bindings: [{ kind: 'd1', to: 'main' }] },
+      { name: 'log', type: 'worker', path: 'edge/workers/log', bindings: [{ kind: 'd1', to: 'audit' }] },
+      {
+        name: 'all',
+        type: 'worker',
+        path: 'edge/workers/all',
+        bindings: [
+          { kind: 'd1', to: 'audit' },
+          { kind: 'd1', to: 'main' },
+        ],
+      },
+    ],
+    databases: [
+      { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public', 'billing'] },
+      { type: 'd1', name: 'audit', path: 'edge/d1/audit', schemas: ['public'] },
+      { type: 'd1', name: 'spare', path: 'edge/d1/spare', schemas: ['public'] },
+    ],
   },
   {
     name: 'no components yet',
@@ -368,7 +406,7 @@ const SETS: ComponentSet[] = [
 ];
 
 describe.each(SETS)('release.yml for $name', (set) => {
-  it('uploads and deploys exactly the non-mobile paths of every release, and migrates only on a worker or D1 path', async () => {
+  it('uploads and deploys exactly the non-mobile paths of every release, and migrates only the D1s a released worker binds', async () => {
     const { outcomes, expected } = table(set, await renderJobs(set));
     expect(outcomes).toEqual(expected);
   });
@@ -412,6 +450,16 @@ describe.each(SETS)('release.yml for $name', (set) => {
       expect(outcomes).toEqual(expected);
     },
   );
+});
+
+describe('release.yml D1 migrations', () => {
+  it('migrates a D1 whose own path is released, every schema, and no other', async () => {
+    const set = SETS.find((s) => s.name.startsWith('workers binding'));
+    if (set === undefined) throw new Error('fixture set missing');
+    expect(simulate(await renderJobs(set), releaseOf(['edge/d1/main']))).toContain(
+      'migrate=["edge/d1/main","edge/d1/main"]',
+    );
+  });
 });
 
 describe('the status-function model', () => {

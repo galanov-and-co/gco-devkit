@@ -1,14 +1,14 @@
 <!doctype html>
 <!--
-  media-lab contact sheet — plan step 4.1.
+  media-lab contact sheet.
 
   ONE SOURCE, TWO EMITTED FILES. `sheet.html` and `sheet.blind.html` are this
   file, byte-identical except for the single line marked below. The emitter
-  (`sheet.ts`, a parallel unit) copies this file verbatim for the sighted page
+  (`sheet.ts`) copies this file verbatim for the sighted page
   and substitutes exactly that one line's text content for the blind one, so
   `viewer.js` — the only script either page loads — serves both. Keeping the
   difference to one line is what makes "one viewer serves both" checkable
-  rather than aspirational: see contract.md §4.
+  rather than aspirational.
 
   ==> THE SUBSTITUTION POINT is the <script type="application/json"
       id="manifest-src"> element below. Its content is a JSON string naming the
@@ -16,14 +16,14 @@
       in the blind emission. Nothing else in this file differs between the two,
       and nothing else in this file may be templated.
 
-  NO EXTERNAL ASSET. Contract §4 fixes the emitted asset list at
+  NO EXTERNAL ASSET. The emitted asset list is fixed at
   `sheet.html`, `manifest.json` and `viewer.js`, so the styles live in the
   <style> block below rather than in a stylesheet, and no font, script or image
   is fetched from a network host. The page is opened over a static server on
-  http://localhost (decisions.md §9) and must render with the machine offline.
+  http://localhost and must render with the machine offline.
 
   DESIGN NOTES — the craft floor in portfolio/rules/design/foundation.md applies
-  (decisions.md §12 puts only the design-*direction* contract out of scope):
+  (only the design-*direction* contract is out of scope):
 
   - Grounded in the subject (§2): this surface is the darkroom contact sheet the
     tool is named for. A neutral dark surround is what image judging is done
@@ -43,7 +43,7 @@
     No webfont is available offline, so the families are local stacks; that is a
     constraint of the emitted-asset list, not a default reached for.
 
-  DESIGN NOTES — unit 2c (the overlay, zoom and the filters):
+  DESIGN NOTES — the overlay, zoom and the filters:
 
   - The overlay paragraph is set at the *product's* body step (17/1.55), scaled
     by how far each object is scaled down in its frame, so the text keeps the
@@ -121,7 +121,7 @@
         --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "IBM Plex Mono", monospace;
 
         /* Kept in sync with CELL_BOX_PX in viewer.js — the fixed box every
-           lazily-loaded image reserves before it decodes (step 4.14). */
+           lazily-loaded image reserves before it decodes. */
         --cell-box: 240px;
       }
 
@@ -269,7 +269,7 @@
         min-width: 0;
       }
 
-      /* Step 4.6: every replicate of one subject x arm cell sits in ONE row.
+      /* Every replicate of one subject x arm cell sits in ONE row.
          nowrap is load-bearing — "is the worst of these acceptable?" is only
          askable while the replicates are side by side. */
       .replicates {
@@ -305,7 +305,7 @@
         object-fit: contain;
       }
 
-      /* The lower third, reserved for the dummy paragraph (step 4.9, unit 2c). */
+      /* The lower third, reserved for the dummy paragraph. */
       .frame__overlay {
         position: absolute;
         inset: 66.667% 0 0;
@@ -344,7 +344,7 @@
         color: var(--ink-quiet);
       }
 
-      /* ---- Grading (unit 2b, steps 4.7/4.8). Additive: the tokens above are
+      /* ---- Grading. Additive: the tokens above are
              unchanged, and nothing here restyles what the shell already had. */
 
       .grading {
@@ -488,15 +488,15 @@
         background: color-mix(in oklch, var(--accent) 12%, transparent);
       }
 
-      /* ---- The overlay, zoom and filters (unit 2c, steps 4.9-4.11). Additive:
+      /* ---- The overlay, zoom and filters. Additive:
              every token above is unchanged, and nothing here restyles what the
-             shell or the grading unit already had. */
+             shell or grading already had. */
 
       /* The paragraph is set at the PRODUCT's body step (nightale's design
          system: 17/1.55, measure 56ch), multiplied by how far this object is
          scaled down in its frame — see overlayScale() in viewer.js. Setting
          17px flat in a 240px box would render the text several times larger
-         relative to the art than the reader ever sees it, and habit 4 would be
+         relative to the art than the reader ever sees it, and the overlay would be
          testing a caption instead of a page. */
       :root {
         --overlay-body: 17px;
@@ -675,7 +675,7 @@
       }
 
       /* Native resolution, and nothing may re-impose the grid's fixed box on
-         it: no width, no height, no object-fit. §10 forbids re-encoding, so no
+         it: no width, no height, no object-fit. Objects are never re-encoded, so no
          thumbnail exists and the full object is already the <img src> — face
          detail costs one scroll container and nothing else. */
       .zoom__frame {
@@ -714,8 +714,8 @@
       <p id="sheet-run">media-lab</p>
     </header>
 
-    <!-- Extension region: unit 2b's unsaved-grade indicator and unit 2c's
-         filter controls mount here. Empty in this unit, and hidden while it
+    <!-- Extension region: the unsaved-grade indicator and the
+         filter controls mount here. Empty in this file, and hidden while it
          stays empty. -->
     <div class="toolbar" id="sheet-toolbar"></div>
 

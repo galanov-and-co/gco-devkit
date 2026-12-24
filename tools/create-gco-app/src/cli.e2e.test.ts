@@ -833,6 +833,12 @@ if (INSTALL_MODE === 'linked') {
       expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
       const own = await hookFiles(projectDir);
       for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
+      // Step 10.2 pinned the released website from the lockfile this install wrote, before the initial commit.
+      const { stdout: committed } = await promisify(execFile)('git', ['ls-tree', '-r', '--name-only', 'HEAD'], {
+        cwd: projectDir,
+        env: gitEnv,
+      });
+      expect(committed.split('\n')).toContain('website/main/release-deps.txt');
 
       // tsc across all workspaces of the generated project.
       const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);

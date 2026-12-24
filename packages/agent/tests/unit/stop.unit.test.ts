@@ -1,6 +1,6 @@
-// run.stop() and run.kill() (RFC §14, D27) on the one stopping routine in src/stop.ts, which the step cap and a
-// session's error go through too: the interrupt, the timeout and the kill, `aborted` assigned by the core (D6), the
-// run's end fixed once it begins to end, our handlers' AbortSignal, late tool results (D7), and close() (D20).
+// run.stop() and run.kill() on the one stopping routine in src/stop.ts, which the step cap and a
+// session's error go through too: the interrupt, the timeout and the kill, `aborted` assigned by the core, the
+// run's end fixed once it begins to end, our handlers' AbortSignal, late tool results, and close().
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,7 +62,7 @@ async function stopWhen(
   return { ...reader, settled: how(run) };
 }
 
-describe('stop() (RFC §14)', () => {
+describe('stop()', () => {
   it('interrupts, records the usage a confirming fake reports in 10 ms, and logs exactly one run.stopped stopped', async () => {
     const { agent, fake, logged } = fakeSetup({
       attempts: [
@@ -186,7 +186,7 @@ describe('stop() (RFC §14)', () => {
     });
   }
 
-  /** An unacknowledged child's attempts, logged by its creator's call and item (D29 S1). */
+  /** An unacknowledged child's attempts, logged by its creator's call and item. */
   const ofItem = (logged: readonly LogEvent[], item: number) =>
     ofType(logged, 'model.attempted').filter((e) => e.callId !== undefined && e.item === item);
 
@@ -248,7 +248,7 @@ describe('stop() (RFC §14)', () => {
       outcome: 'aborted',
     });
     expect(timeline.lastIndexOf('turn.finished')).toBeLessThan(timeline.indexOf('run.stopped'));
-    // Interrupted at the stop, before its acknowledgement, and again at it (D27).
+    // Interrupted at the stop, before its acknowledgement, and again at it.
     expect(fake.callsOf('interrupt').filter((c) => c.session === 1)).toHaveLength(2);
     expect(fake.callsOf('kill')).toHaveLength(0);
   });
@@ -300,7 +300,7 @@ describe('stop() (RFC §14)', () => {
     const run = agent.run({ input: 'x', model: exact() });
     handle.run = run;
     const events = await collect(run);
-    // The stopped flag, checked before each cell: the top session and child 1 only (D27).
+    // The stopped flag, checked before each cell: the top session and child 1 only.
     expect(fake.callsOf('start').map((c) => c.session)).toEqual([0, 1]);
     expect(ids(logged)).toHaveLength(1);
     expect(ofItem(logged, 1)).toEqual([]);
@@ -466,7 +466,7 @@ describe('what stop() and kill() resolve', () => {
   );
 });
 
-describe('what a stopped and a killed turn log (D17)', () => {
+describe('what a stopped and a killed turn log', () => {
   const spend = {
     usage: { input: 700, cached: 40, output: 9 },
     cost: { usd: 0.0125, source: 'estimated' },
@@ -512,7 +512,7 @@ describe('what a stopped and a killed turn log (D17)', () => {
   });
 });
 
-describe('the core assigns aborted (D6)', () => {
+describe('the core assigns aborted', () => {
   /** A top session creating a child that is mid-turn when the run is stopped by `how`. */
   async function stoppedChild(child: FakeAttempt, how: (run: Run) => Promise<void>) {
     const setup = fakeSetup({
@@ -562,7 +562,7 @@ describe('the core assigns aborted (D6)', () => {
     expect(fake.callsOf('kill').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('control: with no interrupt() or kill(), a turn that ends transient after output is logged transient with a retry marker, then retried at its delay (D29 S5)', async () => {
+  it('control: with no interrupt() or kill(), a turn that ends transient after output is logged transient with a retry marker, then retried at its delay', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     // No jitter: the first delay is RETRY_DELAYS_MS[0].
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
@@ -628,7 +628,7 @@ describe('the core assigns aborted (D6)', () => {
   });
 });
 
-describe('close() (D20)', () => {
+describe('close()', () => {
   for (const how of ['stop', 'kill'] as const) {
     it(`after ${how}() of a run whose sessions all had output: one close() per session object, after run.stopped`, async () => {
       const { agent, fake, logged, timeline } = fakeSetup({
@@ -702,7 +702,7 @@ function midTurnChild(): FakeAttempt {
   return { turns: [[{ type: 'builtinToolCall' }, { type: 'hold' }]] };
 }
 
-describe('the stopping routine is one (D27)', () => {
+describe('the stopping routine is one', () => {
   /** The never-confirming vendor turn: the cap stops it at maxSteps 1, stop() at the test's call. */
   const neverConfirms = (): FakeAttempt => ({
     turns: [
@@ -832,7 +832,7 @@ describe('the stopping routine is one (D27)', () => {
   });
 });
 
-describe('late tool results (D7)', () => {
+describe('late tool results', () => {
   /** A handler that ignores its signal and resolves when the test says. */
   function slowTool() {
     let resolve: (value: string) => void = () => undefined;

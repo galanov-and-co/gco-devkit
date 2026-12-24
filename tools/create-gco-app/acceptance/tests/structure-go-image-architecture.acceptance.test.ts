@@ -39,7 +39,7 @@
  *     is NOT platform-pinned. Pinning it would ship the builder's architecture to
  *     every target and is the exact defect the whole change exists to remove.
  *
- * SCENARIO COVERAGE: iterates all §9 scenarios. Go-only (`go-only`, `multi-go`)
+ * SCENARIO COVERAGE: iterates every scenario in `SCENARIOS`. Go-only (`go-only`, `multi-go`)
  * and mixed (`full-stack`, `full-multi-stack`, `single-postgres`, …) renders each
  * assert the contract on every emitted Go Dockerfile; Node-only and empty
  * renders (`root-only`, `single-worker`, `website-only`, `mobile-only`, …)

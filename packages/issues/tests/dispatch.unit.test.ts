@@ -44,7 +44,7 @@ describe('dispatch', () => {
     expect(calls).toEqual([]);
   });
 
-  describe('renders every value list from the schema, so a display rename needs no code diff (D14)', () => {
+  describe('renders every value list from the schema, so a display rename needs no code diff', () => {
     const renamed = mutatedSchema((raw) => {
       const option = (field: string, key: string): Record<string, unknown> =>
         raw.fields.find((entry) => entry['key'] === field)!.options!.find((entry) => entry['key'] === key)!;

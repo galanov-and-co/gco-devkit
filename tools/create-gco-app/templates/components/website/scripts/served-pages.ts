@@ -3,7 +3,7 @@
  *
  * A static build writes every page into `dist/`, and the checks read them there. An SSR build (`output: 'server'`)
  * writes none: the built Worker renders each page on request. So in SSR mode this module starts that Worker under
- * `wrangler dev`, fetches every page of the sitemap it serves and every page the build listed in its
+ * `astro preview`, fetches every page of the sitemap it serves and every page the build listed in its
  * `SERVER_PAGES_FILE` (each language's, the sitemap's unindexed ones included), and writes what the Worker answered
  * into {@link SERVED_PAGES_DIR}, beside a copy of the client assets. That directory has the layout a static build's
  * `dist/` has, URL path for file path, so `test:build`, `performance:page-weight` and `seo:check` read it as they
@@ -38,6 +38,7 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 
 import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
+import { BUILD_OUTPUT } from './build-release.ts';
 import { detectFrontendMode } from './frontend-mode.ts';
 import { SERVER_PAGES_FILE } from './server-pages.ts';
 
@@ -79,38 +80,41 @@ function htmlFiles(root: string): number {
 const START_TIMEOUT_MS = 90_000;
 
 /**
- * What an SSR build writes, by Astro's `outDir` (`dist/` for the only website, `dist/<name>/` for one of several):
- * the Worker config the build generates, the client assets, laid out by URL path from the site root, and the page
- * list (`./server-pages.ts`).
+ * What an SSR build writes. The Cloudflare Vite plugin writes the Build Output (`.cloudflare/output/v1/`): its
+ * `config.json`, and the Worker's assets, laid out by URL path from the site root. Astro's `outDir` (`dist/` for the
+ * only website, `dist/<name>/` for one of several) keeps the page list (`./server-pages.ts`).
  */
 export function ssrBuildPaths(componentDir: string): {
   config: string;
   assets: string;
   pages: string;
 } {
-  const outDir = path.join(componentDir, 'dist', COMPONENT_ROOT);
+  const output = path.join(componentDir, BUILD_OUTPUT);
   return {
-    config: path.join(outDir, 'server', 'wrangler.json'),
-    assets: path.join(outDir, 'client'),
-    pages: path.join(outDir, SERVER_PAGES_FILE),
+    config: path.join(output, 'config.json'),
+    assets: path.join(output, 'workers', 'default', 'assets'),
+    pages: path.join(componentDir, 'dist', COMPONENT_ROOT, SERVER_PAGES_FILE),
   };
 }
 
 /**
- * The identity of the build in Astro's `outDir`: a SHA-256 over the path, length and bytes of every file in it. Two
- * builds with the same key are the same build. The state `wrangler dev` keeps beside the config (`.wrangler/`) is not part
- * of the build.
+ * The identity of the SSR build: a SHA-256 over the path, length and bytes of every file in its Build Output, and of
+ * its page list. Two builds with the same key are the same build. Local state a dev server keeps (`.wrangler/`) is not
+ * part of the build.
  */
 export function buildKey(componentDir: string): string {
-  const outDir = path.join(componentDir, 'dist', COMPONENT_ROOT);
-  const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
+  const files = readdirSync(path.join(componentDir, BUILD_OUTPUT), {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile())
-    .map((entry) => path.relative(outDir, path.join(entry.parentPath, entry.name)))
-    .filter((file) => !file.split(path.sep).includes('.wrangler'))
-    .sort();
+    .map((entry) => path.relative(componentDir, path.join(entry.parentPath, entry.name)))
+    .filter((file) => !file.split(path.sep).includes('.wrangler'));
+  const pages = ssrBuildPaths(componentDir).pages;
+  if (existsSync(pages)) files.push(path.relative(componentDir, pages));
   const hash = createHash('sha256');
-  for (const file of files) {
-    const bytes = readFileSync(path.join(outDir, file));
+  for (const file of files.sort()) {
+    const bytes = readFileSync(path.join(componentDir, file));
     hash.update(`${file}\0${bytes.length}\0`).update(bytes);
   }
   return hash.digest('hex');
@@ -135,7 +139,7 @@ async function freePort(): Promise<number> {
 /** The built Worker, served on `origin`. */
 export interface BuiltWorker {
   readonly origin: string;
-  /** Stops `wrangler dev` and the workerd it started. */
+  /** Stops `astro preview` and the workerd it started. */
   stop(): Promise<void>;
 }
 
@@ -144,14 +148,14 @@ function stopGroup(child: ChildProcess): Promise<void> {
     if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined)
       return resolve();
     child.once('exit', () => resolve());
-    // The child leads its own process group (`detached`), so this reaches the workerd wrangler started too.
+    // The child leads its own process group (`detached`), so this reaches the workerd the preview started too.
     process.kill(-child.pid, 'SIGTERM');
   });
 }
 
 /**
- * The SSR build's Worker under `wrangler dev`, on a free local port, once it answers. Its generated config is
- * passed with `-c` and no `--env`: a `CLOUDFLARE_ENV` build has already flattened its environment into it.
+ * The SSR build's Worker under `astro preview`, on a free local port, once it answers. The preview serves the Build
+ * Output as built, in the mode it was built in: the plain `pnpm build` builds `development`.
  */
 export async function startBuiltWorker(componentDir: string = process.cwd()): Promise<BuiltWorker> {
   const { config } = ssrBuildPaths(componentDir);
@@ -163,7 +167,9 @@ export async function startBuiltWorker(componentDir: string = process.cwd()): Pr
   const origin = `http://127.0.0.1:${port}`;
   const child = spawn(
     'pnpm',
-    ['exec', 'wrangler', 'dev', '-c', config, '--ip', '127.0.0.1', '--port', String(port)],
+    // `--ignore-lock`: under a detected agent, Astro backgrounds the preview and the foreground exits 0, leaving a
+    // server this process group cannot stop.
+    ['exec', 'astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
     {
       cwd: componentDir,
       detached: true,
@@ -179,7 +185,7 @@ export async function startBuiltWorker(componentDir: string = process.cwd()): Pr
   while (Date.now() < deadline) {
     if (child.exitCode !== null)
       throw new Error(
-        `wrangler dev exited ${child.exitCode} before it served:\n${output.slice(-3000)}`,
+        `astro preview exited ${child.exitCode} before it served:\n${output.slice(-3000)}`,
       );
     try {
       await fetch(`${origin}${COMPONENT_ROOT}robots.txt`, { signal: AbortSignal.timeout(2_000) });
@@ -190,7 +196,7 @@ export async function startBuiltWorker(componentDir: string = process.cwd()): Pr
   }
   await worker.stop();
   throw new Error(
-    `wrangler dev did not answer on ${origin} within ${START_TIMEOUT_MS / 1000} s:\n${output.slice(-3000)}`,
+    `astro preview did not answer on ${origin} within ${START_TIMEOUT_MS / 1000} s:\n${output.slice(-3000)}`,
   );
 }
 

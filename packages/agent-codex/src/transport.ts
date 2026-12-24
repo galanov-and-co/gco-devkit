@@ -1,7 +1,7 @@
-// JSON-RPC over the stdio of one `codex app-server` process, one per session (D20), framed one JSON object per line
-// with no `jsonrpc` member, as the app-server writes it. The process gets D15's allowlisted environment plus
-// `CODEX_HOME`, a session's `childEnv` entry for it winning (D29), `-c forced_login_method="chatgpt"` (D15) and
-// the fixed `features.*=false` pairs (D29). A spawn `error` and an exit each reject every pending call and fire the
+// JSON-RPC over the stdio of one `codex app-server` process, one per session, framed one JSON object per line
+// with no `jsonrpc` member, as the app-server writes it. The process gets the allowlisted environment plus
+// `CODEX_HOME`, a session's `childEnv` entry for it winning, `-c forced_login_method="chatgpt"` and
+// the fixed `features.*=false` pairs. A spawn `error` and an exit each reject every pending call and fire the
 // exit handlers, once, whichever comes first (the defect gco-devkit#481 found in `llm`).
 import { childEnv, codex, pick } from '@galanov-and-co/agent/harness';
 import {
@@ -15,8 +15,8 @@ import { createInterface } from 'node:readline';
 import { codexBinary } from './binary.js';
 
 /**
- * The app-server's arguments: the login is the CLI's ChatGPT one, never an API key (D15), and two features are off
- * for the whole process (D29). With plugins on, every app-server starts a curated-plugin sync before any thread
+ * The app-server's arguments: the login is the CLI's ChatGPT one, never an API key, and two features are off
+ * for the whole process. With plugins on, every app-server starts a curated-plugin sync before any thread
  * exists: a `git ls-remote` and clone of the vendor's plugin repository into `CODEX_HOME/.tmp` that outlive the
  * process, and a remote plugin catalog fetch. The shell snapshot runs a `zsh -lc` that sources the user's `.zshrc`
  * and can outlive the process; a thread's own `features` table replaces this one, so `config.ts` turns it off there
@@ -71,18 +71,18 @@ export interface CodexTransport {
   onRequest(handler: (method: string, params: unknown) => Promise<unknown>): void;
   onExit(handler: (exit: Exit) => void): void;
   onFrame(listener: (frame: Frame) => void): void;
-  /** Ends the process's stdin, which starts its EOF cleanup (D20). */
+  /** Ends the process's stdin, which starts its EOF cleanup. */
   endInput(): void;
   /** SIGKILL. */
   kill(): void;
 }
 
 export interface TransportOptions {
-  /** The session's `childEnv` (D29): only the names the declaration's `env` lists pass. */
+  /** The session's `childEnv`: only the names the declaration's `env` lists pass. */
   readonly childEnv?: Readonly<Record<string, string>>;
 }
 
-/** Makes one transport, one app-server, per session (D20). */
+/** Makes one transport, one app-server, per session. */
 export type TransportFactory = (options: TransportOptions) => CodexTransport;
 
 export type Spawn = (
@@ -95,7 +95,7 @@ export type Spawn = (
 
 export interface StdioDeps {
   readonly spawn?: Spawn;
-  /** The binary's absolute path; throws when it is missing (D14). */
+  /** The binary's absolute path; throws when it is missing. */
   readonly binary?: () => string;
 }
 
@@ -258,7 +258,7 @@ function exitError(exit: Exit): Error {
   return new Error(`the Codex app-server exited (${how})`);
 }
 
-/** The real factory: spawns the pinned binary with D15's environment for each session. */
+/** The real factory: spawns the pinned binary with the allowlisted environment for each session. */
 export function stdioTransport(deps: StdioDeps = {}): TransportFactory {
   return (options) => {
     const command = (deps.binary ?? codexBinary)();

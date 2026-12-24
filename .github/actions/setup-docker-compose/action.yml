@@ -1,0 +1,29 @@
+name: Setup Docker Compose
+description: >-
+  Install the pinned Docker Compose plugin when the runner has none. Does nothing where `docker compose` already works
+  (a GitHub-hosted runner, a runner image that bakes it). Needs the Docker CLI, curl and passwordless sudo.
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Docker Compose (if it is absent)
+      shell: bash
+      env:
+        # Renovate moves the version and the checksum together (renovate.json, the `docker/compose` manager). The
+        # checksum is the linux-aarch64 asset's: every runner without the plugin is arm64.
+        COMPOSE_VERSION: v5.8.1
+        COMPOSE_SHA256: e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
+      run: |
+        set -euo pipefail
+        if docker compose version; then exit 0; fi
+        if [ "$(uname -m)" != aarch64 ]; then
+          echo "::error title=Setup Docker Compose::only the linux-aarch64 plugin is pinned, and this runner is $(uname -m)"
+          exit 1
+        fi
+        plugin="$RUNNER_TEMP/docker-compose"
+        curl -fsSL --retry 3 -o "$plugin" \
+          "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-aarch64"
+        echo "${COMPOSE_SHA256}  ${plugin}" | sha256sum -c -
+        # A system plugin directory, so a step that sets its own HOME or DOCKER_CONFIG still finds it.
+        sudo install -D -m 0755 "$plugin" /usr/local/lib/docker/cli-plugins/docker-compose
+        docker compose version

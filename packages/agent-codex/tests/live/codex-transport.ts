@@ -1,7 +1,8 @@
-// A recording transport factory for Codex's live cases and record mode (D3): it wraps the real stdio transport and
-// keeps, per app-server spawn in order, every frame sent and received and how the process ended. It appends each
-// spawn's pid to the file `AGENT_LIVE_PIDS` names (processes.ts), registers each
-// rollout a `thread/start` or `thread/resume` answer names for the file's teardown, and calls the output listener at each spawn's first output: its first agent text or output item (D3).
+// A recording transport factory for Codex's live cases and record mode: it wraps the real stdio transport and keeps,
+// per app-server spawn in order, every frame sent and received and how the process ended. It appends each spawn's pid
+// to the file `AGENT_LIVE_PIDS` names (processes.ts), registers each rollout a `thread/start` or `thread/resume` answer
+// names for the file's teardown, and calls the output listener at each spawn's first output: its first agent text or
+// output item.
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +29,7 @@ export const CODEX_VERSION: string = (
 /**
  * One frame on the wire, as the adapter sent or received it; or the recorder's own `mcpServerStatus/list` answer,
  * the vendor's report of the thread's MCP tools, which no adapter frame carries and replay never sends. `seq` is the
- * frame's place among every spawn's frames, so replay keeps the order across app-servers (D29 S1's parallel children).
+ * frame's place among every spawn's frames, so replay keeps the order across app-servers (parallel children).
  */
 export type CodexFrame = (
   | { readonly sent: Readonly<Record<string, unknown>> }
@@ -47,7 +48,7 @@ export interface Spawned {
   end?: RecordingEnd;
 }
 
-/** The notification and item types that are a turn's output (D3): text, or a tool call, built-in ones included. */
+/** The notification and item types that are a turn's output: text, or a tool call, built-in ones included. */
 const OUTPUT_ITEMS = new Set([
   'agentMessage',
   'commandExecution',
@@ -73,7 +74,7 @@ export interface CodexRecorder {
   frames(): CodexFrame[];
   /** The live transports, in spawn order. */
   readonly transports: CodexTransport[];
-  /** Sets the listener, replacing any earlier one, called at each spawn's first output (D3). */
+  /** Sets the listener, replacing any earlier one, called at each spawn's first output. */
   watchOutput(listener: () => void): void;
   reset(): void;
 }
@@ -87,7 +88,7 @@ export function recordingTransport(base: TransportFactory = stdioTransport()): C
   const spawns: Spawned[] = [];
   const transports: CodexTransport[] = [];
   let seq = 0;
-  // The machine's MCP server names, as `server-<n>` throughout one recording (D3).
+  // The machine's MCP server names, as `server-<n>` throughout one recording.
   const servers = new ServerNames();
   let outputListener: () => void = () => undefined;
   const transport: TransportFactory = (options) => {
@@ -95,7 +96,7 @@ export function recordingTransport(base: TransportFactory = stdioTransport()): C
     spawns.push(spawned);
     const inner = base(options);
     spawned.pid = inner.pid;
-    // Every app-server a live Codex case spawns passes here: its pid goes to the `AGENT_LIVE_PIDS` file (Phase 9 E2).
+    // Every app-server a live Codex case spawns passes here: its pid goes to the `AGENT_LIVE_PIDS` file.
     if (inner.pid !== undefined) appendCaptured(inner.pid);
     transports.push(inner);
     const requests = new Map<unknown, string>();
@@ -108,7 +109,7 @@ export function recordingTransport(base: TransportFactory = stdioTransport()): C
         frame.direction === 'received' && raw['method'] === undefined
           ? requests.get(raw['id'])
           : undefined;
-      // The machine's config stays off the recording: the adapter reads only the server names (D11), kept as
+      // The machine's config stays off the recording: the adapter reads only the server names, kept as
       // placeholders.
       if (method === 'config/read' && 'result' in raw) {
         raw['result'] = minimiseConfigRead(raw['result']);

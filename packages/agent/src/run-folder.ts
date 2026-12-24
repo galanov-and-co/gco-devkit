@@ -1,6 +1,6 @@
-// The run folder, `<root>/agent/<runId>/` (D16; root is `os.tmpdir()` on the server). Created with the first file
+// The run folder, `<root>/agent/<runId>/` (root is `os.tmpdir()` on the server). Created with the first file
 // written, so a run with none leaves nothing behind. The package never deletes it.
-// Paths are joined as strings: `node:fs` is on the edge allowlist and `node:path` is not (D21, D29).
+// Paths are joined as strings: `node:fs` is on the edge allowlist and `node:path` is not.
 //
 // This module loads no file system. The build that makes a run folder hands it one, and there is no default: the
 // server build hands Node's own `node:fs` (src/host.server.ts), and the edge build hands src/runtime-fs.ts, which

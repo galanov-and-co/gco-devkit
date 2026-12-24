@@ -4,7 +4,9 @@
 # changes `scaffold-list.json`'s hashes, and Renovate cannot run `acceptance:inventory:write`. This workflow runs it
 # on each push to a `renovate/**` branch and uploads the records' `git diff`; `devkit-renovate-records-push.yml`,
 # which GitHub runs only from `main`'s file, decides with `main`'s `renovate-records.mjs check` whether that diff may
-# be pushed, and pushes it as the organisation's GitHub App.
+# be pushed, and pushes it with the built-in token, as the records bot. The release-age cleanup's branch gets the same:
+# deleting an expired exception from the scaffold's workspace template changes the records too (gco-portfolio's
+# `release-age-exceptions.yml`).
 #
 # A RENOVATE BRANCH IS UNTRUSTED CODE: the install runs every install script of the bumped packages, and writing the
 # records loads them again. So this job holds no secret (`contents: read`, nothing else), persists no credential in
@@ -15,7 +17,7 @@ name: Renovate records
 
 on:
   push:
-    branches: ["renovate/**"]
+    branches: ["renovate/**", "release-age-exceptions/remove"]
 
 permissions:
   contents: read
@@ -53,6 +55,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Before the first `node` call: a runner image need not ship Node. Hosted-only Actions caches
+      # (reusable-workflows.md §11).
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
       # The branch's own copy of the script: it reports whether to go on, and when the branch moved the catalog's
       # wrangler, and the catalog's vitest-plugin pins that same wrangler, it rewrites the worker compat date's record
       # from the registry, so the records below take that date.
@@ -64,18 +77,6 @@ jobs:
 
       # Every step below runs only when a mapped source changed: a push that changes no template output (agent vendor
       # pins, devkit's own workflows, a devkit package bump) ends here, before the install.
-      - name: Setup pnpm
-        if: ${{ steps.changed.outputs.mapped == 'true' }}
-        uses: pnpm/action-setup@v6
-
-      # Hosted-only Actions caches (reusable-workflows.md §11).
-      - name: Setup Node.js
-        if: ${{ steps.changed.outputs.mapped == 'true' }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26.13.1
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-
       - name: Install dependencies
         if: ${{ steps.changed.outputs.mapped == 'true' }}
         run: node ci-install.mjs --frozen-lockfile

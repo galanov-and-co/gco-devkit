@@ -1,8 +1,8 @@
 /**
- * A drill product (phase-12-drill.md "Sample"): a directory `translate` runs in, holding the sample's `i18n/en.json`
- * and `i18n/brief.md` and a `.gco.spec.json` whose product set is the languages named, at `maxTier: 3` with every
- * other registry language omitted. It has no components, so it keeps a catalog for each language and pseudo-locale.
- * Each row of a run gets its own product, since `translate` skips a unit its lock already holds.
+ * A drill product: a directory `translate` runs in, holding the sample's `i18n/en.json` and `i18n/brief.md` and a
+ * `.gco.spec.json` whose product set is the languages named, at `maxTier: 3` with every other registry language
+ * omitted. It has no components, so it keeps a catalog for each language and pseudo-locale. Each row of a run gets
+ * its own product, since `translate` skips a unit its lock already holds.
  *
  * `pnpm exec tsx drill/product.ts <dir> <tag,…>` writes it; the directory must not exist. Then `gco-i18n sync` in it
  * creates the catalogs `translate`'s preflight needs.

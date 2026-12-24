@@ -1,4 +1,4 @@
-// Claude's error kinds (D6, D15, D19, D29 S1). A turn ends in error on a result with `is_error: true`, its kind from
+// Claude's error kinds. A turn ends in error on a result with `is_error: true`, its kind from
 // the last typed `error` of an `is_api_error_message` assistant message before it, `transient` with none; a limit
 // carries the last `rate_limit_event`'s reset time; a refusal message ends the session; an iterator throw with no
 // result before it is `transient`. No message names a delay before our retry, so no error carries `retryAfterMs`
@@ -25,7 +25,7 @@ const KINDS: Readonly<Record<string, ErrorKind>> = {
   invalid_request: 'invalid',
 };
 
-/** D15's table: the kind of a typed `SDKAssistantMessageError`; any value it does not list is `unknown`. */
+/** The kind of a typed `SDKAssistantMessageError`; any value it does not list is `unknown`. */
 export function typedErrorKind(error: string): ErrorKind {
   return Object.hasOwn(KINDS, error) ? KINDS[error]! : 'unknown';
 }
@@ -74,7 +74,7 @@ export class ClaudeErrors {
 
   /**
    * A result: the turn's error, or `undefined` when the turn succeeded. `acknowledged`: the attempt's init came
-   * before it; a resumed start's `error_during_execution` with none is a transcript the CLI could not load (D15).
+   * before it; a resumed start's `error_during_execution` with none is a transcript the CLI could not load.
    */
   result(result: SDKResultMessage, acknowledged: boolean): AgentError | undefined {
     const typed = this.typed;

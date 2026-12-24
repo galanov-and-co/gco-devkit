@@ -1,4 +1,4 @@
-// The `transient` retry (D29 S5): after the acknowledgement, and on the last cell left before it. Fake timers only;
+// The `transient` retry: after the acknowledgement, and on the last cell left before it. Fake timers only;
 // every wait is a timer the test advances, never the wall clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -52,7 +52,7 @@ const cutOff = (afterText: boolean, extra: Partial<FakeAttempt> = {}): FakeAttem
 const retryFinished = (logged: readonly LogEvent[]) =>
   ofType(logged, 'turn.finished').filter((event) => event.retry !== undefined);
 
-describe('a transient failure after the acknowledgement (D29 S5)', () => {
+describe('a transient failure after the acknowledgement', () => {
   for (const afterText of [true, false]) {
     it(`is retried once the failed session's close() has settled, ${afterText ? 'after text' : 'before any text'}`, async () => {
       random(0.5);
@@ -325,7 +325,7 @@ describe('a transient failure after the acknowledgement (D29 S5)', () => {
   }
 });
 
-describe('a transient failure before the acknowledgement (D29 S5)', () => {
+describe('a transient failure before the acknowledgement', () => {
   const beforeAck: FakeAttempt = { turns: [[transient()]] };
 
   it('retries the last cell left, three model.attempted with retry, then fails the run transient with retries 3', async () => {
@@ -402,7 +402,7 @@ describe('a transient failure before the acknowledgement (D29 S5)', () => {
   });
 });
 
-describe('a stop that lands as the retry is marked, before its wait began (D29 S5)', () => {
+describe('a stop that lands as the retry is marked, before its wait began', () => {
   // The event sink runs inside the core's own logging call, so the stop is entered before the wait is.
   for (const how of ['stop', 'kill'] as const)
     for (const [where, attempt, marked] of [
@@ -514,7 +514,7 @@ describe('what a harness reports for a turn its error cut off', () => {
   });
 });
 
-describe('a turn whose error says no request left (decision 22)', () => {
+describe('a turn whose error says no request left', () => {
   const unsent = (extra: Partial<Extract<FakeStep, { type: 'error' }>> = {}): FakeStep =>
     transient({ sent: false, ...extra });
 

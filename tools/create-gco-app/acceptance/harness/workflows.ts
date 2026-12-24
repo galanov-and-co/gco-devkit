@@ -10,12 +10,12 @@
  * scaffolder never emits, and pure-content tests over the scaffold would never
  * notice.
  *
- * THE §2 RULE this enforces: "every check must be auto-invoked somewhere, and
+ * THE RULE this enforces: "every check must be auto-invoked somewhere, and
  * is the SAME command in CI and locally." Concretely for the structure tier: every CI `run:`
  * step that invokes a PROJECT SCRIPT (`pnpm <script>` / `pnpm run <script>` /
  * `pnpm --filter X <script>` / `make <target>`) MUST map to a real script in
  * the right scaffolded `package.json` or a real `Makefile` target. A
- * project-script step with no scaffolded counterpart is a §2 violation.
+ * project-script step with no scaffolded counterpart is a violation.
  *
  * THE PIPELINE (this file):
  *   parse caller workflow
@@ -338,7 +338,7 @@ function readJobWith(rawJob: unknown): Record<string, string> {
 
 /**
  * Patterns that mark a `run:` step as INFRASTRUCTURE — setup that is NOT a
- * project verification check and so is exempt from the §2 "maps to a scaffolded
+ * project verification check and so is exempt from the "maps to a scaffolded
  * script" rule. Each is a substring/prefix test against the FIRST meaningful
  * command line of the `run:` body.
  *

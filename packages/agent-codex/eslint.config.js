@@ -9,7 +9,7 @@ export default defineConfig([
       'node_modules',
       'dist',
       'coverage',
-      // Generated from the pinned Codex binary (D14), committed as it comes.
+      // Generated from the pinned Codex binary, committed as it comes.
       'src/protocol',
     ],
   },
@@ -41,7 +41,7 @@ export default defineConfig([
     },
   },
 
-  // The contract suite's tiers (D3): `*.contract.test.ts` replays recordings, `*.live.test.ts` calls the vendor.
+  // The contract suite's tiers: `*.contract.test.ts` replays recordings, `*.live.test.ts` calls the vendor.
   // The shared pattern knows unit, integration, e2e and vrt only, and `createTestConfig` sets it after its own
   // `additionalRules`, so the package's pattern is a later block.
   {

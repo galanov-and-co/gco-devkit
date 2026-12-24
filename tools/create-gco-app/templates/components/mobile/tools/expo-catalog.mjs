@@ -469,11 +469,11 @@ export const BOUNDARY_EXCLUSIONS = [];
  * carries duplicates it does not name.
  *
  * FIVE ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
- * mobile-only apps on SDK 58.1.0, `@expo/metro`, `@react-native/normalize-colors`,
- * `pretty-format`, `@sentry/cli` and `flow-parser` are packages asked for at RANGES
- * THAT DO NOT INTERSECT — there is no version to dedupe to, so an override could
- * only force some package outside its own declared range, silently, since
- * overrides are not peer-checked.
+ * mobile-only apps on SDK 58.1.2, `@react-native/asset-utils`,
+ * `@react-native/normalize-colors`, `pretty-format`, `@sentry/cli` and `flow-parser`
+ * are packages asked for at RANGES THAT DO NOT INTERSECT — there is no version to
+ * dedupe to, so an override could only force some package outside its own declared
+ * range, silently, since overrides are not peer-checked.
  *
  * What makes all five cheap is the same fact: the hazard the assertion exists to
  * catch — an invalid hook call, or two native module registries — is a
@@ -491,27 +491,27 @@ export const BOUNDARY_EXCLUSIONS = [];
  */
 export const SINGLETON_EXCLUSIONS = [
   {
-    name: '@expo/metro',
+    name: '@react-native/asset-utils',
     reason:
-      "Expo's Metro bundle, at 58.0.0 and 58.1.0. `expo@58.1.0` declares `~58.0.0`; " +
-      '`@expo/cli@58.1.23`, reached through the `@expo/cli` caret (`^58.1.19`) the pinned SDK ' +
-      'cannot fix, and the `@expo/metro-config@58.0.25` it pins both declare `~58.1.0`. The ' +
-      'tildes DO NOT INTERSECT. The CLI bundles through its own `@expo/metro-config`, so the ' +
-      'bundler runs on one copy; it runs at build time, never in the app bundle.',
+      'the Android asset path helpers Metro and the Expo CLI use at build time, at 0.88.1 and ' +
+      '0.88.2, each an EXACT pin: `expo-updates@58.0.23`, the newest release the SDK blesses, ' +
+      'pins 0.88.1, while `@react-native/community-cli-plugin@0.88.2` and `@expo/cli@58.1.24` ' +
+      'pin 0.88.2. Exact pins that differ DO NOT INTERSECT. The two releases hold the same ' +
+      'code: pure functions with no registry and no shared state, in no bundle at all.',
     expiry:
-      'retire when the `expo` pin in catalog:expo declares `@expo/metro` on the line ' +
-      '`@expo/cli` asks for: `expo@58.1.1` and later declare `~58.1.0`.',
+      'retire when the `expo-updates` the SDK blesses pins the `@react-native/asset-utils` ' +
+      'version `react-native` pins.',
   },
   {
     name: '@react-native/normalize-colors',
     reason:
-      'the colour normaliser, at 0.74.89 and 0.88.1. `react-native-web@0.21.4` depends on ' +
-      '`^0.74.1`, which stops below 0.75.0, while `react-native@0.88.1`, ' +
-      '`expo-system-ui@58.0.7`, `expo-router@58.0.30` and `@expo/prebuild-config@58.0.20` ' +
-      'all pin exactly 0.88.1. The ranges DO NOT INTERSECT, so there is no version to ' +
-      'dedupe to. The 0.74 copy is reachable only through `react-native-web`, which the ' +
-      'native runtime never loads; it is a pure-function module with no registry and no ' +
-      'shared state.',
+      'the colour normaliser, at 0.74.89, 0.88.1 and 0.88.2. `react-native-web@0.21.4` ' +
+      'depends on `^0.74.1`, which stops below 0.75.0; `expo-system-ui@58.0.7` and ' +
+      '`@expo/prebuild-config@58.0.21` pin exactly 0.88.1; `react-native@0.88.2` and ' +
+      '`expo-router@58.0.35` pin exactly 0.88.2. The ranges DO NOT INTERSECT, so there is no ' +
+      'version to dedupe to. The 0.74 copy is reachable only through `react-native-web`, ' +
+      'which the native runtime never loads, and the two 0.88 releases hold the same code. It ' +
+      'is a pure-function module with no registry and no shared state.',
     expiry:
       'retire when `react-native-web` widens its `@react-native/normalize-colors` range onto ' +
       'the `react-native` line catalog:expo carries.',
@@ -519,7 +519,7 @@ export const SINGLETON_EXCLUSIONS = [
   {
     name: '@sentry/cli',
     reason:
-      'the Sentry upload CLI, at 2.58.6 and 3.8.0, both inside `@sentry/react-native@8.28.0`: ' +
+      'the Sentry upload CLI, at 2.58.6 and 3.8.0, both inside `@sentry/react-native@8.28.1`: ' +
       'it pins `@sentry/cli` exactly at 3.8.0 (the copy this package declares and its ' +
       'upload steps run) and also pins `@sentry/bundler-plugins@10.75.2`, which asks for ' +
       '`^2.58.6`. Two majors, so the ranges DO NOT INTERSECT. It is a build-time binary ' +
@@ -532,11 +532,11 @@ export const SINGLETON_EXCLUSIONS = [
     name: 'flow-parser',
     reason:
       'the Flow parser Babel and Metro use to strip Flow types at build time, at 0.327.0, ' +
-      '0.331.0 and 0.336.0, each an EXACT pin: `react-native@0.88.1` and its ' +
-      '`@react-native/*@0.88.1` build packages pin 0.327.0, `metro-babel-transformer@0.87.1` ' +
-      '(through `@expo/metro@58.0.0`, which pins `metro` 0.87.1) pins 0.331.0, and ' +
-      "`metro-babel-transformer@0.87.3` (through `react-native`'s `^0.87.1` Metro) pins " +
-      '0.336.0. Exact pins that differ DO NOT INTERSECT. It is in no bundle at all.',
+      '0.336.0 and 0.340.0, each an EXACT pin: `react-native@0.88.2` and its ' +
+      '`@react-native/*@0.88.2` build packages pin 0.327.0, `metro-babel-transformer@0.87.3` ' +
+      "(through `react-native`'s `^0.87.1` Metro) pins 0.336.0, and " +
+      '`metro-babel-transformer@0.88.1` (through `@expo/metro@58.1.0`, which pins `metro` ' +
+      '0.88.1) pins 0.340.0. Exact pins that differ DO NOT INTERSECT. It is in no bundle at all.',
     expiry:
       'retire when `react-native` and the Metro releases the SDK resolves pin one ' +
       '`flow-parser` version.',
@@ -545,9 +545,9 @@ export const SINGLETON_EXCLUSIONS = [
     name: 'pretty-format',
     reason:
       'the Jest value formatter, at 29.7.0 and 30.5.1 — two majors, requested as `^29.7.0` ' +
-      'by `expo@58.1.0` itself, by `react-native@0.88.1` and by the Jest 29 packages ' +
-      '`@react-native/jest-preset@0.88.1` depends on, and as `^30.4.1` by ' +
-      '`@testing-library/react-native@14.1.0` and by Jest 30. NO VERSION SATISFIES BOTH, so ' +
+      'by `expo@58.1.2` itself, by `react-native@0.88.2` and by the Jest 29 packages ' +
+      '`@react-native/jest-preset@0.88.2` depends on, and as `^30.4.1` by ' +
+      '`@testing-library/react-native@14.1.1` and by Jest 30. NO VERSION SATISFIES BOTH, so ' +
       'there is nothing to dedupe to. It formats values in failure output and holds no ' +
       'state a second copy could split.',
     expiry:
@@ -712,8 +712,7 @@ export function staleExclusions({ run, exclusions }) {
 /**
  * Reads `catalogs.expo` out of `pnpm-workspace.yaml` without a YAML parser.
  *
- * DEPENDENCY-FREE ON PURPOSE, the same call the root maturity-gate guard makes:
- * this gate must be able to report "could not run" in a tree whose install is
+ * DEPENDENCY-FREE ON PURPOSE: this gate must be able to report "could not run" in a tree whose install is
  * broken, and a gate that cannot start until its own parser is installed cannot
  * do that. The block is a fixed two-level shape — `catalogs:` → `expo:` → `key:
  * 'value'` — so it is read by indentation, and anything that does not match that
@@ -772,9 +771,8 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
     if (comment) continue;
     if (!line.startsWith('    ')) break; // the block ended
     // Quoted or bare, with an optional trailing comment. A TRAILING COMMENT IS
-    // NOT COSMETIC HERE: the root maturity-gate guard shipped with exactly this
-    // gap and captured `'@galanov-and-co/*' # first-party` as the entry's value,
-    // failing with a message that read like a security violation. Anything that
+    // NOT COSMETIC HERE: read without that allowance, the comment is captured as part of
+    // the entry's value. Anything that
     // is not one of these shapes RAISES rather than being skipped — an entry a
     // reader cannot resolve is a failure of the run, never a smaller scope.
     //
@@ -795,8 +793,7 @@ export function readCatalogExpo({ workspaceFile = WORKSPACE_FILE } = {}) {
     // `[^\s#]+`, the bare branch is a silent catch-all for every quoted shape that
     // failed to close: `'~7.11.0` (no closing quote) does not match the quoted branch,
     // falls through to bare, and is captured verbatim WITH the stray quote — a value no
-    // catalog ever held, read without a word of complaint. Same fail-closed reading the
-    // root maturity-gate guard's `stripInlineComment` takes: a row whose quoting cannot
+    // catalog ever held, read without a word of complaint. Fail closed: a row whose quoting cannot
     // be resolved stops the run rather than resolving to something plausible.
     const match =
       /^ {4}(?:'([^']+)'|"([^"]+)"|([^\s:'"#]+))\s*:\s*(?:'([^']*)'|"([^"]*)"|([^\s#'"](?:[^\s#]*[^\s#'"])?))(?:\s+#.*)?\s*$/.exec(

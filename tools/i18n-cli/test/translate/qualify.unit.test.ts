@@ -37,7 +37,7 @@ function entry(fields: { disputed?: boolean; lid?: boolean; translator?: typeof 
 const disputing = (keys: (key: string) => boolean) => (item: ReviewItem) =>
   keys(item.key) ? { key: item.key, result: 'corrected' as const, message: item.translation, reason: 'reads as a calque' } : { key: item.key, result: 'pass' as const };
 
-describe('qualification signals (PD-15)', () => {
+describe('qualification signals', () => {
   it('counts model keys only; a key failing both signals counts once', () => {
     const record = languageRecord(
       'gn',

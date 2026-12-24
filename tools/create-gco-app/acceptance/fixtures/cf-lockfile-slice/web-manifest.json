@@ -1,0 +1,9 @@
+{
+  "name": "web",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "cf": "catalog:",
+    "picocolors": "catalog:"
+  }
+}

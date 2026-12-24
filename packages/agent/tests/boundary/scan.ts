@@ -1,4 +1,4 @@
-// The core boundary scan (D18): reads each core file's syntax tree, so a name in a comment is not a violation and a
+// The core boundary scan: reads each core file's syntax tree, so a name in a comment is not a violation and a
 // name in a string or identifier is. Core files are `src/` outside the adapter folders, the declarations and the
 // registries, which name adapters by design.
 import fs from 'node:fs';

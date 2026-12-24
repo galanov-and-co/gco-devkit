@@ -1,7 +1,7 @@
 /**
  * What a Worker's script carries of FormatJS, read from the metafile `wrangler deploy --dry-run --metafile` writes
  * for a Worker serving `t` through `catalogFor` from `./workers`: the four FormatJS classes and never their locale
- * data, which is read through `ASSETS` at run time (D13, option B; phase-7-cldr-data.md Q2).
+ * data, which is read through `ASSETS` at run time.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

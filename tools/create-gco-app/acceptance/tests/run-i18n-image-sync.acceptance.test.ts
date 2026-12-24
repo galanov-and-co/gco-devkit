@@ -166,8 +166,14 @@ async function imageSync(
     }
   }
   // The image's install, in place: the shared scaffold's root install and that of each member of the component's
-  // workspace closure, which the image's filtered install covers and its sync runs across.
-  await symlink(path.join(project, 'node_modules'), path.join(app, 'node_modules'));
+  // workspace closure, which the image's filtered install covers and its sync runs across. The root's is a directory
+  // of links, without the state a run left in the shared scaffold: pnpm keeps its own there and refuses a link in
+  // its place.
+  await mkdir(path.join(app, 'node_modules'));
+  for (const entry of await readdir(path.join(project, 'node_modules'))) {
+    if (entry.startsWith('.pnpm-task-run-state')) continue;
+    await symlink(path.join(project, 'node_modules', entry), path.join(app, 'node_modules', entry));
+  }
   for (const member of await workspaceClosure(project, componentPath)) {
     if (existsSync(path.join(project, member, 'node_modules'))) {
       await symlink(path.join(project, member, 'node_modules'), path.join(app, member, 'node_modules'));

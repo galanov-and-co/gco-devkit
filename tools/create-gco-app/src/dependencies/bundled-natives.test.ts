@@ -189,8 +189,9 @@ describe('catalog:expo natives — derived from the pinned Expo SDK', () => {
 
   it('keeps Renovate off every entry the SDK decides, and on the rest', async () => {
     // Renovate reads only the registry, so it proposes a blessed native past what the SDK lists and turns the
-    // expo-sdk PR red above. renovate.json freezes exactly these entries, plus `@sentry/cli`, which moves with
-    // `@sentry/react-native` (rule R4); a package the SDK starts or stops listing goes red here on its bump.
+    // expo-sdk PR red above. renovate.json freezes exactly these entries, plus the two a frozen package pins exactly
+    // (rule R4): `@sentry/cli` by `@sentry/react-native`, `test-renderer` by `jest-expo`; a package the SDK
+    // starts or stops listing goes red here on its bump.
     const { catalogs } = await getDependencySources();
     const bundledNativeModules = await readBundledNativeModules();
     const decided = Object.keys(catalogs['expo'] ?? {}).filter(
@@ -208,7 +209,7 @@ describe('catalog:expo natives — derived from the pinned Expo SDK', () => {
     );
     expect(frozen).toHaveLength(1);
     expect([...(frozen[0]?.matchPackageNames ?? [])].sort()).toEqual(
-      [...decided, '@sentry/cli'].sort(),
+      [...decided, '@sentry/cli', 'test-renderer'].sort(),
     );
   });
 });
@@ -279,7 +280,7 @@ describe('findNativeSpecMismatches — classifier contract (synthetic)', () => {
 
   it('compares the floor numerically — a below-floor patch is still flagged', () => {
     // Silent direction: '1.2.9' >= '1.2.10' as strings, so a string compare
-    // ACCEPTS a pin below the blessed floor — reopening M1 exactly, with
+    // ACCEPTS a pin below the blessed floor, with
     // nothing to notice. This is the assertion that inverts if the comparison
     // ever loses its Number() coercion.
     expect(

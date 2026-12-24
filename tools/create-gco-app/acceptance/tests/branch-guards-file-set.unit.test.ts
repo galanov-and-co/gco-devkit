@@ -227,11 +227,14 @@ function labelled(
   return out;
 }
 
+/** Read `guard`'s summary line: `✓ guard (0.01 seconds)`, `guard (skip) …` up to lefthook 2.2; `✓ guard  · 3ms`, `○ guard  · …` from 2.3. */
 function lefthookReport(output: string, guard: string): LefthookReport {
   const lines = output.split('\n').map((line) => line.replace(/^[\s│┃]+/, '').trimEnd());
-  if (lines.some((line) => line.startsWith(`${guard} (skip)`))) return 'skipped';
-  if (lines.some((line) => line.startsWith(`✓ ${guard} (`))) return 'passed';
-  if (lines.some((line) => line.startsWith(`✗ ${guard} (`))) return 'failed';
+  const starts = (...heads: string[]): boolean =>
+    lines.some((line) => heads.some((head) => line.startsWith(head)));
+  if (starts(`${guard} (skip)`, `○ ${guard}  · `)) return 'skipped';
+  if (starts(`✓ ${guard} (`, `✓ ${guard}  · `)) return 'passed';
+  if (starts(`✗ ${guard} (`, `✗ ${guard}  · `)) return 'failed';
   return 'absent';
 }
 
@@ -486,7 +489,8 @@ describe('branch guards run whatever lefthook computes as the file set (gco-port
   it('uses the lefthook the lockfile pins', () => {
     const version = run(LEFTHOOK_BIN, ['version'], DEVKIT_ROOT);
     expect(version.status).toBe(0);
-    expect(version.stdout.trim()).toBe(lockedLefthookVersion());
+    // lefthook 2.3 prints `› ` before the version.
+    expect(version.stdout.trim().replace(/^› /, '')).toBe(lockedLefthookVersion());
   });
 
   it('the template declares the same two guard commands as the root', async () => {

@@ -1,5 +1,5 @@
-// The edge entry (dist/edge.js, RFC §6): createAgent bound to the edge registry, taking each harness as its own
-// package built it (D17 R2), and the presets. What a Worker resolves the package to. It has no file system of its
+// The edge entry (dist/edge.js): createAgent bound to the edge registry, taking each harness as its own
+// package built it, and the presets. What a Worker resolves the package to. It has no file system of its
 // own: the run folder is written on the one a harness passed in brings. It exports no `eventLogDir`: a Worker's events go to an `onEvent` callback.
 import { createAgentFrom, type Agent } from './agent.js';
 import { passed, withoutFiles, type AgentConfig } from './built.js';
@@ -8,8 +8,8 @@ import { EDGE_TMP_ROOT, edgeRegistry } from './registry.edge.js';
 import { modelsOf, type CategoryModels } from './routing.js';
 
 /**
- * Creates an agent on the edge build (RFC §7), over the harnesses passed in: each under its own name, as its
- * package's factory built it for this build. Fails loudly on a configuration it cannot serve (RFC §7.1).
+ * Creates an agent on the edge build, over the harnesses passed in: each under its own name, as its
+ * package's factory built it for this build. Fails loudly on a configuration it cannot serve.
  */
 export function createAgent(config: AgentConfig<typeof edgeRegistry.harnesses>): Agent {
   const made = passed(edgeRegistry, config);

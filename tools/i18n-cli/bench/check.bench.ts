@@ -1,11 +1,11 @@
 /**
- * PD-13's time budget: `gco-i18n check` on 216 languages × 1,000 keys, timed as the pre-commit hook runs it (the
- * built CLI in a fresh Node process, wall clock). Also times `sync` (first run and the no-op second run) and reports
- * the lockfile's size. Prints one JSON record with the machine; exits 1 when `check` is over the budget.
+ * The time budget of `check`: `gco-i18n check` on 216 languages × 1,000 keys, timed as the pre-commit hook runs it
+ * (the built CLI in a fresh Node process, wall clock). Also times `sync` (first run and the no-op second run) and
+ * reports the lockfile's size. Prints one JSON record with the machine; exits 1 when `check` is over the budget.
  *
  *   pnpm -C tools/i18n-cli build && pnpm -C tools/i18n-cli bench
  *
- * Budget: GCO_I18N_BENCH_BUDGET_MS, default 3000 (PD-13, the development machine). The CI step sets its own.
+ * Budget: GCO_I18N_BENCH_BUDGET_MS, default 3000 (the development machine). The CI step sets its own.
  */
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { spawnSync } from 'node:child_process';
@@ -50,7 +50,7 @@ try {
   const maxTier = Math.max(...LANGUAGES.map((l) => l.tier));
   const spec = {
     name: 'bench',
-    // At 216 × 1,000 the lock is about 54 MB, over the per-file limit (PD-100) until gco-devkit#669 splits it.
+    // At 216 × 1,000 the lock is about 54 MB, over the per-file limit until gco-devkit#669 splits it.
     i18n: {
       defaultLocale: 'en',
       maxTier,
@@ -63,7 +63,7 @@ try {
   writeFileSync(path.join(root, '.gco.spec.json'), `${JSON.stringify(spec, null, 2)}\n`);
   writeFileSync(path.join(root, 'i18n', 'brief.md'), 'Bedtime stories for children; calm, warm, simple words.\n');
   writeFileSync(path.join(root, 'i18n', 'en.json'), `${JSON.stringify(english(), null, 2)}\n`);
-  // The page loads the format data sync writes, so it installs FormatJS (PD-110); a manifest is all preflight reads.
+  // The page loads the format data sync writes, so it installs FormatJS; a manifest is all preflight reads.
   for (const { pkg, version } of DATA_PACKAGES) {
     mkdirSync(path.join(root, 'node_modules', pkg), { recursive: true });
     writeFileSync(path.join(root, 'node_modules', pkg, 'package.json'), JSON.stringify({ name: pkg, version }));
@@ -110,7 +110,7 @@ try {
   };
   process.stdout.write(`${JSON.stringify(record)}\n`);
   if ((record.check.max ?? Infinity) > budget) {
-    process.stderr.write(`check-bench: ${record.check.max} ms is over the ${budget} ms budget (PD-13)\n`);
+    process.stderr.write(`check-bench: ${record.check.max} ms is over the ${budget} ms budget\n`);
     process.exitCode = 1;
   }
 } finally {

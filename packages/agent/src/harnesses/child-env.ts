@@ -1,4 +1,4 @@
-// The environment a vendor process gets (D15): a common allowlist plus the variables its declaration names, each only
+// The environment a vendor process gets: a common allowlist plus the variables its declaration names, each only
 // when set. No credential variable passes, so a subscription means the vendor CLI's stored login.
 
 /** The variables every vendor process gets, with every `LC_*` by prefix. */
@@ -35,7 +35,7 @@ export function childEnv(
   return out;
 }
 
-/** From a session's `childEnv`, only the names the declaration lists (D29). */
+/** From a session's `childEnv`, only the names the declaration lists. */
 export function pick(
   env: Readonly<Record<string, string>> | undefined,
   names: readonly string[],

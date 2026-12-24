@@ -1,7 +1,7 @@
 /**
- * `writeFormatData` (D13, option B): a Worker file exactly where `formatDataSets(tag, 'workerd')` is non-empty, each
+ * `writeFormatData`: a Worker file exactly where `formatDataSets(tag, 'workerd')` is non-empty, each
  * set as its resolved locale's FormatJS data; a browser module per page language, empty for a language whose sets
- * are all on the browser allowlist (PD-44).
+ * are all on the browser allowlist.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -124,7 +124,7 @@ describe('writeFormatData for a browser page', () => {
     expect(browserFormatDataSets('hy')).toEqual(['number', 'date', 'relativeTime', 'list']);
   });
 
-  it('bundles a pseudo-locale’s page as its own language’s: ar-XB as ar (date and list), en-XA as en (nothing; PD-108)', () => {
+  it('bundles a pseudo-locale’s page as its own language’s: ar-XB as ar (date and list), en-XA as en (nothing)', () => {
     expect(browserFormatDataSets('ar-XB')).toEqual(['date', 'list']);
     expect(browserFormatDataSets('ar-XB')).toEqual(browserFormatDataSets('ar'));
     expect(browserFormatDataSets('en-XA')).toEqual([]);
@@ -148,7 +148,7 @@ describe('writeFormatData for a browser page', () => {
     expect(build.localeChain('ar-XB')).toEqual(['ar-XB', 'ar']);
   });
 
-  it('bundles FormatJS’s time-zone data with a date module only when asked: timeZones (PD-88)', () => {
+  it('bundles FormatJS’s time-zone data with a date module only when asked: timeZones', () => {
     const optedOut = path.join(root, 'browser-no-tz');
     const [plain] = writeFormatData(['hy'], 'browser', optedOut, { sets: ['date'] });
     expect(readdirSync(optedOut)).toEqual(['hy.js']);

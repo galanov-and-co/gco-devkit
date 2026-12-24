@@ -1,12 +1,12 @@
 /**
  * UNIT — the shared Renovate preset keeps the browser-coupled Playwright keys out of
- * "npm non-major dependencies" (gco-devkit#1058).
+ * "non-major dependencies" (gco-devkit#1058).
  *
- * `@playwright/test` and `playwright-core` can only move after the runner images
- * bake their browser revisions; `setup-browser-cache`'s `assert-baked-browsers`
- * refuses a job whose Playwright is ahead of the image. Inside the npm non-major
- * group, a Playwright minor that outran the images took the whole group PR red
- * (nightale#27, gco-iam#203). The preset therefore routes the two keys into a group
+ * Visual regression tests run the project's Playwright against the browsers baked
+ * into the `vrt-runner` image, so `@playwright/test` and `playwright-core` move with
+ * a release of that image that carries their browser revisions. Inside the npm
+ * non-major group, a Playwright minor that outran a baked image took the whole group
+ * PR red (nightale#27, gco-iam#203). The preset therefore routes the two keys into a group
  * of their own.
  *
  * WHAT THIS READS, AND WHAT IT DOES NOT. Renovate applies packageRules in order and
@@ -33,7 +33,7 @@ type PackageRule = Record<string, unknown> & {
 };
 
 const COUPLED = ['@playwright/test', 'playwright-core'];
-const NPM_GROUP = 'npm non-major dependencies';
+const NPM_GROUP = 'non-major dependencies';
 
 const preset = JSON.parse(readFileSync(path.join(DEVKIT_ROOT, 'configs/renovate/default.json'), 'utf-8')) as {
   packageRules: PackageRule[];
@@ -62,7 +62,9 @@ describe('shared Renovate preset: Playwright group', () => {
       matchPackageNames: COUPLED,
       groupName: 'playwright',
       groupSlug: 'playwright',
-      // Longer than the 7 days the runner images' own pins wait, so their PRs open first.
+      // A person merges it once a vrt-runner release carries the browsers: only the non-major group automerges.
+      automerge: false,
+      // Longer than the 7 days vrt-runner's own base image waits, so its PR opens first.
       minimumReleaseAge: '10 days',
     });
   });

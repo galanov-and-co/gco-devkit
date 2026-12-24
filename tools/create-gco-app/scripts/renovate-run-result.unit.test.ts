@@ -1,11 +1,12 @@
 /**
- * `renovate-run-result.mjs`: the read of Renovate's log file after each Renovate step of `devkit-renovate.yml`.
+ * `renovate-run-result.mjs`: the read of Renovate's log file after each Renovate step of gco-devkit's Renovate run
+ * (gco-portfolio's `devkit-renovate.yml`).
  *
  * Each case runs the script as the workflow runs it, `node renovate-run-result.mjs <log>`, with `GITHUB_OUTPUT`
  * pointed at a file of the case's own, and reads its exit code, its stdout and stderr, and that file.
  *
  * THE REAL LINE. `LOCAL_RUN` is the whole log file of a local run of Renovate 43.288.0, the version
- * `devkit-renovate.yml` pins, in its own image, with the log file set as the workflow sets it:
+ * gco-devkit's Renovate workflow then pinned, in its own image, with the log file set as the workflow sets it:
  *
  *   docker run --rm -v <repo>:/usr/src/app -v <out>:/tmp/renovate-log -w /usr/src/app -e LOG_LEVEL=info \
  *     -e RENOVATE_LOG_FILE=/tmp/renovate-log/renovate.log -e RENOVATE_LOG_FILE_LEVEL=info \
@@ -14,7 +15,7 @@
  * over a one-commit repository whose `package.json` pins one npm dependency. The local platform always runs a lookup
  * dry run, so Renovate never sets the repository's result there, and its `Repository finished` record carries no
  * `result`. The record's envelope, field names and JSON-lines format are the real ones. `RECORD` adds the fields the
- * measured abort carried, as `devkit-renovate.yml`'s run logged them (`cloned: true`, `result: repository-changed`,
+ * measured abort carried, as gco-devkit's Renovate run logged them (`cloned: true`, `result: repository-changed`,
  * `status: onboarded`, `enabled: true`, `onboarded: true`), with the result each case needs.
  */
 

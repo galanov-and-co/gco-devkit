@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`the declarations index (D28) > matches its snapshot 1`] = `
+exports[`the declarations index > matches its snapshot 1`] = `
 {
   "defaults": {
     "abortHoldMs": 10000,

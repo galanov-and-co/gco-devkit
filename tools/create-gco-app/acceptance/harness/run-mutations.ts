@@ -16,6 +16,7 @@
  * `mutateCopyleftLockfileEntry` below.
  */
 
+import { randomUUID } from 'node:crypto';
 import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseDocument } from 'yaml';
@@ -93,14 +94,14 @@ export const STALE_OVERRIDE_VERSION = '99.99.99';
 
 /**
  * `deps:overrides:check` ← an override that reaches nothing, in the one file
- * pnpm 11 actually reads.
+ * pnpm actually reads.
  *
  * `pnpm-workspace.yaml` `overrides:` ONLY. This used to write the root
  * `package.json`'s `pnpm.overrides` as well, on the reasoning that covering both
  * locations could only help. Under `check-stale-overrides@3` it does the
  * opposite: that block is itself an error the checker reports —
  *
- *   package.json carries `pnpm.overrides` — pnpm 11 reads dependency-resolution
+ *   package.json carries `pnpm.overrides` — pnpm reads dependency-resolution
  *   settings from pnpm-workspace.yaml ONLY and ignores this block, so it
  *   suppresses nothing while reading as active mitigation.
  *
@@ -139,40 +140,6 @@ export async function mutateStaleOverride(projectDir: string): Promise<void> {
   }
   doc.setIn(['overrides', STALE_OVERRIDE_NAME], STALE_OVERRIDE_VERSION);
   await writeFile(wsPath, doc.toString(), 'utf-8');
-}
-
-/**
- * `deps:maturity-gate:check` ← re-add an `@expo/*` exemption.
- *
- * The gate the whole Expo-maturity change rests on: the scaffolded workspace
- * exempts the first-party scope from the supply-chain cooldown and NOTHING else,
- * because exempting the Expo family is what let the tree float to releases
- * published hours earlier. `@expo/*` is the exact entry that used to be there,
- * so it is the entry a regression re-adds — and adding a fictional name instead
- * would prove only that the guard rejects nonsense.
- *
- * The mutation targets `pnpm-workspace.yaml`, which is the only file pnpm 11
- * reads for this setting.
- */
-export async function mutateMaturityGateExemption(projectDir: string): Promise<void> {
-  const wsPath = path.join(projectDir, 'pnpm-workspace.yaml');
-  await patchFile(wsPath, (content) => {
-    // QUOTE- AND INDENT-AGNOSTIC ON PURPOSE. The template emits single quotes, but
-    // `useLocalDeps` re-serialises this file through the `yaml` package when it mirrors
-    // the local overrides, and that writes DOUBLE quotes. A literal match against either
-    // style is a mutation that silently stops injecting anything depending on how the
-    // fixture was built — so the pattern accepts both and the failure below is loud.
-    const entry = /^([ \t]*)-[ \t]*(['"]?)@galanov-and-co\/\*\2[ \t]*$/m.exec(content);
-    if (!entry) {
-      throw new Error(
-        `mutateMaturityGateExemption: ${wsPath} carries no \`@galanov-and-co/*\` exclude entry ` +
-          'to append to — the scaffolded exemption list changed shape and this mutation no ' +
-          'longer injects the defect it claims to.',
-      );
-    }
-    const quote = entry[2] ?? '';
-    return content.replace(entry[0], `${entry[0]}\n${entry[1]}- ${quote}@expo/*${quote}`);
-  });
 }
 
 /**
@@ -266,7 +233,7 @@ export async function mutateSemgrepEval(projectDir: string): Promise<void> {
   await writeFile(
     path.join(projectDir, SEMGREP_PROBE_FILE),
     [
-      '// T3 Phase-3 negative — known semgrep ERROR pattern (command injection).',
+      '// T3 negative — known semgrep ERROR pattern (command injection).',
       "const cp = require('child_process');",
       'function handleRequest(userInput) {',
       "  cp.exec('ls ' + userInput, (err, out) => out);",
@@ -279,7 +246,7 @@ export async function mutateSemgrepEval(projectDir: string): Promise<void> {
   );
 }
 
-// ─── secret-scan fixture (scan-contract.md §6) ───────────────────────────────
+// ─── secret-scan fixture ───────────────────────────────
 
 /**
  * Worktree-relative path the planted credential is written to.
@@ -307,8 +274,8 @@ export const SECRET_PROBE_RULE = 'github-pat';
  * Generate the secret-scan fixture: `ghp_` + 36 random alphanumerics, freshly
  * generated on every call.
  *
- * BOTH properties are load-bearing, and `scan-contract.md` §6 records why the
- * obvious alternative proves the OPPOSITE of what it claims. Measured against
+ * BOTH properties are load-bearing, because the obvious alternative proves
+ * the OPPOSITE of what it claims. Measured against
  * `ghcr.io/gitleaks/gitleaks:v8.30.1`:
  *
  * | Fixture                                        | gitleaks |
@@ -333,7 +300,7 @@ export function generateSecretFixture(): string {
 /** The file body a planted fixture is written into. */
 export function secretProbeContent(secret: string): string {
   return [
-    '# T3 Phase-3 negative — a planted credential (scan-contract.md §6).',
+    '# T3 negative — a planted credential.',
     '# Randomised at test time; never a vendor example value, which the default',
     '# gitleaks ruleset allowlists.',
     `GITHUB_TOKEN=${secret}`,
@@ -347,7 +314,7 @@ export function secretProbeContent(secret: string): string {
  * COMMITTED, not merely written. `scan:secrets:history` runs `gitleaks git`, which
  * traverses the commit graph and never looks at the working tree — a fixture left
  * unstaged would leave the check green and the negative vacuous. It is the same
- * asymmetry `scan-contract.md` §2 measures in the other direction: on a branch that
+ * asymmetry, measured in the other direction: on a branch that
  * commits a credential and removes it in the next commit — what a developer does on
  * noticing — `dir` exits 0 and `git` exits 1. History is the gate.
  *
@@ -422,6 +389,189 @@ export async function mutateCommittedSecret(projectDir: string): Promise<string>
   return secret;
 }
 
+/** Worktree-relative path of the planted fal key pair. */
+export const FAL_PAIR_PROBE_FILE = 't3-fal.env';
+
+/** Worktree-relative path of the planted `Authorization: Key` headers, one per line. */
+export const HEADER_PROBE_FILE = 't3-header.txt';
+
+/**
+ * Worktree-relative path of the clean controls: lines near both custom rules that
+ * must not fire.
+ */
+export const CUSTOM_RULE_CONTROL_FILE = 't3-custom-rule-controls.ts';
+
+/** The scaffold `.gitleaks.toml`'s custom rule ids, as gitleaks reports them. */
+export const FAL_KEY_RULE = 'fal-api-key';
+export const KEY_HEADER_RULE = 'authorization-key-header';
+
+function randomFrom(alphabet: string, length: number): string {
+  let out = '';
+  for (let i = 0; i < length; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return out;
+}
+
+const HEX = '0123456789abcdef';
+const ALPHANUMERIC = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+/** A fal key's shape, `<uuid>:<32 hex>`, freshly random on every call. */
+export function generateFalKeyFixture(): string {
+  return `${randomUUID()}:${randomFrom(HEX, 32)}`;
+}
+
+/**
+ * Commit `files` (worktree-relative path to content) in one commit, hooks skipped:
+ * the scaffold's own pre-commit `secret-scan` hook would block it, and here the
+ * history-mode gate is the subject. Throws unless the target is a git repository
+ * and every file reads back from `HEAD`.
+ */
+async function commitFixtures(projectDir: string, files: Record<string, string>, message: string): Promise<void> {
+  const probe = await git(projectDir, ['rev-parse', '--git-dir']);
+  if (probe.exitCode !== 0) {
+    throw new Error(
+      `negative mutation precondition failed: ${projectDir} is not a git repository. ` +
+        `Call initGitHistory() first.`,
+    );
+  }
+  for (const [file, content] of Object.entries(files)) {
+    await writeFile(path.join(projectDir, file), content, 'utf-8');
+  }
+  const add = await git(projectDir, ['add', ...Object.keys(files)]);
+  if (add.exitCode !== 0) throw new Error(`negative mutation failed: git add (exit ${add.exitCode}):\n${add.output}`);
+  const commit = await git(projectDir, ['commit', '--no-verify', '-m', message]);
+  if (commit.exitCode !== 0) {
+    throw new Error(`negative mutation failed: git commit (exit ${commit.exitCode}):\n${commit.output}`);
+  }
+  for (const [file, content] of Object.entries(files)) {
+    const show = await git(projectDir, ['show', `HEAD:${file}`]);
+    if (show.exitCode !== 0 || show.stdout !== content) {
+      throw new Error(`negative mutation no-op: ${file} does not read back from HEAD (exit ${show.exitCode})`);
+    }
+  }
+}
+
+/** How many lines {@link HEADER_PROBE_FILE} plants, each one header finding. */
+export const HEADER_FIXTURE_COUNT = 7;
+
+/**
+ * The planted `Authorization: Key` headers, one per line: curl, JSON, object and
+ * setter forms, with random hex and alphanumeric values. Random hex is the shape the
+ * entropy floor must pass, and one draw could pass by chance, so five lines carry it.
+ * No value is a fal pair, so only the header rule can report these lines.
+ */
+function headerFixtures(): { lines: string[]; values: string[] } {
+  const values = [
+    randomFrom(ALPHANUMERIC, 40),
+    randomFrom(HEX, 40),
+    randomFrom(HEX, 40),
+    randomFrom(HEX, 32),
+    randomFrom(HEX, 32),
+    randomFrom(ALPHANUMERIC, 40),
+    randomFrom(HEX, 40),
+  ];
+  const lines = [
+    `curl -H 'Authorization: Key ${values[0]}' https://example.invalid`,
+    `{"Authorization":"Key ${values[1]}"}`,
+    `{"Authorization": "Key ${values[2]}"}`,
+    `const h = { Authorization: 'Key ${values[3]}' };`,
+    `{"authorization":"Key ${values[4]}"}`,
+    `headers.set('Authorization', 'Key ${values[5]}');`,
+    `xhr.setRequestHeader("Authorization", "Key ${values[6]}");`,
+  ];
+  if (lines.length !== HEADER_FIXTURE_COUNT) {
+    throw new Error(`negative mutation bug: ${lines.length} header lines, expected ${HEADER_FIXTURE_COUNT}`);
+  }
+  return { lines, values };
+}
+
+/**
+ * `scan:secrets:history` ← a fal key pair and several `Authorization: Key` headers,
+ * each committed, beside clean controls in the same commit.
+ *
+ * The upstream ruleset reports neither shape, so a finding under either custom rule
+ * id also shows the scan read the scaffold's `.gitleaks.toml`. The controls are the
+ * lines the rules must pass: interpolations, a placeholder, word fixtures in header
+ * and setter form, a repeated-character filler, prose, a bare UUID, a pair one hex
+ * digit short, and the counting-order fixture the fal rule allowlists.
+ *
+ * @returns the planted credentials, for the `--redact` assertion.
+ */
+export async function mutateCommittedCustomRuleSecrets(projectDir: string): Promise<string[]> {
+  const falKey = generateFalKeyFixture();
+  const headers = headerFixtures();
+  const controls = [
+    'const headers = { Authorization: `Key ${key}`, Accept: "application/json" };',
+    'const curl = \'curl -H "Authorization: Key $FAL_KEY" https://example.invalid\';',
+    'const placeholder = "Authorization: Key <your-key>";',
+    'const word = { authorization: "Key fal-test-key-for-fixtures" };',
+    "headers.set('Authorization', 'Key your-fal-key-goes-here-please');",
+    'const upper = "Authorization: Key TEST_KEY_FOR_THE_FIXTURES";',
+    'const filler = "Authorization: Key xxxxxxxxxxxxxxxxxxxxxxxx";',
+    '// Proper authorization, key rotation and storage are covered below.',
+    `const id = '${randomUUID()}';`,
+    `const short = '${randomUUID()}:${randomFrom(HEX, 31)}';`,
+    `const counting = '${randomUUID()}:${HEX}${HEX}';`,
+    '',
+  ].join('\n');
+  await commitFixtures(
+    projectDir,
+    {
+      [FAL_PAIR_PROBE_FILE]: `FAL_KEY=${falKey}\n`,
+      [HEADER_PROBE_FILE]: `${headers.lines.join('\n')}\n`,
+      [CUSTOM_RULE_CONTROL_FILE]: controls,
+    },
+    'test: plant the custom-rule secret-scan fixtures',
+  );
+  return [falKey, ...headers.values];
+}
+
+/** Worktree-relative path of the credential a merge commit alone adds. */
+export const MERGE_ONLY_PROBE_FILE = 't3-merge-only.txt';
+
+/**
+ * `scan:secrets:history` ← a credential added only while resolving a merge.
+ *
+ * `main` and a side branch each gain a clean commit; the merge of the two then adds
+ * {@link MERGE_ONLY_PROBE_FILE}, which no parent holds. `git log -p` prints no diff
+ * for a merge commit unless asked (`-m`), so a history scan without a merge pass
+ * reads every commit and reports nothing.
+ *
+ * @returns the planted credential and the merge commit's id.
+ */
+export async function mutateMergeOnlySecret(projectDir: string): Promise<{ secret: string; merge: string }> {
+  await commitFixtures(projectDir, { 't3-main.txt': 'main\n' }, 'test: a main commit');
+  await mustGit(projectDir, ['checkout', '-q', '-b', 't3-side', 'HEAD~1']);
+  await commitFixtures(projectDir, { 't3-side.txt': 'side\n' }, 'test: a side commit');
+  await mustGit(projectDir, ['checkout', '-q', 'main']);
+  await mustGit(projectDir, ['merge', '--no-ff', '--no-commit', 't3-side']);
+  const secret = generateSecretFixture();
+  await commitFixtures(
+    projectDir,
+    { [MERGE_ONLY_PROBE_FILE]: secretProbeContent(secret) },
+    'test: merge t3-side, adding a credential in the merge itself',
+  );
+  const parents = await mustGit(projectDir, ['rev-list', '--parents', '-n', '1', 'HEAD']);
+  const [merge, ...parentIds] = parents.trim().split(' ');
+  if (merge === undefined || parentIds.length !== 2) {
+    throw new Error(`negative mutation no-op: HEAD is not a two-parent merge: ${parents}`);
+  }
+  for (const parent of parentIds) {
+    const inParent = await git(projectDir, ['cat-file', '-e', `${parent}:${MERGE_ONLY_PROBE_FILE}`]);
+    if (inParent.exitCode === 0) {
+      throw new Error(`negative mutation no-op: parent ${parent} already holds ${MERGE_ONLY_PROBE_FILE}`);
+    }
+  }
+  return { secret, merge };
+}
+
+async function mustGit(projectDir: string, args: string[]): Promise<string> {
+  const run = await git(projectDir, args);
+  if (run.exitCode !== 0) {
+    throw new Error(`negative mutation failed: git ${args.join(' ')} (exit ${run.exitCode}):\n${run.output}`);
+  }
+  return run.stdout;
+}
+
 /**
  * `openapi:manifest:check` ← add a worker route absent from `packages/openapi/
  * config.yaml`. `check-manifest-coverage` walks `edge/workers/*` for any
@@ -458,8 +608,7 @@ export async function mutateWebsiteBuild(projectDir: string, name: string): Prom
   const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
-    '\n// T3 Phase-3 negative — build-breaking import.\n' +
-      "import '../this-module-does-not-exist.js';\n",
+    '\n// T3 negative — build-breaking import.\n' + "import '../this-module-does-not-exist.js';\n",
   );
 }
 
@@ -522,25 +671,25 @@ export async function mutateWebsiteTailwindScanProbes(
 
   await writeFile(
     scriptsProbe,
-    '// T3 Phase-3 fixture — a utility-looking string in BUILD TOOLING.\n' +
+    '// T3 fixture — a utility-looking string in BUILD TOOLING.\n' +
       `export const T3_BUILD_TOOLING_PROBE = '${TAILWIND_SCAN_PROBES.buildTooling}';\n`,
     'utf-8',
   );
   await writeFile(
     sourceProbe,
-    '// T3 Phase-3 fixture — a utility-looking string in PAGE SOURCE.\n' +
+    '// T3 fixture — a utility-looking string in PAGE SOURCE.\n' +
       `export const T3_PAGE_SOURCE_PROBE = '${TAILWIND_SCAN_PROBES.pageSource}';\n`,
     'utf-8',
   );
   await writeFile(
     markdownProbe,
-    '<!-- T3 Phase-3 fixture — a utility in a MARKDOWN content document. -->\n' +
+    '<!-- T3 fixture — a utility in a MARKDOWN content document. -->\n' +
       `Probe: <span class="${TAILWIND_SCAN_PROBES.pageMarkdown}">markdown</span>\n`,
     'utf-8',
   );
   await writeFile(
     htmlProbe,
-    '<!-- T3 Phase-3 fixture — a utility in a RAW HTML partial. -->\n' +
+    '<!-- T3 fixture — a utility in a RAW HTML partial. -->\n' +
       `<div class="${TAILWIND_SCAN_PROBES.pageHtml}">html</div>\n`,
     'utf-8',
   );
@@ -600,7 +749,7 @@ export async function mutateWebsiteLintCode(projectDir: string, name: string): P
   const seo = path.join(projectDir, websiteDir(name), 'src/utils/seo.ts');
   await appendOrThrow(
     seo,
-    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+    '\n// T3 negative — eslint no-unused-vars violation (non-fixable).\n' +
       'export function __t3LintProbe(): number {\n' +
       '  const t3UnusedLocalProbe = 42;\n' +
       '  return 1;\n}\n',
@@ -620,8 +769,7 @@ export async function mutateWebsiteLintCss(projectDir: string, name: string): Pr
   const css = path.join(projectDir, websiteDir(name), 'src/styles/global.css');
   await appendOrThrow(
     css,
-    '\n/* T3 Phase-3 negative — stylelint violation */\n' +
-      '.t3-css-probe { color: #FFF ; COLOR: red; }\n',
+    '\n/* T3 negative — stylelint violation */\n' + '.t3-css-probe { color: #FFF ; COLOR: red; }\n',
   );
 }
 
@@ -759,7 +907,7 @@ export async function mutateWebsiteTestUnit(projectDir: string, name: string): P
     path.join(projectDir, websiteDir(name), 'src', 't3-negative.unit.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
-      "describe('T3 Phase-3 negative', () => {",
+      "describe('T3 negative', () => {",
       "  it('is a deliberately failing unit test', () => {",
       '    expect(1).toBe(2);',
       '  });',
@@ -808,7 +956,7 @@ export async function mutateWebsiteTestIntegration(
     path.join(projectDir, websiteDir(name), 'src', 't3-negative.integration.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
-      "describe('T3 Phase-3 negative integration', () => {",
+      "describe('T3 negative integration', () => {",
       "  it('is a deliberately failing integration test', () => {",
       '    expect(true).toBe(false);',
       '  });',
@@ -974,7 +1122,7 @@ export async function mutateWebsitePerfBudget(projectDir: string, name: string):
  * appears), which proves island-entry discovery but never exercises the walk. A
  * dynamic import forces its own chunk, reachable only by lexing the entry — so
  * the payload lands in `javascript` via `discoveredVia: 'import-dynamic'` and
- * both mechanisms are covered across the two negatives. Per decisions §5 the
+ * both mechanisms are covered across the two negatives. The
  * checker counts eager and deferred island payload in one number, so a deferred
  * chunk is gated exactly like an eager one.
  *
@@ -1009,8 +1157,8 @@ export async function mutateWebsiteIslandPayload(projectDir: string, name: strin
  * the probe page is written below `src/pages/<defaultLocale>/`, so the checker's
  * `htmlFileToPagePath` yields
  * `/<componentName>/<defaultLocale>/react-probe`. A per-page budget entry keyed
- * `/react-probe` matches nothing and falls through to `/*` — decisions §4
- * requires the override to be keyed on the real path, and the proof exercises
+ * `/react-probe` matches nothing and falls through to `/*`. The
+ * override has to be keyed on the real path, and the proof exercises
  * both keys to show the difference is real rather than asserted.
  */
 export function reactProbePagePath(websiteName: string, defaultLocale: string): string {
@@ -1026,7 +1174,7 @@ export const REACT_PROBE_ROUTE = 'react-probe';
 /**
  * FE `performance:page-weight` ← add a sanctioned React fallback island page.
  *
- * The automated evidence for decisions §4: island JS lands in `javascript`
+ * The automated evidence for the page-weight policy: island JS lands in `javascript`
  * against a Svelte-sized `script` budget, so a React island page FAILS until an
  * explicit per-page budget entry is added. That policy is the whole reason the
  * budget was not raised to fit React, and a policy with no regression coverage
@@ -1078,7 +1226,7 @@ export async function mutateWebsiteReactIsland(projectDir: string, name: string)
       '',
       'export const meta = {',
       "  title: () => 'react probe',",
-      "  description: () => 'T3 React-fallback island probe page (decisions §4).',",
+      "  description: () => 'T3 React-fallback island probe page.',",
       '} satisfies PageMeta;',
       '',
     ].join('\n'),
@@ -1122,7 +1270,7 @@ interface LighthouseBudgetEntry {
 /**
  * Add (or replace) a per-page entry in a scaffold's `performance-budgets.json`.
  *
- * The sanctioned escape hatch from decisions §4 — an explicit, reviewable budget
+ * The sanctioned escape hatch from the budget — an explicit, reviewable budget
  * entry for a page that legitimately ships more JS. Every budget is supplied by
  * the caller from what the page actually MEASURED, so the control leg never
  * hard-codes a byte count and never has to be re-tuned when the React runtime
@@ -1295,7 +1443,7 @@ export async function mutateWebsiteSvelteLint(projectDir: string, name: string):
   await patchFile(svelteIsland(projectDir, name), (content) =>
     content.replace(
       'let count = $state(0);',
-      "let count: number = $state('T3 Phase-3 negative -- not a number');",
+      "let count: number = $state('T3 negative -- not a number');",
     ),
   );
 }
@@ -1320,7 +1468,7 @@ export async function mutateWebsiteSvelteTest(projectDir: string, name: string):
  * `@/modules/orders/internal` is a deep cross-module path. The rule matches the
  * import SOURCE STRING (not module resolution — mirroring
  * `mutateMobileRestrictedImport`), so it fires deterministically whether or not
- * `orders` exists. This guards the plan's highest-risk SILENT HOLE: if the
+ * `orders` exists. This guards a SILENT HOLE: if the
  * `.svelte` ESLint block's parser / `files` glob were mis-scoped, the boundary
  * rule would pass vacuously on zero `.svelte` files. A side-effect import has no
  * binding, so `no-unused-vars` never pre-empts it — the ONLY error is
@@ -1331,7 +1479,7 @@ export async function mutateWebsiteSvelteBoundary(projectDir: string, name: stri
     content.replace(
       "import type { CounterProps } from '../types';",
       "import type { CounterProps } from '../types';\n" +
-        '  // T3 Phase-3 negative -- forbidden deep cross-module import (module-boundary).\n' +
+        '  // T3 negative -- forbidden deep cross-module import (module-boundary).\n' +
         "  import '@/modules/orders/internal';",
     ),
   );
@@ -1339,19 +1487,19 @@ export async function mutateWebsiteSvelteBoundary(projectDir: string, name: stri
 
 /**
  * FE `lint:code` (`svelte/valid-compile`) ← a static a11y violation in a
- * `.svelte` file. eslint-plugin-svelte ships NO a11y rule category; per
- * decisions §8 the ENTIRE static a11y net for `.svelte` is the Svelte
- * compiler's `a11y_*` warnings, promoted to gating errors by
- * `svelte/valid-compile: error` in the `.svelte` ESLint block. An `<img>` with
- * no `alt` triggers `a11y_missing_attribute` → `lint:code` exits non-zero.
- * This is the sole repeatable proof that the `.svelte` static-a11y gate fires.
+ * `.svelte` file. eslint-plugin-svelte ships NO a11y rule category, so the
+ * ENTIRE static a11y net for `.svelte` is the Svelte compiler's `a11y_*`
+ * warnings, promoted to gating errors by `svelte/valid-compile: error` in the
+ * `.svelte` ESLint block. An `<img>` with no `alt` triggers
+ * `a11y_missing_attribute` → `lint:code` exits non-zero. This is the sole
+ * repeatable proof that the `.svelte` static-a11y gate fires.
  */
 export async function mutateWebsiteSvelteA11y(projectDir: string, name: string): Promise<void> {
   await patchFile(svelteIsland(projectDir, name), (content) =>
     content.replace(
       '</button>',
       '</button>\n\n' +
-        '<!-- T3 Phase-3 negative -- <img> without alt (a11y_missing_attribute). -->\n' +
+        '<!-- T3 negative -- <img> without alt (a11y_missing_attribute). -->\n' +
         '<img src="/logo.svg" />',
     ),
   );
@@ -1393,7 +1541,7 @@ export async function mutateWebsiteArchitectureFitness(
   await writeFile(
     probe,
     [
-      '<!-- T3 Phase-3 negative -- a src/shared/ island reaching into a domain',
+      '<!-- T3 negative -- a src/shared/ island reaching into a domain',
       '     module. Shared infrastructure must not depend on modules',
       '     (architecture fitness: shared-infrastructure isolation). Authored as',
       '     .svelte so it also proves the fitness scanner covers .svelte. -->',
@@ -1416,7 +1564,7 @@ export async function mutateWorkerBuild(projectDir: string, name: string): Promi
   const index = path.join(projectDir, workerDir(name), 'src/index.ts');
   await appendOrThrow(
     index,
-    '\n// T3 Phase-3 negative — build-breaking import.\n' +
+    '\n// T3 negative — build-breaking import.\n' +
       "import './this-worker-module-does-not-exist.js';\n",
   );
 }
@@ -1435,8 +1583,7 @@ export async function mutateUntranslatedMessage(projectDir: string): Promise<str
     if (key in catalog) return content;
     catalog[key] = {
       message: 'Goodbye, {name}!',
-      context:
-        'T3 Phase-3 negative: what the API answers when a client signs off; {name} is the caller.',
+      context: 'T3 negative: what the API answers when a client signs off; {name} is the caller.',
     };
     return `${JSON.stringify(catalog, null, 2)}\n`;
   });
@@ -1462,7 +1609,7 @@ export async function mutateWorkerLintCode(projectDir: string, name: string): Pr
   const index = path.join(projectDir, workerDir(name), 'src/index.ts');
   await appendOrThrow(
     index,
-    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+    '\n// T3 negative — eslint no-unused-vars violation (non-fixable).\n' +
       'export function __t3WorkerLintProbe(): number {\n' +
       '  const t3UnusedLocalProbe = 42;\n' +
       '  return 1;\n}\n',
@@ -1483,11 +1630,7 @@ export async function mutateWorkerCodegenDrift(projectDir: string, name: string)
   }
   // Append a comment to the first generated file — regeneration overwrites it,
   // so the snapshot taken before regen differs from the regenerated output.
-  await appendFile(
-    files[0]!,
-    '\n// T3 Phase-3 negative — manual edit to a generated file.\n',
-    'utf-8',
-  );
+  await appendFile(files[0]!, '\n// T3 negative — manual edit to a generated file.\n', 'utf-8');
 }
 
 /**
@@ -1507,7 +1650,7 @@ export async function mutateWorkerCodegenTsc6133(projectDir: string, name: strin
   const original = await readFile(target, 'utf-8');
   await writeFile(
     target,
-    '// T3 Phase-3 negative — unused local triggers TS6133.\n' +
+    '// T3 negative — unused local triggers TS6133.\n' +
       'const __t3UnusedConst: number = 1;\n' +
       original,
     'utf-8',
@@ -1520,7 +1663,7 @@ export async function mutateWorkerTestUnit(projectDir: string, name: string): Pr
     path.join(projectDir, workerDir(name), 'tests', 't3-negative.unit.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
-      "describe('T3 Phase-3 negative', () => {",
+      "describe('T3 negative', () => {",
       "  it('is a deliberately failing worker unit test', () => {",
       '    expect(1).toBe(2);',
       '  });',
@@ -1551,7 +1694,7 @@ export async function mutateWorkerTestIntegration(projectDir: string, name: stri
     path.join(projectDir, workerDir(name), 'tests', 't3-negative.integration.test.ts'),
     [
       "import { describe, expect, it } from 'vitest';",
-      "describe('T3 Phase-3 negative integration', () => {",
+      "describe('T3 negative integration', () => {",
       "  it('is a deliberately failing worker integration test', () => {",
       '    expect(true).toBe(false);',
       '  });',
@@ -1573,7 +1716,7 @@ export async function mutateWorkerBundleBloat(projectDir: string, name: string):
   const bloat = 'A'.repeat(1_600 * 1024);
   await writeFile(
     path.join(wk, 'src', 't3-bloat.ts'),
-    `// T3 Phase-3 negative — oversized worker bundle.\n` + `export const T3_BLOAT = "${bloat}";\n`,
+    `// T3 negative — oversized worker bundle.\n` + `export const T3_BLOAT = "${bloat}";\n`,
     'utf-8',
   );
   const index = path.join(wk, 'src/index.ts');
@@ -1615,7 +1758,7 @@ export async function mutateMobileLintCode(projectDir: string, name: string): Pr
   const log = path.join(projectDir, mobileDir(name), 'src/utils/log.ts');
   await appendOrThrow(
     log,
-    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+    '\n// T3 negative — eslint no-unused-vars violation (non-fixable).\n' +
       'export function __t3MobileLintProbe(): number {\n' +
       '  const t3UnusedLocalProbe = 42;\n' +
       '  return 1;\n}\n',
@@ -1659,7 +1802,7 @@ export async function mutateMobileTestFilename(projectDir: string, name: string)
  * path would match both failure modes; pinning the name separates them.
  */
 export const MOBILE_TEST_UNIT_PROBE = {
-  suite: 'T3 Phase-3 negative',
+  suite: 'T3 negative',
   test: 'is a deliberately failing mobile unit test',
   get failureHeading(): string {
     return `${this.suite} › ${this.test}`;
@@ -1700,7 +1843,7 @@ export async function mutateMobileBuild(projectDir: string, name: string): Promi
   const index = path.join(projectDir, mobileDir(name), 'src/app/index.tsx');
   await appendOrThrow(
     index,
-    '\n// T3 Phase-3 negative — build-breaking import (unresolvable module).\n' +
+    '\n// T3 negative — build-breaking import (unresolvable module).\n' +
       "import './this-module-does-not-exist';\n",
   );
 }
@@ -1857,7 +2000,7 @@ export async function mutateMobileRestrictedImport(
   await patchFile(
     route,
     (content) =>
-      '// T3 Phase-3 negative — forbidden deep module import (no-restricted-imports).\n' +
+      '// T3 negative — forbidden deep module import (no-restricted-imports).\n' +
       "import '@/modules/orders/internal';\n" +
       content,
   );
@@ -2060,7 +2203,7 @@ export async function mutateGoFmt(projectDir: string, name: string): Promise<voi
   const target = path.join(projectDir, goDir(name), 'modules', 'health', 'types.go');
   await appendOrThrow(
     target,
-    '\n// T3 Phase-3 negative — gofmt violation (bad indentation).\n' +
+    '\n// T3 negative — gofmt violation (bad indentation).\n' +
       'func   __t3FmtProbe( )    {\n\t\t\t_  =  1\n}\n',
   );
 }
@@ -2076,7 +2219,7 @@ export async function mutateGoLint(projectDir: string, name: string): Promise<vo
     target,
     [
       '',
-      '// T3 Phase-3 negative — unchecked error / govet violation.',
+      '// T3 negative — unchecked error / govet violation.',
       'func __t3LintProbe() string {',
       '\tvar s = fmt.Sprintf("%d", "not an int") // govet: wrong Sprintf verb',
       '\treturn s',
@@ -2099,7 +2242,7 @@ export async function mutateGoLint(projectDir: string, name: string): Promise<vo
  */
 export async function mutateGoCodegenStale(projectDir: string, name: string): Promise<void> {
   const apiGen = path.join(projectDir, goDir(name), 'pkg', 'api', 'api.gen.go');
-  await appendOrThrow(apiGen, '\n// T3 Phase-3 negative — manual edit to a generated file.\n');
+  await appendOrThrow(apiGen, '\n// T3 negative — manual edit to a generated file.\n');
 }
 
 /**
@@ -2115,7 +2258,7 @@ export async function mutateGoTestFail(projectDir: string, name: string): Promis
       'import "testing"',
       '',
       'func TestT3NegativeFailure(t *testing.T) {',
-      '\tt.Fatal("T3 Phase-3 negative — deliberately failing Go test")',
+      '\tt.Fatal("T3 negative — deliberately failing Go test")',
       '}',
       '',
     ].join('\n'),
@@ -2135,7 +2278,7 @@ export async function mutateGoCoverageDrop(projectDir: string, name: string): Pr
   const fns: string[] = [
     'package health',
     '',
-    '// T3 Phase-3 coverage-drop fixture — a large exported surface NO test',
+    '// T3 coverage-drop fixture — a large exported surface NO test',
     '// exercises; its many uncovered statements pull `make test-cover` total',
     '// coverage below the 90% gate.',
     '',
@@ -2236,7 +2379,7 @@ export async function mutateE2eLintCode(projectDir: string): Promise<void> {
   const helper = path.join(projectDir, 'e2e', 'helpers', 'e2e-helpers.ts');
   await appendOrThrow(
     helper,
-    '\n// T3 Phase-3 negative — eslint no-unused-vars violation (non-fixable).\n' +
+    '\n// T3 negative — eslint no-unused-vars violation (non-fixable).\n' +
       'export function __t3E2eLintProbe(): number {\n' +
       '  const t3UnusedLocalProbe = 42;\n' +
       '  return 1;\n}\n',
@@ -2253,7 +2396,7 @@ export async function mutateE2eLintCode(projectDir: string): Promise<void> {
  */
 const UNCOVERED_TS_MODULE = [
   '/**',
-  ' * T3 Phase-3 coverage-drop fixture — an exported module NO test exercises.',
+  ' * T3 coverage-drop fixture — an exported module NO test exercises.',
   ' * Its many uncovered branches drop istanbul coverage below the 90% gate.',
   ' */',
   '',

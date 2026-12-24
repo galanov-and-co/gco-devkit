@@ -9,9 +9,10 @@
  * - fail a rejected config, a missing or out-of-workspace path, and a pull or a validation that outlives its limit;
  * - keep its image pin one Renovate moves after the preset's release-age gate (the custom manager in renovate.json
  *   captures tag and digest and looks them up on Docker Hub, which gives timestamps, within the page cap Docker Hub
- *   allows; no rule exempts the dep from the gate) and on the exact version production Renovate runs (`renovate-version` in
- *   devkit-renovate.yml and the scaffold's renovate.yml, never major-only), with the shared preset's manager moving
- *   every `renovate-version` in the same PR.
+ *   allows; no rule exempts the dep from the gate) and on the exact version the scaffold's Renovate runs
+ *   (`renovate-version` in create-gco-app's template renovate.yml, never major-only), with the shared preset's manager
+ *   moving every `renovate-version` in the same PR. gco-devkit's own Renovate runs from gco-portfolio, outside this
+ *   repository.
  *
  * HOW. `validate.sh` is EXECUTED with stand-ins on PATH: `docker` records its arguments and, for `docker run`, runs the
  * container's command on the host with `/action` mapped to the action directory and the workspace as the working
@@ -52,6 +53,8 @@ const PRESET = 'configs/renovate/default.json';
 const TEMPLATE_RENOVATE_JSON = 'tools/create-gco-app/templates/root/renovate.json';
 const TEMPLATE_RENOVATE_CONFIG_WORKFLOW =
   'tools/create-gco-app/templates/.github/workflows/common/renovate-config.yml';
+/** The scaffold's Renovate workflow: the `renovate-version` every scaffolded repository runs in production. */
+const TEMPLATE_RENOVATE_WORKFLOW = 'tools/create-gco-app/templates/.github/workflows/common/renovate.yml';
 
 interface RenovateConfig {
   customManagers?: {
@@ -114,15 +117,15 @@ const findKeys = (keys: readonly string[]): KeyHit[] => {
   return found;
 };
 
-/** Every `renovatebot/github-action` step of devkit-renovate.yml, the Renovate step and its retry: production Renovate
- * for this repository. */
+/** Every `renovatebot/github-action` step of the scaffold's renovate.yml: production Renovate for every scaffolded
+ * repository. */
 const productionSteps = (): {
   uses?: string;
   with?: Record<string, unknown>;
   env?: Record<string, unknown>;
 }[] => {
   const workflow = parseYaml(
-    readFileSync(path.join(DEVKIT_ROOT, '.github/workflows/devkit-renovate.yml'), 'utf-8'),
+    readFileSync(path.join(DEVKIT_ROOT, TEMPLATE_RENOVATE_WORKFLOW), 'utf-8'),
   ) as {
     jobs: Record<
       string,
@@ -331,10 +334,9 @@ describe('validate-renovate-config: the image and its pin', () => {
     expect(captured).toEqual([
       { depName: pin.name, currentValue: pin.version, currentDigest: pin.digest },
     ]);
-    // Docker Hub answers 403 on page 11 of this image's tags; Renovate keeps the 10 pages it fetched before then.
-    const steps = productionSteps();
-    expect(steps.length).toBeGreaterThan(0);
-    for (const step of steps) expect(step.env?.['RENOVATE_DOCKER_MAX_PAGES']).toBe('10');
+    // Docker Hub answers 403 on page 11 of this image's tags; Renovate keeps the 10 pages it fetched before then. The
+    // cap, `RENOVATE_DOCKER_MAX_PAGES: '10'`, is set where gco-devkit's Renovate runs: gco-portfolio's
+    // devkit-renovate.yml, outside this repository.
   });
 
   it('sets the release-age gate only where the allowlist says, so nothing lifts it for the image or renovate-version', () => {
@@ -403,10 +405,25 @@ describe('validate-renovate-config: the image and its pin', () => {
           matchDepTypes: ['dependencies'],
         },
       },
+      // pnpm alone: neither the image (ghcr.io/renovatebot/renovate) nor renovate-version (renovate) is in reach.
+      {
+        file: 'renovate.json',
+        key: 'minimumReleaseAge',
+        value: '8 days',
+        matchers: {
+          matchPackageNames: ['pnpm'],
+          matchFileNames: [
+            'package.json',
+            'packages/i18n/probe-engines/package.json',
+            'tools/create-gco-app/dependencies/package-manager/package.json',
+            'packages/vrt-runner/Dockerfile',
+          ],
+        },
+      },
     ]);
     // A preset pulled in by `extends` can set the same keys, so the extends lists are pinned too.
     expect(files.map((f) => readJson<{ extends?: string[] }>(f).extends)).toEqual([
-      ['config:recommended', ':dependencyDashboard', ':disableRateLimiting', 'group:monorepos'],
+      ['config:recommended', ':dependencyDashboard', 'group:monorepos'],
       ['local>galanov-and-co/gco-devkit//configs/renovate/default'],
       ['local>galanov-and-co/gco-devkit//configs/renovate/default'],
     ]);
@@ -421,7 +438,7 @@ describe('validate-renovate-config: the image and its pin', () => {
     const manager = managers[0]!;
     expect(
       manager,
-      "npm, not docker: GHCR gives no publish timestamps and Docker Hub needs RENOVATE_DOCKER_MAX_PAGES <= 10, which only devkit-renovate.yml sets, so on docker every other repository's renovate-version would stay pending under the gate, silently",
+      "npm, not docker: GHCR gives no publish timestamps and Docker Hub needs RENOVATE_DOCKER_MAX_PAGES <= 10, which only gco-devkit's Renovate run sets, so on docker every other repository's renovate-version would stay pending under the gate, silently",
     ).toMatchObject({
       datasourceTemplate: 'npm',
       depNameTemplate: 'renovate',
@@ -435,15 +452,12 @@ describe('validate-renovate-config: the image and its pin', () => {
       manager.matchStrings.flatMap((s) =>
         [...text.matchAll(new RegExp(s, 'g'))].map((m) => m.groups?.['currentValue'] ?? ''),
       );
-    for (const file of [
-      '.github/workflows/devkit-renovate.yml',
-      'tools/create-gco-app/templates/.github/workflows/common/renovate.yml',
-    ]) {
-      expect(watched(file), file).toBe(true);
-      expect(capture(readFileSync(path.join(DEVKIT_ROOT, file), 'utf-8')), file).toEqual([
-        pin.version,
-      ]);
-    }
+    expect(watched(TEMPLATE_RENOVATE_WORKFLOW)).toBe(true);
+    expect(capture(readFileSync(path.join(DEVKIT_ROOT, TEMPLATE_RENOVATE_WORKFLOW), 'utf-8'))).toEqual([
+      pin.version,
+    ]);
+    // gco-portfolio's devkit-renovate.yml, which runs gco-devkit's Renovate.
+    expect(watched('.github/workflows/devkit-renovate.yml')).toBe(true);
     // A scaffold's and gco-infra's workflow, which quotes with single quotes.
     expect(watched('.github/workflows/renovate.yml')).toBe(true);
     expect(capture("        with:\n          renovate-version: '43.1.2'\n")).toEqual(['43.1.2']);
@@ -452,7 +466,7 @@ describe('validate-renovate-config: the image and its pin', () => {
     // Line-anchored: a comment quoting the key, or a value followed by a comment, is left alone.
     expect(capture("\n  # `renovate-version: '43.1.2'` in renovate.yml\n")).toEqual([]);
     expect(capture('\n          renovate-version: 43.1.2 # pinned\n')).toEqual([]);
-    // gco-devkit groups the two deps, so a major moves the pin and every renovate-version in one green PR.
+    // gco-devkit groups the two deps, so a major moves the pin and the template's renovate-version in one green PR.
     const group = readJson<RenovateConfig>('renovate.json').packageRules.find(
       (r) => r.matchDepNames?.includes(pin.name) && r.matchDepNames.includes('renovate'),
     );
@@ -538,6 +552,18 @@ describe('validate-renovate-config: what it runs and when it fails', () => {
     expect(r.status).toBe(1);
     expect(r.out).toContain('The "dockerMaxPages" option is a global option');
     expect(r.out).toContain('renovate-config-validator rejected global-only.json');
+  });
+
+  it('refuses a rule that regroups a package without setting automerge, before docker runs', () => {
+    const write = (rule: object): void =>
+      writeFileSync(path.join(workspace, 'regroup.json'), JSON.stringify({ packageRules: [rule] }));
+    write({ groupName: 'svelte', matchPackageNames: ['svelte'] });
+    const r = run({ files: 'regroup.json' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`regroup.json: the rule with groupName 'svelte' does not set automerge`);
+    expect(r.calls).toEqual([]);
+    write({ groupName: 'svelte', matchPackageNames: ['svelte'], automerge: false });
+    expect(run({ files: 'regroup.json' }).status).toBe(0);
   });
 
   it('fails the step when the validator rejects a config', () => {
@@ -745,7 +771,7 @@ describe('validate-renovate-config: wiring', () => {
     const checkout = job.steps?.find((s) => s.uses?.startsWith('actions/checkout@'));
     expect(checkout?.with?.['persist-credentials']).toBe(false);
     expect(String(step?.with?.['files']).split(/\s+/)).toEqual([...RENOVATE_CONFIGS]);
-    expect(step?.with?.['renovate-workflow']).toBe('.github/workflows/devkit-renovate.yml');
+    expect(step?.with?.['renovate-workflow']).toBe(TEMPLATE_RENOVATE_WORKFLOW);
     // The job must outlast a pull and a validation that both run to their limits and their 10 s kill grace, plus a
     // minute for setup and checkout (8 s measured), so the action, not the job limit, names what stalled.
     expect((job['timeout-minutes'] ?? 0) * 60).toBeGreaterThanOrEqual(
@@ -765,14 +791,16 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     // The hold is the only fail-closed default for a repository without the renovate-config workflow, so approval is
     // allowlisted like the gate: a later rule anywhere that sets it (a broad "majors open without approval" rule, one
     // matched by manager alone, a hold narrowed by file) fails here. The other `true` entries each defer one blocked
-    // update, named by package, until its blocking issue closes. `masterIssueApproval` is its old name, which
-    // Renovate migrates to `dependencyDashboardApproval`.
+    // update, named by package, until its blocking issue closes; the preset's first holds every major for review
+    // (gco-portfolio#236), and devkit's first-party pins turn it off for the pins a release waits on.
+    // `masterIssueApproval` is its old name, which Renovate migrates to `dependencyDashboardApproval`.
     const renovateMajor = {
       matchManagers: ['custom.regex'],
       matchDepNames: ['renovate'],
       matchUpdateTypes: ['major'],
     };
     expect(findKeys(['dependencyDashboardApproval', 'masterIssueApproval'])).toEqual([
+      { file: PRESET, key: 'dependencyDashboardApproval', value: true, matchers: { matchUpdateTypes: ['major'] } },
       {
         file: PRESET,
         key: 'dependencyDashboardApproval',
@@ -789,10 +817,10 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
       {
         file: 'renovate.json',
         key: 'dependencyDashboardApproval',
-        value: true,
+        value: false,
         matchers: {
-          matchPackageNames: ['@formatjs/intl-getcanonicallocales'],
-          matchUpdateTypes: ['major'],
+          matchFileNames: ['tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml'],
+          matchPackageNames: ['@galanov-and-co/**'],
         },
       },
       {

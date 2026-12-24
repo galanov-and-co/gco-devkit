@@ -224,7 +224,7 @@ export function buildIslandPayloadModule(): string {
     defaultTransferBudgetBytes('script') * BREACH_FACTOR,
     (payload) =>
       [
-        '// Phase-3 negative fixture — high-entropy island payload.',
+        '// Negative fixture — high-entropy island payload.',
         `export const ISLAND_PAYLOAD = ${JSON.stringify(payload)};`,
         '',
         'export function islandPayloadChecksum(seed: number): number {',

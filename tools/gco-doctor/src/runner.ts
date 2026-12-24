@@ -9,7 +9,7 @@ import { i18nRule } from './rules/i18n.js';
 import { projectProfileRule } from './rules/project-profile.js';
 import { scaffoldRule } from './rules/scaffold.js';
 import { seoRule } from './rules/seo.js';
-import { supplyChainGateRule } from './rules/supply-chain-gate.js';
+import { versionMetadataRule } from './rules/version-metadata.js';
 import type { Rule, RuleResult } from './types.js';
 
 /**
@@ -45,20 +45,6 @@ import type { Rule, RuleResult } from './types.js';
  * present is not a stale test, it is a failing one — and leaving it to be discovered by
  * the runner is how a deferral outlives its reason.
  */
-/**
- * `supply-chain-gate` is the CI half of the dependency-maturity guard, and registering it
- * here is what makes it a control at all: the developer-local `check-maturity-gate.mjs`
- * is wired only into a project's root `quality:local`, WHICH NO CI JOB INVOKES. This
- * binary reports `checks / Project Standards Check`, a required check.
- *
- * It is BREAKING and ships as a MAJOR. It fails on input that passed before, and
- * consuming repositories resolve this package through a caret — a minor would arrive with
- * no Renovate pull request, on the next lockfile regeneration for any unrelated reason.
- * The major is what makes its arrival a deliberate human act.
- *
- * Its three-state applicability is what keeps that blast radius honest: a repository with
- * no mobile component and no gate receives one `warn` and its exit status is unchanged.
- */
 export const rules: Rule[] = [
   scaffoldRule,
   assetsRule,
@@ -67,10 +53,10 @@ export const rules: Rule[] = [
   i18nRule,
   projectProfileRule,
   expoNotifierRule,
-  supplyChainGateRule,
   deployRule,
   gooseVersionRule,
   bindingParityRule,
+  versionMetadataRule,
 ];
 
 /** Run all rules (or a single named rule) in parallel and collect their results. */

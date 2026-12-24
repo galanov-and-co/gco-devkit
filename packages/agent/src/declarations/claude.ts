@@ -1,4 +1,4 @@
-// Claude's declaration, as pure data (D28): what the harness supports, read by the declarations index and the
+// Claude's declaration, as pure data: what the harness supports, read by the declarations index and the
 // registries. The adapter itself is its own package's, @galanov-and-co/agent-claude.
 import type { HarnessDeclaration } from '../contracts.js';
 
@@ -13,7 +13,7 @@ export const claude = {
     read: { server: ['Read', 'Grep', 'Glob'] },
     all: { server: ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'] },
   },
-  // The background switch covers the CLI's own mechanisms only (D29, 2026-10-04).
+  // The background switch covers the CLI's own mechanisms only.
   knownGaps: [
     'a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
   ],

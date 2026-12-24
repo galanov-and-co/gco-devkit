@@ -11,7 +11,7 @@
  * calendar throws), or writes far larger data. A component that does not resolve them all gets the
  * tool's own install's data, and then needs its installs at least as new as that release (`WRITTEN`), for every package
  * whose data it gets: today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also declare or
- * install every FormatJS package whose data it gets, whatever the set (decisions.md PD-110): a package named in the
+ * install every FormatJS package whose data it gets, whatever the set: a package named in the
  * component's own `dependencies` or `devDependencies` passes while it is not installed (before the first install, as
  * `create-gco-app` syncs a product before installing it, or under a filtered install such as the template
  * Dockerfile's), and one neither declared nor installed is refused. A declaration counts only in the component's own
@@ -337,7 +337,7 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     }
     // A web page or a Worker loads the data sync wrote, with its own install's classes. Written from that install, they
     // match, and its date install is held to DATE_FLOOR. Written from the tool's, it must declare or install each
-    // package it gets data for (decisions.md PD-110), and date and number at least at the tool's release.
+    // package it gets data for, and date and number at least at the tool's release.
     if (from !== undefined) {
       const found = shipped.some((tag) => writes(component.type, tag, 'date')) ? nearest(component.path, DATE_PACKAGE) : undefined;
       if (found !== undefined && olderThan(found.version, DATE_FLOOR)) refuse(found, DATE_PACKAGE, {}).own.add(component.name);

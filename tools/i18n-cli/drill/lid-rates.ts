@@ -1,15 +1,13 @@
 /**
- * The drill's language-ID failure rate per language, counted in passages (decisions.md PD-125 item 1, the S-B
- * ruling): each `lid: on` Tier 2–3 language's final catalog, read as `translate` reads it (`readText`: literal text
- * without the product's `keep` terms) in `en.json` order, pooled by `passages()` over the whole catalog at once,
- * labelled by GlotLID and judged by `fails()` as `translate` judges it. The rate and its Wilson 95% bounds are over
- * passages, the native baseline's unit.
- * One pool per language is the drill's own choice (phase-9-translate.md "Language-ID" asks only for passages of
- * at least 60 characters per language; `translate` pools each batch apart, so its passages differ): `labels.ts` pools
- * the native baselines alike.
+ * The drill's language-ID failure rate per language, counted in passages: each `lid: on` Tier 2–3 language's final
+ * catalog, read as `translate` reads it (`readText`: literal text without the product's `keep` terms) in `en.json`
+ * order, pooled by `passages()` over the whole catalog at once, labelled by GlotLID and judged by `fails()` as
+ * `translate` judges it. The rate and its Wilson 95% bounds are over passages, the native baseline's unit. One pool
+ * per language is the drill's own choice (`translate` pools each batch apart, so its passages differ): `labels.ts`
+ * pools the native baselines alike.
  *
  * With `--all`, Tiers 0–1 and `lid: off` languages are labelled too, against the same accepted labels, and marked
- * not `counted`: Tiers 0–1 are the drift measurement (Design "D14 sample and retry", "Signals and proposal").
+ * not `counted`: Tiers 0–1 are the drift measurement.
  *
  * `pnpm exec tsx drill/lid-rates.ts [--all] <out.json> <product root>…` writes `{ rates, rows }`: `rates` maps each
  * counted tag to its rate (the bars' `lidRates`), `rows` carries the counts, bounds and each failed passage's label.

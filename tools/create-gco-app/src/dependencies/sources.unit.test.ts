@@ -5,7 +5,6 @@ import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 import {
   DEPENDENCY_OVERRIDES,
-  PEER_ALLOWANCES,
   getDependencySources,
   overridesFor,
 } from './sources.js';
@@ -32,7 +31,9 @@ describe('dependency sources', () => {
       await readFile(path.join(REPO_ROOT, 'packages/eslint-rules/package.json'), 'utf-8'),
     ) as { version: string };
 
-    expect(firstPartyPinRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version)).toBeUndefined();
+    expect(
+      firstPartyPinRefusal(sources.catalogVersion('@galanov-and-co/eslint-rules'), version),
+    ).toBeUndefined();
   });
 
   // Renovate moves the pin only after a release publishes, so it may trail the workspace by any release, a major's
@@ -82,10 +83,12 @@ describe('dependency sources', () => {
   it('pins every FormatJS package within the ranges the shipped i18n-cli and i18n declare', async () => {
     const sources = await getDependencySources();
     const declared = async (manifest: string, field: 'dependencies' | 'peerDependencies') =>
-      (JSON.parse(await readFile(path.join(REPO_ROOT, manifest), 'utf-8')) as Record<
-        string,
-        Record<string, string>
-      >)[field] ?? {};
+      (
+        JSON.parse(await readFile(path.join(REPO_ROOT, manifest), 'utf-8')) as Record<
+          string,
+          Record<string, string>
+        >
+      )[field] ?? {};
     const ranges = [
       ['i18n-cli', await declared('tools/i18n-cli/package.json', 'dependencies')],
       ['i18n', await declared('packages/i18n/package.json', 'peerDependencies')],
@@ -115,20 +118,24 @@ describe('dependency sources', () => {
     const tested = Object.fromEntries(
       Object.entries(
         (
-          JSON.parse(await readFile(path.join(REPO_ROOT, 'packages/i18n/package.json'), 'utf-8')) as {
+          JSON.parse(
+            await readFile(path.join(REPO_ROOT, 'packages/i18n/package.json'), 'utf-8'),
+          ) as {
             devDependencies: Record<string, string>;
           }
         ).devDependencies,
       ).filter(([name]) => name.startsWith('@formatjs/intl-')),
     );
     const readme = await readFile(path.join(REPO_ROOT, 'packages/i18n/README.md'), 'utf-8');
-    const paragraph = /\*\*FormatJS versions tested:\*\*([\s\S]*?)\sthe\s+package's\s+devDependencies/.exec(readme)?.[1];
+    const paragraph =
+      /\*\*FormatJS versions tested:\*\*([\s\S]*?)\sthe\s+package's\s+devDependencies/.exec(
+        readme,
+      )?.[1];
     expect(paragraph).toBeDefined();
     const named = Object.fromEntries(
-      [...(paragraph ?? '').matchAll(/\b(intl-[a-z]+) (\d+\.\d+\.\d+)/g)].map(([, name, version]) => [
-        `@formatjs/${name}`,
-        version,
-      ]),
+      [...(paragraph ?? '').matchAll(/\b(intl-[a-z]+) (\d+\.\d+\.\d+)/g)].map(
+        ([, name, version]) => [`@formatjs/${name}`, version],
+      ),
     );
     const catalog = Object.fromEntries(
       Object.entries(sources.catalog).filter(([name]) => name.startsWith('@formatjs/intl-')),
@@ -140,14 +147,18 @@ describe('dependency sources', () => {
     const drift: string[] = [];
     for (const [name, version] of Object.entries(tested)) {
       const pin = catalog[name] ?? '';
-      if (!isExactVersion(pin) || pin !== version) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
+      if (!isExactVersion(pin) || pin !== version)
+        drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
     }
     expect(drift).toEqual([]);
 
     // The fourth copy: the shared preset ties each product's FormatJS that carries locale data at or below the tested
     // release (`allowedVersions: "<=x.y.z"`), and gco-devkit's own renovate.json moves those literals through a regex
     // manager in the `formatjs` group. Each tie must equal the devDependency, and that manager must read all five.
-    const presetText = await readFile(path.join(REPO_ROOT, 'configs/renovate/default.json'), 'utf-8');
+    const presetText = await readFile(
+      path.join(REPO_ROOT, 'configs/renovate/default.json'),
+      'utf-8',
+    );
     const preset = JSON.parse(presetText) as {
       packageRules: { matchPackageNames?: string[]; allowedVersions?: string }[];
     };
@@ -169,7 +180,9 @@ describe('dependency sources', () => {
     const own = JSON.parse(await readFile(path.join(REPO_ROOT, 'renovate.json'), 'utf-8')) as {
       customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[];
     };
-    const manager = own.customManagers.find((m) => m.managerFilePatterns.includes('/^configs/renovate/default\\.json$/'));
+    const manager = own.customManagers.find((m) =>
+      m.managerFilePatterns.includes('/^configs/renovate/default\\.json$/'),
+    );
     expect(manager).toBeDefined();
     const read: Record<string, string | undefined> = {};
     for (const source of manager?.matchStrings ?? []) {
@@ -180,57 +193,28 @@ describe('dependency sources', () => {
     expect(read).toEqual(ties);
   });
 
-  // GHSA-px8p-9vwx-vf98 is fixed in fflate 0.7.5, and every satori from 0.33.5
-  // pins fflate 0.7.3 exactly. The floor stays on the 0.7 line satori declares.
-  it('floors fflate under satori at the first 0.7.x clear of GHSA-px8p-9vwx-vf98', () => {
-    const fflate = DEPENDENCY_OVERRIDES.filter((o) => o.selector === 'satori>fflate');
-    expect(fflate.map((o) => o.floor)).toEqual(['^0.7.5']);
-    const floor = fflate[0]?.floor ?? '';
-    for (const affected of ['0.7.3', '0.7.4']) {
-      expect(semver.satisfies(affected, floor)).toBe(false);
-    }
-    expect(semver.satisfies('0.7.5', floor)).toBe(true);
-    expect(semver.satisfies('0.8.0', floor)).toBe(false);
-  });
-
-  // GHSA-c6wh-w8c3-cv3g affects every glob below 14.0.6, and 7.x has no fix. A website's
-  // @lhci/cli 0.16.1 declares chrome-launcher ^0.13.4, whose rimraf 3 calls glob 7's
-  // callback API. chrome-launcher 0.14.0 dropped rimraf, and 0.15.2 is the newest
-  // CommonJS release (1.x is ESM only). lhci calls only `Launcher.getInstallations()`.
-  it('floors chrome-launcher under @lhci/cli past the rimraf 3 that brings glob 7 (GHSA-c6wh-w8c3-cv3g)', () => {
-    const launcher = DEPENDENCY_OVERRIDES.filter((o) => o.selector === '@lhci/cli>chrome-launcher');
-    expect(launcher.map((o) => o.floor)).toEqual(['^0.15.2']);
-    const floor = launcher[0]?.floor ?? '';
-    // Non-vacuity: lhci's own range admits only the rimraf 3 line.
-    expect(semver.satisfies('0.13.4', '^0.13.4')).toBe(true);
-    expect(semver.satisfies('0.14.0', '^0.13.4')).toBe(false);
-    for (const withRimraf of ['0.13.4', '0.13.5']) {
-      expect(semver.satisfies(withRimraf, floor)).toBe(false);
-    }
-    expect(semver.satisfies('0.15.2', floor)).toBe(true);
-    expect(semver.satisfies('1.0.0', floor)).toBe(false);
-  });
-
   // GHSA-2xp8-p559-r942 affects css-what from 2.0.0, GHSA-9j36-46c5-8qff and GHSA-4x64-245j-54h4
-  // from 3.0.0, all below 8.1.0. A website's astro brings svgo 4.1.0 (the newest), which declares
-  // css-what ^7 itself and through css-select 6.0.0, and a mobile app's react-native-svg brings
-  // css-select 5, which declares ^6.1.0, so no in-range update reaches the fix.
-  it('floors css-what under svgo 4, css-select 6 and css-select 5 at 8.1.0 (GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4)', () => {
-    const cssWhat = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>css-what'));
-    expect(cssWhat.map((o) => [o.selector, o.floor])).toEqual([
+  // from 3.0.0, all below 8.1.0. GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf, with four more,
+  // affect domutils up to 4.0.2. svgo 4 and react-native-svg 15 reach both through css-select 6
+  // and 5, which cannot run on domutils 4, so css-select itself moves to 7.
+  it('floors css-what, css-select and domutils under svgo 4, react-native-svg 15 and htmlparser2 9', () => {
+    const floors = DEPENDENCY_OVERRIDES.filter((o) => /css-what|css-select|domutils/.test(o.selector));
+    expect(floors.map((o) => [o.selector, o.floor])).toEqual([
       ['svgo@4>css-what', '^8.1.0'],
-      ['css-select@6>css-what', '^8.1.0'],
-      ['css-select@5>css-what', '^8.1.0'],
+      ['svgo@4>css-select', '^7.0.0'],
+      ['htmlparser2@9>domutils', '^4.1.2'],
+      ['react-native-svg@15>css-select', '^7.0.0'],
     ]);
-    // Non-vacuity: no parent's own range admits the fix.
-    expect(semver.satisfies('8.1.0', '^7.0.0')).toBe(false);
-    expect(semver.satisfies('8.1.0', '^6.1.0')).toBe(false);
-    for (const { floor } of cssWhat) {
-      for (const affected of ['6.2.2', '7.0.0', '8.0.0']) {
-        expect(semver.satisfies(affected, floor)).toBe(false);
-      }
-      expect(semver.satisfies('8.1.0', floor)).toBe(true);
-      expect(semver.satisfies('9.0.0', floor)).toBe(false);
+    // Non-vacuity: no parent's own range admits the fix, and no floor admits an affected version.
+    for (const [parentRange, floor, fixed, affected] of [
+      ['^7.0.0', '^8.1.0', '8.1.0', '8.0.0'],
+      ['^6.0.0', '^7.0.0', '7.0.0', '6.0.0'],
+      ['^5.1.0', '^7.0.0', '7.0.0', '5.2.2'],
+      ['^3.1.0', '^4.1.2', '4.1.2', '4.0.2'],
+    ] as const) {
+      expect(semver.satisfies(fixed, parentRange)).toBe(false);
+      expect(semver.satisfies(fixed, floor)).toBe(true);
+      expect(semver.satisfies(affected, floor)).toBe(false);
     }
   });
 
@@ -258,7 +242,9 @@ describe('dependency sources', () => {
   // babel-plugin-istanbul up to 7.0.1 declares test-exclude ^6.0.0, whose glob ^7.1.4 has no fix.
   it('moves the test-exclude of babel-plugin-istanbul 6 to 7.0.2, under the glob and minimatch floors (GHSA-c6wh-w8c3-cv3g)', () => {
     const testExclude = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>test-exclude'));
-    expect(testExclude.map((o) => [o.selector, o.floor])).toEqual([['babel-plugin-istanbul@6>test-exclude', '^7.0.2']]);
+    expect(testExclude.map((o) => [o.selector, o.floor])).toEqual([
+      ['babel-plugin-istanbul@6>test-exclude', '^7.0.2'],
+    ]);
     const floor = testExclude[0]?.floor ?? '';
     expect(semver.satisfies('6.0.0', floor)).toBe(false);
     expect(semver.satisfies('7.0.2', floor)).toBe(true);
@@ -266,11 +252,14 @@ describe('dependency sources', () => {
     // The moved test-exclude falls under the keys that floor its glob and minimatch.
     for (const child of ['glob', 'minimatch']) {
       const range = /^test-exclude@([^>]+)>/.exec(
-        DEPENDENCY_OVERRIDES.find((o) => o.selector.startsWith('test-exclude@') && o.selector.endsWith(`>${child}`))
-          ?.selector ?? '',
+        DEPENDENCY_OVERRIDES.find(
+          (o) => o.selector.startsWith('test-exclude@') && o.selector.endsWith(`>${child}`),
+        )?.selector ?? '',
       )?.[1];
       expect(range).toBeDefined();
-      expect(semver.minVersion(floor) && semver.satisfies(semver.minVersion(floor)!, range ?? '')).toBe(true);
+      expect(
+        semver.minVersion(floor) && semver.satisfies(semver.minVersion(floor)!, range ?? ''),
+      ).toBe(true);
     }
   });
 
@@ -333,10 +322,8 @@ describe('dependency sources', () => {
   // Every shape `overridesFor` can be asked about, measured on a gated,
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
-  // and the Jest and Sentry glob parents and react-native-svg's css-what: a
-  // mobile app only. fflate, chrome-launcher and css-what under svgo: a website
-  // only, through satori, @lhci/cli and astro. ws 8: a website, a worker or a D1,
-  // through wrangler's miniflare.
+  // and the Jest and Sentry glob parents and react-native-svg's css-select: a
+  // mobile app only. svgo's (through astro) and htmlparser2's: a website only.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -351,74 +338,35 @@ describe('dependency sources', () => {
     'test-exclude@7>glob',
     'test-exclude@7>minimatch',
     'babel-plugin-istanbul@6>test-exclude',
-    'css-select@5>css-what',
+    'react-native-svg@15>css-select',
+    'jsdom@26>parse5',
+    '@types/jsdom@21>parse5',
   ];
-  const WEBSITE = ['satori>fflate', '@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
-  const WRANGLER = ['ws@8'];
+  const WEBSITE = ['svgo@4>css-what', 'svgo@4>css-select', 'htmlparser2@9>domutils'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
-    ['a d1 database alone', [], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
-    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], [...ESLINT, ...WRANGLER]],
-    ['a worker alone', [{ type: 'worker' }], [], [...ESLINT, ...WRANGLER]],
-    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a d1 database alone', [], [{ type: 'd1' }], ESLINT],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], ESLINT],
+    ['a worker alone', [{ type: 'worker' }], [], ESLINT],
+    ['a worker and a d1 database', [{ type: 'worker' }], [{ type: 'd1' }], ESLINT],
     ['a mobile app alone', [{ type: 'mobile' }], [], [...ESLINT, ...EXPO]],
     [
       'a website and a postgres database',
       [{ type: 'website' }],
       [{ type: 'postgres' }],
-      [...ESLINT, ...WEBSITE, ...WRANGLER],
+      [...ESLINT, ...WEBSITE],
     ],
-    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], [...ESLINT, ...WRANGLER]],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], ESLINT],
     ['a go service alone', [{ type: 'go' }], [], ESLINT],
   ] as const)('overridesFor %s', (_label, components, databases, selectors) => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
   });
 
-  // gco-devkit#1098. Every @opentelemetry 2.x SDK package caps its api peer
-  // below 1.10, and the 2.x line is what @sentry/node 10 (lighthouse's
-  // dependency) peers on, so once api 1.10.0 clears the gate a fresh resolve
-  // pairs it with core 2.12.0 and `strictPeerDependencies` fails the install.
-  // The ranges below were copied by hand from the core, resources, sdk-trace and
-  // sdk-trace-base 2.12.0 manifests on 2026-10-25 (the same across the 2.x
-  // line), so this test cannot see a new release change them. The registry
-  // guard is acceptance global setup, which resolves the real tree under the
-  // shipped 7-day gate and strictPeerDependencies. Each consumer needs
-  // its own allowance: pnpm matches `<consumer>><peer>`, and removing any one
-  // of the four alone fails resolution again (measured on a full-multi-stack
-  // scaffold, 2026-10-25).
-  it('admits @opentelemetry/api 1.10 for every OpenTelemetry 2.x package that caps it', () => {
-    const capped: Record<string, string> = {
-      '@opentelemetry/core': '>=1.0.0 <1.10.0',
-      '@opentelemetry/resources': '>=1.3.0 <1.10.0',
-      '@opentelemetry/sdk-trace': '>=1.3.0 <1.10.0',
-      '@opentelemetry/sdk-trace-base': '>=1.3.0 <1.10.0',
-    };
-    const misses: string[] = [];
-    for (const [consumer, range] of Object.entries(capped)) {
-      const selector = `${consumer}>@opentelemetry/api`;
-      const allowance = PEER_ALLOWANCES.find((a) => a.selector === selector);
-      // Non-vacuity: without an allowance the peer range really rejects 1.10.0.
-      expect(semver.satisfies('1.10.0', range)).toBe(false);
-      if (!allowance) {
-        misses.push(`${selector}: no allowance`);
-        continue;
-      }
-      if (!semver.satisfies('1.10.0', `${range} || ${allowance.allowed}`)) {
-        misses.push(`${selector}: '${allowance.allowed}' does not admit 1.10.0`);
-      }
-      // Narrow: the allowance admits the 1.10 line only, not the next minor.
-      if (semver.satisfies('1.11.0', allowance.allowed)) {
-        misses.push(`${selector}: '${allowance.allowed}' also admits 1.11.0`);
-      }
-    }
-    expect(misses).toEqual([]);
-  });
-
   it('loads backend go version and require entries', async () => {
     const sources = await getDependencySources();
 
-    expect(sources.go.version).toBe('1.26.12');
+    expect(sources.go.version).toBe('1.27.5');
     expect(sources.go.requires).toContainEqual({
       module: 'github.com/jackc/pgx/v5',
       version: 'v5.13.0',
@@ -517,10 +465,15 @@ describe('the worker compat date', () => {
         bindings: [],
         componentName: 'api',
         componentPath: 'edge/workers/api',
-        dependencies: { ...sources, compatibility: { ...sources.compatibility, compatibilityDate: '2000-01-02' } },
+        dependencies: {
+          ...sources,
+          compatibility: { ...sources.compatibility, compatibilityDate: '2000-01-02' },
+        },
       },
     );
 
-    expect(rendered.match(/^compatibility_date = .*$/gm)).toStrictEqual(['compatibility_date = "2000-01-02"']);
+    expect(rendered.match(/^compatibility_date = .*$/gm)).toStrictEqual([
+      'compatibility_date = "2000-01-02"',
+    ]);
   });
 });

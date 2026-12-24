@@ -1,7 +1,7 @@
 {
   "__provenance": {
     "kind": "hand-authored",
-    "source": "The captured result-ok.json body (step 1.16's live fal-ai/flux-2/flash/edit call) with a second image appended. Contract §8 pins every request to one output and makes a multi-output response an 'error' in every case; no real capture can be expected for this, because the pinned request is what stops it happening. The failure it guards is a descriptor whose outputCountParam is wrong or absent.",
+    "source": "The captured result-ok.json body (a live fal-ai/flux-2/flash/edit call) with a second image appended. Every request is pinned to one output, and a multi-output response is an 'error' in every case; no real capture can be expected for this, because the pinned request is what stops it happening. The failure it guards is a descriptor whose outputCountParam is wrong or absent.",
     "sourceUrl": "https://queue.fal.run/fal-ai/flux-2/flash/edit",
     "verifiedOn": "2026-08-16",
     "awaitingCapture": false

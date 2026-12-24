@@ -1,12 +1,12 @@
 // The package's entry: `claude({ auth })`, the Claude harness as `createAgent` of `@galanov-and-co/agent` takes it
-// under the name `claude` (D17 R2). The vendor's SDK and its bundled binary come with this package's own
+// under the name `claude`. The vendor's SDK and its bundled binary come with this package's own
 // `@anthropic-ai/claude-agent-sdk` dependency.
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { BuiltHarness } from '@galanov-and-co/agent/harness';
 
 import { createClaudeHarness } from './adapter.js';
 
-/** What Claude takes: the login Claude Code stored for a subscription, and no key (D15). */
+/** What Claude takes: the login Claude Code stored for a subscription, and no key. */
 export interface ClaudeOptions {
   readonly auth: 'subscription';
 }

@@ -1,4 +1,4 @@
-// The key derivation rule (D14), one case per shape, locked so a refactor cannot move it.
+// The key derivation rule, one case per shape, locked so a refactor cannot move it.
 
 import { describe, expect, it } from 'vitest';
 
@@ -64,7 +64,7 @@ describe('keys in a loaded schema', () => {
   });
 
   // `2FA` FAILS: its derived key `2fa` starts with a digit, and the pattern is `^[a-z]`. A key
-  // is an identifier code names, and D14 fixes its shape; the name keeps its display form.
+  // is an identifier code names, and the pattern fixes its shape; the name keeps its display form.
   it.each([
     ['2FA', '2fa'],
     ['Größe', 'größe'],

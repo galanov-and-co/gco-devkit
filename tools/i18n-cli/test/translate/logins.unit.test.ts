@@ -1,6 +1,6 @@
 /**
  * Which providers are logged in, read from the recorded output of both CLIs, each on the stream it really uses: claude
- * prints JSON on stdout, codex prints its status on stderr with stdout empty (AI-first localization PD-95).
+ * prints JSON on stdout, codex prints its status on stderr with stdout empty.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

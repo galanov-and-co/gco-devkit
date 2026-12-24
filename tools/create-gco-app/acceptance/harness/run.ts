@@ -377,7 +377,7 @@ export function vitestTestStatuses(
 
 /**
  * Count `@smoke`-tagged Playwright tests from a Playwright JSON report. The
- * F7 bug was `test:e2e:smoke` matching ZERO tests because no `@smoke` tag
+ * bug this catches was `test:e2e:smoke` matching ZERO tests because no `@smoke` tag
  * existed; this counts the tests Playwright actually SELECTED (every suite/spec
  * in the JSON report after the `--grep @smoke` filter). Returns 0 when no
  * report parses.
@@ -760,7 +760,7 @@ export interface LicenseViolation {
  * `scan:osv` writes no machine-readable report — the scaffolded script prints
  * osv-scanner's tables to stdout and nothing else — so this is the
  * "checks that write nothing" fallback that
- * `devkit/how-to/update-acceptance-suite.md` sanctions, not a shortcut past a
+ * `devkit/rules/acceptance-suite.md` §3 sanctions, not a shortcut past a
  * report file. The parse is anchored on the table's own header rather than on
  * a bare substring match, so an unrelated mention of a package name elsewhere
  * in the output cannot satisfy it.
@@ -1077,14 +1077,14 @@ export function commandFailureMessage(
  * output (`10:35AM INF 277 commits scanned.`).
  *
  * This one denominator is NOT read from the report, which is the house rule
- * everywhere else ([Parse the report, not the table]). `gitleaks.json` is an array
+ * everywhere else (`devkit/rules/acceptance-suite.md` §3). `gitleaks.json` is an array
  * of FINDINGS and nothing more: on a clean repository it is exactly `[]`, which is
  * indistinguishable from the report a scan that reached no commits would write. The
  * count of commits traversed exists only on stderr, so the no-op proof has to come
  * from there — the caller asserts the report parsed AND that this is `> 0`.
  *
- * Deliberately NOT a coverage measure. `scan-contract.md` §7 measured the counter
- * against three references on two repositories and found no equality holds — the
+ * Deliberately NOT a coverage measure. The counter was measured
+ * against three references on two repositories, and no equality holds — the
  * synthetic repo reported 5 while demonstrably traversing commits outside those 5,
  * and on `gco-devkit` the gap to `rev-list HEAD` is 2. `> 0` is the only assertion
  * the number supports, and it is the only one made of it.
@@ -1206,9 +1206,8 @@ export interface PageWeightReport {
  * Read the newest `.performance/page-weight-*.json` under a website directory.
  *
  * The JSON report, never the printed table: the table's columns are presentation
- * (they changed twice in this plan alone) and parsing them couples a proof to
- * formatting. The report is the tool's own machine-readable output and carries
- * the per-island attribution the table only summarizes.
+ * and parsing them couples a proof to formatting. The report is the tool's own
+ * machine-readable output and carries the per-island attribution the table only summarizes.
  *
  * Newest by MTIME rather than by filename — the filename timestamp has one-second
  * resolution, so two runs inside the same second would tie.
@@ -1992,18 +1991,11 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
     'scan:semgrep',
     'scan:osv',
     // The mode `run-root-checks` EXECUTES. Not `scan:secrets`, which is `dir`
-    // mode and explicitly not a gate (scan-contract.md §2: measured, `dir`
-    // exits 0 on a credential that was committed and removed in the next
-    // commit, which `git` catches) — declaring it would claim a gate that does
-    // not run.
+    // mode and explicitly not a gate (measured: `dir` exits 0 on a credential
+    // that was committed and removed in the next commit, which `git` catches)
+    // — declaring it would claim a gate that does not run.
     'scan:secrets:history',
     'gco-doctor',
-    // Two rows in `run-root-checks` execute this — the positive that
-    // names what it graded, and the negative that re-adds an `@expo/*`
-    // exemption. Declared here because the matrix's job is to say what run
-    // covers; a check that runs and is not declared is coverage the deliverable
-    // cannot see, which is the same drift as declaring one that never runs.
-    'deps:maturity-gate:check',
   ]) {
     checks.push({ id: `root:${check}`, family: 'root', check });
   }

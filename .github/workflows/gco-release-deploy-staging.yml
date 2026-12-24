@@ -129,7 +129,7 @@ jobs:
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character commit id"; exit 1; }
 
-      # Not pinned to the release tag (reusable production deploy plan, D1): the release commit is `inputs.sha`
+      # Not pinned to the release tag: the release commit is `inputs.sha`
       # when the caller passes it (a deploy dispatched on `main` after the release), else the run's own commit.
       - name: Checkout
         uses: actions/checkout@v7
@@ -170,9 +170,9 @@ jobs:
       # makes it deployable:
       #   go.mod                      → docker      (the `deploy` action: the app's whole set)
       #   src/config/frontend-mode.ts → workers     (deploy-workers; both static AND ssr-workers
-      #                                 modes deploy via `wrangler deploy --env <env>` — never per
-      #                                 its path shape, a flat `frontend` and a nested
-      #                                 `frontend/main` are both frontends; portfolio/rules/frontend/cicd.md §2)
+      #                                 modes deploy through it — never per its path shape, a flat
+      #                                 `frontend` and a nested `frontend/main` are both frontends;
+      #                                 portfolio/overview/frontend/cicd.md, Deployment Workflows)
       #   wrangler.toml               → workers     (deploy-workers)
       #   Dockerfile                  → docker      (a Postgres database package's migration image:
       #                                 `server/postgres/<db>` holds package.json and Dockerfile, no

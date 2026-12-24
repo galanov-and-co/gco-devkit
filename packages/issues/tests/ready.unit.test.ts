@@ -241,10 +241,10 @@ describe('issues ready --all', () => {
     const selected = scanIssueSelection(calls);
     expect(selected).toContain('number');
     expect(selected).toContain('repository { nameWithOwner }');
-    // The grooming gate reads `Groomed`, which has lived on the ISSUE since plan step 4.3 —
-    // so the scan must ask the issue for it IN THE SAME REQUEST. Asserted on the selection
-    // itself and not only on the outcome: without it every item reads as ungroomed and
-    // `ready --all` promotes nothing, quietly, which is a pass on any count-based assertion.
+    // The grooming gate reads `Groomed`, which lives on the ISSUE — so the scan must ask the
+    // issue for it IN THE SAME REQUEST. Asserted on the selection itself and not only on the
+    // outcome: without it every item reads as ungroomed and `ready --all` promotes nothing,
+    // quietly, which is a pass on any count-based assertion.
     expect(selected).toContain('issueFieldValues(first:');
     expect(selected).toContain('... on IssueFieldSingleSelectValue');
     expect(selected).toContain('... on IssueFieldDateValue');
@@ -424,10 +424,10 @@ describe('the paginated board scan', () => {
     expect(code).toBe(EXIT_OK);
   });
 
-  // The floor guards the SCAN, and since plan step 4.5 `set` has none: with the ordering
-  // field on the issue the band is one `field.priority:"…"` Search, drawing on the search
-  // pool rather than on the shared GraphQL points the floor protects. So a pool at 10 points
-  // no longer stops `set` — and the assertion that matters is that no board page is read.
+  // The floor guards the SCAN, and `set` has none: with the ordering field on the issue the
+  // band is one `field.priority:"…"` Search, drawing on the search pool rather than on the
+  // shared GraphQL points the floor protects. So a pool at 10 points no longer stops `set` —
+  // and the assertion that matters is that no board page is read.
   it('does not apply the board floor to the band, which is a search now', async () => {
     const { code, calls } = await run(
       ['set', '--issue', 'gco-portfolio#3', '--priority', 'P1', '--rationale', 'below #7'],

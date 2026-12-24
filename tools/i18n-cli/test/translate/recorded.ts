@@ -1,16 +1,15 @@
 /**
- * The recorded lockfile (phase-9-translate.md step 16, "Quality checks"): recorded from the step 13 code before any
- * quality check existed, and compared byte for byte ever since, so neither the checks while they were in the tool
- * (behind an absent flag) nor their removal (decisions.md PD-131) changed a byte. The run covers Tier 0 (fr), Tier 1 (uz, and uz-Cyrl by table), Tier 3 (ace, gn, with
- * language-ID), an option-C retry, the pseudo-locales and a go-ahead ledger; its go-ahead id is fixed and the fake is
- * deterministic, so the bytes are. A change to the brief's wording moves only the ledger's input token estimates; it
- * is re-recorded then, with every other byte unchanged (the maxLength code-point wording, phase-12-drill.md step 1).
- * A change to a transliteration table moves only its language's `derived` hashes, and is re-recorded the same way
- * (uz-Cyrl after the ts-before-i fix). A change to the registry's languages moves only the resolved sets' hash, and is
- * re-recorded the same way (decisions.md PD-133's 20 exclusions). A new committed sync output adds only its own line
- * to `files`, and is re-recorded the same way (a website's `src/i18n/catalog.ts`). The fixture stands for a lock
- * written under the row labels `high-intelligence` and `max-intelligence`, which a lock keeps, so the run is recorded
- * on cells labelled with them.
+ * The recorded lockfile: recorded before any quality check existed, and compared byte for byte ever since, so neither
+ * the checks while they were in the tool (behind an absent flag) nor their removal changed a byte. The run covers
+ * Tier 0 (fr), Tier 1 (uz, and uz-Cyrl by table), Tier 3 (ace, gn, with language-ID), a retry, the pseudo-locales and
+ * a go-ahead ledger; its go-ahead id is fixed and the fake is deterministic, so the bytes are. A change to the
+ * brief's wording moves only the ledger's input token estimates; it is re-recorded then, with every other byte
+ * unchanged (the maxLength code-point wording). A change to a transliteration table moves only its language's
+ * `derived` hashes, and is re-recorded the same way (uz-Cyrl after the ts-before-i fix). A change to the registry's
+ * languages moves only the resolved sets' hash, and is re-recorded the same way (the drill's 20 exclusions). A new
+ * committed sync output adds only its own line to `files`, and is re-recorded the same way (a website's
+ * `src/i18n/catalog.ts`). The fixture stands for a lock written under the row labels `high-intelligence` and
+ * `max-intelligence`, which a lock keeps, so the run is recorded on cells labelled with them.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

@@ -1,7 +1,7 @@
 /**
- * A Worker's format data under D13's option B (phase-7-cldr-data.md "Design"): the FormatJS data workerd lacks for a
- * language, read through `ASSETS` at `/_i18n/intl/<tag>.json` (written by `./build`'s `writeFormatData`) and
- * registered with the FormatJS classes, which the Worker's script carries. The data never enters the script.
+ * A Worker's format data: the FormatJS data workerd lacks for a language, read through `ASSETS` at
+ * `/_i18n/intl/<tag>.json` (written by `./build`'s `writeFormatData`) and registered with the FormatJS
+ * classes, which the Worker's script carries. The data never enters the script.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';

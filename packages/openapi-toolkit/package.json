@@ -1,6 +1,7 @@
 {
   "name": "@galanov-and-co/openapi-toolkit",
-  "version": "4.0.2",
+  "version": "4.0.4",
+  "license": "Apache-2.0",
   "type": "module",
   "repository": {
     "type": "git",
@@ -57,7 +58,7 @@
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/eslint-rules": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
-    "@tanstack/query-core": "5.108.4",
+    "@tanstack/query-core": "5.108.7",
     "@types/node": "^26.0.0",
     "@vitest/coverage-istanbul": "^5.0.0",
     "eslint": "^10.0.0",
@@ -68,7 +69,7 @@
     "orval": "8.52.0",
     "prettier": "^3.0.0",
     "typescript": "^6.0.0",
-    "typescript-eslint": "^8.59.1",
+    "typescript-eslint": "catalog:",
     "vitest": "^5.0.0"
   }
 }

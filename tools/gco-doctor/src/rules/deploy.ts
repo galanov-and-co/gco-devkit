@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parse } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
 
+import { CLOUDFLARE_CONFIG, resolverFor, type Worker } from '../cloudflare-config.js';
 import { ENVIRONMENT_CLASSES, environmentClass } from '../environments.js';
 import type { Component } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
@@ -33,6 +34,11 @@ import type { Rule, RuleResult } from '../types.js';
  * deploy: its `wrangler.toml` must declare exactly one env table, named by a deploy environment
  * (`../environments.ts`), with its `name` written out, and pass the checks above for that table.
  * A pattern that matches no directory is an error.
+ *
+ * An SSR website deploys its `cloudflare.config.ts` instead, one build per mode (`astro build --mode <env>`, then
+ * `cf deploy --prebuilt`). Its `staging` and `production` cases are read as the two environments, each resolved as
+ * the build resolves it (`../cloudflare-config.ts`): each `triggers.fetch({ pattern, zone })` is a route, and
+ * `workersDev` and `previewUrls` must be `false`. The checks and their findings are the same, in the file's words.
  */
 
 const ENVIRONMENTS = ['staging', 'production'] as const;
@@ -104,15 +110,31 @@ interface Context {
   readonly resource: string;
   readonly text: string;
   readonly results: RuleResult[];
+  /** The config file read: `wrangler.toml` unless given. */
+  readonly file?: string;
+}
+
+/** A finding about a `wrangler.toml` table or key, in `cloudflare.config.ts`'s words. */
+function inCloudflareConfigWords(text: string): string {
+  return text
+    .replace(/\[env\.(\w+)\]/g, '`$1`')
+    .replaceAll('`zone_name`', '`zone`')
+    .replaceAll('`{ pattern, zone_name }`', '`triggers.fetch({ pattern, zone })`')
+    .replace(/`(workers_dev|preview_urls) = false`/g, (_, key: string) =>
+      key === 'workers_dev' ? '`workersDev: false`' : '`previewUrls: false`',
+    )
+    .replace(/\b(workers_dev|preview_urls)\b/g, (key: string) => (key === 'workers_dev' ? 'workersDev' : 'previewUrls'));
 }
 
 function report(context: Context, message: string, action: string, line?: number, warn = false): void {
+  const file = context.file ?? WRANGLER;
+  const words = file === CLOUDFLARE_CONFIG ? inCloudflareConfigWords : (text: string) => text;
   context.results.push({
     resource: context.resource,
-    file: WRANGLER,
+    file,
     ...(line === undefined ? {} : { line }),
-    message,
-    action,
+    message: words(message),
+    action: words(action),
     ...(warn ? { severity: 'warn' as const } : {}),
   });
 }
@@ -568,6 +590,9 @@ async function checkComponent(projectRoot: string, component: Component): Promis
   }
   const componentDir = path.join(projectRoot, component.path);
   const file = path.join(componentDir, WRANGLER);
+  if (!existsSync(file) && component.type === 'website' && existsSync(path.join(componentDir, CLOUDFLARE_CONFIG))) {
+    return checkCloudflareConfig(projectRoot, component, componentDir, results);
+  }
   if (!existsSync(file)) {
     const json = ['wrangler.json', 'wrangler.jsonc'].find((name) => existsSync(path.join(componentDir, name)));
     if (json) {
@@ -582,8 +607,8 @@ async function checkComponent(projectRoot: string, component: Component): Promis
       results.push({
         resource: component.path,
         file: WRANGLER,
-        message: `No ${WRANGLER}: the website has not chosen a mode yet`,
-        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write it, then commit everything the switch changed',
+        message: `No ${WRANGLER} or ${CLOUDFLARE_CONFIG}: the website has not chosen a mode yet`,
+        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write one, then commit everything the switch changed',
         severity: 'warn',
       });
     } else {
@@ -630,6 +655,59 @@ async function checkComponent(projectRoot: string, component: Component): Promis
       checkProdSiteUrl(context, config, patterns['production'], verifyUrl);
       checkStagingSiteUrl(context, config, patterns['staging'] ?? []);
     }
+  }
+  return results;
+}
+
+/** A resolved mode's `worker` as the `wrangler.toml` env table the checks read. */
+function asEnvTable(worker: Worker): Table {
+  const triggers = Array.isArray(worker['triggers']) ? (worker['triggers'] as unknown[]) : [];
+  return {
+    workers_dev: worker['workersDev'],
+    preview_urls: worker['previewUrls'],
+    routes: triggers
+      .filter((trigger) => isTable(trigger) && trigger['type'] === 'fetch')
+      .map((trigger) => {
+        const { pattern, zone } = trigger as Table;
+        return { pattern, ...(zone === undefined ? {} : { zone_name: zone }) };
+      }),
+  };
+}
+
+async function checkCloudflareConfig(
+  projectRoot: string,
+  component: Component,
+  componentDir: string,
+  results: RuleResult[],
+): Promise<RuleResult[]> {
+  const configPath = path.join(componentDir, CLOUDFLARE_CONFIG);
+  const context: Context = {
+    resource: component.path,
+    text: await readFile(configPath, 'utf-8'),
+    results,
+    file: CLOUDFLARE_CONFIG,
+  };
+  const patterns: Partial<Record<string, string[]>> = {};
+  try {
+    const resolve = await resolverFor(componentDir);
+    for (const env of ENVIRONMENTS) {
+      const table = asEnvTable(await resolve(configPath, env));
+      patterns[env] = checkRoutes(context, env, table);
+      checkPublishedHosts(context, env, {}, table);
+    }
+  } catch (error) {
+    report(
+      context,
+      `${CLOUDFLARE_CONFIG} does not resolve: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`,
+      'Fix the file until `astro build --mode staging` and `--mode production` build',
+    );
+    return results;
+  }
+  const config = await siteUrls(componentDir);
+  if (config) {
+    const verifyUrl = await callerVerifyUrl(projectRoot, component.path);
+    checkProdSiteUrl(context, config, patterns['production'], verifyUrl);
+    checkStagingSiteUrl(context, config, patterns['staging'] ?? []);
   }
   return results;
 }

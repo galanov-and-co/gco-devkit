@@ -1,4 +1,4 @@
-// Pi's declaration and what the core refuses from it (D9, D10, D25, D28).
+// Pi's declaration and what the core refuses from it.
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -62,7 +62,7 @@ describe('the Pi declaration', () => {
     );
   });
 
-  it('a Pi session at full on an agent with mcp servers is refused, naming builtin (D9)', () => {
+  it('a Pi session at full on an agent with mcp servers is refused, naming builtin', () => {
     const agent = createAgent({
       harnesses: { pi: pi({ auth: { provider: 'fal', apiKey: 'a-key' } }) },
       mcp: { echo: { command: 'node', args: ['echo.js'] } },
@@ -135,7 +135,7 @@ function expectCited(text: string): void {
   }
 }
 
-describe('Pi’s cases that do not arise (D3)', () => {
+describe('Pi’s cases that do not arise', () => {
   const absent = byDesign.flatMap((entry) => (entry.reason === 'does not arise' ? [entry] : []));
 
   it.each(absent.map((entry) => [entry.case, entry.why] as const))(

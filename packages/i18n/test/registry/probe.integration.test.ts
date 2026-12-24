@@ -27,7 +27,7 @@ import {
 } from '../../scripts/probe/hermes-app.ts';
 import type { Answer, CalendarAnswer, CalendarSample, HermesRun } from '../../scripts/probe/hermes-app.ts';
 import { USABLE, buildInputs, judge } from '../../scripts/probe/judge.ts';
-import { CLDR_SNAPSHOT, REGISTRY_YAML, calendarDates, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
+import { calendarDates, CLDR_SNAPSHOT, REGISTRY_YAML, registryCodes, serializeCommittedProbe, writeProbe } from '../../scripts/registry-probe.ts';
 import type { ProbeResult } from '../../scripts/registry-probe.ts';
 import { CAPABILITY_SETS, ENGINES } from '../../src/registry/sets.js';
 import type { Engine } from '../../src/registry/sets.js';
@@ -70,7 +70,7 @@ describe('a fake engine claiming every language', () => {
   }, PROBE_TIMEOUT_MS);
 });
 
-describe('a set the engine does not claim (decisions.md PD-139)', () => {
+describe('a set the engine does not claim', () => {
   it('is hostDefault, never usable, though the output equals CLDR’s', () => {
     const de = node.raw.languages['de'];
     if (de === undefined) throw new Error('no de output');
@@ -99,7 +99,7 @@ describe('a set the engine does not claim (decisions.md PD-139)', () => {
   });
 });
 
-describe('a claimed set whose output moves with the default locale (decisions.md PD-141)', () => {
+describe('a claimed set whose output moves with the default locale', () => {
   const de = node.raw.languages['de'];
   if (de === undefined) throw new Error('no de output');
   /** Node's run as if under another default locale, with de's `set` printing something else there. */
@@ -252,7 +252,7 @@ describe('a format-data set held to the pinned FormatJS', () => {
   });
 });
 
-describe("the month-name rule (decisions.md PD-52's exception)", () => {
+describe('the month-name rule', () => {
   const PLACEHOLDERS = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 1), `M${String(i + 1).padStart(2, '0')}`]));
   const de = snapshot.codes['de'];
   if (de?.locale === null || de === undefined) throw new Error('the snapshot has no de');
@@ -323,6 +323,7 @@ describe('a Hermes record', () => {
     wallMs: 1,
     raw: { ...node.raw, defaultLocale },
     registered: {},
+    formatjs: { '@formatjs/intl-locale': '5.5.3' },
   });
   const first = run('en-TH', '2026-01-15T10:00:00.000Z');
   const second = run('ar-EG', '2026-01-15T10:09:00.000Z');
@@ -332,6 +333,14 @@ describe('a Hermes record', () => {
     expect(judged.measuredAt).toBe('2026-01-15T10:09:00.000Z');
     expect(judgeRuns(second, first, cldr).measuredAt).toBe('2026-01-15T10:09:00.000Z');
     expect(JSON.stringify(judgeRuns(first, second, cldr))).toBe(JSON.stringify(judged));
+  }, PROBE_TIMEOUT_MS);
+
+  it('names the FormatJS its two runs were on, and is refused from runs on two', () => {
+    const judged = judgeRuns(first, second, cldr);
+    const committed = JSON.parse(serializeCommittedProbe(judged)) as { formatjs?: unknown };
+    expect(committed.formatjs).toEqual({ '@formatjs/intl-locale': '5.5.3' });
+    const moved = { ...second, formatjs: { '@formatjs/intl-locale': '5.5.4' } };
+    expect(() => judgeRuns(first, moved, cldr)).toThrow(/5\.5\.3.* is not .*5\.5\.4/);
   }, PROBE_TIMEOUT_MS);
 
   it('is refused from a run that does not say when it ended', () => {
@@ -352,15 +361,16 @@ describe('the Hermes driver, off the device', () => {
   });
 
   it('reads a run’s platform and options, and Metro’s own port where none is given', () => {
-    expect(runArguments(['ios', '--app', 'com.example.app', '--out', 'run.json', '--cldr', 'cldr'])).toEqual({
+    expect(runArguments(['ios', '--app', 'com.example.app', '--out', 'run.json', '--cldr', 'cldr', '--formatjs', 'app/node_modules'])).toEqual({
       os: 'ios',
       metro: 'http://127.0.0.1:8081',
       appId: 'com.example.app',
       out: 'run.json',
       cldr: 'cldr',
+      formatjs: 'app/node_modules',
       device: undefined,
     });
-    expect(runArguments(['android', '--metro', 'http://127.0.0.1:9090', '--device', 'Pixel', '--app', 'a', '--out', 'o', '--cldr', 'c'])).toMatchObject({
+    expect(runArguments(['android', '--metro', 'http://127.0.0.1:9090', '--device', 'Pixel', '--app', 'a', '--out', 'o', '--cldr', 'c', '--formatjs', 'f'])).toMatchObject({
       os: 'android',
       metro: 'http://127.0.0.1:9090',
       device: 'Pixel',
@@ -373,7 +383,8 @@ describe('the Hermes driver, off the device', () => {
     expect(() => runArguments(['ios', '--out', 'o', '--cldr', 'c'])).toThrow('--app is required');
     expect(() => runArguments(['ios', '--app', 'a', '--cldr', 'c'])).toThrow('--out is required');
     expect(() => runArguments(['ios', '--app', 'a', '--out', 'o'])).toThrow('--cldr is required');
-    expect(() => runArguments(['ios', '--app', 'a', '--out', 'o', '--cldr', 'c', '--device'])).toThrow('--device is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--out', 'o', '--cldr', 'c'])).toThrow('--formatjs is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--out', 'o', '--cldr', 'c', '--formatjs', 'f', '--device'])).toThrow('--device is required');
   });
 
   it('reads a judging’s two runs wherever its options stand, and refuses one run or three', () => {
@@ -399,9 +410,10 @@ describe('the Hermes driver, off the device', () => {
       ['de', answer('de')],
       ['fr', answer('fr', { ms: 250 })],
     ]);
-    const made = assembleRun({ os: 'ios', appId: 'com.example.app', measuredAt: '2026-01-15T10:00:00.000Z' }, ['de', 'fr'], probed);
+    const made = assembleRun({ os: 'ios', appId: 'com.example.app', measuredAt: '2026-01-15T10:00:00.000Z', formatjs: { '@formatjs/intl-locale': '5.5.3' } }, ['de', 'fr'], probed);
     expect(made.engine).toBe('hermes-ios');
     expect(made.measuredAt).toBe('2026-01-15T10:00:00.000Z');
+    expect(made.formatjs).toEqual({ '@formatjs/intl-locale': '5.5.3' });
     expect(made.wallMs).toBe(350);
     expect(made.raw.registryCodes).toBe(2);
     expect(made.raw.defaultLocale).toBe('en-TH');
@@ -412,11 +424,11 @@ describe('the Hermes driver, off the device', () => {
 
   it('refuses a run with a code unanswered, two device languages, or two builds', () => {
     const one = new Map([['de', answer('de')]]);
-    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], one)).toThrow('no answer for fr');
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now', formatjs: {} }, ['de', 'fr'], one)).toThrow('no answer for fr');
     const moved = new Map([...one, ['fr', answer('fr', { deviceDefault: 'ar-EG' })]]);
-    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], moved)).toThrow(/the run saw .*en-TH.*ar-EG/);
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now', formatjs: {} }, ['de', 'fr'], moved)).toThrow(/the run saw .*en-TH.*ar-EG/);
     const rebuilt = new Map([...one, ['fr', answer('fr', { osVersion: '26.1' })]]);
-    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], rebuilt)).toThrow(/the run saw .*26\.0.*26\.1/);
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now', formatjs: {} }, ['de', 'fr'], rebuilt)).toThrow(/the run saw .*26\.0.*26\.1/);
   });
 });
 

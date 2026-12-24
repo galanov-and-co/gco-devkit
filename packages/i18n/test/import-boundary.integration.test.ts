@@ -1,7 +1,7 @@
 /**
- * Every runtime entry point stays inside its import boundary (design §4.7): only
- * `./react` may import React, and only `./build` may import Node. The entry points are read from `package.json` `exports`, so a new one is
- * checked the moment it is exported.
+ * Every runtime entry point stays inside its import boundary: only `./react` may import React, and only `./build` may
+ * import Node. The entry points are read from `package.json` `exports`, so a new one is checked the moment it is
+ * exported.
  *
  * The self-check runs the same machinery over fixtures that must be caught; if
  * the forbidden-module predicate stopped firing, the entry-point assertions
@@ -179,8 +179,8 @@ describe('the registry data', () => {
     expect(inputs).not.toContain('src/registry/data.generated.ts');
   });
 
-  // Phase 7 step 2: `formatDataSets` reads per-engine `capabilities`, so `./workers` bundles the language rows, by the
-  // executor's choice at step 4.6 (43.8 KB raw); this bounds them there.
+  // `formatDataSets` reads per-engine `capabilities`, so `./workers` bundles the language rows (43.8 KB raw); this
+  // bounds them there.
   it('bundles the registry’s language rows into ./workers once minified, within the rows’ raw size', async () => {
     const { metafile } = await build({
       entryPoints: [sourceOf('./workers')],

@@ -1,4 +1,4 @@
-// fal's replay double (D3): a `fetch` that plays a case's recorded exchanges with fal (the upload, its sign request,
+// fal's replay double: a `fetch` that plays a case's recorded exchanges with fal (the upload, its sign request,
 // the queue and the downloads) in the order they were made. The fal adapter is the package's own `fetch` calls, so the
 // double stands where the network does and nothing else is replaced. Each request must be the recording's next one,
 // by method, URL, body (a JSON body by value, the upload's bytes by their number and SHA-256) and the headers the

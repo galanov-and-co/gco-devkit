@@ -82,9 +82,9 @@ describe('gco-i18n pseudo-scan', () => {
   });
 
   /**
-   * An Astro SSR website's production dry run (decisions.md PD-115): the upload holds the real catalogs, `.assetsignore`
-   * keeps the pseudo ones back, and the outdir's entrypoint chunk carries the server manifest, which names every
-   * `public/` file. `ignore` is what the log reports ignored.
+   * An Astro SSR website's production dry run: the upload holds the real catalogs, `.assetsignore` keeps the pseudo
+   * ones back, and the outdir's entrypoint chunk carries the server manifest, which names every `public/` file.
+   * `ignore` is what the log reports ignored.
    */
   function ssrDryRun(name: string, ignore: readonly string[]): { log: string; out: string } {
     const assets = path.join(scratch, name, 'client');
@@ -109,7 +109,7 @@ describe('gco-i18n pseudo-scan', () => {
     return { log, out };
   }
 
-  it("passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored (PD-115)", () => {
+  it("passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored", () => {
     const { log, out } = ssrDryRun('ssr', ['_i18n/ar-XB.json', '_i18n/en-XA.json']);
     const green = run('pseudo-scan', '--wrangler-log', log, '--dir', out);
     expect(green).toMatchObject({ status: 0, stderr: '' });
@@ -219,7 +219,7 @@ describe('gco-i18n pseudo-scan', () => {
     expect(named.stderr).toMatch(/: locales\/en-XA\.js: path "en-XA\.js"\n$/);
   });
 
-  it("--upload-form passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored (PD-115)", async () => {
+  it("--upload-form passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored", async () => {
     const { log } = ssrDryRun('ssr-form', ['_i18n/ar-XB.json', '_i18n/en-XA.json']);
     const manifest = readFileSync(path.join(import.meta.dirname, 'fixtures/pseudo-scan/entrypoints.mjs'), 'utf8');
     const form = await uploadForm('ssr', [METADATA, { name: 'chunks/entrypoints_DONh-Mex.mjs', type: MODULE, content: manifest }]);
@@ -359,5 +359,68 @@ describe('gco-i18n pseudo-scan', () => {
     const noList = run('pseudo-scan', '--wrangler-log', log);
     expect(noList.status).toBe(2);
     expect(noList.stderr).toMatch(/WRANGLER_LOG=debug/);
+  });
+});
+
+/**
+ * A Vite-built website's Build Output (`.cloudflare/output/v1/`, or a release's `dist/<env>/`): `cf deploy --prebuilt`
+ * uploads the entry Worker's assets minus what `.assetsignore` keeps back, and its bundle. A cf dry run prints only a
+ * count, so `--build-output` walks the tree itself.
+ */
+describe('gco-i18n pseudo-scan --build-output', () => {
+  function buildOutput(name: string, options: { ignore?: boolean; pseudoInBundle?: boolean } = {}): string {
+    const root = path.join(scratch, name);
+    const worker = path.join(root, 'workers/default');
+    mkdirSync(path.join(worker, 'assets/en-XA'), { recursive: true });
+    mkdirSync(path.join(worker, 'assets/_i18n'), { recursive: true });
+    mkdirSync(path.join(worker, 'bundle'), { recursive: true });
+    writeFileSync(path.join(root, 'config.json'), '{"buildContext":{"mode":"production"}}');
+    writeFileSync(path.join(worker, 'worker.config.json'), '{"name":"w"}');
+    writeFileSync(path.join(worker, 'assets/index.html'), '<p>home</p>');
+    writeFileSync(path.join(worker, 'assets/en-XA/index.html'), `<p>${pseudoLocalize('Welcome', 'en-XA')}</p>`);
+    writeFileSync(path.join(worker, 'assets/_i18n/en-XA.json'), '{}');
+    if (options.ignore !== false) writeFileSync(path.join(worker, 'assets/.assetsignore'), '**/en-XA/\n**/_i18n/en-XA.json\n');
+    // The server manifest names the pseudo catalog `.assetsignore` keeps back: not a finding.
+    writeFileSync(
+      path.join(worker, 'bundle/entry.mjs'),
+      `const files = ["/_i18n/en-XA.json"];${options.pseudoInBundle === true ? `const m = "${pseudoLocalize('Hi', 'en-XA')}";` : ''}`,
+    );
+    writeFileSync(path.join(worker, 'bundle/entry.mjs.map'), '{"sourcesContent":["/en-XA/"]}');
+    return root;
+  }
+
+  it('exits 0 when .assetsignore keeps the pseudo pages back, reading the bundle without its source maps', () => {
+    const root = buildOutput('bo-clean');
+    const result = run('pseudo-scan', '--build-output', root);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      `pseudo-scan: upload from ${root}/workers/default/assets (2 ignored): 1 files, 11 bytes, 0 findings\n` +
+        `pseudo-scan: bundle ${root}/workers/default/bundle (1 source maps not read): 1 files, 36 bytes, 0 findings\n` +
+        'pseudo-scan: 2 files, 47 bytes, 0 findings\n',
+    );
+  });
+
+  it('exits 1 naming the pseudo pages a Build Output with no .assetsignore uploads, and a sentinel in the bundle', () => {
+    const root = buildOutput('bo-open', { ignore: false, pseudoInBundle: true });
+    const result = run('pseudo-scan', '--build-output', root);
+    expect(result.status).toBe(1);
+    const assets = `upload from ${root}/workers/default/assets (0 ignored)`;
+    const bundle = `bundle ${root}/workers/default/bundle (1 source maps not read)`;
+    expect(result.stderr).toBe(
+      `  ${assets}: _i18n/en-XA.json: path "en-XA.json"\n` +
+        `  ${assets}: en-XA/index.html: path "en-XA"\n` +
+        `  ${assets}: en-XA/index.html: sentinel "UTF-8"\n` +
+        `  ${bundle}: entry.mjs: sentinel "UTF-8"\n` +
+        `  ${bundle}: entry.mjs: path-in-text "en-XA.json"\n`,
+    );
+  });
+
+  it('exits 2 on a directory that is not a Build Output root, and refuses mixing it with a wrangler log', () => {
+    const missing = run('pseudo-scan', '--build-output', path.join(scratch, 'absent'));
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toMatch(/is not a Build Output root/);
+    const root = buildOutput('bo-mixed');
+    expect(run('pseudo-scan', '--build-output', root, '--wrangler-log', 'x.log')).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
   });
 });

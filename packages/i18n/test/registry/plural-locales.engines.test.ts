@@ -1,13 +1,13 @@
 /**
- * decisions.md PD-140's proof, per browser and per language the browser does not claim for `Intl.PluralRules`: under
- * a Russian, a French and a Japanese browser default locale, the package selects the category Node's ICU, which
- * claims the language, selects for the language itself, for cardinal counts, a count with a fraction digit, ordinal
- * counts and a rendered plural message. The three defaults select 21 as `one`, 0 as `one` and 1 as `other`, where a
+ * The plural locales' proof, per browser and per language the browser does not claim for `Intl.PluralRules`: under a
+ * Russian, a French and a Japanese browser default locale, the package selects the category Node's ICU, which claims
+ * the language, selects for the language itself, for cardinal counts, a count with a fraction digit, ordinal counts
+ * and a rendered plural message. The three defaults select 21 as `one`, 0 as `one` and 1 as `other`, where a
  * one/other language selects `other`, `other` and `one`. Setup as `test/registry/registry.engines.test.ts` describes.
  *
- * The committed record says which languages a browser does not claim, and WebKit's record is macOS's (decisions.md
- * PD-70): Playwright's Linux WebKit, which CI runs, claims none of the languages `PLURAL_LOCALES` names. So every one
- * of those is also held to Node's selection in the build at hand, whatever that build claims.
+ * The committed record says which languages a browser does not claim, and WebKit's record is macOS's: Playwright's
+ * Linux WebKit, which CI runs, claims none of the languages `PLURAL_LOCALES` names. So every one of those is also
+ * held to Node's selection in the build at hand, whatever that build claims.
  */
 import { build } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';

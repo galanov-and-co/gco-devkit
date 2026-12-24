@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   assetsIgnoreProblems,
+  assetsRoot,
+  SSR_ASSETS,
   catalogProblems,
   engineProblems,
   listFiles,
@@ -130,7 +132,7 @@ describe('the .assetsignore wrangler reads', () => {
 
   function problems(files: Record<string, string>): string[] {
     const dir = dist(files);
-    return assetsIgnoreProblems(dir, listFiles(dir), IGNORE);
+    return assetsIgnoreProblems(dir, 'dist', listFiles(dir), IGNORE);
   }
 
   it('passes a static build with the file at the root of dist', () => {
@@ -143,14 +145,10 @@ describe('the .assetsignore wrangler reads', () => {
     ]);
   });
 
-  it("reads an SSR build's file beside the client directory its wrangler.json names", () => {
-    const config = JSON.stringify({ assets: { directory: '../client' } });
-    expect(
-      problems({ 'main/server/wrangler.json': config, 'main/client/.assetsignore': IGNORE }),
-    ).toEqual([]);
-    expect(problems({ 'main/server/wrangler.json': config, '.assetsignore': IGNORE })).toEqual([
-      'dist/main/client/.assetsignore is missing, so the pseudo-locale pages and catalogs upload',
-    ]);
+  it("reads an SSR build's assets in its Build Output, and dist otherwise", () => {
+    const root = dist({ [path.join(SSR_ASSETS, '.assetsignore')]: IGNORE });
+    expect(assetsRoot(root)).toBe(SSR_ASSETS);
+    expect(assetsRoot(dist({ 'dist/.assetsignore': IGNORE }))).toBe('dist');
   });
 
   it("passes an adapter's own patterns beside sync's, and names a pattern of sync's that is missing", () => {

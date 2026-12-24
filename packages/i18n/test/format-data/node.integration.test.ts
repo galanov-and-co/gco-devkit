@@ -1,6 +1,6 @@
 /**
- * Node's formatting through FormatJS for the sets Node lacks (D13, option B; phase-7-cldr-data.md step 6): the
- * production path, `./build`'s `loadFormatData`, per language and data set.
+ * Node's formatting through FormatJS for the sets Node lacks: the production path, `./build`'s `loadFormatData`,
+ * per language and data set.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
@@ -64,7 +64,7 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
     expect(getListFormat(tag('bm'))).not.toBeInstanceOf(Intl.ListFormat);
   });
 
-  // Node has no pap locale: its own Intl would format pap with the host's default locale (decisions.md PD-139).
+  // Node has no pap locale: its own Intl would format pap with the host's default locale.
   it('formats the number of pap, a language Node does not claim, through FormatJS', async () => {
     expect(Intl.NumberFormat.supportedLocalesOf(['pap'], { localeMatcher: 'lookup' })).toEqual([]);
     await loadFormatData('pap');
@@ -73,7 +73,7 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
     expect(getNumberFormat(tag('pap'))).not.toBeInstanceOf(Intl.NumberFormat);
   });
 
-  // ny, PD-139's first case, formats every set as en: Node prints it with no data loaded.
+  // ny, which Node does not claim, formats every set as en: Node prints it with no data loaded.
   it('formats ny as en with the engine’s own Intl', () => {
     expect(formatDataSets('ny', 'node')).toEqual([]);
     expect(resolveFormatLocale('ny', 'number')).toBe('en');
@@ -116,7 +116,7 @@ describe('ts’s message plurals are unchanged by its relative-time data', () =>
   });
 });
 
-describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date Node lacks)', () => {
+describe('time zones on the FormatJS date path, in Node (ts, whose date Node lacks)', () => {
   const at = (timeZone?: string) => formatDate(LATE, tag('ts'), timeZone === undefined ? ZONE_OPTIONS : { ...ZONE_OPTIONS, timeZone });
   beforeAll(() => loadFormatData('ts'));
 
@@ -132,7 +132,7 @@ describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date N
     expect(() => at(UNKNOWN_ZONE)).toThrow(zoneRefusal('ts', UNKNOWN_ZONE));
   });
 
-  // GMT+0 from intl-datetimeformat 8 (the plan's CLDR 49 output); 7.x printed GMT, from the same carried ts data.
+  // GMT+0 from intl-datetimeformat 8 (CLDR 49's output); 7.x printed GMT, from the same carried ts data.
   it.each(ABIDJAN_LINKS)('formats %s, which FormatJS resolves to Africa/Abidjan, as +00:00, labelled GMT+0', (zone) => {
     expect(at(zone)).toBe(at('+00:00'));
     expect(zoneLabel(getDateTimeFormat(tag('ts'), { timeZone: zone, timeZoneName: 'short' }))).toBe('GMT+0');

@@ -1,4 +1,4 @@
-/** Step 8's report: the threshold with PD-125's language-ID limb, the distribution, wall time and spend per language. */
+/** The drill's report: the threshold with its language-ID limb, the distribution, wall time and spend per language. */
 import { describe, expect, it } from 'vitest';
 
 import { wilson } from '../../drill/bars.js';
@@ -60,7 +60,7 @@ describe('the threshold with the language-ID limb in passages', () => {
     expect(judge(record(), 3, lid(2, 60), own(null)).notes).toEqual([]);
   });
 
-  it('takes the languages without native text in their own variety from the editions: step 3\'s kl and nhe', () => {
+  it('takes the languages without native text in their own variety from the editions: kl and nhe', () => {
     expect(NOT_OWN_VARIETY).toEqual(['kl', 'nhe']);
   });
 

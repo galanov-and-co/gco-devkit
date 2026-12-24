@@ -37,6 +37,7 @@ import {
   RELEASE_BRANCH,
   RELEASE_CONFIG_PATH,
   RELEASE_PREFIX,
+  RUNS_PAGE,
   SCAFFOLDER_DIR,
 } from './release-gate.mjs';
 
@@ -54,6 +55,8 @@ const RUN_MERGE_SHORT = 'abcdef0';
 const SCAFFOLDER_TREE = '6666666666666666666666666666666666666666';
 const OTHER_TREE = '7777777777777777777777777777777777777777';
 const RUN_ID = 77;
+const REPOSITORY = 'galanov-and-co/gco-devkit';
+const FORK = 'someone/gco-devkit';
 const TOOLKIT = '@galanov-and-co/openapi-toolkit';
 const I18N = '@galanov-and-co/i18n';
 
@@ -71,7 +74,14 @@ const args = process.argv.slice(2);
 const stdin = args.includes('@-') ? readFileSync(0, 'utf8') : '';
 appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cmd: ${JSON.stringify(name)}, args, stdin }) + '\\n');
 const sc = JSON.parse(readFileSync(process.env.FAKE_SCENARIO, 'utf8'));
-const out = (text) => { process.stdout.write(text); process.exit(0); };
+// Written synchronously: process.exit right after an async write truncates output past the pipe's buffer.
+const out = (text) => {
+  let rest = Buffer.from(text);
+  while (rest.length > 0) {
+    try { rest = rest.subarray(require('node:fs').writeSync(1, rest)); } catch (e) { if (e.code !== 'EAGAIN') throw e; }
+  }
+  process.exit(0);
+};
 const die = (code, text) => { process.stderr.write(text + '\\n'); process.exit(code); };
 ${body}
 die(1, 'unexpected ${name} call: ' + args.join(' '));
@@ -92,7 +102,14 @@ if (args[0] === 'api') {
   if (url.includes('/statuses/')) { if (sc.postFails) die(1, 'HTTP 422'); out('{}'); }
   if (url.includes('/actions/workflows/')) {
     if (sc.runFails) die(1, 'HTTP 502: runs');
-    out(JSON.stringify({ total_count: sc.runs.length, workflow_runs: sc.runs }));
+    // The runs API: the head_sha filter (unless the scenario's API ignores it), then one page of per_page unless gh
+    // pages through all of them.
+    const query = new URLSearchParams(url.split('?')[1] ?? '');
+    const sha = query.get('head_sha');
+    const listed = sha === null || sc.unfiltered ? sc.runs : sc.runs.filter((r) => r == null || r.head_sha === sha);
+    const page = args.includes('--paginate') ? listed : listed.slice(0, Number(query.get('per_page') ?? 30));
+    if (args.includes('--jq')) out(page.map((r) => JSON.stringify(r) + '\\n').join(''));
+    out(JSON.stringify({ total_count: listed.length, workflow_runs: page }));
   }
   if (url.endsWith('/logs')) {
     if (sc.logFails) die(1, 'HTTP 410: logs');
@@ -156,7 +173,7 @@ interface Call {
   readonly stdin: string;
 }
 interface Scenario {
-  open?: { number: number; headRefName: string; headRefOid: string }[];
+  open?: { number: number; headRefName: string; headRefOid: string; isCrossRepository?: boolean }[];
   listFails?: boolean;
   postFails?: boolean;
   gitFails?: string;
@@ -171,8 +188,17 @@ interface Scenario {
   pulls?: unknown;
   pullsFails?: boolean;
   /** The release branch's `CI` runs on `pull_request`, newest first, as the runs API lists them. */
-  runs?: { id: number; head_sha: string; status: string; conclusion: string | null }[];
+  runs?: {
+    id: number;
+    head_sha: string;
+    status: string;
+    conclusion: string | null;
+    repository?: { full_name: string };
+    head_repository?: { full_name: string };
+  }[];
   runFails?: boolean;
+  /** The runs API ignores the head_sha filter and lists every run. */
+  unfiltered?: boolean;
   /** The jobs of the newest run. */
   jobs?: RunJob[];
   jobsFails?: boolean;
@@ -212,7 +238,16 @@ const catalogFile = (lines: string[], mobile: string[] = [`'${I18N}': 3.5.0`]): 
 /** The release PR's latest `CI` run, green: its canary graded the registry install and its cli.e2e took the registry path. */
 function greenRun(): Required<Pick<Scenario, 'runs' | 'jobs' | 'log' | 'parents' | 'trees'>> {
   return {
-    runs: [{ id: RUN_ID, head_sha: HEAD_SHA, status: 'completed', conclusion: 'success' }],
+    runs: [
+      {
+        id: RUN_ID,
+        head_sha: HEAD_SHA,
+        status: 'completed',
+        conclusion: 'success',
+        repository: { full_name: REPOSITORY },
+        head_repository: { full_name: REPOSITORY },
+      },
+    ],
     jobs: [
       { id: 100, name: 'Build & Test', status: 'completed', conclusion: 'success', steps: [] },
       {
@@ -255,9 +290,14 @@ function green(): Scenario &
   return {
     ...greenRun(),
     open: [
-      { number: 5, headRefName: 'renovate/zod', headRefOid: OTHER_SHA },
-      { number: 7, headRefName: RELEASE_BRANCH, headRefOid: HEAD_SHA },
-      { number: 9, headRefName: `${RELEASE_PREFIX}vrt-runner`, headRefOid: LIBRARY_SHA },
+      { number: 5, headRefName: 'renovate/zod', headRefOid: OTHER_SHA, isCrossRepository: false },
+      { number: 7, headRefName: RELEASE_BRANCH, headRefOid: HEAD_SHA, isCrossRepository: false },
+      {
+        number: 9,
+        headRefName: `${RELEASE_PREFIX}vrt-runner`,
+        headRefOid: LIBRARY_SHA,
+        isCrossRepository: false,
+      },
     ],
     headSha: HEAD_SHA,
     main: {
@@ -302,7 +342,7 @@ function decide(
       FAKE_LOG: log,
       FAKE_SCENARIO: path.join(dir, 'scenario.json'),
       GITHUB_SERVER_URL: 'https://github.com',
-      GITHUB_REPOSITORY: 'galanov-and-co/gco-devkit',
+      GITHUB_REPOSITORY: REPOSITORY,
       GITHUB_RUN_ID: '42',
       ...env,
     },
@@ -659,6 +699,32 @@ describe('release-gate.mjs decide', () => {
     expect(decide({ ...green(), postFails: true }).code).toBe(1);
   });
 
+  it("drops a fork's pull requests: one named like the release branch is not the release, one named like a library release is not pending", () => {
+    const s = green();
+    s.open.unshift(
+      { number: 20, headRefName: RELEASE_BRANCH, headRefOid: OTHER_SHA, isCrossRepository: true },
+      {
+        number: 21,
+        headRefName: `${RELEASE_PREFIX}openapi-toolkit`,
+        headRefOid: LIBRARY_SHA,
+        isCrossRepository: true,
+      },
+    );
+    const { code, calls } = decide(s);
+    expect(code).toBe(0);
+    expect(posts(calls).map((p) => [p.sha, p.state])).toEqual([[HEAD_SHA, 'success']]);
+    expect(ghCalls(calls)[0]?.args).toContain('number,headRefName,headRefOid,isCrossRepository');
+
+    const forkOnly = green();
+    forkOnly.open = forkOnly.open.map((pr) =>
+      pr.headRefName === RELEASE_BRANCH ? { ...pr, isCrossRepository: true } : pr,
+    );
+    const none = decide(forkOnly);
+    expect(none.code).toBe(0);
+    expect(none.out).toContain('no create-gco-app release pull request is open');
+    expect(posts(none.calls)).toEqual([]);
+  });
+
   describe('--before-merge', () => {
     it('exits 0 on success', () => {
       const { code, calls } = decide(green(), ['--before-merge']);
@@ -739,18 +805,20 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
     return found;
   };
 
-  it("reads the release branch's newest CI run on pull_request, its jobs, the canary's log and the merge commit it checked out", () => {
+  it("reads the release head's newest CI run on pull_request through every page, its jobs, the canary's log and the merge commit it checked out", () => {
     const { calls } = decide(green());
     const api = ghCalls(calls)
       .filter((c) => c.args[0] === 'api')
       .map((c) => c.args.find((a) => a.startsWith('repos/')));
     expect(api).toEqual([
-      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&per_page=1`,
+      `repos/{owner}/{repo}/actions/workflows/${CI_WORKFLOW_FILE}/runs?branch=${RELEASE_BRANCH}&event=pull_request&head_sha=${HEAD_SHA}&per_page=${String(RUNS_PAGE)}`,
       `repos/{owner}/{repo}/actions/runs/${String(RUN_ID)}/jobs?per_page=100`,
       'repos/{owner}/{repo}/actions/jobs/102/logs',
       `repos/{owner}/{repo}/commits/${RUN_MERGE_SHORT}`,
       `repos/{owner}/{repo}/statuses/${HEAD_SHA}`,
     ]);
+    const runsRead = ghCalls(calls).find((c) => c.args.some((a) => a.includes('/runs?')));
+    expect(runsRead?.args).toContain('--paginate');
     const git = calls.filter((c) => c.cmd === 'git' && c.args[0] === 'rev-parse').map((c) => c.args[1]);
     expect(git).toContain(`${RUN_BASE_SHA}:${SCAFFOLDER_DIR}`);
     expect(git).toContain(`${MAIN}:${SCAFFOLDER_DIR}`);
@@ -863,13 +931,56 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
     }
   });
 
-  it('refuses a run on another head than the one it read, naming wait', () => {
+  it("skips a fork's CI run on a branch named like the release branch, reading the newest run from this repository", () => {
+    const s = green();
+    const own = s.runs[0]!;
+    s.runs = [
+      { ...own, id: 90, head_sha: OTHER_SHA, head_repository: { full_name: FORK } },
+      { ...own, id: 91, head_sha: OTHER_SHA, head_repository: undefined },
+      own,
+    ];
+    expect(verdict(s).state).toBe('success');
+
+    for (const runs of [[s.runs[0]!, s.runs[1]!], [{ ...own, repository: undefined, head_repository: undefined }]]) {
+      const { state, out } = verdict({ ...green(), runs });
+      expect(state).toBe('failure');
+      expect(out).toContain('has no CI run');
+    }
+  });
+
+  it('finds the release head\'s run under a flood of fork runs, on other heads or on the head SHA itself', () => {
+    const s = green();
+    const own = s.runs[0]!;
+    const flood = (sha: string): NonNullable<Scenario['runs']> =>
+      Array.from({ length: 3 * RUNS_PAGE }, (_, i) => ({
+        ...own,
+        id: 1000 + i,
+        head_sha: sha,
+        status: 'completed',
+        conclusion: 'action_required',
+        head_repository: { full_name: FORK },
+      }));
+    // Newer than the release's run, so a branch-only first page would hold forks alone.
+    const floods: [string, NonNullable<Scenario['runs']>][] = [
+      ['other heads', [...flood(OTHER_SHA), own]],
+      ['the head SHA', [...flood(HEAD_SHA), own]],
+    ];
+    for (const [label, runs] of floods) {
+      const { state, out } = verdict({ ...s, runs });
+      expect(state, `${label}: ${out}`).toBe('success');
+    }
+  });
+
+  it('refuses a release head with no run yet, naming wait: a listed run on another head is skipped', () => {
     const s = green();
     s.runs = [{ ...s.runs[0]!, head_sha: OTHER_SHA }];
-    const { state, description } = verdict(s);
-    expect(state).toBe('failure');
-    expect(description).toContain(`is on ${OTHER_SHA.slice(0, 7)}, not the head ${HEAD_SHA.slice(0, 7)}`);
-    expect(description).toContain(WAIT);
+    for (const scenario of [s, { ...s, unfiltered: true }]) {
+      const { state, description } = verdict(scenario);
+      expect(state).toBe('failure');
+      expect(description).toContain(`has no CI run on its head ${HEAD_SHA.slice(0, 7)}`);
+      expect(description).toContain(WAIT);
+      expect(description).toContain(STALE);
+    }
   });
 
   it('refuses a run in progress, naming wait, and reads none of its jobs', () => {
@@ -889,7 +1000,7 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
       s.runs = [{ ...s.runs[0]!, id: 45964992766 }];
       return s;
     };
-    const WAIT_HEAD = "wait for the head's CI run";
+    const WAIT_HEAD = 'wait for one';
     const WAIT_END = 'wait for it to end';
     const LONGEST = 'action_required';
     const scenarios: [string, Scenario, string][] = [];
@@ -900,7 +1011,7 @@ describe("release-gate.mjs decide: the release PR's latest CI run, whose cli.e2e
     add('run unread', (s) => ({ ...s, runFails: true }), STALE);
     add('jobs unread', (s) => ({ ...s, jobsFails: true }), STALE);
     add('no run', (s) => ({ ...s, runs: [] }), STALE);
-    add('another head', (s) => void (s.runs = [{ ...s.runs[0]!, head_sha: OTHER_SHA }]), WAIT_HEAD);
+    add('no run on the head', (s) => void (s.runs = [{ ...s.runs[0]!, head_sha: OTHER_SHA }]), WAIT_HEAD);
     add('in progress', (s) => void (s.runs = [{ ...s.runs[0]!, status: 'in_progress', conclusion: null }]), WAIT_END);
     for (const name of [CANARY_JOB, CLI_E2E_JOB]) {
       add(`${name} ${LONGEST}`, (s) => void (job(s, name).conclusion = LONGEST), RED);
@@ -1339,21 +1450,29 @@ describe('devkit-release-gate.yml', () => {
   const ciName = workflow('devkit-ci.yml').name ?? '';
   const branch = (): string => releaseBranchFrom(realConfig);
 
-  it('runs when a Release or CI run on main or the release branch completes, and daily', () => {
+  it('runs when a Release or CI run on main or any release branch is requested or completes, and daily', () => {
     expect(gate.on).toEqual({
       workflow_run: {
         workflows: [releaseName, ciName],
-        types: ['completed'],
-        branches: ['main', branch()],
+        types: ['requested', 'completed'],
+        branches: ['main', `${RELEASE_PREFIX}*`],
       },
       schedule: [{ cron: '0 9 * * *' }],
     });
   });
 
-  it('admits the cron, a Release run on main and a CI run on the release branch', () => {
+  it("admits the cron, a completed Release run on main and a CI run on any release branch, each only from this repository's own head, never a fork's", () => {
     expect((job.if ?? '').replace(/\s+/g, ' ').trim()).toBe(
-      `\${{ github.event_name == 'schedule' || (github.event.workflow_run.name == '${releaseName}' && github.event.workflow_run.head_branch == 'main') || (github.event.workflow_run.name == '${ciName}' && github.event.workflow_run.head_branch == '${branch()}') }}`,
+      `\${{ github.event_name == 'schedule' || (github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == '${releaseName}' && github.event.workflow_run.head_branch == 'main' && github.event.action == 'completed') || (github.event.workflow_run.name == '${ciName}' && startsWith(github.event.workflow_run.head_branch, '${RELEASE_PREFIX}')))) }}`,
     );
+  });
+
+  it("the branch filter's glob matches every release branch release-please opens: no component name holds a slash", () => {
+    const config = JSON.parse(realConfig) as { packages: Record<string, { component?: string }> };
+    const components = Object.values(config.packages).map((entry) => entry.component);
+    expect(components.length).toBeGreaterThan(1);
+    for (const component of components) expect(component, String(component)).toMatch(/^[^/]+$/);
+    expect(branch().startsWith(RELEASE_PREFIX)).toBe(true);
   });
 
   it('holds contents: read, pull-requests: read, actions: read and statuses: write and nothing else', () => {

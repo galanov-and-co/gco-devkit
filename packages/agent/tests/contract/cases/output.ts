@@ -1,4 +1,4 @@
-// `output` (D12): the core checks the final answer against the schema, valid and invalid.
+// `output`: the core checks the final answer against the schema, valid and invalid.
 import { expect } from 'vitest';
 
 import type { ContractCase } from './case.js';
@@ -28,7 +28,7 @@ export const outputCases: readonly ContractCase[] = [
     needs: [structuredOutput],
     async run(ctx) {
       // A constraint the true answer fails: the core's check, not the vendor's, ends the run. Every object closed, as
-      // Codex requires of a schema it accepts (D29 Phase 4 execution).
+      // Codex requires of a schema it accepts.
       const output = {
         type: 'object',
         properties: { sum: { type: 'integer', multipleOf: 7 } },

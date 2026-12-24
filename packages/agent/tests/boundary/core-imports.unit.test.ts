@@ -84,7 +84,7 @@ describe('the core boundary scan, on fixtures that break each rule', () => {
   });
 });
 
-describe('the core boundary (D18)', () => {
+describe('the core boundary', () => {
   it('holds over src/: no vendor import, no adapter folder, no adapter name, typebox the one library', () => {
     const { scanned, violations } = scanTree(SRC);
     const relative = scanned.map((file) => path.relative(SRC, file));
@@ -105,7 +105,7 @@ describe('the core boundary (D18)', () => {
     ]);
   });
 
-  // The review-time check (D21, D29): `grep -rln "from 'node:" src --include='*.ts' --exclude-dir=harnesses
+  // The review-time check: `grep -rln "from 'node:" src --include='*.ts' --exclude-dir=harnesses
   // --exclude-dir=providers` lists only runtime-fs.ts and `*.server.ts` files, and only the server entry reaches those.
   const outsideAdapters = (): string[] =>
     fs
@@ -115,7 +115,7 @@ describe('the core boundary (D18)', () => {
       .sort();
   const serverOnly = (file: string): boolean => file === 'server.ts' || file.endsWith('.server.ts');
 
-  it('imports a Node built-in only in runtime-fs.ts and *.server.ts files (D21, D29)', () => {
+  it('imports a Node built-in only in runtime-fs.ts and *.server.ts files', () => {
     const withBuiltins = outsideAdapters().filter((file) =>
       importsOf(path.join(SRC, file)).some((spec) => spec.startsWith('node:')),
     );
@@ -128,7 +128,7 @@ describe('the core boundary (D18)', () => {
     ).toEqual(['node:fs']);
   });
 
-  it('reaches *.server.ts files from the server entry and other *.server.ts files only (D29)', () => {
+  it('reaches *.server.ts files from the server entry and other *.server.ts files only', () => {
     const reaching = outsideAdapters().filter((file) =>
       importsOf(path.join(SRC, file)).some((spec) => spec.endsWith('.server.js')),
     );
@@ -136,7 +136,7 @@ describe('the core boundary (D18)', () => {
     expect(reaching.filter((file) => !serverOnly(file))).toEqual([]);
   });
 
-  it('keeps resetBreaker out of the package entry (D19)', () => {
+  it('keeps resetBreaker out of the package entry', () => {
     expect(Object.keys(entry)).not.toContain('resetBreaker');
   });
 });

@@ -17,7 +17,7 @@ const CATEGORIES: Category[] = [
 ];
 
 describe('routing', () => {
-  it('is total: every RFC §16 category has a row with both vendors', () => {
+  it('is total: every category has a row with both vendors', () => {
     for (const category of CATEGORIES) {
       const row = TABLE[category];
       expect(row.claude).toBeDefined();
@@ -46,7 +46,7 @@ describe('routing', () => {
     expect(first?.priority).toBe(second?.priority);
   });
 
-  it('every row reproduces the RFC §16 table', () => {
+  it('every row holds its model, effort and priority', () => {
     expect(TABLE).toMatchObject({
       orchestration: {
         claude: { model: 'fable', effort: 'high', priority: 0 },

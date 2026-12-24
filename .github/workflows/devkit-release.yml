@@ -48,15 +48,29 @@ name: Release
 # steps no review has passed, holding `packages: write`. The `release-please` job is
 # guarded to `refs/heads/main`, and every later job needs it.
 
+# THIS WORKFLOW NEVER OPENS OR UPDATES A RELEASE PR; IT ONLY CUTS AND PUBLISHES.
+# Every job here runs on the built-in token: a public repository holds no stored key. A pull
+# request opened or pushed with that token gets runs held for approval, so a release PR it wrote
+# would never get its required checks. The release PRs are opened and refreshed from outside this repository,
+# by gco-portfolio's daily release refresh, with a token whose events start CI; it never cuts a
+# release. Here release-please runs with `skip-github-pull-request` on every event: a push to
+# `main` that merges a release PR cuts that release (tag, GitHub release, `autorelease: tagged`
+# label) and publishes it. To refresh the release PRs sooner, dispatch gco-portfolio's release
+# refresh, not this workflow.
+#
+# A tag or a GitHub release made with the built-in token starts no workflow, so nothing may wait
+# for one: every publish runs inside this run, and the release gate re-decides on this run's
+# completion (`devkit-release-gate.yml`), not on the tag.
 on:
   push:
     branches:
       - main
   workflow_dispatch: {}
 
+# What the publish reusables need: a read of the repository and `packages: write`. A called workflow
+# can only keep or narrow its caller's token, never widen it. The release-please job sets its own block.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
   packages: write
 
 # One group for every Release run, never cancelled in progress. `cancel-in-progress:
@@ -72,24 +86,25 @@ concurrency:
 jobs:
   release-please:
     name: Release Please
-    # runner-class: credential-bearing (write-capable organisation secret AND write-scoped built-in token)
-    #   Both kinds at once, and they revoke differently. `GH__CI__ORG_BOT_PRIVATE_KEY` is the GCO
-    #   App's key, which mints write tokens on every repository, and the token minted below
-    #   triggers workflows the built-in token cannot — so a host that reads the key can open a
-    #   release PR that runs CI everywhere. The workflow-level block also grants `contents: write`,
-    #   `pull-requests: write` and `packages: write`; that token expires with the
-    #   job. Either kind alone pins this job.
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The job-level block below grants `contents: write` (the tag and the GitHub release),
+    #   `pull-requests: write` and `issues: write` (the merged release PR's `autorelease:` labels,
+    #   which release-please swaps from `pending` to `tagged` once the release is cut). No secret:
+    #   the token expires with the job.
     #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
     #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
     # Only `main` releases; see the header. Every later job `needs` this one, so a
     # skipped release-please skips the run.
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
-    environment: prod
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     # Stops a hung run (reusable-workflows.md §13): the last 20 green runs, 2026-12-13 to 14 (UTC) on `ubuntu-latest`,
     # took at most 93 s. Set to the slim runner's own 15-minute cap rather than the §13 figure: a run cut off
     # between tag and release is this workflow's worst outcome (see the header), so a slow run still making
-    # progress gets all the time the runner allows; a hung run costs at most USD 0.03.
+    # progress gets all the time the runner allows; a hung run costs at most 15 runner minutes.
     timeout-minutes: 15
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
@@ -98,35 +113,17 @@ jobs:
       # each release was cut at) and `<path>--tag_name`, for classify to read.
       release_outputs: ${{ toJSON(steps.release.outputs) }}
     steps:
-      # release-please's token: an installation token of the GCO App (`galanov-and-co-bot`), in place of
-      # the `GH__CI__RELEASE_PLEASE_RW_TOKEN` PAT, narrowed to this repository and to
-      # what release-please writes: the release commit, tags and releases (contents), the release pull
-      # request, and its `autorelease:` labels (issues). Like the PAT, and unlike the built-in token, its
-      # events start workflows, so the release pull request runs CI. It expires within the hour.
-      - name: Mint the release-please token
-        id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.GCO_APP_ID }}
-          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
-
       - name: Run Release Please
         id: release
         uses: googleapis/release-please-action@v5
         with:
-          # A release PR opened with the default GITHUB_TOKEN triggers NO workflows —
-          # GitHub suppresses events from that token to prevent recursion: such a release
-          # PR was measured with zero check-runs. Once `secret-scan / Secret Scan` is a required
-          # check on main, a PR that can never report it can never merge, so every
-          # future release PR would be stranded. The App token is what makes the checks run.
-          token: ${{ steps.app-token.outputs.token }}
+          # The built-in token. It cuts releases only; the release PRs, whose checks need a token
+          # whose events start workflows, are written from gco-portfolio (header).
+          token: ${{ github.token }}
           config-file: .github/release-please-config.json
           manifest-file: .release-please-manifest.json
+          # On every event, never only on a push: this workflow never opens or updates a release PR (header).
+          skip-github-pull-request: true
 
   classify:
     name: Classify released paths
@@ -134,8 +131,8 @@ jobs:
     if: ${{ needs.release-please.outputs.releases_created == 'true' }}
     # runner-class: credential-bearing (write-scoped built-in token)
     #   No secret of its own, but `permissions:` is declared at WORKFLOW level and there
-    #   is no job-level override, so this job's built-in token carries `contents: write`,
-    #   `pull-requests: write` and `packages: write` exactly as `release-please` does.
+    #   is no job-level override, so this job's built-in token carries `packages: write`,
+    #   which the publish reusables need.
     #   Classification reads the block the token actually receives, not the steps' intent
     #   (`portfolio/rules/devops/cicd.md` §7) — this job clones the repository's full history
     #   and reads files at each release commit, runs no build and publishes nothing, and is
@@ -237,29 +234,3 @@ jobs:
     with:
       path: ${{ matrix.path }}
       ref: ${{ matrix.ref }}
-
-  renovate-dispatch:
-    name: Dispatch Renovate
-    # After a publish, start a Renovate run, so the pin of what just published moves without
-    # waiting for the daily cron. `!cancelled()` and not the default `success()`: the publish
-    # matrix is `fail-fast: false`, and a failed leg must not hold back the pins of the
-    # packages that did publish. Skipped when nothing published. Unforced: the run opens the
-    # first-party pin PR, whose rule admits any time, and no third-party branch outside its
-    # schedule.
-    needs: publish-npm
-    if: ${{ !cancelled() && needs.publish-npm.result != 'skipped' }}
-    # runner-class: credential-bearing (write-scoped built-in token: `actions: write`)
-    #   The job's own `permissions:` below replaces the workflow's, so `actions: write` is all
-    #   its token holds; a write scope keeps it off the fleet
-    #   (`devkit/rules/reusable-workflows.md` §10). It checks nothing out, so `gh` takes the
-    #   repository from `GH_REPO`.
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch devkit-renovate.yml
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh workflow run devkit-renovate.yml --ref main

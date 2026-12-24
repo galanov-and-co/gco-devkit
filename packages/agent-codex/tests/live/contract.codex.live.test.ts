@@ -1,6 +1,6 @@
-// The contract suite on the pinned `codex app-server` (D3), on the machine's ChatGPT login: every text case runs, or
-// is refused by design from tests/contract/by-design/codex.ts. The triggers provoke the failures a live call can
-// (D3). `AGENT_RECORD=1` (`pnpm test:record`) writes each case's recording, one section per app-server spawn.
+// The contract suite on the pinned `codex app-server`, on the machine's ChatGPT login: every text case runs, or
+// is refused by design from tests/contract/by-design/codex.ts. The triggers provoke the failures a live call can.
+// `AGENT_RECORD=1` (`pnpm test:record`) writes each case's recording, one section per app-server spawn.
 import { codex } from '../../../agent/src/declarations/codex.js';
 import { processSections } from '../../../agent/tests/contract/record.js';
 import {
@@ -35,7 +35,7 @@ const adapter: ContractAdapter = {
   },
   observedTools: (spec) => observedTools(recorder.frames(), spec),
   watchOutput: (listener) => recorder.watchOutput(listener),
-  // The app-servers still running: a retry's killed one has exited, so the retried one is the only one (D29 S5).
+  // The app-servers still running: a retry's killed one has exited, so the retried one is the only one.
   vendorPids: () =>
     recorder.transports.flatMap((transport) =>
       transport.exited || transport.pid === undefined ? [] : [transport.pid],
@@ -71,7 +71,7 @@ const triggers: Triggers = {
         process.kill(ctx.vendorPid(), 'SIGKILL');
     },
   },
-  // There too, and at each retried start's acknowledgement, as Claude's do (D3, D29 S5).
+  // There too, and at each retried start's acknowledgement, as Claude's do.
   'error-transient': {
     during: (ctx) => {
       const fresh = ctx.spec.resumeId === undefined;

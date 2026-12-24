@@ -1,4 +1,4 @@
-// The Pi replay server's own guarantees (step 11, D29 S5): a throw frame is a real refused connection, a response
+// The Pi replay server's own guarantees: a throw frame is a real refused connection, a response
 // frame is played to the next request of its conversation, and a spent recording fails the request by name.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

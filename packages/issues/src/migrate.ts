@@ -1,5 +1,5 @@
-// The one-off migration machinery for plan steps 4.9 and 4.10: copying the grooming values
-// onto the organization issue fields, and proving afterwards that they arrived.
+// The one-off migration machinery: copying the grooming values onto the organization issue
+// fields, and proving afterwards that they arrived.
 //
 // THIS IS PACKAGE CODE, NOT A SCRIPT, for one reason: both halves have a trap that a script
 // written on the day would walk into, and a trap is only closed once if a test holds it shut.
@@ -10,12 +10,12 @@
 //   have since changed. So a failure carries the landed list and NO LATER BATCH IS SENT.
 // - The read-back must not agree with itself. Comparing a fresh scan against a fresh scan
 //   proves the store equals the store. The comparison is against the DUMP taken before any
-//   mutation (step 4.2, 693 refs), and the dump's ref list is what is iterated.
+//   mutation (693 refs), and the dump's ref list is what is iterated.
 // - And the date formats differ, or may. `IssueFieldDateValue.value` is a `String!`; the
 //   project side returned `2026-08-14`. No issue in the organization carries an issue-field
 //   date yet, so nobody has seen what the issue side returns, and `2026-08-14T00:00:00Z` is
 //   the obvious candidate. Compared naively that is 448 false discrepancies and a stopped
-//   phase, so both sides are normalised before they are compared.
+//   migration, so both sides are normalised before they are compared.
 
 import { readItemText, type FlatItem } from './board.js';
 import { batchAlias } from './board.js';
@@ -97,14 +97,15 @@ function intendedValue(write: CopyWrite): string {
  *
  * Root mutation fields execute serially and a failure nulls only its own alias, so a batch's
  * reply says exactly which of its writes landed. A partial batch therefore still produces a
- * complete record — which is the whole point, because step 4.10 diffs against that record and
- * step 4.11 deletes the project fields on the strength of it.
+ * complete record — which is the whole point, because the read-back gate diffs against that record
+ * and the project fields are deleted on the strength of it.
  *
- * `landed` MEANS THE STORE READ IT BACK, not that the alias raised no error. Each call selects
- * its own written value out of `SetIssueFieldValuePayload.issueFieldValues` and the value is
- * compared with the one sent; a mismatch counts as not landed and stops the run exactly as a
- * refusal does. For 1 319 writes with no undo after step 4.11, "raised no error" is not a
- * strong enough claim to delete a field on.
+ * `landed` MEANS THE STORE READ IT BACK, not that the alias raised no error. Each call
+ * selects its own written value out of `SetIssueFieldValuePayload.issueFieldValues` and
+ * the value is compared with the one sent; a mismatch counts as not landed and stops
+ * the run exactly as a refusal does. For 1 319 writes with no undo once the project
+ * fields are deleted, "raised no error" is not a strong enough claim to delete a field
+ * on.
  *
  * THE REPLY IS READ BY ALIAS, never by position. `o7` is this batch's eighth write whatever
  * order the keys arrive in, and a positional read would attribute a refusal to the wrong ref
@@ -228,7 +229,7 @@ const COMPARED = ['priority', 'effort', 'groomed'] as const;
 /**
  * `groomed` is a date on both surfaces; the other two are option names.
  *
- * A BLANK IS AN UNSET FIELD, and this is not a nicety. The step 4.2 dump records "this item
+ * A BLANK IS AN UNSET FIELD, and this is not a nicety. The pre-copy dump records "this item
  * had no Priority" as `""` — that is the shape the scan wrote and the shape `dumpValueCount`
  * and `buildCopyWrites` already read as absent — while the store reports an unset issue field
  * by returning no value node at all. Compared literally, every cell that was empty before the
@@ -241,7 +242,7 @@ const normalise = (field: (typeof COMPARED)[number], value: string | undefined):
 };
 
 /**
- * The step 4.10 read-back gate: every row the DUMP recorded, found and equal in the store.
+ * The read-back gate: every row the DUMP recorded, found and equal in the store.
  *
  * Iteration is over `dump`, never over `live`. A comparison driven by a fresh read would only
  * ever assert that the store agrees with itself, and the one failure mode that matters here —
@@ -273,7 +274,7 @@ export function rowFromItem({ ref, item, names }: { ref: string; item: FlatItem;
   return { ref, priority: read('priority'), effort: read('effort'), groomed: read('groomed') };
 }
 
-/** The gate's readable verdict. Empty discrepancies is the only thing that clears step 4.10. */
+/** The gate's readable verdict. Empty discrepancies is the only thing that clears the gate. */
 export function readBackReport(discrepancies: readonly Discrepancy[], counted: number): string[] {
   if (discrepancies.length === 0) {
     return [`issues migrate: read-back clean — ${counted} dumped row(s) found in the store with equal values.`];
@@ -287,20 +288,21 @@ export function readBackReport(discrepancies: readonly Discrepancy[], counted: n
     `issues migrate: read-back FAILED — ${discrepancies.length} discrepancy(ies) over ${counted} dumped row(s).`,
     ...shown,
     ...(discrepancies.length > shown.length ? [`  … and ${discrepancies.length - shown.length} more`] : []),
-    '  Step 4.11 deletes the project fields and cannot be undone. Do not run it on this result.',
+    '  Deleting the project fields cannot be undone. Do not delete them on this result.',
   ];
 }
 
-// ── The glue: from the step 4.2 dump to a write list ────────────────────────────────────────
+// ── The glue: from the dump to a write list ─────────────────────────────────────────────────
 //
-// This is where the phase can go wrong quietly. The dump holds display values against
-// `repo#N`; the mutation takes an `issueId` and an `optionId`. Nothing checks that map for
-// you, and a map that is wrong by one row writes right-looking values to the wrong issues
-// 1 319 times, with no undo after step 4.11. So every resolution is checked, and A SINGLE
-// UNRESOLVED ROW ABORTS THE WHOLE BUILD — there is no skip, no "continue past it", and no
-// partial list. A build that returns writes is a build in which every row resolved.
+// This is where the copy can go wrong quietly. The dump holds display values against
+// `repo#N`; the mutation takes an `issueId` and an `optionId`. Nothing checks that map
+// for you, and a map that is wrong by one row writes right-looking values to the wrong
+// issues 1 319 times, with no undo once the project fields are deleted. So every
+// resolution is checked, and A SINGLE UNRESOLVED ROW ABORTS THE WHOLE BUILD — there is
+// no skip, no "continue past it", and no partial list. A build that returns writes is a
+// build in which every row resolved.
 
-/** The step 4.2 dump, as it was written to the comment on `#96` and to the scratch file. */
+/** The dump of the project's values taken before the copy, as it was written to the comment on `#96` and to the scratch file. */
 export interface Dump {
   meta: { items: number; values: number; startedAt: string; finishedAt: string };
   rows: DumpRow[];
@@ -321,7 +323,7 @@ export interface CopyFields {
   groomed: { id: string };
 }
 
-/** Parse the dump file, refusing anything that is not the shape step 4.2 wrote. */
+/** Parse the dump file, refusing anything that is not the shape the scan wrote. */
 export function parseDump(text: string): { ok: true; dump: Dump } | Failure {
   let parsed: unknown;
   try {
@@ -331,7 +333,7 @@ export function parseDump(text: string): { ok: true; dump: Dump } | Failure {
   }
   const dump = parsed as Partial<Dump>;
   if (!Array.isArray(dump.rows) || dump.meta === undefined) {
-    return { ok: false, message: ['issues migrate: the dump carries no `meta` and `rows` — this is not the step 4.2 dump.'] };
+    return { ok: false, message: ['issues migrate: the dump carries no `meta` and `rows` — this is not the pre-copy dump.'] };
   }
   const malformed = dump.rows.filter(
     (row) => typeof row?.ref !== 'string' || typeof row?.repository !== 'string' || typeof row?.number !== 'number',
@@ -377,7 +379,7 @@ export function buildCopyWrites({
   fields: CopyFields;
 }): { ok: true; writes: CopyWrite[] } | Failure {
   // The field ids first, and as a whole-build refusal rather than a per-row one. Found by the
-  // live dry run of 2026-09-16: before step 4.8 creates the fields, `priority` and `effort`
+  // live dry run of 2026-09-16: before the organization fields exist, `priority` and `effort`
   // failed 871 times on their empty option maps while `groomed` — which has no option map to
   // fail on — would have built 448 writes against `fieldId: undefined`.
   const missing = COMPARED.filter((field) => {
@@ -389,7 +391,7 @@ export function buildCopyWrites({
       ok: false,
       message: [
         `issues migrate: the live store has no field id for ${missing.join(', ')}, so NO write list was built.`,
-        '  The organization issue fields are created by plan step 4.8; this is step 4.9 and cannot run before it.',
+        '  Create the organization issue fields first; the copy cannot run before they exist.',
       ],
     };
   }

@@ -1,24 +1,23 @@
 /**
- * `run.config.ts` — the types (step 2.1) and the runtime loader with its
- * load-time refusals (step 2.2), per contract.md §2.
+ * `run.config.ts` — the types and the runtime loader with its
+ * load-time refusals.
  *
  * The config is the only file edited between runs, so every check it can carry
  * happens **at load**, before a cross-product exists and long before a call is
- * made. Three of the contract's named codes are checked here — `E_ENDPOINT_UNKNOWN`,
+ * made. Three of the named codes are checked here — `E_ENDPOINT_UNKNOWN`,
  * `E_PARAM_COLLISION` and `E_CAP_OVERRIDE_INVALID` — and the three that need the
  * whole cross-product (`E_KEY_COLLISION`, `E_CAP_UNKNOWN`, `E_CAP_EXCEEDED`)
- * belong to Phase 3's runner, which already has `validateReferenceCaps` for it.
+ * belong to the runner, which already has `validateReferenceCaps` for it.
  *
- * **A structurally invalid config refuses with `E_CONFIG_INVALID`** — contract
- * §1's row for "a `run.config.ts` loads but is not a structurally valid
- * `RunConfig` per §2", which covers no default export, a non-integer `order`, a
- * role outside the closed enum, `replicates: 0`, a duplicated `arm.id` or
- * `subject.id`, and an `arm.id`, `subject.id` or `endpoint` over §2's 64-byte
- * cap. The message names the offending field, and the duplicated id or the
- * over-long value where that is the cause. It is deliberately **not** a
- * fourteenth named code: §1's table is closed at thirteen, and every one of these
- * is the same fault — a config that loads but is not a structurally valid
- * `RunConfig` per §2.
+ * **A structurally invalid config refuses with `E_CONFIG_INVALID`** — the row
+ * for "a `run.config.ts` loads but is not a structurally valid `RunConfig`",
+ * which covers no default export, a non-integer `order`, a role outside the
+ * closed enum, `replicates: 0`, a duplicated `arm.id` or `subject.id`, and an
+ * `arm.id`, `subject.id` or `endpoint` over the 64-byte cap. The message
+ * names the offending field, and the duplicated id or the over-long value
+ * where that is the cause. It is deliberately **not** a fourteenth named
+ * code: the table is closed at thirteen, and every one of these is the same
+ * fault — a config that loads but is not a structurally valid `RunConfig`.
  *
  * `E_NO_STUDY` keeps its own, correct meaning here and nothing else: the
  * resolved directory carries no `run.config.ts` at all. An earlier draft reused
@@ -37,11 +36,11 @@ import { isRecord } from './internal.js';
 import { REFERENCE_ROLES } from './types.js';
 import type { EndpointDescriptor, ReferenceRole } from './types.js';
 
-/** The one filename a study directory must carry (contract §1). */
+/** The one filename a study directory must carry. */
 export const CONFIG_FILE_NAME = 'run.config.ts';
 
 /**
- * `output_format` is not a user param (contract §2): `fal.ts` sets it from
+ * `output_format` is not a user param: `fal.ts` sets it from
  * `descriptor.outputFormat`, and a config setting it would make the stored
  * object's extension disagree with the descriptor and turn the magic-byte check
  * into a permanent cache miss.
@@ -49,26 +48,25 @@ export const CONFIG_FILE_NAME = 'run.config.ts';
 export const FORBIDDEN_PARAM_KEY = 'output_format';
 
 /**
- * Contract §2's cap on `arm.id`, `subject.id` and `endpoint`, refused at load
+ * The cap on `arm.id`, `subject.id` and `endpoint`, refused at load
  * with `E_CONFIG_INVALID`.
  *
- * **Why it exists is §6, not tidiness.** A manifest record is capped at 64 KB
- * and a record that would exceed it is *reduced* — never elided, never
- * truncated — by dropping `prompt`, `params` and `referenceHashes`, and §6
- * declares that droppable list exhaustive. `endpoint`, `armId` and `subjectId`
- * are the only remaining unbounded strings on the un-droppable side, so without
- * a cap one pathological id yields a record that is irreducibly over the
- * ceiling: nothing left to drop, and no behaviour defined for it. §6 says so
- * outright — "a record that is irreducibly over 64 KB cannot arise, because §2
- * caps `arm.id`, `subject.id` and `endpoint` at 64 UTF-8 bytes each at config
- * load". Making the state unreachable at the config boundary is the only answer
- * §6 leaves available.
+ * **Why it exists is the manifest's record ceiling, not tidiness.** A
+ * manifest record is capped at 64 KB and a record that would exceed it is
+ * *reduced* — never elided, never truncated — by dropping `prompt`, `params`
+ * and `referenceHashes`, and that droppable list is exhaustive. `endpoint`,
+ * `armId` and `subjectId` are the only remaining unbounded strings on the
+ * un-droppable side, so without a cap one pathological id yields a record
+ * that is irreducibly over the ceiling: nothing left to drop, and no
+ * behaviour defined for it. So `arm.id`, `subject.id` and `endpoint` are
+ * capped at 64 UTF-8 bytes each at config load: making the state unreachable
+ * at the config boundary is the only answer available.
  *
- * **The measure is UTF-8 bytes, and that choice is load-bearing.** §2 says "64
- * characters"; JavaScript offers three readings of that word and they disagree
+ * **The measure is UTF-8 bytes, and that choice is load-bearing.** "64 characters"
+ * would be ambiguous; JavaScript offers three readings of that word and they disagree
  * on astral-plane input — `'𝄞'.length` is 2 UTF-16 code units, one code point,
  * and four UTF-8 bytes. Only the byte count is denominated in the same unit as
- * the guarantee it is here to deliver: §6's ceiling is *bytes in a JSON record*.
+ * the guarantee it is here to deliver: the ceiling is *bytes in a JSON record*.
  * Under `.length` a 64-code-unit id can weigh 256 bytes — four times what a
  * reader budgeting for the record would assume — and it would also refuse an id
  * of 33 emoji that any human counts as 33 characters. Under a code-point
@@ -76,7 +74,7 @@ export const FORBIDDEN_PARAM_KEY = 'output_format';
  * every real study writes, all three measures coincide exactly, so the choice
  * costs nothing and buys the one case where it matters.
  *
- * The cap is not a threshold anyone may tune: §6's arithmetic depends on it.
+ * The cap is not a threshold anyone may tune: the arithmetic depends on it.
  */
 export const MAX_CONFIG_ID_BYTES = 64;
 
@@ -86,10 +84,10 @@ export function runConfigPath(studyDir: string): string {
 }
 
 /**
- * One reference image, labelled by role and sequenced by an explicit `order`
- * (contract §2). `order` — not role priority — fixes the sent sequence, because
- * the first study's prompts fix an *indexed* contract ("image 3 must be the
- * profile") that a priority enum cannot express.
+ * One reference image, labelled by role and sequenced by an explicit `order`.
+ * `order` — not role priority — fixes the sent sequence, because the first
+ * study's prompts fix an *indexed* contract ("image 3 must be the profile")
+ * that a priority enum cannot express.
  *
  * `referenceHashes` is ordered as sent and is part of `requestKey`, so changing
  * `order` changes the key. That is intended.
@@ -102,9 +100,9 @@ export interface ConfigReference {
   order: number;
 }
 
-/** One arm — an endpoint and its knobs (contract §2's value-home convention). */
+/** One arm — an endpoint and its knobs (the value-home convention). */
 export interface ArmConfig {
-  /** A label. Excluded from `requestKey`; two arms differing only by id are refused by contract §5's collision rule. */
+  /** A label. Excluded from `requestKey`; two arms differing only by id are refused by the collision rule. */
   id: string;
   /** Must match an `EndpointDescriptor.id`, or the load fails `E_ENDPOINT_UNKNOWN`. */
   endpoint: string;
@@ -113,12 +111,12 @@ export interface ArmConfig {
    * A cap the vendor does not publish, supplied by the study that measured the
    * mix. Valid **only** where `descriptor.referenceCap` is `'unknown'`, where it
    * suppresses `E_CAP_UNKNOWN` and becomes the value `E_CAP_EXCEEDED` compares
-   * against. It can never raise a published cap (contract §2).
+   * against. It can never raise a published cap.
    */
   referenceCapOverride?: number;
 }
 
-/** One subject — the content side of the config (contract §2). */
+/** One subject — the content side of the config. */
 export interface SubjectConfig {
   /** A label, like `arm.id`: excluded from `requestKey`. */
   id: string;
@@ -129,18 +127,18 @@ export interface SubjectConfig {
 /**
  * The prompt builder. An arbitrary closure, which is why the value-home rule is
  * a convention rather than a check — "reads a value outside its home" is
- * undecidable for a function (contract §2).
+ * undecidable for a function.
  */
 export type PromptBuilder = (subject: SubjectConfig, arm: ArmConfig) => string;
 
-/** The default export of a study's `run.config.ts` (contract §2). */
+/** The default export of a study's `run.config.ts`. */
 export interface RunConfig {
   arms: readonly ArmConfig[];
   subjects: readonly SubjectConfig[];
   /** References every subject carries — merged with the subject's own and sorted by `order`. */
   sharedReferences?: readonly ConfigReference[];
   prompt: PromptBuilder;
-  /** How many replicates to ensure exist. Indices start at 0 (contract §1). */
+  /** How many replicates to ensure exist. Indices start at 0. */
   replicates: number;
 }
 
@@ -151,7 +149,7 @@ export interface ResolvedArm {
   /**
    * The cap the cross-product check measures against: the descriptor's
    * published cap, or the arm's override where the descriptor publishes none.
-   * Still `'unknown'` when neither exists — `E_CAP_UNKNOWN` is Phase 3's.
+   * Still `'unknown'` when neither exists — `E_CAP_UNKNOWN` is the runner's.
    */
   referenceCap: number | 'unknown';
 }
@@ -165,8 +163,8 @@ export interface ResolvedArm {
  * `validateRunConfig` composes every (arm, subject) pair to surface
  * `E_PARAM_COLLISION` at load and discards the results, because keeping them
  * would mean a cross-product-shaped field on a shape that is otherwise the
- * config plus one entry per arm — and Phase 3 builds that cross-product anyway,
- * iterating subject → replicate → arm (contract §1). Phase 3 therefore calls
+ * config plus one entry per arm — and the runner builds that cross-product anyway,
+ * iterating subject → replicate → arm. The runner therefore calls
  * `resolveParams` again per cell to obtain the object it hashes and records;
  * the call is pure and cheap, and re-running it cannot fail on a config that
  * reached here.
@@ -178,7 +176,7 @@ export interface ResolvedRunConfig {
 
 /**
  * The hashed and recorded `params` for one cell: `{...arm.params,
- * ...subject.params}`, shallow, subject last (contract §2). This composition —
+ * ...subject.params}`, shallow, subject last. This composition —
  * not either side alone — is what `requestKey` hashes and what the manifest
  * records.
  *
@@ -220,27 +218,27 @@ export function resolveParams(
  * Refuses a duplicated `id` among `arms` or among `subjects`, naming the id and
  * both positions.
  *
- * **Contract §2 mandates it**: "`arm.id` and `subject.id` must each be unique
- * within their own list", a duplicate failing at load with `E_CONFIG_INVALID`
- * naming the id. The two namespaces are independent — the check runs once per
- * list, so an arm and a subject may share an id.
+ * `arm.id` and `subject.id` must each be unique within their own list, a
+ * duplicate failing at load with `E_CONFIG_INVALID` naming the id. The two
+ * namespaces are independent — the check runs once per list, so an arm and a
+ * subject may share an id.
  *
- * §2 also records why nothing else in the design can catch it. §5's collision
- * rule fires only when two ***distinct*** `(armId, subjectId, replicate)`
- * triples hash identically. Two arms sharing an id **and** an endpoint produce
- * *equal* triples, so they are not distinct, `E_KEY_COLLISION` never fires, and
- * both cells resolve to one `requestKey` — one image rendered in two columns,
- * exactly the failure decisions.md §3 ("Labels are excluded, so identical arms
- * are refused at load") says the key design exists to prevent. Two arms sharing
- * an id but differing in endpoint or params are worse: the keys differ, nothing
- * collides, and the sheet silently folds two genuinely different arms into one
- * column keyed by `armId`. The same holds for a duplicated `subject.id`.
+ * Nothing else in the design can catch it. The collision rule fires only when
+ * two ***distinct*** `(armId, subjectId, replicate)` triples hash identically.
+ * Two arms sharing an id **and** an endpoint produce *equal* triples, so they
+ * are not distinct, `E_KEY_COLLISION` never fires, and both cells resolve to one
+ * `requestKey` — one image rendered in two columns, exactly the failure the key
+ * design exists to prevent: labels are excluded from the key, so identical arms
+ * are refused at load. Two arms sharing an id but differing in endpoint or
+ * params are worse: the keys differ, nothing collides, and the sheet silently
+ * folds two genuinely different arms into one column keyed by `armId`. The same
+ * holds for a duplicated `subject.id`.
  *
- * It belongs at **load**, beside the other §2 refusals, and §2 says so: "it is
- * checked at load because it is a decidable property of the config; after the
- * cross-product the evidence has been erased." The code is `E_CONFIG_INVALID`,
- * §1's row for a config that is not a structurally valid `RunConfig` per §2 —
- * the same code this module already raises for every other structural refusal.
+ * It belongs at **load**, beside the other config refusals, because it is a
+ * decidable property of the config, and after the cross-product the evidence
+ * has been erased. The code is `E_CONFIG_INVALID`, the row for a config that
+ * is not a structurally valid `RunConfig` — the same code this module already
+ * raises for every other structural refusal.
  */
 function requireUniqueIds(items: readonly { id: string }[], where: 'arms' | 'subjects'): void {
   const firstIndexById = new Map<string, number>();
@@ -265,7 +263,7 @@ interface CappedString {
 }
 
 /**
- * Refuses a string over contract §2's cap, naming the field, the value and the
+ * Refuses a string over the cap, naming the field, the value and the
  * limit. See {@link MAX_CONFIG_ID_BYTES} for why the cap exists and why it is
  * measured in UTF-8 bytes.
  *
@@ -280,12 +278,12 @@ function requireWithinCap(field: CappedString): void {
 
   throw new MediaLabError(
     'E_CONFIG_INVALID',
-    `${field.where} is '${field.value}', which is ${String(bytes)} UTF-8 bytes; contract §2 caps arm.id, subject.id and endpoint at ${String(MAX_CONFIG_ID_BYTES)}. The cap is what keeps a manifest record reducible: these three are the only unbounded strings §6 may not drop from a record over its 64 KB ceiling, so an unbounded id would produce a record with nothing left to drop and no defined behaviour.`,
+    `${field.where} is '${field.value}', which is ${String(bytes)} UTF-8 bytes; arm.id, subject.id and endpoint are capped at ${String(MAX_CONFIG_ID_BYTES)}. The cap is what keeps a manifest record reducible: these three are the only unbounded strings that may not be dropped from a record over its 64 KB ceiling, so an unbounded id would produce a record with nothing left to drop and no defined behaviour.`,
   );
 }
 
 /**
- * Contract §2's 64-byte cap over the three strings it names, in config order.
+ * The 64-byte cap over the three strings it names, in config order.
  *
  * **It runs before the endpoint is looked up**, so an over-long *unknown*
  * endpoint refuses with `E_CONFIG_INVALID` rather than `E_ENDPOINT_UNKNOWN`.
@@ -295,7 +293,7 @@ function requireWithinCap(field: CappedString): void {
  * here, because no endpoint of that length may ever be added. The cap names an
  * unconditional rule and the exact excess. It is also the check that needs
  * nothing but the config, where the table lookup needs the descriptor set, and
- * §2's other structural refusals all run before the table for the same reason.
+ * the other structural refusals all run before the table for the same reason.
  *
  * Nothing legitimate is masked by the ordering: the longest shipped descriptor
  * id is well inside the cap, so no valid endpoint can reach this refusal — a
@@ -314,7 +312,7 @@ function requireCappedStrings(config: RunConfig): void {
 }
 
 /**
- * Runs contract §2's load-time checks over a whole config and returns it with
+ * Runs the load-time checks over a whole config and returns it with
  * each arm's descriptor and cap resolved.
  *
  * `params` is composed for **every** (arm, subject) pair, so a collision on the
@@ -361,7 +359,7 @@ export interface LoadRunConfigOptions {
 }
 
 /**
- * Loads and validates a study's `run.config.ts` (contract §2).
+ * Loads and validates a study's `run.config.ts`.
  *
  * `tsx` does the transpile — the study lives in another repository, has no
  * dependency on this private tool, and imports `RunConfig` as a **type** by
@@ -370,9 +368,9 @@ export interface LoadRunConfigOptions {
  * the type barrel does not drag a transpiler into a process that only wanted the
  * types.
  *
- * `studyDir` is already resolved: contract §1's `--study` → `$MEDIA_LAB_STUDY` →
- * cwd order is the CLI's, and Phase 3 owns it. What this function owns is the
- * `E_NO_STUDY` refusal when the resolved directory carries no `run.config.ts`.
+ * `studyDir` is already resolved: the `--study` → `$MEDIA_LAB_STUDY` → cwd
+ * order is the CLI's. What this function owns is the `E_NO_STUDY` refusal
+ * when the resolved directory carries no `run.config.ts`.
  */
 export async function loadRunConfig(
   studyDir: string,
@@ -391,7 +389,7 @@ export async function loadRunConfig(
   return validateRunConfig(narrowRunConfig(loaded, file));
 }
 
-/** Transpiles and imports one TypeScript module with `tsx` (contract §2). */
+/** Transpiles and imports one TypeScript module with `tsx`. */
 async function tsxImport(url: string): Promise<unknown> {
   const { tsImport } = await import('tsx/esm/api');
   return (await tsImport(url, import.meta.url)) as unknown;
@@ -401,7 +399,7 @@ async function tsxImport(url: string): Promise<unknown> {
 function invalid(file: string, detail: string): MediaLabError {
   return new MediaLabError(
     'E_CONFIG_INVALID',
-    `${file} does not export a valid RunConfig: ${detail}. See contract §2 for the shape.`,
+    `${file} does not export a valid RunConfig: ${detail}. See the RunConfig type for the shape.`,
   );
 }
 
@@ -492,7 +490,7 @@ function narrowSubject(value: unknown, file: string, index: number): SubjectConf
  * must load, or whether a study works depends on a `package.json` field in a
  * repository this tool is not a dependency of.
  *
- * **Contract §2: this is deliberate and must not be "fixed" away.** The study's
+ * **This is deliberate and must not be "fixed" away.** The study's
  * transpiled module format is not this tool's to choose; the field lives
  * outside its control, so accepting both shapes is the requirement rather than
  * a workaround to be tidied into one branch.
@@ -527,12 +525,11 @@ function narrowRunConfig(module: unknown, file: string): RunConfig {
   const prompt = value['prompt'];
   if (typeof prompt !== 'function') throw invalid(file, 'prompt must be a function');
 
-  // Contract §2's minimum axis lengths — `arms.length >= 1`,
-  // `subjects.length >= 1`, `replicates >= 1` — are contract, not a choice made
-  // here. A study with no subject axis is expressed as **one subject carrying
-  // no references**, never as an empty list, which is what keeps
-  // `prompt(subject, arm)`'s signature total; an empty `references` array is
-  // therefore valid and is not refused below.
+  // The minimum axis lengths — `arms.length >= 1`, `subjects.length >= 1`,
+  // `replicates >= 1` — are fixed. A study with no subject axis is expressed
+  // as **one subject carrying no references**, never as an empty list, which
+  // is what keeps `prompt(subject, arm)`'s signature total; an empty
+  // `references` array is therefore valid and is not refused below.
   const replicates = value['replicates'];
   if (typeof replicates !== 'number' || !Number.isInteger(replicates) || replicates < 1) {
     throw invalid(

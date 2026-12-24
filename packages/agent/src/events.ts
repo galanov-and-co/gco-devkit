@@ -1,4 +1,4 @@
-// The D7 event table as types, and the D8 stream.
+// The log's event table as types, and the stream a run yields.
 import type { AuthMethod, Cost, Effort, ToolingLevel, Usage } from './contracts.js';
 import type { AttemptError, ErrorInfo, ErrorKind, SkippedHarness } from './errors.js';
 import type { JobMeta } from './jobs.js';
@@ -12,7 +12,7 @@ export interface ExactModel {
   readonly effort?: Effort;
 }
 
-/** A retry's number and delay (D29 S5). */
+/** A retry's number and delay. */
 export interface Retry {
   readonly n: number;
   readonly delayMs: number;
@@ -21,7 +21,7 @@ export interface Retry {
 export type RunOutcome = 'done' | 'error' | 'stopped' | 'killed';
 export type TurnOutcome = 'done' | 'error' | 'aborted' | 'unknown';
 
-/** The fields of each event type, without the four every event carries (D7). */
+/** The fields of each event type, without the four every event carries. */
 export interface EventFields {
   'run.started': {
     continued: boolean;
@@ -35,12 +35,12 @@ export interface EventFields {
   'run.recovered': {
     droppedLines: number;
     reason?: 'unparseable' | 'sequence' | 'unknown-reference';
-    /** Each turn started and never finished, which continuing a run reports and closes by id (D7, D29). */
+    /** Each turn started and never finished, which continuing a run reports and closes by id. */
     unfinishedTurns: readonly { sessionId: string; turnId: string }[];
   };
   'run.stopped': { outcome: RunOutcome; error?: ErrorInfo };
   'model.attempted': {
-    /** On `ok`, logged after `session.created`, and on a resumed session's attempts (D29 S1). */
+    /** On `ok`, logged after `session.created`, and on a resumed session's attempts. */
     sessionId?: string;
     /** A fresh child's attempt before its acknowledgement: its creator's `session_create` call and its index. */
     callId?: string;
@@ -51,20 +51,20 @@ export interface EventFields {
     effort?: Effort;
     outcome: 'ok' | 'error';
     error?: ErrorInfo;
-    /** A failure that will be retried (D29 S5). */
+    /** A failure that will be retried. */
     retry?: Retry;
   };
   'harness.skipped': {
     harness: string;
     access: AuthMethod;
     until: string;
-    /** A resumed session whose harness the breaker skipped, which makes it `error` (D29 S2). */
+    /** A resumed session whose harness the breaker skipped, which makes it `error`. */
     sessionId?: string;
-    /** A fresh child's skip, against its creator's `session_create` call and its index (D29 S12). */
+    /** A fresh child's skip, against its creator's `session_create` call and its index. */
     callId?: string;
     item?: number;
   };
-  /** Logged at the acknowledgement: the session exists from here, with its harness's id (D29 S1). */
+  /** Logged at the acknowledgement: the session exists from here, with its harness's id. */
   'session.created': {
     sessionId: string;
     parentSessionId?: string;
@@ -88,7 +88,7 @@ export interface EventFields {
     cost: Cost;
     error?: ErrorInfo;
     coverage?: 'count';
-    /** A `transient` failure that will be retried: the session stays active and not `error` (D29 S5). */
+    /** A `transient` failure that will be retried: the session stays active and not `error`. */
     retry?: Retry;
   };
   'message.sent': { messageId: string; from: string; to: string; text: string };
@@ -142,14 +142,14 @@ export type LogEvent = { [T in EventType]: EventOf<T> }[EventType];
 /** An event as the core hands it to the log, before `seq`, `at` and `runId` are added. */
 export type EventDraft = { [T in EventType]: { type: T } & EventFields[T] }[EventType];
 
-/** A text delta: streamed, never logged (D8). */
+/** A text delta: streamed, never logged. */
 export interface TextEvent {
   type: 'text';
   sessionId: string;
   delta: string;
 }
 
-/** The run's final event on success (D8). */
+/** The run's final event on success. */
 export interface DoneEvent {
   type: 'done';
   text: string;
@@ -162,7 +162,7 @@ export interface DoneEvent {
   pendingFiles?: readonly string[];
 }
 
-/** The run's final event on failure (D8). */
+/** The run's final event on failure. */
 export interface ErrorEvent {
   type: 'error';
   kind: ErrorKind;
@@ -170,10 +170,10 @@ export interface ErrorEvent {
   attempts: readonly AttemptError[];
   /**
    * When the breaker skipped a cell of the top session, on the top session's own error, or of any session of the
-   * run, on any other end: each of those skipped harnesses once, with its latest reset time (D19).
+   * run, on any other end: each of those skipped harnesses once, with its latest reset time.
    */
   resets?: readonly SkippedHarness[];
 }
 
-/** What a run's stream yields: every log event as it is written, text deltas, then `done` or `error` (D8). */
+/** What a run's stream yields: every log event as it is written, text deltas, then `done` or `error`. */
 export type RunStreamEvent = LogEvent | TextEvent | DoneEvent | ErrorEvent;

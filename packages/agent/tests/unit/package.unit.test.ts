@@ -11,7 +11,7 @@ const pkg = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
 ) as PackageJson;
 
-// D14: every vendor dependency is an exact version, at least 7 days old when chosen.
+// Every vendor dependency is an exact version, at least 7 days old when chosen.
 const EXACT = /^\d+\.\d+\.\d+$/;
 
 describe('package.json', () => {
@@ -24,7 +24,7 @@ describe('package.json', () => {
   });
 });
 
-describe('the package entry (D29 S5, S9)', () => {
+describe('the package entry', () => {
   it('exports the retry and cooldown constants', () => {
     expect(entry.RETRIES).toBe(3);
     expect(entry.RETRY_DELAYS_MS).toEqual([5000, 20_000, 60_000]);

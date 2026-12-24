@@ -3,7 +3,7 @@
  *
  * `renovate-records.unit.test.ts` holds every git command the push side runs, since they are all in
  * `renovate-records.mjs`. This file is the second layer, for what a workflow step could add around it: a trigger
- * that admits more than Renovate pushes, a secret beside the branch's code, a persisted credential, a branch file
+ * that admits more than Renovate and release-age cleanup pushes, a secret beside the branch's code, a persisted credential, a branch file
  * written into the privileged job, a git command or an event field written into a `run:`.
  *
  * Leaf imports only: no harness barrel.
@@ -14,7 +14,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
-import { BOT_EMAIL } from '../../scripts/renovate-records.mjs';
+import { BOT_EMAIL, CLEANUP_BRANCH } from '../../scripts/renovate-records.mjs';
 
 const WORKFLOWS = path.join(DEVKIT_ROOT, '.github', 'workflows');
 const WRITE_FILE = 'devkit-renovate-records.yml';
@@ -81,9 +81,9 @@ function expectCheckout(job: Job): void {
 }
 
 describe('the write side, devkit-renovate-records.yml', () => {
-  it('runs on pushes to renovate/** branches only', () => {
+  it('runs on pushes to renovate/** branches and the release-age cleanup branch only', () => {
     expect(write.name).toBe('Renovate records');
-    expect(write.on).toEqual({ push: { branches: ['renovate/**'] } });
+    expect(write.on).toEqual({ push: { branches: ['renovate/**', CLEANUP_BRANCH] } });
   });
 
   it('holds contents: read and no secret', () => {
@@ -127,9 +127,9 @@ const pushJob = () => onlyJob(push);
 const runs = () => pushJob().steps.flatMap((step) => (step.run === undefined ? [] : [step.run]));
 
 describe('the push side, devkit-renovate-records-push.yml', () => {
-  it('runs on a completed Renovate records run on a renovate/** branch only', () => {
+  it('runs on a completed Renovate records run on a renovate/** branch or the release-age cleanup branch only', () => {
     expect(push.on).toEqual({
-      workflow_run: { workflows: [write.name], types: ['completed'], branches: ['renovate/**'] },
+      workflow_run: { workflows: [write.name], types: ['completed'], branches: ['renovate/**', CLEANUP_BRANCH] },
     });
   });
 
@@ -137,7 +137,10 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
     ["the run's conclusion", "github.event.workflow_run.conclusion == 'success'"],
     ["the run's event", "github.event.workflow_run.event == 'push'"],
     ['the head repository', 'github.event.workflow_run.head_repository.full_name == github.repository'],
-    ['the branch prefix', "startsWith(github.event.workflow_run.head_branch, 'renovate/')"],
+    [
+      'the branch',
+      `(startsWith(github.event.workflow_run.head_branch, 'renovate/') || github.event.workflow_run.head_branch == '${CLEANUP_BRANCH}')`,
+    ],
     ['the workflow path', `github.event.workflow_run.path == '.github/workflows/${WRITE_FILE}'`],
     ["the bot's own commit", `github.event.workflow_run.head_commit.author.email != '${BOT_EMAIL}'`],
   ])('guards %s', (_name, clause) => {
@@ -150,16 +153,22 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
     expect(clauses).toContain(clause);
   });
 
-  it("gives the built-in token contents: read and actions: read only", () => {
-    expect(push.permissions).toEqual({ contents: 'read', actions: 'read' });
+  it('gives the built-in token contents: write, for the push, and actions: read, and nothing else', () => {
+    expect(push.permissions).toEqual({ contents: 'write', actions: 'read' });
     expect(pushJob().permissions).toBeUndefined();
   });
 
-  it('is hosted, with the runner-class comment naming the App key', () => {
+  it('reads no stored secret, mints no token and binds no environment', () => {
+    expect(pushText).not.toMatch(/\bsecrets\s*\./);
+    expect(pushText).not.toMatch(/\bvars\s*\./);
+    expect(pushText).not.toContain('create-github-app-token');
+    expect((pushJob() as { environment?: unknown }).environment).toBeUndefined();
+  });
+
+  it('is hosted, with the runner-class comment naming its write-scoped built-in token', () => {
     expect(pushJob()['runs-on']).toBe('ubuntu-slim');
     const block = pushText.slice(pushText.indexOf('\n  push:\n'), pushText.indexOf('runs-on: ubuntu-slim'));
-    expect(block).toMatch(/# runner-class: credential-bearing \(write-capable organisation secret\)/);
-    expect(block).toContain('`GH__CI__ORG_BOT_PRIVATE_KEY`');
+    expect(block).toMatch(/# runner-class: credential-bearing \(write-scoped built-in token\)/);
   });
 
   it('checks out main with full history, persists no credential and never checks out the branch', () => {
@@ -202,27 +211,23 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
     }
   });
 
-  it("hands the mint step's output to the push step's env alone", () => {
+  it("hands the built-in token to the push step's push variable alone", () => {
     const job = pushJob();
-    const mint = stepById(job, 'app-token');
-    const readers = job.steps.filter((step) => JSON.stringify(step).includes('steps.app-token.outputs'));
+    const readers = job.steps.filter((step) => step.env?.['RECORDS_PUSH_TOKEN'] !== undefined);
     expect(readers.map((step) => step.name)).toEqual(['Push the records commit']);
-    const pushStep = readers[0]!;
-    expect(pushStep.env?.['RECORDS_PUSH_TOKEN']).toBe('${{ steps.app-token.outputs.token }}');
-    expect(pushText.match(/steps\.app-token\.outputs/g)).toHaveLength(1);
-    expect(job.steps.indexOf(mint)).toBeLessThan(job.steps.indexOf(pushStep));
+    expect(readers[0]!.env?.['RECORDS_PUSH_TOKEN']).toBe('${{ github.token }}');
+    expect(pushText.match(/RECORDS_PUSH_TOKEN:/g)).toHaveLength(1);
   });
 
-  it("mints and pushes only when the check wrote a tree, and push reads it through env", () => {
+  it('pushes only when the check wrote a tree, and push reads it through env', () => {
     const job = pushJob();
     const check = stepById(job, 'check');
     expect(check.run?.replace(/\s+/g, ' ')).toBe(`${SCRIPT_RUN} check --diff "$RUNNER_TEMP/renovate-records/records.diff"`);
-    const mint = stepById(job, 'app-token');
     const pushStep = job.steps.find((step) => step.run === `${SCRIPT_RUN} push`);
     expect(pushStep).toBeDefined();
-    for (const step of [mint, pushStep!]) expect(step.if).toBe("${{ steps.check.outputs.tree != '' }}");
+    expect(pushStep!.if).toBe("${{ steps.check.outputs.tree != '' }}");
     expect(pushStep!.env?.['TREE']).toBe('${{ steps.check.outputs.tree }}');
-    expect(job.steps.indexOf(check)).toBeLessThan(job.steps.indexOf(mint));
+    expect(job.steps.indexOf(check)).toBeLessThan(job.steps.indexOf(pushStep!));
   });
 
   it('runs one at a time per head branch, never cancelling a run that may be pushing', () => {
@@ -231,43 +236,16 @@ describe('the push side, devkit-renovate-records-push.yml', () => {
       'cancel-in-progress': false,
     });
   });
-
-  it('mints a token for gco-devkit and contents: write alone', () => {
-    const mint = stepById(pushJob(), 'app-token');
-    expect(mint.uses).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/);
-    expect(mint.with).toEqual({
-      'app-id': '${{ vars.GCO_APP_ID }}',
-      'private-key': '${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}',
-      owner: '${{ github.repository_owner }}',
-      repositories: 'gco-devkit',
-      'permission-contents': 'write',
-    });
-  });
 });
 
 describe("the records bot's email", () => {
-  it("is renovate.json's gitIgnoredAuthors entry and not Renovate's own author", async () => {
+  // Renovate's own author, and `RENOVATE_PLATFORM_COMMIT: disabled` that keeps it from writing the App's, are set where
+  // gco-devkit's Renovate runs: gco-portfolio's devkit-renovate.yml, outside this repository.
+  it("is renovate.json's gitIgnoredAuthors entry, and both records workflows name it", async () => {
     const renovate = JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'renovate.json'), 'utf8')) as {
       gitIgnoredAuthors?: string[];
     };
     expect(renovate.gitIgnoredAuthors).toEqual([BOT_EMAIL]);
-    const renovateWorkflow = parseYaml(await readFile(path.join(WORKFLOWS, 'devkit-renovate.yml'), 'utf8')) as {
-      jobs: Record<string, { steps: Step[] }>;
-    };
-    const steps = Object.values(renovateWorkflow.jobs).flatMap((job) => job.steps);
-    const authors = steps.flatMap((step) =>
-      step.env?.['RENOVATE_GIT_AUTHOR'] ? [step.env['RENOVATE_GIT_AUTHOR']] : [],
-    );
-    // One author across every Renovate action step: the Renovate step and its retry.
-    const actionSteps = steps.filter((step) => step.uses?.startsWith('renovatebot/github-action@'));
-    expect(actionSteps.length).toBeGreaterThan(0);
-    expect(authors).toHaveLength(actionSteps.length);
-    expect(new Set(authors).size).toBe(1);
-    const renovateEmail = /<([^>]+)>/.exec(authors[0]!)?.[1];
-    expect(renovateEmail).toBeDefined();
-    expect(renovateEmail).not.toBe(BOT_EMAIL);
-    // A platform commit ignores the author above and writes the App's, which is BOT_EMAIL.
-    for (const step of actionSteps) expect(step.env?.['RENOVATE_PLATFORM_COMMIT']).toBe('disabled');
     for (const text of [writeText, pushText]) expect(text).toContain(BOT_EMAIL);
   });
 });

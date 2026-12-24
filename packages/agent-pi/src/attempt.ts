@@ -1,8 +1,8 @@
 // One model request of the Pi harness, as the provider wrapper sees it (provider.ts): the pictures of its payload
 // and the record it leaves on Pi's final message.
 //
-// Pi's image content holds base64 data and a media type, nothing more, so a picture's link and its `detail` (P6,
-// D16) ride in that media type as parameters, and Pi stores and resends them unread: a link as
+// Pi's image content holds base64 data and a media type, nothing more, so a picture's link and its `detail`
+// ride in that media type as parameters, and Pi stores and resends them unread: a link as
 // `text/uri-list[;detail=…]` with its href as the data, bytes as `<type>[;detail=…]`. The wrapper's `onPayload`
 // reads them back from each `image_url` part of the built request: a link is sent as its href, bytes go up by the
 // provider's flow when the access has one and are sent as the link it gives, else inline, and the detail is written
@@ -13,7 +13,7 @@
 //
 // The record is a Pi diagnostic on the final message (`diagnostics`, Pi's own slot), so Pi's transcript keeps it and
 // the session reads it at `message_end`: what failed the request before it was sent, by the package's error kind,
-// and what the request cost and by whose figure (decision 22).
+// and what the request cost and by whose figure.
 import type { ImageContent } from '@earendil-works/pi-ai';
 import {
   AgentError,

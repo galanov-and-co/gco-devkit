@@ -30,7 +30,7 @@ pnpm openapi:codegen:check
 pnpm tsx packages/openapi-toolkit/bin/openapi-manifest-check.ts
 ```
 
-For Workers strict contract generation, the command is run per-service via the `orval-codegen.mjs` script in the Workers service directory.
+For Workers strict contract generation, the command is run per-service via the `orval-codegen.mjs` script in the Workers service directory. The contract imports its 422 and `default` error types from `edge.errors.ts` beside it. When an operation needs that file and it is missing, the command writes it from the spec's `RequestValidationErrorResponse` and `ErrorResponse` schemas, failing when a needed one is not declared. It never changes a file that exists.
 
 ## Upgrading
 

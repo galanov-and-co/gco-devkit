@@ -1,6 +1,6 @@
-// A Pi session's tools (D10, D13): the vendor's own per built-in level, and ours as `pi-durable` tools whose
+// A Pi session's tools: the vendor's own per built-in level, and ours as `pi-durable` tools whose
 // `execute` calls the core. A tool invocation awaits `execute`, and an abort only fires the invocation's signal, so
-// the call-back is raced against that signal: a handler that ignores it cannot hold up a kill (D20).
+// the call-back is raced against that signal: a handler that ignores it cannot hold up a kill.
 import {
   defineExtension,
   defineTool,
@@ -26,8 +26,8 @@ import {
 type AnyTool = ToolRegistration;
 
 /**
- * The vendor's tools at a level in a build, in the declaration's order (D10). `bash`, which the server build alone
- * lists, runs on D15's allowlist alone.
+ * The vendor's tools at a level in a build, in the declaration's order. `bash`, which the server build alone
+ * lists, runs on the environment allowlist alone.
  */
 export function builtinTools(level: BuiltinLevel | null, build: Build): AnyTool[] {
   if (level === null) return [];

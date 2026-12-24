@@ -1,6 +1,6 @@
 /**
  * The formatters icu-minify's formatter calls, resolved for one language from
- * the registry (Phase 5): plural rules through `pluralRuleFor`, numbers and
+ * the registry: plural rules through `pluralRuleFor`, numbers and
  * dates through `resolveFormatLocale`, each memoized.
  */
 import type { PluralRule } from '../registry/format-locale.js';
@@ -9,7 +9,7 @@ import { getNumberFormat } from './format/number.js';
 import { getPluralRules } from './format/plural.js';
 import type { LocaleTag } from './locale.js';
 
-/** What icu-minify's formatter calls, resolved for one language from the registry (Phase 5). */
+/** What icu-minify's formatter calls, resolved for one language from the registry. */
 export interface Formatters {
   getPluralRules(locale: string, options?: Intl.PluralRulesOptions): PluralRule;
   getNumberFormat(locale: string, options?: Intl.NumberFormatOptions): Intl.NumberFormat;

@@ -1,5 +1,5 @@
-// A run's sessions (RFC §11, D4, D26): what the core keeps per session beside the log, the checks a session's cells
-// pass before it starts (D9), and a child's plan from a `session_create` item. No Node built-in (D29).
+// A run's sessions: what the core keeps per session beside the log, the checks a session's cells
+// pass before it starts, and a child's plan from a `session_create` item. No Node built-in.
 import type { AgentSetup, HarnessEntry } from './agent.js';
 import type { Cost, HarnessSession, JsonSchema, ToolingLevel, Usage } from './contracts.js';
 import { RETRIES } from './declarations/defaults.js';
@@ -15,7 +15,7 @@ import { categoryKind, resolve, type Attempt } from './routing.js';
 
 export const TOOLING: readonly ToolingLevel[] = ['none', 'builtin', 'full'];
 
-/** A run-unique id for a session, turn, message or task: never a counter, which a continue would reuse (D29). */
+/** A run-unique id for a session, turn, message or task: never a counter, which a continue would reuse. */
 export const newId = (): string => globalThis.crypto.randomUUID();
 
 /** One attempt on one cell: the session object `start()` returned and what the core knows of it. */
@@ -23,17 +23,17 @@ export interface Current {
   readonly session: HarnessSession;
   readonly attempt: Attempt;
   readonly entry: HarnessEntry;
-  /** The messages its `start` carried, logged delivered at its acknowledgement (D4). */
+  /** The messages its `start` carried, logged delivered at its acknowledgement. */
   readonly carried: readonly string[];
-  /** The steps its `start` took: its turn and each carried message, given back if it is not acknowledged (D27). */
+  /** The steps its `start` took: its turn and each carried message, given back if it is not acknowledged. */
   readonly steps: number;
-  /** No cell after this one can run now: a `transient` failure here is retried (D29 S5). */
+  /** No cell after this one can run now: a `transient` failure here is retried. */
   readonly last: boolean;
-  /** The harness acknowledged this `start` (D29 S1). */
+  /** The harness acknowledged this `start`. */
   acknowledged: boolean;
-  /** A failure before the acknowledgement that must not move to the next cell: the vendor already answered (D5). */
+  /** A failure before the acknowledgement that must not move to the next cell: the vendor already answered. */
   noFallback: boolean;
-  /** What the harness's `error` event reported for the turn it cut off (D17); empty until one does. */
+  /** What the harness's `error` event reported for the turn it cut off; empty until one does. */
   spend: { readonly usage?: Usage; readonly cost?: Cost };
   /** The attempt or its session has ended: no further event changes anything. */
   over: boolean;
@@ -44,7 +44,7 @@ export interface Current {
 
 /**
  * A retry from the moment its failure is logged with the retry mark: waiting for the failed harness session's
- * `close()`, then for its delay (D29 S5).
+ * `close()`, then for its delay.
  */
 export interface PendingRetry {
   readonly n: number;
@@ -55,51 +55,51 @@ export interface PendingRetry {
   readonly wake: () => void;
 }
 
-/** One `session_create` item's answer: the child's id, or why it was never created (D29 S12). */
+/** One `session_create` item's answer: the child's id, or why it was never created. */
 export type CreateEntry = { session_id: string } | { error: string };
 
 /** One session of the run, as the core tracks it beside the log. Before its acknowledgement it has no id. */
 export class SessionRun {
-  /** The harness's own id, set at the acknowledgement (D29 S1). */
+  /** The harness's own id, set at the acknowledgement. */
   sessionId = '';
-  /** `session.created` is logged: the session exists, and every later `start` is a resume (D29 S1). */
+  /** `session.created` is logged: the session exists, and every later `start` is a resume. */
   created = false;
-  /** From its `start` call until a turn ends with no further turn, or its attempt ends unacknowledged (D4). */
+  /** From its `start` call until a turn ends with no further turn, or its attempt ends unacknowledged. */
   active = false;
   current: Current | null = null;
   turnId: string | null = null;
-  /** The core called `interrupt()` or `kill()` on it: whatever ends now is `aborted` (D6). */
+  /** The core called `interrupt()` or `kill()` on it: whatever ends now is `aborted`. */
   interrupted = false;
   lastResult: { text: string; output?: unknown } | null = null;
-  /** This session's failed attempts and breaker skips: a no-cell error lists them (RFC §10). */
+  /** This session's failed attempts and breaker skips: a no-cell error lists them. */
   readonly failures: AttemptError[] = [];
   readonly skips: SkippedHarness[] = [];
-  /** Each option tried or skipped before the acknowledgement, for `noSessionSentence` (D29 S12). */
+  /** Each option tried or skipped before the acknowledgement, for `noSessionSentence`. */
   readonly options: NoSessionOption[] = [];
-  /** Calls of ours a process death left without an outcome, told to the session at its next start (RFC §13). */
+  /** Calls of ours a process death left without an outcome, told to the session at its next start. */
   notices: string[] = [];
-  /** The retries made in the current retry sequence (D29 S5). */
+  /** The retries made in the current retry sequence. */
   retries = 0;
   retry: PendingRetry | null = null;
   /** A fresh child's `session_create` answer, called once when it is acknowledged or left with no cell. */
   settle: ((entry: CreateEntry) => void) | null = null;
-  /** The `session_message` calls that wait on this session's resume: each told its outcome (D29 S2, S11). */
+  /** The `session_message` calls that wait on this session's resume: each told its outcome. */
   waiters: { readonly from: string; readonly done: (error?: string) => void }[] = [];
 
   constructor(
-    /** Its recorded cell alone, with `resumeId`, from its acknowledgement on (D4, D29 S1). */
+    /** Its recorded cell alone, with `resumeId`, from its acknowledgement on. */
     public plan: {
       /** The category or exact model it was asked for. */
       readonly model: ModelChoice;
       readonly tooling: ToolingLevel;
       readonly parentId?: string;
       readonly prompt?: string;
-      /** The cells it tries, in order; a created session has its own one only (D4). */
+      /** The cells it tries, in order; a created session has its own one only. */
       readonly attempts: readonly Attempt[];
-      /** The session a resumed `start` continues: its own id (RFC §13, D29 S1). */
+      /** The session a resumed `start` continues: its own id. */
       readonly resumeId?: string;
     },
-    /** A fresh child's creator call and its index in the batch (D29 S12). */
+    /** A fresh child's creator call and its index in the batch. */
     readonly origin?: { readonly callId: string; readonly item: number },
   ) {}
 
@@ -107,7 +107,7 @@ export class SessionRun {
     return this.plan.parentId === undefined;
   }
 
-  /** Whether its harness session is live and idle: a wake reaches it with `turn()` (D4). */
+  /** Whether its harness session is live and idle: a wake reaches it with `turn()`. */
   get idle(): boolean {
     const current = this.current;
     return (
@@ -120,7 +120,7 @@ export class SessionRun {
   }
 }
 
-/** Why a cell cannot run a session at `tooling` on this agent (D9, D12), or undefined. */
+/** Why a cell cannot run a session at `tooling` on this agent, or undefined. */
 export function cellRefusal(
   setup: AgentSetup,
   attempt: Attempt,
@@ -145,7 +145,7 @@ export function cellRefusal(
   return undefined;
 }
 
-/** A child's plan from one `session_create` item, or the refusal its `{ error }` entry carries (D9, D26, D29 S12). */
+/** A child's plan from one `session_create` item, or the refusal its `{ error }` entry carries. */
 export function planChild(
   setup: AgentSetup,
   creator: SessionRun,
@@ -181,7 +181,7 @@ export function planChild(
   return { model, tooling, prompt, attempts };
 }
 
-/** A session as `session_list` and `session_read` show it: `running`, `idle` or `error` (D29 S3). */
+/** A session as `session_list` and `session_read` show it: `running`, `idle` or `error`. */
 export function sessionView(
   session: SessionRun,
   context: { readonly state: RunState; readonly caller: string; readonly full: boolean },
@@ -189,7 +189,7 @@ export function sessionView(
   const { state, caller, full } = context;
   const recorded = state.sessions.get(session.sessionId);
   const terminal = state.terminal.get(session.sessionId);
-  // Derived, never stored; a stopped session is idle (D29 S3).
+  // Derived, never stored; a stopped session is idle.
   const status = terminal !== undefined ? 'error' : session.active ? 'running' : 'idle';
   const view: Record<string, unknown> = {
     session_id: session.sessionId,

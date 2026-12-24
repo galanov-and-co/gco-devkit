@@ -14,7 +14,7 @@
  * `scan:semgrep` wrapper of the day swallowed that exit code, so the job reported
  * GREEN having scanned nothing. Every scaffolded project carried a fake Semgrep gate.
  *
- * THIS ASSERTS, for every §9 scenario:
+ * THIS ASSERTS, for every scenario:
  *  - `jobs.semgrep.with.scan-paths` is present and non-empty;
  *  - every whitespace-separated token resolves to a path that EXISTS inside the
  *    generated project, and stays inside it.

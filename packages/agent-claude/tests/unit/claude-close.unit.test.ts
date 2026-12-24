@@ -1,4 +1,4 @@
-// Close, kill and a stop during the guard on Claude's `query` (D20), on a double whose iterator ends a moment after
+// Close, kill and a stop during the guard on Claude's `query`, on a double whose iterator ends a moment after
 // `Query.close()`, as the CLI's does, and which reads the prompt as the SDK does, as soon as a message is pushed.
 import type {
   AccountInfo,
@@ -81,7 +81,7 @@ function double(options: { accountInfo?: Promise<void> } = {}) {
 const start = (query: typeof sdkQuery) =>
   createClaudeHarness({ query })({ runId: 'r' }).start(SPEC, 'input');
 
-describe('Claude close, kill and a stop during the guard (D20)', () => {
+describe('Claude close, kill and a stop during the guard', () => {
   it('close() calls Query.close() once, leaves the prompt open, and resolves after the iterator ended', async () => {
     const { query, state } = double();
     const session = start(query);

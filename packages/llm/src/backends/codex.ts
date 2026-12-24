@@ -1,8 +1,7 @@
 /**
  * The Codex backend: `codex app-server`, JSON-RPC over stdio
- * (`backends/transport.ts`). Contract: phase-2-llm-backends.md's design
- * table and the runtime RFC §20 verified-premises table (Codex row),
- * confirmed against the protocol generated from the installed binary
+ * (`backends/transport.ts`). The protocol as used here, confirmed against
+ * the one generated from the installed binary
  * (`codex app-server generate-ts --experimental`, codex-cli 0.153.4):
  * `initialize` takes `capabilities.experimentalApi`; `thread/start` /
  * `thread/resume` take `dynamicTools`, `sandbox`, `ephemeral` and a free
@@ -27,8 +26,7 @@
  *   fields.
  * - `project_doc_max_bytes` (and its neighbour
  *   `project_doc_fallback_filenames`) — **verified** as a `ConfigToml`
- *   field. The runtime RFC §20 names "the project-document size at zero so
- *   `AGENTS.md` is not read" as prose; this is the key that does it, and
+ *   field. Set to zero, it keeps Codex from reading `AGENTS.md`, and
  *   `buildThreadParams` now sets it on every thread. An earlier revision of
  *   this file could not find it and left it to the caller, which is why
  *   probe (a) recorded a non-empty `instructionSources` as a residual.
@@ -48,13 +46,13 @@
  *   and set.
  * - `hooks off` — still **unverified**. No `hooks` key appears in the
  *   `ConfigToml` field list, so nothing is set for it; left to
- *   `vendorOptions.codex.config`. Probe (a) is the empirical check the
- *   runtime RFC §20 calls for ("a gap is a package change or a documented
- *   residual").
+ *   `vendorOptions.codex.config`. Probe (a) is the empirical check
+ *   that a bare session reads none of the machine's own setup; a gap it finds
+ *   is a package change or a documented residual.
  *
- * Second issue, found while measuring decisions.md D5's ceilings (Phase 2's
- * probes, `LLM_PROBE=1`): a tool call to an *external* MCP server
- * (`tooling.mcp`) is gated behind approval, and the runtime RFC's literal
+ * Second issue, found while measuring the tool-result ceilings (the probes,
+ * `LLM_PROBE=1`): a tool call to an *external* MCP server
+ * (`tooling.mcp`) is gated behind approval, and
  * `approvalPolicy: 'never'` does not open that gate — it slams it. Measured
  * on the raw JSON-RPC protocol against codex-cli 0.153.4: under `'never'`
  * the app-server asks nobody and hands the model the tool result "MCP tool
@@ -159,8 +157,8 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
   if (vendor['approvalPolicy'] === 'never') {
     // `vendorOptions` is a deliberate escape hatch and stays one for every
     // other key — but `approvalPolicy` stopped being a preference when this
-    // package made the deny handlers its fence (see the comment below and
-    // decisions.md D13). `'never'` is the one value that both defeats the
+    // package made the deny handlers its fence (see the comment below).
+    // `'never'` is the one value that both defeats the
     // fence (the app-server stops asking the client at all, so nothing can be
     // declined) and, measured, breaks `tooling.mcp` outright. Refused by name
     // rather than silently honoured.
@@ -171,10 +169,9 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
 
   const config: Record<string, unknown> = {
     model_reasoning_effort: toCodex(args.effort),
-    // Runtime RFC §20's "the project-document size at zero so `AGENTS.md` is
-    // not read", as the `ConfigToml` key that actually does it (module doc
-    // comment). Set on every thread, bare or not: §20 is explicit that a
-    // session configured by the call ignores the repository's adapter files
+    // The project-document size at zero, so `AGENTS.md` is not read (module doc
+    // comment). Set on every thread, bare or not: a session configured by the
+    // call ignores the repository's adapter files
     // whatever its toolset. `vendorConfig` below can still put it back.
     project_doc_max_bytes: 0,
     ...(mcpServers ? { mcp_servers: mcpServers } : {}),
@@ -193,10 +190,9 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
     model: args.model,
     config,
     dynamicTools: toDynamicTools(tooling.tools),
-    // Runtime RFC §20 asks that "nothing may wait on an interactive
-    // approval", and names `approvalPolicy: 'never'` as the way to get it on
-    // Codex. That literal setting cannot be used here, measured against
-    // codex-cli 0.153.4: under `'never'` a tool call to a server handed
+    // Nothing may wait on an interactive approval, and `approvalPolicy:
+    // 'never'` is the obvious way to get that on Codex. It cannot be used
+    // here, measured against codex-cli 0.153.4: under `'never'` a tool call to a server handed
     // through `tooling.mcp` is refused by the app-server itself, with the
     // text "MCP tool call requires approval, but approval policy is never"
     // returned to the model as the tool's result — and the client is never
@@ -208,7 +204,7 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
     // route is unaffected either way — it arrives as `item/tool/call` and
     // never passes through approval at all.)
     //
-    // So the RFC's *requirement* is met by the handlers, not by the policy:
+    // So the requirement is met by the handlers, not by the policy:
     // every approval-shaped request this package can receive is answered
     // immediately and programmatically — handed MCP tools accepted, exec and
     // apply-patch declined — and nothing ever waits on a human. Escalation
@@ -218,7 +214,7 @@ export function buildThreadParams(args: PromptArgs): Record<string, unknown> {
   };
 
   if (!builtin) {
-    // The vendor premises table's `builtin: false` row for Codex:
+    // `builtin: false` on Codex:
     // `--sandbox read-only`, `--ephemeral`.
     params['sandbox'] = 'read-only';
     params['ephemeral'] = true;
@@ -464,7 +460,7 @@ export async function* run(
     queue.finish();
   }
 
-  // Runtime RFC §20: "nothing may wait on an interactive approval". Under
+  // Nothing may wait on an interactive approval. Under
   // `approvalPolicy: 'on-request'` (see `buildThreadParams` for why the
   // literal `'never'` is unusable) these are the requests that carry an
   // escalation past the sandbox, and this package refuses every one of them
@@ -570,8 +566,8 @@ export async function* run(
       // connectors probe (a) recorded, some of them code execution. The
       // generated params also carry `serverName`, which the app-server fills
       // in, so acceptance is gated on that: a server *this call* handed over
-      // is accepted immediately (runtime RFC §20: "nothing may wait on an
-      // interactive approval"), everything else is declined.
+      // is accepted immediately (nothing may wait on an interactive
+      // approval), everything else is declined.
       const params = rawParams as ElicitationParams;
       const isToolCallGate = params._meta?.codex_approval_kind === 'mcp_tool_call';
       const isHanded = params.serverName !== undefined && handedServers.has(params.serverName);
@@ -727,10 +723,9 @@ export async function* run(
       let threadResponse: { thread: { id: string } } & Record<string, unknown>;
       if (args.resumeId) {
         // `ThreadResumeParams` (generated from codex-cli 0.153.4) has no
-        // `dynamicTools` field — only `thread/start` does (runtime RFC §20's
-        // premises-still-to-verify list; phase-2-llm-backends.md step 2.5
-        // probe (d) settles whether a resumed thread keeps the tools from
-        // its start or needs the §18 fallback). Strip it here rather than
+        // `dynamicTools` field — only `thread/start` does (probe (d) of
+        // `tests/probes.integration.test.ts` asks whether a resumed thread
+        // keeps the tools from its start). Strip it here rather than
         // send a field the protocol does not declare.
         const resumeParams: Record<string, unknown> = { ...threadParams };
         delete resumeParams['dynamicTools'];

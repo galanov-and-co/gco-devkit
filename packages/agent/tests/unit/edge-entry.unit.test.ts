@@ -1,4 +1,4 @@
-// The edge entry (dist/edge.js, RFC §6): what it exports, what its registry carries, and where its run folder is.
+// The edge entry (dist/edge.js): what it exports, what its registry carries, and where its run folder is.
 // On Node here. What it does with a harness is tests/unit/harnesses-passed.unit.test.ts's, and a run through it in
 // `workerd` is `@galanov-and-co/agent-pi`'s (its tests/workers/).
 import { readFileSync } from 'node:fs';
@@ -37,9 +37,9 @@ describe('the edge entry’s exports', () => {
         default: './dist/server.js',
       },
       './edge': { types: './dist/edge.d.ts', default: './dist/edge.js' },
-      // G2: the fakes and an agent on them, on the server build.
+      // The fakes and an agent on them, on the server build.
       './testing': { types: './dist/testing.server.d.ts', default: './dist/testing.server.js' },
-      // D17 R2: what a harness package is written on, and what one for the edge build adds to it.
+      // What a harness package is written on, and what one for the edge build adds to it.
       './harness': { types: './dist/harnesses/kit.d.ts', default: './dist/harnesses/kit.js' },
       './harness/edge': {
         types: './dist/harnesses/kit.edge.d.ts',

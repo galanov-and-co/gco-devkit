@@ -1,4 +1,4 @@
-// The vendor child's environment (D15, D29): the common allowlist, the declaration's own variables when set, and
+// The vendor child's environment: the common allowlist, the declaration's own variables when set, and
 // from `spec.childEnv` only the declaration's own names.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -48,7 +48,7 @@ const input: Record<string, string> = {
 
 const allowlisted = [...COMMON_ENV, 'LC_ALL', 'LC_CTYPE'].sort();
 
-describe('childEnv (D15)', () => {
+describe('childEnv', () => {
   it('passes exactly the common allowlist, LC_* by prefix, from an input of 30 variables', () => {
     expect(Object.keys(input)).toHaveLength(30);
     const out = childEnv(input, []);
@@ -69,7 +69,7 @@ describe('childEnv (D15)', () => {
   });
 });
 
-describe('pick (D29)', () => {
+describe('pick', () => {
   it("keeps only the declaration's own names from spec.childEnv", () => {
     expect(pick({ CLAUDE_CONFIG_DIR: '/b', ANTHROPIC_API_KEY: 'x' }, claude.env)).toEqual({
       CLAUDE_CONFIG_DIR: '/b',
@@ -78,7 +78,7 @@ describe('pick (D29)', () => {
   });
 });
 
-describe("the env Claude's query() gets (D15, D29)", () => {
+describe("the env Claude's query() gets", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   const recordedEnv = async (childEnvEntries?: Record<string, string>) => {

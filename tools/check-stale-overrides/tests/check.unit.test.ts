@@ -828,7 +828,7 @@ describe('--apply leaves no lockfile behind in a tree that had none', () => {
 /**
  * The tree the ticket was reported against, reduced to what decides the
  * verdicts and reproduced faithfully by a real `pnpm install` in
- * `scratch/fixture` (see the plan's empirical checks).
+ * `scratch/fixture`.
  *
  * `js-yaml` resolves twice and NEITHER resolution is 4.3.0:
  *
@@ -1123,7 +1123,7 @@ function fixtureLock(name: string): string {
   return readFileSync(new URL(`fixtures/${name}.probe-lock.yaml`, import.meta.url), 'utf8');
 }
 
-describe('#484 review — a name resolved by git, tarball or file: is not an unused name', () => {
+describe('a name resolved by git, tarball or file: is not an unused name', () => {
   /**
    * `packages/app` declares `"js-yaml": "github:nodeca/js-yaml#4.1.0"`. The
    * probe lockfile keys it
@@ -1204,7 +1204,7 @@ describe('#484 review — a name resolved by git, tarball or file: is not an unu
   });
 });
 
-describe('#484 review — the pnpm-generated fixtures grade as the enumeration says', () => {
+describe('the pnpm-generated fixtures grade as the enumeration says', () => {
   it('row 3, the ticket cell, over a real probe lockfile', () => {
     const { entry, outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
 
@@ -1237,7 +1237,7 @@ describe('#484 review — the pnpm-generated fixtures grade as the enumeration s
   });
 });
 
-describe('#484 review — the vacuous-pass error names the remedy', () => {
+describe('the vacuous-pass error names the remedy', () => {
   it('tells the reader what to do rather than only that it could not judge', () => {
     const { outcome } = gradeKey('js-yaml@4.3.0', fixtureLock('two-edges'));
     const error = outcome.report.errors.join('\n');
@@ -1316,10 +1316,10 @@ function lockOf(...keys: string[]): string {
   return ['lockfileVersion: 11.0', 'packages:', ...keys.map((k) => `  ${k}:`)].join('\n');
 }
 
-/** Whether `yaml` still holds a judged override: an `overrides` entry the probe removes (a `link:` one it keeps). */
+/** Whether `yaml` still holds a judged override: an `overrides` entry the probe removes (a `link:` or `catalog:` one it keeps). */
 function holdsJudgedOverride(yaml: string): boolean {
   const block = /^overrides:\n((?: {2}.*(?:\n|$))*)/m.exec(yaml)?.[1] ?? '';
-  return block.split('\n').some((line) => /^ {2}'[^']+': '(?!link:)/.test(line));
+  return block.split('\n').some((line) => /^ {2}'[^']+': '(?!link:|catalog:)/.test(line));
 }
 
 /**
@@ -1736,6 +1736,29 @@ describe('gco-devkit#1545 — a run whose every entry is withheld on principle p
     expect(io.output).toContain('js-yaml');
     expect(io.output).toContain('eslint>minimatch');
     expect(io.output).toContain('NOT evidence');
+  });
+
+  it('exits 0 when the only entries are `catalog:` ones and withheld ones', () => {
+    const workspace = WITHHELD_WORKSPACE + "  'lib': 'catalog:'\n  'cli>lib': 'catalog:tools'\n";
+    const io = withheldIo(workspace).seed('renovate.json', NO_CAPS);
+    const { outcome, byKey } = entriesOf(io, { apply: false, skipRegistry: false });
+
+    expect(byKey.get('lib')?.detail).toContain('the catalog');
+    expect(outcome.report.errors).toEqual([]);
+    expect(outcome.report.removable.overrides).toEqual([]);
+    expect(outcome.exitCode).toBe(0);
+  });
+
+  it('exits 0 when every entry is a `catalog:` one', () => {
+    const io = makeIo("overrides:\n  'lib': 'catalog:'\n").seed('renovate.json', NO_CAPS);
+
+    expect(runCheck(ROOT, { apply: false, skipRegistry: false }, io).exitCode).toBe(0);
+  });
+
+  it('exits 2 when a `catalog:` entry has a key that cannot be parsed', () => {
+    const io = withheldIo(WITHHELD_WORKSPACE + "  'cli>': 'catalog:'\n").seed('renovate.json', NO_CAPS);
+
+    expect(runCheck(ROOT, { apply: false, skipRegistry: false }, io).exitCode).toBe(2);
   });
 
   it('exits 2 when a registry lookup failed beside the withheld entries', () => {

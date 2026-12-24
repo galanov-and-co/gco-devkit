@@ -4,7 +4,7 @@
 // `needs-triage`) or a ROLE (`startable`, `post-promotion`); the display name GitHub's UI
 // owns is data, read from `issue-schema.yaml` and matched against the live store.
 
-/** Every role an option, a field or a label may carry (D15). Consumer-neutral. */
+/** Every role an option, a field or a label may carry. Consumer-neutral. */
 export const ROLES = [
   'entry-state',
   'startable',

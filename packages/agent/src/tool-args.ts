@@ -1,5 +1,5 @@
 // Our tools' arguments: coerced and checked against their JSON Schema before a handler runs, the same under every
-// harness (D13, W10). TypeBox's `Value.Convert` acts only on TypeBox-built schemas, so a JSON-Schema coercion follows
+// harness. TypeBox's `Value.Convert` acts only on TypeBox-built schemas, so a JSON-Schema coercion follows
 // it, as pi-ai's own validation does (Convert, then its coercion, then Check).
 import { Value } from 'typebox/value';
 
@@ -127,7 +127,7 @@ const typesOf = (schema: Record<string, unknown>): string[] => {
   return Array.isArray(type) ? type.filter((t): t is string => typeof t === 'string') : [];
 };
 
-/** Coerces a primitive to the schema's primitive type where the conversion is lossless, as Pi does (W10). */
+/** Coerces a primitive to the schema's primitive type where the conversion is lossless, as Pi does. */
 function coerce(schema: unknown, value: unknown): unknown {
   if (!isObject(schema)) return value;
   const types = typesOf(schema);
@@ -169,7 +169,7 @@ export function checkArgs(schema: JsonSchema, args: unknown): ArgsCheck {
   return { ok: false, message: `invalid arguments: ${errors.join('; ')}` };
 }
 
-/** `maxResultTokens` as a character cap: 4 characters per token, capped at 500,000 (D13). */
+/** `maxResultTokens` as a character cap: 4 characters per token, capped at 500,000. */
 export function resultChars(maxResultTokens: number | undefined): number | undefined {
   if (maxResultTokens === undefined) return undefined;
   return Math.min(maxResultTokens * defaults.charsPerToken, defaults.maxResultChars);

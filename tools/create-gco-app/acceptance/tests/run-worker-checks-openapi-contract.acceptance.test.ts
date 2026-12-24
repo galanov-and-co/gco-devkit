@@ -74,13 +74,6 @@ components:
             type: string
 `.trimStart();
 
-// The bridge `edge.strict.gen.ts` imports for a declared 422. Nothing generates it; a product writes it by hand.
-const EDGE_ERRORS = `
-import type { components } from './edge.types.js';
-
-export type RequestValidationError = components['schemas']['RequestValidationErrorResponse'];
-`.trimStart();
-
 const WORKER_TEST = `
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -229,7 +222,6 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
           await writeFile(path.join(projectDir, 'packages/openapi/edge.yaml'), CONTRACT_SPEC);
           await checked('pnpm', ['--filter', '@packages/openapi', 'run', 'build'], projectDir);
           await checked('pnpm', ['run', 'openapi:codegen'], worker);
-          await writeFile(path.join(worker, 'src/generated/orval/edge.errors.ts'), EDGE_ERRORS);
 
           const generatedPath = path.join(worker, 'src/generated/orval/edge.strict.gen.ts');
           const generated = await readFile(generatedPath, 'utf-8');

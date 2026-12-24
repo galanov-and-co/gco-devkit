@@ -1,4 +1,4 @@
-// The contract suite's frame (D3): one suite, written against the harness contract and, for a provider serving
+// The contract suite's frame: one suite, written against the harness contract and, for a provider serving
 // `image`, the media-provider contract, run on recordings in CI and on the real vendor live. Every case is registered top-level as `<adapter> <case>`, or `<adapter> <case> refused by
 // design: <frame or reason>`; the cases run plus the cases refused equal every case of the adapter's kind.
 import { expect, it } from 'vitest';
@@ -54,7 +54,7 @@ export const live = process.env['AGENT_LIVE'] === '1';
 export interface SuiteOptions {
   /** The adapter's own list, `tests/contract/by-design/<adapter>.ts`, which both its contract files pass. */
   readonly byDesign: ByDesign;
-  /** Live only: what provokes `error-auth`, `error-invalid`, `retry-transient` and `error-transient` (D3). */
+  /** Live only: what provokes `error-auth`, `error-invalid`, `retry-transient` and `error-transient`. */
   readonly triggers?: Triggers;
   /** A case's own test timeout in ms, by case name, where the vendor's real code must wait in it. */
   readonly timeouts?: Readonly<Record<string, number>>;
@@ -66,7 +66,7 @@ export interface TriggerProblem {
     'neither a trigger nor a byDesign entry' | 'both a trigger and a byDesign entry';
 }
 
-/** Every trigger case with no trigger and no `byDesign` entry, or with both (D3). */
+/** Every trigger case with no trigger and no `byDesign` entry, or with both. */
 export function missingTriggers(
   cases: readonly Pick<ContractCase, 'name' | 'trigger'>[],
   byDesign: ByDesign,
@@ -84,7 +84,7 @@ export function missingTriggers(
   });
 }
 
-/** A harness declaration's cases are text cases; a provider serving `image` takes the media cases (Phase 8). */
+/** A harness declaration's cases are text cases; a provider serving `image` takes the media cases. */
 export function kindOf(
   declaration: HarnessDeclaration | { readonly serves: readonly string[] },
 ): 'text' | 'media' | undefined {
@@ -135,8 +135,7 @@ export function planCases(
     const name = `${id} ${c.name}`;
     const entry = options.byDesign.find((e) => e.case === c.name);
     const problem = problems.find((p) => p.case === c.name);
-    if (problem)
-      return { name, action: 'fail', case: c, message: `${name}: ${problem.problem} (D3)` };
+    if (problem) return { name, action: 'fail', case: c, message: `${name}: ${problem.problem}` };
     if (entry?.reason === 'does not arise') {
       return {
         name: `${name} refused by design: ${entry.why}`,
@@ -157,7 +156,7 @@ export function planCases(
     // A capability is a harness's: a media case has none to need.
     const unmet =
       'serves' in declaration ? undefined : (c.needs ?? []).find((need) => !need.met(declaration));
-    // A refusal is a visible result, by name and capability, never a silent pass (D29).
+    // A refusal is a visible result, by name and capability, never a silent pass.
     if (unmet)
       return {
         name: `${name} refused: ${unmet.capability}`,
@@ -169,7 +168,7 @@ export function planCases(
   });
 }
 
-/** Wraps the adapter's harness: applies a trigger, records starts, events and closes, and calls the hooks (D3). */
+/** Wraps the adapter's harness: applies a trigger, records starts, events and closes, and calls the hooks. */
 function wrap(
   factory: HarnessFactory,
   seen: Seen,
@@ -241,7 +240,7 @@ function wrap(
                   for (const fn of hooks.atAcknowledged) await fn();
                 });
               }
-              // The event goes on to the core even when the hook killed the vendor process (D3).
+              // The event goes on to the core even when the hook killed the vendor process.
               await during('acknowledged');
             }
             if (event.type === 'text' || event.type === 'turnEnd') await output();
@@ -278,7 +277,7 @@ function wrap(
         };
         return wrapped;
       },
-      // The run's end goes to the adapter unchanged (D16, D29).
+      // The run's end goes to the adapter unchanged.
       ...(harness.end === undefined ? {} : { end: () => harness.end!() }),
     };
   };
@@ -438,7 +437,7 @@ export async function runCase(input: RunCaseInput): Promise<void> {
 
 const WRONG_KEY = 'wrong-key-0';
 
-/** Runs one media case on the adapter's provider: its calls themselves, with no agent between (D3). */
+/** Runs one media case on the adapter's provider: its calls themselves, with no agent between. */
 async function runMediaCase(input: {
   readonly adapter: MediaContractAdapter;
   readonly mode: Mode;
@@ -475,7 +474,7 @@ async function runMediaCase(input: {
   }
 }
 
-/** Any live run: an error reply whose case replays from a docs frame saves the real frame (D3). */
+/** Any live run: an error reply whose case replays from a docs frame saves the real frame. */
 function captureMedia(input: {
   readonly adapter: MediaContractAdapter;
   readonly byDesign: ByDesign;
@@ -518,7 +517,7 @@ function record(
     throw new Error(`${adapter.declaration.id} ${c.name}: recording not written: ${result.reason}`);
 }
 
-/** Any live run: an error whose case replays from a docs frame saves the real frame for the record step (D3). */
+/** Any live run: an error whose case replays from a docs frame saves the real frame for the record step. */
 function capture(input: {
   readonly adapter: ContractAdapter;
   readonly seen: Seen;
@@ -545,7 +544,7 @@ function capture(input: {
   }
 }
 
-/** Registers every case of the adapter's kind, top-level (D3). */
+/** Registers every case of the adapter's kind, top-level. */
 export function contractSuite(
   adapter: ContractAdapter | MediaContractAdapter,
   mode: Mode,

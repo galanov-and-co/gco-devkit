@@ -1,8 +1,9 @@
 {
   "name": "@galanov-and-co/agent-pi",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "The Pi harness of @galanov-and-co/agent, on Node and at the edge: pi({ auth }), passed to createAgent",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -57,7 +58,7 @@
     "@galanov-and-co/agent": "workspace:^"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.1",
+    "@cloudflare/vitest-plugin": "1.11.3",
     "@galanov-and-co/agent": "workspace:^",
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-prettier": "workspace:*",
@@ -69,10 +70,10 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
-    "miniflare": "5.20261127.1-beta",
+    "miniflare": "5.20261208.1",
     "prettier": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "4.169.1"
+    "wrangler": "4.173.1"
   }
 }

@@ -37,7 +37,7 @@
  * first-mention check passes it, which is a guard that guards nothing.
  * `REVERSED_BRANCH_SCRIPT` below is exactly that shape, and it must fail.
  *
- * Per `devkit/how-to/update-acceptance-suite.md`, a positive without a negative is
+ * Per `devkit/rules/acceptance-suite.md` §1, a positive without a negative is
  * the vacuous-pass shape this suite exists to catch — so every guard here is a pure
  * function, exercised against the REAL devkit reusables (positive) AND against an
  * inlined reconstruction of the pre-fix workflow (negative). If a guard cannot fail
@@ -313,7 +313,7 @@ function routingScriptProblems(script: string): string[] {
 // ─── Negative fixture — the pre-fix workflow, reconstructed ────────────────────
 
 /**
- * `gco-release-deploy-staging.yml` AS IT WAS before this phase (both bugs live).
+ * `gco-release-deploy-staging.yml` AS IT WAS before the fix (both bugs live).
  * Every guard above must reject it. This is the suite's negative phase: a
  * guard that cannot fail the known-bad input is not a guard.
  */
@@ -347,9 +347,8 @@ jobs:
 `;
 
 /**
- * The NAIVE fix for bug 1 that the phase exists to prevent: guard on
- * `wrangler.toml` alone, with no frontend probe at all. It looks correct — every
- * frontend has a wrangler.toml, so it even routes them to `workers`. But it never
+ * The NAIVE fix for bug 1: guard on `wrangler.toml` alone, with no frontend
+ * probe at all. It looks correct — every frontend has a wrangler.toml, so it even routes them to `workers`. But it never
  * probes `frontend-mode.ts`, so it never validates the declared mode: an unknown or
  * corrupt mode deploys silently instead of `::error::`-ing.
  */

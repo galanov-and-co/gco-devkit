@@ -64,7 +64,7 @@ describe('release-please registration of packages/agent-codex', () => {
     expect(source).toContain(`export const VERSION = '${declared}'; // x-release-please-version`);
   });
 
-  it('is publishable: not private, restricted to GitHub Packages as the core is, shipping dist/ and its README', () => {
+  it('is publishable: not private, restricted to GitHub Packages as the core is, shipping dist/, its README and its NOTICE', () => {
     const pkg = readJson(PACKAGE_JSON);
     const core = readJson(path.join(REPO_ROOT, 'packages', 'agent', 'package.json'));
     expect(pkg['name']).toBe('@galanov-and-co/agent-codex');
@@ -74,7 +74,7 @@ describe('release-please registration of packages/agent-codex', () => {
       access: 'restricted',
     });
     expect(pkg['publishConfig']).toEqual(core['publishConfig']);
-    expect(pkg['files']).toEqual(['dist', 'README.md']);
+    expect(pkg['files']).toEqual(['dist', 'README.md', 'NOTICE']);
     expect(pkg['repository']).toEqual({
       type: 'git',
       url: 'git+https://github.com/galanov-and-co/gco-devkit.git',
@@ -82,7 +82,7 @@ describe('release-please registration of packages/agent-codex', () => {
     });
   });
 
-  /** D17 R2: the vendor packages are the harness's own regular dependencies, pinned exactly (D14), and the core a peer. */
+  /** The vendor packages are the harness's own regular dependencies, pinned exactly, and the core a peer. */
   it('holds its vendor packages as exact dependencies and the core as a peer at workspace:^', () => {
     const pkg = readJson(PACKAGE_JSON);
     const dependencies = pkg['dependencies'] as Record<string, string>;

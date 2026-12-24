@@ -8,8 +8,8 @@
  * output the next time it ran. Where there are process groups, codegen runs in a group of its own and the restore waits
  * until nothing is left in that group, so a grandchild such as `pnpm exec orval` cannot write after it. Where there are
  * none (Windows), the check signals codegen alone and does not wait for its children, so a grandchild that outlives
- * codegen can still write after the restore. Where pnpm runs the script in a group of its own (11.27.1 and later, with
- * no terminal), that inner group is pnpm's to stop, which it does on a signal.
+ * codegen can still write after the restore. Where pnpm runs the script in a group of its own (with no terminal),
+ * that inner group is pnpm's to stop, which it does on a signal.
  *
  * Exit codes: 0 no drift; 1 drift, codegen failed, or the check refused to start (a symlink or other non-file entry
  * under a generated root, or a snapshot that could not be read — codegen never ran); 2 the restore itself failed, or a
@@ -17,16 +17,11 @@
  * 143 SIGTERM. A SIGKILL cannot be caught, so it leaves whatever codegen wrote.
  *
  * Signals. Where there are process groups, the check forwards a signal it receives to codegen's whole group, so it
- * does not depend on pnpm relaying it: pnpm 11.1.2 relays to its own child only, and that child (orval-codegen.mjs)
- * has no handlers, so its `pnpm exec orval` would outlive it. A SIGHUP goes as SIGTERM, because pnpm 11.27.1 and
- * later, which run a script in a process group of their own when there is no terminal, relay only SIGINT and SIGTERM
- * to it.
+ * does not depend on pnpm relaying it to more than its own child: that child (orval-codegen.mjs) has no handlers, so
+ * its `pnpm exec orval` could outlive it. A SIGHUP goes as SIGTERM, because not every pnpm relays a SIGHUP.
  *
- * Run as `pnpm run openapi:codegen:check`, a signal sent to the outer pnpm is pnpm's to relay. pnpm relays SIGINT and
- * SIGTERM, and the check then restores. A SIGHUP that kills pnpm is not relayed: under pnpm 11.1.2 and 11.27.1 the
- * check runs on and restores when codegen ends; under pnpm 11.28.5 and later a watchdog then SIGKILLs the check, and
- * codegen, in its own group, finishes writing. That is the one case that leaves regenerated files, as a SIGKILL to the
- * check from anywhere does.
+ * Run as `pnpm run openapi:codegen:check`, a signal sent to the outer pnpm is pnpm's to relay. pnpm 12.27.0
+ * relays SIGHUP, SIGINT and SIGTERM with no terminal, and the check then restores.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -38,7 +33,7 @@ const GENERATED_ROOTS = [
   { label: 'clients', dir: path.join(PACKAGE_ROOT, 'src', 'generated', 'clients') },
 ];
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
-/** What a signal is forwarded to codegen as: its `pnpm run` relays SIGINT and SIGTERM to the script, not SIGHUP. */
+/** What a signal is forwarded to codegen as: every pnpm relays SIGINT and SIGTERM to the script, not every one SIGHUP. */
 const FORWARDED_AS = { SIGHUP: 'SIGTERM', SIGINT: 'SIGINT', SIGTERM: 'SIGTERM' };
 
 /** The signal that stopped the check, once one has. */

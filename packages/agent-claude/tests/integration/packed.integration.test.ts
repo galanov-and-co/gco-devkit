@@ -1,4 +1,4 @@
-// `@galanov-and-co/agent-claude` as a host installs it (D17 R2): the core and this package are packed, a throwaway host
+// `@galanov-and-co/agent-claude` as a host installs it: the core and this package are packed, a throwaway host
 // installs both tarballs, and a script there builds an agent with `claude()` passed in under its name. No session is
 // started, so no vendor process runs and no model is called. The host and what it proves that unit tests cannot are
 // ../../../agent/tests/integration/packed-host.ts's.

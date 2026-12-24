@@ -50,7 +50,7 @@ function apiKeyCells(first: FakeAttempt) {
   });
 }
 
-describe('fallback before output (D5, D6)', () => {
+describe('fallback before output', () => {
   for (const kind of ERROR_KINDS) {
     const next = MOVES_ON_SUBSCRIPTION.includes(kind);
     it(`${kind} before output on a subscription cell: ${next ? 'next cell' : 'stop'}`, async () => {
@@ -71,7 +71,7 @@ describe('fallback before output (D5, D6)', () => {
       });
     });
 
-    // A transient failure after the acknowledgement is retried on its own cell (D29 S5): retry.unit.test.ts.
+    // A transient failure after the acknowledgement is retried on its own cell: retry.unit.test.ts.
     if (kind === 'transient') continue;
     it(`${kind} after output on a subscription cell ends the session, no second cell`, async () => {
       const { agent } = subscriptionCells({
@@ -106,7 +106,7 @@ describe('fallback before output (D5, D6)', () => {
     }
   });
 
-  it('movesOn follows the D6 table for both accesses', () => {
+  it('movesOn moves on the listed kinds only, for both accesses', () => {
     for (const kind of ERROR_KINDS) {
       expect(movesOn(kind, 'subscription')).toBe(MOVES_ON_SUBSCRIPTION.includes(kind));
       expect(movesOn(kind, 'apiKey')).toBe(['limit', 'transient', 'auth'].includes(kind));
@@ -132,7 +132,7 @@ describe('fallback before output (D5, D6)', () => {
       { type: 'text', delta: 'out' } as const,
       { type: 'builtinToolCall' } as const,
     ]) {
-      // The first pass's limit trips fake-a for its cooldown (D29 S9): each pass starts clear.
+      // The first pass's limit trips fake-a for its cooldown: each pass starts clear.
       resetBreaker();
       const { agent, fakes } = subscriptionCells({
         turns: [[before, { type: 'error', kind: 'limit' }]],
@@ -177,7 +177,7 @@ describe('fallback before output (D5, D6)', () => {
   });
 });
 
-describe('resolution (RFC §10)', () => {
+describe('resolution', () => {
   const cells = [
     { harness: 'x', model: 'x1', effort: 'high', priority: 0 },
     { harness: 'y', model: 'y1', effort: 'high', priority: 0 },
@@ -262,7 +262,7 @@ describe('resolution (RFC §10)', () => {
   });
 });
 
-describe('the routing table (D18)', () => {
+describe('the routing table', () => {
   it('has the nine text rows and no default, each with a claude and a codex cell', () => {
     const text = Object.entries(routingTable).filter(([, row]) => row.kind === 'text');
     expect(text.map(([name]) => name)).toEqual([

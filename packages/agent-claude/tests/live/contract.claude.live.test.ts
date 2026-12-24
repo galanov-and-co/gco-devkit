@@ -1,5 +1,5 @@
-// The contract suite on the real Claude CLI (D3), on the machine's subscription login: every text case runs, or is
-// refused by design from tests/contract/by-design/claude.ts. The triggers provoke the failures a live call can (D3).
+// The contract suite on the real Claude CLI, on the machine's subscription login: every text case runs, or is
+// refused by design from tests/contract/by-design/claude.ts. The triggers provoke the failures a live call can.
 // `AGENT_RECORD=1` (`pnpm test:record`) writes each case's recording.
 import { claude } from '../../../agent/src/declarations/claude.js';
 import {
@@ -62,7 +62,7 @@ const adapter: ContractAdapter = {
 };
 
 const triggers: Triggers = {
-  // No login in an empty config dir (V probes/claude-p12-emptycfg.json), as L21.
+  // No login in an empty config dir is an `auth` failure, as L21.
   'error-auth': {
     before: () => ({
       env: { CLAUDE_CONFIG_DIR: liveTempDir('agent-live-emptycfg') },
@@ -77,7 +77,7 @@ const triggers: Triggers = {
         process.kill(ctx.vendorPid(), 'SIGKILL');
     },
   },
-  // There too, and at each retried start's acknowledgement: the transcript exists then, being a resume (D3).
+  // There too, and at each retried start's acknowledgement: the transcript exists then, being a resume.
   'error-transient': {
     during: (ctx) => {
       const fresh = ctx.spec.resumeId === undefined;

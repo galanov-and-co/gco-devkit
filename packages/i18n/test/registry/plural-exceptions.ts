@@ -1,5 +1,5 @@
 /**
- * The pinned plural exceptions (decisions.md PD-140): each (engine, language) pair where the engine does not claim a
+ * The pinned plural exceptions: each (engine, language) pair where the engine does not claim a
  * `plurals: cldr` language for `Intl.PluralRules` and the registry names no plural locale for it
  * (`PLURAL_LOCALES` in `src/registry/format.generated.ts`). Such an engine selects with the rule of the browser's
  * default locale, its UI language. The registry walk refuses each pair listed here by name and any other such pair

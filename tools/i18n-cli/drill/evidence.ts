@@ -1,26 +1,25 @@
 /**
- * The bars' input from the drill's records (phase-12-drill.md Design "Quality checks", "Bar runs"): the quality
- * reports and locks of the full drill's products, the arms' records and arm 3's scores, read into the `BarInput`
- * `bars.ts` judges. Nothing here calls a model.
+ * The bars' input from the drill's records: the quality reports and locks of the full drill's products, the arms'
+ * records and arm 3's scores, read into the `BarInput` `bars.ts` judges. Nothing here calls a model.
  *
  * Choices the records leave open, fixed here:
  * - A resumed run appends to its quality report, so a language's item record read twice keeps the last, and a plant
  *   record read twice (by pool id: a resumed batch draws new synthetic keys) keeps the last.
- * - A plant is judged when its first-pass batch was reviewed and was not a `cannot` batch (Design "Quality checks",
- *   plants limb (a); the orchestrator's ruling, PD-132): not when the translator dropped it (no translation), nor when
- *   no review call record follows its batch's translate call (a failed call). The report records no batch's verdict,
- *   so a batch counts as `cannot` when the lock shows every one of its real keys retried onto the retry row: the
- *   `cannot` branch retries the whole batch, and a partial retry is the disputed or mislabelled keys alone. A whole
- *   retry is `cannot` or every key failed review; `cannotBatches` names which the records prove, and either way the
- *   batch counts unjudged (PD-132).
+ * - A plant is judged when its first-pass batch was reviewed and was not a `cannot` batch (plants limb (a)): not when
+ *   the translator dropped it (no translation), nor when no review call record follows its batch's translate call (a
+ *   failed call). The report records no batch's verdict, so a batch counts as `cannot` when the lock shows every one
+ *   of its real keys retried onto the retry row: the `cannot` branch retries the whole batch, and a partial retry is
+ *   the disputed or mislabelled keys alone. A whole retry is `cannot` or every key failed review; `cannotBatches`
+ *   names which the records prove, and either way the batch counts unjudged.
  * - A unit's index is its position in the sample's catalog order (`en.json`), so odd and even halves are fixed by
  *   the sample, not by which units a language's review answered.
- * - The language-ID rate is the passage-level one (orchestrator ruling under PD-125 item 1) when `lidRates` gives it,
- *   else the lock's key-level `lid.failed / keys`. Whether the existing signals pass a language is `passes`' answer
- *   when given (step 8's threshold, `report.ts`), else the lock's key-level threshold.
+ * - The language-ID rate is the passage-level one when `lidRates` gives it, else the lock's key-level `lid.failed /
+ *   keys`. Whether the existing signals pass a language is `passes`' answer when given (the report's threshold,
+ *   `report.ts`), else the lock's key-level threshold.
  * - Plants' cost (d): each plant's tokens are its translation's characters times its language's translate calls'
- *   tokens per character (the calls that carried plants); at 3 plants per language against step 10's key count, the
- *   template catalog's English bytes times the language's translate output per English byte, pooled over L23.
+ *   tokens per character (the calls that carried plants); at 3 plants per language against the template catalog's key
+ *   count, the template catalog's English bytes times the language's translate output per English byte, pooled over
+ *   L23.
  * - Arm 2's cost (c) is per English byte, both sides (`bars.ts` Costs).
  * - Arm 3's cutoff is the 90th percentile of the real units' scores pooled over every score file given; its decoys
  *   are arm 2's (sample units matched to the plants by length), flagged by their own unit scores.
@@ -94,9 +93,9 @@ export interface EvidenceInput {
   readonly pool: readonly PoolItem[];
   /** Passage-level language-ID failure rates by language (Tiers 2–3 with `lid: on`). */
   readonly lidRates?: Readonly<Record<string, number>>;
-  /** Whether the existing signals pass each language, as step 8 judges them (`report.ts`). */
+  /** Whether the existing signals pass each language, as the report judges them (`report.ts`). */
   readonly passes?: Readonly<Record<string, boolean>>;
-  /** Step 10's English: the template catalog. */
+  /** The template catalog's English. */
   readonly template: SourceCatalog;
   readonly arms?: { readonly sample: readonly string[]; readonly records: readonly { readonly languages: Readonly<Record<string, unknown>>; readonly calls: readonly Row[] }[] };
   readonly arm3?: { readonly scores: readonly { readonly items: readonly ScoredItem[]; readonly loadSeconds: number; readonly segmentsPerSecond: number }[]; readonly ranAsRequired: boolean };
@@ -144,9 +143,9 @@ const wholeRetried = (lock: Pick<Lock, 'entries'>, tag: string, keys: readonly s
  * - the ledger shows the batch's first pass made one translate and one review call: a key fails review only after a
  *   second review round, or is mislabelled only after a language-ID retranslation, so no key could fail. The first
  *   pass is the batch's calls before its retry-row translate, read by kind and order alone: a review's row is its
- *   partner's under PD-129, so it does not tell a first-pass review from the retry's. A batch with no retry-row
- *   translate in the ledger proves nothing. The ledger's batches are matched to the report's in order by their planted
- *   calls, and only when their counts agree.
+ *   partner's on a single-provider run, so it does not tell a first-pass review from the retry's. A batch with no
+ *   retry-row translate in the ledger proves nothing. The ledger's batches are matched to the report's in order by
+ *   their planted calls, and only when their counts agree.
  * The ledger keeps one group per go-ahead, and joining groups in insertion order need not give call order, so a
  * language with calls in more than one group gets no ledger proof (it still counts, unproven) rather than an error that
  * would stop the bar run.

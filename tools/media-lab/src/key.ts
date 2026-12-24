@@ -1,6 +1,5 @@
 /**
- * Canonical serialisation, `requestKey` and the seed derivation
- * (contract.md §5, steps 2.3–2.5).
+ * Canonical serialisation, `requestKey` and the seed derivation.
  *
  * Everything here is a pure function over values and bytes. The key is the
  * tool's single identity: it is the cache predicate's subject, the object's
@@ -8,10 +7,10 @@
  * serialisation that varies with anything but the request's content is a
  * silent, permanent cache miss or, worse, a silent collision.
  *
- * Contract §5's four exclusions are enforced **structurally** rather than by a
+ * The four exclusions are enforced **structurally** rather than by a
  * check: `RequestKeyInput` has nowhere to put a seed, an upload URL, an `armId`
  * or a `subjectId`. `E_KEY_COLLISION` is validated over the whole cross-product
- * by Phase 3's runner and is deliberately not implemented here.
+ * by the runner and is deliberately not implemented here.
  */
 
 import { createHash } from 'node:crypto';
@@ -19,15 +18,14 @@ import { createHash } from 'node:crypto';
 import { ExitCode, MediaLabError, type NamedErrorCode } from './errors.js';
 
 /**
- * The lowest and highest magnitudes contract §5 permits. Outside this band a
+ * The lowest and highest magnitudes permitted. Outside this band a
  * number is rejected rather than hashed.
  *
- * **The band buys legibility, not determinism** — contract §5, amended
- * 2026-08-16. An earlier draft justified it as protection against engines
- * serialising the same double differently, and §5 has **retracted** that
+ * **The band buys legibility, not determinism**. It is no protection against engines
+ * serialising the same double differently, because there is no such
  * hazard: `Number::toString` is fully specified by ECMA-262 as the shortest
  * round-tripping decimal, with the exponent thresholds fixed at 21 and −6, so
- * two conforming engines *cannot* disagree. §5 also records that the band's own
+ * two conforming engines *cannot* disagree. The band's own
  * lower endpoint serialises in exponent form — `JSON.stringify(1e-7)` is
  * `"1e-7"`, measured on Node 26.5.0 — so the exponent-free floor is `1e-6`, one
  * decade above where the band starts, and "exponent-free" was never what the
@@ -35,7 +33,7 @@ import { ExitCode, MediaLabError, type NamedErrorCode } from './errors.js';
  *
  * The band is **kept as written** because the values it admits are the ones a
  * generation parameter plausibly carries, not because a narrower one would be
- * safer. The literals below are §5's, unchanged.
+ * safer.
  */
 const MIN_MAGNITUDE = 1e-7;
 const MAX_MAGNITUDE = 1e21;
@@ -47,10 +45,10 @@ const MAX_MAGNITUDE = 1e21;
  *
  * **Why a bound exists at all.** Without one, a deeply nested value overflows
  * the stack as a `RangeError`, which is not a `MediaLabError` and so is
- * invisible to `isMediaLabError()` — it narrows by `instanceof`. Phase 3's CLI
+ * invisible to `isMediaLabError()` — it narrows by `instanceof`. The CLI
  * would die with a stack trace instead of printing the code and exiting 3, the
  * same defect class as the bespoke error class this module already removed. An
- * explicit bound turns an unnameable crash into one of §5's ordinary refusals,
+ * explicit bound turns an unnameable crash into one of the ordinary refusals,
  * carrying a reason and a value path like every other one.
  *
  * **Why 64.** It has to sit comfortably below the real stack limit and
@@ -63,9 +61,9 @@ const MAX_MAGNITUDE = 1e21;
  *   are the tighter of the two because their frame also carries a `Map`, an
  *   `Object.entries` array and a sorted key list. 64 leaves ~30× headroom on the
  *   tighter path, so the bound still fires first when `canonicalJson` is entered
- *   from an already-deep stack — which is the normal case under Phase 3's runner
+ *   from an already-deep stack — which is the normal case under the runner
  *   and vitest — and on a platform with a smaller default stack.
- * - *Above anything real:* the value hashed is §5's five-field record, so a
+ * - *Above anything real:* the value hashed is the five-field record, so a
  *   `params` value sits at level 3. Every generation parameter across the five
  *   candidate endpoints is a scalar or a one-level object. 64 is ~20× the
  *   deepest shape a study could write without meaning to.
@@ -77,23 +75,21 @@ const MAX_CANONICAL_DEPTH = 64;
 /**
  * The named code a canonicalisation refusal carries.
  *
- * Contract §5 requires the refusal to be "a named error" and §1's table names
- * it: `E_NOT_CANONICAL` — "`canonicalJson` refuses a value per §5" — is one of
- * §1's **thirteen** closed exit-3 codes, added on 2026-08-16. It is contract text,
- * not an implementer's choice, and is declared in `errors.ts` with the rest.
+ * `E_NOT_CANONICAL` is one of the **thirteen** closed exit-3 codes, declared in
+ * `errors.ts` with the rest.
  *
  * An earlier draft declared a bespoke `CanonicalJsonError` class here instead,
  * outside the `MediaLabError` hierarchy. That was a latent correctness bug, not
  * a style point: `isMediaLabError()` narrows by `instanceof MediaLabError`, so
- * Phase 3's CLI would not have caught it and the process would have died with a
+ * the CLI would not have caught it and the process would have died with a
  * stack trace rather than printing the code and exiting 3.
  */
 export const CANONICAL_JSON_ERROR_CODE: NamedErrorCode = 'E_NOT_CANONICAL';
 
 /**
- * Which condition a refused value tripped — contract §5's own four (`undefined`,
- * non-finite, out-of-range, and a hole, which surfaces as `undefined`), the two
- * §5 implies (a type JSON cannot carry, and two keys that are one after NFC),
+ * Which condition a refused value tripped — the four stated conditions (`undefined`,
+ * non-finite, out-of-range, and a hole, which surfaces as `undefined`), two
+ * more (a type JSON cannot carry, and two keys that are one after NFC),
  * and the walk's nesting bound.
  */
 export type CanonicalRejectionReason =
@@ -125,11 +121,11 @@ export type CanonicalRejectionReason =
  * and a property name may contain spaces — an unbracketed `at $.a b` cannot be
  * read back unambiguously.
  *
- * The two diagnostics a caller needs — **which** of §5's conditions tripped and
+ * The two diagnostics a caller needs — **which** of the conditions tripped and
  * **where** the value sits — are in the message rather than on extra fields,
  * so the refusal is an ordinary `MediaLabError` and `MediaLabError`'s shape
  * stays the one every other refusal in the tool carries. The format is fixed
- * here (and asserted by the unit tests) so a reader, a log grep and Phase 3's
+ * here (and asserted by the unit tests) so a reader, a log grep and the
  * CLI all see the same two facts in the same place.
  */
 export function canonicalRejectionMessage(
@@ -142,7 +138,7 @@ export function canonicalRejectionMessage(
 
 /**
  * A refusal to canonicalise, as the tool's one error type. Thrown, never
- * exited: Phase 3's CLI is the single place a named code becomes a status.
+ * exited: the CLI is the single place a named code becomes a status.
  */
 function canonicalRejection(
   reason: CanonicalRejectionReason,
@@ -176,7 +172,7 @@ function isPlainObject(value: object): value is Record<string, unknown> {
  * and an object whose prototype chain ends at a prototype-less object — e.g.
  * `Object.create(Object.create(null))` — has no `constructor` at all. Reading
  * `.name` off it threw a raw `TypeError`, which `isMediaLabError()` cannot
- * narrow, so Phase 3's CLI would have died with a stack trace instead of
+ * narrow, so the CLI would have died with a stack trace instead of
  * printing `E_NOT_CANONICAL` and exiting 3 — the same defect the
  * `MediaLabError` hierarchy fix closed, reopened by one property access.
  */
@@ -279,14 +275,13 @@ function writeValue(value: unknown, valuePath: string, depth: number): string {
   }
 
   if (Array.isArray(value)) {
-    // Contract §5: arrays are "order-preserving **and required to be dense**".
-    // Both halves are contract text, not an implementer's reading.
+    // Arrays are order-preserving **and required to be dense**.
     //
-    // Order-preserving: §5 makes `referenceHashes` order part of the key, so an
+    // Order-preserving: `referenceHashes` order is part of the key, so an
     // array is never sorted.
     //
-    // Dense: §5 states "a hole in an array is rejected with the named error,
-    // never serialised" and names the reason — "§2's `order`-keyed reference
+    // Dense: a hole in an array is rejected with the named error,
+    // never serialised, because "the `order`-keyed reference
     // merge makes `refs[order] = hash` the natural assembly, and that is a hole
     // factory. Walk indices, do not map." Indices are therefore walked
     // explicitly rather than with `Array#map`, which **skips holes**. Under
@@ -324,7 +319,7 @@ function writeValue(value: unknown, valuePath: string, depth: number): string {
 }
 
 /**
- * The canonical JSON form of a value, per contract §5: object keys sorted by
+ * The canonical JSON form of a value: object keys sorted by
  * UTF-16 code unit, arrays order-preserving **and dense**, strings
  * NFC-normalised, and `undefined`, non-finite and out-of-range numbers rejected
  * with a named error.
@@ -340,7 +335,7 @@ export function canonicalJson(value: unknown): string {
   return writeValue(value, '$', 1);
 }
 
-/** sha256 of one reference file's **bytes**, in lowercase hex (contract §5). */
+/** sha256 of one reference file's **bytes**, in lowercase hex. */
 export function hashReferenceBytes(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -367,7 +362,7 @@ export interface RequestKeyInput {
 }
 
 /**
- * The field names contract §5's exclusion table forbids on `RequestKeyInput`:
+ * The field names the exclusion table forbids on `RequestKeyInput`:
  * the derived `seed`, the per-upload URL in either of its spellings, and the two
  * labels.
  */
@@ -377,7 +372,7 @@ type ExcludedFromRequestKey = 'seed' | 'url' | 'referenceUrls' | 'armId' | 'subj
 type Assert<T extends true> = T;
 
 /**
- * Contract §5's four exclusions, as a **compile-time** assertion `lint:tsc`
+ * The four exclusions, as a **compile-time** assertion `lint:tsc`
  * covers. Adding any excluded field to `RequestKeyInput` makes `Assert` receive
  * `false` and fails `tsc --noEmit`.
  *
@@ -411,7 +406,7 @@ export type RequestKeyInputExcludesSeedUrlAndLabels = Assert<
 
 /**
  * `sha256(canonicalJson({ endpoint, prompt, referenceHashes, params, replicate }))`,
- * lowercase hex (contract §5).
+ * lowercase hex.
  *
  * The literal order below is immaterial — `canonicalJson` sorts — and it is
  * written alphabetically so the code and the emitted form read the same way.
@@ -431,16 +426,16 @@ export function requestKey(input: RequestKeyInput): string {
 const REQUEST_KEY_PATTERN = /^[0-9a-f]{64}$/;
 
 /**
- * The seed for a cell, derived from its `requestKey` (contract §5): the first
+ * The seed for a cell, derived from its `requestKey`: the first
  * four bytes of `sha256(<the 64-character lowercase hex key, as UTF-8 text>)`,
  * big-endian, as a uint32, **with the high bit masked off**.
  *
  * Two details are load-bearing and both were paid for.
  *
- * The **hex text** is hashed, not the raw digest bytes — the contract fixes
- * which, and the two produce entirely different seeds.
+ * The **hex text** is hashed, not the raw digest bytes — the two produce
+ * entirely different seeds.
  *
- * The **mask** is not tidiness. Step 1.16's live call sent `seed: 2520724266`
+ * The **mask** is not tidiness. A live call sent `seed: 2520724266`
  * and fal echoed `373240619`, a difference of exactly `2**31 - 1`: the vendor
  * silently folds an unmasked uint32 into signed-32-bit range. Roughly half of
  * all keys exceed `int32` maximum, so an unmasked derivation would run half of

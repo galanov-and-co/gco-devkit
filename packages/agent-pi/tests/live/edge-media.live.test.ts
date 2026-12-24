@@ -1,7 +1,7 @@
 // The edge build's media live case: the Worker of tests/live/edge-worker/media-worker.ts, built as Wrangler builds
 // one for upload and run by Miniflare in this process, on the owner's fal key passed as a binding beside decoy
 // bindings. Request 1 runs `image()` in `workerd` twice on the same reference bytes: one private upload, its file found
-// again by its SHA-256 on Web Crypto, and a link signed for each submit (P3, D16 (b)); each call answers its job's id
+// again by its SHA-256 on Web Crypto, and a link signed for each submit; each call answers its job's id
 // the moment fal accepted it. Request 2 reads the first job once by its id, `status()`; requests 3 and 4 collect each
 // job by `image.get(id)` and `wait()`, and read each file's bytes. Request 5 runs `image()` on a link, the first job's
 // output, which passes as it is with no upload, and request 6 collects that job. Every request the Worker sends leaves

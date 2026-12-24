@@ -1,12 +1,11 @@
 /**
- * The quality checks' bars (phase-12-drill.md Design "Quality checks", "Bars, written before any measurement"; results.md
- * Phase 12 step 12 holds them verbatim). Each check is judged limb by limb over the drill's data; a check is kept only
- * if every limb holds, and the verdict names each limb that failed. The bars are evaluated in the plan's order: error
- * reports first, since their verdict fixes the catch definition the plants and M use; then the plants; then M and each
- * arm.
+ * The quality checks' bars, written before any measurement. Each check is judged limb by limb over the drill's data;
+ * a check is kept only if every limb holds, and the verdict names each limb that failed. The bars are evaluated in
+ * this order: error reports first, since their verdict fixes the catch definition the plants and M use; then the
+ * plants; then M and each arm.
  *
  * Nothing here calls a model or reads a file: `drill/evidence.ts` builds a `BarInput` from the quality reports, the
- * locks and the arms' records, and `drill/step5.ts` runs the bar run before the qualification effect.
+ * locks and the arms' records, and `drill/bar-run.ts` runs the bar run before the qualification effect.
  *
  * Choices the bars leave open, fixed here so a run is deterministic:
  * - Ranks are average ranks over ties; Spearman's rho is Pearson's correlation of the ranks.
@@ -43,7 +42,7 @@ export interface LanguageData {
   readonly tier: number;
   /** Error reports' first-review units (Tiers 1–3). */
   readonly units: readonly UnitScore[];
-  /** Disputed keys after the option-C retry over keys run. */
+  /** Disputed keys after the retry over keys run. */
   readonly disputeRate: number;
   /** Language-ID failures over keys labelled, Tiers 2–3 with `lid: on`; null where none is measured. */
   readonly lidRate: number | null;
@@ -77,7 +76,7 @@ export interface EffectResult {
 export interface Costs {
   /** Error reports (d): over Tier 1–3 first-review calls, the span lists' output tokens and the calls' output tokens. */
   readonly errorReports: { readonly spanTokens: number; readonly firstReviewTokens: number };
-  /** Plants (d): at 3 plants per language and step 10's key count, the plants' tokens and a Tier 2–3 language's translate output. */
+  /** Plants (d): at 3 plants per language and the template catalog's key count, the plants' tokens and a Tier 2–3 language's translate output. */
   readonly plants: { readonly plantTokens: number; readonly translateTokens: number };
   /**
    * Arm 2 (c): its back-translation and the review's added output, and the Tier 2–3 translate and review output, each
@@ -395,7 +394,7 @@ export function arm3Bar(input: BarInput, errorReportsKept: boolean, order: reado
   );
   const limbs: Limb[] = [
     { limb: '(a) catches what the reviewer missed', holds: all.holds && dropped.holds, figures: { all: all.figures, topContributor: top ?? null, withoutTop: dropped.figures } },
-    { limb: '(b) runs as PD-86 requires', holds: input.costs.arm3.ranAsRequired, figures: { ranAsRequired: input.costs.arm3.ranAsRequired } },
+    { limb: '(b) runs as a local child process', holds: input.costs.arm3.ranAsRequired, figures: { ranAsRequired: input.costs.arm3.ranAsRequired } },
     { limb: '(c) cost', holds: input.costs.arm3.templateWallMinutes <= 15, figures: { templateWallMinutes: input.costs.arm3.templateWallMinutes } },
   ];
   if (withEffect) limbs.push(effectLimb(input.effect?.arm3, l23(input).length));
@@ -413,7 +412,7 @@ export function mState(input: BarInput, errorReportsKept: boolean, sample: reado
   return { state, m: m.length, mLessTop: less, sample: sample.length, l23: all };
 }
 
-/** The full verdict, in the plan's order; the arms' limb (d) only for an arm that cleared (a)–(c) and has an effect. */
+/** The full verdict, in the bars' order; the arms' limb (d) only for an arm that cleared (a)–(c) and has an effect. */
 export interface Verdicts {
   readonly errorReports: Verdict;
   readonly plants: Verdict;

@@ -1,6 +1,5 @@
 /**
- * Format resolution (decisions.md PD-05, PD-52): which locale formats each data
- * set for a language.
+ * Format resolution: which locale formats each data set for a language.
  *
  * Where CLDR has the language's data for a set, and the pinned FormatJS has it
  * too (installed or carried), the language formats with its own
@@ -10,7 +9,7 @@
  * `en-u-nu-mtei` the pinned FormatJS resolves exactly. Plural rules are the
  * exception: a language without CLDR plural rules takes `other` for every
  * count, never its proxy's rules, and a language with them that the engine
- * does not claim selects with its plural locale (decisions.md PD-140).
+ * does not claim selects with its plural locale.
  *
  * This module reads only the compact `format.generated.ts`, so the `.` entry's
  * formatters do not carry the registry.
@@ -85,7 +84,7 @@ export function hasOtherOnlyPlurals(tag: string): boolean {
 /**
  * The locale `Intl.PluralRules` is built with for `tag`: the tag itself where the engine claims it (the `lookup`
  * matcher, so not through the engine's default locale), else the registry's plural locale for its language, whose
- * CLDR plural rules are the language's (decisions.md PD-140). An engine builds a language it does not claim with its
+ * CLDR plural rules are the language's. An engine builds a language it does not claim with its
  * default locale's rules, which follow the host: a Russian Firefox selects `one` for 21 in `ny`. The engine is
  * asked on every call, since a polyfill's claim changes as locale data loads. A tag with no plural locale is
  * returned unchanged. The engine is not asked whether it claims the plural locale: every probed engine does, and one

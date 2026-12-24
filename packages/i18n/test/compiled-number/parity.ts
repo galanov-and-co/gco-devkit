@@ -1,13 +1,13 @@
 /**
- * Parity of the compiled number formatter (phase-7-cldr-data.md step 5) with FormatJS, run in Node and in each
- * browser page: every entry's compiled class against FormatJS's `NumberFormat` on the same data, over the
- * correctness suite's number and a fixed value grid. Returns each case that differs, naming its locale.
+ * Parity of the compiled number formatter with FormatJS, run in Node and in each browser page: every entry's
+ * compiled class against FormatJS's `NumberFormat` on the same data, over the correctness suite's number and a
+ * fixed value grid. Returns each case that differs, naming its locale.
  */
 import { NumberFormat } from '@formatjs/intl-numberformat';
 
 import { NUMBER } from '../format-data/cases.ts';
 
-/** results.md "Step 7.5" grid, as written before measuring; then values past it (sizes, signs, non-finite). */
+/** The grid written before measuring; then values past it (sizes, signs, non-finite). */
 export const GRID = [NUMBER, 0, -0, 1, 7, 12, 123, 999, 1000, 1234, 9999, 10000, 12345, 99999, 100000, 123456, 1234567,
   12345678, 123456789, 1234567890, -1, -1234, -12345, -1234567, 0.4, 0.5, 1.5, 2.5, -0.5, 999.5, 1234.5, 99999.5,
   2 ** 53 - 1, 2 ** 60, 2 ** 70, 1e21, -0.4, -2.5, 999999.5, 1234.567, NaN, Infinity, -Infinity];

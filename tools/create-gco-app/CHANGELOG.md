@@ -1,5 +1,137 @@
 # Changelog
 
+## [10.6.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.3...create-gco-app-v10.6.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **create-gco-app:** clear the domutils advisories in a new website or mobile app ([#2143](https://github.com/galanov-and-co/gco-devkit/issues/2143)) ([3b48c1a](https://github.com/galanov-and-co/gco-devkit/commit/3b48c1a2a832afcb97546f98e5240304221cee2a))
+
+## [10.6.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.2...create-gco-app-v10.6.3) (2026-12-22)
+
+
+### Dependencies
+
+* create-gco-app non-major updates and Playwright 1.66.0 ([#2134](https://github.com/galanov-and-co/gco-devkit/issues/2134)) ([5714634](https://github.com/galanov-and-co/gco-devkit/commit/5714634f14b8abbc30038c4996538a6baf11dc83))
+
+## [10.6.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.1...create-gco-app-v10.6.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **create-gco-app:** clear the parse5 and plist advisories in a new mobile app ([#2132](https://github.com/galanov-and-co/gco-devkit/issues/2132)) ([bcc74d0](https://github.com/galanov-and-co/gco-devkit/commit/bcc74d084d40808e438c5004a1c242f180b5dfbe))
+
+## [10.6.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.0...create-gco-app-v10.6.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **website-ci:** stop declaring the unused Lighthouse token ([#2117](https://github.com/galanov-and-co/gco-devkit/issues/2117)) ([ee6b366](https://github.com/galanov-and-co/gco-devkit/commit/ee6b366955033aa21b692cb07b488bac965a17aa))
+
+## [10.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.5.0...create-gco-app-v10.6.0) (2026-12-19)
+
+
+### Features
+
+* **create-gco-app:** build SSR websites with the Cloudflare Vite plugin 2 and deploy them with cf ([#2089](https://github.com/galanov-and-co/gco-devkit/issues/2089)) ([6e83741](https://github.com/galanov-and-co/gco-devkit/commit/6e83741c685e12883f865abeddae4715e7c30afa))
+
+
+### Bug Fixes
+
+* **ci:** read the release PR's CI runs by head SHA in the release gate ([#2093](https://github.com/galanov-and-co/gco-devkit/issues/2093)) ([4b45c0a](https://github.com/galanov-and-co/gco-devkit/commit/4b45c0a5f7c57f1d1e7de9c8a0598a6beee803d3))
+* **create-gco-app:** keep scaffolded Lighthouse reports off public storage ([#2100](https://github.com/galanov-and-co/gco-devkit/issues/2100)) ([4bd2949](https://github.com/galanov-and-co/gco-devkit/commit/4bd29497ea5b0c82b68130a65988eeeb2728a587))
+* **create-gco-app:** refuse a static switch when website code imports SSR-only modules ([#2112](https://github.com/galanov-and-co/gco-devkit/issues/2112)) ([7117fd1](https://github.com/galanov-and-co/gco-devkit/commit/7117fd138ac84854f6931f3e13fa68cdda67b024)), refs [#1621](https://github.com/galanov-and-co/gco-devkit/issues/1621)
+* **create-gco-app:** start SSR Lighthouse's astro preview with --ignore-lock ([#2109](https://github.com/galanov-and-co/gco-devkit/issues/2109)) ([5e83892](https://github.com/galanov-and-co/gco-devkit/commit/5e83892f7c25f2d83329870c70b667998b576acd))
+* **secret-scan:** catch fal keys and Authorization: Key headers, and scan merge commits ([#2094](https://github.com/galanov-and-co/gco-devkit/issues/2094)) ([45a6dbe](https://github.com/galanov-and-co/gco-devkit/commit/45a6dbee1dbd81f308d0c29a3c904917c431edc2))
+
+
+### Dependencies
+
+* **create-gco-app:** pin gco-doctor 7.4.0 ([#2106](https://github.com/galanov-and-co/gco-devkit/issues/2106)) ([b037be7](https://github.com/galanov-and-co/gco-devkit/commit/b037be7532c3b26dc3bb1c9538ca589b26a5d97e))
+
+## [10.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.4.0...create-gco-app-v10.5.0) (2026-12-19)
+
+
+### Features
+
+* **deploy:** deploy a Vite-built website's Build Output with cf ([#2083](https://github.com/galanov-and-co/gco-devkit/issues/2083)) ([2203448](https://github.com/galanov-and-co/gco-devkit/commit/2203448b14c6046eb1eede1f1b9345dd9aa01276))
+
+
+### Bug Fixes
+
+* **ci:** keep fork pull requests and runs out of the release gate ([#2069](https://github.com/galanov-and-co/gco-devkit/issues/2069)) ([f72e12e](https://github.com/galanov-and-co/gco-devkit/commit/f72e12ed2e7f5c965244340f0fd2014c0f81e6d8))
+* **create-gco-app:** release each node package whose dependencies change ([#2072](https://github.com/galanov-and-co/gco-devkit/issues/2072)) ([e5a899a](https://github.com/galanov-and-co/gco-devkit/commit/e5a899a15b424c8371775296fcaaf5ffdb69599d))
+* **deps:** take hono 5.0.3 in the create-gco-app template ([#2074](https://github.com/galanov-and-co/gco-devkit/issues/2074)) ([2520168](https://github.com/galanov-and-co/gco-devkit/commit/25201684ab19a3a7c2aaffeff9285c2581934a40))
+
+## [10.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.3.1...create-gco-app-v10.4.0) (2026-12-17)
+
+
+### Features
+
+* **create-gco-app:** give workers a D1 session whose first read is the primary ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** migrate every D1 a worker binds in a manual deploy ([#2042](https://github.com/galanov-and-co/gco-devkit/issues/2042)) ([d3ffd2d](https://github.com/galanov-and-co/gco-devkit/commit/d3ffd2d9bb2989bd609dc1229ac928f26312edf5))
+* retire the dated release-age lists and the checks that read them ([#2041](https://github.com/galanov-and-co/gco-devkit/issues/2041)) ([9349192](https://github.com/galanov-and-co/gco-devkit/commit/9349192a31e3587b5ee9f6f8d8443a0a3a6e619b))
+
+
+### Bug Fixes
+
+* **create-gco-app:** drop the four OpenTelemetry peer allowances ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** exclude test folders from a component's releases ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** fail a website integration test that sends an unhandled request ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** give a worker that add brings its smoke test ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** give the template worker's gzip budget its 20% again ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** hold i18n and FormatJS data to the catalog's release ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** install the website image's workspace dependencies ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** keep locale data out of the website's TypeScript project ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** let the mobile language-sheet test pass at max-tier 3 ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** migrate the D1 a deployed worker binds, on every schema ([#2035](https://github.com/galanov-and-co/gco-devkit/issues/2035)) ([c5df884](https://github.com/galanov-and-co/gco-devkit/commit/c5df88413ff20375f478a9d8176f864baeeb1f76))
+* **create-gco-app:** move new mobile projects to Expo 58.1.2 and declare metro-config ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** refuse add mobile on an incomplete mobile catalog ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** scaffold on pnpm 12.27.0 ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **create-gco-app:** scaffold with msw 3 and dotenv 18 ([fa624a8](https://github.com/galanov-and-co/gco-devkit/commit/fa624a812337a4362e6680da057e0b49a7b819a8))
+* **vrt-runner:** bake pnpm 12.27.0 ([#2055](https://github.com/galanov-and-co/gco-devkit/issues/2055)) ([9c8ccce](https://github.com/galanov-and-co/gco-devkit/commit/9c8ccce45d9fce3dc83c1bcda48f27c3603fc552))
+
+## [10.3.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.3.0...create-gco-app-v10.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **create-gco-app:** add syncs with the project's own i18n-cli ([#2025](https://github.com/galanov-and-co/gco-devkit/issues/2025)) ([154a4e1](https://github.com/galanov-and-co/gco-devkit/commit/154a4e1ccb408bb19edaf8d1e084e09e62809a5e))
+
+## [10.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.3...create-gco-app-v10.3.0) (2026-12-15)
+
+
+### Features
+
+* **create-gco-app:** a scaffold's merge only releases; a daily run refreshes its release PRs ([#2007](https://github.com/galanov-and-co/gco-devkit/issues/2007)) ([4a4ef87](https://github.com/galanov-and-co/gco-devkit/commit/4a4ef877f11136b03e9bccc5cc617104f8d750e6))
+* **create-gco-app:** read a scheduled task through the object shell ([253200d](https://github.com/galanov-and-co/gco-devkit/commit/253200dac5dde8d8d555451f260901df9bdce69e))
+* **create-gco-app:** take the website's server-side language offer from @galanov-and-co/i18n/routing ([#1896](https://github.com/galanov-and-co/gco-devkit/issues/1896)) ([1647d4f](https://github.com/galanov-and-co/gco-devkit/commit/1647d4fb273af55bf0c656588b5dffced2e4d185))
+
+
+### Bug Fixes
+
+* **create-gco-app:** bind no D1 to a host implicitly, and match add to create ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
+* **create-gco-app:** make the website's language suggestion line a landmark ([#2011](https://github.com/galanov-and-co/gco-devkit/issues/2011)) ([281d25b](https://github.com/galanov-and-co/gco-devkit/commit/281d25bff678e7633fb560e24f2fdb805659f3e6))
+* **create-gco-app:** move Go linting to golangci-lint v2 ([#1921](https://github.com/galanov-and-co/gco-devkit/issues/1921)) ([098746d](https://github.com/galanov-and-co/gco-devkit/commit/098746df26ef24bce00c5215910988f83882bcc2))
+* **create-gco-app:** raise the i18n floor to 4.1.0 for offerTag ([253200d](https://github.com/galanov-and-co/gco-devkit/commit/253200dac5dde8d8d555451f260901df9bdce69e))
+* **create-gco-app:** scaffolds green again after this week's template updates ([#2012](https://github.com/galanov-and-co/gco-devkit/issues/2012)) ([e0f05e8](https://github.com/galanov-and-co/gco-devkit/commit/e0f05e80fc203a14d050ca096b3a9c740cdf3858))
+
+
+### Dependencies
+
+* **create-gco-app:** FormatJS 4 in the catalog on an i18n 4.2.0 floor ([#2014](https://github.com/galanov-and-co/gco-devkit/issues/2014)) ([06ced93](https://github.com/galanov-and-co/gco-devkit/commit/06ced939b6a76b435c61d4bfa8a2d6f6a265baae))
+* **create-gco-app:** land the remaining font, react-query and Renovate updates ([#2017](https://github.com/galanov-and-co/gco-devkit/issues/2017)) ([f34e879](https://github.com/galanov-and-co/gco-devkit/commit/f34e879e670932b18dc8bfbe906d00dd7e573fef))
+* **create-gco-app:** move five first-party pins to latest ([#2015](https://github.com/galanov-and-co/gco-devkit/issues/2015)) ([fbefe20](https://github.com/galanov-and-co/gco-devkit/commit/fbefe203fa254dd96d169df1d754d252ea61eade))
+* **create-gco-app:** move the postgres-migrate pin to 3.2.8 ([#2020](https://github.com/galanov-and-co/gco-devkit/issues/2020)) ([e39af75](https://github.com/galanov-and-co/gco-devkit/commit/e39af75b29cb13ebf5809d75bb063e2ea3971b28))
+* **create-gco-app:** this week's create-gco-app updates in one branch ([#1978](https://github.com/galanov-and-co/gco-devkit/issues/1978)) ([6e2f129](https://github.com/galanov-and-co/gco-devkit/commit/6e2f129536d0eb35c44d2c8faa1e1764490c669e))
+* **create-gco-app:** Update dependency @galanov-and-co/d1-migrate to v2.1.1 ([#1912](https://github.com/galanov-and-co/gco-devkit/issues/1912)) ([42e688c](https://github.com/galanov-and-co/gco-devkit/commit/42e688ca5f24926b324d78c367d3d66919d1f54d))
+* **create-gco-app:** Update dependency @galanov-and-co/do-scheduler to v1.2.0 ([#1924](https://github.com/galanov-and-co/gco-devkit/issues/1924)) ([a39c4a6](https://github.com/galanov-and-co/gco-devkit/commit/a39c4a6580ff9bc41bab32ca6f9caa6cd18ff2f0))
+* **create-gco-app:** Update dependency @galanov-and-co/workers-logging to v2.0.2 ([#1955](https://github.com/galanov-and-co/gco-devkit/issues/1955)) ([341f173](https://github.com/galanov-and-co/gco-devkit/commit/341f1739a131bd085804a5ba0806a6c4ee5df338))
+* **create-gco-app:** Update dependency stylelint-config-html to v2 ([#1503](https://github.com/galanov-and-co/gco-devkit/issues/1503)) ([37779b1](https://github.com/galanov-and-co/gco-devkit/commit/37779b11f4e51ad513e0bd112a77c31df18058a1))
+* **create-gco-app:** update go toolchain to v1.27.5 ([#1673](https://github.com/galanov-and-co/gco-devkit/issues/1673)) ([a7d2b42](https://github.com/galanov-and-co/gco-devkit/commit/a7d2b4226a81a3864028b0bb112dc7664e0419aa))
+* move create-gco-app and vrt-runner to Playwright 1.65.1 ([#1488](https://github.com/galanov-and-co/gco-devkit/issues/1488)) ([2b5fd7c](https://github.com/galanov-and-co/gco-devkit/commit/2b5fd7c6db863b1e4013b4b2a9334f5338ab14f1))
+* npm and github-actions non-major updates, Node 26.14.0, Playwright 1.65.2 ([#1985](https://github.com/galanov-and-co/gco-devkit/issues/1985)) ([da1b885](https://github.com/galanov-and-co/gco-devkit/commit/da1b8856e23cf41c885e065e1e7878c604ba7428))
+
 ## [10.2.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.2.2...create-gco-app-v10.2.3) (2026-12-12)
 
 

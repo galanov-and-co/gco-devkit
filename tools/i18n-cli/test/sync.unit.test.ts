@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { readLock, writeLock } from '../src/lock/format.js';
-import { textHash } from '../src/lock/hash.js';
+import { sourceHash, textHash, valueHash } from '../src/lock/hash.js';
 import { preflight } from '../src/preflight/index.js';
 import { readProduct } from '../src/product.js';
 import { listFiles, sync } from '../src/sync/index.js';
@@ -28,7 +28,7 @@ const SIGNALLED = { languages: { fr: { keys: 6, failing: 0, verdict: { model: 'f
 const COLD_SYNC_TIMEOUT_MS = 75_000;
 
 describe('sync surfaces', () => {
-  it('writes the resolved sets in production mode, per component, committed (PD-11)', () => {
+  it('writes the resolved sets in production mode, per component, committed', () => {
     const root = copyFixture('web-mobile-worker');
     runSync(root);
     expect(readJson(root, 'i18n/resolved-sets.json')).toEqual({
@@ -151,7 +151,7 @@ describe('sync surfaces', () => {
     }
   });
 
-  it('bundles a pseudo page’s format data by its own tag on the web: ar-XB as ar, en-XA as en (PD-108)', () => {
+  it('bundles a pseudo page’s format data by its own tag on the web: ar-XB as ar, en-XA as en', () => {
     const root = copyFixture('narrowed-mobile');
     runSync(root);
     const module = (tag: string): string => read(root, `website/src/i18n/intl/${tag}.js`);
@@ -232,6 +232,94 @@ describe('sync surfaces', () => {
     expect(result.removed).toEqual(['website/public/_i18n/de.json']);
     const lock = readLock(path.join(root, 'i18n/translate.lock'));
     expect(Object.keys(lock.files).filter((f) => f.startsWith('mobile/') || f.startsWith('workers/'))).toEqual([]);
+  });
+
+  /** `web-only`, translated, with `home.title` disputed in fr and then dropped from English. */
+  function droppedKey(): { root: string; key: string } {
+    const key = 'home.title';
+    const root = translatedFixture('web-only', SIGNALLED);
+    const lock = readLock(path.join(root, 'i18n/translate.lock'));
+    const cell = { row: 'balanced', provider: 'fake', model: 'fake-1' };
+    const fr = lock.entries['fr']!;
+    fr[key] = { ...fr[key]!, review: { ...cell, result: 'disputed' } };
+    lock.languages['fr'] = { ...lock.languages['fr']!, failing: 1, disputed: { ...cell, count: 1 } };
+    writeLock(path.join(root, 'i18n/translate.lock'), lock);
+    dropKey(root, 'en', key);
+    return { root, key };
+  }
+
+  function dropKey(root: string, tag: string, key: string): void {
+    const catalog = readJson(root, `i18n/${tag}.json`);
+    delete catalog[key];
+    writeJson(root, `i18n/${tag}.json`, catalog);
+  }
+
+  it('drops the entries of a key English and the catalog have both dropped, and recounts the language', () => {
+    const LOCK = 'i18n/translate.lock';
+    const { root, key } = droppedKey();
+    const before = readLock(path.join(root, LOCK));
+    for (const tag of Object.keys(before.entries)) dropKey(root, tag, key);
+    runSync(root);
+    const after = readLock(path.join(root, LOCK));
+    const expected = structuredClone(before.entries);
+    for (const entries of Object.values(expected)) delete entries[key];
+    expect(after.entries).toEqual(expected);
+    // Four of the five entries left are a model's. The dispute was the dropped key's, and goes; the verdict stays.
+    expect(after.languages['fr']).toMatchObject({ keys: 4, failing: 0, disputed: { count: 0 }, verdict: { value: 'native' } });
+    expect(runCheck(root)).toEqual([]);
+    expect(runSync(root).written).toEqual([]);
+  });
+
+  it('keeps the entry of a dropped key while the catalog holds its value, which translate then removes with it', () => {
+    const { root, key } = droppedKey();
+    runSync(root);
+    expect(readLock(path.join(root, 'i18n/translate.lock')).entries['fr']).toHaveProperty([key]);
+    // Without the entry the preflight would refuse the value as a hand edit, and translate could not run.
+    expect(runPreflight(root, 'translate')).toEqual([]);
+  });
+
+  it('keeps an entry another process recorded after this run read the product', () => {
+    const { root } = droppedKey();
+    const LOCK = path.join(root, 'i18n/translate.lock');
+    const product = readProduct(root);
+    const { ready } = preflight(product, 'sync');
+    const lock = readLock(LOCK);
+    lock.entries['fr']!['home.added'] = { source: sourceHash({ message: 'New', context: 'A new string.' }), value: valueHash('Nouveau'), kind: 'manual' };
+    writeLock(LOCK, lock);
+    sync(product, ready!);
+    expect(readLock(LOCK).entries['fr']).toHaveProperty(['home.added']);
+  });
+
+  it('keeps the entry of a dropped key another process has rewritten since this run read the product', () => {
+    const { root, key } = droppedKey();
+    dropKey(root, 'fr', key);
+    const LOCK = path.join(root, 'i18n/translate.lock');
+    const product = readProduct(root);
+    const { ready } = preflight(product, 'sync');
+    const lock = readLock(LOCK);
+    const rewritten = { ...lock.entries['fr']![key]!, value: valueHash('Nouvelle valeur') };
+    lock.entries['fr']![key] = rewritten;
+    writeLock(LOCK, lock);
+    sync(product, ready!);
+    expect(readLock(LOCK).entries['fr']?.[key]).toEqual(rewritten);
+  });
+
+  it('keeps the entry of a dropped key while the language has no catalog on disk', () => {
+    const { root, key } = droppedKey();
+    rmSync(path.join(root, 'i18n/fr.json'));
+    runSync(root);
+    expect(readLock(path.join(root, 'i18n/translate.lock')).entries['fr']).toHaveProperty([key]);
+  });
+
+  it('corrects a key count that differs from the entries, as a lock pruned by hand leaves it', () => {
+    const root = translatedFixture('web-only', SIGNALLED);
+    const LOCK = path.join(root, 'i18n/translate.lock');
+    const lock = readLock(LOCK);
+    const keys = Object.values(lock.entries['fr']!).filter((entry) => entry.kind === 'model').length;
+    lock.languages['fr'] = { ...lock.languages['fr']!, keys: keys + 16 };
+    writeLock(LOCK, lock);
+    runSync(root);
+    expect(readLock(LOCK).languages['fr']?.keys).toBe(keys);
   });
 
   it("drops the lock's records of a language the registry excludes, and check passes once its catalog is deleted", () => {

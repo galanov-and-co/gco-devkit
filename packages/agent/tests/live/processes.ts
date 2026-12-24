@@ -1,5 +1,5 @@
-// The test process's descendants (D3): `ps` listings, `kill -0`, the contract suite's `vendorPid()`, and the capture
-// of vendor pids to the file `AGENT_LIVE_PIDS` names (Phase 9 E2). A Codex app-server's pid is written where the
+// The test process's descendants: `ps` listings, `kill -0`, the contract suite's `vendorPid()`, and the capture
+// of vendor pids to the file `AGENT_LIVE_PIDS` names. A Codex app-server's pid is written where the
 // test spawns it: in codex-transport.ts's recording transport, in codex-mock's own spawn and in `codex L9`'s. A
 // Claude CLI is spawned by the vendor SDK, which names no pid, so it is found among this process's descendants by
 // its command line: at each call of claude-query.ts's recording `query()`, at that call's first message and at its

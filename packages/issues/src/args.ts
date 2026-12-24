@@ -182,7 +182,7 @@ export function dedupeMatches<T extends DedupeCandidate>({
  * The captured issue's body: what the capturing agent wrote, plus provenance and the
  * standing reminder that Priority and Effort are grooming's to set, not capture's.
  *
- * `incidentPriority` is the red-main sweep's one exception (D16): the band was set at
+ * `incidentPriority` is the red-main sweep's one exception: the band was set at
  * capture, so the reminder must not claim Priority is empty.
  */
 export function renderCaptureBody({

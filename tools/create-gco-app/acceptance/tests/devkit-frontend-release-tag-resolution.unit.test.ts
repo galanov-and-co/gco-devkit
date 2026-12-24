@@ -42,7 +42,7 @@
  *
  * WHY `.unit.test.ts`. Every assertion reads `DEVKIT_ROOT` or runs bash against a
  * tmpdir fixture; nothing generates, installs or reads a scaffold, so per
- * `devkit/how-to/update-acceptance-suite.md` this is not a structure-tier acceptance test and
+ * `devkit/rules/acceptance-suite.md` §6 this is not a structure-tier acceptance test and
  * belongs where the default `pnpm test` gates it on every PR.
  * `harness/devkit-root.js` is imported DIRECTLY rather than through
  * `harness/index.js`, which would install process-level signal handlers at import

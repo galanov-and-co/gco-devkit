@@ -3,6 +3,7 @@
   "version": "3.2.3",
   "type": "module",
   "description": "The GCO work-tracking verbs — capture, groom, promote and start issues on the GCO Portfolio project — as a library with a CLI on top",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

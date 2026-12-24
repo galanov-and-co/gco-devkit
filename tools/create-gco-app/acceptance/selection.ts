@@ -212,7 +212,6 @@ export const ROOT_LEAF_OUTPUTS: readonly string[] = [
   'commitlint.config.js',
   'osv-scanner.toml',
   'renovate.json',
-  'scripts/check-maturity-gate.mjs',
 ];
 
 /** The committed scaffold list, repository-relative: each scenario's emitted files, one line per path. */
@@ -596,6 +595,16 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     match: pkg('acceptance/fixtures/object-post-step/'),
     select: [],
     reason: 'the object post-step unit tests read it; no acceptance file does',
+  },
+  {
+    match: pkg('acceptance/fixtures/cf-build-output/'),
+    select: [],
+    reason: 'the cf deploy-path unit tests read it; no acceptance file does',
+  },
+  {
+    match: pkg('acceptance/fixtures/cf-lockfile-slice/'),
+    select: [],
+    reason: 'the closure-install unit tests read it; no acceptance file does',
   },
   {
     match: pkg('scripts/sync-issues-scripts.ts'),

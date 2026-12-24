@@ -121,7 +121,7 @@ describe('exclusion issue', () => {
     expect(action.boarded).toBe(`galanov-and-co/gco-devkit#${String(existing)}`);
   });
 
-  it('a repository without either label gets no request at all, dry run or not, so GitHub never makes a label (PD-93)', async () => {
+  it('a repository without either label gets no request at all, dry run or not, so GitHub never makes a label', async () => {
     const cases: [string[], string][] = [
       [[ISSUE_LABEL], "has no `language-qualification` label, so no issue was opened: it is declared in @galanov-and-co/issues' issue-schema.yaml, and `pnpm exec issues schema apply --apply` makes it"],
       [[TRIAGE_LABEL], 'has no `needs-triage` label, so no issue was opened: it is declared'],
@@ -137,7 +137,7 @@ describe('exclusion issue', () => {
     }
   });
 
-  it('a new issue carries needs-triage beside its own label and the Task type, as a capture does; a comment relabels nothing (PD-93 addendum)', async () => {
+  it('a new issue carries needs-triage beside its own label and the Task type, as a capture does; a comment relabels nothing', async () => {
     const created = replay([[]]);
     await fileExclusion(created, EVIDENCE, { dryRun: false });
     expect(created.posts).toEqual([expect.objectContaining({ labels: [ISSUE_LABEL, TRIAGE_LABEL], type: TYPE })]);
@@ -192,7 +192,7 @@ describe('exclusion issue', () => {
     expect(lines).toEqual(['- `home.title`: language-ID read grn_Latn; wrong register', '- `home.body`: a calque']);
   });
 
-  // D1: the reason is a model's text. It keeps a closing mark of its own and takes a full stop when it has none.
+  // The reason is a model's text. It keeps a closing mark of its own and takes a full stop when it has none.
   const reasons: [string, string][] = [
     ['thin data.', 'thin data.'],
     ['thin data...', 'thin data...'],
@@ -240,10 +240,10 @@ describe('exclusion issue', () => {
   it('names the run that found it, and the owner rules on it unless a ruling already stands', () => {
     const body = issueBody(EVIDENCE);
     expect(body).toContain('The owner rules on it. Excluding gn is a registry PR adding its `excluded` entry, which closes this issue.');
-    const ruled = issueBody({ ...EVIDENCE, source: 'Phase 12 drill, go-ahead p12-rereview-2026-10-05', ruled: 'decisions.md PD-133' });
-    expect(ruled).toContain('`gn` is over the qualification threshold in nightale (Phase 12 drill, go-ahead p12-rereview-2026-10-05, 2026-09-30)');
+    const ruled = issueBody({ ...EVIDENCE, source: 'language drill, go-ahead rereview-2026-10-05', ruled: 'the ruling of 2026-10-05' });
+    expect(ruled).toContain('`gn` is over the qualification threshold in nightale (language drill, go-ahead rereview-2026-10-05, 2026-09-30)');
     expect(ruled).not.toContain('gco-i18n translate');
-    expect(ruled).toContain('gn is excluded under decisions.md PD-133. The registry PR adding its `excluded` entry closes this issue.');
+    expect(ruled).toContain('gn is excluded under the ruling of 2026-10-05. The registry PR adding its `excluded` entry closes this issue.');
     expect(ruled).not.toContain('The owner rules on it');
   });
 

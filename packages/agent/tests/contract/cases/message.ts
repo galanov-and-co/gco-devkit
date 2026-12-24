@@ -1,4 +1,4 @@
-// A mid-turn message (D4): a child's report reaches its creator while the creator's turn is active, through
+// A mid-turn message: a child's report reaches its creator while the creator's turn is active, through
 // `message()`, which the harness accepts; it is logged delivered and the run ends done.
 import { expect } from 'vitest';
 

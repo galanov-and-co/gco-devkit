@@ -5,7 +5,7 @@
  * A re-clone, a second worktree and a branch switch all move a `package.json` mtime forward without changing it.
  * BuildKit keys a COPY on content, so the install layer stays cached with its older validation stamp, while the
  * component's later `COPY <component>/` re-runs when anything else in the directory changed, carrying the new
- * mtime. pnpm 11 then finds the manifest newer than `node_modules` before the CMD's `pnpm run`/`exec` and
+ * mtime. pnpm then finds the manifest newer than `node_modules` before the CMD's `pnpm run`/`exec` and
  * reinstalls as `node`, which cannot write /app: the Worker exited at start (seen in a full acceptance run, after a prebuild).
  * Every Node image turns that check off (`pnpm_config_verify_deps_before_run=false`).
  *
@@ -102,7 +102,10 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
   let project: string | undefined;
   /** postgres-main's host port: a free loopback port, so the row never needs the host's 5432. */
   let postgresPort: string;
-  /** The images {@link build} loaded. Compose's `down --rmi local` removes only images Compose built itself. */
+  /**
+   * The ID of every image {@link build} loaded. Compose's `down --rmi local` removes only images Compose built itself,
+   * and a rebuild moves the tag to the new image, so the first build's image is reachable only by its ID.
+   */
   const loadedImages = new Set<string>();
 
   const compose = async (args: string[], timeout = 10 * 60_000): Promise<CommandResult> =>
@@ -137,13 +140,14 @@ describe('run — dev images start after a warm rebuild with a newer package.jso
       ],
       { cwd: projectDir, timeout: BUILD_TIMEOUT_MS, env },
     );
-    loadedImages.add(`${project!}-${service}`);
-    expect(result.exitCode, `${service} build:\n${result.output.slice(-3000)}`).toBe(0);
-    // Under any other name, `compose run` would build the image again with gzip, and the row would start that one.
     const loaded = await runCommand('docker', ['image', 'inspect', '--format', '{{.Id}}', `${project!}-${service}`], {
       cwd: projectDir,
       timeout: 60_000,
     });
+    // Before the assertions: a build that failed after its load still left an image to remove.
+    if (loaded.exitCode === 0) loadedImages.add(loaded.stdout.trim());
+    expect(result.exitCode, `${service} build:\n${result.output.slice(-3000)}`).toBe(0);
+    // Under any other name, `compose run` would build the image again with gzip, and the row would start that one.
     expect(loaded.exitCode, `${service} is not loaded as ${project!}-${service}:\n${loaded.output.slice(-1000)}`).toBe(0);
   };
 

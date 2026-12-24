@@ -1,4 +1,4 @@
-// The run against an event log it cannot write: at the first append, and mid-run (D29).
+// The run against an event log it cannot write: at the first append, and mid-run.
 import * as fs from 'node:fs';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -84,7 +84,7 @@ const vendorTurn = (text: string): FakeStep[] => [
 const shape = (event: RunStreamEvent): string =>
   event.type === 'text' ? `text(${event.delta})` : event.type;
 
-describe('an event log that cannot be written (D29)', () => {
+describe('an event log that cannot be written', () => {
   it('throws the real error from run() when the first append fails, and frees the id', async () => {
     const notADir = join(scratch, 'a-file');
     writeFileSync(notADir, 'x');
@@ -151,8 +151,8 @@ interface Scenario {
   readonly stopped: RunOutcome;
 }
 
-// The run's last append is `run.stopped`: failing it ends the run with the log's error whichever end it had begun
-// (D29). Every end a run can begin is here, `stopped` and `killed` included, and the paths of a run's children,
+// The run's last append is `run.stopped`: failing it ends the run with the log's error whichever end it had begun.
+// Every end a run can begin is here, `stopped` and `killed` included, and the paths of a run's children,
 // messages and tasks.
 const SCENARIOS: Record<string, Scenario> = {
   'a one-shot run': {
@@ -174,7 +174,7 @@ const SCENARIOS: Record<string, Scenario> = {
     clean: { type: 'done' },
     stopped: 'done',
   },
-  // The handler runs only after its tool.calling is on disk; a call after the failure gets a tool error (D7).
+  // The handler runs only after its tool.calling is on disk; a call after the failure gets a tool error.
   'a tool-calling run': {
     attempts: () => [
       [
@@ -260,7 +260,7 @@ const SCENARIOS: Record<string, Scenario> = {
     clean: { type: 'done' },
     stopped: 'done',
   },
-  // A failed `run.stopped{stopped}` or `{killed}` append ends with the log's error, not `aborted` (D29).
+  // A failed `run.stopped{stopped}` or `{killed}` append ends with the log's error, not `aborted`.
   'a run stopped mid-turn': {
     attempts: () => [
       [{ turns: [[{ type: 'text', delta: 'a' }, { type: 'hold' }]] }],
@@ -281,7 +281,7 @@ const SCENARIOS: Record<string, Scenario> = {
   },
 };
 
-describe('a failed append at every position (D29)', () => {
+describe('a failed append at every position', () => {
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
     it(`${name}: the file and the callbacks hold exactly the events before it, and the run ends at once`, async () => {
       const options = (runId: string) => ({
@@ -323,7 +323,7 @@ describe('a failed append at every position (D29)', () => {
             kind: 'unknown',
             message: `the event log ${file} could not be written: ${ENOSPC}`,
           });
-          // Nothing after the failure but the final error: no log event, no text delta (D29).
+          // Nothing after the failure but the final error: no log event, no text delta.
           expect(events.slice(0, -1).map(shape), `append ${n}`).toEqual(
             cleanStream.slice(0, logIndex[n - 1]).map(shape),
           );
@@ -335,18 +335,18 @@ describe('a failed append at every position (D29)', () => {
           `append ${n}`,
         ).toEqual(Array.from({ length: n - 1 }, (_, i) => i + 1));
         expect(logged, `append ${n}`).toEqual(onDisk);
-        // Every session object start() returned is closed once, whatever append failed (D20, D29).
+        // Every session object start() returned is closed once, whatever append failed.
         for (const fake of fakes) {
           expect(
             fake.callsOf('close').map((c) => c.session),
             `append ${n}`,
           ).toEqual(fake.callsOf('start').map((c) => c.session));
         }
-        // Every handler run has its tool.calling on disk; every later call got a tool error (D7, D29).
+        // Every handler run has its tool.calling on disk; every later call got a tool error.
         const callings = onDisk.filter((event) => event.type === 'tool.calling');
         const calling = callings.length;
         expect(handlerRuns, `append ${n}`).toBe(callings.filter((e) => e.tool === 'act').length);
-        // Results arrive out of call order (session_create answers at its children's acknowledgements, D29 S12):
+        // Results arrive out of call order (session_create answers at its children's acknowledgements):
         // count them, an ok result only for a call whose tool.calling is on disk.
         expect(
           fakes[0]!.toolResults.filter((r) => r.result.ok).length,
@@ -371,7 +371,7 @@ describe('a failed append at every position (D29)', () => {
     vi.mocked(fs.appendFileSync).mockImplementation(real.appendFileSync);
     expect(readLog(join(dir, 'k1', 'events.jsonl')).map((e) => e.type)).toEqual(['run.started']);
     const again = fakeSetup({ attempts: [oneShot('y')], config: { eventLog: [eventLogDir(dir)] } });
-    // Only run.started reached the disk: the log names no top session, which starts afresh (D29 S1).
+    // Only run.started reached the disk: the log names no top session, which starts afresh.
     const events = await collect(again.agent.run({ input: 'x', model: exact(), runId: 'k1' }));
     expect(final(events)).toMatchObject({ type: 'done', text: 'y' });
     expect(events[0]).toMatchObject({ type: 'run.started', continued: true, seq: 2 });

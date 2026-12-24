@@ -40,8 +40,6 @@ on:
         type: boolean
         default: true
     secrets:
-      GH__CI__LIGHTHOUSE_CI_TOKEN:
-        required: false
       GH__CI__PACKAGES_R_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
@@ -61,17 +59,17 @@ concurrency:
   group: website-${{ inputs.website-path }}-${{ github.ref }}
   cancel-in-progress: true
 
-# HEAVY CI IS OFF BY DEFAULT (gco-portfolio#236). Every job below opens its `if:` with one gate: it runs on a
+# HEAVY JOBS ARE OFF BY DEFAULT (gco-portfolio#236). A heavy job opens its `if:` with one gate: it runs on a
 # workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
 # workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
-# the gate follows the caller. A private repository runs this suite locally, or dispatches its caller to run it here.
-# The exact text is pinned by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
+# the gate follows the caller. A private repository runs a heavy job locally, or dispatches its caller to run it here.
+# Heavy here: Performance Tests (Lighthouse), Accessibility Tests (a browser) and Visual Regression Tests. Every
+# other job is light and runs on every pull request. Each job's class is listed in HEAVY_CI_JOBS
+# (acceptance/harness/heavy-ci-gate.ts) and enforced by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   setup:
     name: Setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     timeout-minutes: 5
     outputs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
@@ -117,8 +115,6 @@ jobs:
   build_website:
     name: Build Website
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Build Frontend job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=177, longest 749s (job 115540199540);
     #   n=70, longest 346s. No timeout kills; every cancel was runner-less or a concurrency cancel. Install is timed
@@ -129,6 +125,7 @@ jobs:
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
       served-pages-uploaded: ${{ steps.served-pages.outputs.artifact-id }}
+      build-output-uploaded: ${{ steps.build-output.outputs.artifact-id }}
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -179,6 +176,53 @@ jobs:
           fi
           pnpm run test:build
 
+      # A website with cloudflare.config.ts is built by the Cloudflare Vite plugin, which writes a Build Output to
+      # `.cloudflare/output/v1/`, outside the dist/ artifact. Its deploy dry run runs here, where that tree and the
+      # workspace install (and so the lockfile's cf) both are: a copy of the tree in a directory of its own, as
+      # deploy-workers deploys it, and `cf deploy --prebuilt --dry-run`. The pull-request build is the build script's
+      # mode, `development`, with no routes: this proves the locked cf reads the Build Output the locked plugin wrote
+      # (a schema it rejects, a binding it cannot resolve, an unreadable assets directory). The routes and the mode of
+      # each environment's tree are proved by the release's own check of each tree before it is archived
+      # (gco-release-upload-artifacts) and by deploy-workers before it deploys. Every other website skips this step.
+      - name: Dry-run the cf deploy of the Build Output
+        working-directory: ${{ inputs.website-path }}
+        env:
+          CF_SEND_TELEMETRY: 'false'
+          CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false'
+        run: |
+          if [ ! -f cloudflare.config.ts ]; then
+            echo "No cloudflare.config.ts: this website deploys with wrangler, so no cf dry run"
+            exit 0
+          fi
+          set -euo pipefail
+          if [ ! -f .cloudflare/output/v1/config.json ]; then
+            echo "::error::$PWD has cloudflare.config.ts but its build wrote no Build Output (.cloudflare/output/v1/config.json)"
+            exit 1
+          fi
+          if [ ! -x node_modules/.bin/cf ]; then
+            echo "::error::$PWD has cloudflare.config.ts but installs no cf: add cf to its devDependencies, which deploys it."
+            exit 1
+          fi
+          mode="$(node -p "require('./.cloudflare/output/v1/config.json').buildContext?.mode ?? '(none recorded)'")"
+          deploy_dir="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is unset}/gco-cf-dry-run-XXXXXX")"
+          mkdir -p "$deploy_dir/.cloudflare/output"
+          cp -R .cloudflare/output/v1 "$deploy_dir/.cloudflare/output/v1"
+          cf="$PWD/node_modules/.bin/cf"
+          echo "Dry-running the Build Output built in mode $mode: cf deploy --prebuilt --dry-run"
+          cd "$deploy_dir"
+          "$cf" deploy --prebuilt --dry-run
+
+      # A cf website's Build Output is outside the dist/ artifact, so its pseudo scan runs here, where the build left
+      # it; Lint Checks' scan then skips such a website (`build-output-scanned`). Every other website is scanned there.
+      - name: Scan the cf Build Output for a pseudo-locale
+        if: >-
+          inputs.enable-pseudo-scan &&
+          hashFiles(format('{0}/cloudflare.config.ts', inputs.website-path)) != ''
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.website-path }}
+          target: wrangler
+
       # In SSR mode `test:build` rendered every page through the built Worker into `.astro/served-pages/`, and
       # `.astro/served-pages.key.json` names the build (`scripts/served-pages.ts`). Page Weight Budgets and SEO
       # Validation download them and read them instead of rendering every page again; the key keeps them from reading
@@ -216,12 +260,25 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      # A cf website's Build Output (`.cloudflare/output/v1/`): the Worker's bundle and its assets, which the dist/
+      # artifact does not hold. The jobs that serve the build (`astro preview`, the served pages' `wrangler dev`) or
+      # read its assets download it beside the dist/, so they serve this build and the served pages' key matches it.
+      # Hidden files included: `.assetsignore` sits at the assets' root. Retention 1: only later jobs of this run read it.
+      - name: Upload the Build Output
+        id: build-output
+        if: hashFiles(format('{0}/.cloudflare/output/v1/config.json', inputs.website-path)) != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-build-output-${{ steps.suffix.outputs.value }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   unit_tests:
     name: Unit Tests
     needs: setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Unit Tests job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=166, longest 584s (job 115200903757); n=65, longest
     #   352s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -281,8 +338,6 @@ jobs:
   integration_tests:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Integration Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=161, longest 604s (job 114561154882);
     #   n=66, longest 328s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -333,8 +388,6 @@ jobs:
     name: Lint
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # §13, re-derived. Sample: every caller's Lint job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
     #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=154, longest 598s (job 115925379312); n=65, longest
     #   376s. One kill at the 10-minute budget (job 115194482901, cut in Code lint), at least 10m34s with its untried
@@ -429,16 +482,16 @@ jobs:
         with:
           working-directory: ${{ inputs.website-path }}
           target: wrangler
+          build-output-scanned: 'true'
 
   page_weight_budgets:
     name: Page Weight Budgets
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
-      (inputs.enable-performance &&
+      inputs.enable-performance &&
       (github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
+      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
     # §13, re-derived. Sample: every caller's Page Weight Budgets job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=125, longest 465s (job 115617045880);
     #   n=60, longest 361s. No timeout kills; every cancel was runner-less or a concurrency cancel.
@@ -487,6 +540,14 @@ jobs:
         with:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
+
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
 
       # The pages Build Website rendered from this build (see its Upload served pages step).
       - name: Download served pages
@@ -567,10 +628,23 @@ jobs:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
 
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
+
+      # Reports never leave the runner: a report holds the page's HTML, screenshots and URLs, so it never goes to
+      # public storage, whatever the project's .lighthouserc says. lhci reads these LHCI_* variables over its config
+      # file and its --upload.* flags, through any wrapper that keeps the environment (`dotenv --` included). The
+      # filesystem target posts no status check, so the step needs no GitHub token.
       - name: Run Lighthouse CI
         id: lighthouse
         env:
-          LHCI_GITHUB_APP_TOKEN: ${{ secrets.GH__CI__LIGHTHOUSE_CI_TOKEN }}
+          LHCI_UPLOAD__TARGET: filesystem
+          LHCI_UPLOAD__OUTPUT_DIR: .lighthouseci/reports
         run: pnpm run performance:lighthouse
 
       # RECORD the MEASURING MACHINE, not only the measurement.
@@ -717,6 +791,14 @@ jobs:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
 
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
+
       - name: Setup Browser Cache
         uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
         with:
@@ -798,8 +880,16 @@ jobs:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
 
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
+
       # The vrt:check script runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image — an UNLINKED (repository: null) container package, so the built-in
+      # image, linked to gco-devkit, so the calling repository's built-in
       # GITHUB_TOKEN cannot read it: same problem as the npm packages, other
       # registry. A classic read:packages PAT authenticates ghcr.io too, so the
       # pull uses the same organization secret. A step's `with:` admits the
@@ -847,10 +937,9 @@ jobs:
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
-      (inputs.enable-seo &&
+      inputs.enable-seo &&
       (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
-      (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]'))
+      (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]')
     # §13, re-derived. Sample: every caller's SEO Validation job (nightale `frontend-nightale-ci.yml`, gco-iam
     #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=111, longest 298s (job 114906280264);
     #   n=62, longest 291s. 47 kills at the 5-minute budget, 46 in nightale (latest job 117647047329, cut in Install
@@ -902,6 +991,14 @@ jobs:
           name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.website-path }}/dist
 
+      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
+      - name: Download the Build Output
+        if: needs.build_website.outputs.build-output-uploaded != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.website-path }}/.cloudflare/output/v1
+
       # The pages Build Website rendered from this build (see its Upload served pages step).
       - name: Download served pages
         if: needs.build_website.outputs.served-pages-uploaded != ''
@@ -940,8 +1037,6 @@ jobs:
     name: Deploy Dry Run (${{ matrix.environment }})
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'
     # The deploy step of a release deploy, without the route guard, read-back and site checks:
     # resolve, npx fetch and a dry-run bundle are each under a minute.
     timeout-minutes: 10
@@ -977,24 +1072,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # Two websites have nothing this job can dry-run. One with no `wrangler.toml` has not chosen
-      # a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode deploys a build made
-      # for each environment (`build:release`, gco-devkit#739), which this job does not hold: the build it
-      # downloads is the pull-request one, made without CLOUDFLARE_ENV, and `deploy-workers` refuses that.
-      # The mode is read the way the template's own scripts read it (`scripts/frontend-mode.ts`):
-      # `src/config/frontend-mode.ts` re-exports the active mode's fragment. Nothing is installed here, so it
-      # is a grep, not an import.
+      # A website with cloudflare.config.ts deploys a Build Output with cf, which Build Website dry-runs; it is
+      # tested first, as it has no `wrangler.toml`. A website with no `wrangler.toml` either has not chosen a mode
+      # (`pnpm mode:static` writes it), so nothing deploys it. Any other website deploys its `wrangler.toml`, which
+      # this job dry-runs; a Wrangler SSR build (`server/wrangler.json`, which the Astro adapter wrote before
+      # version 15) is refused by `deploy-workers`, as at a deploy.
       - name: Find the Worker config
         id: config
         env:
           WEBSITE_PATH: ${{ inputs.website-path }}
         run: |
-          if [ ! -f "$WEBSITE_PATH/wrangler.toml" ]; then
+          if [ -f "$WEBSITE_PATH/cloudflare.config.ts" ]; then
+            echo "dry-run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$WEBSITE_PATH deploys a Build Output with cf: Build Website dry-ran it, where the Build Output and cf are"
+          elif [ ! -f "$WEBSITE_PATH/wrangler.toml" ]; then
             echo "dry-run=false" >> "$GITHUB_OUTPUT"
             echo "::notice::$WEBSITE_PATH has no wrangler.toml: the website has not chosen a mode, so nothing deploys"
-          elif grep -qF "./modes/ssr-workers.ts" "$WEBSITE_PATH/src/config/frontend-mode.ts" 2>/dev/null; then
-            echo "dry-run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::$WEBSITE_PATH is in SSR mode: its release deploys a build made for each environment (build:release, gco-devkit#739), not this pull-request build, so no dry run"
           else
             echo "dry-run=true" >> "$GITHUB_OUTPUT"
           fi

@@ -1,4 +1,4 @@
-// Pi's declaration, as pure data (D28): what the harness supports, read by the declarations index and the
+// Pi's declaration, as pure data: what the harness supports, read by the declarations index and the
 // registries. The adapter itself is its own package's, @galanov-and-co/agent-pi.
 import type { HarnessDeclaration } from '../contracts.js';
 
@@ -30,7 +30,7 @@ export const pi = {
     'edge build: a path holding `%` or `\\` is refused (`invalid`): the runtime reads a path as a file URL, so such a name may name another file there',
   ],
   midTurnInput: true,
-  // A resolved submit is durably admitted, steered or queued, so every steer is reported accepted (D4).
+  // A resolved submit is durably admitted, steered or queued, so every steer is reported accepted.
   steerRefusal: false,
   structuredOutput: true,
   workspace: false,

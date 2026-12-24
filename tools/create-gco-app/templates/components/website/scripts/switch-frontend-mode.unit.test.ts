@@ -15,9 +15,9 @@ import {
 } from './dependency-install.ts';
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
-import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
+import { compatibilityDateFor, renderModeTemplate } from './wrangler-template.ts';
 
-describe('renderWranglerTomlTemplate', () => {
+describe('renderModeTemplate', () => {
   it.each(['static', 'ssr'])('substitutes every mode-template token for %s', (mode) => {
     const template = [
       `# ${mode}`,
@@ -25,7 +25,7 @@ describe('renderWranglerTomlTemplate', () => {
       'compatibility_date = "{{COMPATIBILITY_DATE}}"',
     ].join('\n');
 
-    const rendered = renderWranglerTomlTemplate(template, {
+    const rendered = renderModeTemplate(template, {
       workerName: 'acceptance-main',
       compatibilityDate: '2026-08-04',
     });
@@ -74,12 +74,13 @@ describe('getDependencyChanges', () => {
     expect(getDependencyChanges('ssr')).toEqual({
       install: [
         '@astrojs/cloudflare@catalog:',
+        'cf@catalog:',
         '@cloudflare/workers-types@catalog:',
         'satori@catalog:',
         'satori-html@catalog:',
         '@resvg/resvg-js@catalog:',
       ],
-      remove: ['workers-og'],
+      remove: ['workers-og', '@cloudflare/vite-plugin'],
     });
   });
 });
@@ -92,6 +93,12 @@ const WEBSITE_ROOT = path.resolve(import.meta.dirname, '..');
  * `src/config/frontend-mode.ts` re-exports it, in SSR mode; `eslint.config.js` ignores it in static mode.
  */
 const SSR_FRAGMENT = 'src/config/modes/ssr-workers.ts';
+
+/**
+ * The mode templates the switch renders. `tsconfig.json` excludes them and `eslint.config.js` ignores them, in both
+ * modes: `cloudflare.config.ts` imports `cf`, which static mode removes.
+ */
+const MODE_TEMPLATES = 'src/config/templates/';
 
 /** A static import or re-export's specifier, a side-effect import's, or a dynamic `import('…')`'s. */
 const IMPORT_SPECIFIER =
@@ -131,7 +138,9 @@ async function sourceFiles(dir = ''): Promise<string[]> {
 async function importedPackages(mode: 'static' | 'ssr'): Promise<Map<string, string[]>> {
   const imported = new Map<string, string[]>();
   for (const file of await sourceFiles()) {
-    if (mode === 'static' && file === SSR_FRAGMENT) continue;
+    // An SSR website's `cloudflare.config.ts` is SSR mode's alone: the switch to static deletes it.
+    if (mode === 'static' && (file === SSR_FRAGMENT || file === 'cloudflare.config.ts')) continue;
+    if (file.startsWith(MODE_TEMPLATES)) continue;
     const text = await fs.readFile(path.join(WEBSITE_ROOT, file), 'utf8');
     for (const match of text.matchAll(IMPORT_SPECIFIER)) {
       const name = packageOf(match[1] ?? match[2] ?? match[3] ?? '');
@@ -179,6 +188,7 @@ describe('the packages each mode removes', () => {
 const OLD_SSR_PACKAGE: PackageJson = {
   devDependencies: {
     '@astrojs/cloudflare': 'catalog:',
+    '@cloudflare/vite-plugin': 'catalog:',
     '@cloudflare/workers-types': 'catalog:',
     astro: 'catalog:',
     'workers-og': '^0.0.27',
@@ -200,28 +210,32 @@ const FRESH_PACKAGE: PackageJson = {
 const RENDERER_SPECS = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
 
 describe('resolveDependencyOperations', () => {
-  it('restores the build-time renderer and removes workers-og when an old SSR project switches to SSR again', () => {
+  it('installs cf, restores the build-time renderer and removes workers-og and the Vite plugin when an old SSR project switches to SSR again', () => {
     expect(resolveDependencyOperations('ssr', OLD_SSR_PACKAGE)).toEqual({
-      install: RENDERER_SPECS,
-      remove: ['workers-og'],
+      install: ['cf@catalog:', ...RENDERER_SPECS],
+      remove: ['workers-og', '@cloudflare/vite-plugin'],
     });
   });
 
   it('restores the build-time renderer in an SSR project that has neither it nor workers-og', () => {
     const devDependencies = Object.fromEntries(
       Object.entries(OLD_SSR_PACKAGE.devDependencies ?? {}).filter(
-        ([name]) => name !== 'workers-og',
+        ([name]) => name !== 'workers-og' && name !== '@cloudflare/vite-plugin',
       ),
     );
     expect(resolveDependencyOperations('ssr', { devDependencies })).toEqual({
-      install: RENDERER_SPECS,
+      install: ['cf@catalog:', ...RENDERER_SPECS],
       remove: [],
     });
   });
 
-  it('installs only the adapter pair when a fresh project switches to SSR', () => {
+  it('installs only the adapter, cf and the Workers types when a fresh project switches to SSR', () => {
     expect(resolveDependencyOperations('ssr', FRESH_PACKAGE)).toEqual({
-      install: ['@astrojs/cloudflare@catalog:', '@cloudflare/workers-types@catalog:'],
+      install: [
+        '@astrojs/cloudflare@catalog:',
+        'cf@catalog:',
+        '@cloudflare/workers-types@catalog:',
+      ],
       remove: [],
     });
   });
@@ -229,7 +243,12 @@ describe('resolveDependencyOperations', () => {
   it('restores the renderer and removes the SSR packages when an old SSR project switches to static', () => {
     expect(resolveDependencyOperations('static', OLD_SSR_PACKAGE)).toEqual({
       install: RENDERER_SPECS,
-      remove: ['workers-og', '@astrojs/cloudflare', '@cloudflare/workers-types'],
+      remove: [
+        'workers-og',
+        '@cloudflare/vite-plugin',
+        '@astrojs/cloudflare',
+        '@cloudflare/workers-types',
+      ],
     });
   });
 });
@@ -251,7 +270,12 @@ describe('applyDependencyChange', () => {
   });
 
   it('writes an install into devDependencies, sorted, and leaves absent sections absent', () => {
-    expect(applyDependencyChange(OLD_SSR_PACKAGE, RENDERER_SPECS, ['workers-og'])).toEqual({
+    expect(
+      applyDependencyChange(OLD_SSR_PACKAGE, RENDERER_SPECS, [
+        'workers-og',
+        '@cloudflare/vite-plugin',
+      ]),
+    ).toEqual({
       devDependencies: {
         '@astrojs/cloudflare': 'catalog:',
         '@cloudflare/workers-types': 'catalog:',
@@ -384,7 +408,27 @@ describe('removeStaleModeArtifacts', () => {
   it('names exactly the artifacts a switch invalidates', () => {
     // Pinned as a whole value: this list is the contract the removal keeps, and
     // a silently emptied list would make every assertion below vacuous.
-    expect([...MODE_BUILD_ARTIFACTS]).toEqual(['.wrangler/deploy/config.json']);
+    expect([...MODE_BUILD_ARTIFACTS]).toEqual([
+      '.cloudflare/output',
+      '.wrangler/deploy/config.json',
+    ]);
+  });
+
+  it("removes an SSR build's Build Output, the directory whole, and reports it", async () => {
+    const workerConfig = path.join(
+      root,
+      '.cloudflare/output/v1/workers/default/worker.config.json',
+    );
+    await fs.mkdir(path.dirname(workerConfig), { recursive: true });
+    await fs.writeFile(workerConfig, '{"name":"x"}', 'utf8');
+    const types = path.join(root, '.cloudflare/types/index.d.ts');
+    await fs.mkdir(path.dirname(types), { recursive: true });
+    await fs.writeFile(types, 'export {};', 'utf8');
+
+    expect(await removeStaleModeArtifacts(root)).toEqual(['.cloudflare/output']);
+    await expect(fs.access(path.join(root, '.cloudflare/output'))).rejects.toThrow();
+    // Only the Build Output: the generated types are not a build of the old mode.
+    await expect(fs.access(types)).resolves.toBeUndefined();
   });
 
   it('removes the adapter deploy redirect and reports it', async () => {

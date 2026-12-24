@@ -94,7 +94,7 @@ describe('translate: atomic write and resume', () => {
       expect(temporaries(root)).toEqual([]);
     });
 
-    it('a lock temporary is removed, never renamed over a lock a sync wrote since (gco-devkit#719 review)', async () => {
+    it('a lock temporary is removed, never renamed over a lock a sync wrote since', async () => {
       const { root } = await staged();
       // A lock-only write (the ledger before a call), staged, then the run killed before the rename.
       const killed = readLock(path.join(root, LOCK_FILE));

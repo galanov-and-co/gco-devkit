@@ -75,7 +75,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     //
     // `required: false` is not a style choice. A `required: true` would fail
     // EVERY caller that does not inherit — and destroy the `github.token`
-    // fallback that is this plan's one-step backout.
+    // fallback that is the one-step backout.
     //
     // THE THREE SECURITY-SCAN REUSABLES ARE DELIBERATELY ABSENT, and the reason
     // is a property of their bodies rather than a category exemption:

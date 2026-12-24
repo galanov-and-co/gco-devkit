@@ -1,4 +1,4 @@
-// The owner's fal key for the paid live cases (from Phase 6): read from the file `AGENT_LIVE_FAL_KEY_FILE` names,
+// The owner's fal key for the paid live cases: read from the file `AGENT_LIVE_FAL_KEY_FILE` names,
 // which holds one `FAL_KEY=` line. Only this line is read; the key is passed in code, never through the environment.
 import { readFileSync } from 'node:fs';
 

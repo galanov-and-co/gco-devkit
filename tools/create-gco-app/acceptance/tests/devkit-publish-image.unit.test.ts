@@ -1,5 +1,5 @@
 /**
- * UNIT — R13 image publishing (hub host plan 6.6, 6.7), EXECUTED against a stub registry.
+ * UNIT — image publishing, EXECUTED against a stub registry.
  *
  * WHAT IS PINNED.
  *   - `.github/actions/publish-image/publish-image.sh`, run under real bash with `docker` stubbed by a
@@ -20,7 +20,7 @@
  *     `server/postgres/<db>` path is a database package even with a `package.json`, and its image is
  *     `{repo}/postgres-<db>` at the release-please manifest's version.
  *
- * WHAT IS NOT. The registry: real GHCR behaviour is read after merge, by the DoD 6.7 re-runs (a
+ * WHAT IS NOT. The registry: real GHCR behaviour is read after merge, by re-running a publish (a
  * re-run on an existing exact tag is red naming it; the moving tag reads one digest before and
  * after). `docker buildx imagetools inspect` printing `ERROR: <ref>: not found` with exit 1 for an
  * absent tag is the shape the stub copies (read 2026-10-16 against docker.io and ghcr.io).

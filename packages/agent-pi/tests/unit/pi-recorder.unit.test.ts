@@ -1,4 +1,4 @@
-// Pi's live recorder (D3) over the replay server: what it writes for a whole stream, a stream the adapter cut, a
+// Pi's live recorder over the replay server: what it writes for a whole stream, a stream the adapter cut, a
 // refused connection and an error status, and the order it keeps between a run's concurrent requests.
 import { afterEach, describe, expect, it } from 'vitest';
 

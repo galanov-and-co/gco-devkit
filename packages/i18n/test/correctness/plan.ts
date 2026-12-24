@@ -1,10 +1,10 @@
 /**
  * The correctness suite's plan for one engine, built in Node from the registry: each language's number and date
  * formatted at the locale its set resolves to, its plural probe where it has CLDR rules the engine ships or selects
- * through its plural locale, and the always-other probe for every `plurals: other` language. Where the app loads a set's FormatJS data in that runtime
- * under D13's option B (Node's and a Worker's gaps, a browser page's allowlist misses), the plan carries the data
- * and FormatJS's own output for it, computed here in Node; otherwise the engine's `Intl` is expected. A set neither
- * shipped nor loaded is skipped and listed.
+ * through its plural locale, and the always-other probe for every `plurals: other` language. Where the app loads a
+ * set's FormatJS data in that runtime (Node's and a Worker's gaps, a browser page's allowlist misses), the plan
+ * carries the data and FormatJS's own output for it, computed here in Node; otherwise the engine's `Intl` is
+ * expected. A set neither shipped nor loaded is skipped and listed.
  */
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { NumberFormat } from '@formatjs/intl-numberformat';
@@ -91,7 +91,7 @@ function languageCase(language: RegistryLanguage, engine: Engine, skipped: Skipp
   if (language.plurals === 'other') entry.plural = 'other';
   else if (pluralLocale !== undefined || ships('plural')) {
     // The engine's own selection is the reference: with the language's tag where the engine claims it, with its
-    // plural locale where it does not (decisions.md PD-140). The suite asks the engine it runs in which.
+    // plural locale where it does not. The suite asks the engine it runs in which.
     const locale = resolveFormatLocale(code, 'plural');
     const unclaimed = PLURAL_LOCALES[code];
     const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;

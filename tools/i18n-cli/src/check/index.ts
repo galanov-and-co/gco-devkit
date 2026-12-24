@@ -3,7 +3,7 @@
  * stale (a transliterated value its source language's value has moved on from included), orphan, empty, context-less
  * (the preflight's Catalogs row), invalid, unreviewed, stale sync output and a shipped language over the qualification
  * threshold; then the repository budget, and scope shrink against `--base`.
- * `--class` runs one class (decisions.md PD-43: lefthook's `commit-msg` runs scope shrink alone).
+ * `--class` runs one class (lefthook's `commit-msg` runs scope shrink alone).
  */
 import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
@@ -78,7 +78,7 @@ function languageProblems(tag: string, catalog: TranslationCatalog, { ready, kee
   const add = (key: string, problem: string, { fix, cls = 'invalid' }: { fix: string; cls?: CheckClass }): void =>
     void problems.push({ file, key, language: tag, problem, fix, class: cls });
   const pseudo = isPseudo(tag);
-  // translate writes a pseudo-locale's catalog from English, so none of its values is corrected by hand (PD-111).
+  // translate writes a pseudo-locale's catalog from English, so none of its values is corrected by hand.
   const fix = pseudo ? RETRANSLATE : `correct it, marking it "manual": true, or ${RETRANSLATE}`;
   const compiled = compileTranslation(catalog, { locale: tag, source: ready.source });
   for (const { key, problem } of compiled.problems) {
@@ -237,8 +237,7 @@ export function check(product: Product, options: CheckOptions = {}): Problem[] {
 
 /**
  * `check --class budget` or `--class scope-shrink` for the product at `root`, reading only the spec and git: the
- * `commit-msg` hook's path, which must stay within PD-13's 3 s at 216 languages, so it never parses a catalog or the
- * lock.
+ * `commit-msg` hook's path, which must stay within 3 s at 216 languages, so it never parses a catalog or the lock.
  */
 export function checkGitClass(root: string, only: 'budget' | 'scope-shrink', options: CheckOptions = {}): Problem[] {
   if (only === 'scope-shrink') {

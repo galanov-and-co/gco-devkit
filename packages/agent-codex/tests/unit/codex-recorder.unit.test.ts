@@ -1,4 +1,4 @@
-// The live recorder (D3) over the scripted app-server: the machine's MCP server names stay off its frames.
+// The live recorder over the scripted app-server: the machine's MCP server names stay off its frames.
 import { describe, expect, it } from 'vitest';
 
 import { createCodexHarness } from '../../src/adapter.js';
@@ -41,7 +41,7 @@ async function recordOne(
   await session.close();
 }
 
-describe('recordingTransport (D3)', () => {
+describe('recordingTransport', () => {
   it('records the machine’s MCP server names as server-<n>, the same in config/read, thread/start and the probe', async () => {
     const factory = fakeCodex(script);
     const recorder = recordingTransport(factory);

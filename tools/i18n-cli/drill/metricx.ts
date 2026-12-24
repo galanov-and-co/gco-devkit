@@ -1,10 +1,9 @@
 /**
- * Arm 3's scorer (phase-12-drill.md "Quality checks"): MetricX-24 Hybrid in QE mode (google-research/metricx,
- * Apache-2.0; an empty reference, the input `source: … candidate: …` as its `predict.py` builds it), run as GlotLID is
- * (phase-3-spikes.md S7, PD-86): a `uv run` child process loaded once and spoken to in JSON lines, its environment
- * under the user cache directory, outside the tool. After loading it prints `{"ready": true, "loadSeconds": …}`, then
- * answers each `{"source": …, "hypothesis": …}` line with `{"score": …}` (0 best, 25 worst); `{"stats": true}` answers
- * the peak resident memory.
+ * Arm 3's scorer: MetricX-24 Hybrid in QE mode (google-research/metricx, Apache-2.0; an empty reference, the input
+ * `source: … candidate: …` as its `predict.py` builds it), run as GlotLID is: a `uv run` child process loaded once
+ * and spoken to in JSON lines, its environment under the user cache directory, outside the tool. After loading it
+ * prints `{"ready": true, "loadSeconds": …}`, then answers each `{"source": …, "hypothesis": …}` line with `{"score":
+ * …}` (0 best, 25 worst); `{"stats": true}` answers the peak resident memory.
  *
  * `pnpm exec tsx drill/metricx.ts probe <segments.jsonl> <out.json> [variant…]` tries each bfloat16 variant in order
  * and keeps the first that loads and scores every segment, recording its load time, peak memory and rate. A variant

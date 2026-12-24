@@ -58,7 +58,7 @@
  *    under `javascript`; the few KB that hydrate the custom element are counted in
  *    the document row.
  *  - SSR mode (`output: 'server'`) writes no page into `dist/`.  There the check
- *    reads the pages the built Worker serves under `wrangler dev`, every page of
+ *    reads the pages the built Worker serves under `astro preview`, every page of
  *    its sitemap and of the build's page list (`dist/[<name>/]server-pages.json`),
  *    beside a copy of the client assets (`scripts/served-pages.ts`).  A route
  *    with a parameter besides `locale` is in neither list, so it is not measured.

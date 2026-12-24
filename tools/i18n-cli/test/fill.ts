@@ -1,7 +1,7 @@
 /**
- * Test, bench and E2E helper: writes what `translate` (Phase 9) will write, without a model. Every catalog in the
- * product's sets gets a value for every English key, in the language's own script, with the lock entries and catalog
- * hashes translate records. Deterministic, so a fixture filled twice is byte-identical.
+ * Test, bench and E2E helper: writes what `translate` will write, without a model. Every catalog in the product's
+ * sets gets a value for every English key, in the language's own script, with the lock entries and catalog hashes
+ * translate records. Deterministic, so a fixture filled twice is byte-identical.
  */
 import { LANGUAGES, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { readFileSync, writeFileSync } from 'node:fs';

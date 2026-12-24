@@ -3,6 +3,7 @@
   "version": "2.0.2",
   "type": "module",
   "description": "Capture animation frames from a browser using Playwright and FFmpeg",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",

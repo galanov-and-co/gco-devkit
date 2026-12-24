@@ -1,9 +1,9 @@
-// The fake harness's script: what each attempt plays (D2). Published with the fake by `./testing`.
+// The fake harness's script: what each attempt plays. Published with the fake by `./testing`.
 import type { Cost, Usage } from '../contracts.js';
 import type { ErrorKind } from '../errors.js';
 
 export type FakeStep =
-  /** Emitted on its own before the first text, tool call or turn end; explicit only to place it (D29 S1). */
+  /** Emitted on its own before the first text, tool call or turn end; explicit only to place it. */
   | { type: 'acknowledged' }
   | { type: 'text'; delta: string }
   /**
@@ -11,7 +11,7 @@ export type FakeStep =
    * plays, so a script can name ids the run issued earlier.
    */
   | { type: 'toolCall'; name: string; args: unknown }
-  /** A vendor built-in tool call: the core sees nothing of it but the `acknowledged` before it (D5, D29 S1). */
+  /** A vendor built-in tool call: the core sees nothing of it but the `acknowledged` before it. */
   | { type: 'builtinToolCall' }
   | {
       type: 'turnEnd';
@@ -71,9 +71,9 @@ export interface FakeAttempt {
   messages?: { accepted: boolean; delayMs?: number; after?: Promise<void> }[];
   /** `after` holds the settling until it settles; else `delayMs`. */
   close?: { delayMs?: number; after?: Promise<void>; reject?: string };
-  /** The id `acknowledged` carries: default the spec's `resumeId`, else `<harness>-s<n>` (D29 S1). */
+  /** The id `acknowledged` carries: default the spec's `resumeId`, else `<harness>-s<n>`. */
   sessionId?: string;
-  /** An adapter bug: plays its text, tool calls and turn ends with no `acknowledged` before them (D29 S1). */
+  /** An adapter bug: plays its text, tool calls and turn ends with no `acknowledged` before them. */
   skipsAcknowledged?: boolean;
   /** Called inside `start()`, before it returns: a test's way to act while the core waits on the call. */
   onStart?: () => void;

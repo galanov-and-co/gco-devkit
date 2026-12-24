@@ -1,20 +1,20 @@
 /**
  * A lock file's hold: one process at a time reads, changes and writes `i18n/translate.lock`. Scoped syncs run
  * concurrently (lefthook's parallel hooks, `pnpm -r`), and each must apply its changes to the lock as the last writer
- * left it (gco-devkit#715 review, decisions.md PD-114).
+ * left it.
  *
- * The hold is a file, created by hard-linking a fully written temporary to its name: `link` fails when the name exists,
- * so exactly one process creates it, and a reader never sees it half written. It names the holder's pid, host and a
- * token, and the holder removes it when done. Where it lives depends on the lock's path alone (`holdFileOf`): for a
- * lock in a folder named `i18n`, a product's, it is `.i18n.<name>.held` in that folder's parent, the product root,
- * because builds copy `i18n/` and a dev stack rebuilds every image on any change there (decisions.md PD-119), so a run
- * that changes nothing must touch nothing in it. For a lock in any other folder (`lock import --into` takes any path)
- * it is `.<name>.held` beside the lock, so the hold never needs a folder the lock's writer may not own. A
- * waiter writes its temporary once and links it on each attempt, so polling leaves nothing behind. A waiter killed
- * while waiting (SIGKILL, or a SIGINT, whose default handler skips `finally`) leaves its temporary,
- * `<hold>.<pid>.<id>.tmp`; the next `takeHold` removes every such temporary whose pid is no longer a process, unless it
- * names another host. A waiter whose temporary was removed all the same (one in another PID namespace with this
- * hostname) writes it again before it links.
+ * The hold is a file, created by hard-linking a fully written temporary to its name: `link` fails when the name
+ * exists, so exactly one process creates it, and a reader never sees it half written. It names the holder's pid, host
+ * and a token, and the holder removes it when done. Where it lives depends on the lock's path alone (`holdFileOf`):
+ * for a lock in a folder named `i18n`, a product's, it is `.i18n.<name>.held` in that folder's parent, the product
+ * root, because builds copy `i18n/` and a dev stack rebuilds every image on any change there, so a run that changes
+ * nothing must touch nothing in it. For a lock in any other folder (`lock import --into` takes any path) it is
+ * `.<name>.held` beside the lock, so the hold never needs a folder the lock's writer may not own. A waiter writes its
+ * temporary once and links it on each attempt, so polling leaves nothing behind. A waiter killed while waiting
+ * (SIGKILL, or a SIGINT, whose default handler skips `finally`) leaves its temporary, `<hold>.<pid>.<id>.tmp`; the
+ * next `takeHold` removes every such temporary whose pid is no longer a process, unless it names another host. A
+ * waiter whose temporary was removed all the same (one in another PID namespace with this hostname) writes it again
+ * before it links.
  *
  * A holder killed while holding leaves the file. A waiter on the same host whose `kill(pid, 0)` finds no such process
  * removes it, under a second hold (the hold's name with `.steal.held` for `.held`) and only when the file still carries

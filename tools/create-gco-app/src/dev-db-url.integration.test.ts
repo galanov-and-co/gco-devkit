@@ -175,7 +175,7 @@ describe.each(cases)("the Go Makefile's DB_URL default is the dev stack's databa
   });
 
   it('gives way to DB_URL from the command line or the environment', () => {
-    const other = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
+    const other = 'postgres://someone:secret@db.example.test:5433/elsewhere?sslmode=require';
     expect(makeDbUrl(serviceDir(), {}, [`DB_URL=${other}`])).toBe(other);
     expect(makeDbUrl(serviceDir(), { DB_URL: other })).toBe(other);
   });
@@ -194,7 +194,7 @@ describe.each(cases)("the Go Makefile's DB_URL default is the dev stack's databa
         expect(run.calls, `${target}, ${how}`).toBe('');
       }
       // The counterpart: with DB_URL set, the target runs the tools, so the refusal above is the empty URL's.
-      const other = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
+      const other = 'postgres://someone:secret@db.example.test:5433/elsewhere?sslmode=require';
       const run = await makeMigrate(serviceDir(), target, {}, [`DB_URL=${other}`]);
       expect(run.status, `${target}: ${run.output}`).toBe(0);
       expect(run.output).not.toContain(EMPTY_DB_URL_REFUSAL);
@@ -232,7 +232,7 @@ describe.each(cases)("postgres-migrate's local database is the dev stack's datab
   });
 
   it('gives way to DB_URL', () => {
-    const other = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
+    const other = 'postgres://someone:secret@db.example.test:5433/elsewhere?sslmode=require';
     const status = postgresMigrate(packageDir(), 'status', { DB_URL: other });
     expect(status.status, status.output).toBe(0);
     expect(status.urls).toEqual([other]);
@@ -270,7 +270,7 @@ describe.each(cases)("the Go Makefile runs the goose the installed postgres-migr
   const serviceDir = (): string => path.join(projectDir, 'server', 'api');
   const pinFile = (): string =>
     path.join(projectDir, 'server', 'postgres', db, 'node_modules', '@galanov-and-co', 'postgres-migrate', 'goose-version');
-  const DB = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
+  const DB = 'postgres://someone:secret@db.example.test:5433/elsewhere?sslmode=require';
   // Another release's pin, as a lockfile refresh would install it: never the one this checkout publishes.
   const PLANTED = 'v3.26.0';
 

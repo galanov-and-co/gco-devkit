@@ -1,4 +1,4 @@
-// Text and image input (RFC §10): the harness gets the run's input as given.
+// Text and image input: the harness gets the run's input as given.
 import { crc32, deflateSync } from 'node:zlib';
 import { expect } from 'vitest';
 
