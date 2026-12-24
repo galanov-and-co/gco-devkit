@@ -18,6 +18,7 @@
       "packages/eslint-rules",
       "packages/issues",
       "packages/llm",
+      "packages/mail",
       "packages/openapi-toolkit",
       "packages/vitest-no-skips",
       "packages/workers-logging",

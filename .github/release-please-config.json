@@ -90,6 +90,12 @@
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["packages/llm/tests"]
     },
+    "packages/mail": {
+      "release-type": "node",
+      "component": "mail",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/mail/tests"]
+    },
     "packages/agent": {
       "release-type": "node",
       "component": "agent",
