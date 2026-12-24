@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/failed-queue",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "Shows a project's failed Cloudflare queues, looks at their messages, and sends them all again",
   "license": "Apache-2.0",
