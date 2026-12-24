@@ -21,6 +21,10 @@ export interface Component {
   bindings?: Binding[];
   /** A worker's role: `durable-object` for a host of Durable Object classes, else an HTTP worker. */
   role?: string;
+  /** The area a backend serves its API at, `/api/<area>`. As written; the `api-areas` rule checks it. */
+  area?: unknown;
+  /** `true` on a backend with no public address. As written. */
+  internal?: unknown;
   /** A host's Durable Object class names. */
   classes?: string[];
   /** As written. A worker carries i18n only with `true`; see `carriesI18n`. */

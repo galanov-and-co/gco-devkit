@@ -1,0 +1,114 @@
+[
+  {
+    "name": "a Worker, a Go service, a nested area and an internal component",
+    "components": [
+      { "type": "worker", "name": "user-api", "area": "user" },
+      { "type": "go", "name": "bill", "area": "billing" },
+      { "type": "worker", "name": "session-api", "area": "user/session" },
+      { "type": "worker", "name": "owner-api", "internal": true }
+    ],
+    "specs": { "user.yaml": ["/health", "/v1/me"] },
+    "refused": [],
+    "message": ""
+  },
+  {
+    "name": "neither an area nor internal",
+    "components": [{ "type": "worker", "name": "user-api" }],
+    "refused": ["user-api"],
+    "message": "needs --area <area>, to serve at /api/<area>, or --internal, for no public address"
+  },
+  {
+    "name": "both an area and internal",
+    "components": [{ "type": "go", "name": "bill", "area": "billing", "internal": true }],
+    "refused": ["bill"],
+    "message": "takes one of --area and --internal, not both"
+  },
+  {
+    "name": "an area on a host of Durable Object classes",
+    "components": [{ "type": "worker", "name": "tenant", "role": "durable-object", "classes": ["Tenant"], "area": "tenant" }],
+    "refused": ["tenant"],
+    "message": "only an HTTP Worker or a Go service serves an API"
+  },
+  {
+    "name": "internal on a website",
+    "components": [{ "type": "website", "name": "main", "internal": true }],
+    "refused": ["main"],
+    "message": "only an HTTP Worker or a Go service serves an API"
+  },
+  {
+    "name": "one area on two components",
+    "components": [
+      { "type": "worker", "name": "user-api", "area": "user" },
+      { "type": "go", "name": "people", "area": "user" }
+    ],
+    "refused": ["user-api", "people"],
+    "message": "area \"user\" is"
+  },
+  {
+    "name": "an area that starts with a slash",
+    "components": [{ "type": "worker", "name": "user-api", "area": "/user" }],
+    "refused": ["user-api"],
+    "message": "is not one plain segment"
+  },
+  {
+    "name": "an area with a capital letter",
+    "components": [{ "type": "worker", "name": "user-api", "area": "User" }],
+    "refused": ["user-api"],
+    "message": "is not one plain segment"
+  },
+  {
+    "name": "an area that is a path parameter",
+    "components": [{ "type": "worker", "name": "user-api", "area": "{user}" }],
+    "refused": ["user-api"],
+    "message": "is not one plain segment"
+  },
+  {
+    "name": "an area of three segments",
+    "components": [{ "type": "worker", "name": "user-api", "area": "user/session/device" }],
+    "refused": ["user-api"],
+    "message": "is not one plain segment"
+  },
+  {
+    "name": "an area whose spec would be another file of packages/openapi",
+    "components": [{ "type": "worker", "name": "shared", "area": "common" }],
+    "refused": ["shared"],
+    "message": "is reserved: packages/openapi/common.yaml is another file"
+  },
+  {
+    "name": "a nested area named after a version",
+    "components": [{ "type": "worker", "name": "next", "area": "user/v2" }],
+    "refused": ["next"],
+    "message": "serves its own health probe and versions"
+  },
+  {
+    "name": "a nested area whose name the parent's spec uses first",
+    "components": [
+      { "type": "worker", "name": "user-api", "area": "user" },
+      { "type": "worker", "name": "session-api", "area": "user/session" }
+    ],
+    "specs": { "user.yaml": ["/health", "/session/{id}"] },
+    "refused": ["user-api", "session-api"],
+    "message": "packages/openapi/user.yaml has a path that starts with /session"
+  },
+  {
+    "name": "a nested area while a path of the parent starts with a parameter",
+    "components": [
+      { "type": "worker", "name": "user-api", "area": "user" },
+      { "type": "go", "name": "session-api", "area": "user/session" }
+    ],
+    "specs": { "user.yaml": ["/health", "/{tenant}/me"] },
+    "refused": ["user-api", "session-api"],
+    "message": "packages/openapi/user.yaml starts with {tenant}, a path parameter"
+  },
+  {
+    "name": "a parameter that is not the parent's first segment, and another area's paths",
+    "components": [
+      { "type": "worker", "name": "user-api", "area": "user" },
+      { "type": "worker", "name": "bill", "area": "billing" },
+      { "type": "worker", "name": "session-api", "area": "user/session" }
+    ],
+    "specs": { "user.yaml": ["/v1/{session}"], "billing.yaml": ["/{tenant}", "/session"] },
+    "refused": [],
+    "message": ""
+  }
+]
