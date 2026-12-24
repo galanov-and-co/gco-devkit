@@ -4,10 +4,10 @@ import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Keeps a website's staging pages out of search indexes when the project has several websites.
+ * Keeps a website's staging pages out of search indexes when it shares its host with others.
  *
- * Cloudflare reads `_headers` only at the root of a Worker's assets directory. A sole website's
- * `public/_headers` lands there, but with several websites each build emits under
+ * Cloudflare reads `_headers` only at the root of a Worker's assets directory. The `public/_headers`
+ * of a website alone on its host lands there, but several websites on one host each build under
  * `dist/<name>/`, where Cloudflare ignores the file and serves it as a public asset instead.
  * This integration writes the rule to the assets root after the build: `dist/` in static mode,
  * the Build Output's assets directory in SSR mode. There the Cloudflare adapter writes its own `_headers`

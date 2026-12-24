@@ -108,7 +108,7 @@ export default defineConfig({
   ...modeConfig.astro,
   integrations: [
 <% if (!site.atRoot) { -%>
-    // A sole website's `public/_headers` reaches the assets root; this one's would not.
+    // `public/_headers` reaches the assets root only for a website alone on its host, which this one is not.
     stagingNoindexHeaders(pkg.config.STAGING_SITE_URL),
 <% } -%>
     // The resolved config declares no `i18n.fallback` (`src/i18n/no-fallback.ts`).

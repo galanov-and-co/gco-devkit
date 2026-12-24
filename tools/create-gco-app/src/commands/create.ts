@@ -331,7 +331,7 @@ export function resolveWebsiteDomains(values: readonly string[], websites: reado
     if (!websites.includes(website)) {
       throw new Error(`--website-domain names "${website}", which is not a website this command creates.`);
     }
-    if (website in domains) throw new Error(`--website-domain names "${website}" twice.`);
+    if (Object.hasOwn(domains, website)) throw new Error(`--website-domain names "${website}" twice.`);
     domains[website] = value.slice(separator + 1);
   }
   return domains;

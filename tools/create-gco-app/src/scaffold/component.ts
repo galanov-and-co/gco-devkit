@@ -119,7 +119,7 @@ export async function removeUnchangedSoleWebsiteFiles(
 }
 
 /**
- * Files a website's `astro.config.ts` imports only once the project has several websites.
+ * Files a website's `astro.config.ts` imports only once several websites share the project's domain.
  *
  * A website scaffolded before one of them existed lacks it, and the 1 → 2 rebase re-renders
  * its `astro.config.ts` with the import, so `rebaseSiblingWebsites` in `src/add.ts` writes any

@@ -303,12 +303,16 @@ async function assertWebsiteHost(scaffold: GeneratedScaffold, website: ScenarioW
   expect(robots, `${label}: robots.txt sitemap origin`).toContain(`Sitemap: https://${host}${base}sitemap-index.xml`);
 
   const routePaths = website.atRoot ? ['/*'] : [`/${website.name}`, `/${website.name}/*`];
-  const routes = (routeHost: string): string =>
-    `routes = [ ${routePaths.map((p) => `{ pattern = "${routeHost}${p}", zone_name = "${zone}" }`).join(', ')} ]`;
-  for (const template of ['wrangler.static.template.toml', 'wrangler.template.toml']) {
-    const wrangler = await read(scaffold, website.dir, 'src', 'config', 'templates', template);
-    expect(wrangler, `${label}: ${template} production routes`).toContain(routes(host));
-    expect(wrangler, `${label}: ${template} staging routes`).toContain(routes(`staging.${host}`));
+  const staticConfig = await read(scaffold, website.dir, 'src', 'config', 'templates', 'wrangler.static.template.toml');
+  for (const [mode, routeHost] of [['production', host], ['staging', `staging.${host}`]] as const) {
+    const patterns = routePaths.map((p) => `${routeHost}${p}`);
+    expect(staticConfig, `${label}: wrangler.static.template.toml ${mode} routes`).toContain(
+      `routes = [ ${patterns.map((pattern) => `{ pattern = "${pattern}", zone_name = "${zone}" }`).join(', ')} ]`,
+    );
+    const worker = await resolvedWorker(path.join(scaffold.projectDir, website.dir), mode);
+    expect(worker['triggers'], `${label}: cloudflare.config.ts ${mode} routes`).toEqual(
+      patterns.map((pattern) => ({ type: 'fetch', pattern, zone })),
+    );
   }
 
   // Cloudflare reads `_headers` at the assets root alone, which is a website's `dist/` only at the root of its host.
@@ -371,7 +375,7 @@ describe('structure — website base follows the website count, in lockstep with
     if (websites.length === 0) continue;
 
     for (const mode of ['create', 'add'] as const) {
-      it(`${scenario.slug} (${mode}): every website carries the pair its host implies`, async () => {
+      it(`${scenario.slug} (${mode}): every website carries the pair its count implies`, async () => {
         const scaffold = (mode === 'create' ? created : added).get(scenario.slug)!;
         expect(scaffold.mode).toBe(mode);
 

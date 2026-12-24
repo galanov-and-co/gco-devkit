@@ -375,7 +375,7 @@ describe('website base — a website with a domain of its own renders as the onl
   it('a subdomain of the project domain renders as its own root, routed through the project zone', async () => {
     const sub: Component = { ...MAIN, domain: 'console.example.com' };
     const rendered = await renderTemplate(
-      path.join(WEBSITE_TEMPLATE_DIR, 'src/config/templates/wrangler.template.toml.eta'),
+      path.join(WEBSITE_TEMPLATE_DIR, 'src/config/templates/wrangler.static.template.toml.eta'),
       contextFor([ADMIN, sub, { type: 'website', name: 'docs', path: 'website/docs' }]),
     );
     expect(rendered).toContain('run_worker_first = ["/"]');
@@ -392,4 +392,3 @@ describe('website base — a website with a domain of its own renders as the onl
     expect(rendered).toContain("outDir: 'dist/',");
   });
 });
-
