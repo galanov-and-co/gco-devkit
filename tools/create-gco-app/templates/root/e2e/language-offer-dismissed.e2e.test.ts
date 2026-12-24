@@ -7,15 +7,16 @@ import { shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
  * The proof that this suite runs with the website's suggestion line dismissed (`helpers/offer-dismissed.ts`): on a
  * page of each website in a language other than the browser's, under the suite's own setup, the line stays hidden
  * and no offer file is fetched. Without the dismissal the module would fetch one there in static mode, and the server
- * would render one in SSR mode, since the browser's language (`en-US`) differs from the page's.
+ * would render one in SSR mode, since the browser's language (`en-US`) differs from the page's. A website that serves
+ * English alone has no such page, so it registers no such test.
  */
 for (const website of WEBSITES) {
+  const tag = shippedLanguages(website).find((shipped) => shipped.split('-')[0] !== 'en');
+  if (tag === undefined) continue;
   test(`${website.name}: the suggestion line stays dismissed on a page in another language @smoke`, async ({
     context,
     page,
   }) => {
-    const tag = shippedLanguages(website).find((shipped) => shipped.split('-')[0] !== 'en');
-    if (tag === undefined) throw new Error(`${website.name} ships no language but English`);
     const browserLanguage = await page.evaluate(() => navigator.languages[0]);
     expect(browserLanguage?.split('-')[0], 'the browser language').not.toBe(tag.split('-')[0]);
     expect(await context.cookies(), 'the dismissal cookie').toContainEqual(

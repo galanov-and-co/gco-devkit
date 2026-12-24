@@ -345,6 +345,37 @@ export function vitestTestFailure(
 }
 
 /**
+ * Each test of the one file whose reported path ends with `fileSuffix`, its
+ * title mapped to its status (`passed`, `failed`, `skipped`…), from a vitest
+ * JSON report. Empty when the file is absent or no report parses. A file whose
+ * tests depend on what the project ships registers a different set per shape,
+ * and this is what names the set that ran, where a count could not.
+ */
+export function vitestTestStatuses(
+  result: CommandResult | VitestJsonResult,
+  fileSuffix: string,
+): Record<string, string> {
+  const statuses: Record<string, string> = {};
+  const parsed = extractJson(jsonReportText(result));
+  if (!parsed || typeof parsed !== 'object') return statuses;
+  const testResults = (parsed as { testResults?: unknown }).testResults;
+  if (!Array.isArray(testResults)) return statuses;
+  for (const entry of testResults) {
+    if (!entry || typeof entry !== 'object') continue;
+    const name = (entry as { name?: unknown }).name;
+    if (typeof name !== 'string' || !name.replace(/\\/g, '/').endsWith(fileSuffix)) continue;
+    const assertions = (entry as { assertionResults?: unknown }).assertionResults;
+    if (!Array.isArray(assertions)) continue;
+    for (const assertion of assertions) {
+      if (!assertion || typeof assertion !== 'object') continue;
+      const { title, status } = assertion as { title?: unknown; status?: unknown };
+      if (typeof title === 'string' && typeof status === 'string') statuses[title] = status;
+    }
+  }
+  return statuses;
+}
+
+/**
  * Count `@smoke`-tagged Playwright tests from a Playwright JSON report. The
  * bug this catches was `test:e2e:smoke` matching ZERO tests because no `@smoke` tag
  * existed; this counts the tests Playwright actually SELECTED (every suite/spec
