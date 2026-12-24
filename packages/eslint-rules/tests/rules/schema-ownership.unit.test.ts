@@ -5,8 +5,12 @@
  * a worker bound to two D1 databases checks the modules' imports from both.
  */
 
+import * as tsParser from "@typescript-eslint/parser";
 import { Linter, RuleTester } from "eslint";
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 
 import rule from "../../dist/plugin/rules/schema-ownership.js";
 
@@ -20,7 +24,6 @@ const ruleTester = new RuleTester({
 const defaultOptions = [
   {
     schemaPaths: ["@d1/main/schema"],
-    allowBareImport: ["billing"],
     exemptDirs: ["shared", "middleware", "test-utils", "test-config"],
   },
 ];
@@ -40,13 +43,6 @@ ruleTester.run("schema-ownership", rule, {
     {
       code: schemaImport("@d1/main/schema/users"),
       filename: "/project/src/users/profile/repository.ts",
-      options: defaultOptions,
-    },
-
-    // Module in allowBareImport list using bare import
-    {
-      code: schemaImport("@d1/main/schema"),
-      filename: "/project/src/billing/invoices.ts",
       options: defaultOptions,
     },
 
@@ -132,7 +128,7 @@ ruleTester.run("schema-ownership", rule, {
       ],
     },
 
-    // Module using bare import when not in allowBareImport list
+    // Module using a bare import
     {
       code: schemaImport("@d1/main/schema"),
       filename: "/project/src/users/repository.ts",
@@ -189,7 +185,6 @@ ruleTester.run("schema-ownership", rule, {
 const twoDatabaseOptions = [
   {
     schemaPaths: ["@d1/main/schema", "@d1/audit/schema"],
-    allowBareImport: ["billing"],
     exemptDirs: ["middleware"],
   },
 ];
@@ -207,13 +202,6 @@ ruleTester.run("schema-ownership with two schema paths", rule, {
     {
       code: schemaImport("@d1/audit/schema/users"),
       filename: "/project/src/users/repository.ts",
-      options: twoDatabaseOptions,
-    },
-
-    // allowBareImport holds for the second database's bare import too
-    {
-      code: schemaImport("@d1/audit/schema"),
-      filename: "/project/src/billing/invoices.ts",
       options: twoDatabaseOptions,
     },
 
@@ -403,6 +391,65 @@ ruleTester.run("schema-ownership with nested schema paths", rule, {
   ],
 });
 
+/** The one function of the tests' project that may use another module's tables. */
+const LISTED = {
+  file: "orders/repository.ts",
+  function: "ordersWithBuyers",
+  tables: ["users__profile"],
+  reason: "one read for the order list",
+};
+
+describe("schema-ownership and the listed cross-module queries", () => {
+  // Real directories: `users__x` in a string is a table only where `src/users/` exists
+  const project = mkdtempSync(join(tmpdir(), "schema-ownership-"));
+  for (const module of ["orders", "users"]) mkdirSync(join(project, "src", module), { recursive: true });
+  afterAll(() => rmSync(project, { recursive: true, force: true }));
+
+  const IMPORT = "import { profile } from '#schema/users';\n";
+  const listedFn = (body: string) => `export async function ordersWithBuyers(db: Db) { ${body} }\n`;
+  const USE = listedFn("return db.select().from(profile);");
+  const RAW = listedFn("return db.all(sql`SELECT * FROM users__profile`);");
+  const gone = "listedFunctionGone";
+
+  it.each<[string, string, string[], string[], string?]>([
+    // what, code, messages with no list, messages with the function listed, file
+    ["an import of another module's table", IMPORT + USE, ["wrongDomain"], []],
+    ["another module's table named in SQL", RAW, ["unlistedTable"], []],
+    ["another module's table in a string", listedFn("return db.run('DELETE FROM users__profile');"), ["unlistedTable"], []],
+    ["an arrow function", `${IMPORT}export const ordersWithBuyers = () => db.select().from(profile);`, ["wrongDomain"], []],
+    ["a renamed import", "import { profile as p } from '#schema/users';\n" + listedFn("return p;"), ["wrongDomain"], []],
+    ["the listed function gone", `${IMPORT}export function buyers() { return profile; }`, ["wrongDomain"], [gone, "unlistedTable"]],
+    ["a second function using the table", `${IMPORT}${USE}function other() { return profile; }`, ["wrongDomain"], ["unlistedTable"]],
+    ["a use outside any function", `${IMPORT}${USE}export const p = profile;`, ["wrongDomain"], ["unlistedTable"]],
+    ["a table the entry does not name", "import { profile, auditLog } from '#schema/users';\n" + listedFn("return [profile, auditLog];"), ["wrongDomain"], ["unlistedTable"]],
+    ["an SQL table the entry does not name", listedFn("return sql`SELECT * FROM users__profile, users__email`;"), ["unlistedTable", "unlistedTable"], ["unlistedTable"]],
+    ["an import nothing uses", IMPORT + listedFn(""), ["wrongDomain"], ["unlistedTable"]],
+    ["a namespace import", "import * as users from '#schema/users';\n" + listedFn("return users.profile;"), ["wrongDomain"], ["wrongDomain"]],
+    ["a re-export", "export { profile } from '#schema/users';\n" + listedFn(""), ["wrongDomain"], ["wrongDomain"]],
+    ["the bare schema", "import { profile } from '#schema';\n" + USE, ["bareImportForbidden"], ["bareImportForbidden"]],
+    ["the listed function in another file", IMPORT + USE, ["wrongDomain"], ["wrongDomain"], "orders/other.ts"],
+    ["its own table, in SQL", listedFn("return sql`SELECT * FROM orders__order`;"), [], []],
+    ["a name no module owns", listedFn("return ['card__title', '__typename', 'x-users__profile'];"), [], []],
+    ["a foreign key to another module's table", "import { profile } from '../users/schema.js';\nexport const order = t('orders__order', { user: text('user').references(() => profile.id) });", [], [], "orders/schema.ts"],
+  ])("%s", (_what, code, unlisted, listed, file = LISTED.file) => {
+    const lint = (crossModuleQueries: unknown[]) =>
+      new Linter({ cwd: project })
+        .verify(
+          code,
+          {
+            files: ["**/*.ts"],
+            languageOptions: { parser: tsParser },
+            plugins: { local: { rules: { "schema-ownership": rule } } },
+            rules: { "local/schema-ownership": ["error", { schemaPaths: ["#schema"], crossModuleQueries }] },
+          },
+          join(project, "src", file),
+        )
+        .map((message) => message.messageId ?? message.message);
+    expect(lint([])).toEqual(unlisted);
+    expect(lint([LISTED])).toEqual(listed);
+  });
+});
+
 /** Lints one import in a module file with `options` as the rule's config; throws on a config ESLint refuses. */
 function lintWith(options: unknown[]): Linter.LintMessage[] {
   return new Linter({ cwd: "/project" }).verify(
@@ -428,6 +475,19 @@ describe("schema-ownership options", () => {
     expect(() => lintWith([{ schemaPaths: ["@d1/main/schema"], schemaPackage: "@d1/main/schema" }])).toThrow(
       REFUSED,
     );
+  });
+
+  it("refuses the 4.x allowBareImport option", () => {
+    expect(() => lintWith([{ schemaPaths: ["@d1/main/schema"], allowBareImport: ["billing"] }])).toThrow(REFUSED);
+  });
+
+  it.each([
+    ["no table", { tables: [] }],
+    ["a table with no module", { tables: ["profile"] }],
+    ["no reason", { reason: "" }],
+  ])("refuses a listed query with %s", (_name, change) => {
+    const query = { ...LISTED, ...change };
+    expect(() => lintWith([{ schemaPaths: ["@d1/main/schema"], crossModuleQueries: [query] }])).toThrow(REFUSED);
   });
 
   it("refuses a config with no schemaPaths", () => {
