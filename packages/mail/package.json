@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/mail",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "The one call by which a Worker hands a mail to gco-mail's queues, a guard for text a customer wrote, and a fake for tests and local development",
   "license": "Apache-2.0",
