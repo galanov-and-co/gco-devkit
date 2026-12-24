@@ -3920,6 +3920,7 @@
       "scaffolder|src/add.integration.test.ts > component-to-database binding model > add with an area, in a project from before areas > takes an entry of config.yaml at a component's path as its own, whatever the project named it",
       "scaffolder|src/add.integration.test.ts > component-to-database binding model > adds D1 databases beside the Postgres one, including one that shares its name",
       "scaffolder|src/add.integration.test.ts > component-to-database binding model > binds a go service from before areas, which never had the …",
+      "scaffolder|src/add.integration.test.ts > component-to-database binding model > binds a go service from before areas, with a greeting modu…",
       "scaffolder|src/add.integration.test.ts > component-to-database binding model > binds a go service that serves the example route: main.go …",
       "scaffolder|src/add.integration.test.ts > component-to-database binding model > binds a go service to the Postgres database that shares its name with a D1",
       "scaffolder|src/add.integration.test.ts > component-to-database binding model > binds a go service whose project deleted the example",

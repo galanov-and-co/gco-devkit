@@ -1440,22 +1440,29 @@ describe('component-to-database binding model', () => {
 
   // A binding renders cmd/main.go again, and the example route's code is generated from a spec that `add` never changes.
   it.each([
-    { service: 'that serves the example route: main.go still serves it', address: { area: 'user' }, hasModule: true },
-    { service: 'whose project deleted the example', address: { area: 'user' }, hasModule: false },
-    { service: 'with no public address, whose project deleted the example', address: { internal: true }, hasModule: false },
-    { service: 'from before areas, which never had the example', address: {}, hasModule: false },
-  ] as const)('binds a go service $service', async ({ address, hasModule }) => {
+    { service: 'that serves the example route: main.go still serves it', address: { area: 'user' }, greeting: 'example' },
+    { service: 'whose project deleted the example', address: { area: 'user' }, greeting: 'none' },
+    { service: 'with no public address, whose project deleted the example', address: { internal: true }, greeting: 'none' },
+    { service: 'from before areas, which never had the example', address: {}, greeting: 'none' },
+    { service: "from before areas, with a greeting module of the project's own", address: {}, greeting: 'own' },
+  ] as const)('binds a go service $service', async ({ address, greeting }) => {
     await addComponent('go', 'svc', { projectRoot: tmpDir, ...address });
     await addDatabase('postgres', 'main', { projectRoot: tmpDir });
     const service = path.join(tmpDir, 'server/svc');
-    if (!hasModule) await rm(path.join(service, 'modules/greeting'), { recursive: true });
+    const moduleDir = path.join(service, 'modules/greeting');
+    if (greeting !== 'example') await rm(moduleDir, { recursive: true });
+    if (greeting === 'own') {
+      await mkdir(moduleDir);
+      await writeFile(path.join(moduleDir, 'facade.go'), 'package greeting\n');
+    }
+    const modules = await treeOf(path.join(service, 'modules'));
 
     await addBinding('svc', { to: 'main' }, { projectRoot: tmpDir });
 
     const main = await readText(path.join(service, 'cmd/main.go'));
     expect(main).toContain('database.Open(');
-    expect(/greeting/i.test(main), 'main.go serves the example route').toBe(hasModule);
-    expect(await fileExists(path.join(service, 'modules/greeting'))).toBe(hasModule);
+    expect(/greeting/i.test(main), 'main.go serves the example route').toBe(greeting === 'example');
+    expect(await treeOf(path.join(service, 'modules'))).toEqual(modules);
   });
 
   const specPath = (): string => path.join(tmpDir, '.gco.spec.json');
