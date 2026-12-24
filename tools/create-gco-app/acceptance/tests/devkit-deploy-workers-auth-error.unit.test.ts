@@ -30,7 +30,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const ACTION = path.join(DEVKIT_ROOT, '.github/actions/deploy-workers/action.yml');
-const BOOTSTRAP = /::error::The route publish was refused .*Zone › Workers Routes › Edit/;
+const BOOTSTRAP = /::error::The route publish was refused: .*Zone › Workers Routes › Edit/;
 
 interface Step {
   id?: string;
@@ -149,6 +149,16 @@ describe('deploy step: route-publish authentication error', () => {
     ['the zone-routes fallback', '/zones/zone123/workers/routes'],
   ])('%s with code 10000 exits non-zero with the bootstrap instruction', (_label, resource) => {
     const r = run(`Uploaded nightale-web-production\n${routeError(resource)}`, 1);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(BOOTSTRAP);
+  });
+
+  it('a route publish refused in the words "No access to the specified resource" does too', () => {
+    const refused = routeError('/accounts/acc123/workers/scripts/w/routes').replace(
+      'Authentication error [code: 10000]',
+      'No access to the specified resource',
+    );
+    const r = run(refused, 1);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(BOOTSTRAP);
   });
@@ -273,15 +283,14 @@ describe('action: a dry run reads no token and calls no Cloudflare API', () => {
     const reading = action.runs.steps.filter((step) =>
       Object.values(step.env ?? {}).some((value) => value.includes('inputs.cloudflare-api-token')),
     );
-    expect(reading.map((step) => step.name)).toEqual([
-      'Check routes before the deploy',
-      'Check Durable Object classes before the deploy',
-      'Deploy to ${{ inputs.environment }}',
-      'Read back the deployed version',
-      'Check routes after the deploy',
+    const notDry = "inputs.dry-run != 'true'";
+    const notCf = "steps.target.outputs.layout != 'cf'";
+    expect(reading.map((step) => [step.name, step.if])).toEqual([
+      ['Check routes before the deploy', notDry],
+      ['Check Durable Object classes before the deploy', `${notDry} && ${notCf}`],
+      ['Deploy to ${{ inputs.environment }}', notCf],
+      ['Read back the deployed version', notDry],
+      ['Check routes after the deploy', notDry],
     ]);
-    for (const step of reading.filter((s) => !s.name?.startsWith('Deploy to'))) {
-      expect(step.if, step.name).toContain("inputs.dry-run != 'true'");
-    }
   });
 });

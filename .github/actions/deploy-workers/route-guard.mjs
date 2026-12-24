@@ -44,10 +44,9 @@
  *             that declares any Durable Object migration takes this path on every deploy,
  *             applied or not.
  *
- * `deploy` and `cf` would write unchanged routes too, so `pre` also writes `leave-routes-out`: `true`
- * when either is chosen and the live routes match the declared ones. leave-routes-out.mjs then takes
- * them out of the config the deploy gets, and only a deploy that changes routes needs Workers Routes
- * Edit. The guard itself changes nothing and reads the declared routes, before the deploy and after.
+ * `pre` also writes `leave-routes-out`: `true` when `deploy` or `cf` is chosen and the live routes
+ * match the declared ones (leave-routes-out.mjs says why). The guard itself changes nothing and reads
+ * the declared routes, before the deploy and after.
  *
  * The schedule and workers.dev reads use the account of the declared zone and need Workers
  * Scripts Read on the Worker; `pre` makes them only when the rest already allows `versions`.

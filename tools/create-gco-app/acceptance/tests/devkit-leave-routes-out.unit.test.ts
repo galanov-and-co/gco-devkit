@@ -195,6 +195,7 @@ describe('the config wrangler deploy gets', () => {
     expect(() => script.writeDeployConfig(path.join(dir, 'wrangler.toml'), 'staging', { ...reader, readRaw })).toThrow(
       /reads the copy of .*wrangler\.toml without its routes as another configuration \(--env staging\)\. Nothing was deployed/,
     );
+    expect(existsSync(path.join(dir, COPY))).toBe(false);
   });
 
   it('a wrangler that cannot parse the config for the script fails the deploy, naming its version', () => {
@@ -273,6 +274,23 @@ describe('deploy-workers runs it', () => {
     expect(steps[at('Deploy to ${{ inputs.environment }}')]!.env?.['DEPLOY_CONFIG']).toBe(
       `\${{ steps.${step.id}.outputs.config }}`,
     );
+  });
+
+  it.each([
+    ['deploy', 'true', '', '(none written: the routes above are unchanged)'],
+    ['cf', 'true', '', '(none written: the routes above are unchanged)'],
+    ['deploy', 'true', 'schedule: */5 * * * *', 'schedule: */5 * * * *'],
+    ['deploy', 'false', '', '(none published)'],
+  ])('the summary of a %s, routes left out %s, targets "%s": %s', (command, leftOut, targets, line) => {
+    const summary = path.join(work, 'summary.md');
+    writeFileSync(summary, '');
+    const step = steps[at('Publish summary')]!;
+    expect(step.env?.['ROUTES_LEFT_OUT']).toBe('${{ steps.guard-pre.outputs.leave-routes-out }}');
+    const env = { ...Object.fromEntries(Object.keys(step.env ?? {}).map((key) => [key, 'x'])), PATH: process.env['PATH'] };
+    execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run!], {
+      env: { ...env, GITHUB_STEP_SUMMARY: summary, COMMAND: command, ROUTES_LEFT_OUT: leftOut, TARGETS: targets },
+    });
+    expect(readFileSync(summary, 'utf-8')).toContain(`**Targets:** ${line}\n`);
   });
 
   // The restored copy has lost its routes by then: a guard that read it would compare nothing.

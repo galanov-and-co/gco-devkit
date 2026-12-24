@@ -12,14 +12,14 @@
  *   wrangler  writes a copy of the wrangler config, `DEPLOY_CONFIG`, beside it, since wrangler resolves every path from
  *             the config's directory; the step output `config` names it for `wrangler deploy --config`. wrangler parses
  *             the config, with its version from READER_DIR, and reads both files again: a copy that differs in
- *             anything but its routes is refused.
+ *             anything but its routes is refused and removed.
  *   cf        (DEPLOY_DIR set) rewrites the Worker config of the restored Build Output in DEPLOY_DIR, itself a copy.
  *
  * Both tools turn workers.dev on for a Worker with no route unless the config says otherwise, so the copy always says:
  * what the config declares, or off.
  */
 
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -61,7 +61,10 @@ function rest({ route: _route, routes: _routes, workers_dev: _dev, configPath: _
   return JSON.stringify(config);
 }
 
-/** Writes the copy of `configPath` beside it and returns its path. `reader` is `loadReader`'s answer. */
+/**
+ * Writes the copy of `configPath` beside it and returns its path. The deploy step removes it; one refused here is
+ * removed at once, since no deploy follows. `reader` is `loadReader`'s answer.
+ */
 export function writeDeployConfig(configPath, environment, { version, read, readRaw }) {
   if (readRaw === undefined) {
     throw new ReaderError(
@@ -75,12 +78,17 @@ export function writeDeployConfig(configPath, environment, { version, read, read
     copy,
     `${JSON.stringify(wranglerWithoutRoutes(readRaw(configPath), environment, declared.workers_dev), null, 2)}\n`,
   );
-  const handed = read(copy, environment);
-  if (routesOf(handed).length > 0 || rest(handed) !== rest(declared)) {
-    throw new ReaderError(
-      `wrangler ${version} reads the copy of ${configPath} without its routes as another configuration ` +
-        `(--env ${environment}). Nothing was deployed.`,
-    );
+  try {
+    const handed = read(copy, environment);
+    if (routesOf(handed).length > 0 || rest(handed) !== rest(declared)) {
+      throw new ReaderError(
+        `wrangler ${version} reads the copy of ${configPath} without its routes as another configuration ` +
+          `(--env ${environment}). Nothing was deployed.`,
+      );
+    }
+  } catch (error) {
+    rmSync(copy, { force: true });
+    throw error;
   }
   return copy;
 }
