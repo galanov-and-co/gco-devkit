@@ -1,0 +1,79 @@
+/* Base styles every page takes, on the tokens of `theme.css`. */
+@layer base {
+  /* The page's script stack (`--font-script`, which the app sets on <html> for a language whose letters the brand
+     face lacks) comes ahead of the generic one. A long word or URL in any language breaks rather than overflowing its
+     box. A short page keeps its footer at the bottom of the screen: the main area takes the height left over. */
+  body {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100dvh;
+    background: var(--color-stone);
+    color: var(--color-ink);
+    font-family: var(--font-script, system-ui), system-ui, sans-serif;
+    font-size: var(--text-body);
+    font-synthesis: none;
+    font-weight: var(--font-weight-read);
+    line-height: var(--leading-body);
+    overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Only a page whose language the brand face covers names it (`data-brand-font` on <html>): any other page
+     downloads no font file. */
+  :root[data-brand-font] body {
+    font-family: var(--font-sans);
+  }
+
+  body > main {
+    flex-grow: 1;
+  }
+
+  /* Underlined, so a link in running text reads as one without a colour of its own; a class that draws a link as a
+     button or a nav item takes the line away. */
+  a {
+    color: inherit;
+    text-decoration-line: underline;
+    text-decoration-thickness: var(--rule);
+    text-underline-offset: 4px;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  /* A skip link's target takes focus from script or the fragment, so it draws no ring. */
+  main[tabindex='-1']:focus {
+    outline: 0;
+  }
+
+  code,
+  kbd {
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+  }
+
+  /* Inline code is one unit: never split at a hyphen or a space, which in a right-to-left line sets its halves on two
+     lines. As an atomic box it moves whole to the next line; only a token longer than the whole line breaks inside,
+     so it never overflows a phone's column. Code in a figure is a block of its own. */
+  code:not(figure code) {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  strong,
+  b {
+    font-weight: var(--font-weight-display);
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  /* Japanese headings wrap between phrases, not inside a word (Chromium; other engines keep their default). */
+  :lang(ja) :is(h1, h2, h3) {
+    word-break: auto-phrase;
+  }
+}

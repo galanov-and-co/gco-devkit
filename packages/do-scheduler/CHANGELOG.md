@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.0.0](https://github.com/galanov-and-co/gco-devkit/compare/do-scheduler-v1.2.1...do-scheduler-v2.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **do-scheduler:** name the calls scheduleTask, cancelTask and readTask
+* **do-scheduler:** `schedule()`, `cancel()` and `task()` are now `scheduleTask()`, `cancelTask()` and `readTask()`, with no alias. To upgrade: rename the three calls, their arguments unchanged; add `attempts` where code compares the whole result of `task()`; and read `schedule_task`, `cancel_task` or `read_task` as the `operation` of a spend-limit error and its log line. The table is unchanged, so tasks stored under 1.x run on time.
+
+### Features
+
+* **do-scheduler:** list the tasks being retried as retryingTasks in status() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** name the calls scheduleTask, cancelTask and readTask ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** name the calls scheduleTask, cancelTask, readTask ([#2150](https://github.com/galanov-and-co/gco-devkit/issues/2150)) ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** return a task's attempts from readTask() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** take a product's own fields in logSweepSummary() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+
+
+### Bug Fixes
+
+* **do-scheduler:** end a run without an error when a task's handler empties the object's storage ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** keep the table and the alarm right after a transaction that is rolled back ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+* **do-scheduler:** repair a late alarm at the next scheduleTask() or cancelTask() ([340a343](https://github.com/galanov-and-co/gco-devkit/commit/340a343811c42fd7089527c7ed5358aae4e999d8))
+
 ## [1.2.1](https://github.com/galanov-and-co/gco-devkit/compare/do-scheduler-v1.2.0...do-scheduler-v1.2.1) (2026-12-14)
 
 

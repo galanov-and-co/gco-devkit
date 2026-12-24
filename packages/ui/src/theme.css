@@ -1,0 +1,52 @@
+/* The design tokens, the one home of every design value. A consuming app imports this file into its Tailwind
+   stylesheet after `tailwindcss`. Tailwind emits a token only when something uses it: a utility class, a `var()` in
+   the stylesheet, or a `var()` in a scanned source file, such as a component's `<style>` block. `src/tokens.css` is
+   the same values as plain variables, generated from this file (`pnpm generate:tokens`). */
+@theme {
+  /* Ground, text, accent and the warm neutrals. The accent marks one thing on a screen: its primary action. */
+  --color-stone: #ecece7;
+  --color-ink: #22221f;
+  --color-persimmon: #d9452a;
+  --color-pebble: #dad9d4;
+  --color-clay: #64635d;
+  --color-ash: #7a7973;
+  --color-paper: #fafaf5;
+
+  --font-sans: 'Hanken Grotesk Variable', 'Hanken Grotesk Fallback', arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', menlo, consolas, monospace;
+  --font-weight-read: 400;
+  --font-weight-head: 700;
+  --font-weight-display: 800;
+
+  /* 15 / 18 / 20 / 26 / 32 / 52 px at the browser's default 16 px; code at 0.9 of the text around it. */
+  --text-small: 0.9375rem;
+  --text-body: 1.125rem;
+  --text-lead: 1.25rem;
+  --text-h3: 1.625rem;
+  --text-h2: 2rem;
+  --text-h1: 3.25rem;
+  --text-code: 0.9em;
+  --leading-body: 1.55;
+  --leading-label: 1.2;
+  --tracking-display: -0.03em;
+  --tracking-head: -0.02em;
+  --tracking-label: -0.01em;
+
+  /* The 8 px unit, with a half step. */
+  --space-half: 0.25rem;
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2rem;
+  --space-5: 2.5rem;
+  --space-6: 3rem;
+  --space-8: 4rem;
+  --space-10: 5rem;
+  --space-12: 6rem;
+
+  --square: 8px;
+  --rule: 2px;
+  --control: 3rem;
+  --target: max(44px, 2.75rem);
+  --page-max: 76.25rem;
+}
