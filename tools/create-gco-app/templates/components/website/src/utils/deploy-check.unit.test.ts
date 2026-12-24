@@ -30,7 +30,7 @@ describe('the line the deploy verification looks for', () => {
     '19283746551-2 buy now',
     'x 19283746551-2',
     '19283746551-2, 19283746551-2',
-    `${'9'.repeat(400)}-1`,
+    '123456789012345678901-1',
   ])('is not written for the header %j', (mark) => {
     visit(mark);
     expect(info).not.toHaveBeenCalled();
