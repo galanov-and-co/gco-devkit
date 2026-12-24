@@ -1,0 +1,55 @@
+{
+  "name": "@galanov-and-co/failed-queue",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Shows a project's failed Cloudflare queues, looks at their messages, and sends them all again",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/failed-queue"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "test": "pnpm lint:tsc && vitest run",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit --project tests/tsconfig.json",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "quality:local": "pnpm lint:tsc && pnpm lint:code && pnpm format:check && pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/config-prettier": "workspace:*",
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "5.1.2"
+  }
+}
