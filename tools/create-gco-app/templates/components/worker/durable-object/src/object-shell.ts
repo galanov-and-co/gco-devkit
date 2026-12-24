@@ -134,7 +134,7 @@ export interface MigrationBookmark {
 
 /**
  * The point `restoreObject()` goes back to: a bookmark, which is exact, or a time in Unix ms within the last 30 days,
- * which lands about 5 seconds to 2 minutes earlier than the time given.
+ * which lands earlier than the time given.
  */
 export type RestorePoint =
   | { readonly bookmark: string; readonly time?: undefined }
@@ -142,10 +142,7 @@ export type RestorePoint =
 
 /** `restoreObject()`'s answer once the restore is set. */
 export interface Restored {
-  /**
-   * The bookmark the object goes back to. For a time it is the one Cloudflare gave, about 5 seconds to 2 minutes
-   * earlier than that time: what the object wrote in between is gone too.
-   */
+  /** The bookmark the object goes back to: for a time, the one Cloudflare gave. */
   readonly bookmark: string;
   /** The bookmark that undoes the restore, given to another `restoreObject()`. */
   readonly undoBookmark: string;
@@ -251,7 +248,10 @@ const HISTORY_MS = 30 * 86_400_000;
 /** How long the restored object's restart waits, so that `restoreObject()`'s answer has left it. */
 const RESTART_DELAY_MS = 1_000;
 
-/** When the alarm that wakes a restored object is due: past its restart, with 4 s for the restore call. */
+/**
+ * When the alarm that wakes a restored object is due: past its restart, with 4 s for the restore call. If a slower call
+ * lets it fire before the restart, `alarm()` sets it again.
+ */
 const RESTORED_WAKE_MS = RESTART_DELAY_MS + 4_000;
 
 /** Each instance's state, read by the wrapper and this file's functions; never an instance field, which RPC refuses. */
@@ -405,11 +405,12 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
    * as before and the error is rethrown. The answer, also logged, holds the bookmark the object goes back to and the
    * one that undoes the restore.
    *
-   * A bookmark is exact. A time lands about 5 seconds to 2 minutes earlier than the one given, so take a bookmark where
-   * the exact point matters.
+   * A bookmark is exact; a time lands earlier than the one given: 5 seconds to 2 minutes earlier, as measured on one
+   * object. So after a time check the object's state: if writes are missing, undo the restore and ask for a later time.
    *
    * The restored object wakes about 5 seconds after the call, with no other call, and goes on with the scheduled tasks
-   * and the alarm of that point: a task overdue by then runs at that wake. An undo wakes it even with no task due, and
+   * and the alarm of that point: a task overdue by then runs at that wake. Tasks that ran since the point run again,
+   * and so do their outside effects; a pause does not hold them. An undo wakes the object even with no task due, and
    * that wake then only sets the next task's alarm.
    *
    * An object not set up takes a bookmark only, so a restore to before it was created can be undone. During a create or
@@ -456,16 +457,16 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
 
   /**
    * Delegates to the scheduler, the object's one alarm owner. An alarm first awaits the erase, the create or the
-   * restore in flight: on an object then not set up, or about to restart restored, it does nothing and leaves no alarm;
-   * after an erase or a restore that failed, the scheduler runs the wake. A wake's end sets or deletes the alarm, so
-   * when a restore was set during the wake, the restored object's alarm is set again.
+   * restore in flight: on an object then not set up it does nothing and leaves no alarm; after an erase or a restore
+   * that failed, the scheduler runs the wake. One that comes once a restore is set runs no task. Either way, with a
+   * restore set at its end it sets the alarm that wakes the restored object again: this wake was that alarm, or its run
+   * replaced it.
    */
   async alarm(): Promise<void> {
     const state = stateOf(this);
     await state.erasing?.catch(() => undefined);
     await state.creating?.catch(() => undefined);
-    if ((await restoreIsSet(state)) || !state.setUp) return;
-    await state.scheduler.alarm();
+    if (!(await restoreIsSet(state)) && state.setUp) await state.scheduler.alarm();
     if (await restoreIsSet(state)) await setWakeAlarm(this.ctx.storage);
   }
 }
@@ -510,13 +511,17 @@ export async function scheduleTask<Name extends string>(
 
 /**
  * Removes the class's task `name` for `target.ref` from `object`, if there is one, as do-scheduler's `cancelTask()`.
+ * During a restore it throws `ObjectRestoringError`: the restore would undo it, and its re-arm could replace the alarm
+ * that wakes the restored object.
  */
 export async function cancelTask<Name extends string>(
   object: ObjectShell<Name, never>,
   name: NoInfer<Name>,
   target?: TaskTarget,
 ): Promise<void> {
-  await stateOf(object).scheduler.cancelTask(name, target);
+  const state = stateOf(object);
+  if (state.restoring !== undefined) throw new ObjectRestoringError('cancelTask');
+  await state.scheduler.cancelTask(name, target);
 }
 
 /**

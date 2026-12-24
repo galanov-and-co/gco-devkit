@@ -34,6 +34,7 @@ import { addItem, listItems } from '@/example';
 import {
   AccessorOnObjectClassError,
   atomically,
+  cancelTask,
   currentBookmark,
   GUARDED,
   isCreating,
@@ -411,6 +412,8 @@ describe('restore', () => {
         undoBookmark: `undo-${target}`,
       });
       expect(pointInTime.restores).toEqual([target]);
+      // Asked for first, so a time Cloudflare has no bookmark for leaves the alarm as it is.
+      expect(pointInTime.lookupAlarms).toEqual(kind === 'a time' ? [null] : []);
       expect(linesOf('object_restore')).toMatchObject([
         { objectName: `restore-${kind}`, bookmark: target, undoBookmark: `undo-${target}` },
       ]);
@@ -430,15 +433,17 @@ describe('restore', () => {
     },
   );
 
-  it('a restore fails every other call and holds the alarm from its start; when Cloudflare refuses the bookmark the object answers again', async () => {
+  it('a restore fails every other call, a cancel that would move its alarm too, and holds the alarm from its start; when Cloudflare refuses the bookmark the object answers again', async () => {
     const name = 'restore-held-scheduled-due';
     const stub = hooked(name);
     await stub.createObject();
     let release = (): void => undefined;
     pointInTime.hold = new Promise((resolve) => (release = resolve));
     pointInTime.restoreFails = new Error('no such bookmark');
-    const outcome = await runInDurableObject(stub, async (instance) => {
+    const asked = Date.now();
+    const { shortAlarm, ...outcome } = await runInDurableObject(stub, async (instance, state) => {
       const restore = instance.restoreObject({ bookmark: 'unknown' }).catch(String);
+      await vi.waitFor(() => expect(pointInTime.alarms).toHaveLength(1));
       const alarm = instance.alarm();
       const failure = (call: () => unknown): Promise<string> =>
         Promise.resolve()
@@ -450,43 +455,67 @@ describe('restore', () => {
         await failure(() => instance.restoreObject({ bookmark: 'second' })),
         await failure(() => instance.eraseObject()),
         await failure(() => scheduleTask(instance, 'ok', { at: Date.now() })),
+        await failure(() => cancelTask(instance, 'ok', { ref: 'other' })),
         await failure(() => atomically(instance, () => 'ran')),
       ];
       const ran = calls.tasks.includes(name);
+      const shortAlarm = await state.storage.getAlarm();
       release();
       const answer = await restore;
       await alarm;
-      return { during, ran, answer };
+      return { during, ran, answer, shortAlarm };
     });
     expect(outcome).toEqual({
-      during: Array.from({ length: 6 }, () => 'ObjectRestoringError'),
+      during: Array.from({ length: 7 }, () => 'ObjectRestoringError'),
       ran: false,
       answer: 'Error: no such bookmark',
     });
+    expectWakeAlarm(shortAlarm, asked);
     expect(pointInTime.restores).toEqual([]);
     expect(calls.tasks).toContain(name);
     expect(await stub.write('after')).toBe(1);
   });
 
-  it('two restores as the first calls after a start: one is set, the other fails, and the alarm then runs nothing', async () => {
+  it('two restores as the first calls after a start: one is set, the other fails, and an alarm before the restart runs nothing and is set again', async () => {
     const name = 'restore-twice-scheduled-due';
     const stub = hooked(name);
     await stub.createObject();
     await runInDurableObject(stub, (_instance, { storage }) => storage.deleteAlarm());
     await evictDurableObject(stub);
-    const answers = await runInDurableObject(stub, async (instance) => {
+    const asked = Date.now();
+    const { answers, alarm } = await runInDurableObject(stub, async (instance, { storage }) => {
       const settled = await Promise.allSettled([
         instance.restoreObject({ bookmark: 'first' }),
         instance.restoreObject({ bookmark: 'second' }),
       ]);
+      // As Cloudflare does with an alarm that fires.
+      await storage.deleteAlarm();
       await instance.alarm();
-      return settled;
+      return { answers: settled, alarm: await storage.getAlarm() };
     });
+    expectWakeAlarm(alarm, asked);
     expect(answers).toMatchObject([
       { status: 'rejected', reason: { name: 'ObjectRestoringError' } },
       { status: 'fulfilled', value: { undoBookmark: 'undo-second' } },
     ]);
     expect(pointInTime.restores).toEqual(['second']);
+    expect(calls.tasks).not.toContain(name);
+  });
+
+  it('a restore call open past its own alarm: that alarm runs no task and is set again for the restored object', async () => {
+    const name = 'restore-slow-scheduled-due';
+    const stub = hooked(name);
+    await stub.createObject();
+    let release = (): void => undefined;
+    pointInTime.hold = new Promise((resolve) => (release = resolve));
+    const asked = Date.now();
+    const restore = stub.restoreObject({ bookmark: 'saved' });
+    await vi.waitFor(() => expect(pointInTime.alarms).toHaveLength(1));
+    const fired = runDurableObjectAlarm(stub);
+    await vi.waitFor(async () => expect(await alarmOf(stub)).toBeNull());
+    await runInDurableObject(stub, () => release());
+    expect([await fired, await restore]).toMatchObject([true, { bookmark: 'saved' }]);
+    expectWakeAlarm(await alarmOf(stub), asked);
     expect(calls.tasks).not.toContain(name);
   });
 
