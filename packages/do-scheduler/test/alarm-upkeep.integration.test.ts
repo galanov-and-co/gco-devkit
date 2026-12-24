@@ -68,7 +68,7 @@ describe('alarm upkeep', () => {
     expect(await alarmOf(stub)).toBe(T0 + 2 * MINUTE);
   });
 
-  it("a handler's schedule() is armed by the run's end, which sets the alarm once", async () => {
+  it("a handler's scheduleTask() is armed by the run's end, which sets the alarm once", async () => {
     const stub = freshObject();
     await stub.schedule('arm', { ref: 'r', at: T0 });
     const spies = await spyOnAlarm(stub);
@@ -91,7 +91,7 @@ describe('alarm upkeep', () => {
     expect(await runDurableObjectAlarm(stub)).toBe(false);
   });
 
-  it('schedule() reads the alarm once per wake and re-arms only for an earlier time', async () => {
+  it('scheduleTask() reads the alarm at each call and re-arms only for an earlier time', async () => {
     const stub = freshObject();
     const spies = await spyOnAlarm(stub);
     await stub.schedule('ok', { ref: 'a', at: T0 + 10 * MINUTE });
@@ -99,11 +99,11 @@ describe('alarm upkeep', () => {
     await stub.schedule('ok', { ref: 'c', at: T0 + 20 * MINUTE });
     await stub.schedule('ok', { ref: 'b', at: T0 + 30 * MINUTE });
     await stub.schedule('ok', { ref: 'd', at: T0 + 5 * MINUTE });
-    expect(spies.get).toHaveBeenCalledTimes(1);
+    expect(spies.get).toHaveBeenCalledTimes(5);
     expect(spies.set.mock.calls).toEqual([[T0 + 10 * MINUTE], [T0 + 5 * MINUTE]]);
   });
 
-  it('cancel() re-arms only when its row held the alarm, and deletes the alarm with the last armed row', async () => {
+  it('cancelTask() re-arms only when its row held the alarm, and deletes the alarm with the last armed row', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
     await stub.schedule('ok', { ref: 'b', at: T0 + 10 * MINUTE });
@@ -120,8 +120,8 @@ describe('alarm upkeep', () => {
   });
 
   it.each([
-    ['schedule()', (stub: Stub) => stub.schedule('ok', { ref: 'new', at: T0 + 20 * MINUTE })],
-    ['cancel()', (stub: Stub) => stub.cancel('ok', { ref: 'missing' })],
+    ['scheduleTask()', (stub: Stub) => stub.schedule('ok', { ref: 'new', at: T0 + 20 * MINUTE })],
+    ['cancelTask()', (stub: Stub) => stub.cancel('ok', { ref: 'missing' })],
   ])(
     'a %s outside a run that finds no alarm while rows are armed re-arms to the earliest due_at',
     async (_, call) => {
@@ -139,14 +139,14 @@ describe('alarm upkeep', () => {
 
   it.each([
     [
-      'schedule()',
+      'scheduleTask()',
       (instance: ScheduledObject) =>
-        instance.scheduler.schedule('ok', { ref: 'new', at: T0 + 20 * MINUTE }),
+        instance.scheduler.scheduleTask('ok', { ref: 'new', at: T0 + 20 * MINUTE }),
       T0 + 5 * MINUTE,
     ],
     [
-      'cancel()',
-      (instance: ScheduledObject) => instance.scheduler.cancel('ok', { ref: 'a' }),
+      'cancelTask()',
+      (instance: ScheduledObject) => instance.scheduler.cancelTask('ok', { ref: 'a' }),
       T0 + 10 * MINUTE,
     ],
   ])(
@@ -175,14 +175,14 @@ describe('alarm upkeep', () => {
 
   it.each([
     [
-      'schedule()',
+      'scheduleTask()',
       (scheduler: Scheduler<'hold' | 'ok'>) =>
-        scheduler.schedule('ok', { ref: 'new', at: T0 + 20 * MINUTE }),
+        scheduler.scheduleTask('ok', { ref: 'new', at: T0 + 20 * MINUTE }),
       [[T0 + 20 * MINUTE]],
     ],
     [
-      'cancel()',
-      (scheduler: Scheduler<'hold' | 'ok'>) => scheduler.cancel('ok', { ref: 'missing' }),
+      'cancelTask()',
+      (scheduler: Scheduler<'hold' | 'ok'>) => scheduler.cancelTask('ok', { ref: 'missing' }),
       [],
     ],
   ])(
@@ -202,7 +202,7 @@ describe('alarm upkeep', () => {
           },
           ok: { run: () => undefined },
         };
-        await createScheduler(state, tasks).schedule('hold', { at: T0 });
+        await createScheduler(state, tasks).scheduleTask('hold', { at: T0 });
         // A scheduler with fresh memory, as a new wake builds one: its first call reads the alarm.
         const scheduler = createScheduler(state, tasks);
         let run: Promise<void> = Promise.resolve();
@@ -229,26 +229,26 @@ describe('alarm upkeep', () => {
     await evictDurableObject(stub);
     const result = await inObject(stub, async (instance, state) => {
       const set = vi.spyOn(state.storage, 'setAlarm');
-      // The run starts and ends while schedule() awaits its alarm read, which then returns a stale time.
+      // The run starts and ends while scheduleTask() awaits its alarm read, which then returns a stale time.
       vi.spyOn(state.storage, 'getAlarm').mockImplementationOnce(async () => {
         await instance.scheduler.alarm();
         return T0 + 60 * MINUTE;
       });
-      await instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 20 * MINUTE });
+      await instance.scheduler.scheduleTask('ok', { ref: 'b', at: T0 + 20 * MINUTE });
       return { set: set.mock.calls, alarm: await state.storage.getAlarm() };
     });
     expect(result.set).toEqual([[T0 + 5 * MINUTE]]);
     expect(result.alarm).toBe(T0 + 5 * MINUTE);
   });
 
-  it('concurrent schedule() calls below the alarm end with the alarm at the earliest, set once', async () => {
+  it('concurrent scheduleTask() calls below the alarm end with the alarm at the earliest, set once', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
     const result = await inObject(stub, async (instance, state) => {
       const set = vi.spyOn(state.storage, 'setAlarm');
       await Promise.all([
-        instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE }),
-        instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 30 * MINUTE }),
+        instance.scheduler.scheduleTask('ok', { ref: 'a', at: T0 + MINUTE }),
+        instance.scheduler.scheduleTask('ok', { ref: 'b', at: T0 + 30 * MINUTE }),
       ]);
       return { set: set.mock.calls, alarm: await state.storage.getAlarm() };
     });
@@ -262,13 +262,13 @@ describe('alarm upkeep', () => {
     const result = await inObject(stub, async (instance, state) => {
       vi.spyOn(state.storage, 'setAlarm').mockRejectedValueOnce(new Error('setAlarm failed'));
       await expect(
-        instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE }),
+        instance.scheduler.scheduleTask('ok', { ref: 'a', at: T0 + MINUTE }),
       ).rejects.toThrow('setAlarm failed');
       const get = vi.spyOn(state.storage, 'getAlarm');
-      await instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
+      await instance.scheduler.scheduleTask('ok', { ref: 'b', at: T0 + 2 * MINUTE });
       return { reads: get.mock.calls.length, alarm: await state.storage.getAlarm() };
     });
-    // The second schedule() reads the alarm again, and re-arms it to the earliest row, the first schedule()'s.
+    // The second scheduleTask() reads the alarm again, and re-arms it to the earliest row, the first scheduleTask()'s.
     expect(result.reads).toBe(1);
     expect(result.alarm).toBe(T0 + MINUTE);
   });
@@ -280,31 +280,31 @@ describe('alarm upkeep', () => {
     const result = await inObject(stub, async (instance, state) => {
       vi.spyOn(state.storage, 'getAlarm').mockRejectedValueOnce(new Error('getAlarm failed'));
       await expect(
-        instance.scheduler.schedule('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
+        instance.scheduler.scheduleTask('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
       ).rejects.toThrow('getAlarm failed');
       // Later than the alarm: only the repair, not this row's own time, can bring the alarm to `near`.
-      await instance.scheduler.schedule('ok', { ref: 'other', at: T0 + 90 * MINUTE });
+      await instance.scheduler.scheduleTask('ok', { ref: 'other', at: T0 + 90 * MINUTE });
       return state.storage.getAlarm();
     });
     expect(result).toBe(T0 + 10 * MINUTE);
   });
 
-  it('after a failed alarm write, a cancel() of a row that never held the alarm sets it from the table', async () => {
+  it('after a failed alarm write, a cancelTask() of a row that never held the alarm sets it from the table', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
     await stub.schedule('ok', { ref: 'other', at: T0 + 90 * MINUTE });
     const alarm = await inObject(stub, async (instance, state) => {
       vi.spyOn(state.storage, 'setAlarm').mockRejectedValueOnce(new Error('setAlarm failed'));
       await expect(
-        instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE }),
+        instance.scheduler.scheduleTask('ok', { ref: 'a', at: T0 + MINUTE }),
       ).rejects.toThrow('setAlarm failed');
-      await instance.scheduler.cancel('ok', { ref: 'other' });
+      await instance.scheduler.cancelTask('ok', { ref: 'other' });
       return state.storage.getAlarm();
     });
     expect(alarm).toBe(T0 + MINUTE);
   });
 
-  it("a handler's un-awaited schedule() that lands during the run's end is armed, wherever it lands", async () => {
+  it("a handler's un-awaited scheduleTask() that lands during the run's end is armed, wherever it lands", async () => {
     const missed: number[] = [];
     const duringWrite: number[] = [];
     for (let ticks = 0; ticks < 16; ticks++) {

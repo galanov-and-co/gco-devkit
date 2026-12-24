@@ -4,6 +4,7 @@ export { logSweepSummary } from './sweep.js';
 export type {
   BreakerTrip,
   FailedTaskStatus,
+  RetryingTaskStatus,
   ScheduleOnce,
   ScheduleRepeating,
   ScheduledTask,

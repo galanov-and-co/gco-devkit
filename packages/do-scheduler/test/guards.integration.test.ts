@@ -7,6 +7,7 @@ import { schedulerWithSteps } from '../src/scheduler.js';
 import {
   clearFaults,
   clearRecords,
+  failSwitch,
   faults,
   guardOptions,
   journal,
@@ -107,21 +108,21 @@ describe('pause', () => {
     }
   });
 
-  it('while paused, a schedule() from outside a run sets no alarm', async () => {
+  it('while paused, a scheduleTask() from outside a run sets no alarm', async () => {
     env.SCHEDULER_PAUSED = '1';
     const stub = freshObject();
     await stub.schedule('ok', { at: T0 + MINUTE });
     expect(await alarmOf(stub)).toBeNull();
   });
 
-  it('while paused, schedule() and cancel() do not read the alarm', async () => {
+  it('while paused, scheduleTask() and cancelTask() do not read the alarm', async () => {
     env.SCHEDULER_PAUSED = '1';
     const stub = freshObject();
     await stub.touch();
     await inObject(stub, async (instance, state) => {
       const read = vi.spyOn(state.storage, 'getAlarm');
-      await instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE });
-      await instance.scheduler.cancel('ok', { ref: 'a' });
+      await instance.scheduler.scheduleTask('ok', { ref: 'a', at: T0 + MINUTE });
+      await instance.scheduler.cancelTask('ok', { ref: 'a' });
       expect(read).not.toHaveBeenCalled();
     });
   });
@@ -141,8 +142,8 @@ describe('pause', () => {
           return null;
         });
         await (call === 'schedule'
-          ? instance.scheduler.schedule('ok', { ref: 'c', at: T0 + 3 * MINUTE })
-          : instance.scheduler.cancel('ok', { ref: 'a' }));
+          ? instance.scheduler.scheduleTask('ok', { ref: 'c', at: T0 + 3 * MINUTE })
+          : instance.scheduler.cancelTask('ok', { ref: 'a' }));
         expect(await state.storage.getAlarm()).toBeNull();
       });
     });
@@ -191,7 +192,7 @@ describe('recovery', () => {
     faults.setAlarm = capError();
     const blocked = await inObject(stub, (instance) =>
       instance.scheduler
-        .schedule('ok', { ref: 'blocked', at: T0 })
+        .scheduleTask('ok', { ref: 'blocked', at: T0 })
         .catch((error: unknown) => error),
     );
     expect(blocked).toBeInstanceOf(SpendLimitError);
@@ -278,6 +279,32 @@ describe('status', () => {
     });
   });
 
+  it('lists a task being retried with its tries, until a success, a give-up or a new schedule', async () => {
+    failSwitch.on = true;
+    capture('warn');
+    capture('error');
+    const stub = freshObject();
+    await stub.schedule('switch', { ref: 'a', at: T0 });
+    await stub.schedule('ok', { ref: 'waits', at: T0 + 60 * MINUTE });
+    expect((await stub.status()).retryingTasks).toEqual([]);
+    await runDurableObjectAlarm(stub);
+    const once = { task: 'switch', ref: 'a', attempts: 1, dueAt: T0 + MINUTE };
+    expect((await stub.status()).retryingTasks).toEqual([once]);
+    vi.setSystemTime(T0 + MINUTE);
+    await runDurableObjectAlarm(stub);
+    const twice = { ...once, attempts: 2, dueAt: T0 + 3 * MINUTE };
+    expect((await stub.status()).retryingTasks).toEqual([twice]);
+    await stub.schedule('switch', { ref: 'a', at: T0 + 3 * MINUTE });
+    expect((await stub.status()).retryingTasks).toEqual([]);
+    for (const at of [3, 4, 6]) {
+      vi.setSystemTime(T0 + at * MINUTE);
+      await runDurableObjectAlarm(stub);
+    }
+    const status = await stub.status();
+    expect(status.retryingTasks).toEqual([]);
+    expect(status.failedTasks).toMatchObject([{ task: 'switch', ref: 'a' }]);
+  });
+
   it('on an object with no table reads empty and creates none', async () => {
     const status = await freshObject().status();
     expect(status).toEqual({
@@ -286,30 +313,31 @@ describe('status', () => {
       trip: null,
       failedTaskCount: 0,
       failedTasks: [],
+      retryingTasks: [],
     });
   });
 });
 
 describe('spend limit', () => {
-  it('from SQL and from setAlarm() in schedule() becomes a logged SpendLimitError', async () => {
+  it('from SQL and from setAlarm() in scheduleTask() becomes a logged SpendLimitError', async () => {
     const errors = capture('error');
     const stub = freshObject();
     await stub.touch();
     for (const fault of ['sql', 'setAlarm'] as const) {
       faults[fault] = capError();
       const failure = await inObject(stub, (instance) =>
-        instance.scheduler.schedule('ok', { at: T0 + MINUTE }).catch((error: unknown) => error),
+        instance.scheduler.scheduleTask('ok', { at: T0 + MINUTE }).catch((error: unknown) => error),
       );
       clearFaults();
       expect(failure).toBeInstanceOf(SpendLimitError);
-      expect((failure as SpendLimitError).operation).toBe('schedule');
+      expect((failure as SpendLimitError).operation).toBe('schedule_task');
     }
     expect(errors.lines('scheduler_spend_limit')).toHaveLength(2);
   });
 
   for (const [call, fault] of [
-    ['cancel', 'sql'],
-    ['cancel', 'setAlarm'],
+    ['cancelTask', 'sql'],
+    ['cancelTask', 'setAlarm'],
     ['status', 'sql'],
     ['status', 'getAlarm'],
     ['resetBreaker', 'kvDelete'],
@@ -328,14 +356,18 @@ describe('spend limit', () => {
       faults[fault] = capError();
       const failure = await inObject(stub, (instance) => {
         const calls = {
-          cancel: () => instance.scheduler.cancel('ok', { ref: 'a' }),
+          cancelTask: () => instance.scheduler.cancelTask('ok', { ref: 'a' }),
           status: () => instance.scheduler.status(),
           resetBreaker: () => instance.scheduler.resetBreaker(),
         };
         return calls[call]().catch((error: unknown) => error);
       });
       clearFaults();
-      const operation = call === 'resetBreaker' ? 'reset_breaker' : call;
+      const operation = {
+        cancelTask: 'cancel_task',
+        status: 'status',
+        resetBreaker: 'reset_breaker',
+      }[call];
       expect(failure).toBeInstanceOf(SpendLimitError);
       expect((failure as SpendLimitError).operation).toBe(operation);
       expect(
@@ -368,7 +400,7 @@ describe('spend limit', () => {
     const stub = freshObject();
     faults.sql = new Error('disk');
     const failure = await inObject(stub, (instance) =>
-      instance.scheduler.schedule('ok', { at: T0 }).catch((error: unknown) => error),
+      instance.scheduler.scheduleTask('ok', { at: T0 }).catch((error: unknown) => error),
     );
     clearFaults();
     expect(failure).not.toBeInstanceOf(SpendLimitError);
@@ -655,7 +687,7 @@ describe('an unreadable trip', () => {
     expect(await alarmOf(next)).toBe(T0 + MINUTE);
   });
 
-  it('a pause wins: a wake, a schedule() and a reset leave no alarm', async () => {
+  it('a pause wins: a wake, a scheduleTask() and a reset leave no alarm', async () => {
     capture('error');
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
@@ -718,7 +750,7 @@ describe('an unreadable trip', () => {
     });
   }
 
-  it('a cancel() of the last armed row arms no retry', async () => {
+  it('a cancelTask() of the last armed row arms no retry', async () => {
     capture('error');
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
@@ -726,12 +758,12 @@ describe('an unreadable trip', () => {
     faults.kvGet = readFails();
     const next = await evicted(stub);
     await inObject(next, async (instance, state) => {
-      await instance.scheduler.cancel('ok', { ref: 'a' });
+      await instance.scheduler.cancelTask('ok', { ref: 'a' });
       expect(await state.storage.getAlarm()).toBeNull();
     });
   });
 
-  it('a schedule() pulls a later alarm in to the retry and leaves an earlier one', async () => {
+  it('a scheduleTask() pulls a later alarm in to the retry and leaves an earlier one', async () => {
     capture('error');
     const next = await unreadable(freshObject());
     // With no row before the alarm, the start marks nothing and this call alone moves it.
@@ -747,7 +779,7 @@ describe('an unreadable trip', () => {
     expect(await alarmOf(later)).toBe(T0 + MINUTE);
   });
 
-  it('a cancel() pulls a later alarm in to the retry', async () => {
+  it('a cancelTask() pulls a later alarm in to the retry', async () => {
     capture('error');
     const next = await unreadable(freshObject());
     // With no row before the alarm, the start marks nothing and this call alone moves it.

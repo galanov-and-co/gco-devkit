@@ -31,7 +31,6 @@ export async function startFindsRearm(
     return first !== null && (alarm === null || first < alarm);
   } catch (error) {
     logFailure('start', error);
-    state.table.forget();
     return false;
   }
 }

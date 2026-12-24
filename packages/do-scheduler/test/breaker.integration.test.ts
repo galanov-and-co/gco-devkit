@@ -308,7 +308,7 @@ describe('breaker', () => {
     await inObject(stub, async (instance, state) => {
       const remove = vi.spyOn(state.storage.kv, 'delete');
       await expect(
-        instance.scheduler.schedule('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
+        instance.scheduler.scheduleTask('ok', { ref: 'near', at: T0 + 10 * MINUTE }),
       ).rejects.toThrow(SpendLimitError);
       await expect(instance.scheduler.resetBreaker()).rejects.toThrow(SpendLimitError);
       clearFaults();
@@ -349,7 +349,7 @@ describe('breaker', () => {
     expect(await alarmOf(stub)).toBe(T0);
   });
 
-  it('while tripped, a schedule() from a caller, a handler and an RPC during a run writes its row and arms nothing', async () => {
+  it('while tripped, a scheduleTask() from a caller, a handler and an RPC during a run writes its row and arms nothing', async () => {
     guardOptions.maxWakesPerHour = 1;
     const stub = freshObject();
     await tripped(stub, 1);
@@ -432,7 +432,7 @@ describe('breaker shapes', () => {
     return inObject(stub, async (instance, state) => {
       vi.spyOn(state.storage, 'sync').mockResolvedValue();
       for (let ref = 0; ref < wakes; ref++) {
-        await instance.scheduler.schedule(ref % 2 === 0 ? 'ok' : 'fail', {
+        await instance.scheduler.scheduleTask(ref % 2 === 0 ? 'ok' : 'fail', {
           ref: `r${ref}`,
           at: T0 + ref * 1_001,
         });

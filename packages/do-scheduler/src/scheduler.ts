@@ -1,6 +1,6 @@
 /**
- * `createScheduler()`: the object creates it once, in its constructor, which touches no storage. `schedule()` creates
- * the table at its first call in a wake; `cancel()` and a run never create it.
+ * `createScheduler()`: the object creates it once, in its constructor, which touches no storage. `scheduleTask()`
+ * creates the table when there is none; `cancelTask()` and a run never create it.
  */
 import { AlarmKeeper } from './alarm.js';
 import type { AlarmGuard } from './alarm.js';
@@ -9,7 +9,7 @@ import { hashSeed, nextMatch } from './cron.js';
 import { logFailure, typedFailures } from './errors.js';
 import { FailedStep } from './failed.js';
 import { isPaused } from './pause.js';
-import { OBJECT_WIDE_REF, deleteTask, earliestDueAt, readTask, upsertTask } from './queries.js';
+import { OBJECT_WIDE_REF, deleteTask, earliestDueAt, taskByKey, upsertTask } from './queries.js';
 import { FIRST_RETRY_MS, runDue } from './run.js';
 import { startFindsRearm } from './start.js';
 import { readStatus } from './status.js';
@@ -37,7 +37,7 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
   const storage = ctx.storage;
   const objectId = ctx.id.toString();
   const table = new TaskTable(storage, config.steps);
-  const earliest = (): number | null => (table.known ? earliestDueAt(storage.sql) : null);
+  const earliest = (): number | null => (table.readable() ? earliestDueAt(storage.sql) : null);
   const paused = isPaused(config.options.paused);
   const breaker = new Breaker(storage, {
     maxWakesPerHour: config.options.maxWakesPerHour ?? DEFAULT_MAX_WAKES_PER_HOUR,
@@ -52,20 +52,19 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
     const state = breaker.state;
     return state === 'clear' ? 'arm' : state === 'tripped' ? 'stop' : 'retry';
   };
-  const alarm = new AlarmKeeper(storage, earliest, guard, () => table.known);
+  const alarm = new AlarmKeeper(storage, earliest, guard);
   const failedStep = new FailedStep(storage, table);
-  const armedEarliest = (): number | null => (table.readable() ? earliestDueAt(storage.sql) : null);
   // Set by a start that found the alarm unset or late with rows armed; the next call that is not `alarm()` performs it.
   let rearmMarked = false;
   // A `resetBreaker()`'s re-arm failed: the next one retries it.
   let resetRearmFailed = false;
 
   return {
-    async schedule(name, when: ScheduleWhen) {
+    async scheduleTask(name, when: ScheduleWhen) {
       const ref = refOf(tasks, name, when);
       const now = Date.now();
       const { dueAt, cron } = timeOf(when, hashSeed(objectId, name, ref), now);
-      await typedFailures('schedule', async () => {
+      await typedFailures('schedule_task', async () => {
         table.writable(now);
         upsertTask(storage.sql, { task: name, ref, dueAt, cron, now });
         await alarm.scheduled(dueAt);
@@ -73,9 +72,9 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       });
     },
 
-    async cancel(name, target: TaskTarget = {}) {
+    async cancelTask(name, target: TaskTarget = {}) {
       const ref = refOf(tasks, name, target);
-      await typedFailures('cancel', async () => {
+      await typedFailures('cancel_task', async () => {
         if (!table.readable()) {
           return;
         }
@@ -85,11 +84,11 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       });
     },
 
-    async task(name, target: TaskTarget = {}) {
+    async readTask(name, target: TaskTarget = {}) {
       const ref = refOf(tasks, name, target);
       // `readable()`, as every read: it creates nothing, and brings an older table up to date first.
-      return typedFailures('task', () =>
-        Promise.resolve(table.readable() ? (readTask(storage.sql, name, ref) ?? null) : null),
+      return typedFailures('read_task', () =>
+        Promise.resolve(table.readable() ? (taskByKey(storage.sql, name, ref) ?? null) : null),
       );
     },
 
@@ -105,12 +104,11 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       }
       try {
         if (!held && table.readable()) {
-          await runDue({ storage, objectId }, tasks);
+          await runDue({ storage, objectId, table }, tasks);
         }
       } catch (error) {
         // Never throw from `alarm()`: the platform retries a throwing alarm, each retry a wake of its own.
         logFailure('run', error);
-        table.forget();
       }
       await endRun();
     },
@@ -131,7 +129,7 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       // Cleared before the first `await`, so a failed re-arm is not retried by every method this call reaches.
       rearmMarked = false;
       try {
-        await alarm.rearm(armedEarliest());
+        await alarm.rearm();
       } catch (error) {
         logFailure('rearm', error);
       }
@@ -153,7 +151,7 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
           breaker.clear();
         }
         try {
-          await alarm.rearm(armedEarliest());
+          await alarm.rearm();
           resetRearmFailed = false;
         } catch (error) {
           resetRearmFailed = true;
@@ -171,7 +169,7 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
     let next: number | null;
     try {
       const mode = guard();
-      const armed = mode !== 'stop' && table.readable() ? earliestDueAt(storage.sql) : null;
+      const armed = mode === 'stop' ? null : earliest();
       next = mode === 'retry' && armed !== null ? Date.now() + FIRST_RETRY_MS : armed;
     } catch (error) {
       logFailure('run_end', error);
