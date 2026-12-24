@@ -1,0 +1,25 @@
+{
+  "extends": ["@galanov-and-co/config-stylelint"],
+  "overrides": [
+    {
+      "files": ["src/**/*.css"],
+      "rules": {
+        "custom-property-pattern": null
+      }
+    },
+    {
+      "files": ["src/theme.css", "src/tokens.css", "src/daisyui-theme.css"],
+      "rules": {
+        "custom-property-empty-line-before": null
+      }
+    },
+    {
+      "files": ["tests/**/global.css"],
+      "rules": {
+        "at-rule-disallowed-list": null,
+        "import-notation": null,
+        "no-invalid-position-at-import-rule": null
+      }
+    }
+  ]
+}

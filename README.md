@@ -33,6 +33,7 @@ The repository-structure reference and all shared knowledge now live in the cent
 | `@galanov-and-co/openapi-toolkit`        | `packages/openapi-toolkit/`      | OpenAPI codegen and client helpers                         |
 | `@galanov-and-co/workers-logging`        | `packages/workers-logging/`      | Structured logging helper for Cloudflare Workers           |
 | `@galanov-and-co/do-scheduler`           | `packages/do-scheduler/`         | The one owner of a Durable Object's alarm: tasks once or on a cron, in a table it creates itself, retries with backoff |
+| `@galanov-and-co/ui`                     | `packages/ui/`                   | The products' shared UI library: today the look as CSS source (tokens, theme, font, base styles, component classes) |
 | `@galanov-and-co/mail`                   | `packages/mail/`                 | Hands a mail to gco-mail's queues from any Worker: `mailer`, `fromCustomer`, and `fakeMailer` for tests |
 | `@galanov-and-co/failed-queue`           | `packages/failed-queue/`         | Shows a project's failed Cloudflare queues, looks at their messages, and sends them all again |
 | `@galanov-and-co/create-gco-app`         | `tools/create-gco-app/`          | Scaffold generator CLI                                     |

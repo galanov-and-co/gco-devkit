@@ -1,0 +1,153 @@
+/* The shared component classes. Each is an `@utility`, so a consuming build emits it only when a scanned source names
+   it; markup and scripts stay in each app's own components. Every value comes from `theme.css`. */
+
+/* daisyUI's button made the plain button: an Ink outline on the page's ground, the display weight, at least the 48 px
+   control. Needs daisyUI's `button` in the app's `include`. This rule sits in Tailwind's utilities layer, above the
+   nested layer daisyUI puts its own `.btn` in, so it wins without `!important`. A component that repaints a button sets
+   `--btn-bg`, `--btn-border` and `--btn-fg`, not `background`, `border-color` or `color`: a rule on a property can
+   outweigh the hover below and keep its own paint. A label wider than its column wraps inside the button, which grows
+   taller, rather than push the page sideways: a language's fallback font can be wider than the one it was measured in. */
+@utility btn {
+  --btn-bg: transparent;
+  --btn-border: var(--color-ink);
+  --btn-fg: var(--color-ink);
+
+  block-size: auto;
+  min-block-size: var(--control);
+  max-inline-size: 100%;
+
+  /* The control's height less one line of the label and both borders, halved: 10 px at the lead size. */
+  padding-block: calc((var(--control) - var(--leading-label) * 1em - 2 * var(--border, 2px)) / 2);
+  padding-inline: var(--space-3);
+  gap: var(--space-1);
+  font-size: var(--text-lead);
+  font-weight: var(--font-weight-display);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--leading-label);
+  text-align: center;
+  text-decoration-line: none;
+  transition: none;
+
+  /* Only where a pointer hovers: on a touch screen a tapped button would stay Ink. */
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      border-color: var(--color-ink);
+      background: var(--color-ink);
+      color: var(--color-stone);
+    }
+  }
+
+  /* A button waiting on something (`aria-disabled`) keeps its rest paint: daisyUI's disabled fill would grey it, and
+     the reader would lose which action it is. A natively disabled button keeps daisyUI's muted look. */
+  &[aria-disabled='true'] {
+    border-color: var(--btn-border);
+    background-color: var(--btn-bg);
+    color: var(--btn-fg);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+}
+
+/* A screen's one next action: Persimmon with a Paper label. With `btn`, which it repaints: both classes together
+   outweigh `btn` alone wherever the build puts them. */
+@utility btn-primary {
+  &.btn {
+    --btn-bg: var(--color-persimmon);
+    --btn-border: var(--color-persimmon);
+    --btn-fg: var(--color-paper);
+  }
+}
+
+/* A notice needs the reader's attention: Ink text set off by a 2 px Ink bar on its start side, with no rules above or
+   below and no fill. A page shows at most one. */
+@utility notice {
+  padding-block: var(--space-half);
+  padding-inline-start: var(--space-2);
+  border-inline-start: var(--rule) solid var(--color-ink);
+  color: var(--color-ink);
+
+  & strong {
+    font-weight: var(--font-weight-head);
+  }
+}
+
+/* A hint is an aside: a confirmation, or a problem with one choice while the others stay open. Small Clay text. */
+@utility hint {
+  color: var(--color-clay);
+  font-size: var(--text-small);
+}
+
+/* The header's bar: one row at the page's width, the brand at its start and the links at its end. A nav that does not
+   fit wraps onto a row of its own. From 1,024 px it is never shorter than a 48 px control's row, so content streamed
+   in late does not move it. A menu for narrow screens is the app's own. */
+@utility header-bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  max-inline-size: var(--page-max);
+  margin-inline: auto;
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
+  gap: 0 var(--space-2);
+  overflow-wrap: anywhere;
+
+  @media (width < 40rem) {
+    padding-inline: var(--space-2);
+  }
+
+  @media (width >= 64rem) {
+    min-block-size: calc(var(--control) + 2 * var(--space-3));
+  }
+}
+
+/* The brand takes the row's spare room, so on one row the links sit at its end; a nav wrapped onto its own row takes
+   that row's spare room instead. Its basis is its min-content, so it wraps between its words before it pushes the nav
+   to a row of its own, never inside one. Its items share a text baseline. */
+@utility header-brand {
+  display: flex;
+  flex: 1000 1 min-content;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  gap: var(--space-half);
+
+  /* The bar breaks a long word anywhere; here that would set the brand's min-content to one letter. */
+  overflow-wrap: break-word;
+}
+
+/* The links' padding sits outside the content's edges, so the first and last links' text sits on them. */
+@utility header-nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: calc(100% + 2 * var(--space-1) + var(--space-half));
+  margin-inline: calc(-1 * (var(--space-1) + var(--space-half)));
+  gap: var(--space-1);
+}
+
+/* A header link: a 44 px target, the heading weight, underlined on hover and when it is the current page. */
+@utility header-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--target);
+  min-block-size: var(--target);
+  padding-inline: calc(var(--space-1) + var(--space-half));
+  font-weight: var(--font-weight-head);
+  text-decoration: none;
+
+  &:hover,
+  &[aria-current='page'] {
+    text-decoration: underline;
+    text-decoration-thickness: var(--rule);
+  }
+}
