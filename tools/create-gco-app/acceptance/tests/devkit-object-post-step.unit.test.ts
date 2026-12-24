@@ -252,6 +252,73 @@ describe('each migration once', () => {
   });
 });
 
+describe('a trigger added by hand', () => {
+  const BREAK = '--> statement-breakpoint';
+  const kitFiles = sqlFiles(path.join(caseDir('trigger'), 'kit'));
+  const [file, kitText] = Object.entries(kitFiles).at(-1) ?? ['', ''];
+  const cut = kitText.lastIndexOf(BREAK);
+  const written = kitText.slice(0, cut);
+  const trigger = kitText.slice(cut + BREAK.length).trim();
+  const statement = trigger.replace(/;$/, '');
+
+  /** The post-step on the `trigger` case with `text` as its last migration, `breakpoints` its journal's value. */
+  async function runWith(text: string, breakpoints = true): Promise<{ dir: string; text: string }> {
+    const { dir } = copyCase('trigger');
+    writeFileSync(path.join(dir, file), text);
+    const journalPath = path.join(dir, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
+      entries: { breakpoints: boolean }[];
+    };
+    journal.entries.at(-1)!.breakpoints = breakpoints;
+    writeFileSync(journalPath, JSON.stringify(journal));
+    await postStep.postStepClass({ dir, label: LABEL });
+    return { dir, text: sqlFiles(dir)[file] ?? '' };
+  }
+
+  const plain = written.replaceAll(BREAK, '');
+  it.each([
+    ['first', `${trigger}\n${BREAK}\n${written}`, true],
+    ['in the chunk of another statement', `${written}\n${trigger}`, true],
+    ['last, with no `;` after its END', `${written}${BREAK}\n${statement}`, true],
+    ['with a comment before it', `${written}${BREAK}\n-- counts; members\n${trigger}`, true],
+    ['in a file with no breakpoints', `${trigger}\n${plain}`, false],
+  ])('is kept as written after every other statement: %s', async (_where, text, breakpoints) => {
+    const out = (await runWith(text, breakpoints)).text;
+    const { text: without } = await runWith(breakpoints ? written : plain, breakpoints);
+    const comment = text.includes('-- counts') ? '-- counts; members\n' : '';
+    const between = breakpoints ? `${BREAK}\n` : '\n';
+    expect(out).toBe(`${without.trimEnd()}${between}${comment}${statement};\n`);
+  });
+
+  it('may be alone in a custom migration, and replace an older one', async () => {
+    const header = '-- Custom SQL migration file, put your code below! --\n';
+    const drop = 'DROP TRIGGER IF EXISTS `member_added`';
+    expect((await runWith(`${header}${drop};\n${trigger}\n`)).text).toBe(
+      `${postStep.MARK}\n${header}${drop};${BREAK}\n${statement};\n`,
+    );
+  });
+
+  it('is dropped before every other statement', async () => {
+    const out = (await runWith(`${written}${BREAK}\nDROP TRIGGER \`old\`;`)).text;
+    expect(out.startsWith(`${postStep.MARK}\nDROP TRIGGER \`old\`;${BREAK}\n`)).toBe(true);
+  });
+
+  it('is left as it is by a second run', async () => {
+    const { dir, text } = await runWith(kitText);
+    expect(await postStep.postStepClass({ dir, label: LABEL })).toEqual([]);
+    expect(sqlFiles(dir)[file]).toBe(text);
+  });
+
+  it.each([
+    ['no END', trigger.slice(0, trigger.lastIndexOf('END;'))],
+    ['a breakpoint in its body', trigger.replace('  UPDATE', `${BREAK}\n  UPDATE`)],
+  ])('is refused with %s, naming it', async (_what, text) => {
+    await expect(runWith(`${written}${BREAK}\n${text}`)).rejects.toThrow(
+      /a trigger's body does not end with `; END`: CREATE TRIGGER `member_added`/,
+    );
+  });
+});
+
 describe('the fill check from d1-migrate', () => {
   it('imports checkFills from @galanov-and-co/d1-migrate/rebuild-guard; no copy exists in the templates', () => {
     expect(readFileSync(SCRIPT, 'utf8')).toMatch(

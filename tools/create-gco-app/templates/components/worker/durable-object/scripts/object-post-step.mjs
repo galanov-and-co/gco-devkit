@@ -11,6 +11,8 @@
 //     parents first, drops the old ones leaves first, then renames them and creates their indexes.
 //   - A dropped table a surviving table referenced is dropped after the rebuild that removes the reference, and an
 //     `ADD` of a key column gains the snapshot's `ON UPDATE` / `ON DELETE` actions, which drizzle-kit leaves out.
+// A trigger, which drizzle-kit does not know and a person adds to the new migration by hand, is kept as written: each
+// `DROP TRIGGER` goes before the other statements and each `CREATE TRIGGER` after them, so no rebuild drops it.
 // What it cannot rewrite it refuses, naming the tables, so `db:generate` puts the class's directory back as it was.
 // Each migration is processed once: the first line of its `.sql` carries MARK, and a marked file is never read again.
 import { checkFills, splitStatements } from '@galanov-and-co/d1-migrate/rebuild-guard';
@@ -281,6 +283,53 @@ async function snapshotStatements(next) {
   return { creates, indexes };
 }
 
+/** The breakpoint, a quoted name or string, a comment, a word, or any other character. */
+const TOKEN = new RegExp(
+  `${BREAKPOINT}|'(?:[^']|'')*'|${IDENT}|\\[[^\\]]*\\]|--[^\\n]*|/\\*[\\s\\S]*?\\*/|\\w+|\\S`,
+  'g',
+);
+
+/**
+ * Takes the trigger statements, each with the comments before it, out of a migration, since d1-migrate's check reads
+ * every `;` as a statement's end. A trigger's body holds more of them, and ends at an `END` right after one.
+ * @param {string} sql
+ * @returns {{ sql: string, drops: string[], creates: string[] }} the rest of the migration, and the triggers
+ */
+function takeTriggers(sql) {
+  let rest = '';
+  /** @type {{ drops: string[], creates: string[] }} */
+  const taken = { drops: [], creates: [] };
+  /** The statement being read: where it starts, where its last token ends, and its tokens but the comments. */
+  let start = 0;
+  let end = 0;
+  /** @type {string[]} */
+  let tokens = [];
+  const close = (/** @type {string} */ by, /** @type {number} */ at) => {
+    const next = at + by.length;
+    const kind = tokens[1] === 'TRIGGER' ? tokens[0] : undefined;
+    if (kind === 'CREATE' && tokens.slice(-2).join(' ') !== '; END') {
+      if (by === ';') return false;
+      const line = sql.slice(start).trim().split('\n', 1)[0];
+      throw new PostStepRefusal([`a trigger's body does not end with \`; END\`: ${line}`]);
+    }
+    if (kind === 'CREATE' || kind === 'DROP') {
+      taken[kind === 'CREATE' ? 'creates' : 'drops'].push(sql.slice(start, end).trim());
+      rest += by === BREAKPOINT ? by : '';
+    } else rest += sql.slice(start, next);
+    start = next;
+    tokens = [];
+    return true;
+  };
+  for (const { 0: token, index } of sql.matchAll(TOKEN)) {
+    if ((token === ';' || token === BREAKPOINT) && close(token, index)) continue;
+    if (token.startsWith('--') || token.startsWith('/*')) continue;
+    tokens.push(token.toUpperCase());
+    end = index + token.length;
+  }
+  close('', sql.length);
+  return { sql: rest, ...taken };
+}
+
 /**
  * @typedef {{ sql: string, breakpoints: boolean, previousSnapshot: Snapshot | null, newSnapshot: Snapshot,
  *   withoutRowid?: string[] }} MigrationInput
@@ -390,12 +439,13 @@ export function replayDrops(statements, previous) {
  * @returns {Promise<string>}
  */
 export async function postStepMigration(input) {
-  const refused = [...fillCheck(input)];
+  const { sql, drops, creates } = takeTriggers(input.sql);
+  const refused = [...fillCheck({ ...input, sql })];
   if (refused.length > 0) throw new PostStepRefusal(refused);
   refused.push(...typeCheck(input));
 
   const next = input.newSnapshot;
-  const statements = splitStatements(input.sql, input.breakpoints).map(classify);
+  const statements = splitStatements(sql, input.breakpoints).map(classify);
   const renames = tableRenames(next);
   const prev = renamedPrevious(input.previousSnapshot, renames);
   const nextTables = new Map(Object.entries(next.tables));
@@ -584,7 +634,9 @@ export async function postStepMigration(input) {
   const replay = replayDrops(written, input.previousSnapshot);
   if (replay.length > 0) throw new PostStepRefusal(replay);
 
-  const body = written.map((s) => `${s.text};`).join(input.breakpoints ? `${BREAKPOINT}\n` : '\n');
+  const body = [...drops, ...written.map((s) => s.text), ...creates]
+    .map((text) => `${text};`)
+    .join(input.breakpoints ? `${BREAKPOINT}\n` : '\n');
   return `${MARK}\n${body}\n`;
 }
 

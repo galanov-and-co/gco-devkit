@@ -413,6 +413,20 @@ describe('the post-step output under an object', () => {
     });
   });
 
+  it('runs a trigger of several statements the last migration creates on a table it makes and rebuilds', async () => {
+    await applyCase('trigger', 'post', (sql) => {
+      sql.exec(`INSERT INTO member (id, pid, role) VALUES (1, 1, 'owner'), (2, 1, 'guest')`);
+      expect(sql.exec(`SELECT id, members FROM parent ORDER BY id`).toArray()).toEqual([
+        { id: 1, members: 3 },
+        { id: 2, members: 2 },
+      ]);
+      expect(sql.exec(`SELECT line FROM log ORDER BY id`).toArray()).toEqual([
+        { line: 'added; owner' },
+        { line: 'added' },
+      ]);
+    });
+  });
+
   it('keeps a value seeded in a column an earlier migration added, through a rewritten rebuild', async () => {
     await applyCase('added-column-then-rebuild', 'post', (sql, seeded) => {
       expect(seeded.get('parent')?.map((row) => row['x'])).toEqual(['x-1', 'x-2']);
