@@ -23,6 +23,7 @@ import type { Env } from '#/env.js';
  * Its start, in the constructor, brings a set-up object's schema to the newest migration, then starts its scheduler.
  * `eraseObject()` deletes everything it holds, for good in a class that sets `eraseForGood`; `restoreObject()` takes
  * its storage back to an earlier point; and `objectStatus()` reports its versions, its bookmarks and its scheduler.
+ * `atomically()` keeps the writes of several modules all or nothing.
  *
  * The scheduler (`@galanov-and-co/do-scheduler`) is the object's one alarm owner: the shell's `alarm()` delegates to
  * it. A class that declares its own `alarm()` fails its constructor, and one with a class field named `alarm` fails
@@ -249,6 +250,7 @@ interface ShellState {
   /** The object, which the hooks and the task handlers are given. */
   readonly object: unknown;
   readonly ctx: DurableObjectState;
+  readonly db: DrizzleSqliteDODatabase;
   /** The object's scheduler; the erase helper replaces it with a fresh one. */
   scheduler: Scheduler<string>;
   /** Creates a scheduler for the object from its class's tasks and options. */
@@ -321,6 +323,7 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
       options: options as ShellOptionsBase<unknown>,
       object: this,
       ctx,
+      db: this.db,
       scheduler: newScheduler(),
       newScheduler,
       setUp: false,
@@ -515,6 +518,49 @@ export function readTask<Name extends string>(
 export function isCreating(object: object): boolean {
   const state = stateOf(object);
   return state.creating !== undefined && !state.setUp;
+}
+
+/** The type-only mark of an open block's handle. */
+declare const ATOMIC: unique symbol;
+
+/**
+ * The handle of an open `atomically()` block. A repository function takes it in place of the object's `db`: with
+ * `db` its write commits by itself, with the handle it is part of the block. A facade that writes passes it on.
+ */
+export type AtomicDb = DrizzleSqliteDODatabase & { readonly [ATOMIC]: true };
+
+/**
+ * Runs `fn` as one block on `object`: every write in it is kept, the tasks it schedules and the alarm included, or,
+ * when it throws, none is and the error is rethrown. When `undoIf` says yes to `fn`'s result the writes are undone
+ * too, and the result is still returned: for a library that answers an error in place of throwing it.
+ *
+ * A block opened inside another is part of it. Its throw undoes both, unless the outer one catches it, which undoes the
+ * inner one alone; so does its `undoIf`.
+ *
+ * The object's other calls wait until the block ends, and one open for 30 seconds restarts the object. So never call
+ * out in a block: schedule a task in it, which runs once the block is kept. A module function, not a member of the
+ * object, so no RPC caller reaches it.
+ */
+export async function atomically<Result>(
+  object: object,
+  fn: (tx: AtomicDb) => Promise<Result> | Result,
+  options: { readonly undoIf?: (result: Result) => boolean } = {},
+): Promise<Result> {
+  const { ctx, db } = stateOf(object);
+  let refused: { readonly result: Result } | undefined;
+  try {
+    return await ctx.storage.transaction(async () => {
+      const result = await fn(db as AtomicDb);
+      if (options.undoIf?.(result) === true) {
+        refused = { result };
+        throw new Error('undoIf refused the result');
+      }
+      return result;
+    });
+  } catch (error) {
+    if (refused !== undefined) return refused.result;
+    throw error;
+  }
 }
 
 /**

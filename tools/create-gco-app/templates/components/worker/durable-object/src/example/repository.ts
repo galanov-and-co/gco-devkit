@@ -5,7 +5,7 @@ import { item } from '#schema/example';
 
 import type { Item } from './types.js';
 
-/** Adds an item named `name`, created now. */
+/** Adds an item named `name`, created now: by itself with the object's `db`, or as part of an `atomically()` block. */
 export async function addItem(db: DrizzleSqliteDODatabase, name: string): Promise<Item> {
   const [row] = await db.insert(item).values({ name, createdAt: Date.now() }).returning();
   return row!;
