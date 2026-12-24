@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.0.3...config-stylelint-v1.1.0) (2026-12-24)
+
+
+### Features
+
+* **config-stylelint:** accept Tailwind v4's [@utility](https://github.com/utility) and [@custom-variant](https://github.com/custom-variant) ([#1989](https://github.com/galanov-and-co/gco-devkit/issues/1989)) ([f679a3d](https://github.com/galanov-and-co/gco-devkit/commit/f679a3d613cf8bb996882a2eea0ab2af75c0b463))
+
 ## [1.0.3](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.0.2...config-stylelint-v1.0.3) (2026-12-12)
 
 
