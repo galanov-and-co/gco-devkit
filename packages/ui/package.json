@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/ui",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "The products' shared UI library: the look as CSS source (tokens, theme, font, base styles, component classes) that a consuming app's Tailwind build compiles",
   "repository": {
