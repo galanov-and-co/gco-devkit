@@ -4254,7 +4254,7 @@
       "scaffolder|src/dependencies/drizzle-kit-pin.test.ts > drizzle-kit pin > is required, exact and satisfies the scaffold catalog",
       "scaffolder|src/dependencies/drizzle-kit-pin.test.ts > drizzle-kit pin > is seen red when the catalog is one patch ahead",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > @galanov-and-co/d1-migrate is at or above 2.1.0: a D1 database's `db:generate` runs `d1-…",
-      "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > @galanov-and-co/do-scheduler is at or above 1.2.0: a Durable Object host's `src/object-she…",
+      "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > @galanov-and-co/do-scheduler is at or above 2.0.0: a Durable Object host's `src/object-she…",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > @galanov-and-co/eslint-rules is at or above 4.0.0: a D1-bound Worker's `eslint.config.js` …",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > @galanov-and-co/eslint-rules is at or above 4.1.0: a Durable Object host's `eslint.config.…",
       "scaffolder|src/dependencies/first-party-floors.test.ts > first-party catalog floors > @galanov-and-co/eslint-rules is at or above 4.2.0: a Durable Object host's `eslint.config.…",
