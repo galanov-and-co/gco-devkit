@@ -1,4 +1,4 @@
-/** The bars' fixtures (phase-12-drill.md Q2 "Q2 quality checks"), shared by the bar evaluator's and step 5's tests. */
+/** The bars' fixtures, shared by the bar evaluator's and the bar run's tests. */
 import type { ArmItemResult, BarInput, Costs, EffectResult, LanguageData, PlantResult, UnitScore, Verdict } from '../../drill/bars.js';
 import { plantsOf } from '../../drill/evidence.js';
 import { RETRY_ROW } from '../../src/translate/route.js';

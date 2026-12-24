@@ -20,9 +20,9 @@ export interface RegistryLanguage {
   readonly direction: Direction;
   /** `other` where CLDR has no plural rules for the language: every count takes the `other` form. */
   readonly plurals: 'cldr' | 'other';
-  /** The locale whose data formats the sets CLDR lacks for this language (decisions.md PD-05). */
+  /** The locale whose data formats the sets CLDR lacks for this language. */
   readonly formatLocale: string | undefined;
-  /** Per data set, whether CLDR 48 has the language's own data (decisions.md PD-52). */
+  /** Per data set, whether CLDR 48 has the language's own data. */
   readonly cldr: Readonly<Record<DataSet, boolean>>;
   /** Per engine and set, whether the engine printed CLDR's data for the language, as probed. */
   readonly capabilities: Readonly<Record<Engine, Readonly<Record<CapabilitySet, boolean>>>>;
@@ -36,7 +36,7 @@ export interface RegistryLanguage {
   readonly glotlidAccepted: readonly string[];
 }
 
-/** A pseudo-locale (decisions.md PD-10): never among the languages, never in a production set. */
+/** A pseudo-locale: never among the languages, never in a production set. */
 export interface PseudoLocale {
   readonly code: string;
   readonly source: string;
@@ -44,7 +44,7 @@ export interface PseudoLocale {
   readonly direction: Direction;
 }
 
-/** A language the owner ruled out; no spec may add it. */
+/** A language ruled out of the registry; no spec may add it. */
 export interface ExcludedLanguage {
   readonly code: string;
   readonly name: string;

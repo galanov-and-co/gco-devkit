@@ -25,7 +25,7 @@
  *
  * WHY `.unit.test.ts`. Every assertion reads `DEVKIT_ROOT` or runs bash and git
  * in a tmpdir; nothing generates or installs a scaffold
- * (`devkit/how-to/update-acceptance-suite.md`). `harness/devkit-root.js` is
+ * (`devkit/rules/acceptance-suite.md` §6). `harness/devkit-root.js` is
  * imported directly: the harness barrel installs process signal handlers.
  */
 
@@ -188,7 +188,7 @@ function runStepScript(script: string, env: Record<string, string>, cwd: string)
 /**
  * PATH that puts a `jq` behaving as jq 1.6 does first: under `-e`, blank input prints nothing
  * and exits 0, where jq 1.7 exits 4. jq 1.6 is what Ubuntu 22.04 ships and what the CI runners
- * ran when a `jq -e` guard let `''` through (gco-devkit#600, review cycle 3). Every other call,
+ * ran when a `jq -e` guard let `''` through (gco-devkit#600). Every other call,
  * and every `-e` call with input, goes to the real jq.
  */
 function makeJq16Shim(): Record<string, string> {
@@ -574,19 +574,42 @@ describe('Release runs — serialized, re-triggerable, and only ever from main',
     expect(release.concurrency).toEqual({ group: 'devkit-release', 'cancel-in-progress': false });
   });
 
-  it('runs on a push to main, on a daily schedule and on a manual dispatch', () => {
+  it('runs on a push to main and on a manual dispatch, never on a schedule', () => {
     expect(release.on).toEqual({
       push: { branches: ['main'] },
-      schedule: [{ cron: '0 6 * * *' }],
       workflow_dispatch: {},
     });
   });
 
-  // galanov-and-co/gco-portfolio#236: a merge to main rewrote every open release PR, and each rewrite ran that
-  // PR's checks. A push run now only releases; the daily schedule and a dispatch refresh the release PRs.
-  it('a push run only releases; the schedule and a dispatch also refresh the release PRs', () => {
+  // Every job here runs on the built-in token, since a public repository holds no stored key. A release PR written with
+  // that token would start no checks, so the release PRs are opened and refreshed from outside this repository, and
+  // every run here only cuts and publishes.
+  it('never opens or updates a release PR, on any event', () => {
     const step = (job(release, RELEASE, 'release-please').steps ?? []).find((s) => s.id === 'release');
-    expect(step?.with?.['skip-github-pull-request']).toBe("${{ github.event_name == 'push' }}");
+    expect(step?.with?.['skip-github-pull-request']).toBe(true);
+  });
+
+  it('cuts releases with the built-in token alone: no stored secret, no App token, no environment', () => {
+    const rp = job(release, RELEASE, 'release-please');
+    expect((rp.steps ?? []).map((s) => s.uses ?? s.run)).toEqual(['googleapis/release-please-action@v5']);
+    expect((rp.steps ?? [])[0]?.with?.['token']).toBe('${{ github.token }}');
+    expect((rp as { environment?: unknown }).environment).toBeUndefined();
+    // Write on the tag and the GitHub release, and on the merged release PR's `autorelease:` labels.
+    expect((rp as { permissions?: unknown }).permissions).toEqual({
+      contents: 'write',
+      issues: 'write',
+      'pull-requests': 'write',
+    });
+    expect((release as { permissions?: unknown }).permissions).toEqual({ contents: 'read', packages: 'write' });
+    expect(releaseText).not.toMatch(/secrets\.(?!GITHUB_TOKEN\b)|vars\.GCO_APP_ID|create-github-app-token/);
+  });
+
+  it('publishes with the built-in token: devkit hands the publish reusables no secret', () => {
+    for (const name of ['publish-npm', 'publish-docker']) {
+      expect((job(release, RELEASE, name) as { secrets?: unknown }).secrets, name).toBeUndefined();
+    }
+    const manual = parseWorkflow(readDevkit(PUBLISH_MANUAL), PUBLISH_MANUAL);
+    expect((job(manual, PUBLISH_MANUAL, 'publish') as { secrets?: unknown }).secrets).toBeUndefined();
   });
 
   it('release-please runs only at refs/heads/main, and every later job needs it', () => {

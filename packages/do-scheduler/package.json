@@ -3,6 +3,7 @@
   "version": "1.2.1",
   "type": "module",
   "description": "The one owner of a Durable Object's alarm: tasks by name and ref in a table the scheduler creates itself, attempts with backoff, and an alarm set only when its time may change",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -37,8 +38,8 @@
     "quality:local": "pnpm lint:tsc && pnpm lint:code && pnpm format:check && pnpm build && pnpm test"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
-    "@cloudflare/workers-types": "5.20261203.1",
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/workers-types": "5.20261210.1",
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-prettier": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
@@ -52,7 +53,7 @@
     "prettier": "catalog:",
     "typescript": "catalog:",
     "vitest": "5.1.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   },
   "dependencies": {
     "cron-parser": "^5.10.5"

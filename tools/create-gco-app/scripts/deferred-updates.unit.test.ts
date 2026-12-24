@@ -160,7 +160,10 @@ describe('check', () => {
       repos: [{ name: 'freerun', config: { packageRules: [] } }],
       get: reader({
         [`/repos/${ORG}/gco-devkit/issues/1513`]: openIssue(),
-        [`/repos/${ORG}/freerun/pulls?state=open`]: { status: 200, body: [{ number: 1, head: { ref: 'renovate/x' } }] },
+        [`/repos/${ORG}/freerun/pulls?state=open`]: {
+          status: 200,
+          body: [{ number: 1, head: { ref: 'renovate/x', repo: { full_name: `${ORG}/freerun` } } }],
+        },
       }),
     });
     expect(result).toEqual({ errors: [], warnings: [], checked: 1 });
@@ -186,7 +189,9 @@ describe('check', () => {
         [`/repos/${ORG}/freerun/issues/4`]: { status: 200, body: { state: 'open', labels: [], pull_request: {} } },
         [`/repos/${ORG}/freerun/pulls?state=open`]: {
           status: 200,
-          body: [{ number: 379, head: { ref: 'renovate/stylelint-use-logical-3.x' } }],
+          body: [
+            { number: 379, head: { ref: 'renovate/stylelint-use-logical-3.x', repo: { full_name: `${ORG}/freerun` } } },
+          ],
         },
       }),
     });
@@ -197,6 +202,26 @@ describe('check', () => {
       `freerun:renovate.json packageRules[3] (matchPackageNames=d matchUpdateTypes=major): ${ORG}/freerun#4 is a pull request, not an issue.`,
       'freerun#379: open pull request on renovate/stylelint-use-logical-3.x, a deferred update (matchPackageNames=stylelint-use-logical matchUpdateTypes=major). If it was approved on the Dependency Dashboard, finish unblocking it: drop the approval rule and close or unlabel its blocking issue. Otherwise retitle it, close it and delete its branch.',
     ]);
+  });
+
+  it('leaves out an open pull request from a fork, or one whose head repository is gone, on a held branch', async () => {
+    const branch = 'renovate/stylelint-use-logical-3.x';
+    const result = await check({
+      org: ORG,
+      presetConfig: preset,
+      repos: [{ name: 'gco-devkit', config: { packageRules: [] } }],
+      get: reader({
+        [`/repos/${ORG}/gco-devkit/issues/1513`]: openIssue(),
+        [`/repos/${ORG}/gco-devkit/pulls?state=open`]: {
+          status: 200,
+          body: [
+            { number: 7, head: { ref: branch, repo: { full_name: 'outsider/gco-devkit' } } },
+            { number: 8, head: { ref: branch, repo: null } },
+          ],
+        },
+      }),
+    });
+    expect(result).toEqual({ errors: [], warnings: [], checked: 1 });
   });
 
   it('on a pull request run, warns rather than fails on an issue in a repository the token cannot read', async () => {

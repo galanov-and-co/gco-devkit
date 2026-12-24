@@ -1,4 +1,4 @@
-// fal's provider declaration and the checks createAgent makes with it (RFC §7.1, D15, D28).
+// fal's provider declaration and the checks createAgent makes with it.
 import { describe, expect, it } from 'vitest';
 
 import { PRICES } from '../../src/providers/fal/prices.js';

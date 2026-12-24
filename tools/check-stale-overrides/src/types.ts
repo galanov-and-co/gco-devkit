@@ -55,9 +55,10 @@ export interface EntryResult {
   /** One line explaining the verdict. Always present, including for SKIPPED. */
   detail: string;
   /**
-   * Set only on a SKIPPED entry the checker DID look at: the probe ran, the
-   * lockfiles were read, and the verdict was withheld for the reason in
-   * `detail` (a cap or hold-down, or an edge the lockfile cannot decide). A
+   * Set only on a SKIPPED entry with nothing left to look at. Either the probe
+   * ran, the lockfiles were read, and the verdict was withheld for the reason
+   * in `detail` (a cap or hold-down, or an edge the lockfile cannot decide), or
+   * the specifier is `catalog:`, whose version the catalog holds. Any other
    * skip before any look (a non-semver specifier, an unparseable key, a
    * disarmed peer check, `--skip-registry`) never carries it.
    */

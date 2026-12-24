@@ -2,13 +2,11 @@
  * UNIT — the fleet-vs-hosted Actions-cache contract of every composite and every fleet-route job,
  * EVALUATED rather than string-matched.
  *
- * WHAT IS GUARDED. gco-infra gives every fleet runner its warm caches as host bind
- * mounts: the pnpm store at `/actions-runner/_work/.pnpm-store`, and the Playwright
- * browsers baked into the image at `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`. An
- * Actions cache on a fleet route therefore duplicates something already on disk, and
- * charges the job's `timeout-minutes` for it: the pnpm post step was measured tarring
- * the 1.2-2.1 GiB store for 4m17s and still unfinished when the job was killed — which
- * GitHub reports as a CANCELLED job with every substantive step green.
+ * WHAT IS GUARDED. The fleet's runners are freerun hosts, each with its own Actions cache
+ * server. A cache works there but does not pay: a pnpm hit was measured no faster than a
+ * plain install (slower on a busy host), a miss adds the save to the job's
+ * `timeout-minutes`, and a Playwright entry is almost never on the host that needs it. The
+ * numbers stand beside the two gates, in `setup-node-pnpm` and `setup-browser-cache`.
  * devkit/rules/reusable-workflows.md §11 is the directive; this file is its gate.
  *
  * WHY EVALUATED RATHER THAN READ. The `setup-node-pnpm` half is a GitHub ternary, and
@@ -51,7 +49,7 @@
  *     `if:` is a runner-environment condition that is false on the fleet.
  *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own composites, no
- * generated scaffold — so per the acceptance how-to it belongs under the DEFAULT config,
+ * generated scaffold — so per `devkit/rules/acceptance-suite.md` §6 it belongs under the DEFAULT config,
  * where it gates every PR, rather than in the acceptance tiers. Same argument as the
  * sibling `devkit-*.unit.test.ts` files. It imports the leaf `devkit-root` module, never
  * `harness/index.ts`, whose barrel installs process-signal handlers at import time.
@@ -154,13 +152,13 @@ describe('setup-node-pnpm — the pnpm Actions cache is gated on the runner envi
 
     expect(
       evaluateTernary(expression, 'github-hosted'),
-      'a GitHub-hosted runner has no host-side pnpm store, so it must keep the Actions cache',
+      '§11 keeps the Actions cache on a GitHub-hosted runner',
     ).toBe('pnpm');
 
     expect(
       evaluateTernary(expression, 'self-hosted'),
-      'the fleet already holds the pnpm store as a host bind mount; an Actions cache there ' +
-        'costs a 4-minute post-step tar against the job timeout and buys ~5 seconds',
+      'on the fleet a cache hit is not faster than a plain install, and a miss adds the save; ' +
+        'the numbers are in setup-node-pnpm/action.yml',
     ).toBe('');
   });
 
@@ -191,8 +189,8 @@ describe('setup-browser-cache — the Playwright Actions cache is gated on the r
     expect(cacheStep, 'no actions/cache step found in setup-browser-cache').toBeDefined();
     expect(
       cacheStep?.if,
-      "the fleet's image bakes browsers at PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright, so " +
-        'caching ~/.cache/ms-playwright there saves and restores a path that is never written',
+      'on the fleet a browser entry is almost never on the host that needs it, so a job only ' +
+        'pays for the save; the numbers are in setup-browser-cache/action.yml',
     ).toBe("runner.environment == 'github-hosted'");
   });
 

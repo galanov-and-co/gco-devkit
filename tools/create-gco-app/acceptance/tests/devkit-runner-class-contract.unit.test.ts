@@ -58,7 +58,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-website-ci.yml#visual_regression_tests",
   "gco-website-vrt-baselines.yml#generate_baselines",
   "gco-mobile-e2e-android.yml#android-e2e",
-  "devkit-renovate.yml#renovate",
   "gco-check-overrides.yml#check-overrides",
   // Pinned by the App key it mints the pull request's token from (gco-devkit#1468).
   "gco-check-overrides.yml#open-pr",
@@ -72,16 +71,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // carrying a `/` out before the on-disk comparison — so this row is a forward
   // declaration made in the same change that publishes the reusable it calls.
   "nightale/.github/workflows/expo-adoptable.yml#expo-adoptable",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET rather than by the
-  // built-in token: `GCO_APP_PRIVATE_KEY`. The installation that key authenticates carries
-  // write on contents, issues, pull requests, checks, issue fields, issue types and
-  // organization projects across EVERY repository in the organisation, so anything able to
-  // read the key can mint all of it. The job's own `permission-*` narrowing bounds what it
-  // ASKS for, never what the runner is handed, so the narrowing cannot make the route fleet-
-  // eligible. Independently, a fleet route is unavailable at all: the `issues` CLI spawns
-  // the real `gh` and `gh` is not in the `gco-runner` image — measured on the fleet
-  // (`FLEET gh ABSENT`, run 35002465480), not inferred from the Dockerfile.
-  "gco-issues-schema-verify.yml#verify",
   // Not credential-bearing — `contents: read`, no secret — but it installs Playwright's WebKit
   // and Firefox, and the fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`
   // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md,
@@ -133,15 +122,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#publish-npm",
   "devkit-release.yml#publish-docker",
   "devkit-tag-actions.yml#tag",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
-  // mints the token that pushes a Renovate branch's acceptance records. Its built-in token is read-only.
+  // Credential-bearing, pinned by its write-scoped built-in token: `contents: write`, with which it pushes a Renovate
+  // branch's acceptance records.
   "devkit-renovate-records-push.yml#push",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
-  // mints a read-only token for the weekly check of every repository's deferred updates. Its built-in token is read-only.
-  "devkit-deferred-updates.yml#weekly",
-  // Credential-bearing, pinned by a WRITE-CAPABLE ORGANISATION SECRET: `GH__CI__ORG_BOT_PRIVATE_KEY`, from which it
-  // mints a read-only token for the weekly check of every repository's release-age exceptions.
-  "devkit-release-age-exceptions.yml#weekly",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -173,8 +156,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
  * The hosted jobs on `ubuntu-slim`, GitHub's 1-vCPU container runner at a third of `ubuntu-latest`'s
  * per-minute rate (gco-portfolio#236). Each is short, runs no container and needs no large disk:
  * release-please, the release gate's verdict, the records push, the storage cleanup and the tag move.
- * Every other hosted job stays on `ubuntu-latest`: Renovate, the Docker publish, the deploys and the
- * VRT baselines need a Docker daemon the slim runner does not have.
+ * Every other hosted job stays on `ubuntu-latest`: the Docker publish, the deploys and the VRT
+ * baselines need a Docker daemon the slim runner does not have.
  */
 const SLIM_ROUTE_CONTRACT = new Set([
   "gco-release.yml#release-please",
@@ -197,6 +180,7 @@ const SLIM_JAVASCRIPT_ACTIONS = new Set([
   "actions/download-artifact",
   "actions/github-script",
   "googleapis/release-please-action",
+  "peter-evans/create-pull-request",
 ]);
 
 const LOCAL_HOSTED_DIRECT = new Set(
@@ -338,7 +322,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, the workspace test shards a push to `main` no longer runs.
     // 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, the deferred-updates check on a Renovate config PR.
     // 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, the release-age check on a PR that changes it.
-    expect(fleet).toHaveLength(50);
+    // 50 -> 49: that job left; the check runs inside `gco-secret-scan.yml` on every repository's pull requests.
+    expect(fleet).toHaveLength(49);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -358,12 +343,13 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 49 -> 50 and 47 -> 48: `devkit-acceptance-nightly.yml#test` joined, a local fleet job, the nightly's test shards.
   // 50 -> 51 and 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, a local fleet job holding no secret.
   // 51 -> 52 and 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, a local fleet job holding no secret.
-  it("pins the complete 52-job fleet map and re-derives all 50 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(52);
+  // 52 -> 51 and 50 -> 49: it left; `gco-secret-scan.yml` runs the check.
+  it("pins the complete 51-job fleet map and re-derives all 49 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(51);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(50);
+    expect(expectedLocal.size).toBe(49);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -419,11 +405,16 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 68 -> 70: `gco-secret-verify.yml`'s `#prefix` and `#door` joined, pinned by the secrets they read (recorded
     // beside their entries above).
     // 70 -> 71: `devkit-deferred-updates.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
-    // 71 -> 70: `devkit-ci.yml#acceptance-stop` left: pull requests on this private repository run no acceptance
+    // 71 -> 70: `devkit-ci.yml#acceptance-stop` left: pull requests on the then-private repository ran no acceptance
     // (galanov-and-co/gco-portfolio#236), so there is no fleet entry left to stop.
     // 70 -> 71: `devkit-release-age-exceptions.yml#weekly` joined, pinned by the App key (recorded beside its entry above).
     // 71 -> 69: the `renovate-dispatch` jobs left: a publish no longer starts a Renovate run (gco-portfolio#236).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(69);
+    // 69 -> 70: `devkit-release-age-exceptions.yml#cleanup` joined, pinned by the App key (recorded beside its entry above).
+    // 70 -> 71: `devkit-merge-updates.yml#merge` joined, pinned by the App key (recorded beside its entry above).
+    // 71 -> 70: `gco-issues-schema-verify.yml#verify` left with its workflow; the schema check runs from gco-portfolio.
+    // 70 -> 65: `devkit-renovate.yml#renovate`, `devkit-deferred-updates.yml#weekly`, `devkit-merge-updates.yml#merge`
+    // and `devkit-release-age-exceptions.yml`'s `#weekly` and `#cleanup` left; these jobs run from gco-portfolio.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(65);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -512,10 +503,11 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 31 -> 30: `gco-go-deploy.yml` deleted once no repository called it.
   // 30 -> 35: the five `gco-website-*` reusables joined beside their frontend twins (the rename).
   // 35 -> 30: the five frontend reusables deleted once no repository called them.
-  // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra (hub host plan 58.8a).
-  it("all 31 reusables expose no runner-selection input", async () => {
+  // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra.
+  // 31 -> 30: `gco-issues-schema-verify.yml` deleted; the schema check runs from gco-portfolio.
+  it("all 30 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(31);
+    expect(files).toHaveLength(30);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

@@ -1,5 +1,5 @@
-// The release of the session's vendor process (D3, D20). Live: one vendor pid at the session's `session.created`, its
-// acknowledgement (D29 S1), gone within 10 s of `done`. Replay: exactly one `close()` on the session, settled before `done`.
+// The release of the session's vendor process. Live: one vendor pid at the session's `session.created`, its
+// acknowledgement, gone within 10 s of `done`. Replay: exactly one `close()` on the session, settled before `done`.
 import { expect } from 'vitest';
 
 import type { ContractCase } from './case.js';

@@ -2,8 +2,9 @@ import { Command } from 'commander';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import * as p from '@clack/prompts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createProject } from '../create.js';
+import { createProject, RELEASE_DEPS_PENDING_NOTICE } from '../create.js';
 import { DEFAULT_I18N } from '../manifest/read.js';
 import {
   installOutsideAnyRepositoryNotice,
@@ -17,7 +18,12 @@ import {
 vi.mock('../create.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../create.js')>()),
   createProject: vi.fn(() =>
-    Promise.resolve({ unboundComponents: [], openapiCodegenPending: false, gitHooksPending: false }),
+    Promise.resolve({
+      unboundComponents: [],
+      openapiCodegenPending: false,
+      gitHooksPending: false,
+      releaseDepsPending: false,
+    }),
   ),
 }));
 
@@ -172,6 +178,8 @@ describe('--website-domain', () => {
       account: 'account.example.org',
       console: 'console.example.com',
     });
+    // A website may be named as a member every object inherits.
+    expect(resolveWebsiteDomains(['constructor=a.example.org'], ['constructor'])).toEqual({ constructor: 'a.example.org' });
   });
 
   it.each([['account'], ['=account.example.org'], ['account=']])('refuses %j, which is no <website>=<host>', (value) => {
@@ -190,5 +198,31 @@ describe('--website-domain', () => {
     expect(() => resolveWebsiteDomains(['www=a.example.org', 'www=b.example.org'], ['www'])).toThrow(
       new Error('--website-domain names "www" twice.'),
     );
+  });
+});
+
+describe('create, on a scaffold whose release-deps.txt are not written', () => {
+  it('warns with the release-deps notice', async () => {
+    const project = await mkdtemp(path.join(tmpdir(), 'cga-create-release-deps-'));
+    try {
+      vi.mocked(createProject).mockResolvedValueOnce({
+        unboundComponents: [],
+        openapiCodegenPending: false,
+        gitHooksPending: false,
+        releaseDepsPending: true,
+      });
+      const program = new Command();
+      program.exitOverride();
+      registerCreate(program);
+      await program.parseAsync(
+        ['create', project, '--org', 'o', '--domain', 'd.dev', '--website', 'main', '--no-install', '--no-git'],
+        { from: 'user' },
+      );
+      expect(p.log.warn).toHaveBeenCalledWith(RELEASE_DEPS_PENDING_NOTICE);
+    } finally {
+      vi.mocked(createProject).mockClear();
+      vi.mocked(p.log.warn).mockClear();
+      await rm(project, { recursive: true, force: true });
+    }
   });
 });

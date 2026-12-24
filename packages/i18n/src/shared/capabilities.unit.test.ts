@@ -51,7 +51,7 @@ describe('detectIntlCapabilities', () => {
     );
   });
 
-  it('skips PluralRules data for a plurals: other language only (PD-107)', () => {
+  it('skips PluralRules data for a plurals: other language only', () => {
     // A polyfilled PluralRules with no locale data at all: the React Native shape for ba, which FormatJS ships none for.
     const replacement = intlWithout();
     (replacement as unknown as Record<string, unknown>)['PluralRules'] = Object.assign(function PluralRules() { /* a constructor stub */ }, {
@@ -89,7 +89,7 @@ describe('detectIntlCapabilities', () => {
     }).toThrow(/PluralRules:ru/);
   });
 
-  it('requires Intl.Collator but not collation data for the locale (PD-112)', () => {
+  it('requires Intl.Collator but not collation data for the locale', () => {
     // ba has no collation of its own: Collator reports no data for it, and root order is correct.
     expect(Intl.Collator.supportedLocalesOf(['ba'], { localeMatcher: 'lookup' })).toEqual([]);
     expect(detectIntlCapabilities([toLocaleTag('ba')]).missingLocaleData).toEqual([]);
@@ -119,7 +119,7 @@ describe('detectIntlCapabilities', () => {
     ['NumberFormat', 'lv'],
     ['RelativeTimeFormat', 'lv'],
     ['ListFormat', 'lv'],
-  ])('checks %s at the locale that formats its set (PD-112)', (api, ltgFormatsAs) => {
+  ])('checks %s at the locale that formats its set', (api, ltgFormatsAs) => {
     holding(api, 'id');
     expect(missing(api, 'ace')).toEqual([]);
     // Control: ace's own data does not stand in for id's, which it formats with.

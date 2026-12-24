@@ -1,4 +1,4 @@
-// Test provider declarations (D2): one serving text, one serving text and image, one serving only image. Test-only.
+// Test provider declarations: one serving text, one serving text and image, one serving only image. Test-only.
 import type { ProviderDeclaration } from '../../src/contracts.js';
 
 export const testProvider = {

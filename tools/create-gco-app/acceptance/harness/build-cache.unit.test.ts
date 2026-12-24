@@ -591,7 +591,7 @@ describe('the Docker disk check', () => {
   it('alone, needs one file of free disk; without waiting, fails at once without it', async () => {
     quiet();
     expect(IMAGE_FILE_NEED_GB).toBe(30);
-    expect(E2E_IMAGE_FILE_NEED_GB).toBe(52);
+    expect(E2E_IMAGE_FILE_NEED_GB).toBe(35);
     const enough = check([30], [[], [SELF_NAME]]);
     await reserveDiskForImageFile(SELF_NAME, enough.opts);
     expect(enough.sleep).not.toHaveBeenCalled();

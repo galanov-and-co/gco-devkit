@@ -6,11 +6,14 @@
 # (templates/components/website/package.json.eta `@playwright/test` catalog
 # entry). Renovate bumps this in lock-step with the template via the `docker`
 # manager on FROM lines.
-FROM mcr.microsoft.com/playwright:v1.65.2
+FROM mcr.microsoft.com/playwright:v1.66.0
 
-# pnpm via corepack — pinned to the EXACT version the scaffold root pins in
-# `tools/create-gco-app/templates/root/package.json.eta` `packageManager` field.
-# Renovate's built-in dockerfile manager tracks the ARG annotation below.
+# pnpm via corepack — pinned to the EXACT version every scaffold takes its
+# `packageManager` from, `tools/create-gco-app/dependencies/package-manager/package.json`;
+# create-gco-app's `package-manager-alignment.test.ts` fails when they differ.
+# Renovate's dockerfile manager does not read an ARG: the regex manager in this
+# repository's `renovate.json` reads the annotated ARG below, and its `pnpm`
+# group moves it in the same pull request as that pin.
 #
 # Corepack's cache lives in COREPACK_HOME under /opt, not in root's
 # `/root/.cache/node/corepack`: `/root` is `drwx------`, and the create-gco-app
@@ -20,6 +23,9 @@ FROM mcr.microsoft.com/playwright:v1.65.2
 # another version when the project's `packageManager` pins a different pnpm
 # (Renovate bumps each product's pin on its own schedule). Every run is
 # `--rm`, so a write lands in that container's layer only.
+# `pnpm --version` comes before the `chmod`: the package corepack prepares is a
+# wrapper that downloads pnpm's native binary beside itself on its first run, so
+# without that run here every container would download it, and none offline.
 #
 # The base's Node (26 from Playwright 1.65) no longer bundles corepack, so it is
 # installed explicitly, pinned like create-gco-app's `COREPACK_VERSION`. The base's
@@ -28,14 +34,14 @@ FROM mcr.microsoft.com/playwright:v1.65.2
 # renovate: datasource=npm depName=corepack
 ARG COREPACK_VERSION=0.36.0
 # renovate: datasource=npm depName=pnpm
-ARG PNPM_VERSION=11.1.2
+ARG PNPM_VERSION=12.27.0
 ENV COREPACK_HOME=/opt/corepack
 RUN npm uninstall --global yarn \
  && npm install --global corepack@${COREPACK_VERSION} \
  && corepack enable \
  && corepack prepare pnpm@${PNPM_VERSION} --activate \
- && chmod -R a+rwX "$COREPACK_HOME" \
- && pnpm --version
+ && pnpm --version \
+ && chmod -R a+rwX "$COREPACK_HOME"
 
 # A tiny static file server used by playwright.vrt.config.ts as the
 # `webServer.command`. Bundled in the image so the VRT run NEVER touches
@@ -48,7 +54,7 @@ RUN npm uninstall --global yarn \
 RUN npm install --global serve@14.2.5 \
  && serve --version
 
-# pnpm 11 runs a "deps status check" before `pnpm exec` / `pnpm run` that
+# pnpm runs a "deps status check" before `pnpm exec` / `pnpm run` that
 # triggers `pnpm install` if it thinks node_modules is stale. The host is
 # responsible for `pnpm install` — the container should NEVER reinstall.
 # It also avoids needing the host's npm.pkg.github.com auth inside the image.

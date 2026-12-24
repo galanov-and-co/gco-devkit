@@ -1,4 +1,4 @@
-// Name → ID resolution, once per process, with NO CACHE (plan step 1.6).
+// Name → ID resolution, once per process, with NO CACHE.
 //
 // Project field writes take a resolved field ID *and* a resolved option ID; an issue takes
 // a resolved issue-type ID. None is settable by name. `gco-portfolio/scripts/work.mjs` kept

@@ -58,17 +58,16 @@ const PREVIEW_PORT = Number(process.env['PREVIEW_PORT'] || 4321);
 const PREVIEW_URL = process.env['PREVIEW_URL'] || `http://localhost:${PREVIEW_PORT}`;
 
 // SSR mode (`output: 'server'`) writes no page into `dist/`: the built Worker renders them, so the web server
-// below is that Worker under `wrangler dev`, with the config the build generates. It needs workerd for the
-// container's platform: on an arm64 Mac the amd64 runner has none, so serve the build on the host
-// (`pnpm exec wrangler dev -c <%= atRoot ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json`) and
-// point PREVIEW_URL at it.
+// below is that Worker under `astro preview`, which serves the build's Build Output as built. It needs workerd for
+// the container's platform: on an arm64 Mac the amd64 runner has none, so serve the build on the host
+// (`pnpm exec astro preview`) and point PREVIEW_URL at it.
 // Read beside this file, not from the current directory: a tool may load the config from elsewhere.
 const SSR =
   parseFrontendMode(readFileSync(new URL(FRONTEND_MODE_FILE, import.meta.url), 'utf8')) === 'ssr';
 const STATIC_SERVER = `serve -l ${PREVIEW_PORT} --no-clipboard --no-port-switching dist`;
-const WORKER_SERVER =
-  `node_modules/.bin/wrangler dev -c <%= atRoot ? 'dist' : `dist/${it.componentName}` %>/server/wrangler.json ` +
-  `--ip localhost --port ${PREVIEW_PORT}`;
+// `--ignore-lock`: under a detected agent, Astro backgrounds the preview and exits 0, which Playwright reads as an
+// early exit.
+const WORKER_SERVER = `node_modules/.bin/astro preview --ignore-lock --host localhost --port ${PREVIEW_PORT}`;
 
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig({

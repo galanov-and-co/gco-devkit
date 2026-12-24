@@ -1,5 +1,5 @@
 // The package's entry in a Worker (the `workerd` condition, and `@galanov-and-co/agent-pi/edge`): `pi({ auth })` for
-// the core's edge build (D17 R2, RFC §6). It brings what that build has none of: the environment a Worker's sessions
+// the core's edge build. It brings what that build has none of: the environment a Worker's sessions
 // work in, and the file system a run's folder is written on (src/env-edge.ts). It reaches no `*.server.ts` module.
 import { Harness } from '@earendil-works/pi-durable';
 import type { BuiltHarness } from '@galanov-and-co/agent/harness';
@@ -12,7 +12,7 @@ import { edgeFiles, edgeHost } from './env-edge.js';
 /**
  * The Pi harness for the edge build, for
  * `createAgent({ harnesses: { pi: pi({ auth: { provider: 'fal', apiKey } }) } })` in a Worker. It starts nothing and
- * sends nothing: a run opens its own `Harness`, shared by its sessions (D4).
+ * sends nothing: a run opens its own `Harness`, shared by its sessions.
  */
 export function pi(options: PiOptions): BuiltHarness<'pi', PiAuth> {
   return {

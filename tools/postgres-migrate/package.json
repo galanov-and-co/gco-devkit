@@ -1,8 +1,9 @@
 {
   "name": "@galanov-and-co/postgres-migrate",
-  "version": "3.2.7",
+  "version": "3.2.9",
   "type": "module",
   "description": "Postgres migration runner: applies a database package's goose migrations per schema, and generates each schema.sql and the Drizzle tables from them.",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
@@ -35,8 +36,8 @@
     "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.6.1",
-    "@electric-sql/pglite-tools": "0.5.1",
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-tools": "0.5.3",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "^0.45.2"
   },

@@ -11,11 +11,11 @@
  * - this Node formats every language natively in each set the registry says Node has: the registry was measured on
  *   one Node build, and `loadFormatData` loads FormatJS data only for the sets it says Node lacks, so a Node whose
  *   ICU lost a language would print another language's dates with no error;
- * - the output holds fewer than 80,000 files, 80% of the 100,000 a Workers static-assets upload takes;
- * - every sitemap file stays under `SITEMAP_FILE_BYTES`;
- * - the `.assetsignore` wrangler reads, at the root of the assets directory, holds every pattern of
- *   `public/.assetsignore`: anywhere else, the pseudo-locale pages and catalogs upload. An SSR
- *   build's adapter adds its own patterns to the file.
+ * - the assets directory the deploy uploads holds fewer than 80,000 files, 80% of the 100,000 a Workers static-assets
+ *   upload takes: `dist/` in static mode, the Build Output's `workers/default/assets/` in SSR mode;
+ * - every sitemap file there stays under `SITEMAP_FILE_BYTES`;
+ * - the `.assetsignore` at the root of that directory holds every pattern of `public/.assetsignore`: anywhere else,
+ *   the pseudo-locale pages and catalogs upload. An SSR build's adapter adds its own patterns to the file.
  */
 import {
   DATA_SETS,
@@ -24,7 +24,7 @@ import {
   resolveFormatLocale,
 } from '@galanov-and-co/i18n/registry';
 import type { DataSet } from '@galanov-and-co/i18n/registry';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { SITEMAP_FILE_BYTES } from '../../src/i18n/indexing.ts';
@@ -135,38 +135,38 @@ export function sitemapProblems(
     .map(({ file, bytes }) => `${file} is ${bytes} bytes, over ${limit}`);
 }
 
+/** The Worker's assets in an SSR build's Build Output, component-relative. */
+export const SSR_ASSETS = path.join('.cloudflare', 'output', 'v1', 'workers', 'default', 'assets');
+
 /**
- * The assets directory wrangler uploads, relative to `dist`: the one an SSR build's `server/wrangler.json` names, or
- * `dist` itself, which `wrangler.static.template.toml` names for a static build.
+ * The assets directory the deploy uploads, component-relative: the Build Output's when the build wrote one (SSR mode;
+ * a mode switch removes it), else `dist`, which `wrangler.static.template.toml` names for a static build.
  */
-export function assetsRoot(dist: string, files: readonly string[]): string {
-  const config = files.find((file) =>
-    /(^|\/)server\/wrangler\.json$/.test(file.split(path.sep).join('/')),
-  );
-  if (config === undefined) return '';
-  const { assets } = JSON.parse(readFileSync(path.join(dist, config), 'utf8')) as {
-    assets?: { directory?: string };
-  };
-  return path.join(path.dirname(config), assets?.directory ?? '.');
+export function assetsRoot(root: string): string {
+  return existsSync(path.join(root, SSR_ASSETS)) ? SSR_ASSETS : 'dist';
 }
 
-/** A problem when the `.assetsignore` at the assets root is missing or lacks a pattern of `expected`. */
+/**
+ * A problem when the `.assetsignore` at the root of `dir`, the assets directory (`label` names it), is missing or
+ * lacks a pattern of `expected`.
+ */
 export function assetsIgnoreProblems(
-  dist: string,
+  dir: string,
+  label: string,
   files: readonly string[],
   expected: string,
 ): string[] {
-  const file = path.join(assetsRoot(dist, files), '.assetsignore');
-  if (!files.includes(file)) {
-    return [`dist/${file} is missing, so the pseudo-locale pages and catalogs upload`];
+  const file = `${label}/.assetsignore`;
+  if (!files.includes('.assetsignore')) {
+    return [`${file} is missing, so the pseudo-locale pages and catalogs upload`];
   }
   const patterns = (text: string) =>
     text.split('\n').filter((line) => line.trim() !== '' && !line.startsWith('#'));
-  const actual = new Set(patterns(readFileSync(path.join(dist, file), 'utf8')));
+  const actual = new Set(patterns(readFileSync(path.join(dir, '.assetsignore'), 'utf8')));
   const missing = patterns(expected).filter((pattern) => !actual.has(pattern));
   return missing.length === 0
     ? []
-    : [`dist/${file} lacks ${missing.join(', ')}, which public/.assetsignore ignores`];
+    : [`${file} lacks ${missing.join(', ')}, which public/.assetsignore ignores`];
 }
 
 export function assertBuild(root: string): void {
@@ -182,8 +182,9 @@ export function assertBuild(root: string): void {
       ] as const;
     }),
   );
-  const dist = path.join(root, 'dist');
-  const files = listFiles(dist);
+  const label = assetsRoot(root).split(path.sep).join('/');
+  const assets = path.join(root, label);
+  const files = listFiles(assets);
 
   const problems = [
     ...catalogProblems(Object.keys(source), catalogs, LOCALES),
@@ -192,11 +193,12 @@ export function assertBuild(root: string): void {
         `Node ${process.version} has no data for ${pair}, which the registry says Node formats natively: build on the Node the registry was measured on`,
     ),
     ...(files.length >= MAX_OUTPUT_FILES
-      ? [`dist/ holds ${files.length} files, ${MAX_OUTPUT_FILES} or more`]
+      ? [`${label}/ holds ${files.length} files, ${MAX_OUTPUT_FILES} or more`]
       : []),
-    ...sitemapProblems(dist, files),
+    ...sitemapProblems(assets, files),
     ...assetsIgnoreProblems(
-      dist,
+      assets,
+      label,
       files,
       readFileSync(path.join(root, 'public/.assetsignore'), 'utf8'),
     ),

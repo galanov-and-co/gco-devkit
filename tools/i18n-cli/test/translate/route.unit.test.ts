@@ -13,7 +13,7 @@ const from = (cells: readonly (readonly [harness: string, id: string, priority?:
     Promise.resolve({ models: () => ({ synthetic: { cells: cells.map(([harness, id, priority = 0]): AgentCell & { priority: number } => ({ harness, id, effort: 'high', priority })) } }) }),
   );
 
-describe("route (decisions.md PD-27, option C; the reviewer on the other provider's cell of the row)", () => {
+describe("route (the reviewer on the other provider's cell of the row)", () => {
   it('the rows are the agent package\'s high and max', () => {
     expect([DEFAULT_ROW, RETRY_ROW]).toEqual(['high', 'max']);
   });
@@ -39,7 +39,7 @@ describe("route (decisions.md PD-27, option C; the reviewer on the other provide
     expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['codex'] })?.translator).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-6.2-sol'));
   });
 
-  it('one provider logged in: review on the same cell, marked single-provider (PD-18)', async () => {
+  it('one provider logged in: review on the same cell, marked single-provider', async () => {
     expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude'] })).toEqual({
       translator: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'),
       reviewer: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'),
@@ -47,8 +47,9 @@ describe("route (decisions.md PD-27, option C; the reviewer on the other provide
     });
   });
 
-  it("one provider and the partner row given: the partner's cell of that provider reviews only when its model differs (PD-129)", async () => {
-    // Claude's high and max cells name the same model, so Claude alone reviews on the translator's cell (PD-18).
+  it("one provider and the partner row given: the partner's cell of that provider reviews only when its model differs", async () => {
+    // Claude's high and max cells name the same model, so Claude alone reviews on the
+    // translator's cell.
     const own = { translator: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'), reviewer: cell(DEFAULT_ROW, 'claude', 'claude-opus-5-5'), singleProvider: true };
     expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn: ['claude'], partner: await partner(RETRY_ROW) })).toEqual(own);
     expect(route(RETRY_ROW, await rowCells(RETRY_ROW), { loggedIn: ['claude'], partner: await partner(DEFAULT_ROW) })?.reviewer).toEqual({ ...cell(RETRY_ROW, 'claude', 'claude-opus-5-5'), effort: 'xhigh' });

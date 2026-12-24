@@ -5,7 +5,7 @@ import { AgentError } from '../errors.js';
 import { Channel } from './channel.js';
 
 /**
- * The refusal of a picture part naming `detail` on a harness with no way to send it (P6, D16): `invalid`,
+ * The refusal of a picture part naming `detail` on a harness with no way to send it: `invalid`,
  * `sent: false`. Undefined when no part names one.
  */
 export function detailRefusal(harness: string, input: HarnessInput): AgentError | undefined {

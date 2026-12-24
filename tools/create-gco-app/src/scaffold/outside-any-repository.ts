@@ -6,7 +6,7 @@
  * install started in (`INIT_CWD`) and skips only when `CI` is set and `LEFTHOOK` is not. lefthook finds its repository
  * through git, which walks up from that directory. With the scaffold not a repository yet, the walk reaches whatever
  * repository encloses it, the umbrella checkout or a devkit worktree, and lefthook overwrites that repository's
- * hooks with ones that run the scaffold's binary. pnpm 11 also installs before a `pnpm run` or `pnpm exec` whenever
+ * hooks with ones that run the scaffold's binary. pnpm also installs before a `pnpm run` or `pnpm exec` whenever
  * it finds the dependencies out of date (`verifyDepsBeforeRun`), so any pnpm command can reach the postinstall.
  *
  * `GIT_CEILING_DIRECTORIES` stops the walk before the scaffold's parent: git, and lefthook through it, sees no

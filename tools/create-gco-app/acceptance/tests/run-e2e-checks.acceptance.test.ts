@@ -279,8 +279,8 @@ async function fetchServedPage(
  * The failure message of a live smoke run: every unexpected Playwright test by
  * title, project and first error line, then the stream that carries the
  * diagnosis. Under `--reporter=json` stdout is one long report line, so its
- * tail names nothing (update-acceptance-suite.md, "Don't tail the combined
- * stream"); stderr gets the tail instead. When no unexpected test is named, the
+ * tail names nothing (`devkit/rules/acceptance-suite.md` §3); stderr gets the
+ * tail instead. When no unexpected test is named, the
  * report is missing or says nothing, so stdout's head and tail go in too.
  */
 function smokeFailureMessage(heading: string, result: CommandResult): string {
@@ -595,7 +595,11 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
     // The caller's route to its host, built into its image with the rest of its source.
     await writeHostProbe(scaffold.projectDir);
     prepared = await prepareLiveStack(scaffold.projectDir);
-    started = await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
+    started = await startLiveStack(scaffold.projectDir, {
+      timeoutMs: liveStackTimeoutMs,
+      // The row without `COPY i18n/` and the broken /health row build these again, from this build's layers.
+      rebuilds: [LIVE_WEBSITE_SERVICE, 'worker-api'],
+    });
     // What the routed-health poll absorbed: a `404` here is a request the
     // smoke run would otherwise have sent before Traefik routed the service.
     console.log(`[live-stack] routes ready: ${JSON.stringify(started.routes)}`);
@@ -860,7 +864,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       // worker service in-place rather than rebuilding from scratch.
       await mutations.mutateWorkerHealthBroken(scaffold.projectDir, 'api');
       // Rebuild + restart only the worker service. Full-stack scenario emits
-      // `worker:api`, so the compose service key is `worker-api` (§8 convention).
+      // `worker:api`, so the compose service key is `worker-api`.
       const rebuild = await runCommand(
         'docker',
         [

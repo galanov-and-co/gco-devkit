@@ -1,5 +1,5 @@
 // The prices of the models reached through fal's text endpoint, in USD per million tokens: what an attempt is
-// estimated at when fal's stream states no figure for it (decision 22, D17 R1). An attempt fal states a figure for
+// estimated at when fal's stream states no figure for it. An attempt fal states a figure for
 // carries that figure, and this file is not read for it.
 //
 // fal's text endpoint is a proxy to OpenRouter, and fal publishes no price per model: its pages for the endpoint

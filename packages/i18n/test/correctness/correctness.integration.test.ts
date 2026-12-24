@@ -14,8 +14,8 @@ describe('the correctness suite in Node', () => {
     expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
     // Not vacuous: most of the 216 are formatted here (Node 210, workerd 145 numbers when this was written).
     expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
-    // Node's own gaps load (Step 6): `pap`'s number and date among them, from its carried data, and nothing is left to
-    // skip. (`ht` formats both as fr, which Node prints.)
+    // Node's own gaps load: `pap`'s number and date among them, from its carried data, and nothing is left to skip.
+    // (`ht` formats both as fr, which Node prints.)
     expect(results.filter((r) => /^pap (number|date) \(/.test(r.name)).map((r) => r.name)).toEqual(['pap number (pap, FormatJS)', 'pap date (pap, FormatJS)']);
     expect(skipped).toEqual([]);
     expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, native)', actual: 'A ו-B', expected: 'A ו-B' });
@@ -64,7 +64,7 @@ describe('controls', () => {
   });
 
   it('an engine that does not claim a language its committed record says it claims is held to the plural locale', () => {
-    // Playwright's Linux WebKit, against the macOS record (decisions.md PD-70): the record claims iu, the port does not.
+    // Playwright's Linux WebKit, against the macOS record: the record claims iu, the port does not.
     const { plan } = correctnessPlan('webkit', ['iu']);
     expect(plan.languages[0]?.plural).toMatchObject({ locale: 'iu', unclaimed: 'sat' });
     const results = withPluralRules(['iu'], { iu: 'en' }, () => runCorrectness(plan)).filter((r) => r.name.startsWith('iu plural'));

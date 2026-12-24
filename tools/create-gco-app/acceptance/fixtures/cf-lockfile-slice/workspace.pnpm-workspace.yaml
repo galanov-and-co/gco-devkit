@@ -1,0 +1,15 @@
+packages:
+  - website/web
+
+catalog:
+  '@types/node': 26.6.11
+  cf: 1.2.0
+  picocolors: 1.1.1
+
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  # A dated exact exception in the standard form: cf 1.2.0, before it clears the window.
+  - cf@1.2.0
+
+allowBuilds:
+  workerd: true

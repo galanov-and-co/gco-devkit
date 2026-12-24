@@ -1,4 +1,4 @@
-// Record mode's plumbing (D3): a vendor call's frames and how it ended, written through the scrubber only when no
+// Record mode's plumbing: a vendor call's frames and how it ended, written through the scrubber only when no
 // residue and no live key string survive. `AGENT_RECORD=1` on a live contract file writes
 // `tests/contract/recordings/<adapter>/<case>.json`; any live run saves a docs-frame error's real frame to
 // `tests/contract/captured/<adapter>/<case>.json` (gitignored).
@@ -70,7 +70,7 @@ export interface ProcessSection {
 }
 
 /**
- * A case that spawns one vendor process per attempt (Codex, D20, D29 S5): one section per process, numbered in
+ * A case that spawns one vendor process per attempt (Codex): one section per process, numbered in
  * spawn order, each with its own frames and ending, so replay hands each spawn its own process.
  */
 export function processSections(spawns: readonly ProcessSection[]): Recorded {
@@ -106,8 +106,7 @@ export type WriteResult = { written: true; file: string } | { written: false; re
 
 /**
  * Scrubs `value` and writes it to `file`, unless it holds this machine's host or user as a word, or residue or a live
- * key string survives. The one place a machine's names are applied: a replay and the committed-file check hold none
- * (D3).
+ * key string survives. The one place a machine's names are applied: a replay and the committed-file check hold none.
  */
 function writeSafe(
   file: string,

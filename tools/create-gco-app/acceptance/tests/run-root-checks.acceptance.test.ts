@@ -4,10 +4,11 @@
  * Covers the check rows that run at the SCAFFOLD ROOT for every scenario that
  * carries the relevant component shape:
  *
- *  - `deps:maturity-gate:check` — runs; names the age it read and the single
- *                             entry it graded. Negative: a re-added `@expo/*`
- *                             exemption, asserted at EXIT 1 specifically — the
- *                             guard reserves 2 for "could not run".
+ *  - the maturity gate    — pnpm applies the shipped window and exemption list.
+ *  - `release-deps`        — writes every released node package's `release-deps.txt`
+ *                             (as `create` does), each a non-empty closure, and
+ *                             `--check` then passes, counting each package.
+ *                             Negative: a missing pin, named, with the fix command.
  *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
  *                             it read; never exit 2; the overrides half of the
  *                             fresh multi-stack scaffold holds exactly the
@@ -39,7 +40,10 @@
  *                             asserted at EXIT 1 with the whole report.
  *  - `scan:secrets:history` — scans the committed graph; >0 commits scanned.
  *                             Negative: a randomised `ghp_` credential COMMITTED
- *                             into the scaffold's history.
+ *                             into the scaffold's history; a fal key and an
+ *                             `Authorization: Key` header beside clean controls
+ *                             (the scaffold's custom rules); a credential only a
+ *                             merge commit adds (the merge pass).
  *  - `gco-doctor`           — the placeholder LIFECYCLE: a fresh scaffold ERRORS
  *                             (un-replaced `__PLACEHOLDER__`s); after the
  *                             placeholders are replaced it PASSES.
@@ -59,7 +63,7 @@
  * images. This is a slow nightly file by design.
  */
 
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import semver from 'semver';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -86,7 +90,6 @@ import {
   goEnv,
   installGoTools,
   type GeneratedScaffold,
-  MATURITY_GATE,
   osvScan,
   SECRET_HISTORY_NEGATIVE,
   WITHOUT_NODE_MODULES,
@@ -100,6 +103,7 @@ import {
 } from '../../src/dependencies/sources.js';
 import { readManifest } from '../../src/manifest/read.js';
 import { isHttpWorker } from '../../src/engine/template.js';
+import { EXACT } from '../../../../.github/actions/release-age-exceptions/release-age-exceptions.mjs';
 import type { ScenarioComponent } from '../scenarios.js';
 
 const gate = requireTier(Tier.Run);
@@ -201,6 +205,14 @@ function decidableOverridesAt(
   });
 }
 
+/**
+ * An entry the template keeps at the catalog's release: no floor, so the checker skips it. `create.integration.test.ts`
+ * pins which ones a project carries.
+ */
+function isCatalogEntry(line: string): boolean {
+  return line.endsWith(' (catalog:)');
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -236,7 +248,10 @@ function expectNeeded(o: DependencyOverride, verdictLine: string): void {
     `^NEEDED — without the override ${escapeRegExp(name)} resolves (.+) ` +
       `inside the key range ${escapeRegExp(range)} < ${escapeRegExp(min)} \\(all: .+\\)$`,
   ).exec(verdictLine);
-  expect(needed, `the NEEDED line is not in the shape this row parses:\n${verdictLine}`).not.toBeNull();
+  expect(
+    needed,
+    `the NEEDED line is not in the shape this row parses:\n${verdictLine}`,
+  ).not.toBeNull();
   const below = needed![1]!.split(', ');
   // `''.split(', ')` is `['']`, so a length check can never fail; every cited
   // version must be a non-empty string.
@@ -327,19 +342,19 @@ describe('run — root checks (full-multi-stack) [run]', () => {
     await installGoTools(['oapi-codegen']);
   }, 15 * 60_000);
 
-  // ── deps:maturity-gate:check ───────────────────────────────────────────
+  // ── the maturity gate ───────────────────────────────────────────
   //
   // globalSetup resolved the shared scaffold's lockfile under the maturity gate the
   // scaffolder emitted, `minimumReleaseAge` and its exclude list untouched (owner
-  // 2026-11-15: test the setup the user gets), so both rows grade the template's own
+  // 2026-11-15: test the setup the user gets), so the row grades the template's own
   // values.
   it.skipIf(gate.skip)(
-    `deps:maturity-gate:check — passes; names what it graded (${gate.reason}) [positive]`,
+    `the maturity gate — pnpm applies the shipped window and exemption list (${gate.reason})`,
     async () => {
       // The gate pnpm applies in the scaffold under the run's own environment. A
       // `pnpm_config_minimum_release_age` (or `_exclude`) set there overrides
-      // `pnpm-workspace.yaml`, so every scaffold would resolve relaxed while the file,
-      // and the guard below that reads only the file, still say 10080. This reads the
+      // `pnpm-workspace.yaml`, so every scaffold would resolve relaxed while the file
+      // still says 10080. This reads the
       // effective value under the same environment. A flag passed to the resolving
       // install itself is not visible here; `generate.unit.test.ts` pins that call.
       const age = await runCommand('pnpm', ['config', 'get', 'minimumReleaseAge'], {
@@ -363,69 +378,92 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       } catch {
         // not JSON: compared as the raw string, which never equals the list
       }
+      // The first-party scope, and any security exemption (tech-stack.md §4) in the one
+      // form the release-age reader accepts, an exact `name@x.y.z`. The weekly cleanup
+      // removes those, so none is named here.
       expect(
-        effectiveExclude,
+        Array.isArray(effectiveExclude)
+          ? (effectiveExclude as unknown[]).filter(
+              (entry) => typeof entry !== 'string' || !EXACT.test(entry),
+            )
+          : effectiveExclude,
         'the effective exclude list in the scaffold is the shipped one',
       ).toEqual(['@galanov-and-co/*']);
-      // The guard reads one YAML file and installs nothing, so it runs on the
-      // shared scaffold as built.
-      const result = await runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
-        cwd: scaffold.projectDir,
-        timeout: 2 * 60_000,
-      });
-      expect(
-        result.exitCode,
-        `deps:maturity-gate:check failed on the shipped policy:\n${result.output.slice(-2000)}`,
-      ).toBe(0);
-      // Exit 0 is not the proof. The check reports the age it read and
-      // the entries it graded, and both numbers are asserted rather than the
-      // status line: a guard that found no `minimumReleaseAge` key, or an
-      // exclude block it parsed to zero entries, must not read as a pass.
-      //
-      // Attribution goes against the ECHO-STRIPPED output. `pnpm run` prints the
-      // script body first, and this script's body is the node invocation — but
-      // the habit matters more than this one case, because a scan script's body
-      // contains every one of its own strings.
-      const output = withoutCommandEcho(result.output);
-      expect(output).toContain('maturity gate armed at 10080 min');
-      expect(output).toContain('carries 1 permitted entry: @galanov-and-co/*');
     },
     6 * 60_000,
   );
 
+  // ── release-deps ───────────────────────────────────────────────────────
+  //
+  // `create` writes each released node package's `release-deps.txt` after its install; the shared scaffold is
+  // built without one, so each row writes the pins in its own copy, from the scaffold's real lockfile. The positive
+  // proves the write read every node package release-please releases (one line each, and a non-empty closure in
+  // each pin) and that `--check`, the workflow's command, then passes.
+  const releasedNodePackages = async (dir: string): Promise<string[]> => {
+    const config = JSON.parse(
+      await readFile(path.join(dir, '.github/release-please-config.json'), 'utf8'),
+    ) as { packages: Record<string, { 'release-type': string }> };
+    return Object.entries(config.packages)
+      .filter(([, entry]) => entry['release-type'] === 'node')
+      .map(([pkg]) => pkg);
+  };
+  const releaseDeps = (cwd: string, ...args: string[]) =>
+    runCommand('node', ['scripts/release-deps.mjs', ...args], { cwd, timeout: 60_000 });
+
   it.skipIf(gate.skip)(
-    'deps:maturity-gate:check — FAILS on a re-added @expo/* exemption [negative]',
+    `release-deps — writes every released node package's release-deps.txt, then --check passes (${gate.reason})`,
     async () => {
-      // The defect this gate exists for, injected as itself. Exempting the Expo
-      // family from the supply-chain cooldown is what let a scaffolded tree
-      // float to releases published hours earlier and, ultimately, stop being
-      // installable at all. `@expo/*` is the entry that used to be emitted here,
-      // so it is the entry a regression re-adds.
-      const result = await withMutatedCopy(
+      const packages = await releasedNodePackages(scaffold.projectDir);
+      expect(packages.length, 'the scaffold releases node packages').toBeGreaterThan(0);
+      const { write, pins, check } = await withMutatedCopy(
         scaffold.projectDir,
         async (copy) => {
-          await mutations.mutateMaturityGateExemption(copy);
-          return runCommand('pnpm', ['run', 'deps:maturity-gate:check'], {
-            cwd: copy,
-            timeout: 2 * 60_000,
-          });
+          const write = await releaseDeps(copy);
+          const pins = await Promise.all(
+            packages.map(async (pkg) =>
+              (await readFile(path.join(copy, pkg, 'release-deps.txt'), 'utf8').catch(() => ''))
+                .split('\n')
+                .filter((line) => line !== '' && !line.startsWith('#')),
+            ),
+          );
+          return { write, pins, check: await releaseDeps(copy, '--check') };
         },
-        // The guard is a builtins-only node script that reads one YAML file.
-        { reads: MATURITY_GATE },
+        { label: 'release-deps-pos', reads: WITHOUT_NODE_MODULES },
       );
-      // EXIT 1, NOT MERELY NON-ZERO — the guard reserves 2 for "could not run"
-      // (unreadable file, duplicated key, malformed scalar), and a copy that
-      // lost the workspace file would exit 2 on every mutation and satisfy a
-      // bare non-zero assertion while proving nothing.
-      expect(
-        result.exitCode,
-        `expected a FAILED (1) verdict, not ${result.exitCode}:\n${result.output.slice(-2000)}`,
-      ).toBe(1);
-      const output = withoutCommandEcho(result.output);
-      expect(output).toContain('beyond the first-party scope');
-      expect(output).toContain('@expo/*');
+      expect(write.exitCode, write.output.slice(-2000)).toBe(0);
+      expect(write.stdout.trim().split('\n').sort()).toEqual(
+        packages.map((pkg) => `release-deps: wrote ${pkg}/release-deps.txt`).sort(),
+      );
+      pins.forEach((lines, i) =>
+        expect(lines.length, `${packages[i]}'s closure`).toBeGreaterThan(0),
+      );
+      expect(check.exitCode, check.output.slice(-2000)).toBe(0);
+      expect(check.stdout.trim()).toBe(`release-deps: ${packages.length} release-deps.txt current`);
     },
-    6 * 60_000,
+    SCAFFOLD_COPY_ALLOWANCE_MS + 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'release-deps — fails naming a package whose release-deps.txt is missing [negative]',
+    async () => {
+      const [pkg] = await releasedNodePackages(scaffold.projectDir);
+      const { write, check } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const write = await releaseDeps(copy);
+          if (write.exitCode === 0) await rm(path.join(copy, pkg!, 'release-deps.txt'));
+          return { write, check: await releaseDeps(copy, '--check') };
+        },
+        { label: 'release-deps-neg', reads: WITHOUT_NODE_MODULES },
+      );
+      expect(write.exitCode, write.output.slice(-2000)).toBe(0);
+      expect(check.exitCode, check.output.slice(-2000)).toBe(1);
+      expect(check.output).toContain(`release-deps: ${pkg}/release-deps.txt is missing`);
+      expect(check.output).toContain(
+        'release-deps: run `node scripts/release-deps.mjs` and commit what it writes',
+      );
+    },
+    SCAFFOLD_COPY_ALLOWANCE_MS + 60_000,
   );
 
   // ── deps:overrides:check ───────────────────────────────────────────────
@@ -454,7 +492,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // It was `/override/i.test(result.output)`, which the no-op message of
       // `check-stale-overrides@2` — `No overrides found in package.json.` —
       // satisfies by itself. The scaffolder's catalog pinned that major for
-      // months; pnpm 11 ignores `pnpm.overrides` in package.json, so every
+      // months; pnpm ignores `pnpm.overrides` in package.json, so every
       // scaffolded project ran a green check that had inspected nothing, and
       // this row could not tell. Assert the checker NAMED THE SOURCE IT READ
       // instead: the 2.x no-op message does not contain this header, and no
@@ -486,14 +524,15 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // That is a template-content question tracked separately, so the exit code
       // alone is tolerated — but ONLY for that half.
       //
-      // The overrides half holds three kinds of entry. `useLocalDeps` writes
+      // The overrides half holds four kinds of entry. `useLocalDeps` writes
       // one `link:` override per first-party package into every generated fixture,
       // which the checker reports as SKIPPED (a `link:` specifier has no floor to
       // compare against); those lines are the harness's. The template emits
       // the floors `overridesFor` gives this shape. Each decidable one (a bare
       // or `name@range` key) must grade NEEDED; today the template emits none.
       // Since gco-devkit#1172 it emits parent-scoped floors,
-      // each graded `SKIPPED — undecidable`. Anything else in the section is the
+      // each graded `SKIPPED — undecidable`, and `catalog:` entries, which have no
+      // floor to compare (`isCatalogEntry`). Anything else in the section is the
       // scaffolder emitting a suppression that suppresses nothing.
       const section = overridesSectionVerdicts(result.output);
       // Non-vacuity of the filter: the section really did hold the harness's
@@ -524,6 +563,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             !decidableAt.includes(index - 1) &&
             !scopedAt.includes(index) &&
             !line.startsWith('@galanov-and-co/') &&
+            !isCatalogEntry(line) &&
             !line.startsWith('SKIPPED —') &&
             !line.startsWith('every entry has') &&
             !(decidable.length === 0 && line === undecidedNote),
@@ -549,9 +589,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             await readFile(path.join(copy, 'pnpm-workspace.yaml'), 'utf8'),
           ) as { overrides?: Record<string, string> };
           return {
-            overrideKeys: Object.keys(workspace.overrides ?? {}).filter(
-              (key) => !key.startsWith('@galanov-and-co/'),
-            ),
+            overrideKeys: Object.entries(workspace.overrides ?? {})
+              .filter(([key, value]) => !key.startsWith('@galanov-and-co/') && value !== 'catalog:')
+              .map(([key]) => key),
             result: await runCommand('pnpm', ['run', 'deps:overrides:check'], {
               cwd: copy,
               timeout: OVERRIDES_CHECK_TIMEOUT_MS,
@@ -573,7 +613,10 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         { label: 'deps-overrides-neg', reads: WITHOUT_NODE_MODULES },
       );
       const emitted = await emittedOverrides(scaffold);
-      expect(overrideKeys).toEqual([...emitted.map((o) => o.selector), mutations.STALE_OVERRIDE_NAME]);
+      expect(overrideKeys).toEqual([
+        ...emitted.map((o) => o.selector),
+        mutations.STALE_OVERRIDE_NAME,
+      ]);
       // EXACT CODE, NOT `not.toBe(0)`. The check has a three-way contract and
       // reserves 2 for "could not run", so a bare non-zero is satisfied by a
       // checker that never graded the mutation — which is precisely what the
@@ -603,6 +646,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             !decidableAt.includes(index - 1) &&
             !scopedAt.includes(index) &&
             !line.startsWith('@galanov-and-co/') &&
+            !isCatalogEntry(line) &&
             !line.startsWith('SKIPPED —') &&
             !line.startsWith('every entry has'),
         ),
@@ -637,7 +681,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           });
           // Read the report INSIDE the copy's lifetime — `withMutatedCopy`
           // deletes the copy the moment the body returns.
-          const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(() => undefined);
+          const raw = await readFile(path.join(copy, 'semgrep.json'), 'utf-8').catch(
+            () => undefined,
+          );
           return { result: run, report: raw };
         },
         // semgrep runs in a container and its `.semgrepignore` skips every
@@ -702,8 +748,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // vuln-free and the exit code is not assertable.
       expect(
         /osv-scanner|scanned|no issues|vulnerab/i.test(result.output),
-        `scan:osv produced no scanner output — it may not have run:\n` +
-          result.output.slice(-2000),
+        `scan:osv produced no scanner output — it may not have run:\n` + result.output.slice(-2000),
       ).toBe(true);
 
       // No-op proof for the LICENCE half: osv-scanner prints a licence
@@ -744,7 +789,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // region from the RENDERED workflow, the log from this run, written outside the
       // scaffold. The action's `run:` bodies execute verbatim (`harness/ledger-firing.ts`).
       const region = await renderedOverrideRegion(scaffold.projectDir);
-      expect(region, 'the rendered osv-scan caller must pass a generated ledger\'s region').toBe(
+      expect(region, "the rendered osv-scan caller must pass a generated ledger's region").toBe(
         'hand-authored',
       );
       const firing = await ledgerFiring();
@@ -753,7 +798,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // A fresh scaffold's hand-authored region is empty by design, so the check passes
       // with its notice. Pinned whole: the vacuous line on stderr is the tool's proof that
       // it parsed THIS ledger's markers and found the region empty.
-      expect(await firing.check({ cwd: scaffold.projectDir, log, region: 'hand-authored' })).toEqual({
+      expect(
+        await firing.check({ cwd: scaffold.projectDir, log, region: 'hand-authored' }),
+      ).toEqual({
         code: 0,
         stdout: LEDGER_NOTICE_HAND_AUTHORED,
         stderr: LEDGER_VACUOUS_HAND_AUTHORED,
@@ -857,8 +904,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   // secret-scan scripts and only one of them is a gate. `scan:secrets` is `dir`
   // mode — a working-tree scan, local convenience only; `scan:secrets:history` is
   // what every CI caller runs (`secret-scan.yml` passes `scan-mode: history`
-  // explicitly) and what the `main` ruleset requires. scan-contract.md §2 measured
-  // the difference on the most common real leak — a credential committed and then
+  // explicitly) and what the `main` ruleset requires. The difference was measured
+  // on the most common real leak — a credential committed and then
   // removed in the next commit, which is what a developer does on noticing:
   // `dir` exits 0, `git` exits 1. Covering only `dir` here would be covering the
   // one mode that is not a gate.
@@ -878,17 +925,15 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         scaffold.projectDir,
         async (copy) => {
           await initGitHistory(copy);
-          const run = await runCommand(
-            'pnpm',
-            ['run', 'scan:secrets:history'],
-            { cwd: copy, timeout: 6 * 60_000 },
-          );
+          const run = await runCommand('pnpm', ['run', 'scan:secrets:history'], {
+            cwd: copy,
+            timeout: 6 * 60_000,
+          });
           // Read the report INSIDE the copy's lifetime — `withMutatedCopy`
           // deletes the copy the moment the body returns.
-          const raw = await readFile(
-            path.join(copy, 'gitleaks.json'),
-            'utf-8',
-          ).catch(() => undefined);
+          const raw = await readFile(path.join(copy, 'gitleaks.json'), 'utf-8').catch(
+            () => undefined,
+          );
           return { result: run, report: raw };
         },
         { label: 'secret-scan-history-pos', reads: WITHOUT_NODE_MODULES },
@@ -931,16 +976,14 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         async (copy) => {
           await initGitHistory(copy);
           const planted = await mutations.mutateCommittedSecret(copy);
-          const run = await runCommand(
-            'pnpm',
-            ['run', 'scan:secrets:history'],
-            { cwd: copy, timeout: 6 * 60_000 },
-          );
+          const run = await runCommand('pnpm', ['run', 'scan:secrets:history'], {
+            cwd: copy,
+            timeout: 6 * 60_000,
+          });
           // Read the report INSIDE the copy's lifetime, as the positive does.
-          const raw = await readFile(
-            path.join(copy, 'gitleaks.json'),
-            'utf-8',
-          ).catch(() => undefined);
+          const raw = await readFile(path.join(copy, 'gitleaks.json'), 'utf-8').catch(
+            () => undefined,
+          );
           return { result: run, secret: planted, report: raw };
         },
         // The finding is the planted commit, so the history needs only what
@@ -951,7 +994,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         result.exitCode,
         `scan:secrets:history must FAIL on a credential committed into the ` +
-          `history:\n` + result.output.slice(-2000),
+          `history:\n` +
+          result.output.slice(-2000),
       ).not.toBe(0);
 
       // ANTI-VACUITY. A bare non-zero is not enough here — this script is
@@ -968,7 +1012,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         emitted,
         `the failure must be a DETECTION (gitleaks reporting leaks), not the ` +
-          `fail-closed pre-flight aborting:\n` + emitted.slice(-2000),
+          `fail-closed pre-flight aborting:\n` +
+          emitted.slice(-2000),
       ).toMatch(/leaks found: [1-9]/);
       expect(
         emitted,
@@ -984,20 +1029,18 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         report,
         `scan:secrets:history wrote no gitleaks.json:\n` + emitted.slice(-2000),
       ).toBeDefined();
-      const findings = (
-        JSON.parse(report!) as { File: string; RuleID: string }[]
-      ).map(({ File, RuleID }) => ({ File, RuleID }));
+      const findings = (JSON.parse(report!) as { File: string; RuleID: string }[]).map(
+        ({ File, RuleID }) => ({ File, RuleID }),
+      );
       expect(
         findings,
         `gitleaks must report exactly the planted probe under ` +
           `${mutations.SECRET_PROBE_RULE}; a finding in ` +
           `${mutations.SECRET_ALLOWLISTED_PROBE_FILE} means the scaffold's ` +
           `allowlist was not applied`,
-      ).toEqual([
-        { File: mutations.SECRET_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE },
-      ]);
+      ).toEqual([{ File: mutations.SECRET_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE }]);
 
-      // The `--redact` half of the contract (scan-contract.md §4): for a secret
+      // The `--redact` half of the contract: for a secret
       // scanner the finding IS the credential, so the scan must never echo it.
       // Checked on the RAW output, not the stripped one — a credential leaking
       // anywhere at all is the failure, including into a command echo.
@@ -1007,6 +1050,90 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `--redact is not in effect, and every CI surface downstream of this ` +
           `script publishes its output`,
       ).toBe(false);
+    },
+    12 * 60_000,
+  );
+
+  /**
+   * Runs `scan:secrets:history` on a copy holding only what the scan reads, after
+   * `plant` commits its fixtures, and returns the run with its parsed findings.
+   * Asserts the run was a detection, never the fail-closed pre-flight.
+   */
+  async function historyFindings<T>(
+    label: string,
+    plant: (copy: string) => Promise<T>,
+  ): Promise<{ output: string; planted: T; findings: { File: string; RuleID: string; Commit: string }[] }> {
+    const { result, planted, report } = await withMutatedCopy(
+      scaffold.projectDir,
+      async (copy) => {
+        await initGitHistory(copy);
+        const fixtures = await plant(copy);
+        const run = await runCommand('pnpm', ['run', 'scan:secrets:history'], { cwd: copy, timeout: 6 * 60_000 });
+        const raw = await readFile(path.join(copy, 'gitleaks.json'), 'utf-8').catch(() => undefined);
+        return { result: run, planted: fixtures, report: raw };
+      },
+      { label, reads: SECRET_HISTORY_NEGATIVE },
+    );
+    const emitted = withoutCommandEcho(result.output);
+    expect(result.exitCode, `scan:secrets:history must FAIL on the planted history:\n` + emitted.slice(-2000)).toBe(1);
+    expect(emitted, `the failure must be a detection:\n` + emitted.slice(-2000)).toMatch(/leaks found: [1-9]/);
+    expect(emitted).not.toContain('the scan did not run');
+    expect(report, `scan:secrets:history wrote no gitleaks.json:\n` + emitted.slice(-2000)).toBeDefined();
+    const findings = (JSON.parse(report!) as { File: string; RuleID: string; Commit: string }[]).map(
+      ({ File, RuleID, Commit }) => ({ File, RuleID, Commit }),
+    );
+    return { output: result.output, planted, findings };
+  }
+
+  // The scaffold's `.gitleaks.toml` adds two rules the upstream ruleset lacks. Each
+  // fires on its random fixtures, by rule id, and the controls committed beside them
+  // stay unreported: one fal finding and one header finding per planted header line.
+  it.skipIf(gate.skip)(
+    'scan:secrets:history — fails on a fal key and an Authorization: Key header, and passes their controls [negative]',
+    async () => {
+      const { output, planted, findings } = await historyFindings(
+        'secret-scan-history-custom-rules',
+        mutations.mutateCommittedCustomRuleSecrets,
+      );
+
+      expect(
+        findings.map(({ File, RuleID }) => ({ File, RuleID })).sort((a, b) => a.File.localeCompare(b.File)),
+        `each custom rule must report its own fixture, and no control may be reported`,
+      ).toEqual(
+        [
+          { File: mutations.FAL_PAIR_PROBE_FILE, RuleID: mutations.FAL_KEY_RULE },
+          ...Array.from({ length: mutations.HEADER_FIXTURE_COUNT }, () => ({
+            File: mutations.HEADER_PROBE_FILE,
+            RuleID: mutations.KEY_HEADER_RULE,
+          })),
+        ].sort((a, b) => a.File.localeCompare(b.File)),
+      );
+      for (const secret of planted) {
+        expect(output.includes(secret), `scan:secrets:history printed a planted credential verbatim`).toBe(false);
+      }
+    },
+    12 * 60_000,
+  );
+
+  // `git log -p` prints no diff for a merge commit unless asked, so a history scan
+  // without its merge pass reads the merge and reports nothing in it.
+  it.skipIf(gate.skip)(
+    'scan:secrets:history — fails on a credential added only in a merge commit [negative]',
+    async () => {
+      const { output, planted, findings } = await historyFindings(
+        'secret-scan-history-merge-only',
+        mutations.mutateMergeOnlySecret,
+      );
+
+      // `-m` diffs the merge against each parent; the file is new against both.
+      expect(
+        findings,
+        `the merge-only credential must be reported, in the merge commit, under ${mutations.SECRET_PROBE_RULE}`,
+      ).toEqual([
+        { File: mutations.MERGE_ONLY_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE, Commit: planted.merge },
+        { File: mutations.MERGE_ONLY_PROBE_FILE, RuleID: mutations.SECRET_PROBE_RULE, Commit: planted.merge },
+      ]);
+      expect(output.includes(planted.secret), `scan:secrets:history printed the credential verbatim`).toBe(false);
     },
     12 * 60_000,
   );
@@ -1092,14 +1219,25 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       // placeholders would satisfy the assertion above without it.
       // The one line the doctor prints for it (`output.ts`: icon, `file:line`, message), found whole: the token
       // is the message of `seo.home.description`, so the line is that message's line in the catalog.
-      const catalog = (await readFile(path.join(scaffold.projectDir, 'i18n/en.json'), 'utf-8')).split('\n');
-      const line = catalog.findIndex((text) => text.trim() === '"message": "__PLACEHOLDER_SITE_DESCRIPTION__",') + 1;
-      expect(line, 'the scaffold holds the description token as a message in i18n/en.json').toBeGreaterThan(0);
+      const catalog = (
+        await readFile(path.join(scaffold.projectDir, 'i18n/en.json'), 'utf-8')
+      ).split('\n');
+      const line =
+        catalog.findIndex(
+          (text) => text.trim() === '"message": "__PLACEHOLDER_SITE_DESCRIPTION__",',
+        ) + 1;
+      expect(
+        line,
+        'the scaffold holds the description token as a message in i18n/en.json',
+      ).toBeGreaterThan(0);
       const printed = result.output.split('\n');
-      expect(printed, 'gco-doctor should report the placeholder meta description by file and line').toContain(
-        `  ✗ i18n/en.json:${line} — Meta description is placeholder`,
-      );
-      expect(printed.filter((text) => text.includes('Meta description is placeholder'))).toHaveLength(1);
+      expect(
+        printed,
+        'gco-doctor should report the placeholder meta description by file and line',
+      ).toContain(`  ✗ i18n/en.json:${line} — Meta description is placeholder`);
+      expect(
+        printed.filter((text) => text.includes('Meta description is placeholder')),
+      ).toHaveLength(1);
     },
     6 * 60_000,
   );
@@ -1117,22 +1255,31 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           console.log(`[run-root-checks] gco-doctor-pos re-filled: ${JSON.stringify(fill)}`);
           // The description was translated, not copied: the flag went with the token, so the fake client was
           // called, and the pseudo-locale holds its own form of the new copy.
-          const english = JSON.parse(await readFile(path.join(copy, 'i18n/en.json'), 'utf-8')) as Record<
-            string,
-            { message: string; translate?: boolean }
-          >;
-          const pseudo = JSON.parse(await readFile(path.join(copy, 'i18n/en-XA.json'), 'utf-8')) as Record<string, string>;
-          expect(english['seo.home.description']?.translate, 'the flag is removed with the token').toBeUndefined();
+          const english = JSON.parse(
+            await readFile(path.join(copy, 'i18n/en.json'), 'utf-8'),
+          ) as Record<string, { message: string; translate?: boolean }>;
+          const pseudo = JSON.parse(
+            await readFile(path.join(copy, 'i18n/en-XA.json'), 'utf-8'),
+          ) as Record<string, string>;
+          expect(
+            english['seo.home.description']?.translate,
+            'the flag is removed with the token',
+          ).toBeUndefined();
           expect(fill.calls, 'the fake translate run called no model').toBeGreaterThan(0);
           expect(pseudo['seo.home.description']).not.toBe(english['seo.home.description']?.message);
           expect(pseudo['seo.home.description']).toMatch(/^\u2063\u2063\[/);
           // And in a real language the lock records a model's translation of it, where the scaffold recorded a copy.
-          const lock = JSON.parse(await readFile(path.join(copy, 'i18n/translate.lock'), 'utf-8')) as {
+          const lock = JSON.parse(
+            await readFile(path.join(copy, 'i18n/translate.lock'), 'utf-8'),
+          ) as {
             entries: Record<string, Record<string, { kind: string }>>;
           };
           const real = Object.keys(lock.entries).find((tag) => tag !== 'en-XA' && tag !== 'ar-XB');
           expect(real, 'the scaffold ships a real language').toBeDefined();
-          expect(lock.entries[real ?? '']?.['seo.home.description']?.kind, `${real}: seo.home.description`).toBe('model');
+          expect(
+            lock.entries[real ?? '']?.['seo.home.description']?.kind,
+            `${real}: seo.home.description`,
+          ).toBe('model');
           return runCommand('pnpm', ['exec', 'gco-doctor'], {
             cwd: copy,
             timeout: 4 * 60_000,
@@ -1164,16 +1311,12 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       });
       expect(
         gen.exitCode,
-        `root openapi:codegen failed — cannot test the check:\n` +
-          gen.output.slice(-2500),
+        `root openapi:codegen failed — cannot test the check:\n` + gen.output.slice(-2500),
       ).toBe(0);
       // The worker's generated dir must now be non-empty (the no-op proof).
       const { countFilesRecursive } = await import('../harness/run.js');
       const generatedCount = await countFilesRecursive(
-        path.join(
-          scaffold.projectDir,
-          'edge/workers/api/src/generated',
-        ),
+        path.join(scaffold.projectDir, 'edge/workers/api/src/generated'),
       );
       expect(
         generatedCount,
@@ -1181,11 +1324,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `check over an empty dir is a false pass`,
       ).toBeGreaterThan(0);
 
-      const check = await runCommand(
-        'pnpm',
-        ['run', 'openapi:codegen:check'],
-        { cwd: scaffold.projectDir, env: goEnv(), timeout: 10 * 60_000 },
-      );
+      const check = await runCommand('pnpm', ['run', 'openapi:codegen:check'], {
+        cwd: scaffold.projectDir,
+        env: goEnv(),
+        timeout: 10 * 60_000,
+      });
       expect(
         check.exitCode,
         `openapi:codegen:check should pass with up-to-date artifacts:\n` +
@@ -1232,10 +1375,9 @@ describe('run — root checks (full-multi-stack) [run]', () => {
         report = undefined;
       }
       const scannedPaths = semgrepScannedPaths(report);
-      expect(
-        scannedPaths.length,
-        `semgrep scanned 0 files — the scan was a no-op`,
-      ).toBeGreaterThan(0);
+      expect(scannedPaths.length, `semgrep scanned 0 files — the scan was a no-op`).toBeGreaterThan(
+        0,
+      );
       // A substring, not a prefix: whether semgrep reports `./edge/…` or
       // `edge/…` for a `.` target is its own business.
       const dirs = generatedDirs(scaffold.scenario.components);
@@ -1272,9 +1414,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
             timeout: 10 * 60_000,
           });
           if (gen.exitCode !== 0) {
-            throw new Error(
-              `openapi:codegen setup failed in copy:\n` + gen.output,
-            );
+            throw new Error(`openapi:codegen setup failed in copy:\n` + gen.output);
           }
           await mutations.mutateWorkerCodegenDrift(copy, 'api');
           return runCommand('pnpm', ['run', 'openapi:codegen:check'], {
@@ -1288,7 +1428,8 @@ describe('run — root checks (full-multi-stack) [run]', () => {
       expect(
         result.exitCode,
         `openapi:codegen:check must FAIL when a generated consumer artifact ` +
-          `was hand-edited:\n` + result.output.slice(-2500),
+          `was hand-edited:\n` +
+          result.output.slice(-2500),
       ).not.toBe(0);
     },
     24 * 60_000,
@@ -1298,11 +1439,11 @@ describe('run — root checks (full-multi-stack) [run]', () => {
   it.skipIf(gate.skip)(
     'openapi:manifest:check — runs over the scaffold [positive]',
     async () => {
-      const result = await runCommand(
-        'pnpm',
-        ['run', 'openapi:manifest:check'],
-        { cwd: scaffold.projectDir, env: goEnv(), timeout: 6 * 60_000 },
-      );
+      const result = await runCommand('pnpm', ['run', 'openapi:manifest:check'], {
+        cwd: scaffold.projectDir,
+        env: goEnv(),
+        timeout: 6 * 60_000,
+      });
       expect(
         result.exitCode,
         `openapi:manifest:check should pass on a consistent scaffold:\n` +
@@ -1401,7 +1542,8 @@ async function writeSourceCatalogCopy(file: string): Promise<void> {
     delete entry.translate;
     written += 1;
   }
-  if (written === 0) throw new Error(`${file} holds no __PLACEHOLDER_*__ message: the edit this models is gone`);
+  if (written === 0)
+    throw new Error(`${file} holds no __PLACEHOLDER_*__ message: the edit this models is gone`);
   await writeFile(file, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
 }
 
@@ -1449,9 +1591,7 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
         continue;
       }
       // (1) Text-token placeholders.
-      if (
-        /\.(astro|ts|tsx|toml|json|md|yaml|yml|webmanifest)$/.test(entry.name)
-      ) {
+      if (/\.(astro|ts|tsx|toml|json|md|yaml|yml|webmanifest)$/.test(entry.name)) {
         let content: string;
         try {
           content = await readFile(abs, 'utf-8');
@@ -1468,16 +1608,10 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
           // D1 database IDs: `placeholder-replace-with-<db>-actual-id`
           // locally, `placeholder-replace-with-{staging,production}-id` per
           // env; a D1 name may hold digits and `_`.
-          .replace(
-            /placeholder-replace-with-[a-z0-9_-]*id/g,
-            't3-acceptance-real-d1-database-id',
-          )
+          .replace(/placeholder-replace-with-[a-z0-9_-]*id/g, 't3-acceptance-real-d1-database-id')
           // Mobile `app.config.ts` REPLACE_WITH_* markers (EAS project id in
           // extra.eas.projectId + updates.url; Sentry org/project).
-          .replace(
-            /REPLACE_WITH_EAS_PROJECT_ID/g,
-            '00000000-0000-4000-8000-000000000000',
-          )
+          .replace(/REPLACE_WITH_EAS_PROJECT_ID/g, '00000000-0000-4000-8000-000000000000')
           .replace(/REPLACE_WITH_SENTRY_ORG/g, 't3-acceptance-org')
           .replace(/REPLACE_WITH_SENTRY_PROJECT/g, 't3-acceptance-project');
         if (replaced !== content) await writeFile(abs, replaced, 'utf-8');

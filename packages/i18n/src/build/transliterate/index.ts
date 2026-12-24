@@ -1,7 +1,7 @@
 /**
- * The transliterated locales (decisions.md PD-22): a language the registry derives from another of the product's by
- * a fixed table, never by a model, so it is not reviewed. Placeholders, tags, ICU structure, URLs, email addresses
- * and `keep` terms are protected; only literal text changes.
+ * The transliterated locales: a language the registry derives from another of the product's by a fixed table,
+ * never by a model, so it is not reviewed. Placeholders, tags, ICU structure, URLs, email addresses and `keep`
+ * terms are protected; only literal text changes.
  */
 import { createHash } from 'node:crypto';
 

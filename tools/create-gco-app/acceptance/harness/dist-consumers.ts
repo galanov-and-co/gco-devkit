@@ -4,8 +4,7 @@
  * `src/create.integration.test.ts` needs this set: it asserts every
  * dist-reading step of `quality:local` runs AFTER `pnpm build`. It was written
  * as a hand-maintained array and fell behind the moment another dist reader
- * arrived — a list maintained by attention is the defect class this plan hit in
- * every phase. So the membership is a RULE with a denominator: a step is a dist
+ * arrived. So the membership is a RULE with a denominator: a step is a dist
  * consumer when the module its script executes contains a `dist` PATH LITERAL.
  *
  * ## The rule's scope, stated rather than implied

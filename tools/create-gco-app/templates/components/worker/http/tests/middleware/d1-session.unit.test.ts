@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 
 import type { AppBindings } from '@/env';
-import { D1_SESSION_TARGETS, d1Sessions } from '@/middleware/d1-session';
+import { D1_SESSION_TARGETS, d1Sessions, primarySession } from '@/middleware/d1-session';
 import { bindings } from '@/worker.generated.js';
 
 /** A stand-in D1 binding whose session names the binding and the constraint it was opened with. */
@@ -47,5 +47,18 @@ describe('d1Sessions', () => {
         .filter((binding) => binding.kind === 'd1')
         .map((binding) => ({ name: binding.name, variable: `d1_${binding.to}` })),
     );
+  });
+});
+
+describe('primarySession', () => {
+  it('opens a first-primary session on the named binding', () => {
+    const env = { DB_MAIN: stubDatabase('DB_MAIN'), DB_AUDIT: stubDatabase('DB_AUDIT') };
+    // The names the type admits are this worker's own, and it may bind no D1.
+    const open = primarySession as unknown as (c: unknown, name: string) => D1Database;
+
+    expect(open({ env }, 'DB_AUDIT')).toStrictEqual({
+      session: 'DB_AUDIT',
+      constraint: 'first-primary',
+    });
   });
 });

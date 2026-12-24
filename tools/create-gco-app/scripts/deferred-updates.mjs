@@ -262,7 +262,10 @@ export async function check({ org, presetConfig, repos, get, viewer }) {
     if (patterns.length === 0) continue;
     const pulls = await readAll(get, `/repos/${org}/${repo}/pulls?state=open`, (body) => body ?? []);
     for (const pull of pulls) {
-      const branch = pull?.head?.ref;
+      // Renovate opens its branches in this repository; a pull request from a fork is an outsider's, and naming its
+      // branch like a held update must not fail the check. A head repository that cannot be read counts as a fork.
+      if (pull?.head?.repo?.full_name?.toLowerCase() !== `${org}/${repo}`.toLowerCase()) continue;
+      const branch = pull.head.ref;
       if (typeof branch !== 'string') continue;
       const hit = patterns.find(({ pattern }) => pattern.test(branch));
       if (hit)

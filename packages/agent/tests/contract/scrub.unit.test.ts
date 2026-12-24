@@ -72,7 +72,7 @@ const planted = {
   // An MCP elicitation's `serverName` is the server's, beside no installation: kept.
   elicitation: { serverName: 'echo', mode: 'form' },
   hostname: 'build-box-7',
-  // The echo server's command and script, as a checkout's node and path name them (D3).
+  // The echo server's command and script, as a checkout's node and path name them.
   echo: `${process.execPath} ${join(PACKAGE_ROOT, 'tests/fixtures/mcp-echo.mjs')}`,
   // Codex's `initialize` answer names the OS version; Claude's init names a socket by its pid.
   userAgent: 'agent/0.157.1 (Mac OS 26.6.2; arm64) unknown',
@@ -521,7 +521,7 @@ describe('findResidue', () => {
 });
 
 describe('minimiseConfigRead', () => {
-  it('keeps only the MCP server names of a Codex `config/read` answer, the one field the adapter reads (D11)', () => {
+  it('keeps only the MCP server names of a Codex `config/read` answer, the one field the adapter reads', () => {
     const answer = {
       config: {
         model: 'gpt-5.6-luna',
@@ -581,7 +581,7 @@ describe('the package’s version in Codex’s user agent', () => {
   });
 });
 
-// A harness package records from its own root, which it names through its recordings folder (D3).
+// A harness package records from its own root, which it names through its recordings folder.
 describe('packageRoots', () => {
   it('holds the agent package’s root, and the recording package’s when it names its recordings folder', () => {
     expect(packageRoots({})).toEqual([PACKAGE_ROOT]);

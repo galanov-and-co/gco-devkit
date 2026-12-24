@@ -1,6 +1,6 @@
 /**
- * The review (decisions.md PD-18): a fresh session with the same brief, the English, the context and
- * the translation, judging each key on meaning, naturalness, consistency and fit. It answers a pass, or a corrected
+ * The review: a fresh session with the same brief, the English, the context and the translation,
+ * judging each key on meaning, naturalness, consistency and fit. It answers a pass, or a corrected
  * text with a one-line reason, and a verdict on the language.
  */
 import { briefSections, itemView } from './brief.js';

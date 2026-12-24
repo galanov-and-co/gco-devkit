@@ -1,7 +1,7 @@
 /**
- * The drill sample's sizes (phase-12-drill.md step 1, Design "Pricing" and "Arms"): each unit's UTF-8 English bytes,
- * and its English words as the tool's error reports count them (`wordsOf`: each ICU argument one word, a plural or
- * select read on its `other` branch). A sentence-length unit has at least 10 words; the arms judge only those.
+ * The drill sample's sizes: each unit's UTF-8 English bytes, and its English words as the tool's error reports
+ * count them (`wordsOf`: each ICU argument one word, a plural or select read on its `other` branch). A
+ * sentence-length unit has at least 10 words; the arms judge only those.
  *
  * `pnpm exec tsx drill/sizes.ts` prints every unit and plant with the totals, as JSON.
  */
@@ -16,7 +16,7 @@ import { wordsOf } from './spans.js';
 export const SAMPLE = new URL('./sample/i18n/en.json', import.meta.url);
 export const PLANTS = new URL('./plants.json', import.meta.url);
 
-/** A sentence-length unit: at least this many English words (Design "Arms"). */
+/** A sentence-length unit: at least this many English words. */
 export const SENTENCE_WORDS = 10;
 export const isSentenceLength = (words: number): boolean => words >= SENTENCE_WORDS;
 

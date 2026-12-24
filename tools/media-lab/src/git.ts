@@ -1,13 +1,12 @@
 /**
- * Contract §11's three git helpers — `keep`, `drop`, `log` — and the `git lfs`
+ * The three git helpers — `keep`, `drop`, `log` — and the `git lfs`
  * assert.
  *
- * The binding rule (decisions.md §10, phase-5-git-helpers.md): **a helper may
- * only do what git already does, and it prints the git command it ran.** None
- * of them holds a state file; every fact they need is read from git or from
- * `readManifest()`, contract §6's only manifest parser. `log`'s join of commits
- * to runs is the single, deliberate exception — it is the one thing git cannot
- * do alone.
+ * The binding rule: **a helper may only do what git already does, and it
+ * prints the git command it ran.** None of them holds a state file; every
+ * fact they need is read from git or from `readManifest()`, the only manifest
+ * parser. `log`'s join of commits to runs is the single, deliberate exception
+ * — it is the one thing git cannot do alone.
  *
  * Five defects an earlier specification carried are fixed here, and each is
  * load-bearing rather than tidiness:
@@ -55,8 +54,8 @@ export interface GitResult {
 /**
  * The seam every helper reaches git through.
  *
- * It exists so a test can assert *that* a helper shells out — the shape
- * phase-5-git-helpers.md mandates — without every test needing a repository.
+ * It exists so a test can assert *that* a helper shells out — the
+ * binding rule above — without every test needing a repository.
  * The behavioural tests still build real repositories, because an argv
  * assertion cannot tell a commit carrying twenty `Run:` trailers from one
  * carrying one.
@@ -72,13 +71,12 @@ export interface GitRunner {
  * git reads a pathspec containing `*`, `?` or `[` as a glob. A study directory
  * named `study[1]` therefore makes `<studyRel>/run.config.ts` a *pattern*, and
  * the reach is not theoretical: with a study at `lab/study[1]/` and a sibling
- * `lab/study1/` holding an uncommitted edit,
- * `git restore --source=HEAD -- 'lab/study[1]/run.config.ts'` **reverts the
- * sibling and destroys that edit**. That is `drop`, the one command in this tool
- * that discards work, reaching outside the directory §11 spends three paragraphs
- * scoping it to. `warnAboutChangesElsewhere` could not see it coming either: its
- * filter is a literal `startsWith`, so it compared by different rules than the
- * command it warns about and stayed silent.
+ * `lab/study1/` holding an uncommitted edit, `git restore --source=HEAD --
+ * 'lab/study[1]/run.config.ts'` **reverts the sibling and destroys that edit**.
+ * That is `drop`, the one command in this tool that discards work, reaching
+ * outside the directory it is scoped to. `warnAboutChangesElsewhere` could not
+ * see it coming either: its filter is a literal `startsWith`, so it compared by
+ * different rules than the command it warns about and stayed silent.
  *
  * **It is set once here rather than as a `:(literal)` prefix per pathspec**,
  * because there are four sites today — the add, the commit, `ls-tree` and the
@@ -127,7 +125,7 @@ export interface GitHelperIo {
 
 /** Everything one helper invocation is parameterised by. */
 export interface GitHelperOptions {
-  /** The resolved study directory (contract §1's `--study` order is the CLI's). */
+  /** The resolved study directory (the `--study` order is the CLI's). */
   studyDir: string;
   /** The operator's reason, sanitised before anything is staged. */
   why: string;
@@ -137,7 +135,7 @@ export interface GitHelperOptions {
 }
 
 // ---------------------------------------------------------------------------
-// 5.1 — sanitising `<why>` against every commitlint rule `nightale` enforces
+// sanitising `<why>` against every commitlint rule `nightale` enforces
 // ---------------------------------------------------------------------------
 
 /**
@@ -167,11 +165,11 @@ export interface SanitisedWhy {
 }
 
 /**
- * Contract §11's sanitisation, run **before anything is staged**.
+ * The sanitisation, run **before anything is staged**.
  *
- * A failure throws a `UsageError` — contract §1's exit 2 — because a `<why>`
+ * A failure throws a `UsageError` (exit 2) because a `<why>`
  * that commitlint would reject is a property of the command line, decided
- * before the study is touched. The alternative is what §11 describes: the
+ * before the study is touched. The alternative is that the
  * `commit-msg` hook aborts *after* `git add -A -- <studyDir>` has staged the
  * whole study, and the helper leaves a mess it does not own.
  *
@@ -204,7 +202,7 @@ export function sanitiseWhy(why: string): SanitisedWhy {
   if (isPascalOrTitleCase(normalised)) {
     throw new UsageError(
       `the <why> "${normalised}" is Pascal-Case or Title Case, which commitlint's \`subject-case\` bans ` +
-        '(contract §11 names "Warm Palette, 3 Plates" as one that aborts). Lower-case the leading words.',
+        '("Warm Palette, 3 Plates" aborts, for one). Lower-case the leading words.',
     );
   }
 
@@ -233,9 +231,9 @@ function stripTrailingStops(value: string): string {
 /**
  * Does this read as Pascal-Case or Title Case?
  *
- * commitlint's own `pascal-case` test is `value === upperFirst(camelCase(value))`,
- * which catches `WarmPalette3Plates` but *not* the spaced form. Contract §11
- * names `"Warm Palette, 3 Plates"` as a string that must abort, so this is
+ * commitlint's own `pascal-case` test is `value ===
+ * upperFirst(camelCase(value))`, which catches `WarmPalette3Plates` but *not*
+ * the spaced form. `"Warm Palette, 3 Plates"` must abort too, so this is
  * deliberately the broader test: every word carrying a letter starts
  * upper-case. It refuses a superset of what commitlint refuses, which is the
  * safe direction — over-refusing costs the operator one retyped word, while
@@ -280,7 +278,7 @@ function wrapLines(value: string, limit: number): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// The repository context, and §11's refusal conditions (5.4)
+// The repository context, and the refusal conditions
 // ---------------------------------------------------------------------------
 
 interface GitContext {
@@ -297,19 +295,15 @@ interface GitContext {
 /**
  * Resolves the repository the study lives in, or refuses.
  *
- * **§11's three refusal conditions are `E_NO_REPO`, exit 3** — the thirteenth
- * named code, ruled into §1's table on 2026-08-16. All are preconditions:
- * neither helper has read a manifest, staged a path or run a commit by the time
- * they fire, so this is *refused to start* and not §1's residual exit 1.
+ * **The three refusal conditions are `E_NO_REPO`, exit 3** — the thirteenth
+ * named code. All are preconditions: neither helper has read a manifest,
+ * staged a path or run a commit by the time they fire, so this is *refused to
+ * start* and not the residual exit 1.
  *
- * It reached the table the way the closed table intends. §11 mandated the
- * refusal, this phase found no row for it, **reported the gap rather than
- * inventing a code**, and shipped the interim as a plain `Error` that `cli.ts`'s
- * `report()` mapped to exit 1 under §1's residual clause. §1 now carries the
- * row, so the interim is gone and the code is the contract's.
+ * It was once a plain `Error` that `cli.ts`'s `report()` mapped to exit 1.
  *
  * The missing-study-directory throw below is deliberately **not** `E_NO_REPO`:
- * it is not one of §11's three conditions, and from the CLI it is unreachable —
+ * it is not one of the three conditions, and from the CLI it is unreachable —
  * `resolveStudyDir` has already established that `run.config.ts` exists there.
  */
 function resolveContext(options: {
@@ -334,7 +328,7 @@ function resolveContext(options: {
     throw new MediaLabError(
       'E_NO_REPO',
       `${studyDir} is not inside a git repository, and this helper is a shell over git — the commit is ` +
-        'the step (decisions.md §2). Run `git init` in the repository the study lives in, or point ' +
+        'the step. Run `git init` in the repository the study lives in, or point ' +
         '--study at a study inside one.',
       ExitCode.Refused,
     );
@@ -352,8 +346,8 @@ function resolveContext(options: {
     throw new MediaLabError(
       'E_NO_REPO',
       `${studyDir} is the root of the git repository, not a directory inside it. Every command these ` +
-        'helpers run is path-scoped to the study (contract §11), and the pathspec for the root is the ' +
-        'empty string — `git add -A -- \'\'` scopes nothing, so the scoping §11 relies on would silently ' +
+        'helpers run is path-scoped to the study, and the pathspec for the root is the ' +
+        'empty string — `git add -A -- \'\'` scopes nothing, so the scoping would silently ' +
         'become repository-wide. Put the study in a subdirectory, e.g. media-lab/study/.',
       ExitCode.Refused,
     );
@@ -389,11 +383,11 @@ function runPrinted(context: GitContext, args: readonly string[]): GitResult {
  * **The `GIT_LITERAL_PATHSPECS=1` assignment is part of the command, so it is
  * printed as part of the command.** Without it the printed line would be a
  * command that behaves *differently* from the one that ran, on exactly the
- * study directories the variable exists to protect — and the binding rule
- * (decisions.md §10) is that the helper "prints the git command it ran", not one
- * that resembles it. In the shell assignment form it stays a single pasteable
- * line, and it teaches the operator the flag their own `git restore` needs when
- * they step back further than one commit (§11).
+ * study directories the variable exists to protect — and the binding rule is
+ * that the helper "prints the git command it ran", not one that resembles it.
+ * In the shell assignment form it stays a single pasteable line, and it teaches
+ * the operator the flag their own `git restore` needs when they step back
+ * further than one commit.
  */
 function formatCommand(args: readonly string[]): string {
   return [`${LITERAL_PATHSPECS}=1`, 'git', ...args].map(quoteArgument).join(' ');
@@ -401,8 +395,8 @@ function formatCommand(args: readonly string[]): string {
 
 function quoteArgument(argument: string): string {
   if (argument.includes('\n')) {
-    // The `$'…'` form is what contract §11 itself writes the trailer block as,
-    // and it is what an operator can paste back into a shell.
+    // The `$'…'` form keeps the trailer block on one line, and it is what an operator
+    // can paste back into a shell.
     return `$'${argument.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
   }
   if (argument === '' || /[\s"'$`\\*?|&;<>()[\]{}]/u.test(argument)) {
@@ -413,7 +407,7 @@ function quoteArgument(argument: string): string {
 }
 
 /**
- * §11's warn-don't-refuse: changes **elsewhere** in the repository are named and
+ * The warn-don't-refuse: changes **elsewhere** in the repository are named and
  * proceeded past.
  *
  * The study lives inside a live product repository, so refusing on unrelated
@@ -453,13 +447,13 @@ function warnAboutChangesElsewhere(context: GitContext): void {
 
   context.io.err(
     `warning: ${String(elsewhere.length)} change(s) outside ${context.studyRel} are present and will ` +
-      `NOT be committed — the add and the commit are both path-scoped (contract §11): ` +
+      `NOT be committed — the add and the commit are both path-scoped: ` +
       `${elsewhere.slice(0, 10).join(', ')}${elsewhere.length > 10 ? ', …' : ''}`,
   );
 }
 
 // ---------------------------------------------------------------------------
-// The `Run:` trailer set (contract §11, via §6's only manifest parser)
+// The `Run:` trailer set, via the only manifest parser
 // ---------------------------------------------------------------------------
 
 interface TrailerRuns {
@@ -468,25 +462,25 @@ interface TrailerRuns {
 }
 
 /**
- * Contract §11: `keep` and `drop` "write one `Run:` trailer per `runId` whose
- * manifest records the pre-commit HEAD".
+ * `keep` and `drop` write one `Run:` trailer per `runId` whose
+ * manifest records the pre-commit HEAD.
  *
- * plan.md's Definition of Done adds the other half — *warn* rather than drop a
- * run whose `gitSha` matches no reachable pre-commit HEAD. The two are
- * reconcilable and both are implemented: the trailer set is the contract's
- * (`gitSha === HEAD`), and a run excluded from it is warned about **only when
- * its `gitSha` is not a commit reachable from HEAD**. A run recorded against an
- * earlier reachable commit is not an anomaly — it belongs to the commit it ran
- * against, which is the whole reason §11 joins on trailers rather than on
- * `gitSha` — so it is excluded silently.
+ * The other half is to *warn* rather than drop a run whose `gitSha` matches
+ * no reachable pre-commit HEAD. The two are reconcilable and both are
+ * implemented: the trailer set is `gitSha === HEAD`, and a run excluded from
+ * it is warned about **only when its `gitSha` is not a commit reachable from
+ * HEAD**. A run recorded against an earlier reachable commit is not an
+ * anomaly — it belongs to the commit it ran against, which is the whole
+ * reason `log` joins on trailers rather than on `gitSha` — so it is excluded
+ * silently.
  *
- * **A run that carries the pre-commit HEAD *and* some other sha gets its trailer
- * and no warning**, by the `continue` below. That is a deliberate reading of a
- * DoD line phrased per-sha: the warning exists to tell the operator that a run
- * "gets no `Run:` trailer on this commit", and a run in this state is getting
- * one. Warning anyway would name a run that `media-lab log` will join
- * perfectly well, training the operator to ignore the warning that matters —
- * the run with no trailer at all. The set is per-run because the trailer is.
+ * **A run that carries the pre-commit HEAD *and* some other sha gets its
+ * trailer and no warning**, by the `continue` below. That is deliberate: the
+ * warning exists to tell the operator that a run "gets no `Run:` trailer on
+ * this commit", and a run in this state is getting one. Warning anyway would
+ * name a run that `media-lab log` will join perfectly well, training the
+ * operator to ignore the warning that matters — the run with no trailer at
+ * all. The set is per-run because the trailer is.
  */
 function trailerRuns(context: GitContext, headSha: string): TrailerRuns {
   const records = readManifest(context.studyDir, undefined, { warn: context.io.err });
@@ -511,7 +505,7 @@ function trailerRuns(context: GitContext, headSha: string): TrailerRuns {
     if (unreachable.length > 0) {
       context.io.err(
         `warning: run ${id} records gitSha ${unreachable.join(', ')}, which is not a commit reachable ` +
-          'from HEAD. It gets no Run: trailer on this commit — contract §11 writes one per run recorded ' +
+          'from HEAD. It gets no Run: trailer on this commit — there is one per run recorded ' +
           'against the pre-commit HEAD — so `media-lab log` will not join it to any commit.',
       );
     }
@@ -531,7 +525,7 @@ function isReachable(context: GitContext, sha: string, headSha: string): boolean
 }
 
 // ---------------------------------------------------------------------------
-// 5.1 / 5.2 — the commit both helpers write
+// the commit both helpers write
 // ---------------------------------------------------------------------------
 
 type Verdict = 'keep' | 'drop';
@@ -539,9 +533,9 @@ type Verdict = 'keep' | 'drop';
 /**
  * Stages and commits the study, path-scoped at both steps.
  *
- * The `-m` order is contract §11's, and it is the whole point of this function:
- * **subject, then the overflow body if any, then the trailer block last**, with
- * every trailer line inside that one `-m`.
+ * The `-m` order is the whole point of this function: **subject, then the
+ * overflow body if any, then the trailer block last**, with every trailer
+ * line inside that one `-m`.
  */
 function commitStudy(context: GitContext, verdict: Verdict, why: SanitisedWhy): void {
   const headSha = readHead(context);
@@ -582,7 +576,7 @@ function readHead(context: GitContext): string {
 }
 
 /**
- * `keep "<why>"` — commit the study as a step worth keeping (contract §11).
+ * `keep "<why>"` — commit the study as a step worth keeping.
  *
  * Sanitisation runs first and throws before a single path is staged.
  */
@@ -595,7 +589,7 @@ export function keep(options: GitHelperOptions): void {
 
 /**
  * `drop "<why>"` — commit the rejected experiment, **then** restore the inputs
- * to `<last keep>` (contract §11).
+ * to `<last keep>`.
  *
  * The order is not an implementation detail: a discarded experiment that leaves
  * no trace is one re-trodden two hours later, so the commit records what was
@@ -613,7 +607,7 @@ export function drop(options: GitHelperOptions): void {
 }
 
 /**
- * `<last keep>` and the restore, with §11's two skip cases — each printing why
+ * `<last keep>` and the restore, with the two skip cases — each printing why
  * and skipping rather than failing.
  */
 function restoreToLastKeep(context: GitContext): void {
@@ -663,7 +657,7 @@ function existsInCommit(context: GitContext, commit: string, target: string): bo
 }
 
 // ---------------------------------------------------------------------------
-// 5.3 — log
+// log
 // ---------------------------------------------------------------------------
 
 /** Unit separator — a byte no commit subject or trailer value carries. */
@@ -744,15 +738,14 @@ function parseCommitRows(stdout: string): CommitRow[] {
 }
 
 /**
- * One log line, in phase-5-git-helpers.md's sample format, plus the attempt
- * count plan.md's Definition of Done requires.
+ * One log line, with the attempt count.
  *
  * Cost is summed over **records** (a key's attempts are each a real charge),
- * while attempts are read off the **fold** — contract §6: "sum `costUsd` across
+ * while attempts are read off the **fold**: "sum `costUsd` across
  * a key's records to get what the key cost; read `ms` and `attempts` from the
  * last record alone".
  *
- * The failure count uses §6's stated predicate — `outcome`, never `error`. A
+ * The failure count uses the stated predicate — `outcome`, never `error`. A
  * `refusalExhausted` skip row is a genuine failure carrying `error: null`, so
  * `error !== null` would report a permanently refusing key as fine.
  */
@@ -776,7 +769,7 @@ function formatRow(row: CommitRow, recordsByRun: Map<string, ManifestRecord[]>):
   parts.push(`${String(row.runIds.length)} run${row.runIds.length === 1 ? '' : 's'}`);
   parts.push(`${String(attempts)} attempts`);
   if (failures > 0) parts.push(`${String(failures)} failed`);
-  // §6: a run whose rows were billed but carry no amount prints a blank cost
+  // A run whose rows were billed but carry no amount prints a blank cost
   // column rather than a zero, which would understate a real bill.
   parts.push(
     cost.totalUsd === 0 && cost.unknownCostCount > 0
@@ -788,15 +781,15 @@ function formatRow(row: CommitRow, recordsByRun: Map<string, ManifestRecord[]>):
 }
 
 // ---------------------------------------------------------------------------
-// 5.5 — the `git lfs` assert
+// the `git lfs` assert
 // ---------------------------------------------------------------------------
 
 /**
- * Contract §1's `E_NO_LFS`, exit 3 — asserted for `run`, `keep` and `drop`, and
+ * The `E_NO_LFS` check, exit 3 — asserted for `run`, `keep` and `drop`, and
  * **not** for the read-only commands, which touch no LFS content. A blanket
  * assert makes the offline half of the tool unusable until LFS is installed.
  *
- * **`run --dry-run` is excluded too**, per §1's row: it "writes no object and
+ * **`run --dry-run` is excluded too**, per the row: it "writes no object and
  * stages nothing, exactly as the `E_NO_CREDENTIAL` row is scoped". The exclusion
  * lives at the call site in `cli.ts`, because `--dry-run` is a property of the
  * command line and this function is the check itself, not its scope.
@@ -809,7 +802,7 @@ export function assertGitLfs(options: { git?: GitRunner } = {}): void {
     throw new MediaLabError(
       'E_NO_LFS',
       'git lfs is not installed, and this command stages or writes LFS-tracked content — the study’s ' +
-        '`in/` and `out/objects/` are LFS patterns (contract §4), so committing without it stores pointer ' +
+        '`in/` and `out/objects/` are LFS patterns, so committing without it stores pointer ' +
         'files that no clone can resolve. Install it (`brew install git-lfs && git lfs install`) and retry. ' +
         'The read-only commands — sheet, show, grades import and log — run without it.',
       ExitCode.Refused,

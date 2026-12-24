@@ -7,11 +7,18 @@
  *     --zod-import <zod-import-path> \
  *     --env-import <env-import-path> \
  *     --output <output-file-path>
+ *
+ * Also writes `edge.errors.ts` beside the output when the contract imports it and it is missing.
  */
 
 import fs from 'node:fs';
+import path from 'node:path';
 
-import { generateStrictContract, parseOperations } from './workers-strict-gen-lib.js';
+import {
+  generateErrorTypes,
+  generateStrictContract,
+  parseOperations,
+} from './workers-strict-gen-lib.js';
 
 // ---------------------------------------------------------------------------
 // Argument parsing
@@ -72,10 +79,16 @@ const source = generateStrictContract(
   manual,
 );
 
-fs.mkdirSync(output.includes('/') ? output.substring(0, output.lastIndexOf('/')) : '.', {
-  recursive: true,
-});
+const errorsFile = path.join(path.dirname(output), 'edge.errors.ts');
+const errorTypes = fs.existsSync(errorsFile) ? undefined : generateErrorTypes(specContent, strict);
+
+fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.writeFileSync(output, source, 'utf8');
+if (errorTypes !== undefined) {
+  // `wx` fails rather than overwrite a file the check above did not see.
+  fs.writeFileSync(errorsFile, errorTypes, { encoding: 'utf8', flag: 'wx' });
+  console.log(`workers-strict-gen: wrote ${errorsFile}, which was missing; commit it`);
+}
 
 if (manual.length > 0) {
   console.log(

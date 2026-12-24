@@ -1,7 +1,8 @@
-// The Codex binary comes from the pinned dependency, never from PATH (D14): the platform package `@openai/codex`
+// The Codex binary comes from the pinned dependency, never from PATH: the platform package `@openai/codex`
 // aliases, resolved from `@openai/codex`'s own location; a missing one is an immediate error naming it, which the
-// adapter turns into the session's `error` (D20: `start()` never rejects).
-import { isAbsolute, sep } from 'node:path';
+// adapter turns into the session's `error` (`start()` never rejects).
+import { readFileSync } from 'node:fs';
+import { isAbsolute, join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { HarnessEvent, SessionSpec } from '../../../agent/src/contracts.js';
@@ -9,6 +10,11 @@ import { createCodexHarness } from '../../src/adapter.js';
 import { CODEX_PLATFORMS, codexBinary } from '../../src/binary.js';
 import { stdioTransport } from '../../src/transport.js';
 import { fakeChild, fakeSpawn } from '../fake/codex-child.js';
+
+const { dependencies } = JSON.parse(
+  readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8'),
+) as { dependencies: Record<string, string> };
+const PINNED_CODEX = dependencies['@openai/codex'] ?? '';
 
 const missing = (id: string): string => {
   throw Object.assign(new Error(`Cannot find module '${id}'`), { code: 'MODULE_NOT_FOUND' });
@@ -31,7 +37,7 @@ async function eventsOf(events: AsyncIterable<HarnessEvent>): Promise<HarnessEve
   return out;
 }
 
-describe('codexBinary (D14)', () => {
+describe('codexBinary', () => {
   it('throws within 1 s, naming @openai/codex-<platform>, when the platform package is missing', () => {
     const started = Date.now();
     expect(() => codexBinary({ platform: 'darwin', arch: 'arm64', resolve: missing })).toThrow(
@@ -63,7 +69,7 @@ describe('codexBinary (D14)', () => {
     expect(isAbsolute(path)).toBe(true);
     expect(path).toContain(`${sep}vendor${sep}${target.triple}${sep}bin${sep}codex`);
     expect(path.split(sep).join('/')).toContain(
-      `node_modules/.pnpm/@openai+codex@0.174.0-${process.platform}-${process.arch}/node_modules/@openai/codex/`,
+      `node_modules/.pnpm/@openai+codex@${PINNED_CODEX}-${process.platform}-${process.arch}/node_modules/@openai/codex/`,
     );
   });
 

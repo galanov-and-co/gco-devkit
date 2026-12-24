@@ -4,22 +4,20 @@
  * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag,…> [--category <row>] …
  *   [--issues-dry-run] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
- * The local runner: the model client on `@galanov-and-co/agent`, routed by row (decisions.md PD-27, route.ts:
- * `high`, one retry on `max`; `--category` runs every batch on that one row, with no retry), GlotLID for Tiers 2–3,
- * the go-ahead's caps (budget.ts), and the exclusion issue for each language the run leaves over the qualification
- * threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
- * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
- * is reviewed on that provider's cell of the partner row when its model differs from the translator's, and otherwise
- * on the translator's own cell in a new session (route.ts, PD-18). With one, a row with no partner row is a usage
- * error.
- * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts), and `--keys` the
- * keys it names, in every language of the run a model writes; without them or `--redo` no run spends on a key already
- * reviewed.
- * `--note` says in one line what was wrong with the named keys' values: the translator and the reviewer get it with
- * each value being replaced (brief.ts), and nothing stores it. Either flag given twice is a usage error. `--redo`
- * plans every key a model writes in the languages it names, and only those (with the languages transliterated from
- * them), so the run judges each whole and its verdict replaces the one on record (qualify.ts `verdictAfter`). It
- * stands alone: with `--only`, `--keys` or `--retry-disputed` it is a usage error, and so is a tag no model writes.
+ * The local runner: the model client on `@galanov-and-co/agent`, routed by row (route.ts: `high`, one retry on `max`;
+ * `--category` runs every batch on that one row, with no retry), GlotLID for Tiers 2–3, the go-ahead's caps
+ * (budget.ts), and the exclusion issue for each language the run leaves over the qualification threshold (issue.ts;
+ * `--issues-dry-run` prints the request instead of sending it). `--providers` limits the run to the providers named,
+ * as if only they were logged in; with one, each row is reviewed on that provider's cell of the partner row when its
+ * model differs from the translator's, and otherwise on the translator's own cell in a new session (route.ts). With
+ * one, a row with no partner row is a usage error. `--retry-disputed` plans the disputed keys of the languages the
+ * run covers as new work (plan.ts), and `--keys` the keys it names, in every language of the run a model writes;
+ * without them or `--redo` no run spends on a key already reviewed. `--note` says in one line what was wrong with the
+ * named keys' values: the translator and the reviewer get it with each value being replaced (brief.ts), and nothing
+ * stores it. Either flag given twice is a usage error. `--redo` plans every key a model writes in the languages it
+ * names, and only those (with the languages transliterated from them), so the run judges each whole and its verdict
+ * replaces the one on record (qualify.ts `verdictAfter`). It stands alone: with `--only`, `--keys` or
+ * `--retry-disputed` it is a usage error, and so is a tag no model writes.
  *
  * The agent is an optional peer of the tool: where the project does not install it, a run whose flags are in order is
  * refused with the command that installs it (agent.ts `ready`), before the row is read or any file is written. Each

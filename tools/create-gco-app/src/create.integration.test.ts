@@ -121,13 +121,25 @@ function renderedOverridesBlock(overrides: readonly DependencyOverride[]): strin
   ];
 }
 
-/** The `overrides:` block of a workspace file, heading included, as `entries` lines. */
+/** The floors under a workspace file's `overrides:`, which follow its `catalog:` entries, as `entries` lines. */
 function overridesBlock(content: string, entries: number): string[] {
   const lines = content.split('\n');
   const start = lines.indexOf('overrides:');
   if (start === -1) return [];
-  return lines.slice(start, start + 1 + entries * 3);
+  const lastCatalogEntry = lines.indexOf("  '@galanov-and-co/i18n-cli>@galanov-and-co/i18n': 'catalog:'");
+  const floors = Math.max(start, lastCatalogEntry) + 1;
+  return ['overrides:', ...lines.slice(floors, floors + entries * 3)];
 }
+
+/** The `catalog:` overrides every project carries: one i18n and one of each FormatJS data package (gco-devkit#1829). */
+const CATALOG_OVERRIDES = {
+  '@formatjs/intl-datetimeformat': 'catalog:',
+  '@formatjs/intl-listformat': 'catalog:',
+  '@formatjs/intl-numberformat': 'catalog:',
+  '@formatjs/intl-pluralrules': 'catalog:',
+  '@formatjs/intl-relativetimeformat': 'catalog:',
+  '@galanov-and-co/i18n-cli>@galanov-and-co/i18n': 'catalog:',
+};
 
 /** ESLint's three minimatch floors: every component and every database. */
 const ESLINT_FLOORS = {
@@ -137,14 +149,13 @@ const ESLINT_FLOORS = {
 };
 
 /**
- * A website also adds the chrome-launcher floor, since @lhci/cli's chrome-launcher range brings rimraf 3
- * and glob 7, and the css-what floors, since astro's svgo 4 and its css-select 6 declare css-what ^7.
+ * A website also floors css-what and css-select under astro's svgo 4, and domutils under stylelint's htmlparser2 9.
  */
 const WEBSITE_FLOORS = {
   ...ESLINT_FLOORS,
-  '@lhci/cli>chrome-launcher': '^0.15.2',
   'svgo@4>css-what': '^8.1.0',
-  'css-select@6>css-what': '^8.1.0',
+  'svgo@4>css-select': '^7.0.0',
+  'htmlparser2@9>domutils': '^4.1.2',
 };
 
 afterEach(async () => {
@@ -692,6 +703,8 @@ describe('createProject — full create (all component types)', () => {
       'openapi-ci.yml': false,
       // Renovate's own config and workflows: no job reads a catalog.
       'renovate-config.yml': false,
+      // The lockfile and the released packages' release-deps.txt: no job reads a catalog.
+      'release-deps.yml': false,
       'worker-api-ci.yml': true,
     });
   });
@@ -764,6 +777,41 @@ describe('createProject — full create (all component types)', () => {
     expect(config['include-component-in-tag']).toBe(true);
     // The literal, carried through `updateReleasePlease` for the website.
     expect(config['extra-label']).toBe('bot');
+  });
+
+  it('release-please-config.json releases a chore(deps) bump, and no commit to tests alone', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { website: ['main'], go: ['svc'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const config = (await readJson(path.join(targetDir, '.github', 'release-please-config.json'))) as {
+      packages: Record<string, { 'exclude-paths'?: string[] }>;
+      'changelog-sections': { type: string; hidden?: boolean }[];
+    };
+    // release-please's rule: a visible type, and a file of the component outside its excluded folders.
+    const releases = (type: string, file: string): boolean =>
+      config['changelog-sections'].some((section) => section.type === type && section.hidden !== true) &&
+      Object.entries(config.packages).some(
+        ([component, entry]) =>
+          file.startsWith(`${component}/`) &&
+          !(entry['exclude-paths'] ?? []).some((folder) => file.startsWith(`${folder}/`)),
+      );
+
+    // The shared Renovate preset types every Go module and base image bump `chore(deps):`, security fixes included, so
+    // a hidden `chore` would keep them from production.
+    expect(releases('chore', 'server/svc/go.mod')).toBe(true);
+    expect(releases('chore', 'website/main/Dockerfile')).toBe(true);
+    expect(releases('fix', 'website/main/tests/unit/seo.unit.test.ts')).toBe(false);
   });
 
   it('release-please-manifest.json contains component version', async () => {
@@ -922,7 +970,7 @@ describe('createProject — website ported parity files', () => {
       'src/pages/[locale]/_index.meta.ts',
       'src/pages/[locale]/index.astro',
       'src/pages/og/[...route].png.ts',
-      'src/config/templates/wrangler.template.toml',
+      'src/config/templates/cloudflare.config.ts',
       'src/assets/brand/logo.svg',
     ];
     for (const f of ogFiles) {
@@ -938,6 +986,7 @@ describe('createProject — website ported parity files', () => {
     // Finding #23 — config dotfiles
     expect(await fileExists(path.join(feRoot, '.stylelintrc.json'))).toBe(true);
     expect(await fileExists(path.join(feRoot, '.lighthouserc.cjs'))).toBe(true);
+    expect(await readText(path.join(feRoot, '.lighthouserc.cjs'))).toContain("upload: { target: 'filesystem'");
     expect(await fileExists(path.join(feRoot, '.axe.json'))).toBe(true);
 
     // Finding #35 — .env.example documentation
@@ -984,8 +1033,8 @@ describe('createProject — website ported parity files', () => {
     });
 
     const feRoot = path.join(targetDir, 'website', 'main');
-    // Each mode's build writes under `.wrangler/` inside the website: a static build's `worker:bundle` runs a
-    // wrangler dry run into OUTDIR, and an SSR build's Cloudflare adapter writes the MODE_BUILD_ARTIFACTS. Git
+    // Each mode's build writes inside the website: a static build's `worker:bundle` runs a wrangler dry run into
+    // OUTDIR under `.wrangler/`, and an SSR build writes its Build Output, among the MODE_BUILD_ARTIFACTS. Git
     // ignores them through the root .gitignore, but `prettier --check .` run here reads only this directory's two
     // ignore files, so a local build followed by format:check fails unless one of them names each path.
     const bundler = await readText(path.join(feRoot, 'scripts', 'bundle-worker.ts'));
@@ -1205,10 +1254,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10
   // carries GHSA-g3hv-75wg-m249, and a mobile app's @expo/fingerprint resolves it
-  // too. A website also floors @lhci/cli's chrome-launcher, whose rimraf 3 brings
-  // glob 7 (GHSA-c6wh-w8c3-cv3g), and astro's svgo 4 and css-select 6 css-what 7
-  // (GHSA-2xp8-p559-r942). A mobile app also floors react-native-svg's css-select 5
-  // css-what 6, and moves babel-plugin-istanbul 6's test-exclude 6, whose glob 7
+  // too. A website also floors astro's svgo 4 css-what (GHSA-2xp8-p559-r942) and
+  // css-select, and htmlparser2 9's domutils (GHSA-67qx-9g9r-35qr). A mobile app also
+  // floors react-native-svg's css-select, and moves babel-plugin-istanbul 6's test-exclude 6, whose glob 7
   // carries GHSA-c6wh-w8c3-cv3g, to 7. The whole map is asserted, so a second, unplanned
   // override fails here as surely as a missing one.
   it.each<[string, Record<string, string[]>, Record<string, string>]>([
@@ -1227,7 +1275,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
         '@sentry/bundler-plugins@10>glob': '^14.0.6',
         'test-exclude@7>glob': '^14.0.6',
         'test-exclude@7>minimatch': '^11.0.10',
-        'css-select@5>css-what': '^8.1.0',
+        'react-native-svg@15>css-select': '^7.0.0',
+        'jsdom@26>parse5': '^8.1.1',
+        '@types/jsdom@21>parse5': '^8.1.1',
         'babel-plugin-istanbul@6>test-exclude': '^7.0.2',
       },
     ],
@@ -1250,7 +1300,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(expected);
+      expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...expected });
     },
     FULL_CREATE_TIMEOUT_MS,
   );
@@ -1260,7 +1310,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
   // `check-overrides.yml --apply` would strip them — after which a later `add`
   // brings the vulnerable parents back with no floor. The floors arrive with the
   // first component or database instead (the `add` rows below).
-  it('emits no overrides block for a root-only project', async () => {
+  it('emits no floor for a root-only project, only the catalog entries', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1278,7 +1328,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const parsed = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
       overrides?: unknown;
     };
-    expect(parsed.overrides).toBe(undefined);
+    expect(parsed.overrides).toEqual(CATALOG_OVERRIDES);
   });
 
   it('writes each override with its reason and RETIRE condition directly above it', async () => {
@@ -1301,7 +1351,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       overridesBlock(await readText(path.join(targetDir, 'pnpm-workspace.yaml')), expected.length),
     ).toEqual(renderedOverridesBlock(expected));
     expect(expected).toHaveLength(6);
-    expect(DEPENDENCY_OVERRIDES).toHaveLength(15);
+    expect(DEPENDENCY_OVERRIDES).toHaveLength(17);
   });
 
   it.each([
@@ -1327,7 +1377,10 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual(type === 'worker' ? ESLINT_FLOORS : WEBSITE_FLOORS);
+      expect(parsed.overrides).toEqual({
+        ...CATALOG_OVERRIDES,
+        ...(type === 'worker' ? ESLINT_FLOORS : WEBSITE_FLOORS),
+      });
       const expected = overridesFor([{ type }], []);
       expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
     },
@@ -1359,7 +1412,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
       const parsed = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
         overrides?: Record<string, string>;
       };
-      expect(parsed.overrides).toEqual(expected);
+      expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...expected });
     },
     FULL_CREATE_TIMEOUT_MS,
   );
@@ -1382,7 +1435,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...ESLINT_FLOORS });
     const expected = overridesFor([], [{ type: 'd1' }]);
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
@@ -1408,7 +1461,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
     const expected = overridesFor([], [{ type: 'postgres' }]);
-    expect(parsed.overrides).toEqual(ESLINT_FLOORS);
+    expect(parsed.overrides).toEqual({ ...CATALOG_OVERRIDES, ...ESLINT_FLOORS });
     expect(overridesBlock(content, expected.length)).toEqual(renderedOverridesBlock(expected));
   });
 
@@ -1430,7 +1483,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     });
     const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
     const manifestPath = path.join(targetDir, '.gco.spec.json');
-    await writeFile(wsPath, `${await readText(wsPath)}overrides: not-a-mapping\n`, 'utf-8');
+    const rendered = await readText(wsPath);
+    await writeFile(wsPath, rendered.replace(/^overrides:\n(?: {2}.*\n)+/m, 'overrides: not-a-mapping\n'), 'utf-8');
     const wsBefore = await readText(wsPath);
     const manifestBefore = await readText(manifestPath);
 
@@ -1546,7 +1600,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     });
     const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
     const manifestPath = path.join(targetDir, '.gco.spec.json');
-    await writeFile(wsPath, `${await readText(wsPath)}overrides: not-a-mapping\n`, 'utf-8');
+    const rendered = await readText(wsPath);
+    await writeFile(wsPath, rendered.replace(/^overrides:\n(?: {2}.*\n)+/m, 'overrides: not-a-mapping\n'), 'utf-8');
     const wsBefore = await readText(wsPath);
     const manifestBefore = await readText(manifestPath);
 
@@ -2551,7 +2606,7 @@ describe('createProject — single compose.yaml', () => {
       git: false,
     });
 
-    // F15: the worker is ambiguously unbound (2 d1, no auto-pick).
+    // The worker is ambiguously unbound (2 d1, no auto-pick).
     expect(result.unboundComponents).toHaveLength(1);
     expect(result.unboundComponents[0]?.component.name).toBe('api');
     expect(result.unboundComponents[0]?.dbType).toBe('d1');
@@ -3047,7 +3102,7 @@ describe('createProject — project-wide lefthook hooks', () => {
 });
 
 /**
- * The pair `gco-doctor`'s `expo-notifier` rule (H1) reads together, asserted by
+ * The pair `gco-doctor`'s `expo-notifier` rule reads together, asserted by
  * RUNNING THAT RULE rather than by restating its logic here.
  *
  * WHY THIS EXISTS. Two assertions covered the halves and neither covered the
@@ -3062,7 +3117,7 @@ describe('createProject — project-wide lefthook hooks', () => {
  * of restatement that can agree with itself while disagreeing with the rule that
  * actually gates the pull request.
  */
-describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
+describe('expo-notifier — the catalog and its notifier caller', () => {
   async function scaffoldAndGrade(components: Record<string, string[]>) {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -3093,12 +3148,12 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
     ['mobile-only', { mobile: ['app'] }, true],
     ['website + mobile', { website: ['main'], mobile: ['app'] }, true],
   ] as [string, Record<string, string[]>, boolean][])(
-    '%s — catalogs.expo ⟺ a mobile component, and H1 is clean',
+    '%s — catalogs.expo ⟺ a mobile component, and expo-notifier is clean',
     async (_label, components, expectExpo) => {
       const { expoCatalog, caller, findings } = await scaffoldAndGrade(components);
 
       // The biconditional itself. Asserted in BOTH directions on purpose: an
-      // Expo catalog with no caller is the error H1 raises, and a caller with no
+      // Expo catalog with no caller is the error expo-notifier raises, and a caller with no
       // catalog is a mobile workflow shipped into a project that cannot use it.
       expect(expoCatalog, 'catalogs.expo presence').toBe(expectExpo);
       expect(caller, 'notifier caller presence').toBe(expectExpo);
@@ -3113,7 +3168,7 @@ describe('expo-notifier (H1) — the catalog and its notifier caller', () => {
   );
 
   it(
-    'add mobile brings the catalogs with it, so H1 stays clean',
+    'add mobile brings the catalogs with it, so expo-notifier stays clean',
     async () => {
       // `create` renders `pnpm-workspace.yaml` once and `add` never re-renders it,
       // so gating the catalog on components put the burden on the add path. Without

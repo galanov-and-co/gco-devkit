@@ -5,16 +5,19 @@
  * the siblings that package pins exactly, while pnpm's install gate judges every resolved version.
  * So the preset adds an npm rule of 8 days for everything outside `@galanov-and-co/**`, after its
  * first-party 0-day rule, and gco-devkit's own "agent vendor pins" rule, which comes later and wins
- * for its four files, carries the same 8 days. First-party packages keep 0 days: no later rule may
- * give `@galanov-and-co/**` a wait.
+ * for its four files, carries the same 8 days. So does the `pnpm` group: the preset's rule reaches
+ * its npm pins only, and the vrt-runner image's pin, read by a regex manager, would otherwise move a
+ * day earlier than the other three. First-party packages keep 0 days: no later rule may give
+ * `@galanov-and-co/**` a wait.
  *
- * WHEN IT RUNS. devkit's Renovate runs daily, one run at a time; no publish dispatches it
- * (gco-portfolio#236). The `first-party pins` rule opens its PR on any run, a major in the same PR,
- * with no approval wait, and a person merges it. Third-party branches open on Mondays (UTC): the
- * preset sets `schedule: ["on monday"]` and devkit takes it, a day's window
- * rather than a morning one, because GitHub starts the cron hours late. Only `force` lifts every
+ * WHEN IT RUNS. devkit's Renovate runs daily, from gco-portfolio, one run at a time; no publish
+ * dispatches it (gco-portfolio#236). The `first-party pins` rule opens its PR on any run, a major in the same PR,
+ * with no approval wait, and a person merges it. Third-party branches open once a week. The
+ * preset's window is Monday and Tuesday (UTC), because GitHub starts a consumer's Monday cron up to
+ * 20 hours late. devkit's cron is daily, so its own window runs from Monday 08:00 to Tuesday 08:00
+ * and holds one run. Only `force` lifts every
  * schedule. The preset's `updateNotScheduled: false` keeps a third-party branch untouched outside
- * that day unless its rebase is asked for. Every PR opens ready: PR CI runs the light checks only.
+ * that window unless its rebase is asked for. Every PR opens ready: PR CI runs the light checks only.
  *
  * WHAT A COMMIT RELEASES. release-please releases a component for `feat`, `fix` and `deps` commits
  * only. Every move Renovate makes inside create-gco-app commits as `deps(create-gco-app):` on a
@@ -46,6 +49,7 @@
  * DEFAULT config and gates every PR, like the sibling `devkit-*` files.
  */
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -76,8 +80,11 @@ interface Rule {
   schedule?: string[];
   separateMajorMinor?: boolean;
   automerge?: boolean;
+  prBodyNotes?: string[];
   dependencyDashboardApproval?: boolean;
   draftPR?: boolean;
+  prConcurrentLimit?: number;
+  prHourlyLimit?: number;
   enabled?: boolean;
 }
 
@@ -172,6 +179,18 @@ const laterPrefixChanges = (
     .filter((r) => overlaps(r, files))
     .filter((r) => r.commitMessagePrefix !== prefix || r.additionalBranchPrefix !== branch)
     .map((r) => r.groupName ?? r.description?.slice(0, 60) ?? '(rule)');
+
+/**
+ * Whether rule `r` can name `name`, erring towards yes: a glob through minimatch, `/…/flags` as a regex, a rule naming
+ * nothing names every package, and a negation counts as reaching every name it does not exclude.
+ */
+const canName = (r: Rule, name: string): boolean =>
+  r.matchPackageNames === undefined ||
+  r.matchPackageNames.some((p) => {
+    if (p.startsWith('!')) return !minimatch(name, p.slice(1));
+    const regex = /^\/(.+)\/([a-z]*)$/.exec(p);
+    return regex ? new RegExp(regex[1]!, regex[2]).test(name) : minimatch(name, p);
+  });
 
 /** The packages a rule names that `name` falls under (positive patterns only). */
 const namesMatch = (r: Rule, name: string): boolean =>
@@ -276,6 +295,50 @@ describe('Renovate release age: 8 days on npm outside the first-party scope', ()
     expect(DEVKIT_RULES[agent]!.minimumReleaseAge).toBe('8 days');
   });
 
+  const pnpmGroup = (): number => only(DEVKIT_RULES, (r) => r.groupName === 'pnpm', 'the "pnpm" group');
+
+  it('the "pnpm" group holds every pnpm pin 8 days, the regex-managed one included', () => {
+    const group = DEVKIT_RULES[pnpmGroup()]!;
+    expect(group.matchManagers, 'every manager, the regex one included').toBeUndefined();
+    expect(group.minimumReleaseAge).toBe('8 days');
+    const later = DEVKIT_RULES.slice(pnpmGroup() + 1)
+      .filter(
+        (r) =>
+          r.minimumReleaseAge !== undefined &&
+          canName(r, 'pnpm') &&
+          overlaps(r, group.matchFileNames ?? []),
+      )
+      .map((r) => r.groupName ?? r.description?.slice(0, 60) ?? '(rule)');
+    expect(later).toEqual([]);
+  });
+
+  it('the "pnpm" group names every file that pins pnpm, and they all pin one version', () => {
+    const group = DEVKIT_RULES[pnpmGroup()]!;
+    const git = (...args: string[]): string[] =>
+      execFileSync('git', args, { cwd: DEVKIT_ROOT, encoding: 'utf-8' })
+        .split('\n')
+        .filter((rel) => rel !== '');
+    const packageManagerOf = (rel: string): string =>
+      readJson<{ packageManager?: string }>(rel).packageManager ?? '';
+    const pinning = git('ls-files', '*package.json').filter((rel) =>
+      packageManagerOf(rel).startsWith('pnpm@'),
+    );
+    const baking = git('grep', '-l', '^ARG PNPM_VERSION=');
+    expect(baking).toEqual(['packages/vrt-runner/Dockerfile']);
+    expect([...(group.matchFileNames ?? [])].sort()).toEqual([...pinning, ...baking].sort());
+    const versions = new Set([
+      ...pinning.map((rel) => /^pnpm@([^+]+)/.exec(packageManagerOf(rel))?.[1]),
+      ...baking.map((rel) => /^ARG PNPM_VERSION=(\S+)$/m.exec(readText(rel))?.[1]),
+    ]);
+    expect([...versions]).toHaveLength(1);
+  });
+
+  it("the \"pnpm\" group's PR says what to re-measure on the new pnpm before merging", () => {
+    const notes = (DEVKIT_RULES[pnpmGroup()]!.prBodyNotes ?? []).join('\n');
+    expect(notes).toContain('ERR_PNPM_NO_MATURE_MATCHING_VERSION');
+    expect(notes).toContain('PARSED_PNPM_VERSION');
+  });
+
   it('no rule after the first-party rule gives @galanov-and-co/** a wait', () => {
     const later = ALL_RULES.slice(firstParty() + 1).filter(
       (r) => r.minimumReleaseAge !== undefined && days(r.minimumReleaseAge) > 0,
@@ -345,14 +408,21 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       files: [CATALOG, `${CGA}/package.json`],
     },
     {
+      name: 'typescript-eslint',
+      slug: 'typescript-eslint',
+      names: ['typescript-eslint', '@typescript-eslint/parser'],
+      files: [CATALOG, 'pnpm-workspace.yaml'],
+    },
+    {
+      name: 'cloudflare website',
+      slug: 'cloudflare-website',
+      names: ['@astrojs/cloudflare', 'cf'],
+      files: [CATALOG],
+    },
+    {
       name: 'cloudflare workers',
       slug: 'cloudflare-workers',
-      names: [
-        '@astrojs/cloudflare',
-        '@cloudflare/vite-plugin',
-        'wrangler',
-        '@cloudflare/workers-types',
-      ],
+      names: ['wrangler', '@cloudflare/workers-types', '@cloudflare/vitest-plugin'],
       files: [CATALOG],
     },
     {
@@ -382,6 +452,17 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       names: ['orval', '@redocly/cli', 'tsx'],
       files: [CATALOG, 'packages/openapi-toolkit/package.json'],
     },
+    {
+      name: 'pnpm',
+      slug: 'pnpm',
+      names: ['pnpm'],
+      files: [
+        'package.json',
+        'packages/i18n/probe-engines/package.json',
+        `${CGA}/dependencies/package-manager/package.json`,
+        'packages/vrt-runner/Dockerfile',
+      ],
+    },
   ];
 
   for (const group of GROUPS) {
@@ -398,11 +479,32 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
     });
   }
 
-  it('the "renovate" group keeps devkit\'s Renovate pins and the template\'s in one create-gco-app PR', () => {
-    // The template's `renovate-version` takes the create-gco-app prefixes from the deps rule; devkit's own two
-    // pins take them from the group, or they open a branch of their own and the versions part.
+  it("a regex manager reads the vrt-runner image's pnpm, at the scaffold's version", () => {
+    // Renovate's dockerfile manager reads image references, not build arguments, so this manager is what lets
+    // the "pnpm" group move the ARG with the scaffold's pin.
+    const dockerfile = 'packages/vrt-runner/Dockerfile';
+    const managers = (devkit.customManagers ?? []).filter((m) =>
+      (m.managerFilePatterns ?? []).some((p) =>
+        new RegExp(p.replace(/^\/|\/$/g, '')).test(dockerfile),
+      ),
+    );
+    expect(managers).toHaveLength(1);
+    const manager = managers[0]!;
+    expect(manager.datasourceTemplate).toBe('npm');
+    expect(manager.depNameTemplate).toBe('pnpm');
+    const captured = (manager.matchStrings ?? []).map(
+      (m) => new RegExp(m).exec(readText(dockerfile))?.groups?.['currentValue'],
+    );
+    const scaffold = readJson<{ packageManager: string }>(
+      `${CGA}/dependencies/package-manager/package.json`,
+    );
+    expect(captured).toEqual([/^pnpm@([^+]+)/.exec(scaffold.packageManager)?.[1]]);
+  });
+
+  it('the "renovate" group keeps devkit\'s Renovate image pin and the template\'s version in one create-gco-app PR', () => {
+    // The template's `renovate-version` takes the create-gco-app prefixes from the deps rule; devkit's image pin
+    // takes them from the group, or it opens a branch of its own and the versions part.
     const files = [
-      '.github/workflows/devkit-renovate.yml',
       '.github/actions/validate-renovate-config/validate.sh',
       `${CGA}/templates/.github/workflows/common/renovate.yml`,
     ];
@@ -450,9 +552,13 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     'renovate',
     'first-party pins',
     'prettier',
+    'typescript-eslint',
+    'cloudflare website',
     'cloudflare workers',
     'formatjs',
+    'i18n probe engines',
     'openapi-toolkit pins',
+    'pnpm',
     'postgres-migrate drizzle',
     'go toolchain',
     'golangci-lint',
@@ -755,7 +861,7 @@ describe('Renovate commit prefixes: a shipped exact pin commits as deps:', () =>
   });
 });
 
-describe('Renovate schedule: first-party pins on any run, third-party on Mondays', () => {
+describe('Renovate schedule: first-party pins on any run, third-party once a week', () => {
   it('the first-party pins rule groups every first-party catalog move, a major included, with no approval wait and no automerge', () => {
     const i = only(
       DEVKIT_RULES,
@@ -773,6 +879,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
       separateMajorMinor: false,
       dependencyDashboardApproval: false,
       automerge: false,
+      prConcurrentLimit: 0,
+      prHourlyLimit: 0,
     });
     const later = DEVKIT_RULES.slice(i + 1).filter(
       (r) =>
@@ -783,14 +891,16 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
           r.automerge !== undefined ||
           r.dependencyDashboardApproval !== undefined ||
           r.draftPR !== undefined ||
+          r.prConcurrentLimit !== undefined ||
+          r.prHourlyLimit !== undefined ||
           r.groupName !== undefined),
     );
     expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
   });
 
-  it("devkit takes the preset's schedule, and sets no window or draft key of its own", () => {
+  it("devkit's window holds one daily run, and it sets no draft or rebase key of its own", () => {
+    expect(devkit.schedule).toEqual(['* 8-23 * * 1', '* 0-7 * * 2']);
     for (const key of [
-      'schedule',
       'draftPR',
       'updateNotScheduled',
       'vulnerabilityAlerts',
@@ -801,14 +911,14 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     expect(DEVKIT_RULES.filter((r) => r.draftPR !== undefined).map((r) => r.groupName)).toEqual([]);
   });
 
-  it("the preset's third-party window is Monday; branches stay untouched outside it", () => {
-    expect(preset.schedule).toEqual(['on monday']);
+  it("the preset's third-party window is Monday and Tuesday; branches stay untouched outside it", () => {
+    expect(preset.schedule).toEqual(['* * * * 1,2']);
     expect(preset.updateNotScheduled).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
     const presetKeys = JSON.stringify(preset);
     for (const key of ['draftPR', 'vulnerabilityAlerts'])
       expect(presetKeys).not.toContain(`"${key}"`);
-    // A scaffold's workflow runs on the day the preset's window opens.
+    // A scaffold's workflow runs on the day the preset's window opens; GitHub may start it a day later.
     const { on } = parseYaml(
       readText(`${CGA}/templates/.github/workflows/common/renovate.yml`),
     ) as {
@@ -833,8 +943,8 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     };
     expect(windowKeys('configs/renovate/default.json')).toEqual([
       'extends: ["config:recommended",":dependencyDashboard","group:monorepos"]',
+      'schedule: ["* * * * 1,2"]',
       'schedule: ["at any time"]',
-      'schedule: ["on monday"]',
       'timezone: "UTC"',
     ]);
     expect(
@@ -845,6 +955,7 @@ describe('Renovate schedule: first-party pins on any run, third-party on Mondays
     ]);
     expect(windowKeys('renovate.json')).toEqual([
       'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
+      'schedule: ["* 8-23 * * 1","* 0-7 * * 2"]',
       'schedule: ["at any time"]',
     ]);
   });
@@ -856,12 +967,12 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
   const template = readJson<RenovateConfig>(`${CGA}/templates/root/renovate.json`);
   const rules = [...PRESET_RULES, ...DEVKIT_RULES, ...(template.packageRules ?? [])];
 
-  it('the preset automerges through GitHub, rebases only on a conflict and caps open PRs at 3', () => {
+  it('the preset leaves the merge to gco-portfolio\'s merge-updates.yml, rebases only on a conflict and caps open PRs at 3', () => {
     expect(preset.automerge).toBe(false);
-    expect(preset.platformAutomerge).toBe(true);
+    expect(preset.platformAutomerge).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
     expect(preset.prConcurrentLimit).toBe(3);
-    // Renovate's default hourly limit stays: no file raises it or lifts it.
+    // Renovate's default hourly limit stays: no file sets it outside the first-party pins rule.
     for (const config of [preset, devkit, template]) {
       expect(config.prHourlyLimit).toBeUndefined();
       expect(JSON.stringify(config)).not.toContain(':disableRateLimiting');
@@ -898,7 +1009,7 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
   });
 });
 
-describe('Renovate runs: daily, never overlapping, never dispatched by a publish', () => {
+describe('Renovate runs: never dispatched by a publish', () => {
   // gco-portfolio#236: a dispatch after every publish ran the first-party pins branch 277 times in a week.
   for (const file of ['devkit-release.yml', 'devkit-publish-manual.yml']) {
     it(`${file} starts no Renovate run`, () => {
@@ -907,126 +1018,10 @@ describe('Renovate runs: daily, never overlapping, never dispatched by a publish
       expect(text).not.toContain('devkit-renovate.yml');
     });
   }
-
-  it('devkit-renovate.yml runs one at a time, daily, never on push, and forced only when asked', () => {
-    const { doc } = workflow('devkit-renovate.yml');
-    expect(doc['concurrency']).toStrictEqual({ group: 'renovate', 'cancel-in-progress': false });
-    const on = doc['on'] as Record<string, unknown>;
-    expect(Object.keys(on).sort()).toEqual(['schedule', 'workflow_dispatch']);
-    expect(on['schedule']).toStrictEqual([{ cron: '0 8 * * *' }]);
-    const inputs = (on['workflow_dispatch'] as { inputs?: Record<string, Record<string, unknown>> })
-      .inputs;
-    expect(inputs?.['force']?.['type']).toBe('boolean');
-    expect(inputs?.['force']?.['default']).toBe(false);
-    const steps = ((doc['jobs'] as Record<string, Job>)['renovate']?.steps ?? []) as {
-      run?: string;
-      if?: string;
-    }[];
-    const forcing = steps.filter((s) => s.run?.includes('RENOVATE_FORCE'));
-    expect(forcing).toHaveLength(1);
-    expect(forcing[0]!.if).toBe('inputs.force');
-    expect(forcing[0]!.run).not.toMatch(/LOG_LEVEL/);
-  });
 });
 
-describe('Renovate retries once, in the same job, after a run that aborted', () => {
-  interface Step {
-    id?: string;
-    name?: string;
-    if?: string;
-    uses?: string;
-    run?: string;
-    with?: Record<string, unknown>;
-    env?: Record<string, unknown>;
-  }
-  const RESULT_SCRIPT = 'node tools/create-gco-app/scripts/renovate-run-result.mjs';
-  const RETRY_IF = "${{ !cancelled() && steps.result.outputs.aborted == 'true' }}";
-  const renovateJob = (): Record<string, unknown> & { steps: Step[] } =>
-    (
-      workflow('devkit-renovate.yml').doc['jobs'] as Record<
-        string,
-        Record<string, unknown> & { steps: Step[] }
-      >
-    )['renovate']!;
-  const actionSteps = (steps: Step[]): number[] =>
-    steps.flatMap((s, i) => (s.uses?.startsWith('renovatebot/github-action@') ? [i] : []));
-  const resultSteps = (steps: Step[]): number[] =>
-    steps.flatMap((s, i) => (s.run?.includes('renovate-run-result.mjs') ? [i] : []));
-
-  it("passes Renovate's log out at info, to a lowercase /tmp path, under the RENOVATE_ prefix the action passes", () => {
-    const { steps } = renovateJob();
-    const [first] = actionSteps(steps);
-    const env = steps[first!]!.env ?? {};
-    const file = env['RENOVATE_LOG_FILE'];
-    expect(typeof file).toBe('string');
-    expect(file).toMatch(/^\/tmp\/[^/]+$/);
-    // Renovate lowercases the value it reads, so an uppercase path names a file nobody reads.
-    expect(file).toBe((file as string).toLowerCase());
-    expect(env['RENOVATE_LOG_FILE_LEVEL']).toBe('info');
-    // The action's default env-regex passes RENOVATE_* into the container; a bare LOG_FILE stays outside.
-    expect(
-      Object.keys(env).filter((k) => k.includes('LOG_FILE') && !k.startsWith('RENOVATE_')),
-    ).toEqual([]);
-  });
-
-  it('reads the result after the Renovate step, retries on an abort with the same inputs, and reads the retry', () => {
-    const { steps } = renovateJob();
-    const actions = actionSteps(steps);
-    expect(actions).toHaveLength(2);
-    const [run, retry] = actions as [number, number];
-    const results = resultSteps(steps);
-    expect(results).toEqual([run + 1, retry + 1]);
-    expect(retry).toBe(run + 2);
-    const file = steps[run]!.env?.['RENOVATE_LOG_FILE'];
-    const [first, second] = [steps[run + 1]!, steps[retry + 1]!];
-    expect(first.id).toBe('result');
-    expect(first.if).toBe('${{ !cancelled() }}');
-    expect(first.run?.trim()).toBe(`${RESULT_SCRIPT} ${String(file)}`);
-    expect(first.env?.['RETRY']).toBeUndefined();
-    expect(steps[retry]!.name).toBe('Retry Renovate once');
-    expect(steps[retry]!.if).toBe(RETRY_IF);
-    expect(second.if).toBe(RETRY_IF);
-    expect(second.run?.trim()).toBe(`${RESULT_SCRIPT} ${String(file)}`);
-    expect(second.env).toStrictEqual({ RETRY: 'true' });
-  });
-
-  it("the retry runs the Renovate step's action, version, with: and env: unchanged", () => {
-    const { steps } = renovateJob();
-    const [run, retry] = actionSteps(steps) as [number, number];
-    expect(steps[retry]!.uses).toBe(steps[run]!.uses);
-    expect(steps[retry]!.with).toStrictEqual(steps[run]!.with);
-    expect(steps[retry]!.env).toStrictEqual(steps[run]!.env);
-  });
-
-  it('the force step comes before both Renovate steps, so the retry runs forced when the run is', () => {
-    const { steps } = renovateJob();
-    const force = steps.findIndex((s) => s.run?.includes('RENOVATE_FORCE'));
-    expect(force).toBeGreaterThanOrEqual(0);
-    for (const i of actionSteps(steps)) expect(force).toBeLessThan(i);
-  });
-
-  it('holds no actions scope anywhere in the file: the retry dispatches nothing', () => {
-    const { doc, text } = workflow('devkit-renovate.yml');
-    expect(text).not.toMatch(/^\s*actions:/m);
-    expect(Object.keys((doc['permissions'] as Record<string, unknown>) ?? {})).not.toContain(
-      'actions',
-    );
-    expect(renovateJob()['permissions']).toBeUndefined();
-  });
-
-  it("the Renovate job's budget is 30 minutes, with its sample recorded at the declaration", () => {
-    const { text } = workflow('devkit-renovate.yml');
-    expect(renovateJob()['timeout-minutes']).toBe(30);
-    const declaration = text.slice(0, text.indexOf('timeout-minutes:'));
-    const comment = declaration.slice(declaration.lastIndexOf('runs-on:'));
-    expect(comment).toMatch(/n = 12/);
-    expect(comment).toMatch(/2026-08-31 to 2026-11-23/);
-    expect(comment).toMatch(/626 s/);
-    expect(comment).toMatch(/905 s/);
-    expect(comment).toMatch(/903 s/);
-  });
-
-  it("the scaffold template's Renovate job allows 30 minutes, with its sample at the declaration", () => {
+describe("The scaffold template's Renovate job", () => {
+  it("allows 30 minutes, with its sample at the declaration", () => {
     const text = readText(`${CGA}/templates/.github/workflows/common/renovate.yml`);
     const jobs = (parseYaml(text) as { jobs: Record<string, Record<string, unknown>> }).jobs;
     expect(jobs['renovate']?.['timeout-minutes']).toBe(30);

@@ -124,8 +124,8 @@ describe('applyIssueSchema', () => {
   });
 
   it('does not tell the operator the daily verify closes the gap', () => {
-    // The daily job REPORTS and never creates: `gco-issues-schema-verify.yml` declares
-    // `apply` with `default: false` and only `workflow_dispatch` passes true. An earlier
+    // The scheduled job REPORTS and never creates: the organization's schema check applies
+    // only on a manual dispatch that asks for it. An earlier
     // wording said the new repository was "normally closed by the next daily verify",
     // which named a mechanism that does not exist and would have left the operator
     // waiting for a creation that never comes.
@@ -142,8 +142,7 @@ describe('applyIssueSchema', () => {
 
 describe('reportFor', () => {
   // This step NEVER aborts the scaffold, so its output is the whole of its signal.
-  // Before this block the branch choosing that signal was reached by no test — the
-  // plan's own review recorded the print path as covered by nothing — and the failure
+  // Before this block the branch choosing that signal was reached by no test, and the failure
   // path was a yellow line followed by `Done!`, so the last thing an operator read
   // said the scaffold finished cleanly.
 

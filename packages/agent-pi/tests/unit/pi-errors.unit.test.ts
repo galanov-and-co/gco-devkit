@@ -1,4 +1,4 @@
-// classifyError (W2, D6): Pi surfaces a failed request as one string, whose only status is its prefix. The 401 and
+// classifyError: Pi surfaces a failed request as one string, whose only status is its prefix. The 401 and
 // 400 strings are Pi's own, captured on fal with their two separators; the rest are built from the documented
 // error bodies as the pinned pi-ai formats them (`utils/error-body.js` `formatProviderError`).
 import { describe, expect, it } from 'vitest';
@@ -116,7 +116,7 @@ describe('classifyError', () => {
     expect(classifyError('').message).toBe('Pi reported a failed request with no detail');
   });
 
-  it('carries no reset time and no retry delay: Pi’s string holds neither header (D19, D29 S5)', () => {
+  it('carries no reset time and no retry delay: Pi’s string holds neither header', () => {
     for (const string of cases.flatMap((c) => c.strings)) {
       const error = classifyError(string);
       expect(error.resetsAt).toBeUndefined();

@@ -3,7 +3,7 @@ description: >-
   Assert that a pull request names the issue it belongs to — a closing keyword, a `Refs`,
   the `no-issue` label, or the `bot` label a machine author applies to its own pull request,
   honoured only on a bot's head-ref prefix (`renovate/`, `dependabot/`, `release-please--`,
-  `render/`, `stale-overrides/`).
+  `render/`, `stale-overrides/`, `release-age-exceptions/`).
   Carries the check script itself, so the pull request being judged cannot supply it.
 
 # WHY A COMPOSITE ACTION AND NOT A STEP IN THE REUSABLE. A reusable workflow cannot read
@@ -47,7 +47,7 @@ runs:
     - name: Setup Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: 26.14.0
+        node-version: 26.15.0
 
     # The script is dependency-free by construction (`node:` builtins only), so there is
     # no install step to fail and no lockfile to resolve.

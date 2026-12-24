@@ -29,7 +29,7 @@ import type { ReferenceInputExt } from '../src/cache.js';
 import { ExitCode, isMediaLabError } from '../src/errors.js';
 import type { OutputExt } from '../src/types.js';
 
-/** A 64-character lowercase hex string, the shape contract §5 gives `requestKey`. */
+/** A 64-character lowercase hex string, the shape of a `requestKey`. */
 const KEY = 'a'.repeat(64);
 const OTHER_KEY = 'b'.repeat(64);
 
@@ -79,7 +79,7 @@ function expectRefusal(run: () => unknown, contains: string): void {
   throw new Error('expected a MediaLabError refusal, but nothing was thrown');
 }
 
-describe('cache (contract §5)', () => {
+describe('cache', () => {
   let studyDir: string;
 
   beforeEach(() => {
@@ -111,7 +111,7 @@ describe('cache (contract §5)', () => {
   });
 
   describe('magic bytes', () => {
-    it('matches the contract table for png and jpg', () => {
+    it('matches the published signatures for png and jpg', () => {
       expect([...MAGIC_BYTES.png]).toStrictEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
       expect([...MAGIC_BYTES.jpg]).toStrictEqual([0xff, 0xd8, 0xff]);
     });
@@ -129,7 +129,7 @@ describe('cache (contract §5)', () => {
     });
 
     it('never matches the reserved webp extension', () => {
-      // §5: `webp` is reserved and must not be servable until §10 handles the
+      // `webp` is reserved and must not be servable until the stripper handles the
       // container, or an output would pass the cache check and fail stripping.
       expect(Object.keys(MAGIC_BYTES)).toStrictEqual(['png', 'jpg']);
       expect(hasMagicBytes(new Uint8Array([0x52, 0x49, 0x46, 0x46]), 'webp' as OutputExt)).toBe(
@@ -139,7 +139,7 @@ describe('cache (contract §5)', () => {
   });
 
   /**
-   * Contract §5: "A reference input must be PNG or JPEG — extensions `png`,
+   * "A reference input must be PNG or JPEG — extensions `png`,
    * `jpg`, `jpeg`, checked against the same two signatures. This is a
    * **separate set from `outputExt`**, which happens to coincide today: an
    * output extension is what a vendor emits, an input extension is what a study
@@ -367,7 +367,7 @@ describe('cache (contract §5)', () => {
     });
 
     /**
-     * The same §1 ruling as the short write: a failed rename is a mid-run I/O
+     * The same rule as the short write: a failed rename is a mid-run I/O
      * fault, not a refusal to start, so node's own error travels rather than a
      * `MediaLabError` at exit 3.
      */
@@ -395,9 +395,9 @@ describe('cache (contract §5)', () => {
     it('throws before the fsync and leaves nothing under out/objects/', async () => {
       // POSIX permits `write(2)` to store fewer bytes than it was handed, and
       // these objects are megabytes. A truncated PNG keeps its magic bytes and
-      // stays far over the 1024-byte floor, so §5's predicate would certify it
+      // stays far over the 1024-byte floor, so the predicate would certify it
       // and the cache would serve it forever — the one truncation the
-      // predicate cannot see. Contract §6 fixes the discipline for the sibling
+      // predicate cannot see. The same discipline holds for the sibling
       // manifest writer; this asserts it on the object writer.
       vi.resetModules();
       vi.doMock('node:fs', async () => {
@@ -428,12 +428,12 @@ describe('cache (contract §5)', () => {
       // takes its `consequence` sentence from the caller — so this pins both
       // halves: the shared prefix naming the file and the two byte counts (so
       // the fault is findable), and the object writer's own consequence, which
-      // is what makes this the truncation §5's predicate cannot see.
+      // is what makes this the truncation the predicate cannot see.
       expect(thrown).toBeInstanceOf(Error);
       expect((thrown as Error).message).toBe(
         `short write to ${partialPath({ studyDir, requestKey: KEY, ext: 'png' })}: ` +
           'stored 64 of 40000 bytes. ' +
-          'A truncated object keeps its magic bytes and clears contract §5’s 1024-byte floor, ' +
+          'A truncated object keeps its magic bytes and clears the 1024-byte floor, ' +
           'so the predicate would certify it and the cache would serve it forever.',
       );
 
@@ -449,10 +449,10 @@ describe('cache (contract §5)', () => {
     });
 
     /**
-     * Contract §1: "A mid-run I/O fault is not an exit-3 condition. Exit 3
+     * "A mid-run I/O fault is not an exit-3 condition. Exit 3
      * means *refused to start*. A short write, a failed rename or a full disk
-     * during a cell is recorded as that cell's `error` outcome (§9) and reaches
-     * the exit status through §1's ordinary fold, which is exit 1."
+     * during a cell is recorded as that cell's `error` outcome and reaches
+     * the exit status through the ordinary fold, which is exit 1."
      *
      * So the throw must stay a plain `Error`. A `MediaLabError` here would be
      * narrowed by the CLI and reported as the whole run having refused to
@@ -543,7 +543,7 @@ describe('cache (contract §5)', () => {
     });
   });
 
-  describe('checkReferenceInput — the full binary predicate (contract §5)', () => {
+  describe('checkReferenceInput — the full binary predicate', () => {
     const reference = (name: string): string => {
       const file = path.join(studyDir, 'in', 'S1', name);
       mkdirSync(path.dirname(file), { recursive: true });
@@ -560,7 +560,7 @@ describe('cache (contract §5)', () => {
     });
 
     /**
-     * Contract §5 accepts `png`, `jpg` **and `jpeg`** on input. `.jpeg` is the
+     * The check accepts `png`, `jpg` **and `jpeg`** on input. `.jpeg` is the
      * case that only the input set carries: it is not an `outputExt`, so a
      * check written against the output table would refuse a perfectly ordinary
      * study photograph.
@@ -587,7 +587,7 @@ describe('cache (contract §5)', () => {
     });
 
     /**
-     * §5's operational consequence for Phase 6: "a HEIC straight off a phone is
+     * The operational consequence: "a HEIC straight off a phone is
      * refused and must be converted before it enters `in/`". The refusal has to
      * be actionable on sight, so it names the extension it got, the ones it
      * accepts, and what to do about it.
@@ -653,7 +653,7 @@ describe('cache (contract §5)', () => {
     });
   });
 
-  describe('checkTextInput — the pointer check only (contract §5)', () => {
+  describe('checkTextInput — the pointer check only', () => {
     const anchor = (name: string): string => {
       const file = path.join(studyDir, 'in', 'style', name);
       mkdirSync(path.dirname(file), { recursive: true });
@@ -731,7 +731,7 @@ describe('cache (contract §5)', () => {
   });
 
   it('names the input-check failure E_INPUT_INVALID, never E_NO_LFS', async () => {
-    // §1's `E_NO_LFS` condition is literally "`git lfs` not installed". A
+    // The `E_NO_LFS` condition is literally "`git lfs` not installed". A
     // truncated, empty or wrong-signature reference is not an LFS problem and
     // its remedy differs, so the input checks carry their own code. The source
     // check is the half a value assertion cannot make: it pins that no other

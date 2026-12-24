@@ -1,4 +1,4 @@
-// createAgentFrom(registry, config): the agent and its checks (RFC §7, §7.1). Internal: the package entry binds it to
+// createAgentFrom(registry, config): the agent and its checks. Internal: the package entry binds it to
 // a build's registry with the adapters a host passed in (src/built.ts). Every name in a message comes from the registry's declarations.
 
 import type {
@@ -48,20 +48,20 @@ export type HarnessesConfig<H extends readonly HarnessDeclaration[]> = {
 export interface AgentConfig<
   H extends readonly HarnessDeclaration[] = readonly HarnessDeclaration[],
 > {
-  /** The only harnesses the agent may use, one access each (RFC §5). */
+  /** The only harnesses the agent may use, one access each. */
   readonly harnesses: HarnessesConfig<H>;
   readonly tools?: readonly ToolEntry[];
-  /** Whether sessions at `full` take configuration from the workspace on disk (RFC §7.2). Default false. */
+  /** Whether sessions at `full` take configuration from the workspace on disk. Default false. */
   readonly workspace?: boolean;
   readonly mcp?: Readonly<Record<string, McpServer>>;
   readonly eventLog?: readonly EventSink[];
-  /** A run's step cap across its sessions (D27): a positive integer or `Infinity`. Default 200. */
+  /** A run's step cap across its sessions: a positive integer or `Infinity`. Default 200. */
   readonly maxSteps?: number;
 }
 
 /**
- * One part of a run's input: text, a picture as bytes or an `https:` link with an optional `detail` (P6), or a file
- * the core writes to the run folder (D16).
+ * One part of a run's input: text, a picture as bytes or an `https:` link with an optional `detail`, or a file
+ * the core writes to the run folder.
  */
 export type InputPart =
   | { readonly type: 'text'; readonly text: string }
@@ -72,29 +72,29 @@ export type RunInput = string | readonly InputPart[];
 
 export interface RunOptions {
   readonly input: RunInput;
-  /** A category, or an exact `{ harness, id, effort }` that skips the table (RFC §10). */
+  /** A category, or an exact `{ harness, id, effort }` that skips the table. */
   readonly model: ModelChoice;
-  /** JSON Schema for the final answer; text when absent (D12). */
+  /** JSON Schema for the final answer; text when absent. */
   readonly output?: JsonSchema;
   /** Start a run under this id; absent, one is generated. */
   readonly runId?: string;
-  /** The top session's tooling level (RFC §8). Default 'full'. */
+  /** The top session's tooling level. Default 'full'. */
   readonly tooling?: ToolingLevel;
 }
 
-/** A run: its stream of log events, text deltas and the final `done` or `error` (D8). */
+/** A run: its stream of log events, text deltas and the final `done` or `error`. */
 export interface Run extends AsyncIterable<RunStreamEvent> {
   readonly runId: string;
   /**
    * Interrupts every active session and aborts our handlers' signal, waits up to `timeoutMs` (default 30 s) for the
-   * harnesses to confirm, then kills what is left (RFC §14). It cancels no job: the run ends with its open jobs
+   * harnesses to confirm, then kills what is left. It cancels no job: the run ends with its open jobs
    * open, for a continue or `get(id)` to collect. A stop while a done run waits for its jobs ends that wait
    * once `timeoutMs` passes, and the run still ends `done`. Resolves, never rejects, once the run has ended; its
    * final event is the last event of the run's stream.
    */
   stop(options?: { readonly timeoutMs?: number }): Promise<void>;
   /**
-   * Kills every active session at once (RFC §14). Resolves, never rejects, once the run has ended; its final event
+   * Kills every active session at once. Resolves, never rejects, once the run has ended; its final event
    * is the last event of the run's stream. A stop and a kill both wait for a job's submit in flight, a stop past its
    * `timeoutMs`, for `mediaFailMs` at most: a job the provider's submit returns is logged before the run ends.
    * Neither cancels a job.
@@ -121,9 +121,9 @@ export interface Agent {
 }
 
 /**
- * What a build's entry supplies: the run folder's root (D16) and the file system it is written on, which has no
- * default (src/run-folder.ts); for tests the random source for ties (RFC §10) and the retry schedule in place of
- * `RETRY_DELAYS_MS` (D29 S5).
+ * What a build's entry supplies: the run folder's root and the file system it is written on, which has no
+ * default (src/run-folder.ts); for tests the random source for ties and the retry schedule in place of
+ * `RETRY_DELAYS_MS`.
  */
 export interface AgentInternals {
   readonly files: FolderFiles;
@@ -161,14 +161,14 @@ export interface AgentSetup {
   readonly callbacks: readonly ((event: LogEvent) => void)[];
   readonly maxSteps: number;
   readonly random: () => number;
-  /** The delay before each retry, before jitter (D29 S5). */
+  /** The delay before each retry, before jitter. */
   readonly retryDelaysMs: readonly number[];
   readonly tmpRoot: string;
   /** The file system the run folder is written on: the build's own. */
   readonly files: FolderFiles;
   /** The folder a run's sessions work in; undefined where it is the run's own folder. */
   readonly workDir: (() => string) | undefined;
-  /** This agent's media adapters by provider id, each made once: its caches are the agent's (D17). */
+  /** This agent's media adapters by provider id, each made once: its caches are the agent's. */
   readonly media: ReadonlyMap<string, MediaAdapter>;
 }
 
@@ -228,7 +228,7 @@ function checkAccess(
   return { access: { kind: 'apiKey', provider: found.id, apiKey, endpoint: found.text }, method };
 }
 
-/** The declared harnesses with their access, each checked against the registry (RFC §7.1). */
+/** The declared harnesses with their access, each checked against the registry. */
 export function checkHarnesses(registry: Registry, config: AgentConfig): Map<string, HarnessEntry> {
   const entries = new Map<string, HarnessEntry>();
   const given = Object.entries(config.harnesses as Record<string, { auth?: unknown } | undefined>);
@@ -251,7 +251,7 @@ export function checkHarnesses(registry: Registry, config: AgentConfig): Map<str
   return entries;
 }
 
-/** A set that `needs` a medium needs a declared harness on a provider serving it (RFC §7.1). */
+/** A set that `needs` a medium needs a declared harness on a provider serving it. */
 function checkMedia(
   registry: Registry,
   harnesses: ReadonlyMap<string, HarnessEntry>,
@@ -338,7 +338,7 @@ function mediaAdapters(
 
 /**
  * Each API-key harness whose provider has a media adapter here, given that adapter's flow for a picture of `run()`'s
- * input given as bytes, on the harness's key (P6, D16). Without one, the harness sends the bytes inline.
+ * input given as bytes, on the harness's key. Without one, the harness sends the bytes inline.
  */
 function withPictureLinks(
   harnesses: ReadonlyMap<string, HarnessEntry>,
@@ -400,7 +400,7 @@ const notBuilt = (): never => {
   );
 };
 
-/** Creates an agent on `registry`, failing loudly on a configuration it cannot serve (RFC §7.1). */
+/** Creates an agent on `registry`, failing loudly on a configuration it cannot serve. */
 export function createAgentFrom<R extends Registry>(
   registry: R,
   config: AgentConfig<R['harnesses']>,

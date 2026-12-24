@@ -1,8 +1,8 @@
 /**
  * The Node probe as its own process, so a test can run it under another default locale (`LC_ALL`), which ICU
- * reads once at startup. Judges that run against a second one under `SECOND_DEFAULT`, as the committed column was
- * (decisions.md PD-141), and prints the default locale the probe ran under, the build, the judged verdicts and the
- * sets that moved with the default.
+ * reads once at startup. Judges that run against a second one under `SECOND_DEFAULT`, as the committed column
+ * was, and prints the default locale the probe ran under, the build, the judged verdicts and the sets that moved
+ * with the default.
  */
 import { readFileSync } from 'node:fs';
 

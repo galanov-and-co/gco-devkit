@@ -1,5 +1,20 @@
 # Changelog
 
+## [7.4.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.3.0...gco-doctor-v7.4.0) (2026-12-19)
+
+
+### Features
+
+* **create-gco-app:** build SSR websites with the Cloudflare Vite plugin 2 and deploy them with cf ([#2089](https://github.com/galanov-and-co/gco-devkit/issues/2089)) ([6e83741](https://github.com/galanov-and-co/gco-devkit/commit/6e83741c685e12883f865abeddae4715e7c30afa))
+
+## [7.3.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.2.1...gco-doctor-v7.3.0) (2026-12-15)
+
+
+### Features
+
+* **gco-doctor:** report a Durable Object host without its version metadata ([1503875](https://github.com/galanov-and-co/gco-devkit/commit/15038754c3491aff9f50c06bcccf42a2eee8ae62)), refs [#1834](https://github.com/galanov-and-co/gco-devkit/issues/1834)
+* retire the dated release-age lists and the checks that read them ([#2041](https://github.com/galanov-and-co/gco-devkit/issues/2041)) ([9349192](https://github.com/galanov-and-co/gco-devkit/commit/9349192a31e3587b5ee9f6f8d8443a0a3a6e619b))
+
 ## [7.2.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.2.0...gco-doctor-v7.2.1) (2026-12-14)
 
 
@@ -10,15 +25,8 @@
 ## [7.2.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.1.0...gco-doctor-v7.2.0) (2026-12-12)
 
 
-### Features
-
-* **do-scheduler:** read one task's cron and due time with task() ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
-
-
 ### Bug Fixes
 
-* **create-gco-app:** bind no D1 to a host implicitly, and match add to create ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
-* **do-scheduler:** count an unknown task's row as run only when its write lands ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
 * **gco-doctor:** derive binding env names as create-gco-app does, and create D1s in enam ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
 
 ## [7.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.0.0...gco-doctor-v7.1.0) (2026-12-08)

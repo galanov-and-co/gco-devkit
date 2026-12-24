@@ -14,6 +14,8 @@ import { formatResults } from '../src/output.js';
 import { i18nRule } from '../src/rules/i18n.js';
 
 const TOOL = path.dirname(createRequire(import.meta.url).resolve('@galanov-and-co/i18n-cli/package.json'));
+/** Resolves FormatJS as the tool's i18n does: the release sync writes a product's data with. */
+const i18nRequire = createRequire(createRequire(path.join(TOOL, 'package.json')).resolve('@galanov-and-co/i18n/build'));
 
 const FORMATJS = ['@formatjs/intl-datetimeformat', '@formatjs/intl-numberformat', '@formatjs/intl-relativetimeformat', '@formatjs/intl-listformat'];
 
@@ -33,9 +35,9 @@ function newShapeProduct(installed: boolean): string {
   fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify({ ...spec, org: 'galanov-and-co', domain: 'demo.dev' }));
   fs.writeFileSync(path.join(root, 'package.json'), '{ "name": "web-only", "private": true }\n');
   // The preflight refuses a page whose sync-written format data has no FormatJS install or declaration: stub
-  // the tool's own install.
+  // the release sync writes it with.
   for (const pkg of FORMATJS) {
-    const manifest = path.join(TOOL, 'node_modules', pkg, 'package.json');
+    const manifest = path.join(path.dirname(i18nRequire.resolve(pkg)), 'package.json');
     const { version } = JSON.parse(fs.readFileSync(manifest, 'utf-8')) as { version: string };
     fs.mkdirSync(path.join(root, 'node_modules', pkg), { recursive: true });
     fs.writeFileSync(path.join(root, 'node_modules', pkg, 'package.json'), JSON.stringify({ name: pkg, version }));

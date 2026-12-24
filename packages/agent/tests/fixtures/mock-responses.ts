@@ -1,4 +1,4 @@
-// A local Responses API server for the Codex integration test (phase-4-codex.md step 13): it records each request's
+// A local Responses API server for the Codex integration test: it records each request's
 // body and answers every `POST …/responses` with one streamed item: the next queued one, else the message `ok`. Codex reaches it through a
 // temp `CODEX_HOME` whose `config.toml` names it as the model provider; no request leaves the machine.
 import { createServer, type IncomingMessage, type Server } from 'node:http';

@@ -15,9 +15,9 @@
  * one of them did not get `numberOfRuns` results.
  *
  * SSR mode writes no page into `dist/`, so there Lighthouse loads the pages the
- * built Worker serves: `startServerCommand` runs it under `wrangler dev`, with
- * the build's own config (`dist/` joined with the base, `server/wrangler.json`),
- * on `LIGHTHOUSE_PORT`, and the URLs gain that port.
+ * built Worker serves: `startServerCommand` runs it under `astro preview`, which
+ * serves the build's Build Output as built, on `LIGHTHOUSE_PORT`, and the URLs gain
+ * that port.
  */ -%>
 <% const basePath = it.websiteHost(it.componentName).base; -%>
 <% const localePath = `${basePath}en/`; -%>
@@ -49,8 +49,10 @@ module.exports = {
           url: collect.url.map((url) =>
             url.replace('http://localhost/', `http://localhost:${port}/`),
           ),
-          startServerCommand: `pnpm exec wrangler dev -c dist<%= basePath %>server/wrangler.json --ip localhost --port ${port}`,
-          startServerReadyPattern: 'Ready on',
+          // `--ignore-lock`: under a detected agent, Astro backgrounds the preview and the foreground exits 0, which
+          // Lighthouse reads as a server that never printed its ready line.
+          startServerCommand: `pnpm exec astro preview --ignore-lock --host localhost --port ${port}`,
+          startServerReadyPattern: 'Local',
           startServerReadyTimeout: 90000,
         }
       : { ...collect, staticDistDir: './dist' },
@@ -99,6 +101,9 @@ module.exports = {
         'speed-index': ['warn', { maxNumericValue: 3000 }],
       },
     },
-    upload: { target: 'temporary-public-storage' },
+    // Reports stay on disk, beside the `lhr-*.json` results `lhci collect` saves,
+    // and CI keeps `.lighthouseci/` as an artifact of a failed run. Never a
+    // public upload: the report holds the page's HTML, screenshots and URLs.
+    upload: { target: 'filesystem', outputDir: '.lighthouseci/reports' },
   },
 };

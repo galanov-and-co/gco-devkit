@@ -1,6 +1,6 @@
 /**
  * Scope "cron": repeating tasks on five-field UTC cron expressions, parsed by `cron-parser` inside workerd, with `H`
- * seeded per object, task and ref. The first block is V10: the parser and its `luxon` dependency load and run in
+ * seeded per object, task and ref. The first block covers parsing: the parser and its `luxon` dependency load and run in
  * workerd, the same seed gives the same time on every parse, and a six-field expression is refused.
  */
 import { runDurableObjectAlarm } from 'cloudflare:test';
@@ -42,7 +42,7 @@ function minuteOf(time: number): number {
 
 const SEED = hashSeed('a'.repeat(64), 'digest', 'user-1');
 
-describe('cron: V10', () => {
+describe('cron: parsing', () => {
   it('parses in workerd: the next match of a plain expression is the next minute that matches, in UTC', () => {
     expect(nextMatch('30 3 * * *', SEED, START)).toBe(START + 3 * HOUR + 30 * MINUTE);
     expect(nextMatch('* * * * *', SEED, START)).toBe(START + MINUTE);

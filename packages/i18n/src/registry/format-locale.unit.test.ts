@@ -69,7 +69,7 @@ describe('resolveFormatLocale', () => {
   });
 });
 
-describe('the plural locale of a language the engine does not claim (decisions.md PD-140)', () => {
+describe('the plural locale of a language the engine does not claim', () => {
   afterEach(() => vi.restoreAllMocks());
 
   /** The locale `pluralRuleFor` builds `tag`'s rules with. */

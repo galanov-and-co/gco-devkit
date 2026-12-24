@@ -1,8 +1,0 @@
-{
-  "name": "fixture",
-  "org": "galanov-and-co",
-  "domain": "fixture.dev",
-  "i18n": { "defaultLocale": "en", "locales": ["en"] },
-  "components": [{ "type": "mobile", "name": "fixture", "path": "mobile/fixture" }],
-  "databases": []
-}

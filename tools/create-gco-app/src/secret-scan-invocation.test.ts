@@ -254,6 +254,20 @@ describe('Git-mode secret-scan invocation', () => {
     expect(history?.includes('GL_INDEX')).toBe(false);
   });
 
+  // With no `--log-opts`, gitleaks v8.30.1 runs `git log -p -U0 --full-history --all
+  // --diff-filter=tuxdb`, which prints no diff for a merge commit: a credential added
+  // only while resolving a merge was missed (measured). `-m` diffs each merge against
+  // every parent, in the same single pass and the same report.
+  it('scans merge-commit diffs in history mode', async () => {
+    const scripts = await scanScriptsFromTemplate();
+    const history = scripts['scan:secrets:history'];
+
+    expect(history?.match(/gitleaks git [^)]*/g)).toEqual([
+      'gitleaks git . --log-opts="--all -m" --redact --no-color --no-banner ' +
+        '--report-format json --report-path /src/gitleaks.json 2>&1',
+    ]);
+  });
+
   it('keeps the devkit root mirror byte-identical to the rendered template', async () => {
     const [templateScripts, rootScripts] = await Promise.all([
       scanScriptsFromTemplate(),

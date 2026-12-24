@@ -1,10 +1,10 @@
 /**
- * The repository budget (owner 2026-09-26): history is permanent and every checkout carries the tree, so
- * the tracked files under `i18n/` may total at most 300 MB and 30,000 files, and no directory there may hold more than
- * 2,500 entries (GitHub advises at most 3,000). No one tracked file there may exceed 52,428,800 bytes, GitHub's 50 MiB
- * warning (decisions.md PD-100). The spec raises a limit with a stated reason:
- * `"i18n": { "budget": { "bytes": …, "files": …, "entries": …, "fileBytes": …, "reason": "…" } }`. `fileBytes` stays
- * under 104,857,600 (100 MiB), since GitHub refuses a push that carries a file that large.
+ * The repository budget (owner 2026-09-26): history is permanent and every checkout carries the tree, so the tracked
+ * files under `i18n/` may total at most 300 MB and 30,000 files, and no directory there may hold more than 2,500
+ * entries (GitHub advises at most 3,000). No one tracked file there may exceed 52,428,800 bytes, GitHub's 50 MiB
+ * warning. The spec raises a limit with a stated reason: `"i18n": { "budget": { "bytes": …, "files": …, "entries": …,
+ * "fileBytes": …, "reason": "…" } }`. `fileBytes` stays under 104,857,600 (100 MiB), since GitHub refuses a push that
+ * carries a file that large.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync } from 'node:fs';

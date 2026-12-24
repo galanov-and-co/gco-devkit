@@ -56,7 +56,7 @@ describe('createAgent', () => {
   });
 });
 
-describe('createAgent checks (RFC §7.1)', () => {
+describe('createAgent checks', () => {
   it('refuses a harness the build lacks', () => {
     const edge = fakeRegistry({ harnesses: [serverOnly], build: 'edge' });
     expect(() =>

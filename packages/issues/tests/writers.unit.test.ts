@@ -1,5 +1,5 @@
-// Writer completeness (plan step 2.5a, D16): every writer the schema names is something this
-// package implements — an exported verb with flags it accepts, `hand`, or `github`.
+// Writer completeness: every writer the schema names is something this package implements —
+// an exported verb with flags it accepts, `hand`, or `github`.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

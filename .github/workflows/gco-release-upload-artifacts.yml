@@ -178,9 +178,9 @@ jobs:
         working-directory: ${{ inputs.service-path }}
         run: pnpm install --frozen-lockfile
 
-      # An SSR website's Worker config is fixed at build time (CLOUDFLARE_ENV), so its release holds one build per
-      # environment: `build:release`, which `pnpm mode:ssr` writes, builds dist/staging/ and dist/production/
-      # (gco-devkit#739). Every other service, a static website included, declares no `build:release` and builds
+      # An SSR website's Build Output is fixed at build time (`astro build --mode <env>`), so its release holds one
+      # build per environment: `build:release`, which `pnpm mode:ssr` writes, builds dist/staging/ and
+      # dist/production/. Every other service, a static website included, declares no `build:release` and builds
       # as before. The script is looked up, never run blind: `pnpm run` on a missing script exits 1.
       - name: Build
         if: steps.type.outputs.type == 'node'
@@ -201,18 +201,55 @@ jobs:
             echo "::error::No build artifacts found in dist/"
             exit 1
           fi
-          # An SSR build made without CLOUDFLARE_ENV deploys the top-level Worker with no routes, so it is not
-          # released: deploy-workers would refuse it at every deploy (deploy-target.mjs). The adapter records the
-          # environment a build was made for as the written config's targetEnvironment; a static build writes none.
+          # A Wrangler SSR build (server/wrangler.json, which the Astro adapter wrote before version 15) is not
+          # released: deploy-workers refuses that layout at every deploy (deploy-target.mjs).
           for config in dist/server/wrangler.json dist/*/server/wrangler.json dist/*/*/server/wrangler.json; do
-            [[ -f "$config" ]] || continue
-            if [[ "$(CONFIG="$config" node -p "typeof require(require('path').resolve(process.env.CONFIG)).targetEnvironment")" != "string" ]]; then
-              echo "::error::$config is an SSR build made without CLOUDFLARE_ENV. Add the build:release script \`pnpm mode:ssr\` writes, which builds each environment into dist/<env>/."
+            if [[ -f "$config" ]]; then
+              echo "::error::$config is a Wrangler SSR build, a layout CI no longer deploys: an SSR website releases a Build Output per environment (cloudflare.config.ts and cf, its build:release)."
               exit 1
             fi
           done
           echo "Build artifacts verified:"
           ls -la dist/
+
+      # A Vite-built website's release holds one Build Output per environment, dist/<env>/[<base>/], each built with
+      # `astro build --mode <env>`. Each is checked before it is archived: its recorded mode must be <env>, and
+      # `cf deploy --prebuilt --dry-run` must accept it. cf is the one this job installed from the lockfile; it runs
+      # from a copy of the tree in a directory of its own, as deploy-workers runs it, so no cloudflare.config.ts or
+      # .env of the project changes what it reads. A dry run needs no credential. A release with no Build Output
+      # skips this step's checks.
+      - name: Check each Build Output
+        if: steps.type.outputs.type == 'node'
+        working-directory: ${{ inputs.service-path }}
+        env:
+          CF_SEND_TELEMETRY: 'false'
+          CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checked=0
+          for config in dist/*/config.json dist/*/*/config.json; do
+            root="$(dirname "$config")"
+            [[ -f "$root/workers/default/worker.config.json" ]] || continue
+            env_name="$(cut -d/ -f2 <<<"$root")"
+            mode="$(CONFIG="$config" node -p "const m = require(require('path').resolve(process.env.CONFIG)).buildContext?.mode; typeof m === 'string' ? m : '(none recorded)'")"
+            if [[ "$mode" != "$env_name" ]]; then
+              echo "::error::$config was built in mode $mode, not $env_name: build each environment with \`astro build --mode $env_name\` into dist/$env_name/."
+              exit 1
+            fi
+            if [[ ! -x node_modules/.bin/cf ]]; then
+              echo "::error::$root is a Build Output, but this package installs no cf: add cf to its devDependencies, which deploys it."
+              exit 1
+            fi
+            deploy_dir="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is unset}/gco-cf-check-XXXXXX")"
+            mkdir -p "$deploy_dir/.cloudflare/output"
+            cp -R "$root" "$deploy_dir/.cloudflare/output/v1"
+            cf="$PWD/node_modules/.bin/cf"
+            echo "Checking $root (mode $mode): cf deploy --prebuilt --dry-run"
+            (cd "$deploy_dir" && "$cf" deploy --prebuilt --dry-run)
+            checked=$((checked + 1))
+          done
+          echo "Build Outputs checked: $checked"
 
       - name: Create distribution archive
         if: steps.type.outputs.type == 'node'

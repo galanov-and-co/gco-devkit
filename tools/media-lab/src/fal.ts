@@ -1,5 +1,5 @@
 /**
- * The fal client, behind the `Provider` seam (contract.md §8).
+ * The fal client, behind the `Provider` seam.
  *
  * Three things about this module are load-bearing and are stated here because
  * they are invisible at the call site:
@@ -8,11 +8,11 @@
  *    descriptor field: fal offers synchronous and queue calls on every model,
  *    so the shape is the tool's choice. fal's automatic retry applies to queue
  *    calls only — "Direct calls via run() and stream() (without the queue) are
- *    never retried" — and contract §9's stacking rule depends on it.
+ *    never retried" — and the stacking rule depends on it.
  * 2. **Invocation goes through a raw `fetch` wrapper, not `@fal-ai/client`.**
  *    The official client's result handler returns `{ data, requestId }` and
- *    discards the response headers, and `x-fal-billable-units` is a header
- *    (contract §6). The client is used for `storage.upload` alone.
+ *    discards the response headers, and `x-fal-billable-units` is a header. The
+ *    client is used for `storage.upload` alone.
  * 3. **Nothing here opens a listening socket.** fal fetches references from its
  *    own infrastructure, so a server on this machine is unreachable; references
  *    reach fal by CDN upload. A source-level test asserts it.
@@ -35,14 +35,14 @@ import type {
 export const QUEUE_BASE_URL = 'https://queue.fal.run';
 
 /**
- * Suppresses fal's fallback rerouting for this request (contract §9). Rerouting
+ * Suppresses fal's fallback rerouting for this request. Rerouting
  * is *prevented* rather than detected: no queue response — submit, status or
  * result — names the serving model, so a reroute would silently invalidate the
  * arm comparison the tool exists to make.
  */
 export const DISABLE_FALLBACK_HEADER = 'x-app-fal-disable-fallback';
 
-/** The billed quantity, in UNITS rather than currency (contract §6). */
+/** The billed quantity, in UNITS rather than currency. */
 export const BILLABLE_UNITS_HEADER = 'x-fal-billable-units';
 
 /** fal's per-request identifier, echoed on every response. */
@@ -55,16 +55,15 @@ export const OUTPUT_FORMAT_PARAM = 'output_format';
 export const PINNED_OUTPUT_COUNT = 1;
 
 /**
- * Total attempt counts per outcome class (contract §1's Defaults table). These
- * are totals, not retry counts — the difference is 50% of the spend on a
- * refusing cell.
+ * Total attempt counts per outcome class. These are totals, not
+ * retry counts — the difference is 50% of the spend on a refusing cell.
  *
  * **A ceiling counts every attempt of that class within one cell, not
- * consecutive ones** (contract §1). A cell terminates as soon as *any* class
+ * consecutive ones**. A cell terminates as soon as *any* class
  * reaches its ceiling, so a sequence alternating 500 and 429 is bounded by the
  * first ceiling it exhausts rather than by neither. The maximum attempts for
- * one cell is a *derived consequence* of this table and is deliberately not
- * declared as a separate belt: contract §1 states it as 4 + 3 + 4 = 11, which
+ * one cell is a *derived consequence* of these counts and is deliberately not
+ * declared as a separate belt: it comes to 4 + 3 + 4 = 11, which
  * is a safe over-estimate — the reachable maximum is 9, since a cell that has
  * taken 3 errors, 2 refusals and 3 rate limits terminates on its ninth attempt
  * whatever class that attempt lands in.
@@ -84,10 +83,10 @@ export const ATTEMPT_CEILINGS = {
  * already exists and has already been paid for. Re-entering the submit ladder
  * there pays a second time for the same cell — twice over, since the first
  * generation is then orphaned. So post-submit transport and availability
- * failures retry on this bounded ladder, spend **no** budget unit (contract §8
- * spends per *generation request*, and none is issued), and on exhaustion
+ * failures retry on this bounded ladder, spend **no** budget unit (one is
+ * spent per *generation request*, and none is issued), and on exhaustion
  * classify the attempt `error` and **terminate the cell** rather than
- * re-submitting (contract §9). A machine-readable policy refusal from the
+ * re-submitting. A machine-readable policy refusal from the
  * result endpoint is the generation's real outcome and terminates immediately;
  * retrying the same result fetch cannot change it.
  *
@@ -115,7 +114,7 @@ export const DEFAULT_QUEUE_TIMEOUT_MS = 600_000;
 /** Queue lifecycle states. `COMPLETED` is the only terminal one. */
 export const TERMINAL_QUEUE_STATUS = 'COMPLETED';
 
-/** 500 ms base, doubling, capped at 30 s (contract §1). */
+/** 500 ms base, doubling, capped at 30 s. */
 export function backoffDelayMs(retryIndex: number): number {
   return Math.min(BACKOFF_BASE_MS * 2 ** retryIndex, BACKOFF_CAP_MS);
 }
@@ -137,7 +136,7 @@ export interface FalProviderOptions {
 
 /**
  * Builds the wire payload. `output_format` and the pinned output count are
- * added *here* and never appear in `ProviderRequest.params` (contract §2), so
+ * added *here* and never appear in `ProviderRequest.params`, so
  * they stay outside `requestKey`; `params` is not mutated.
  */
 export function buildWirePayload(req: ProviderRequest): Record<string, unknown> {
@@ -148,7 +147,7 @@ export function buildWirePayload(req: ProviderRequest): Record<string, unknown> 
     [OUTPUT_FORMAT_PARAM]: descriptor.outputFormat,
   };
 
-  // Contract §8: the reference param is a descriptor field, not a constant
+  // The reference param is a descriptor field, not a constant
   // here — a uniform value is still an exception waiting to become a hardcoded
   // switch, and a sixth candidate naming it differently is then a table row.
   if (req.referenceUrls.length > 0) {
@@ -171,7 +170,7 @@ export function buildWirePayload(req: ProviderRequest): Record<string, unknown> 
 }
 
 /**
- * Four-way classification of a failing HTTP response (contract §9).
+ * Four-way classification of a failing HTTP response.
  *
  * `refused` keys on fal's documented `content_policy_violation` error type. The
  * *textual* fallback below is a **guess**: fal's own Model Errors page warns
@@ -219,26 +218,23 @@ function isContentPolicyRefusal(body: unknown): boolean {
 }
 
 /**
- * Contract §9: a key whose refusal ceiling was reached records
- * `refusalExhausted: true`, and later runs skip it unless `--retry-refused` is
- * passed.
+ * A key whose refusal ceiling was reached records `refusalExhausted: true`,
+ * and later runs skip it unless `--retry-refused` is passed.
  *
- * Amended contract §8 states the rule in full: the flag is set "only when the
- * attempts array holds the full refusal count of refusals with
- * `accepted: false` — a total for the cell, not a consecutive run, matching
- * §1's ladder rule". Both halves are load-bearing:
+ * The rule in full: the flag is set "only when the attempts array holds the
+ * full refusal count of refusals with `accepted: false` — a total for the
+ * cell, not a consecutive run, matching the ladder rule". Both halves are
+ * load-bearing:
  *
  * - **A total, not a consecutive run.** A mixed
- *   refused/error/refused/error/refused sequence has reached the ceiling. §8's
- *   earlier "consecutive" wording is gone, so nothing here is in conflict any
- *   more; §1's ladder rule and §9's "ceiling was reached" agree with it.
- * - **Only unaccepted refusals count in this provider-level helper.** §9
- *   forbids re-submitting once fal has accepted a submit with a 2xx, so a
+ *   refused/error/refused/error/refused sequence has reached the ceiling.
+ * - **Only unaccepted refusals count in this provider-level helper.** Re-submitting is
+ *   forbidden once fal has accepted a submit with a 2xx, so a
  *   refusal arriving in a terminal status body or from the result endpoint is
  *   recorded once and cannot be re-attempted. The mixed sequence
  *   `[submit-refused, submit-refused, accepted-refused]` is therefore **not
  *   in-run exhausted**; three submit-time refusals are. The runner separately
- *   counts all three refused manifest rows toward §8's cumulative cross-run
+ *   counts all three refused manifest rows toward the cumulative cross-run
  *   marker and later skips the key when no cached object remains.
  *
  * The budget guard is preserved and is the reason this counts rather than
@@ -246,9 +242,9 @@ function isContentPolicyRefusal(body: unknown): boolean {
  * yields fewer than the ceiling's worth of refusals, so the flag stays false
  * and the next run does not skip a key that was never really tried.
  *
- * It is derived rather than carried: `ProviderResult` is fixed by contract §8
- * at `{ attempts }`, and the manifest field (contract §6) is written by the
- * runner in Phase 3.
+ * It is derived rather than carried: `ProviderResult` is fixed
+ * at `{ attempts }`, and the manifest field is written by the
+ * runner.
  */
 export function isRefusalExhausted(result: ProviderResult): boolean {
   const unaccepted = result.attempts.filter(
@@ -269,7 +265,7 @@ function readBillableUnits(response: Response): number | null {
   }
   const parsed = Number(raw);
   // An unparseable header is an absent one, never a zero: `null` is a supported
-  // state and a zero would read as a free call (contract §6).
+  // state and a zero would read as a free call.
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -303,14 +299,14 @@ function outputUrl(output: unknown): string | null {
 interface ExchangeState {
   billableUnits: number | null;
   /**
-   * Contract §8's `Attempt.accepted`: did fal accept this request into the
+   * The `Attempt.accepted`: did fal accept this request into the
    * queue — did submit return 2xx? It is tracked on the exchange rather
    * than derived from the failure at the end, because that is where the fact
    * actually is: it flips exactly once, when the submit response comes back
    * `ok`, and every step after that runs with it already true. Deriving it
    * afterwards would have to guess for a throw that is not an `AttemptFailure`,
    * and a wrong guess either double-counts a billed refusal against the ceiling
-   * or reports a paid attempt as free (contract §6).
+   * or reports a paid attempt as free.
    */
   accepted: boolean;
 }
@@ -335,12 +331,12 @@ interface FailureTraits {
    * Whether this failure is the **generation's own outcome** rather than a
    * failure to collect one — which is to say, whether re-submitting is allowed
    * at all. True **only** for a failure of the submit request itself: nothing
-   * was accepted and nothing was billed, so contract §9's refusal and transport
+   * was accepted and nothing was billed, so the refusal and transport
    * ladders own it and re-submit under their ceilings.
    *
    * False for everything after an accepted submit — a status poll, the result
    * fetch, the output download, and a failure the queue reports inside a
-   * terminal status body alike. Contract §9 admits no exception there: the
+   * terminal status body alike. There is no exception there: the
    * generation is potentially paid for the moment submit returns 2xx, so the
    * attempt is recorded with its classified outcome and the cell terminates.
    */
@@ -483,7 +479,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
   /**
    * One HTTP exchange step. `phase` decides who owns a failure of it: the
    * `generation` phase is the submit alone, and everything after it is
-   * `collection` — which may never re-submit (contract §9).
+   * `collection` — which may never re-submit.
    */
   async function call(input: {
     url: string;
@@ -564,7 +560,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
   }
 
   /**
-   * The bounded, budget-free ladder both post-submit phases share (contract §9).
+   * The bounded, budget-free ladder both post-submit phases share.
    * Nothing reached from here may re-submit: the generation is already billed.
    *
    * - Only the submit carries the generation's own outcome, and the submit
@@ -602,8 +598,8 @@ export function createFalProvider(options: FalProviderOptions): Provider {
       }
     }
     throw new AttemptFailure(
-      // Contract §9 names the class: an exhausted collection ladder is an
-      // `error`, whatever the individual responses were classified as.
+      // An exhausted collection ladder is an `error`, whatever the individual
+      // responses were classified as.
       'error',
       `collection failed after ${String(TERMINAL_FETCH_ATTEMPTS)} attempts: ${last?.message ?? 'unknown'}`,
     );
@@ -623,7 +619,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     // accepting the request into the queue. From here on the generation is
     // billed, so every attempt this exchange ends in — an `ok`, a refusal
     // reported in a terminal status body or by the result endpoint, an
-    // exhausted collection ladder — is `accepted: true` (contract §8, §9's
+    // exhausted collection ladder — is `accepted: true` (the
     // "the submit was accepted and billed").
     //
     // **The flip is the 2xx, deliberately, and not the presence of a
@@ -637,11 +633,11 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     // - *On the ceiling.* `true` keeps the attempt out of
     //   `isRefusalExhausted`, so the worst case is one extra re-attempt on the
     //   next run. `false` would let it count, risking exactly the permanent-skip
-    //   defect the amendment exists to close.
-    // - *On the money.* `true` records the row as billed with an unknown cost
-    //   (contract §6). `false` would report a possibly-billed generation as
-    //   free — the failure §6 names, in the number a maintainer decides the
-    //   next experiment on.
+    //   defect the flag exists to close.
+    // - *On the money.* `true` records the row as billed with an unknown
+    //   cost. `false` would report a possibly-billed generation as free — the
+    //   wrong answer, in the number a maintainer decides the next experiment
+    //   on.
     //
     // Over-reporting uncertainty is the correct bias in both directions here.
     // A test pins this; do not "simplify" it to a `request_id` check.
@@ -660,7 +656,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
 
     for (;;) {
       // Each poll gets its own bounded, budget-free ladder: a 429 or a 500 on a
-      // status poll must never re-enter the submit loop (contract §9).
+      // status poll must never re-enter the submit loop.
       const status = await collect(() =>
         call({ url: statusUrl, method: 'GET', state, phase: 'collection', deadline }),
       );
@@ -674,11 +670,11 @@ export function createFalProvider(options: FalProviderOptions): Provider {
         //
         // The attempt is classified so the manifest keeps the real outcome
         // (`refused` stays `refused`), and then the cell **terminates**:
-        // contract §9 admits no exception — once a submit returns 2xx, nothing
+        // no exception — once a submit returns 2xx, nothing
         // in the status or result phase may
         // re-submit. A policy refusal at *submit* time is untouched by this; it
         // arrives as an HTTP 422, where nothing was accepted or paid for and
-        // §9's refusal ladder still runs.
+        // the refusal ladder still runs.
         if (reportsFailure(statusBody)) {
           throw new AttemptFailure(
             classifyHttpFailure({ status: 200, body: statusBody }),
@@ -719,7 +715,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     });
     const outputs = extractOutputs(result.body, req.descriptor);
     if (outputs.length !== PINNED_OUTPUT_COUNT) {
-      // Contract §8: a multi-output response is an `error` in every case — with
+      // A multi-output response is an `error` in every case — with
       // an `outputCountParam` and without one.
       throw new AttemptFailure(
         'error',
@@ -770,7 +766,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
    * One attempt, plus whether the cell must **terminate** on it. A cell
    * terminates on any failure that is not the generation's own outcome: the
    * submit was accepted and billed, so re-entering the submit ladder would pay
-   * twice for one cell (contract §9). An unrecognised throw terminates for the
+   * twice for one cell. An unrecognised throw terminates for the
    * same reason — an unexplained failure is not a licence to spend again.
    */
   async function runAttempt(req: ProviderRequest): Promise<{
@@ -803,7 +799,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
           // False for a submit-time 422, 429, 500 or transport failure —
           // nothing was queued and nothing was billed. True for every failure
           // past the submit, including a refusal reported inside a terminal
-          // status body or by the result endpoint, which §8 keeps out of the
+          // status body or by the result endpoint, which is kept out of the
           // in-run refusal ceiling.
           accepted: state.accepted,
           bytes: null,
@@ -820,7 +816,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     /**
      * Reference delivery. Takes **no** budget: the ceiling counts generation
      * requests, and nine uploads per subject would otherwise exhaust it before
-     * a single image (contract §8).
+     * a single image.
      */
     upload: async (bytes: Uint8Array, filename: string): Promise<string> => {
       if (options.uploader !== undefined) {
@@ -837,7 +833,7 @@ export function createFalProvider(options: FalProviderOptions): Provider {
     submit: async (req: ProviderRequest, budget: CallBudget): Promise<ProviderResult> => {
       const attempts: Attempt[] = [];
       for (;;) {
-        // Contract §8: `take()` runs before *every* generation request, retries
+        // `take()` runs before *every* generation request, retries
         // included. When it refuses the first one, `submit` makes no call and
         // returns `{ attempts: [] }`.
         if (!budget.take()) {
@@ -851,12 +847,12 @@ export function createFalProvider(options: FalProviderOptions): Provider {
         if (attempt.outcome === 'ok') {
           break;
         }
-        // Contract §9: a failure to *collect* an already-billed generation ends
+        // A failure to *collect* an already-billed generation ends
         // the cell here. Nothing past an accepted submit may re-submit.
         if (terminate) {
           break;
         }
-        // Contract §1: the ceiling counts every attempt of that class within
+        // The ceiling counts every attempt of that class within
         // the cell, and the cell ends as soon as *any* class reaches its own.
         // That is what bounds a ladder alternating classes — under a
         // consecutive reading it would reach no ceiling at all.

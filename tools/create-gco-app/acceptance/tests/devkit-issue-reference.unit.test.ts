@@ -6,7 +6,7 @@
  * WHY THIS IS A UNIT TEST AND NOT AN ACCEPTANCE ONE. Nothing here generates, installs or
  * reads a scaffold. Every assertion either reads `DEVKIT_ROOT` — devkit's own
  * `.github/**` — or exercises the check script against an inlined string. Per
- * `devkit/how-to/update-acceptance-suite.md`, a test that never reads a generated scaffold
+ * `devkit/rules/acceptance-suite.md` §6, a test that never reads a generated scaffold
  * belongs in a `*.unit.test.ts`, where the default `pnpm test` gates it on every PR.
  *
  * `harness/devkit-root.js` is imported DIRECTLY, never through `harness/index.js`: the
@@ -310,6 +310,7 @@ describe('classify — the bot label is corroborated by the head ref', () => {
       'release-please--',
       'render/',
       'stale-overrides/',
+      'release-age-exceptions/',
     ]);
   });
 
@@ -319,6 +320,7 @@ describe('classify — the bot label is corroborated by the head ref', () => {
     ['release-please', 'release-please--branches--main--components--gco-devkit'],
     ['the platform bot', 'render/gco-infra'],
     ['the stale-override job', 'stale-overrides/remove'],
+    ['the release-age cleanup', 'release-age-exceptions/remove'],
   ])('exempts a %s head ref', (_bot, headRef) => {
     const verdict = classify({ body: '', labels: [BOT_LABEL], headRef });
     expect(verdict.ok).toBe(true);

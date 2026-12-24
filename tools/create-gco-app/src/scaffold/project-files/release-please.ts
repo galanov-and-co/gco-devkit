@@ -8,7 +8,7 @@ import type { DatabaseResource } from '../../manifest/read.js';
  * What release-please versions: a component, or a Postgres database package,
  * whose release publishes its migration image (`gco-release-upload-artifacts.yml`).
  */
-type ReleasedEntry = Pick<Component, 'type' | 'name' | 'path'> | DatabaseResource;
+export type ReleasedEntry = Pick<Component, 'type' | 'name' | 'path'> | DatabaseResource;
 
 interface ReleasePleaseConfig {
   $schema?: string;
@@ -22,6 +22,14 @@ function releaseTypeFor(type: ReleasedEntry['type']): string {
   return type === 'go' ? 'go' : 'node';
 }
 
+/**
+ * Whether `updateReleasePlease` enrolls `entry` as a `node` package: one `scripts/release-deps.mjs` pins, so it
+ * commits a `release-deps.txt`.
+ */
+export function releasesAsNodePackage(entry: ReleasedEntry): boolean {
+  return releaseTypeFor(entry.type) === 'node';
+}
+
 function componentId(component: ReleasedEntry): string {
   // Uniform `<type>-<name>` across all component types. Component names are
   // unique across types now, so the prefix names the type rather than
@@ -29,6 +37,17 @@ function componentId(component: ReleasedEntry): string {
   // database package is `postgres-<name>`, its image's name.
   return `${component.type}-${component.name}`;
 }
+
+/**
+ * Each type's folders that hold only tests: no build or deploy reads them, so a commit that changes nothing else
+ * releases nothing. release-please matches folder prefixes alone, so a Go service's `_test.go` files, beside the code
+ * they test, cannot be listed, and a commit to them alone still releases.
+ */
+const TEST_FOLDERS: Partial<Record<ReleasedEntry['type'], readonly string[]>> = {
+  website: ['tests'],
+  worker: ['tests'],
+  mobile: ['tests', '.maestro'],
+};
 
 /** The label release-please applies, and the `Issue Reference` check accepts. */
 const BOT_LABEL = 'bot';
@@ -94,9 +113,11 @@ export async function updateReleasePlease(
 
   // Don't add duplicates
   if (!config.packages[component.path]) {
+    const testFolders = TEST_FOLDERS[component.type];
     config.packages[component.path] = {
       'release-type': releaseTypeFor(component.type),
       component: componentId(component),
+      ...(testFolders && { 'exclude-paths': testFolders.map((folder) => `${component.path}/${folder}`) }),
     };
     changed = true;
   }

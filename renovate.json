@@ -1,15 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"],
+  "schedule": ["* 8-23 * * 1", "* 0-7 * * 2"],
   "gitIgnoredAuthors": ["329586839+galanov-and-co-bot[bot]@users.noreply.github.com"],
   "description": [
-    "gco-devkit's own Renovate config (devkit-renovate.yml runs it); configs/renovate/default.json is the preset product repositories consume, and none of this reaches them.",
-    "THE PRESET'S WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). devkit takes the preset's schedule (Mondays), its PR cap, its rebase-on-conflict and its automerge of the `non-major dependencies` group; every devkit group below sets `automerge: false`, so a person merges it, `updateNotScheduled: false` and major approval. PR CI runs only the light checks, so drafts no longer save anything and every PR opens ready; the heavy suites run locally, or on a branch by `gh workflow run devkit-acceptance-nightly.yml --ref <branch>`. A rebase you ask for (the PR body's rebase checkbox) bypasses the schedule and lands on the next run (the daily 08:00 UTC cron).",
-    "OUTSIDE MONDAY: a security update (`vulnerabilityAlerts`, which Renovate force-applies over every rule and schedules at any time) opens at once. Renovate learns of a vulnerability only from the repository's Dependabot alerts, which the organization's security configuration turns on in every repository since 2026-12-06. The `first-party pins` rule below opens on any run, since a create-gco-app release waits on it; a person merges it."
+    "gco-devkit's own Renovate config (gco-portfolio's devkit-renovate.yml runs it); configs/renovate/default.json is the preset product repositories consume, and none of this reaches them.",
+    "THE PRESET'S WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). ITS OWN `schedule`, Monday 08:00 to Tuesday 08:00 UTC: devkit's cron is daily, so the preset's two days could hold two runs, and the second would refresh an open PR or open another after a merge. A run starts after 08:00 UTC of its own day, up to 20 hours late so far, so this window holds one scheduled run, Monday's, unless GitHub starts that a day late. devkit takes the preset's PR cap, its rebase-on-conflict and its automerge of the `non-major dependencies` group; every devkit group below sets `automerge: false`, so a person merges it, `updateNotScheduled: false` and major approval. PR CI runs only the light checks, so drafts no longer save anything and every PR opens ready; the heavy suites run locally, or on a branch by `gh workflow run devkit-acceptance-nightly.yml --ref <branch>`. A rebase you ask for (the PR body's rebase checkbox) bypasses the schedule and lands on the next run (the daily 08:00 UTC cron).",
+    "OUTSIDE THAT WINDOW: a security update (`vulnerabilityAlerts`, which Renovate force-applies over every rule and schedules at any time) opens at once. Renovate learns of a vulnerability only from the repository's Dependabot alerts, which the organization's security configuration turns on in every repository since 2026-12-06. The `first-party pins` rule below opens on any run, since a create-gco-app release waits on it; a person merges it."
   ],
   "packageRules": [
     {
-      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, cloudflare workers, formatjs, openapi-toolkit pins, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the runner images. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
+      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, typescript-eslint, cloudflare website, cloudflare workers, formatjs, openapi-toolkit pins, pnpm, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the `vrt-runner` image. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/**",
         "tools/create-gco-app/templates/**",
@@ -38,7 +39,7 @@
       "groupSlug": "expo-sdk"
     },
     {
-      "description": "Within the rule above, freeze every `catalog:expo` entry the pinned Expo SDK decides: each package `expo`'s own `bundledNativeModules.json` lists, and `@sentry/cli`, which moves with `@sentry/react-native` (the catalog's rule R4). Renovate reads only the registry, so it proposed these past what the SDK blesses, and `bundled-natives.test.ts` turned every such PR red. They move by hand, in the change that bumps `expo` and its mirror in tools/create-gco-app/package.json, to what that SDK lists; `@react-native/jest-preset` stays frozen by the shared preset and moves with `react-native`. The `expo-sdk` group keeps the entries the SDK does not list. `bundled-natives.test.ts` holds this list equal to the catalog entries the SDK lists, plus `@sentry/cli`.",
+      "description": "Within the rule above, freeze every `catalog:expo` entry the pinned Expo SDK decides: each package `expo`'s own `bundledNativeModules.json` lists, plus the two entries another frozen package pins exactly (the catalog's rule R4): `@sentry/cli`, which moves with `@sentry/react-native`, and `test-renderer`, which moves with `jest-expo`. Renovate reads only the registry, so it proposed these past what the SDK blesses, and `bundled-natives.test.ts` turned every such PR red. They move by hand, in the change that bumps `expo` and its mirror in tools/create-gco-app/package.json, to what that SDK lists; `@react-native/jest-preset` and `@react-native/metro-config` stay frozen by the shared preset and move with `react-native`. The `expo-sdk` group keeps the entries the SDK does not list. `bundled-natives.test.ts` holds this list equal to the catalog entries the SDK lists, plus those two.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchDepTypes": ["pnpm.catalog.expo"],
       "matchPackageNames": [
@@ -63,7 +64,8 @@
         "@sentry/react-native",
         "eslint-config-expo",
         "jest-expo",
-        "@sentry/cli"
+        "@sentry/cli",
+        "test-renderer"
       ],
       "enabled": false
     },
@@ -74,7 +76,7 @@
       "enabled": false
     },
     {
-      "description": "No cldr-core updates for packages/i18n. Its version is the CLDR of the Node that probed the registry, not a free dependency: `scripts/registry-build.ts` refuses a cldr-core other than the CLDR in `registry/probe/cldr.json` (\"pin them together\"), and `scripts/registry-probe.ts` (`openCldr`) refuses judging against CLDR other than Node's own (`process.versions.cldr`). So a bump on its own is red, and only a Node whose CLDR moved can move it. Nothing has to be remembered: `test/registry/registry.integration.test.ts` fails once CI's Node is not the build the node column names (its build string carries ICU and CLDR), and the re-probe that clears it, per packages/i18n/README.md \"Re-probing the engines\", has to move cldr-core to the new Node's CLDR, since `scripts/registry-build.ts` refuses any other.",
+      "description": "No cldr-core updates for packages/i18n. Its version is the CLDR of the Node that probed the registry, not a free dependency: `scripts/registry-build.ts` refuses a cldr-core other than the CLDR in `registry/probe/cldr.json` (\"pin them together\"), and `scripts/registry-probe.ts` (`openCldr`) refuses judging against CLDR other than Node's own (`process.versions.cldr`). So a bump on its own is red, and only a Node whose CLDR moved can move it. Nothing has to be remembered: `test/registry/registry.integration.test.ts` fails once CI's Node carries other ICU or CLDR data than the node column was probed on, and the re-probe that clears it, per packages/i18n/README.md \"Re-probing the engines\", has to move cldr-core to the new Node's CLDR, since `scripts/registry-build.ts` refuses any other.",
       "matchFileNames": ["packages/i18n/package.json"],
       "matchPackageNames": ["cldr-core"],
       "enabled": false
@@ -164,7 +166,7 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "One PR for every Renovate bump, major or not: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and every `renovate-version` (`devkit-renovate.yml` and create-gco-app's template `renovate.yml`, the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their versions differ, so a split PR would be red. Both look up the same release (npm and Docker Hub carry the same versions), so the two gated picks agree unless a release crosses the 7-day mark between its npm publish and its image push; that PR is red and the next run fixes it. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group. The `deps(create-gco-app):` prefix and branch prefix on the whole group, because the template `renovate.yml` takes them from the create-gco-app rule below: without them here, devkit's two pins would open a `chore(deps):` branch of their own beside the template's, and both PRs would be red. The commit releases create-gco-app, whose template moved.",
+      "description": "One PR for every Renovate bump, major or not: the validator image pin (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`, renovate.json's manager below) and the `renovate-version` of create-gco-app's template `renovate.yml` (the shared preset's manager) move together. `devkit-renovate-validator-action.unit.test.ts` and `create.integration.test.ts` fail while their versions differ, so a split PR would be red. Both look up the same release (npm and Docker Hub carry the same versions), so the two gated picks agree unless a release crosses the 7-day mark between its npm publish and its image push; that PR is red and the next run fixes it. Both deps keep the preset's 7-day release-age gate. Scoped to the regex managers: `renovate` names no other dependency here, and the npm manager must not join this group. The `deps(create-gco-app):` prefix and branch prefix on the whole group, because the template `renovate.yml` takes them from the create-gco-app rule below: without them here, the image pin would open a `chore(deps):` branch of its own beside the template's, and both PRs would be red. The commit releases create-gco-app, whose template moved.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["ghcr.io/renovatebot/renovate", "renovate"],
       "groupName": "renovate",
@@ -174,7 +176,7 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "Renovate majors open as pull requests here, without the shared preset's Dependency Dashboard approval: this repository's \"Validate Renovate preset\" job is the one that validates the preset on the new major, and the validate-renovate-config action it runs reads `renovate-version` from devkit-renovate.yml (`renovate-workflow`) and fails while the image and that line differ. The note is the other half: once this merges, the preset is validated only on the new major, so the repositories still on the previous one should follow at once.",
+      "description": "Renovate majors open as pull requests here, without the shared preset's Dependency Dashboard approval: this repository's \"Validate Renovate preset\" job is the one that validates the preset on the new major, and the validate-renovate-config action it runs reads `renovate-version` from create-gco-app's template `renovate.yml` (`renovate-workflow`) and fails while the image and that line differ. The note is the other half: once this merges, the preset is validated only on the new major, so the repositories still on the previous one should follow at once.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["renovate"],
       "matchUpdateTypes": ["major"],
@@ -194,7 +196,7 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "First-party pins move on any run once they publish (the daily cron), a major in the same PR, with no approval wait: create-gco-app's release gate waits on the pin. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets a run on any day open the PR; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes; `dependencyDashboardApproval: false` turns off the preset's major approval here. `groupSlug` because the preset's non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `automerge: false` (gco-portfolio#236): a person merges it, so a publish no longer starts an unattended chain of CI runs. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
+      "description": "First-party pins move on any run once they publish (the daily cron), a major in the same PR, with no approval wait: create-gco-app's release gate waits on the pin. The shared preset gives `@galanov-and-co/**` 0 days, and no later rule sets a wait. `schedule: [\"at any time\"]` lets a run on any day open the PR; `separateMajorMinor: false` keeps a minor and a major from one publish in one PR rather than two conflicting on the acceptance records' catalog hashes; `dependencyDashboardApproval: false` turns off the preset's major approval here. `groupSlug` because the preset's non-major and postgres-migrate groups set one, and a slug left over from them would name the branch. `automerge: false` (gco-portfolio#236): a person merges it, so a publish no longer starts an unattended chain of CI runs. `prConcurrentLimit: 0` and `prHourlyLimit: 0` lift the preset's cap and the hourly limit for this one branch (`branchConcurrentLimit` inherits the first): other open bot PRs would otherwise keep the pin PR from opening, and the release gate red. It sets no prefix: the rule above gives the PR `deps(create-gco-app):` and the `create-gco-app-` branch, so the squash merge releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@galanov-and-co/**"],
       "groupName": "first-party pins",
@@ -202,7 +204,9 @@
       "schedule": ["at any time"],
       "separateMajorMinor": false,
       "dependencyDashboardApproval": false,
-      "automerge": false
+      "automerge": false,
+      "prConcurrentLimit": 0,
+      "prHourlyLimit": 0
     },
     {
       "description": "One prettier PR across create-gco-app's catalog and its own `package.json`: the template format gate (`check-template-formatting.ts`) formats the templates with the prettier and plugins create-gco-app installs, which `check-template-formatting.unit.test.ts` holds equal to the catalog's, so one side moving alone would be red. All update types. The `deps(create-gco-app):` prefix and branch prefix over both files, so the PR releases create-gco-app.",
@@ -218,9 +222,32 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "One PR for the chain create-gco-app's catalog pins for a website's SSR mode: `@astrojs/cloudflare` depends on `@cloudflare/vite-plugin` within its range, the plugin peers the `wrangler` it was built with, and that `wrangler` peers `@cloudflare/workers-types`. Apart, a move of any one can fail the next `mode:ssr` peer check (gco-devkit#1863). Renovate takes each package's newest release past its 8-day gate (preset rule 2); every plugin since 1.51.3 (2026-08) depends on a wrangler published before it, and every range in the chain is a caret, so one branch carries a consistent set. All update types. The acceptance row `run-frontend-modes` runs on every catalog move: `mode:ssr`'s `pnpm peers check` holds the plugin to wrangler and wrangler to workers-types, and the row holds the adapter to the website's own plugin. So a plugin major the adapter's range does not admit waits, red, on its major branch until an adapter major takes it: merged red, it would bring #1863 back. The `deps(create-gco-app):` prefix and branch prefix, so the PR releases create-gco-app.",
+      "description": "One typescript-eslint PR across create-gco-app's catalog and devkit's own (the root `pnpm-workspace.yaml`): the template lint gates link config-eslint from this checkout, so they parse with devkit's typescript-eslint, and `toolchain-alignment.test.ts` fails while it differs from the version a scaffold pins. All update types. The `deps(create-gco-app):` prefix and branch prefix over both files, so the PR releases create-gco-app.",
+      "matchFileNames": [
+        "tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
+        "pnpm-workspace.yaml"
+      ],
+      "matchPackageNames": ["typescript-eslint", "@typescript-eslint/parser"],
+      "groupName": "typescript-eslint",
+      "automerge": false,
+      "groupSlug": "typescript-eslint",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-"
+    },
+    {
+      "description": "One PR for the packages create-gco-app's catalog pins for a website's SSR mode: `@astrojs/cloudflare` and `cf`. The adapter depends on `@cloudflare/vite-plugin`, which no website declares; `cf` deploys the Build Output the plugin writes and reads `cloudflare.config.ts` with `@cloudflare/config`, which the plugin pins exactly and `cf` takes by caret. All update types; a major waits for Dashboard approval under the preset's general rule. The acceptance rows `run-frontend-modes`, `run-frontend-mode-switch` and `build-website-ssr-release-deploy` run on every catalog move and must be green before a person merges it, so it does not automerge. The `deps(create-gco-app):` prefix and branch prefix, so the PR releases create-gco-app.",
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
-      "matchPackageNames": ["@astrojs/cloudflare", "@cloudflare/vite-plugin", "wrangler", "@cloudflare/workers-types"],
+      "matchPackageNames": ["@astrojs/cloudflare", "cf"],
+      "groupName": "cloudflare website",
+      "automerge": false,
+      "groupSlug": "cloudflare-website",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-"
+    },
+    {
+      "description": "One PR for the Wrangler chain create-gco-app's catalog pins for static websites and Workers: `wrangler`, the `@cloudflare/workers-types` it peers, and `@cloudflare/vitest-plugin`, which runs Worker tests on the workerd that wrangler's miniflare brings. Apart, a move of one can fail a peer check (gco-devkit#1863). All update types; a major waits for Dashboard approval under the preset's general rule. It does not automerge: it changes what create-gco-app scaffolds, and the light PR checks run no scaffold suite. The `deps(create-gco-app):` prefix and branch prefix, so the PR releases create-gco-app.",
+      "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
+      "matchPackageNames": ["wrangler", "@cloudflare/workers-types", "@cloudflare/vitest-plugin"],
       "groupName": "cloudflare workers",
       "automerge": false,
       "groupSlug": "cloudflare-workers",
@@ -243,12 +270,6 @@
       "additionalBranchPrefix": "create-gco-app-"
     },
     {
-      "description": "Hold the `@formatjs/intl-getcanonicallocales` major for Dependency Dashboard approval (galanov-and-co/gco-devkit#1977). create-gco-app's needed `@galanov-and-co/i18n` floor peers it at `^3.0.0`, so a 4.x catalog pin fails `strictPeerDependencies` for a project at that floor until an i18n release that peers 4.x becomes the floor. The rest of the FormatJS group keeps landing; the issue says to tick the update on this repository's Dependency Dashboard then. Drop this rule then.",
-      "matchPackageNames": ["@formatjs/intl-getcanonicallocales"],
-      "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": true
-    },
-    {
       "description": "One PR for the pins create-gco-app's catalog shares with openapi-toolkit (`orval`, `@redocly/cli`, `tsx`): the catalog's orval is tied to the toolkit's, and `devkit-openapi-toolkit-floors.unit.test.ts` reads the two together. All update types; on an orval major Renovate widens the toolkit's peer to a union, which its floor guard accepts. A major that needs a toolkit source change is held by an `allowedVersions` rule here, naming the blocker, and moves through a toolkit PR of its own. The `deps(create-gco-app):` prefix and branch prefix over both files: the commit releases create-gco-app, and openapi-toolkit when it changes the toolkit's manifest.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml",
@@ -260,6 +281,33 @@
       "groupSlug": "openapi-toolkit-pins",
       "commitMessagePrefix": "deps(create-gco-app):",
       "additionalBranchPrefix": "create-gco-app-"
+    },
+    {
+      "description": "The engine builds the i18n registry's capabilities were probed on (packages/i18n/probe-engines: Playwright and workerd) move in a group of their own. A bump is red in the `i18n registry engines` workflow until the engines are re-probed, WebKit on macOS (packages/i18n/README.md, \"Re-probing the engines\"), so inside `non-major dependencies` it held every weekly PR red. A person re-probes on the branch and merges it.",
+      "matchFileNames": ["packages/i18n/probe-engines/package.json"],
+      "matchPackageNames": ["playwright", "workerd"],
+      "groupName": "i18n probe engines",
+      "automerge": false,
+      "groupSlug": "i18n-probe-engines"
+    },
+    {
+      "description": "One pnpm PR. Every pnpm a devkit build or a scaffold runs moves together: devkit's own `packageManager` (root `package.json`, and the i18n engines probe's), the scaffold's (`tools/create-gco-app/dependencies/package-manager/package.json`, which the root template renders, so the move releases create-gco-app) and the version the vrt-runner image bakes (`ARG PNPM_VERSION` in its Dockerfile, the regex manager below). A scaffold's visual tests run that image once Renovate moves the template's vrt-runner tag, so its pnpm must equal the scaffold's; split across PRs, each PR would leave the two apart and fail `package-manager-alignment.test.ts`. The create-gco-app prefixes keep the four on one branch, since the scaffold's file takes them from the rule above. The 8 days repeat the preset's npm wait for the Dockerfile's pin, which that rule does not reach: at 7 days it would move a day before the other three.",
+      "matchPackageNames": ["pnpm"],
+      "matchFileNames": [
+        "package.json",
+        "packages/i18n/probe-engines/package.json",
+        "tools/create-gco-app/dependencies/package-manager/package.json",
+        "packages/vrt-runner/Dockerfile"
+      ],
+      "groupName": "pnpm",
+      "automerge": false,
+      "groupSlug": "pnpm",
+      "minimumReleaseAge": "8 days",
+      "commitMessagePrefix": "deps(create-gco-app):",
+      "additionalBranchPrefix": "create-gco-app-",
+      "prBodyNotes": [
+        "**Before merging.** Every scaffold runs this pnpm, and the code states what pnpm does in several places. Search the repository for the old version and re-measure each statement on the new one. Re-capture `ERR_PNPM_NO_MATURE_MATCHING_VERSION` and update the fixtures and `PARSED_PNPM_VERSION` in `tools/create-gco-app/src/release-age/`: its guard test stays red until then."
+      ]
     },
     {
       "description": "drizzle-kit and drizzle-orm are one family, and postgres-migrate ships both: one PR, released as a patch. drizzle-kit generates the migrations drizzle-orm's schema describes, and a kit release may need the matching orm release. The preset's shipped-pin rule alone would split them, drizzle-kit (exact) onto a `renovate/shipped-` branch and drizzle-orm (a range) onto the non-major one. Other drizzle entries (create-gco-app's catalog, d1-migrate) are outside this file.",
@@ -299,7 +347,7 @@
     },
     {
       "customType": "regex",
-      "description": "The Renovate image the validate-renovate-config action runs (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`), pinned by tag and digest. Renovate's github-actions manager reads `uses:` refs and not a script, so this manager is what keeps the pin current, moving the tag and the digest together. LOOKED UP ON DOCKER HUB, PULLED FROM GHCR: GHCR gives Renovate no release timestamps, so under the preset's 7-day `minimumReleaseAge` (default `timestamp-required`) every release would stay pending; `renovate/renovate` on Docker Hub carries the same releases with the same index digests, and `RENOVATE_DOCKER_MAX_PAGES: \"10\"` in devkit-renovate.yml stops before the 403 its tag listing answers on page 11. The replaced line stays the GHCR ref, and a digest that ever differed between the two would fail the bump PR's cold pull. `devkit-renovate-validator-action.unit.test.ts` asserts the capture, the lookup name and the page cap.",
+      "description": "The Renovate image the validate-renovate-config action runs (`IMAGE=` in `.github/actions/validate-renovate-config/validate.sh`), pinned by tag and digest. Renovate's github-actions manager reads `uses:` refs and not a script, so this manager is what keeps the pin current, moving the tag and the digest together. LOOKED UP ON DOCKER HUB, PULLED FROM GHCR: GHCR gives Renovate no release timestamps, so under the preset's 7-day `minimumReleaseAge` (default `timestamp-required`) every release would stay pending; `renovate/renovate` on Docker Hub carries the same releases with the same index digests, and `RENOVATE_DOCKER_MAX_PAGES: \"10\"` in gco-portfolio's devkit-renovate.yml, which runs gco-devkit's Renovate, stops before the 403 its tag listing answers on page 11. The replaced line stays the GHCR ref, and a digest that ever differed between the two would fail the bump PR's cold pull. `devkit-renovate-validator-action.unit.test.ts` asserts the capture and the lookup name.",
       "managerFilePatterns": ["/^\\.github/actions/validate-renovate-config/validate\\.sh$/"],
       "matchStrings": [
         "IMAGE='(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[a-f0-9]{64})'"
@@ -310,6 +358,16 @@
     },
     {
       "customType": "regex",
+      "description": "The Docker Compose plugin the setup-docker-compose action installs (`COMPOSE_VERSION` and `COMPOSE_SHA256` in its action.yml). The `github-release-attachments` datasource finds the release asset the checksum belongs to and returns the same asset's checksum in the new release, so the two lines move together. `devkit-setup-docker-compose.unit.test.ts` asserts the capture.",
+      "managerFilePatterns": ["/^\\.github/actions/setup-docker-compose/action\\.yml$/"],
+      "matchStrings": [
+        "COMPOSE_VERSION: (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)\\s+COMPOSE_SHA256: (?<currentDigest>[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "docker/compose",
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
       "description": "The shared preset's FormatJS ties (`allowedVersions: \"<=x.y.z\"`), one per package that carries locale data. Each names the release `packages/i18n` tests, so the `formatjs` group above moves it in the same PR as the catalog and packages/i18n's devDependencies, and products follow on their next run. `sources.unit.test.ts` holds each tie equal to the devDependency.",
       "managerFilePatterns": ["/^configs/renovate/default\\.json$/"],
       "matchStrings": [
@@ -317,6 +375,14 @@
       ],
       "datasourceTemplate": "npm",
       "versioningTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "The pnpm the vrt-runner image bakes (`ARG PNPM_VERSION` in `packages/vrt-runner/Dockerfile`, marked by the comment above it). Renovate's dockerfile manager reads image references, not build arguments, so without this the ARG would stay behind the scaffold's pnpm. The `pnpm` group moves it with the other pnpm pins.",
+      "managerFilePatterns": ["/^packages/vrt-runner/Dockerfile$/"],
+      "matchStrings": ["# renovate: datasource=npm depName=pnpm\\nARG PNPM_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\n"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "pnpm"
     }
   ]
 }

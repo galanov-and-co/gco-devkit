@@ -66,8 +66,8 @@ runs:
         #   1. The `github.com/<repo>/releases/download/<tag>/<asset>` web endpoint is only
         #      served for PUBLIC repositories. On a private one it answers 404 with the 9-byte
         #      body "Not Found" — the `Authorization:` header does not change that; the
-        #      asset has to be fetched through the API. Every repo this action runs in is
-        #      private, so the download never succeeded.
+        #      asset has to be fetched through the API. The product repositories whose
+        #      deploys call this action are private, so the download never succeeded.
         #   2. `curl` without `--fail` exits 0 on an HTTP error, so that 404 body was
         #      written over the artifact AND over the checksum, reported as
         #      "✅ Downloaded", passed the non-empty check below (9 bytes is not empty),

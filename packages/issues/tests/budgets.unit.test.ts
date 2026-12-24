@@ -1,7 +1,7 @@
-// The per-verb, per-pool call budget (plan step 1.9, D6). Each verb runs its MOST EXPENSIVE
-// path against the double, and every argument vector the injected `gh` received is counted
-// by pool. The test asserts the budget, not the absence of a tool name: a `gh project` call
-// lands in the `cli` pool, whose budget is zero for every verb.
+// The per-verb, per-pool call budget. Each verb runs its MOST EXPENSIVE path against the
+// double, and every argument vector the injected `gh` received is counted by pool. The test
+// asserts the budget, not the absence of a tool name: a `gh project` call lands in the `cli`
+// pool, whose budget is zero for every verb.
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,11 +71,10 @@ const CASES: Case[] = [
     expected: { search: 1, graphql: 5 },
   },
   {
-    // The worst path since plan step 4.5: two field writes, the Groomed stamp, the label
-    // removal and the rationale comment, over an item read and a batched rationale read —
-    // and the band read is a paged SEARCH, not a board scan. 212 is the measured P2 band
-    // (2026-09-15): three search requests, ⌈212/50⌉ batched rationale reads, and NOT ONE
-    // board page — which is the whole of what step 4.5 bought.
+    // The worst path: two field writes, the Groomed stamp, the label removal and the
+    // rationale comment, over an item read and a batched rationale read — and the band read
+    // is a paged SEARCH, not a board scan. 212 is the measured P2 band (2026-09-15): three
+    // search requests, ⌈212/50⌉ batched rationale reads, and NOT ONE board page.
     verb: 'set',
     argv: ['set', '--issue', 'gco-portfolio#3', '--effort', 'M', '--priority', 'P0', '--rationale', 'below gco-wiki#1'],
     board: { item: [makeNode()], band: groomed(212, { Priority: 'P0', Status: 'Ready' }) },
@@ -183,7 +182,7 @@ describe('the call budget', () => {
     },
   );
 
-  // Plan step 4.5 removed `set`'s board scan, and a budget that merely FITS would still fit
+  // `set` no longer scans the board, and a budget that merely FITS would still fit
   // if the scan came back on a smaller board. So the absence is asserted directly, and from
   // the argument vectors the injected `gh` received — the bytes that would reach GitHub —
   // rather than from any query text the verb happens to build.

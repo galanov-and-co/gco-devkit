@@ -1,7 +1,6 @@
 /**
- * The compiler (design §4.7): parse each ICU message, validate it, compile it
- * to icu-minify's form and drop its metadata. A catalog compiles whole or not
- * at all: every problem is collected and returned, and a caller writes nothing
+ * The compiler: parse each ICU message, validate it, compile it to icu-minify's form and drop its metadata. A
+ * catalog compiles whole or not at all: every problem is collected and returned, and a caller writes nothing
  * while any remains.
  */
 import compileIcu from '../../vendor/icu-minify/esm/production/compile.js';

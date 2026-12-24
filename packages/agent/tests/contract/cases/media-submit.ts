@@ -1,4 +1,4 @@
-// media-submit (D3): a submit is one request, never retried, and answers a job whose id part the adapter reads back
+// media-submit: a submit is one request, never retried, and answers a job whose id part the adapter reads back
 // to the same job.
 import { expect } from 'vitest';
 

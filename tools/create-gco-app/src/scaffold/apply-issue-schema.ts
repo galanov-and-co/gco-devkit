@@ -28,10 +28,10 @@
  * operator (`portfolio/how-to/configure-new-project.md`). So this runs at the only moment
  * the scaffolder makes a repository at all, which is BEFORE the GitHub repository exists.
  * For the label half that means the new repository's labels stay uncreated until the operator
- * runs `issues schema apply --apply` after pushing. The next daily verify REPORTS the gap and
- * does not close it: `gco-issues-schema-verify.yml` declares `apply` with `default: false` and
- * documents that callers pass true on `workflow_dispatch` alone, so every scheduled run leaves
- * it false. Saying the daily job closes this would name a mechanism that does not exist.
+ * runs `issues schema apply --apply` after pushing. The next scheduled verify REPORTS the gap
+ * and does not close it: the organization's schema check (run from gco-portfolio) applies only
+ * on a manual dispatch that asks for it, so every scheduled run leaves it unapplied. Saying the
+ * scheduled job closes this would name a mechanism that does not exist.
  */
 
 import { execFile } from 'node:child_process';
@@ -143,9 +143,8 @@ export async function applyIssueSchema(
  *
  * SEPARATED FROM THE CLI SO IT CAN BE TESTED. This step never aborts the scaffold, so
  * its output is the whole of its signal, and until this existed the branch deciding
- * that signal was reached by no test at all — the plan's own review recorded the print
- * path as covered by nothing. A pure function is testable without driving the prompt
- * library, and the CLI is left with nothing but the rendering.
+ * that signal was reached by no test at all. A pure function is testable without
+ * driving the prompt library, and the CLI is left with nothing but the rendering.
  */
 export function reportFor(result: ApplyIssueSchemaResult, projectName: string): {
   /** `error` is a finding about the store; `warn` is a gap in the machine. */

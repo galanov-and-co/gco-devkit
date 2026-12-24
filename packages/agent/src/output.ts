@@ -1,4 +1,4 @@
-// The core's check of the final answer against the caller's `output` schema, the same for every harness (D12).
+// The core's check of the final answer against the caller's `output` schema, the same for every harness.
 import { Value } from 'typebox/value';
 
 import type { JsonSchema } from './contracts.js';

@@ -1,7 +1,7 @@
-// run(): the stream (D8), runId rules and continuing a run (RFC §10, §13), routing with fallback before the harness's
-// acknowledgement (D5, D6, D29 S1), the `transient` retry (D29 S5), a run's sessions, messages and tasks (RFC §11,
-// D4), output validated once at quiet (D12), the run folder (D16), cost (D17), the step cap (D27), stopping (RFC §14)
-// and close() once per session (D20).
+// run(): the stream, runId rules and continuing a run, routing with fallback before the harness's
+// acknowledgement, the `transient` retry, a run's sessions, messages and tasks,
+// output validated once at quiet, the run folder, cost, the step cap, stopping
+// and close() once per session.
 import type { AgentSetup, HarnessEntry, InputPart, RunInput, RunOptions, Run } from './agent.js';
 import { skippedUntil, trip } from './breaker.js';
 import { continueRefusal, RESTART_NOTE, unknownOutcome, wakePlan } from './continue.js';
@@ -66,7 +66,7 @@ interface Checked {
   /** The top session's cells when it starts fresh: a new run, or a continue whose top session was never created. */
   readonly attempts: readonly Attempt[];
   readonly tooling: ToolingLevel;
-  /** The log a continue replays (RFC §13). */
+  /** The log a continue replays. */
   readonly replay?: LogReplay;
 }
 
@@ -74,7 +74,7 @@ const DETAILS: readonly unknown[] = ['low', 'high'];
 
 /**
  * Each picture part of `input`: bytes with an `image/*` media type that carries no parameter, or an `https:` link,
- * with no `detail` but `low` or `high` (P6). A link is never quoted: it may carry a signature.
+ * with no `detail` but `low` or `high`. A link is never quoted: it may carry a signature.
  */
 function checkInput(input: RunInput): void {
   if (typeof input === 'string') return;
@@ -134,7 +134,7 @@ function checkRun(setup: AgentSetup, options: RunOptions): Checked {
       }
     }
   }
-  // A recorded top session continues on its own cell; the run's model is for one never acknowledged (D4, D29 S1).
+  // A recorded top session continues on its own cell; the run's model is for one never acknowledged.
   const resumed = replay?.replayed.state.top !== undefined;
   const attempts = resumed
     ? []
@@ -154,7 +154,7 @@ function checkRun(setup: AgentSetup, options: RunOptions): Checked {
   return { runId, attempts, tooling, ...(replay === undefined ? {} : { replay }) };
 }
 
-/** Starts a run, or continues one that has a log. Configuration errors and refusals throw at once (RFC §13). */
+/** Starts a run, or continues one that has a log. Configuration errors and refusals throw at once. */
 export function startRun(setup: AgentSetup, options: RunOptions): Run {
   const checked = checkRun(setup, options);
   const engine = new RunEngine(setup, options, checked);
@@ -162,7 +162,7 @@ export function startRun(setup: AgentSetup, options: RunOptions): Run {
   try {
     engine.begin();
   } catch (error) {
-    // Nothing started: the id is free again, and the caller gets the real error (an unwritable log, D29).
+    // Nothing started: the id is free again, and the caller gets the real error (an unwritable log).
     inProgress.delete(checked.runId);
     throw error;
   }
@@ -176,7 +176,7 @@ export function startRun(setup: AgentSetup, options: RunOptions): Run {
 
 const zeroUsage: Usage = { input: 0, cached: 0, output: 0 };
 
-/** Awaits every promise in `promises`, including those pushed while it waits (D20: every `close()`). */
+/** Awaits every promise in `promises`, including those pushed while it waits (every `close()`). */
 export async function settleAll(promises: readonly Promise<void>[]): Promise<void> {
   for (let settled = 0; settled < promises.length;) {
     const batch = promises.slice(settled);
@@ -185,7 +185,7 @@ export async function settleAll(promises: readonly Promise<void>[]): Promise<voi
   }
 }
 
-/** How an attempt ended, for its session's loop over its cells (D5, D29 S5). */
+/** How an attempt ended, for its session's loop over its cells. */
 type AttemptOutcome =
   /** Nothing more for the loop: acknowledged and over, stopped, or the session's fate settled elsewhere. */
   | { readonly type: 'over' }
@@ -203,18 +203,18 @@ type AttemptOutcome =
       readonly pending: PendingRetry;
     };
 
-/** What a session's `start` carries: its input, and the messages in it, delivered at its acknowledgement (D4). */
+/** What a session's `start` carries: its input, and the messages in it, delivered at its acknowledgement. */
 interface StartInput {
   readonly input: HarnessInput;
   readonly carried: readonly string[];
 }
 
-/** A promise that never settles: a `session_create` pending when the run stopped never returns (D29 S12). */
+/** A promise that never settles: a `session_create` pending when the run stopped never returns. */
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
 /**
  * One entry per skipped harness, in the order first skipped, each with its latest reset time: a harness is skipped
- * once per cell and per start (D19).
+ * once per cell and per start.
  */
 function perHarness(skips: readonly SkippedHarness[]): SkippedHarness[] {
   // A harness's reset time only moves later (`trip`), so its last skip holds the latest.
@@ -230,9 +230,9 @@ class RunEngine implements Stoppable, Orchestration {
   readonly finished: Promise<void>;
   private resolveFinished!: () => void;
   private readonly runId: string;
-  /** Every session of the run, acknowledged or not: what the stop routine and close() reach (D20, D27). */
+  /** Every session of the run, acknowledged or not: what the stop routine and close() reach. */
   private readonly runs = new Set<SessionRun>();
-  /** The acknowledged sessions by their harness's id: what the tools name (D29 S1). */
+  /** The acknowledged sessions by their harness's id: what the tools name. */
   private readonly sessions = new Map<string, SessionRun>();
   private top!: SessionRun;
   private readonly mailbox = new Mailbox();
@@ -241,7 +241,7 @@ class RunEngine implements Stoppable, Orchestration {
   private readonly closed = new Map<HarnessSession, Promise<void>>();
   private readonly failures: AttemptError[] = [];
   private readonly skips: SkippedHarness[] = [];
-  /** The session whose own error a final error is: its attempts and skips are the error's (RFC §10). */
+  /** The session whose own error a final error is: its attempts and skips are the error's. */
   private readonly errorOf = new Map<AgentError, SessionRun>();
   readonly folder: RunFolder;
   /** The run's jobs: its table, polled in the background. */
@@ -253,10 +253,10 @@ class RunEngine implements Stoppable, Orchestration {
   };
   private readonly handlers = new AbortController();
   private idleWaiters: (() => void)[] = [];
-  /** Steps of calls made and not yet answered (D27). */
+  /** Steps of calls made and not yet answered. */
   private pendingSteps = 0;
   private finalProduced = false;
-  /** The run's error once its event log could not be written (D29). */
+  /** The run's error once its event log could not be written. */
   private logError: AgentError | undefined;
   /** `run.started` is logged: a failed append from here on fails the run instead of throwing from `run()`. */
   private begun = false;
@@ -291,7 +291,7 @@ class RunEngine implements Stoppable, Orchestration {
 
   begin(): void {
     const replay = this.checked.replay;
-    // The dropped lines moved aside and the file cut to its kept prefix before the first append (D29).
+    // The dropped lines moved aside and the file cut to its kept prefix before the first append.
     replay?.repair();
     this.emit({
       type: 'run.started',
@@ -313,7 +313,7 @@ class RunEngine implements Stoppable, Orchestration {
     const input = this.prepareInput(this.options.input);
     this.begun = true;
     if (replay === undefined || this.log.state.top === undefined) {
-      // A new run, or a continue whose top session was never acknowledged: it starts afresh (D4, D29 S1).
+      // A new run, or a continue whose top session was never acknowledged: it starts afresh.
       this.top = this.fresh({
         model: this.options.model,
         tooling: this.checked.tooling,
@@ -331,7 +331,7 @@ class RunEngine implements Stoppable, Orchestration {
     return session;
   }
 
-  /** A continue (RFC §13): every recorded session rebuilt on its cell, then the §13 items woken. */
+  /** A continue: every recorded session rebuilt on its cell, then those of `wakePlan` woken. */
   private resume(input: HarnessInput): void {
     const state = this.log.state;
     for (const [sessionId, recorded] of state.sessions) {
@@ -354,7 +354,7 @@ class RunEngine implements Stoppable, Orchestration {
         tooling: recorded.tooling,
         ...(recorded.parentSessionId === undefined ? {} : { parentId: recorded.parentSessionId }),
         ...(recorded.prompt === undefined ? {} : { prompt: recorded.prompt }),
-        // A resumed session runs on its recorded cell alone and never moves to another (D4).
+        // A resumed session runs on its recorded cell alone and never moves to another.
         attempts: [cell],
         resumeId: sessionId,
       });
@@ -393,17 +393,17 @@ class RunEngine implements Stoppable, Orchestration {
       this.logFailed(error);
       return;
     }
-    // After a failed write the stream, like the file and the callbacks, carries no further log event (D29).
+    // After a failed write the stream, like the file and the callbacks, carries no further log event.
     if (this.log.writeError === undefined) this.stream.push(event);
   }
 
-  /** A text delta, streamed unless the log could not be written: then only the final error follows (D29). */
+  /** A text delta, streamed unless the log could not be written: then only the final error follows. */
   private streamText(session: SessionRun, delta: string): void {
     if (this.log.writeError === undefined)
       this.stream.push({ type: 'text', sessionId: session.sessionId, delta });
   }
 
-  /** A disk error is not the vendor's: the run fails `unknown` naming the log and moves to no other cell (D29). */
+  /** A disk error is not the vendor's: the run fails `unknown` naming the log and moves to no other cell. */
   private logFailed(failure: unknown): void {
     const cause = failure instanceof Error ? failure.message : String(failure);
     const message = `the event log ${this.log.file ?? ''} could not be written: ${cause}`;
@@ -423,7 +423,7 @@ class RunEngine implements Stoppable, Orchestration {
     });
   }
 
-  // ---- steps (D27) ----
+  // ---- steps ----
 
   private stepsUsed(): number {
     return this.log.state.steps + this.pendingSteps;
@@ -442,7 +442,7 @@ class RunEngine implements Stoppable, Orchestration {
     });
   }
 
-  // ---- stopping (RFC §14) ----
+  // ---- stopping ----
 
   /** `run.stop()`: the routine with the caller's timeout, ending `stopped`. */
   stopping(timeoutMs: number): Promise<void> {
@@ -456,7 +456,7 @@ class RunEngine implements Stoppable, Orchestration {
     return stopRun(this, { timeoutMs: 0, outcome: 'killed', error }).catch(() => undefined);
   }
 
-  /** A session's error: its own attempts and skips go with it to the final error (RFC §10). */
+  /** A session's error: its own attempts and skips go with it to the final error. */
   private stopWith(session: SessionRun, error: AgentError): void {
     this.errorOf.set(error, session);
     void stopRun(this, { timeoutMs: defaults.stopTimeoutMs, outcome: 'error', error }).catch(
@@ -484,7 +484,7 @@ class RunEngine implements Stoppable, Orchestration {
     return this.setup.harnesses.get(attempt.harness)!;
   }
 
-  /** Where an attempt or skip is logged: a created session's id, else a fresh child's creator call (D29 S1, S12). */
+  /** Where an attempt or skip is logged: a created session's id, else a fresh child's creator call. */
   private origin(
     session: SessionRun,
   ): { sessionId: string } | { callId: string; item: number } | object {
@@ -494,13 +494,13 @@ class RunEngine implements Stoppable, Orchestration {
     return {};
   }
 
-  /** Starts a session's first attempt; the session is active from this call (D4). */
+  /** Starts a session's first attempt; the session is active from this call. */
   private startSession(session: SessionRun, start: StartInput): void {
     session.active = true;
     void this.runSession(session, start);
   }
 
-  /** Whether no cell after `index` can run now: the breaker skips each (D29 S5's "last cell left"). */
+  /** Whether no cell after `index` can run now: the breaker skips each. */
   private lastLeft(cells: readonly Attempt[], index: number): boolean {
     return cells
       .slice(index + 1)
@@ -514,7 +514,7 @@ class RunEngine implements Stoppable, Orchestration {
     let lastError: AgentError | undefined;
     for (;;) {
       if (this.end !== null) {
-        // The stopped flag, checked before each cell and each retry: nothing new starts (D27).
+        // The stopped flag, checked before each cell and each retry: nothing new starts.
         this.mailbox.restore(session.sessionId, start.carried);
         this.markIdle(session);
         return;
@@ -540,7 +540,7 @@ class RunEngine implements Stoppable, Orchestration {
         const skipped = new AgentError('limit', `${attempt.harness} is skipped until ${until}`, {
           resetsAt: until,
         });
-        // A created session's harness skipped is a failed resume (D29 S2, S10).
+        // A created session's harness skipped is a failed resume.
         if (session.created) {
           this.resumeFailed(session, skipped, start.carried);
           return;
@@ -580,7 +580,7 @@ class RunEngine implements Stoppable, Orchestration {
       }
       if (!(await this.awaitRetry(outcome.pending, outcome, session))) return;
       // After the acknowledgement the retry resumes the session with the note and what was queued meanwhile; before
-      // it, the same start again (D29 S5, S11).
+      // it, the same start again.
       if (session.created) {
         const carried = this.mailbox.takeAll(session.sessionId);
         start = {
@@ -592,7 +592,7 @@ class RunEngine implements Stoppable, Orchestration {
     }
   }
 
-  /** The delay before retry `n`: the jittered schedule, or a vendor's `Retry-After` up to its cap (D29 S5). */
+  /** The delay before retry `n`: the jittered schedule, or a vendor's `Retry-After` up to its cap. */
   private retryDelay(n: number, error: AgentError): number {
     const schedule = this.setup.retryDelaysMs;
     const base = schedule[Math.min(n, schedule.length) - 1] ?? 0;
@@ -600,14 +600,14 @@ class RunEngine implements Stoppable, Orchestration {
     return retryWait(scheduled, error.retryAfterMs);
   }
 
-  /** `run.stopped` is logged, or being logged: the run logs nothing more for a session (D27). */
+  /** `run.stopped` is logged, or being logged: the run logs nothing more for a session. */
   private stoppedLogged = false;
 
   /**
    * Marks a retry pending, at the point its failure is logged with the retry mark: a stop that lands before the wait
    * begins finds it and cancels it, as one during the wait does. One that landed inside the logging call itself (an
    * event sink that stops the run) cancels it here; after `run.stopped` nothing more is logged for it, and the mark
-   * is cleared when the run is continued, as for a log a process death cut there (D29 S5).
+   * is cleared when the run is continued, as for a log a process death cut there.
    */
   private pendRetry(session: SessionRun, n: number): PendingRetry {
     let wake = (): void => undefined;
@@ -624,7 +624,7 @@ class RunEngine implements Stoppable, Orchestration {
     return pending;
   }
 
-  /** Waits out a pending retry: the failed session's close, then the delay. False when a stop cancelled it (D29 S5). */
+  /** Waits out a pending retry: the failed session's close, then the delay. False when a stop cancelled it. */
   private async awaitRetry(
     pending: PendingRetry,
     retry: Extract<AttemptOutcome, { type: 'retry' }>,
@@ -640,7 +640,7 @@ class RunEngine implements Stoppable, Orchestration {
     return !pending.cancelled;
   }
 
-  /** A stop during a retry's wait: no start is made, the attempt is logged aborted, the session idle (D29 S5). */
+  /** A stop during a retry's wait: no start is made, the attempt is logged aborted, the session idle. */
   private cancelRetry(session: SessionRun): void {
     const retry = session.retry;
     if (retry === null) return;
@@ -656,8 +656,8 @@ class RunEngine implements Stoppable, Orchestration {
   }
 
   /**
-   * No cell left before the acknowledgement: the top session fails the run (D4); a fresh child is never created, and
-   * its `session_create` item answers with every option it tried or skipped (D29 S12).
+   * No cell left before the acknowledgement: the top session fails the run; a fresh child is never created, and
+   * its `session_create` item answers with every option it tried or skipped.
    */
   private noCell(session: SessionRun, start: StartInput, lastError: AgentError | undefined): void {
     this.mailbox.restore(session.sessionId, start.carried);
@@ -686,7 +686,7 @@ class RunEngine implements Stoppable, Orchestration {
 
   /**
    * A created session's `start` that failed before its acknowledgement, or whose harness the breaker skipped: the
-   * session is `error` (D29 S2). The senders waiting on it read its sentence; the creator gets its report unless it
+   * session is `error`. The senders waiting on it read its sentence; the creator gets its report unless it
    * is one of them; a top session ends the run.
    */
   private resumeFailed(session: SessionRun, error: AgentError, carried: readonly string[]): void {
@@ -748,7 +748,7 @@ class RunEngine implements Stoppable, Orchestration {
     };
   }
 
-  /** A resumed session's baseline: the sum of its turns' estimated costs, the vendor's running total (D17). */
+  /** A resumed session's baseline: the sum of its turns' estimated costs, the vendor's running total. */
   private costSoFar(session: SessionRun): number {
     let usd = 0;
     for (const turn of this.log.state.turns.values()) {
@@ -758,7 +758,7 @@ class RunEngine implements Stoppable, Orchestration {
     return usd;
   }
 
-  /** One attempt on one cell, until its harness session's events end or the attempt is decided (D5, D6). */
+  /** One attempt on one cell, until its harness session's events end or the attempt is decided. */
   private async runAttempt(
     session: SessionRun,
     cell: {
@@ -794,7 +794,7 @@ class RunEngine implements Stoppable, Orchestration {
     };
     session.current = current;
     // A stop issued while `start()` ran, from inside the call, found no target for this attempt: it is interrupted
-    // as soon as `start()` returns (D27).
+    // as soon as `start()` returns.
     if (this.end !== null) interruptTarget(this.target(session));
     let outcome: AttemptOutcome = { type: 'over' };
     try {
@@ -818,7 +818,7 @@ class RunEngine implements Stoppable, Orchestration {
       }
     }
     if (!current.over) outcome = this.onSessionEnded(session, current);
-    // An attempt that ended unacknowledged is closed when it ends, a killed one when its events end (D20).
+    // An attempt that ended unacknowledged is closed when it ends, a killed one when its events end.
     if (!current.acknowledged) void this.close(session, harnessSession);
     current.open();
     return outcome;
@@ -856,7 +856,7 @@ class RunEngine implements Stoppable, Orchestration {
       current,
       new AgentError(
         'unknown',
-        `${current.attempt.harness} sent ${what} before acknowledged, which the harness contract requires first (D29 S1)`,
+        `${current.attempt.harness} sent ${what} before acknowledged, which the harness contract requires first`,
       ),
     );
   }
@@ -880,7 +880,7 @@ class RunEngine implements Stoppable, Orchestration {
   }
 
   /**
-   * The harness acknowledged the start (D29 S1): a fresh session is created with its id, a resumed one must keep its
+   * The harness acknowledged the start: a fresh session is created with its id, a resumed one must keep its
    * own; then the attempt is ok, its turn starts, its carried messages are delivered and what waited on it goes.
    */
   private acknowledged(
@@ -904,7 +904,7 @@ class RunEngine implements Stoppable, Orchestration {
     } else {
       session.sessionId = sessionId;
       session.created = true;
-      // A fresh session's retries before its acknowledgement are not its turns' (D29 S5).
+      // A fresh session's retries before its acknowledgement are not its turns'.
       session.retries = 0;
       this.sessions.set(sessionId, session);
       this.emit({
@@ -924,7 +924,7 @@ class RunEngine implements Stoppable, Orchestration {
     this.attempted(session, attempt, { outcome: 'ok' });
     this.pendingSteps -= current.steps;
     this.startTurn(session, false);
-    // A message carried in the start's input is accepted here, beside model.attempted{ok} (D4).
+    // A message carried in the start's input is accepted here, beside model.attempted{ok}.
     for (const messageId of current.carried) this.emit({ type: 'message.delivered', messageId });
     current.open();
     const settle = session.settle;
@@ -933,12 +933,12 @@ class RunEngine implements Stoppable, Orchestration {
     const waiters = session.waiters;
     session.waiters = [];
     for (const waiter of waiters) waiter.done();
-    // An attempt acknowledged while the run stops is interrupted like any turn (D27).
+    // An attempt acknowledged while the run stops is interrupted like any turn.
     if (this.end !== null) {
       interruptTarget(this.target(session));
       return undefined;
     }
-    // Messages that waited for the acknowledgement go now (D4).
+    // Messages that waited for the acknowledgement go now.
     this.deliver(session);
     return undefined;
   }
@@ -958,7 +958,7 @@ class RunEngine implements Stoppable, Orchestration {
     fields: { usage: Usage; cost: Cost; error?: AgentError; coverage?: 'count'; retry?: Retry },
   ): void {
     if (session.turnId === null) return;
-    // The core assigns `aborted` to a turn it stopped, whatever the harness reports (D6).
+    // The core assigns `aborted` to a turn it stopped, whatever the harness reports.
     const outcome = session.interrupted ? 'aborted' : fields.error ? 'error' : 'done';
     const error = session.interrupted ? undefined : fields.error;
     const turnId = session.turnId;
@@ -991,14 +991,14 @@ class RunEngine implements Stoppable, Orchestration {
       ...(event.output === undefined ? {} : { output: event.output }),
     };
     if (event.continues) {
-      // A vendor-started turn: counted at the turn end that reports it (D27).
+      // A vendor-started turn: counted at the turn end that reports it.
       this.startTurn(session, true);
       if (this.end !== null) interruptTarget(this.target(session));
       else if (this.stepsUsed() > this.setup.maxSteps) void this.stopAtCap();
       this.report(session, event.text);
       return;
     }
-    // A turn that ended is the end of any retry sequence (D29 S5).
+    // A turn that ended is the end of any retry sequence.
     session.retries = 0;
     if (session.interrupted || this.end !== null) {
       current.over = true;
@@ -1007,7 +1007,7 @@ class RunEngine implements Stoppable, Orchestration {
     }
     this.report(session, event.text);
     this.markIdle(session);
-    // Its own queue next: what was not accepted mid-turn wakes it now (D4).
+    // Its own queue next: what was not accepted mid-turn wakes it now.
     this.deliver(session);
     this.settle();
   }
@@ -1016,7 +1016,7 @@ class RunEngine implements Stoppable, Orchestration {
     current.over = true;
     const error = session.interrupted ? new AgentError('aborted', reported.message) : reported;
     const { attempt, entry } = current;
-    // Any subscription limit trips the breaker, before or after the acknowledgement (D19, D29 S9).
+    // Any subscription limit trips the breaker, before or after the acknowledgement.
     if (error.kind === 'limit') trip(attempt.harness, entry.method, error.resetsAt);
     return current.acknowledged
       ? this.failedAfterAck(session, current, error)
@@ -1035,9 +1035,9 @@ class RunEngine implements Stoppable, Orchestration {
   }
 
   /**
-   * An attempt that failed before its acknowledgement (D5, D29 S1): its steps given back, its harness session
-   * closed, not awaited (D20). A created session's is a failed resume (S2); a fresh one's moves to the next cell,
-   * is retried on the last cell left when `transient` (S5), or gives up.
+   * An attempt that failed before its acknowledgement: its steps given back, its harness session
+   * closed, not awaited. A created session's is a failed resume; a fresh one's moves to the next cell,
+   * is retried on the last cell left when `transient`, or gives up.
    */
   private failedBeforeAck(
     session: SessionRun,
@@ -1090,16 +1090,16 @@ class RunEngine implements Stoppable, Orchestration {
 
   /**
    * An acknowledged session's failure: a `transient` one on a turn, with a retry left and no stop, is retried after
-   * its harness session closed (D29 S5); any other ends the turn in error, the session `error` for the run: the top
-   * session's stops the run, a child's sentence reaches its creator (D4, S4). One with no turn open is the vendor
-   * going away while idle: the session is resumed by its next message (S2).
+   * its harness session closed; any other ends the turn in error, the session `error` for the run: the top
+   * session's stops the run, a child's sentence reaches its creator. One with no turn open is the vendor
+   * going away while idle: the session is resumed by its next message.
    */
   private failedAfterAck(
     session: SessionRun,
     current: Current,
     reported: AgentError,
   ): AttemptOutcome {
-    // What the harness reported for the cut-off turn; zero and unknown when it reported none (D17). An unknown
+    // What the harness reported for the cut-off turn; zero and unknown when it reported none. An unknown
     // cost beside an error that says no request left is left out of the run's total (`totals`).
     const usage = current.spend.usage ?? zeroUsage;
     const cost = current.spend.cost ?? { source: 'unknown' };
@@ -1153,7 +1153,7 @@ class RunEngine implements Stoppable, Orchestration {
   }
 
   /**
-   * Events that ended while the session was idle, its turn over (D29 S2): closed, then resumed on its own cell with
+   * Events that ended while the session was idle, its turn over: closed, then resumed on its own cell with
    * `resumeId` its id by its next message or report. Nothing is left to deliver or settle here: its last turn end
    * delivered its queue (a message waiting would have woken it) and settled, a message sent since wakes it at once,
    * and a `message()` still unanswered settles the run when its answer lands, accepted or not (`answered`).
@@ -1164,7 +1164,7 @@ class RunEngine implements Stoppable, Orchestration {
     session.current = null;
   }
 
-  // ---- messages (D4) ----
+  // ---- messages ----
 
   private messageInput(messageId: string): string {
     const message = this.log.state.messages.get(messageId)!;
@@ -1186,7 +1186,7 @@ class RunEngine implements Stoppable, Orchestration {
     return messageId;
   }
 
-  /** A child's finished turn reaches its creator; an aborted one, or any during a stop, reaches no one (D4). */
+  /** A child's finished turn reaches its creator; an aborted one, or any during a stop, reaches no one. */
   private report(session: SessionRun, text: string): void {
     if (session.isTop || session.interrupted || this.end !== null) return;
     this.send(session, { to: session.plan.parentId!, text });
@@ -1194,8 +1194,8 @@ class RunEngine implements Stoppable, Orchestration {
 
   /**
    * Delivers what waits for `target`: mid-turn when its harness takes mid-turn input and its turn is active, else
-   * as a wake once it is idle; a session with no live harness session is resumed (RFC §13, D29 S2). A terminal
-   * session, one waiting on a retry (whose `start` carries its queue, S11) and a stopping run take nothing (D4, D27).
+   * as a wake once it is idle; a session with no live harness session is resumed. A terminal
+   * session, one waiting on a retry (whose `start` carries its queue) and a stopping run take nothing.
    */
   private deliver(target: SessionRun): void {
     if (this.end !== null || this.log.state.terminal.has(target.sessionId) || !target.created)
@@ -1224,7 +1224,7 @@ class RunEngine implements Stoppable, Orchestration {
     }
   }
 
-  /** A mid-turn `message()`: one step, counted at the call and given back if not accepted (D27). */
+  /** A mid-turn `message()`: one step, counted at the call and given back if not accepted. */
   private midTurn(target: SessionRun, messageId: string): boolean {
     if (!this.fits(1)) {
       this.mailbox.restore(target.sessionId, [messageId]);
@@ -1253,7 +1253,7 @@ class RunEngine implements Stoppable, Orchestration {
   ): void {
     const { messageId, turnId, accepted } = answer;
     this.pendingSteps -= 1;
-    // An answer after its turn was stopped, or after run.stopped, is dropped unlogged (D27).
+    // An answer after its turn was stopped, or after run.stopped, is dropped unlogged.
     const turn = this.log.state.turns.get(turnId);
     if (this.finalProduced || this.log.state.stopped !== undefined || turn?.outcome === 'aborted') {
       this.mailbox.answered(messageId, true);
@@ -1266,7 +1266,7 @@ class RunEngine implements Stoppable, Orchestration {
     this.settle();
   }
 
-  /** The wake: a new turn through `turn()`, its input the waiting messages; 1 step plus one per message (D4, D27). */
+  /** The wake: a new turn through `turn()`, its input the waiting messages; 1 step plus one per message. */
   private wake(target: SessionRun): void {
     const messageIds = this.mailbox.takeAll(target.sessionId);
     if (!this.fits(1 + messageIds.length)) {
@@ -1278,7 +1278,7 @@ class RunEngine implements Stoppable, Orchestration {
     this.startTurn(target, false);
     for (const messageId of messageIds) this.emit({ type: 'message.delivered', messageId });
     if (this.end !== null) {
-      // The log failed while it logged the wake: no turn is started (D29).
+      // The log failed while it logged the wake: no turn is started.
       this.finishTurn(target, { usage: zeroUsage, cost: { source: 'unknown' } });
       return;
     }
@@ -1286,7 +1286,7 @@ class RunEngine implements Stoppable, Orchestration {
     current.session.turn(composeInput(messageIds.map((id) => this.messageInput(id))));
   }
 
-  /** A session with no live harness session, reached by a message: resumed on its own cell (RFC §13, D29 S2). */
+  /** A session with no live harness session, reached by a message: resumed on its own cell. */
   private resumeOnMessage(target: SessionRun): void {
     const carried = this.mailbox.takeAll(target.sessionId);
     const items: HarnessInput[] = [
@@ -1319,7 +1319,7 @@ class RunEngine implements Stoppable, Orchestration {
     this.handlers.abort(new AgentError('aborted', `run ${this.runId} is stopping`));
   }
 
-  /** After `kill()`: a turn that never confirmed, or an attempt in flight, is logged aborted (D6, D27). */
+  /** After `kill()`: a turn that never confirmed, or an attempt in flight, is logged aborted. */
   private killed(session: SessionRun): void {
     const current = session.current;
     if (current !== null && !current.over) {
@@ -1356,7 +1356,7 @@ class RunEngine implements Stoppable, Orchestration {
     for (const resolve of waiters) resolve();
   }
 
-  /** Quiet: no session active and no message undelivered to a session that is not terminal (D4). */
+  /** Quiet: no session active and no message undelivered to a session that is not terminal. */
   private settle(): void {
     if (this.end !== null || this.hasActive()) return;
     const terminal = this.log.state.terminal;
@@ -1364,7 +1364,7 @@ class RunEngine implements Stoppable, Orchestration {
     void this.quiet();
   }
 
-  /** The top session's last result is validated once, here (D12). */
+  /** The top session's last result is validated once, here. */
   private async quiet(): Promise<void> {
     const top = this.top;
     if (this.options.output !== undefined) {
@@ -1382,7 +1382,7 @@ class RunEngine implements Stoppable, Orchestration {
     await stopRun(this, { timeoutMs: 0, outcome: 'done' });
   }
 
-  /** Calls `close()` once per harness session; the promise settles when it has, never rejecting (D20). */
+  /** Calls `close()` once per harness session; the promise settles when it has, never rejecting. */
   private close(session: SessionRun, harnessSession: HarnessSession): Promise<void> {
     const known = this.closed.get(harnessSession);
     if (known !== undefined) return known;
@@ -1422,14 +1422,14 @@ class RunEngine implements Stoppable, Orchestration {
     for (const session of this.runs) {
       if (session.current !== null) void this.close(session, session.current.session);
     }
-    // The final event waits for every close() (D20); a later close() joins the wait.
+    // The final event waits for every close(); a later close() joins the wait.
     await settleAll(this.closes);
-    // Then each harness's end(), once every session is closed (D16, D29).
+    // Then each harness's end(), once every session is closed.
     await Promise.all([...this.harnesses.values()].map((harness) => this.endHarness(harness)));
     this.produceFinal(end);
   }
 
-  /** Calls the harness's `end()` once; the promise never rejects: a failure is logged as `close()`'s is (D20). */
+  /** Calls the harness's `end()` once; the promise never rejects: a failure is logged as `close()`'s is. */
   private async endHarness(harness: Harness): Promise<void> {
     if (harness.end === undefined) return;
     try {
@@ -1443,7 +1443,7 @@ class RunEngine implements Stoppable, Orchestration {
   }
 
   private produceFinal(fixed: RunEnd): void {
-    // A log that could not be written ends the run in error whatever end was fixed, `run.stopped` included (D29).
+    // A log that could not be written ends the run in error whatever end was fixed, `run.stopped` included.
     const end: RunEnd =
       this.logError === undefined ? fixed : { outcome: 'error', error: this.logError };
     const { usage, cost } = this.totals();
@@ -1462,7 +1462,7 @@ class RunEngine implements Stoppable, Orchestration {
       });
     } else {
       const error = end.error ?? new AgentError('aborted', `run ${this.runId} ${end.outcome}`);
-      // A session's own error carries its attempts and skips; any other end, the run's (RFC §10).
+      // A session's own error carries its attempts and skips; any other end, the run's.
       const owner = this.errorOf.get(error);
       const attempts = owner?.failures ?? this.failures;
       const resets = owner?.skips ?? this.skips;
@@ -1481,8 +1481,8 @@ class RunEngine implements Stoppable, Orchestration {
   }
 
   /**
-   * The run's usage and cost: a USD sum only when every turn has one, else unknown (D17). A turn whose error said
-   * no model request left, and named no cost, is not a paid attempt and is no part of the sum (decision 22).
+   * The run's usage and cost: a USD sum only when every turn has one, else unknown. A turn whose error said
+   * no model request left, and named no cost, is not a paid attempt and is no part of the sum.
    */
   private totals(): { usage: Usage; cost: Cost } {
     const all = [...this.log.state.turns.values()];
@@ -1532,13 +1532,13 @@ class RunEngine implements Stoppable, Orchestration {
       callId: call.callId,
       tool: call.name,
     });
-    // No handler runs unrecorded: a call whose tool.calling did not reach the log is refused (D7, D29).
+    // No handler runs unrecorded: a call whose tool.calling did not reach the log is refused.
     if (this.log.writeError !== undefined) {
       return { ok: false, text: 'the run is stopping: its event log could not be written' };
     }
     const began = Date.now();
     const result = await this.runHandler(session, call);
-    // A late result is decided by its turn: dropped once the turn is logged finished (D7).
+    // A late result is decided by its turn: dropped once the turn is logged finished.
     const turn = this.log.state.turns.get(turnId);
     if (turn !== undefined && !turn.finished) {
       this.emit({
@@ -1596,7 +1596,7 @@ class RunEngine implements Stoppable, Orchestration {
     return this.jobs.jobCancel(args);
   }
 
-  // ---- sessionTools and taskTools (RFC §11) ----
+  // ---- sessionTools and taskTools ----
 
   private known(sessionId: unknown): SessionRun {
     const session = typeof sessionId === 'string' ? this.sessions.get(sessionId) : undefined;
@@ -1604,7 +1604,7 @@ class RunEngine implements Stoppable, Orchestration {
     return session;
   }
 
-  /** Nothing new once the run begins to end (D27). */
+  /** Nothing new once the run begins to end. */
   private running(): void {
     if (this.end !== null) throw new Error('run is stopping');
   }
@@ -1612,7 +1612,7 @@ class RunEngine implements Stoppable, Orchestration {
   /**
    * Starts each item's child in parallel and answers once every item has settled: acknowledged, refused at creation,
    * or left with no cell, entry N answering item N; a tool error only when no item was acknowledged. A call pending
-   * when the run stops never returns (D26, D29 S1, S12).
+   * when the run stops never returns.
    */
   async sessionCreate(from: string, args: unknown, callId: string): Promise<unknown> {
     this.running();
@@ -1638,7 +1638,7 @@ class RunEngine implements Stoppable, Orchestration {
         child.settle = resolve;
       });
     });
-    // Each child starts at once, the cap checked per start (D27).
+    // Each child starts at once, the cap checked per start.
     for (const child of children)
       this.startSession(child, { input: child.plan.prompt!, carried: [] });
     const sessions = await Promise.all(entries);
@@ -1650,7 +1650,7 @@ class RunEngine implements Stoppable, Orchestration {
 
   /**
    * Sends each message; one to a session that must be resumed to take it waits for that resume, and a failed resume
-   * is the call's error, its sentence (D29 S2, S11). An `error` session takes no message: its sentence (S4).
+   * is the call's error, its sentence. An `error` session takes no message: its sentence.
    */
   async sessionMessage(from: string, args: unknown): Promise<unknown> {
     this.running();

@@ -1,23 +1,20 @@
 /**
- * The package's **permanent type barrel** (contract.md §2). `package.json`
+ * The package's **permanent type barrel**. `package.json`
  * `exports` points here, and a study's `run.config.ts` imports `RunConfig` from
  * it by relative path —
  * `import type { RunConfig } from '../../../gco-devkit/tools/media-lab/dist/index.js'` —
  * so this file is never deleted or renamed, or that import stops resolving.
  *
- * Phase 1 gave it a temporary body: the step 1.16 live-call entry point. Step
- * 1.16 is done and its findings are recorded in the plan's `measurements.md`,
- * so step 2.8 replaces that body with the barrel rather than moving it
- * elsewhere — nothing imported it, and the paid call it issued is not something
+ * It holds the barrel alone. The paid live call it once issued is not something
  * to keep one keystroke away.
  *
  * **What is re-exported and what is not.** The barrel carries the pure
- * modules — the types and the role enum (contract §2's minimum), the error
+ * modules — the types and the role enum (the minimum), the error
  * vocabulary, the endpoint descriptors, the config shapes and loader, the key
- * derivation, the object cache, and Phase 3's two artefact readers: `output.ts`
- * (the manifest — §6 makes `readManifest()` "the only parser", and its record
- * shape is what anything reading a study reads) and `grades.ts` (§7's
- * `grades.jsonl`) — plus Phase 4's `sheet.ts`, the review surface's emitter.
+ * derivation, the object cache, and the two artefact readers: `output.ts`
+ * (the manifest — `readManifest()` is the only parser, and its record
+ * shape is what anything reading a study reads) and `grades.ts` (the
+ * `grades.jsonl`) — plus `sheet.ts`, the review surface's emitter.
  *
  * `sheet.ts` writes files, which is why its inclusion needs a reason rather
  * than an assumption: so does `output.ts`, and the exclusions below are about
@@ -30,7 +27,7 @@
  *
  * - `fal.ts` — the provider is the one module that talks to a vendor, and a
  *   study importing a type should not be able to reach a network client through
- *   the package's front door. Phase 3's CLI imports `./fal.js` directly.
+ *   the package's front door. The CLI imports `./fal.js` directly.
  * - `run.ts` — the runner statically imports `./fal.js` for the attempt
  *   ceilings, so re-exporting it puts the vendor module in every consumer's
  *   static graph by the back door, defeating the exclusion above. It also
@@ -40,7 +37,7 @@
  *   a top-level `if (isProcessEntry())` guard that runs on import, and static
  *   imports of `./run.js`, `./fal.js` and `./git.js`. Putting a process entry
  *   point on a type barrel would make `import type { RunConfig }` evaluate argv.
- * - `git.ts` — contract §11's helpers. `keep` **writes a commit** and `drop`
+ * - `git.ts` — the helpers. `keep` **writes a commit** and `drop`
  *   additionally **discards working-tree state**, both against the live product
  *   repository the study sits in; they also reach `node:child_process` to spawn
  *   git. A study's `run.config.ts` imports a *type* from this barrel, and

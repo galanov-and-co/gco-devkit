@@ -1,13 +1,12 @@
 /**
- * An oracle for the matcher's algorithm (decisions.md PD-75), written apart from `src/registry/match.ts` and
- * reading CLDR's own JSON, and the seeded sample `test/registry/fixtures/match-differential.json` drawn from
- * its sweep.
+ * An oracle for the matcher's algorithm, written apart from `src/registry/match.ts` and reading CLDR's own
+ * JSON, and the seeded sample `test/registry/fixtures/match-differential.json` drawn from its sweep.
  *
- * The oracle walks CLDR's parent chain on spellings, as UTS #35 writes it (a `parentLocales` key, else the tag
- * cut), where the matcher looks each step up as a locale; they agree on the whole sweep (results.md "Review
- * cycle 4"). It shares only the tables step 0 names: the registry's aliases (`registryAliases`) and its
- * scripts. It reads CLDR's likely subtags and parents under CLDR's own spelling of a language: CLDR files
- * Kurmanji as `ku` (`ku` = `ku-Latn-TR`), which the registry serves as `kmr`.
+ * The oracle walks CLDR's parent chain on spellings, as UTS #35 writes it (a `parentLocales` key, else the
+ * tag cut), where the matcher looks each step up as a locale; they agree on the whole sweep. It shares only
+ * the tables step 0 names: the registry's aliases (`registryAliases`) and its scripts. It reads CLDR's
+ * likely subtags and parents under CLDR's own spelling of a language: CLDR files Kurmanji as `ku` (`ku` =
+ * `ku-Latn-TR`), which the registry serves as `kmr`.
  *
  * `node scripts/match-oracle.ts` rewrites the fixture; the differential test reads it and runs the oracle on
  * each sampled row again.
@@ -44,7 +43,7 @@ const split = (tag: string): Split => {
 const join = (...parts: readonly (string | undefined)[]): string => parts.filter((p) => p !== undefined).join('-');
 
 export interface Oracle {
-  /** The PD-75 answer and the step that gave it; `registryScript: false` leaves step 0's script rule out. */
+  /** The algorithm's answer and the step that gave it; `registryScript: false` leaves step 0's script rule out. */
   answer(requested: readonly string[], declared: readonly string[], registryScript?: boolean): Answer;
   /** The tags the sweep draws from, per single-script registry language whose registry script is its likely one. */
   readonly sweepLanguages: readonly string[];
@@ -217,7 +216,7 @@ function random(seed: number): () => number {
 }
 
 /**
- * The sweep: (A) the review's pass-1 sweep, one request against two declared tags per single-script language
+ * The sweep: (A) one request against two declared tags per single-script language
  * whose registry script is its likely one, over regions CLDR names for it; (B) the cross-language, ordering,
  * alias and default space, one or two requests against one or two declared tags.
  */

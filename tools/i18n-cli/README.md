@@ -21,6 +21,7 @@ gco-i18n lock import --from <lock> [--into <lock>]
 gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
                                  what a Worker script was built from, and its gzip size
 gco-i18n pseudo-scan [--wrangler-log <f> [--no-assets]] [--upload-form <f>] [--dir <dir>]…
+gco-i18n pseudo-scan --build-output <dir> [--dir <dir>]…
                                  (--no-assets requires --wrangler-log and --upload-form)
                                  a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
@@ -380,8 +381,8 @@ with `<provider> <model>: <kind> error: <message>`. Either exits 2 with its mess
    alphabet's Cyrillic ӕ or Ӕ, in a translation and in a reviewer's correction, and the summary counts the letters
    in the values the run wrote. Only literal text is rewritten: placeholders, tags, ICU structure, `keep` terms,
    URLs and the ASCII part of an email address stay as written. Two cases are rewritten all the same: a letter
-   before an email address's ASCII part (`æme@x.dk`), and the tail of a URL a placeholder splits
-   (`https://x.dk/{id}/æ`). No other language is touched, and `check` and a `manual` value still refuse the Latin
+   before an email address's ASCII part (`æme@example.invalid`), and the tail of a URL a placeholder splits
+   (`https://example.invalid/{id}/æ`). No other language is touched, and `check` and a `manual` value still refuse the Latin
    letter.
 5. Reviews each batch in a fresh session with the same brief. A pass is recorded; a correction is validated and
    reviewed once more; a key still corrected or failing is written with the best valid version, if any, marked
@@ -734,12 +735,18 @@ says to delete it. The lock:
 - `entries`: per language and key, the source hash (message, context, placeholders, `maxLength`, tone), the value
   hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
   reviewer's row, provider and model.
+  `sync` and `translate` drop the entry of a key that neither English nor the language's catalog holds. While the
+  catalog still holds the value, `sync` keeps the entry and `check` reports the key as an orphan: `translate` removes
+  both, or delete the key from the catalog and run `sync`. `sync` keeps every entry of a language whose catalog file
+  is absent when it starts.
 - `files`: the hash of each committed `sync` output, which the preflight compares (a differing file passes when it
   equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a catalog key by key
   against `entries`, never by this hash. A shipped language's catalog with no hash here is checked the same once it
   holds a key `entries` has, and the merge recovery names it: `sync` drops the hash while no component ships the
   language and keeps the entries, and a `translate` that writes the catalog records the hash again.
-- `languages`: each language's qualification signals and verdict, each naming the row that produced it.
+- `languages`: each language's qualification signals and verdict, each naming the row that produced it. `sync`
+  recomputes the signals of a language whose `keys` is not its count of `model` entries, and keeps the verdict. Fewer
+  keys raise the share of those that fail, so `check` can then report a language over the threshold.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 
 Records are open: a reader keeps a field it does not know. Later versions add fields that way and never change a
@@ -877,7 +884,11 @@ leaves no upload list, so its log is read with `--no-assets`: the log must be at
 directory read, the script is read from `--upload-form` alone (which must hold the part `metadata` names as its main
 module), and the upload counts 0 files. `--upload-form` reads the script wrangler would
 upload from the form the dry run writes to `--outfile`, the body a deploy sends: each part is scanned under its name,
-the `metadata` part included. Each `--dir` scans every file under it.
+the `metadata` part included. Each `--dir` scans every file under it. `--build-output` scans what
+`cf deploy --prebuilt` uploads from a Vite-built website's Build Output root (`.cloudflare/output/v1/`, or a release's
+`dist/<env>/`): the entry Worker's assets minus what its `.assetsignore` keeps back, and its bundle, source maps left
+out. A cf dry run prints only a count of the assets, so the tree is walked; the files `.assetsignore` keeps back are
+the ignored ones below. It takes no `--wrangler-log` or `--upload-form`.
 
 A source-map part of the form (`application/source-map`, uploaded under `upload_source_maps`) is not read. A map's
 `sourcesContent` is source text, comments included, that is never executed and never served to a person; every string
@@ -905,13 +916,18 @@ pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 In CI, set `enable-pseudo-scan: true` on gco-devkit's `gco-website-ci`, `gco-workers-ci` and `gco-mobile-ci`
 reusables (the PR scan) and on `gco-website-deploy-production` and `gco-workers-deploy` (the deploy scan, which
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
-needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
-pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
-`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one. It passes `--no-assets` only
-when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and following the
-`.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a Workers Sites
-bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
+needs this package among the product's devDependencies. The action dry-runs `wrangler.toml` for the environment; it
+refuses a dist/ holding a Wrangler SSR build (`server/wrangler.json`, from the Astro adapter before version 15). It
+passes `--no-assets` only when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and
+following the `.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a
+Workers Sites bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
 passed, and a log without an upload list exits 2.
+
+A website with `cloudflare.config.ts`, built by the Cloudflare Vite plugin, is scanned with `--build-output` and no
+wrangler run: in a release, the Build Output for the environment (`dist/<env>/[<name>/]`, which must have been built in
+that mode); in a pull-request build, `.cloudflare/output/v1/`. `gco-website-ci` scans it in its build job, where the
+build left the tree, and its lint job's scan skips such a website. `--build-output` needs this package at 8.1.0 or
+later.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
 maps included: when the dry run wrote no form, and when the product's `gco-i18n` predates `--upload-form` (the action

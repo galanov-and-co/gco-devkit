@@ -6,7 +6,7 @@ import {
   PNPM_LOOKUPS,
   TOO_YOUNG,
   fakeReleaseAge,
-  pnpmLookupsPublishedNow,
+  pnpmLookupsFarGate,
 } from '../../src/release-age/fake-deps.js';
 
 // `runCommand` hands the child `process.env` as it is at spawn time, so the mock
@@ -94,7 +94,7 @@ describe('runLockfileOnly waits out the release-age race (gco-devkit#1372)', () 
 
   it('by default asks pnpm in the scaffold and explains in the log', async () => {
     const explain = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    execFile.mockImplementation(pnpmLookupsPublishedNow);
+    execFile.mockImplementation(pnpmLookupsFarGate);
     vi.mocked(runCommand).mockImplementationOnce(() => Promise.resolve(failed(TOO_YOUNG)));
     await expect(runLockfileOnly('/scaffold')).rejects.toThrow(
       'ERR_PNPM_NO_MATURE_MATCHING_VERSION',

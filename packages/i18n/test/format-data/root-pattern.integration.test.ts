@@ -1,7 +1,6 @@
 /**
- * The root-pattern assert in Node (phase-7-cldr-data.md step 7): a fake engine printing the ICU root pattern for the
- * seven languages workerd 2026-08-15 and Chrome 153 print it for, and `iu`'s CLDR 48 form, each throw; a real
- * date does not.
+ * The root-pattern assert in Node: a fake engine printing the ICU root pattern for the seven languages
+ * workerd 2026-08-15 and Chrome 153 print it for, and `iu`'s CLDR 48 form, each throw; a real date does not.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -45,7 +44,7 @@ describe('the root-pattern assert', () => {
     );
   });
 
-  it('passes ny’s date, which resolves to its format_locale’s (the month-name exception, PD-52)', async () => {
+  it('passes ny’s date, which resolves to its format_locale’s (the month-name exception)', async () => {
     await loadFormatData('ny');
     expect(formatDate(DAY, toLocaleTag('ny'), DATE_OPTIONS)).toBe(formatDate(DAY, toLocaleTag('en'), DATE_OPTIONS));
     expect(formatDate(DAY, toLocaleTag('ny'), DATE_OPTIONS)).toBe('January 15, 2026');

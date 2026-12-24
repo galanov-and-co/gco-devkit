@@ -4,7 +4,7 @@
   "description": "The engine builds the registry's capabilities were probed on. Not a workspace member: CI's registry-engines job and a re-probe install it on their own (packages/i18n/README.md, \"Re-probing the engines\").",
   "packageManager": "pnpm@12.27.0",
   "devDependencies": {
-    "playwright": "1.65.2",
-    "workerd": "1.20261203.1"
+    "playwright": "1.66.0",
+    "workerd": "1.20261210.1"
   }
 }

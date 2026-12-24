@@ -10,7 +10,7 @@ import {
   PNPM_LOOKUPS,
   TOO_YOUNG,
   fakeReleaseAge,
-  pnpmLookupsPublishedNow,
+  pnpmLookupsFarGate,
 } from '../../src/release-age/fake-deps.js';
 
 // A child that exits 0 at once, with no output.
@@ -92,7 +92,7 @@ describe('regenerateLockfile waits out the release-age race (gco-devkit#1372)', 
 
   it('by default asks pnpm in the scaffold and explains in the log', async () => {
     const explain = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    execFile.mockImplementation(pnpmLookupsPublishedNow);
+    execFile.mockImplementation(pnpmLookupsFarGate);
     spawn.mockImplementationOnce(childPrinting(TOO_YOUNG, 1));
     await expect(regenerateLockfile('/scaffold')).rejects.toThrow('ERR_PNPM_NO_MATURE_MATCHING_VERSION');
     expect(execFile.mock.calls.map((call) => call[1])).toEqual(PNPM_LOOKUPS);

@@ -1,4 +1,4 @@
-// Every ready-made tool entry lives in this file, each with its doc comment (RFC §7): the list of presets.
+// Every ready-made tool entry lives in this file, each with its doc comment: the list of presets.
 import type { BuiltinLevel, JsonSchema, Medium } from '../contracts.js';
 import { AgentError } from '../errors.js';
 import { callIdOf, orchestration, type Orchestration, type ToolContext } from '../orchestration.js';
@@ -31,7 +31,7 @@ export interface ToolSet {
 export type ToolEntry = BuiltinEntry | ToolDefinition | ToolSet;
 
 /**
- * The harness's own tools, chosen by level, never listed (RFC §8, D10): `'read'` reads and searches files, `'all'`
+ * The harness's own tools, chosen by level, never listed: `'read'` reads and searches files, `'all'`
  * also writes, edits and runs commands. No `builtin` entry gives a session no environment tools. Each harness
  * declares the exact vendor tools each level gives (`src/declarations/index.ts`).
  */
@@ -47,17 +47,17 @@ const TOOL_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 export interface ToolOptions {
   readonly name: string;
   readonly description: string;
-  /** JSON Schema only (D13); a host with zod calls `z.toJSONSchema()`. */
+  /** JSON Schema only; a host with zod calls `z.toJSONSchema()`. */
   readonly input: JsonSchema;
   /** Gets the checked arguments and the call's context: the session that called it, and the run's abort signal. */
   readonly handler: (args: unknown, context: ToolContext) => unknown;
-  /** The cap on one result, in tokens (D13). */
+  /** The cap on one result, in tokens. */
   readonly maxResultTokens?: number;
 }
 
 /**
- * A tool of our own (RFC §8): the same under every harness. The core coerces and checks the arguments against
- * `input` before `handler` runs, and a failed check is a tool error the model reads (D13). A schema keyword the
+ * A tool of our own: the same under every harness. The core coerces and checks the arguments against
+ * `input` before `handler` runs, and a failed check is a tool error the model reads. A schema keyword the
  * check cannot evaluate is refused here, by name.
  */
 export function defineTool(options: ToolOptions): ToolDefinition {
@@ -113,8 +113,8 @@ function runTool(
 }
 
 /**
- * The run's sessions (RFC §11): `session_create` starts a batch of child sessions, each on a category of the routing
- * table and at most its creator's tooling, and returns once each has started or failed (D29 S1, S12); a child's finished turn reaches its creator
+ * The run's sessions: `session_create` starts a batch of child sessions, each on a category of the routing table and at
+ * most its creator's tooling, and returns once each has started or failed; a child's finished turn reaches its creator
  * as a message. `session_message` sends messages to the run's sessions; `session_list` and `session_read` show them.
  * Every id is the run's own: one from another run is unknown.
  */
@@ -161,7 +161,7 @@ export const sessionTools: ToolSet = {
 };
 
 /**
- * The run's work tree (RFC §11, D4): `task_create`, `task_update`, `task_read`, `task_list` and `task_log`, each on a
+ * The run's work tree: `task_create`, `task_update`, `task_read`, `task_list` and `task_log`, each on a
  * batch. Statuses are `todo`, `in_progress`, `blocked`, `done` and `cancelled`; an update needs a note; a task is not
  * `done` while a child task is open; its holder is the session that last set it `in_progress`, which continuing the
  * run wakes.

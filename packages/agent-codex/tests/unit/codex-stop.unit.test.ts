@@ -1,4 +1,4 @@
-// Codex's stop, kill and close (phase-4-codex.md step 12, D20): `turn/interrupt` under a 5 s timeout and then SIGKILL,
+// Codex's stop, kill and close: `turn/interrupt` under a 5 s timeout and then SIGKILL,
 // `close()` by stdin EOF and then SIGKILL, and a stop before `turn/start` that sends nothing further. Only
 // `setTimeout`/`clearTimeout` are faked; the scripted server answers on microtasks, which `flush` drains.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +26,7 @@ async function inTurn(script = HAPPY) {
   return started;
 }
 
-describe('interrupt (D20)', () => {
+describe('interrupt', () => {
   it('is 5 s', () => {
     expect(STOP_TIMEOUT_MS).toBe(5000);
   });
@@ -205,7 +205,7 @@ describe('interrupt (D20)', () => {
   });
 });
 
-describe('a stop before turn/start sends nothing further (D20)', () => {
+describe('a stop before turn/start sends nothing further', () => {
   it.each([
     ['initialize', ['account/read', 'initialized', 'thread/start', 'turn/start']],
     ['account/read', ['thread/start', 'thread/resume', 'turn/start', 'model/list']],
@@ -254,7 +254,7 @@ describe('a stop before turn/start sends nothing further (D20)', () => {
   });
 });
 
-describe('kill and close (D20)', () => {
+describe('kill and close', () => {
   it('kill() sends SIGKILL at once', async () => {
     const started = await inTurn();
     started.session.kill();

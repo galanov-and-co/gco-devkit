@@ -1,6 +1,6 @@
-// An image job's cost (D17): the units its ending reply bills, `x-fal-billable-units`, times the endpoint's unit
+// An image job's cost: the units its ending reply bills, `x-fal-billable-units`, times the endpoint's unit
 // price from fal's pricing API, `GET https://api.fal.ai/v1/models/pricing?endpoint_id=<endpoint>`, which an
-// ordinary key may read (probes/fal-live-report.md A6). The price is read once per endpoint and kept on the provider
+// ordinary key may read (checked live). The price is read once per endpoint and kept on the provider
 // instance, which one agent makes for its one key; a read that gives no USD price is not kept, so the next job asks
 // again.
 import type { Cost } from '../../contracts.js';

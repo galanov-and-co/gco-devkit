@@ -74,7 +74,7 @@ describe('release-please registration of packages/agent-claude', () => {
     });
   });
 
-  /** D17 R2: the vendor packages are the harness's own regular dependencies, pinned exactly (D14), and the core a peer. */
+  /** The vendor packages are the harness's own regular dependencies, pinned exactly, and the core a peer. */
   it('holds its vendor packages as exact dependencies and the core as a peer at workspace:^', () => {
     const pkg = readJson(PACKAGE_JSON);
     const dependencies = pkg['dependencies'] as Record<string, string>;

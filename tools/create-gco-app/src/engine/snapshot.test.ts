@@ -147,7 +147,7 @@ describe('root templates', () => {
     expect(nodeOnly).not.toContain('platforms:');
   });
 
-  it("gates migrate-d1-staging on the project's REAL d1/worker paths, not an 'edge/' prefix", async () => {
+  it("gates migrate-d1-staging on the project's REAL d1 and binding-worker paths, not an 'edge/' prefix", async () => {
     // A project is free to keep its edge code anywhere. The gate must name the paths
     // this project actually has — the hardcoded `contains(paths_released, 'edge/')`
     // was the scaffolder's own convention leaking into the emitted repo, and it never
@@ -157,11 +157,12 @@ describe('root templates', () => {
       ...fixtureContext,
       components: [
         { name: 'main', type: 'website', path: 'website/main' },
-        { name: 'api', type: 'worker', path: 'cloudflare/workers/api' },
+        { name: 'api', type: 'worker', path: 'cloudflare/workers/api', bindings: [{ kind: 'd1', to: 'main' }] },
+        { name: 'tenant', type: 'worker', path: 'cloudflare/workers/tenant' },
         { name: 'svc', type: 'go', path: 'server/svc' },
       ],
       databases: [
-        { type: 'd1', name: 'main', path: 'cloudflare/d1/main', schemas: [] },
+        { type: 'd1', name: 'main', path: 'cloudflare/d1/main', schemas: ['public'] },
         // A postgres DB never triggers a D1 migration job.
         { type: 'postgres', name: 'core', path: 'server/db/core', schemas: [] },
       ],
@@ -175,7 +176,8 @@ describe('root templates', () => {
     expect(output).toContain(
       "contains(fromJSON(needs.release.outputs.paths_released), 'cloudflare/workers/api')",
     );
-    // Tombstone: no scaffolder-convention prefix, and no non-d1/non-worker path.
+    // Tombstone: no scaffolder-convention prefix, and no path that is neither a D1 nor a worker binding one.
+    expect(output).not.toContain('cloudflare/workers/tenant');
     expect(output).not.toMatch(/paths_released\)?, 'edge\/'/);
     expect(output).not.toContain(
       "contains(fromJSON(needs.release.outputs.paths_released), 'server/db/core')",
@@ -258,7 +260,10 @@ describe('website component templates', () => {
 
     assertNoUnprocessedTags(output, 'components/website/Dockerfile.eta');
     expect(output).toContain('WORKDIR /app/website/main');
-    expect(output).toContain('pnpm install --frozen-lockfile --filter ./website/main...');
+    // pnpm applies `...` to a directory selector only in braces.
+    expect(output.match(/pnpm install --frozen-lockfile .*/g)).toEqual(
+      Array(3).fill('pnpm install --frozen-lockfile --filter "{./website/main}..."'),
+    );
     expect(output).toContain('COPY website/main/ ./website/main/');
   });
 
@@ -508,7 +513,7 @@ describe('go component templates', () => {
     assertNoUnprocessedTags(output, 'components/go/go.mod.eta');
     expect(output).toContain('test-org/test-project');
     expect(output).toContain('edge/workers/api');
-    expect(output).toContain('go 1.26');
+    expect(output).toContain('go 1.27');
   });
 
   it('renders cmd/main.go.eta with orgRepo and component path', async () => {
@@ -762,6 +767,15 @@ describe('d1 database templates', () => {
     expect(tsconfig.exclude).toEqual(['node_modules']);
   });
 
+  // At the largest `maxTier` the folder holds about 30 MB, and TypeScript's project service turns itself off for a
+  // project listing over 20 MB of JavaScript: ESLint then loses the types of every file but the one it lints.
+  it("leaves the locale data `sync` writes out of the website's TypeScript project", async () => {
+    const tsconfig = JSON.parse(await readFile(path.join(TEMPLATES_DIR, 'components/website/tsconfig.json'), 'utf8')) as {
+      exclude?: string[];
+    };
+    expect(tsconfig.exclude).toContain('src/i18n/intl');
+  });
+
   it('renders databases/d1/wrangler.toml.eta with db name', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'databases/d1/wrangler.toml.eta');
     const output = await renderTemplate(tplPath, dbFixtureContext);
@@ -806,7 +820,7 @@ describe('postgres database templates', () => {
     assertNoUnprocessedTags(output, 'databases/postgres/package.json.eta');
     const pkg = JSON.parse(output) as { name: string; scripts: Record<string, string> };
     expect(pkg.name).toBe('@postgres/core');
-    // The deployer runs the migration image; no script reaches a remote database (R18).
+    // The deployer runs the migration image; no script reaches a remote database.
     expect(pkg.scripts).toEqual({
       'db:migrate:local': 'postgres-migrate local',
       'db:status': 'postgres-migrate status',

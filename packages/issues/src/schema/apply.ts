@@ -1,5 +1,5 @@
 // `schema apply`: close the drift `diffSchema` found, ADDITIVELY, and only where creating is
-// the whole of the change (plan step 2.10).
+// the whole of the change.
 //
 // | Finding | What apply does |
 // |---|---|
@@ -17,7 +17,7 @@
 // galanov-and-co/gco-portfolio#36.
 //
 // THE REFUSAL IS NO LONGER "UNMEASURED", and it still stands. Measured on a throwaway project
-// 2026-09-15 (plan step 4.1(d)):
+// 2026-09-15:
 //
 // | Resubmit | Item values | Option ids | Cost |
 // |---|---|---|---|

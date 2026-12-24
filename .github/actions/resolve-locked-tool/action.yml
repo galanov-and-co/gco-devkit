@@ -59,11 +59,20 @@ inputs:
       Directory holding `pnpm-lock.yaml`. Defaults to the job's checkout, `$GITHUB_WORKSPACE`.
     required: false
     default: ''
+  install:
+    description: >-
+      'true' also installs the tool and its whole locked closure under `$RUNNER_TEMP` (closure.mjs), for a
+      tool whose own dependencies float, so that `npx` of the exact tool alone would not pin them. Output `bin`.
+    required: false
+    default: 'false'
 
 outputs:
   spec:
     description: '`<tool>@<exact-version>`, ready to hand to `npx --yes`'
     value: ${{ steps.resolve.outputs.spec }}
+  bin:
+    description: "With `install: 'true'`, the installed tool's executable (`node_modules/.bin/<tool>` under `$RUNNER_TEMP`); empty otherwise"
+    value: ${{ steps.closure.outputs.bin }}
 
 runs:
   using: 'composite'
@@ -78,7 +87,7 @@ runs:
         install_dir="${RUNNER_TEMP:?RUNNER_TEMP is unset — this action must run on a GitHub Actions runner}/gco-resolve-locked-tool"
         rm -rf "$install_dir"
         mkdir -p "$install_dir"
-        cp "$ACTION_PATH/package.json" "$ACTION_PATH/package-lock.json" "$ACTION_PATH/resolve.mjs" "$install_dir/"
+        cp "$ACTION_PATH/package.json" "$ACTION_PATH/package-lock.json" "$ACTION_PATH/resolve.mjs" "$ACTION_PATH/closure.mjs" "$install_dir/"
         # `cd` first, so npm's project config is $install_dir/.npmrc (absent) and
         # never the CONSUMER checkout's .npmrc, which scopes @galanov-and-co to
         # GitHub Packages and needs a credential this job does not have. Nothing
@@ -115,3 +124,22 @@ runs:
         spec="$(node "$INSTALL_DIR/resolve.mjs")"
         echo "Resolved from ${WORKSPACE_ROOT}/pnpm-lock.yaml [$IMPORTER]: $spec"
         echo "spec=$spec" >> "$GITHUB_OUTPUT"
+
+    # The tool's closure at the lockfile's versions and integrity, installed with no install script into a
+    # directory of its own under $RUNNER_TEMP; a second call in the job with the same slice reuses it.
+    - name: Install ${{ inputs.tool }} and its locked closure (outside every checkout)
+      id: closure
+      if: inputs.install == 'true'
+      shell: bash
+      env:
+        INSTALL_DIR: ${{ steps.install.outputs.dir }}
+        WORKSPACE_ROOT: ${{ inputs.workspace-root }}
+        IMPORTER: ${{ inputs.importer }}
+        TOOL: ${{ inputs.tool }}
+      run: |
+        set -euo pipefail
+        export WORKSPACE_ROOT="${WORKSPACE_ROOT:-$GITHUB_WORKSPACE}"
+        export OUT_DIR="$RUNNER_TEMP/gco-locked-${TOOL//[^A-Za-z0-9-]/-}"
+        export PNPM_DIR="$RUNNER_TEMP/gco-pnpm"
+        bin="$(node "$INSTALL_DIR/closure.mjs")"
+        echo "bin=$bin" >> "$GITHUB_OUTPUT"

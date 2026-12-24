@@ -7,18 +7,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * Lets one test fail the Nth `appendManifestRecord` call with an I/O fault.
  *
  * `recordCellFailure` is reachable **only** through a write that fails, and no
- * record content can produce that any more: contract §2 caps `arm.id`,
+ * record content can produce that any more: config load caps `arm.id`,
  * `subject.id` and `endpoint` at 64 UTF-8 bytes, `output.ts` reduces
  * `prompt`/`params`/`referenceHashes`, and `run.ts` bounds every `error` string
  * at the source — so a record that cannot be written is now an *environment*
  * fault. `ENOSPC` arriving between two appends is the ordinary way it happens in
  * the field, so it is injected here rather than approximated.
  *
- * `failWith` covers the second flavour: `ManifestRecordTooLargeError`, which §6
- * calls the residual loud refusal that "should never fire". The runner must
+ * `failWith` covers the second flavour: `ManifestRecordTooLargeError`,
+ * the residual loud refusal that "should never fire". The runner must
  * treat it exactly like any other write fault — report it, never retry it with a
- * mangled record — and the only way to prove that now that the contract has made
- * it unreachable through content is to inject it.
+ * mangled record — and the only way to prove that, since it is
+ * unreachable through content, is to inject it.
  */
 const writes = vi.hoisted(() => ({
   calls: 0,
@@ -34,7 +34,7 @@ vi.mock('../src/output.js', async () => {
       writes.calls += 1;
       if (writes.failOn.includes(writes.calls)) {
         throw writes.failWith === 'too-large'
-          ? new actual.ManifestRecordTooLargeError('record over §6’s ceiling', 70_000)
+          ? new actual.ManifestRecordTooLargeError('record over the ceiling', 70_000)
           : new Error('ENOSPC: no space left on device, write');
       }
       actual.appendManifestRecord(options);
@@ -68,18 +68,17 @@ import { RUN_ID_PATTERN } from '../src/types.js';
 import type { Attempt, CallBudget, Provider, ProviderRequest } from '../src/types.js';
 
 /**
- * Steps 3.1–3.6 — `runId`, the cross-product, its validation, `-n`/`+N`,
- * concurrency with the `CallBudget`, and `--dry-run`.
+ * `runId`, the cross-product, its validation, `-n`/`+N`, concurrency with the
+ * `CallBudget`, and `--dry-run`.
  *
- * **Nothing here touches a network or a real media file.** Phase 1 built the
- * `Provider` seam precisely so this phase needs neither: every provider below
+ * **Nothing here touches a network or a real media file.** The
+ * `Provider` seam exists so that neither is needed: every provider below
  * is a fake constructed through that interface, and every PNG is assembled byte
- * by byte in this file, because CI checks out LFS pointers rather than content
- * (phase-3-runner.md's QA note).
+ * by byte in this file, because CI checks out LFS pointers rather than content.
  *
  * The fake provider is not a stub. It calls `budget.take()` before each
  * simulated attempt and returns `{ attempts: [] }` when the first take is
- * refused, exactly as contract §8 fixes the seam — which is what makes the
+ * refused, exactly as the real provider does — which is what makes the
  * ceiling assertions below assertions about the real accounting rather than
  * about the fake's bookkeeping.
  */
@@ -112,7 +111,7 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 /**
- * A PNG that is over contract §5's 1024-byte floor and carries a `tEXt` chunk
+ * A PNG that is over the 1024-byte floor and carries a `tEXt` chunk
  * naming a model — so "the bytes handed to the cache writer are already
  * stripped" is observable in the stored file rather than only in a spy.
  */
@@ -153,7 +152,7 @@ function makeJpeg(seed = 1, size = 3072): Uint8Array {
   ]);
 }
 
-/** Bytes that open with the PNG signature but are not a walkable PNG (contract §10). */
+/** Bytes that open with the PNG signature but are not a walkable PNG. */
 function makeUnwalkablePng(): Uint8Array {
   return concat([PNG_SIGNATURE, pngChunk('IHDR', new Uint8Array(13)), new Uint8Array(2048)]);
 }
@@ -195,7 +194,7 @@ function recordsIn(studyDir: string, runId?: string): ManifestRecord[] {
 }
 
 /**
- * Contract §6's manifest invariants, asserted on **every** manifest this
+ * The manifest invariants, asserted on **every** manifest this
  * suite reads rather than only where a test is looking for them:
  *
  * - *"`error` is `null` on every `ok` and every `cached` row, without
@@ -244,7 +243,7 @@ function makeConfig(overrides: ConfigShape = {}): RunConfig {
 }
 
 // ---------------------------------------------------------------------------
-// The fake provider (contract §8's seam, faked in full)
+// The fake provider (the seam, faked in full)
 // ---------------------------------------------------------------------------
 
 interface FakeProvider {
@@ -263,15 +262,15 @@ interface FakeOptions {
   /** The bytes an `ok` attempt returns. Defaults to a fresh PNG carrying a `tEXt` chunk. */
   bytes?: (req: ProviderRequest) => Uint8Array;
   /**
-   * Contract §8's `accepted` — did fal take the request into the queue and
+   * The `accepted` — did fal take the request into the queue and
    * therefore bill it? Defaults to `outcome === 'ok'`, i.e. every failure is a
    * submit-time one that was never accepted, which is what makes the default
-   * refusal ladder reach `isRefusalExhausted`'s ceiling (R-G7).
+   * refusal ladder reach `isRefusalExhausted`'s ceiling.
    */
   accepted?: (outcome: Attempt['outcome'], index: number) => boolean;
   /**
    * The `x-fal-billable-units` header value per attempt. Defaults to `2` on an
-   * `ok` and `null` otherwise — the shape that exercises R-M1's "null unless
+   * `ok` and `null` otherwise — the shape that exercises "null unless
    * `billableUnits` is present".
    */
   billableUnits?: (outcome: Attempt['outcome'], index: number) => number | null;
@@ -294,7 +293,7 @@ function createFakeProvider(options: FakeOptions = {}): FakeProvider {
 
       const attempts: Attempt[] = [];
       for (const outcome of planned) {
-        // Contract §8: the provider spends the budget, once per generation
+        // The provider spends the budget, once per generation
         // request including retries, and makes no call when the take is refused.
         const taken = budget.take();
         takes.push(taken);
@@ -355,11 +354,11 @@ function printed(lines: readonly string[], fragment: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 3.1 — runId
+// runId
 // ---------------------------------------------------------------------------
 
 describe('generateRunId', () => {
-  it('matches contract §3 and is UTC', () => {
+  it('matches RUN_ID_PATTERN and is UTC', () => {
     const id = generateRunId(() => new Date(Date.UTC(2026, 7, 15, 14, 22, 33)));
     expect(id).toMatch(RUN_ID_PATTERN);
     expect(id.startsWith('20260815-142233-')).toBe(true);
@@ -377,12 +376,12 @@ describe('generateRunId', () => {
   });
 
   /**
-   * §3's shape has two sides, and until this pass each had its own copy of the
+   * The shape has two sides, and until this pass each had its own copy of the
    * regex: `run.ts` generated the id, `output.ts` decided which entries under
    * `out/` are runs. They agreed, but nothing asserted that they did — and a
    * drift would be silent in the worst direction, the writer creating a run
    * directory the reader declines to list, so the whole run's manifest vanishes
-   * from `readManifest`, `log`, `sheet` and §11's `Run:` trailers with no error
+   * from `readManifest`, `log`, `sheet` and the `Run:` trailers with no error
    * anywhere.
    *
    * The declaration is now single (`RUN_ID_PATTERN` in `types.ts`); this asserts
@@ -399,7 +398,7 @@ describe('generateRunId', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.5 — the budget
+// the budget
 // ---------------------------------------------------------------------------
 
 describe('createCallBudget', () => {
@@ -419,14 +418,14 @@ describe('createCallBudget', () => {
     expect(budget.remaining()).toBe(0);
   });
 
-  it('defaults are contract §1’s', () => {
+  it('defaults to 24 calls and a concurrency of 4', () => {
     expect(DEFAULT_MAX_CALLS).toBe(24);
     expect(CONCURRENCY).toBe(4);
   });
 });
 
 // ---------------------------------------------------------------------------
-// 3.2 — the cross-product
+// the cross-product
 // ---------------------------------------------------------------------------
 
 describe('buildCrossProduct', () => {
@@ -469,7 +468,7 @@ describe('buildCrossProduct', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.3 — validation over the whole cross-product, before any call
+// validation over the whole cross-product, before any call
 // ---------------------------------------------------------------------------
 
 describe('validation before any call', () => {
@@ -532,7 +531,7 @@ describe('validation before any call', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.4 — `-n` and `+N`
+// `-n` and `+N`
 // ---------------------------------------------------------------------------
 
 describe('-n and +N', () => {
@@ -586,7 +585,7 @@ describe('-n and +N', () => {
     expect(objectsIn(studyDir)).toHaveLength(2);
   });
 
-  it('+N extends from one global frontier, so a hole in one arm does not shift the other (R-G12)', async () => {
+  it('+N extends from one global frontier, so a hole in one arm does not shift the other', async () => {
     const studyDir = makeStudy();
     const config = makeConfig({
       arms: [
@@ -602,8 +601,8 @@ describe('-n and +N', () => {
 
     // Punch a hole: delete arm A's replicate 0. A per-cell probe would restart
     // A at 0 and B at 2, putting two arms of one subject on **different**
-    // replicate indices — which breaks the matched-pairs guarantee and Phase
-    // 4's row-and-column layout. The global frontier is 2 for both.
+    // replicate indices — which breaks the matched-pairs guarantee and the
+    // sheet's row-and-column layout. The global frontier is 2 for both.
     const holed = recordsIn(studyDir).find((row) => row.armId === 'A' && row.replicate === 0);
     expect(holed).toBeDefined();
     rmSync(path.join(studyDir, holed?.file ?? ''));
@@ -611,7 +610,7 @@ describe('-n and +N', () => {
     const second = createFakeProvider();
     const { summary } = await invoke(studyDir, config, second.provider, { addReplicates: 1 });
 
-    // §1: "`+N` costs N calls per cell" — two cells, one new replicate each.
+    // "`+N` costs N calls per cell" — two cells, one new replicate each.
     // Never three, which is what a backfill of the hole would have cost.
     expect(second.submits).toHaveLength(2);
     expect(summary.generated).toBe(2);
@@ -623,7 +622,7 @@ describe('-n and +N', () => {
     expect(objectsIn(studyDir)).toHaveLength(5);
   });
 
-  it('bounds the +N probe at config.replicates + N, exactly as §1 states it', async () => {
+  it('bounds the +N probe at config.replicates + N', async () => {
     const studyDir = makeStudy();
 
     // Six replicates on disk, 0–5.
@@ -632,7 +631,7 @@ describe('-n and +N', () => {
     expect(first.submits).toHaveLength(6);
 
     // The config is then edited down to 2 — the ordinary loop, since
-    // `run.config.ts` is "the only file edited between runs" (§2). §1's bound is
+    // `run.config.ts` is "the only file edited between runs". The bound is
     // `config.replicates + N` = 3, so the probe sees 0–2 present, stops there,
     // and the frontier is 3. It is a *bound*, not a search for the highest index
     // on disk, and this asserts the difference: an unbounded probe would find 6.
@@ -648,14 +647,14 @@ describe('-n and +N', () => {
     expect(summary.cached).toBe(1);
     expect(objectsIn(studyDir)).toHaveLength(6);
 
-    // §1 (amended 2026-08-16) makes `-n N` and `+N` together a **usage error,
-    // exit 2**, refused by `cli.ts`: "one is a target and the other a delta …
-    // letting one silently win is precisely the class of ambiguity this document
-    // exists to remove". The runner therefore has no behaviour to assert for the
-    // pair, and the frontier no longer depends on which of the two it reads.
+    // `-n N` and `+N` together are a **usage error, exit 2**, refused by
+    // `cli.ts`: one is a target and the other a delta, and letting one
+    // silently win would be ambiguous.
+    // The runner therefore has no behaviour to assert for the pair, and the
+    // frontier no longer depends on which of the two it reads.
   });
 
-  it('+N does not backfill a hole at 0 while 1–3 are present (R-G12)', async () => {
+  it('+N does not backfill a hole at 0 while 1–3 are present', async () => {
     const studyDir = makeStudy();
     const config = makeConfig({ replicates: 4 });
 
@@ -669,7 +668,7 @@ describe('-n and +N', () => {
 
     // The frontier is **one past the highest index present for any cell** — 4 —
     // not "the first absent index", which would be 0 and would refill the hole
-    // the next clause of §1 promises to leave alone.
+    // that `+N` has to leave alone.
     const second = createFakeProvider();
     const { summary } = await invoke(studyDir, config, second.provider, { addReplicates: 2 });
 
@@ -679,7 +678,7 @@ describe('-n and +N', () => {
     // Replicate 0 is still absent: three originals plus the two new ones.
     expect(objectsIn(studyDir)).toHaveLength(5);
 
-    // And `-n` is the command that refills it, exactly as §1 assigns.
+    // And `-n` is the command that refills it.
     const third = createFakeProvider();
     await invoke(studyDir, config, third.provider, { replicates: 4 });
     expect(third.submits).toHaveLength(1);
@@ -688,7 +687,7 @@ describe('-n and +N', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The second identical run — contract §6's `cached` rows, and G1
+// The second identical run — the `cached` rows
 // ---------------------------------------------------------------------------
 
 describe('a second identical run', () => {
@@ -715,12 +714,12 @@ describe('a second identical run', () => {
       expect(row.attempts).toBe(0);
       expect(row.billableUnits).toBeNull();
       expect(row.costUsd).toBeNull();
-      // §6 (amended 2026-08-16) fixes the synthetic row's three remaining
-      // fields: "A `cached` row and a `refusalExhausted` skip row each carry
-      // `accepted: false`, `ms: 0` and `error: null`". `ms: 0` is honest rather
-      // than absent — a cache hit's real cost is a disk read, and recording it
-      // puts noise in a field whose purpose is comparing generation latency, so
-      // the predicate-probe time this used to record is now ruled out.
+      // The synthetic row has three more fixed fields: "A `cached` row and a
+      // `refusalExhausted` skip row each carry `accepted: false`, `ms: 0` and
+      // `error: null`". `ms: 0` is honest rather than absent — a cache hit's
+      // real cost is a disk read, and recording it puts noise in a field whose
+      // purpose is comparing generation latency, so the predicate-probe time is
+      // not recorded.
       expect(row.ms).toBe(0);
       expect(row.accepted).toBe(false);
       expect(row.error).toBeNull();
@@ -730,7 +729,7 @@ describe('a second identical run', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.6 — `--dry-run`
+// `--dry-run`
 // ---------------------------------------------------------------------------
 
 describe('--dry-run', () => {
@@ -770,7 +769,7 @@ describe('--dry-run', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3.5 — `--max-calls`, concurrency, uploads and the cache-first rule
+// `--max-calls`, concurrency, uploads and the cache-first rule
 // ---------------------------------------------------------------------------
 
 describe('--max-calls', () => {
@@ -839,12 +838,12 @@ describe('--max-calls', () => {
     expect(rows.filter((row) => row.outcome === 'error')).toHaveLength(2);
   });
 
-  it('skips a cell that meets an exhausted budget before its references are uploaded (the window is CONCURRENCY-wide; see finding G11)', async () => {
-    // Six subjects, one reference each. Contract §8's pre-check is
-    // *non-consuming*, so with concurrency 4 the first four cells are already
-    // prepared when the ceiling of one is spent — but cells five and six meet a
-    // `remaining()` of zero and are skipped before their references are ever
-    // uploaded, which is the DoD line and the money it protects.
+  it('skips a cell that meets an exhausted budget before its references are uploaded (the window is CONCURRENCY-wide)', async () => {
+    // Six subjects, one reference each. The pre-check is *non-consuming*, so
+    // with concurrency 4 the first four cells are already prepared when the
+    // ceiling of one is spent — but cells five and six meet a `remaining()` of
+    // zero and are skipped before their references are ever uploaded, which is
+    // the money this protects.
     const files = ['in/f1.png', 'in/f2.png', 'in/f3.png', 'in/f4.png', 'in/f5.png', 'in/f6.png'];
     const studyDir = makeStudy(files);
     const config = makeConfig({
@@ -929,7 +928,7 @@ describe('--max-calls', () => {
 });
 
 // ---------------------------------------------------------------------------
-// G2 — the truncation property, asserted with three arms
+// The truncation property, asserted with three arms
 // ---------------------------------------------------------------------------
 
 describe('a ceiling-truncated run', () => {
@@ -976,7 +975,7 @@ describe('a ceiling-truncated run', () => {
 // ---------------------------------------------------------------------------
 
 describe('a refusalExhausted key', () => {
-  it('is skipped on the next run, records its own refused row, and exits 1 (R-G4)', async () => {
+  it('is skipped on the next run, records its own refused row, and exits 1', async () => {
     const studyDir = makeStudy();
     const config = makeConfig();
     const refusing = createFakeProvider({ plan: () => ['refused', 'refused', 'refused'] });
@@ -985,7 +984,7 @@ describe('a refusalExhausted key', () => {
     const firstRows = recordsIn(studyDir, one.summary.runId ?? '');
     expect(firstRows).toHaveLength(3);
     expect(firstRows.at(-1)?.refusalExhausted).toBe(true);
-    // R-G7 — the ceiling is reached by refusals fal never accepted, and every
+    // The ceiling is reached by refusals fal never accepted, and every
     // attempt row carries the discriminator that made it decidable.
     expect(firstRows.map((row) => row.accepted)).toEqual([false, false, false]);
     expect(one.summary.failed).toBe(1);
@@ -995,7 +994,7 @@ describe('a refusalExhausted key', () => {
     expect(skipping.submits).toHaveLength(0);
     expect(two.summary.skippedRefusalExhausted).toBe(1);
 
-    // R-G4: the skip gets its **own** record — the row without which a study
+    // The skip gets its **own** record — the row without which a study
     // every cell of which is permanently refusing writes an empty manifest,
     // renders an empty sheet, and exits 0.
     const skipRows = recordsIn(studyDir, two.summary.runId ?? '');
@@ -1005,9 +1004,9 @@ describe('a refusalExhausted key', () => {
     expect(skipRows[0]?.refusalExhausted).toBe(true);
     expect(skipRows[0]?.costUsd).toBeNull();
     expect(skipRows[0]?.billableUnits).toBeNull();
-    // Nothing was sent, so nothing was billed — §6's "unknown cost" must not
-    // count it, and `output.ts` classifies on `accepted`. §6 (amended
-    // 2026-08-16) fixes the same three synthetic fields it fixes on a `cached`
+    // Nothing was sent, so nothing was billed — the "unknown cost" must not
+    // count it, and `output.ts` classifies on `accepted`. The
+    // same three synthetic fields are fixed as on a `cached`
     // row, `error: null` included: the explanation belongs in the warning the
     // runner logs beside the row, not in a field a fold has to interpret.
     expect(skipRows[0]?.accepted).toBe(false);
@@ -1017,7 +1016,7 @@ describe('a refusalExhausted key', () => {
     // "It is not a `cached` row and must not fold as one."
     expect(skipRows[0]?.outcome).not.toBe('cached');
     expect(two.summary.cached).toBe(0);
-    // The consequence the ruling is for: the run folds to a failure and exits 1.
+    // The consequence the row is for: the run folds to a failure and exits 1.
     expect(two.summary.failed).toBe(1);
 
     const retrying = createFakeProvider();
@@ -1034,7 +1033,7 @@ describe('a refusalExhausted key', () => {
     ).toBe(true);
   });
 
-  it('marks accepted post-submit refusals across runs, then skips without re-paying (§8)', async () => {
+  it('marks accepted post-submit refusals across runs, then skips without re-paying', async () => {
     const studyDir = makeStudy();
     const config = makeConfig();
 
@@ -1042,13 +1041,13 @@ describe('a refusalExhausted key', () => {
      * The Provider seam deliberately carries outcome plus acceptance, not the
      * HTTP phase. `fal.unit.test.ts` proves the live result-fetch 422 produces
      * exactly this shape; terminal-status refusals produce it too. The submit
-     * was accepted and billed, so §9 forbids re-submitting and the cell
+     * was accepted and billed, so nothing re-submits it and the cell
      * terminates after exactly one attempt — `accepted: true`, one row per run.
      *
      * The in-run ladder (`fal.ts`'s `isRefusalExhausted`) counts only
      * `accepted: false` refusals, so it can **never** fire for this cell. Under
      * that count alone the key re-pays a real, billed generation every run,
-     * forever. §8's cross-run marker is what closes it.
+     * forever. The cross-run marker is what closes it.
      */
     const acceptedRefusal = (): FakeProvider =>
       createFakeProvider({
@@ -1072,7 +1071,7 @@ describe('a refusalExhausted key', () => {
 
     expect(recordsIn(studyDir)).toHaveLength(3);
     // Read per run rather than from the cross-run list: three runs inside one
-    // second share a `runId` timestamp and differ only in §3's random hex, so
+    // second share a `runId` timestamp and differ only in the random hex, so
     // "every run in `runId` order" is not chronological order here.
     const marks = summaries.map((summary) => {
       const rows = recordsIn(studyDir, summary.runId ?? '');
@@ -1098,7 +1097,7 @@ describe('a refusalExhausted key', () => {
     expect(skipRow?.accepted).toBe(false);
     expect(skipRow?.billableUnits).toBeNull();
 
-    // And `--retry-refused` still overrides, as §1 and §9 both require.
+    // And `--retry-refused` still overrides.
     const retrying = acceptedRefusal();
     const five = await invoke(studyDir, config, retrying.provider, { retryRefused: true });
     expect(retrying.submits).toHaveLength(1);
@@ -1115,7 +1114,7 @@ describe('a refusalExhausted key', () => {
         billableUnits: () => 3,
       });
 
-    // Two refusals, then a success. Contract §8 says "across every run", so
+    // Two refusals, then a success. The marker counts "across every run", so
     // the success must not erase either refusal from the cross-run total.
     for (let index = 0; index < 2; index += 1) {
       const fake = acceptedRefusal();
@@ -1159,11 +1158,11 @@ describe('a refusalExhausted key', () => {
     expect(printed(lines, 'W_MISSING_FIELD')).toBe(true);
   });
 
-  it('never lets the cross-run count skip a key the budget refused (§8)', async () => {
+  it('never lets the cross-run count skip a key the budget refused', async () => {
     const studyDir = makeStudy();
     const config = makeConfig();
 
-    // §8: "`refusalExhausted` … is never [set] when `submit` returned early on
+    // "`refusalExhausted` … is never [set] when `submit` returned early on
     // an exhausted budget, or the next run would skip a key that was never
     // really tried." The budget guard writes **no row**, so there is nothing for
     // the cross-run count to count — held by construction, asserted here across
@@ -1185,7 +1184,7 @@ describe('a refusalExhausted key', () => {
     expect(summary.generated).toBe(1);
   });
 
-  it('counts one run’s refusals once, never into both counts (§8)', async () => {
+  it('counts one run’s refusals once, never into both counts', async () => {
     const studyDir = makeStudy();
     const config = makeConfig();
 
@@ -1204,7 +1203,7 @@ describe('a refusalExhausted key', () => {
     expect(summary.failed).toBe(1);
   });
 
-  it('makes a wholly-refusing study exit 1 on the second run rather than 0 (R-G4)', async () => {
+  it('makes a wholly-refusing study exit 1 on the second run rather than 0', async () => {
     const studyDir = makeStudy();
     const config = makeConfig({ replicates: 3 });
     const refusing = createFakeProvider({ plan: () => ['refused', 'refused', 'refused'] });
@@ -1217,7 +1216,7 @@ describe('a refusalExhausted key', () => {
     expect(skipping.submits).toHaveLength(0);
     expect(summary.skippedRefusalExhausted).toBe(3);
     // Every cell skipped, every cell recorded, and the run is a failure — the
-    // exact "empty manifest, empty sheet, exit 0" defect R-G4 closes.
+    // exact "empty manifest, empty sheet, exit 0" defect the skip row closes.
     expect(recordsIn(studyDir, summary.runId ?? '')).toHaveLength(3);
     expect(summary.failed).toBe(3);
   });
@@ -1244,7 +1243,7 @@ describe('the bytes reaching the object store', () => {
     expect(summary.generated).toBe(1);
   });
 
-  it('discards the unstripped bytes on a strip failure, retaining them nowhere under out/ (R-M5)', async () => {
+  it('discards the unstripped bytes on a strip failure, retaining them nowhere under out/', async () => {
     const studyDir = makeStudy();
     const marker = 'PROVIDER-MODEL-NAME';
     const unstripped = concat([makeUnwalkablePng(), Buffer.from(marker, 'utf8')]);
@@ -1260,8 +1259,8 @@ describe('the bytes reaching the object store', () => {
     expect(rows[0]?.billableUnits).toBe(2);
     expect(summary.failed).toBe(1);
 
-    // §6 (R-M5): the unstripped provider bytes are **not** retained for
-    // diagnosis, because anything under `out/` is inside the tree §4 hands to a
+    // The unstripped provider bytes are **not** retained for
+    // diagnosis, because anything under `out/` is inside the tree handed to a
     // blind grader. No object, no quarantine directory, no surviving partial —
     // and the marker byte string appears in no file anywhere beneath `out/`.
     expect(objectsIn(studyDir)).toHaveLength(0);
@@ -1282,7 +1281,7 @@ describe('the bytes reaching the object store', () => {
 
     // Learn one cell's object name, then put a *directory* in its place so the
     // rename out of `out/.tmp/` fails for that cell and only that cell. This is
-    // contract §1's "a mid-run I/O fault is not an exit-3 condition": it is the
+    // a mid-run I/O fault, which is not an exit-3 condition: it is the
     // cell's `error` outcome, reaching exit 1 through the ordinary fold.
     const seeding = createFakeProvider();
     await invoke(studyDir, config, seeding.provider);
@@ -1313,7 +1312,7 @@ describe('the bytes reaching the object store', () => {
 // ---------------------------------------------------------------------------
 
 describe('three runs and a dry run against one fake Provider', () => {
-  it('spends exactly what the contract says at each step', async () => {
+  it('spends exactly the expected calls at each step', async () => {
     const studyDir = makeStudy();
     const config = makeConfig({
       arms: [
@@ -1359,9 +1358,9 @@ describe('three runs and a dry run against one fake Provider', () => {
     const rows = recordsIn(studyDir, summary.runId ?? '');
     expect(rows).toHaveLength(3);
     expect(rows.map((row) => row.attempts)).toEqual([1, 2, 3]);
-    // `ms` is cumulative for the key within the run **including the upload**
-    // (contract §6), so the first row is the upload plus one 5 ms attempt and
-    // each later row adds exactly one more attempt.
+    // `ms` is cumulative for the key within the run **including the upload**, so the
+    // first row is the upload plus one 5 ms attempt and each later row adds exactly one
+    // more attempt.
     const uploadMs = (rows[0]?.ms ?? 0) - 5;
     expect(uploadMs).toBeGreaterThanOrEqual(0);
     expect(rows.map((row) => row.ms)).toEqual([uploadMs + 5, uploadMs + 10, uploadMs + 15]);
@@ -1371,7 +1370,7 @@ describe('three runs and a dry run against one fake Provider', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Contract §6 — what a record says about money and provenance
+// What a record says about money and provenance
 // ---------------------------------------------------------------------------
 
 describe('an ok row', () => {
@@ -1409,13 +1408,13 @@ describe('an ok row', () => {
     // reference array would have recorded 0.0675 and understated the bill.
     expect(row?.costUsd).toBeCloseTo(0.072, 10);
     expect(row?.billableUnits).toBe(2);
-    // A `cached` row is the other null (§6): free, and never unknown-cost.
+    // A `cached` row is the other null: free, and never unknown-cost.
     const second = createFakeProvider();
     const two = await invoke(studyDir, config, second.provider);
     expect(recordsIn(studyDir, two.summary.runId ?? '')[0]?.costUsd).toBeNull();
   });
 
-  it('prices a failed attempt as null unless fal billed it (R-M1)', async () => {
+  it('prices a failed attempt as null unless fal billed it', async () => {
     const studyDir = makeStudy();
     // `gpt-image-2` prices from **request parameters alone** — a 1024² image at
     // the default `quality: high` — so it is the descriptor on which pricing an
@@ -1446,14 +1445,14 @@ describe('an ok row', () => {
     expect(total).toBeCloseTo(0.219, 10);
   });
 
-  it('prices a failed attempt fal did bill, because the header says so (R-M1)', async () => {
+  it('prices a failed attempt fal did bill, because the header says so', async () => {
     const studyDir = makeStudy();
     const config = makeConfig({
       arms: [{ id: 'G', endpoint: 'openai/gpt-image-2/edit', params: { image_size: '1024x1024' } }],
     });
 
     // A refusal arriving in a **terminal status body**: fal accepted the submit,
-    // billed it, and reported the units. §6: "Where fal did bill for a failed
+    // billed it, and reported the units. "Where fal did bill for a failed
     // attempt the header says so, and that number is recorded."
     const fake = createFakeProvider({
       plan: () => ['refused'],
@@ -1473,7 +1472,7 @@ describe('an ok row', () => {
     expect(row?.refusalExhausted).toBe(false);
   });
 
-  it('keeps the cost of a billed response whose bytes could not be stored (R-M1, R-M5)', async () => {
+  it('keeps the cost of a billed response whose bytes could not be stored', async () => {
     const studyDir = makeStudy();
     const config = makeConfig({
       arms: [{ id: 'G', endpoint: 'openai/gpt-image-2/edit', params: { image_size: '1024x1024' } }],
@@ -1512,15 +1511,15 @@ describe('an ok row', () => {
     const seeded = rows.find((row) => row.armId === 'seeded');
     const seedless = rows.find((row) => row.armId === 'seedless');
     expect(seeded?.seed).toBe(deriveSeed(String(seeded?.requestKey)));
-    // Phase 1 deferred this assertion to Phase 3: `supportsSeed: false` records
-    // `seed: null`, and the request carries none.
+    // `supportsSeed: false` records `seed: null`, and the request carries
+    // none.
     expect(seedless?.seed).toBeNull();
     expect(fake.submits.find((req) => req.descriptor.id.startsWith('openai'))?.seed).toBeNull();
   });
 });
 
 // ---------------------------------------------------------------------------
-// Contract §5 — the text-input check
+// The text-input check
 // ---------------------------------------------------------------------------
 
 describe('text inputs', () => {
@@ -1546,7 +1545,7 @@ describe('text inputs', () => {
 
   it('rethrows a readdir failure that is not ENOENT, rather than skipping the check', async () => {
     // `in` is a *file*, so the walk fails with ENOTDIR. A bare catch here would
-    // disable §5's check for the whole study silently — and the real trigger is
+    // disable the check for the whole study silently — and the real trigger is
     // worse than this one: a recursive readdir throws EACCES for the entire
     // call when a single subdirectory is unreadable.
     const studyDir = makeStudy([]);
@@ -1636,13 +1635,13 @@ describe('a failing upload', () => {
 });
 
 describe('an oversize record', () => {
-  it('is reduced, never elided, and keeps every accounting field honest (R-M3)', async () => {
+  it('is reduced, never elided, and keeps every accounting field honest', async () => {
     const studyDir = makeStudy();
-    // A prompt past contract §6's 64 KB ceiling. §6 (R-M3): the row is
-    // **reduced** — only `prompt`, `params` and `referenceHashes` may go — and
-    // `reducedFields` names what went. Eliding the row is the one unacceptable
-    // outcome: "a paid cell with no row is invisible to `sheet`, to the fold, to
-    // the exit status and to `show`".
+    // A prompt past the 64 KB ceiling. The row is **reduced** — only `prompt`,
+    // `params` and `referenceHashes` may go — and `reducedFields` names what
+    // went. Eliding the row is the one unacceptable outcome: "a paid cell with
+    // no row is invisible to `sheet`, to the fold, to the exit status and to
+    // `show`".
     const config = makeConfig({ prompt: (): string => 'x'.repeat(70_000) });
 
     const fake = createFakeProvider();
@@ -1655,17 +1654,17 @@ describe('an oversize record', () => {
     const [row] = rows;
     expect(row?.reducedFields).toContain('prompt');
     expect(row?.prompt).toBeUndefined();
-    // Every identity and accounting field §6 lists is still there.
+    // Every identity and accounting field is still there.
     for (const field of ['v', 'tool', 'gitSha', 'runId', 'requestKey', 'endpoint', 'armId',
       'subjectId', 'replicate', 'seed', 'file', 'billableUnits', 'costUsd', 'ms', 'attempts',
       'refusalExhausted', 'outcome', 'at'] as const) {
       expect(row?.[field]).toBeDefined();
     }
     expect(row?.outcome).toBe('ok');
-    // The row wins contract §6's last-wins fold, so it must not lie about what
-    // the cell cost. `attempts: 0` with null cost is the shape §6 reserves for
+    // The row wins the last-wins fold, so it must not lie about what
+    // the cell cost. `attempts: 0` with null cost is the shape reserved for
     // a cache hit; recording it here would make `show` report a paid cell as
-    // free and attempt-less — the provenance destruction §6's second fold
+    // free and attempt-less — the provenance destruction the second fold
     // exception exists to prevent, arriving through a row it does not cover.
     expect(row?.attempts).toBe(1);
     expect(row?.billableUnits).toBe(2);
@@ -1675,10 +1674,10 @@ describe('an oversize record', () => {
     expect(summary.failed).toBe(0);
   });
 
-  it('bounds a vendor error at the source and never names it in reducedFields (§6)', async () => {
+  it('bounds a vendor error at the source and never names it in reducedFields', async () => {
     const studyDir = makeStudy();
     // A provider fault carrying a >64 KB message. `error` is **not** one of the
-    // three fields §6 lets a reduction drop, and §6's droppable list is now
+    // three fields a reduction may drop, and the droppable list is
     // declared **exhaustive** — so `reducedFields` may never carry `error`, and
     // the only lawful defence is to bound what goes *into* the field.
     const shout = `provider exploded: ${'y'.repeat(70_000)}`;
@@ -1693,7 +1692,7 @@ describe('an oversize record', () => {
     expect(rows).toHaveLength(1);
     const [row] = rows;
 
-    // The row landed rather than being lost: R-M3's whole point. And it landed
+    // The row landed rather than being lost, which is the whole point. And it landed
     // on the *first* write, because the record was never oversize — no retry,
     // no second syscall.
     expect(writes.calls).toBe(1);
@@ -1708,7 +1707,7 @@ describe('an oversize record', () => {
     expect(recorded.endsWith('…')).toBe(true);
     expect(recorded.match(/…/gu)).toHaveLength(1);
 
-    // The binding half of the ruling: `reducedFields` is exhaustively
+    // The binding half: `reducedFields` is exhaustively
     // `prompt`/`params`/`referenceHashes`, so a bounded `error` is named
     // **nowhere** in it — and here nothing was reduced at all.
     expect(row?.reducedFields ?? []).not.toContain('error');
@@ -1726,9 +1725,9 @@ describe('an oversize record', () => {
     expect(row?.accepted).toBe(false);
   });
 
-  it('bounds a vendor error that arrives on an ordinary attempt row too (§6)', async () => {
+  it('bounds a vendor error that arrives on an ordinary attempt row too', async () => {
     const studyDir = makeStudy();
-    // The gap §6's "cannot arise" argument misses is not the runner's own
+    // The gap the "cannot arise" argument misses is not the runner's own
     // messages — it is the vendor's. `Attempt.error` is copied straight onto a
     // record, so an un-bounded one puts a 70 KB field a reduction may not drop
     // into a 64 KB record. This is the ordinary failure path, not a catch-all.
@@ -1797,19 +1796,19 @@ describe('an oversize record', () => {
     expect(printed(lines, 'UNRECORDED FAILURE')).toBe(true);
   });
 
-  it('reclassifies the fallback row as error when only the record failed, and the run now fails (§6)', async () => {
+  it('reclassifies the fallback row as error when only the record failed, and the run now fails', async () => {
     const studyDir = makeStudy();
     // Attempt 1 fails and records; attempt 2 succeeds, its object is written,
     // and only its manifest row hits the fault. `markProgress` runs before the
     // write, so the catch-all knows the object is on disk.
     //
     // This branch used to write that row as an `ok` carrying an explanatory
-    // `error`, which turned a would-be exit 1 into exit 0. §6 (amended
-    // 2026-08-16) rules it out: "`error` is `null` on every `ok` and every
-    // `cached` row, without exception … a row that needs to explain itself is
-    // not an `ok` row; reclassify it rather than annotating it." §1 and §9 name
-    // what it becomes — a mid-run I/O fault is "that cell's `error` outcome
-    // (§9) … through §1's ordinary fold, which is exit 1".
+    // `error`, which turned a would-be exit 1 into exit 0. The rule is
+    // "`error` is `null` on every `ok` and every `cached` row, without
+    // exception … a row that needs to explain itself is not an `ok` row;
+    // reclassify it rather than annotating it." What it becomes — a mid-run
+    // I/O fault is "that cell's `error` outcome … through the ordinary fold,
+    // which is exit 1".
     writes.failOn = [2];
     const fake = createFakeProvider({ plan: () => ['error', 'ok'] });
 
@@ -1830,15 +1829,15 @@ describe('an oversize record', () => {
     expect(fallback?.costUsd).toBeCloseTo(0.01, 10);
     expect(fallback?.accepted).toBe(true);
 
-    // **The consequence of the ruling**, and the reason it is tested rather than
-    // noted: the run no longer reports success. `error !== null` is now a usable
-    // failure predicate for Phases 4 and 5, and this row answers it truthfully.
+    // **The consequence**, and the reason it is tested rather than
+    // noted: the run no longer reports success. `outcome` is the
+    // failure predicate, and this row answers it truthfully.
     expect(summary.failed).toBe(1);
     expect(summary.generated).toBe(0);
     expect(summary.unrecordedFailures).toBe(0);
 
-    // The image is not lost: the next run's §5 predicate serves it and pays
-    // nothing. §6's second fold exception keeps the `error` row winning the
+    // The image is not lost: the next run's cache predicate serves it and pays
+    // nothing. The second fold exception keeps the `error` row winning the
     // cross-run fold, so `show` reports the recording failure rather than a free
     // row for a paid image.
     const second = createFakeProvider();
@@ -1847,11 +1846,11 @@ describe('an oversize record', () => {
     expect(two.summary.cached).toBe(1);
   });
 
-  it('treats §6’s residual ceiling refusal as the loud path, never as a retry (§6)', async () => {
+  it('treats the residual ceiling refusal as the loud path, never as a retry', async () => {
     const studyDir = makeStudy();
-    // `ManifestRecordTooLargeError` is what §6 calls "a loud refusal reaching
+    // `ManifestRecordTooLargeError` is "a loud refusal reaching
     // exit 1 through the per-cell catch … [that] should never fire" — and with
-    // §2's 64-character id caps, `output.ts`'s reduction and `run.ts`'s bounded
+    // the 64-character id caps, `output.ts`'s reduction and `run.ts`'s bounded
     // errors, no record content can still produce it. Injected, therefore, to
     // prove the runner treats it like any other write fault: reported once, with
     // **no** second write attempting a shortened message and no `reducedFields`
@@ -1863,8 +1862,8 @@ describe('an oversize record', () => {
     const { summary, lines } = await invoke(studyDir, makeConfig(), fake.provider);
 
     expect(writes.calls).toBe(2);
-    // The object is in the store with no provenance anywhere — the residual §6
-    // names, counted rather than hidden.
+    // The object is in the store with no provenance anywhere — the residual,
+    // counted rather than hidden.
     expect(objectsIn(studyDir)).toHaveLength(1);
     expect(recordsIn(studyDir, summary.runId ?? '')).toHaveLength(0);
     expect(summary.unrecordedFailures).toBe(1);
@@ -1949,16 +1948,16 @@ describe('run startup', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The load-time pricing warning (contract §8, amended 2026-08-16)
+// The load-time pricing warning
 // ---------------------------------------------------------------------------
 
 /**
- * §8: "a missing pricing input yields `costUsd: null`, which §6 already
+ * "a missing pricing input yields `costUsd: null`, which the manifest already
  * supports. **But it must not be silent.** `run` emits a load-time warning
  * naming the arm and the missing param — an arm whose whole cost column will
  * read blank is something to learn before spending, not after."
  *
- * This was a real defect at the point implementers copy from: §2's example arm
+ * This was a real defect at the point implementers copy from: the example arm
  * carried `{ quality: 'high' }` alone, and therefore priced `null` on every row
  * of every run made from it.
  *
@@ -1966,7 +1965,7 @@ describe('run startup', () => {
  * warning arrives **before anything is sent** — a dry run sends nothing at all,
  * so a warning observed there provably preceded the spend.
  */
-describe('the load-time pricing warning (contract §8)', () => {
+describe('the load-time pricing warning', () => {
   const PRICED_BY_RESOLUTION = 'openai/gpt-image-2/edit';
 
   async function dryRun(config: RunConfig, overrides: Partial<RunOptions> = {}): Promise<string[]> {
@@ -1988,7 +1987,7 @@ describe('the load-time pricing warning (contract §8)', () => {
     expect(warning).toContain("arm 'A'");
     expect(warning).toContain(PRICED_BY_RESOLUTION);
     expect(warning).toContain("'image_size'");
-    // And it says the run is proceeding — §8 makes this a warning, never a refusal.
+    // And it says the run is proceeding — this is a warning, never a refusal.
     expect(warning).toMatch(/proceeds|null/u);
   });
 
@@ -2026,7 +2025,7 @@ describe('the load-time pricing warning (contract §8)', () => {
     expect(printed(lines, 'W_NO_PRICING_INPUT')).toBe(false);
   });
 
-  it('says nothing when the SUBJECT supplies it — params are composed, subject last (contract §2)', async () => {
+  it('says nothing when the SUBJECT supplies it — params are composed, subject last', async () => {
     const lines = await dryRun(
       makeConfig({
         arms: [{ id: 'A', endpoint: PRICED_BY_RESOLUTION }],

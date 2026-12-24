@@ -80,6 +80,13 @@ package carries for gn, pap, ts and tpi (see "Languages FormatJS no longer ships
 intl-getcanonicallocales and intl-locale, which only `./react-native` uses, keep `^3.0.0 || ^4.0.0` and `^5.0.0`. Each
 range refuses the major after the highest one it admits, which no release here was measured on.
 
+**Hermes verdicts probed on:** iOS intl-datetimeformat 8.2.3, intl-numberformat 10.2.1, intl-relativetimeformat
+13.0.6, intl-listformat 9.1.3, intl-pluralrules 7.2.1, intl-locale 5.5.3 and intl-getcanonicallocales 4.0.0; Android
+intl-datetimeformat 8.2.2, intl-numberformat 10.1.2, intl-relativetimeformat 13.0.5, intl-listformat 9.1.2,
+intl-pluralrules 7.1.2, intl-locale 5.5.2 and intl-getcanonicallocales 3.4.2.
+The Hermes verdicts stand for the releases named here, which can be older than the ones tested (see "Re-probing the
+engines").
+
 **Below intl-datetimeformat 7.8.0.** Measured at 7.5.2:
 
 - Date data takes 14.1 bytes of heap per byte of JSON once registered, against 1.03 at 7.8.0 (Node v26.5.0):
@@ -556,7 +563,9 @@ command line.
   files a `WRANGLER_LOG=debug` dry run would upload and those it ignored; `listFiles(dir)` lists a directory. Pass the
   ignored files as `scanFiles(dir, files, ignored)`: a path written in a file whose whole quoted string names one of
   them, read from the assets root with one leading `/` dropped, is not a finding (an Astro server manifest lists every
-  `public/` file).
+  `public/` file). For a Vite-built website, whose Build Output `cf deploy --prebuilt` uploads, `buildOutputUpload(root)`
+  lists the entry Worker's assets, the ones its `.assetsignore` keeps back (`assetsIgnoreMatcher`, gitignore patterns;
+  a negation is refused) and the bundle without its source maps: a cf dry run prints only a count of the assets.
 - **Lean matcher parity.** `test/picker-match-parity.integration.test.ts` holds `leanMatch(requested,
   writeMatchTable(set)) ?? 'en'` equal to `match(requested, set, { mode: 'production' })` for tiers 0, 0–1, 0–2 and
   0–3, over every registry tag, a list of browser tags, preference lists, the table's whole grid and seeded random
@@ -633,8 +642,13 @@ hidden.
 - **Keyboard.** ArrowDown and ArrowUp move through the visible links, in their on-screen order; ArrowDown from
   search reaches the first link, and ArrowUp on the first link returns to search. Home and End act on links only. A
   printable key on a link moves to search and lands in it. Escape closes the picker in one press (`preventDefault()`,
-  then `hidePopover()`, since a search field would otherwise only clear) and returns focus to the trigger that
-  opened it.
+  then `hidePopover()`, since a search field would otherwise only clear).
+- **Closing returns focus.** However the picker closes (Escape, a click outside, a close button), focus goes back to
+  the trigger that opened it, unless the person went to another control or selected text; only Escape may scroll the
+  page to the trigger. A close button needs no script: `<button popovertarget="<root id>"
+  popovertargetaction="hide">` inside the root. A picker opened by script alone has no trigger to return to. A product
+  that makes the page `inert` while the picker is open lifts it on `beforetoggle`, since an inert trigger takes no
+  focus.
 - **Closing resets the search.** However the picker closes (Escape, a click outside or a trigger), the module
   empties the search and restores every row in its first order, the chosen and browser languages first, so it
   reopens unfiltered.
@@ -1030,11 +1044,15 @@ as another locale (`format_locale`) is `hostDefault` there, since the data regis
 are the plural rules of a `plurals: other` language, which has none to register. Hermes is held to its build, as
 WebKit is: `test/registry/hermes-records.integration.test.ts` fails while a Hermes record names another Hermes
 release than the one create-gco-app's `react-native` ships, so a bump that moves Hermes is red until it is re-probed.
+A FormatJS update alone needs no re-probe; one is worth doing when `registry-probe.ts run formatjs` gives different
+verdicts for the old and the new releases. The same test holds "Hermes verdicts probed on" above to the records'
+`formatjs`.
 
 The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolve.ts`, `provider.tsx`, `mode.ts`
 and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
 Each Hermes record's `build` names what it was measured on, the Hermes build and the app id, and `measuredAt` is
-when the later of its two device runs ended. The committed records are a QA app scaffolded for the probe, run as
+when the later of its two device runs ended; `formatjs` holds the releases installed in the app, which `run` reads from
+`--formatjs`. The committed records are a QA app scaffolded for the probe, run as
 a development build against Metro (`"Debugger Enabled": true`), not a release build of a product: the
 `"Build": "Release"` in `build` is how the Hermes VM itself was compiled.
 
@@ -1057,7 +1075,8 @@ module's lookup and the started-language check. Only a device run exercises the 
 its wait, and the other expressions evaluated in the app.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
-gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
+gco-devkit's install never downloads them. Renovate moves them in a pull request of their own, `i18n probe engines`,
+which stays red until the engines are re-probed on its branch. CI's `i18n registry engines` workflow runs `pnpm test:engines`
 when `packages/i18n/` changes:
 
 - workerd, Chromium and Gecko are re-probed, started under their default locale, a German one and a Czech
@@ -1065,13 +1084,14 @@ when `packages/i18n/` changes:
   verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
   `registry/probe/webkit.json` names, version and Playwright browser revision both
-  (`webkit 27.2 (playwright webkit v2388)`); Playwright ships new WebKit builds under an unchanged
+  (`webkit 27.2 (playwright webkit v2405)`); Playwright ships new WebKit builds under an unchanged
   version. WebKit's verdicts come from macOS, the WebKit Safari users run.
   Playwright's Linux WebKit is another port that prints differently, so re-probe WebKit on macOS only.
 - In WebKit and Firefox, every `plurals: cldr` language the engine does not claim selects, under Russian,
   French and Japanese browser default locales, the category Node selects for the language itself.
 
-When a pin moves or an engine build changes:
+When a pin moves or an engine build changes, re-probe the engines that moved and give `write` their results; every other
+engine keeps its committed record:
 
 ```bash
 pnpm -C probe-engines install --frozen-lockfile
@@ -1082,10 +1102,11 @@ node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
 node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
 node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
 node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
-# … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
-node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
+# … gecko
+# Hermes, when the app's Hermes moves, on a simulator and an emulator, the app running against Metro, once per device language:
+node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --formatjs <app's node_modules> --out ios-1.json   # … ios-2, android-1, android-2
 node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
-node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
+node scripts/registry-probe.ts write --cldr "$CLDR" workerd.json chromium.json webkit.json gecko.json   # the engines re-probed
 node scripts/probe/hermes-app.ts calendars ios --app <app id>   # … android, on the API 24 emulator
 # A Debug build on the default API 24 AVD dies with OutOfMemoryError (heap growth limit 48m). Emulator only:
 # AVD hw.ramSize=4096 and vm.heapSize=576, then

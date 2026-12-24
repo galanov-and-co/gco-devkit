@@ -38,9 +38,10 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
@@ -690,16 +691,13 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
       `${DEPLOY_WORKERS_REL}: the deploy step's wrangler helper no longer runs ` +
         '`npx --yes "$WRANGLER_SPEC" "$@"` verbatim. Losing `--yes` is the #352 probe failure again',
     ).toContain('npx --yes "$WRANGLER_SPEC" "$@"');
-    // Every call takes its config from one array (gco-devkit#739): `--env "$ENVIRONMENT"` on the static
-    // path, an SSR release's flattened `--config` alone. The selection is asserted verbatim, so deleting
-    // the --env arm, or a call that skips the array, still fails here.
+    // Every call takes its config from one array, `--env "$ENVIRONMENT"`. The selection is asserted
+    // verbatim, so dropping --env, or a call that skips the array, still fails here.
     expect(
       run,
-      `${DEPLOY_WORKERS_REL}: the deploy step no longer chooses its wrangler target verbatim; the static ` +
-        'arm must stay `--env "$ENVIRONMENT"`, or a staging release deploys the top-level (production) Worker',
-    ).toContain(
-      'if [[ -n "${WRANGLER_CONFIG:-}" ]]; then target=(--config "$WRANGLER_CONFIG"); else target=(--env "$ENVIRONMENT"); fi',
-    );
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer chooses its wrangler target verbatim; it must stay ` +
+        '`--env "$ENVIRONMENT"`, or a staging release deploys the top-level (production) Worker',
+    ).toContain('target=(--env "$ENVIRONMENT")');
     const calls = run.split('\n').filter((line) => /^\s*wrangler (deploy|versions)\b/.test(line));
     const trimmed = calls.map((line) => line.trim());
     expect(
@@ -820,7 +818,7 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // Three routes exist and all three are closed: a `uses:` of a setup/install
     // composite, a package manager's install verb in a `run:`, and
     // wrangler-action, whose own installer is the original defect. An install
-    // here would need PACKAGES_READ_TOKEN declared, mapped and passed on the
+    // here would need GH__CI__PACKAGES_R_TOKEN declared, mapped and passed on the
     // three callers that carry none (see `acceptance/harness/ci-secrets.ts` and
     // `structure-ci-born-compliance.acceptance.test.ts`).
     //
@@ -846,7 +844,229 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     expect(
       installing,
       `${DEPLOY_WORKERS_REL}: these steps run a package-manager install: ${installing.join(', ')} — ` +
-        'installing here forces PACKAGES_READ_TOKEN onto the three callers that declare none',
+        'installing here forces GH__CI__PACKAGES_R_TOKEN onto the three callers that declare none',
     ).toEqual([]);
+  });
+});
+
+// ---- the closure install (closure.mjs) ---------------------------------------------------------
+
+/**
+ * `resolve-locked-tool` with `install: 'true'` installs a tool AND ITS WHOLE CLOSURE from the
+ * consumer's lockfile (cf takes its own dependencies by caret, so `npx` of an exact cf would not pin
+ * them). The fixture is a pnpm 12 workspace whose `website/web` importer declares cf 1.2.0,
+ * `@types/node` (cf's peer) and picocolors (not part of cf's closure), with a dated release-age
+ * exception for cf, as a scaffolded SSR website's lockfile holds them. Its files carry prefixed names
+ * so no package manager or Renovate takes them for a project; the test lays them out as one.
+ *
+ * The install itself runs against a stand-in pnpm that records its command line: the real install
+ * downloads cf's 450 MB store, which is proved by the evidence run, not on every pull request.
+ */
+const CLOSURE_SCRIPT = path.join(RESOLVER_DIR, 'closure.mjs');
+const SLICE_FIXTURE = path.join(PACKAGE_ROOT, 'acceptance', 'fixtures', 'cf-lockfile-slice');
+
+interface LockfileEntry {
+  resolution?: { integrity?: string };
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+}
+interface LockfileObject {
+  importers: Record<string, { specifiers: Record<string, string>; devDependencies: Record<string, string> }>;
+  packages: Record<string, LockfileEntry>;
+  patchedDependencies?: Record<string, unknown>;
+}
+interface ClosureModule {
+  sliceLockfile: (
+    lockfile: unknown,
+    importer: string,
+    tool: string,
+  ) => { lockfile: LockfileObject; dependencies: Record<string, string>; closure: string[] };
+  policyOf: (text: string | undefined) => Record<string, unknown>;
+  parsePackageManager: (value: unknown) => { version: string; sha512: string };
+  checkTarball: (buffer: Buffer, hex: string) => void;
+  checkOutDir: (outDir: string, roots: string[]) => string;
+  installClosure: (options: {
+    workspaceRoot: string;
+    importer: string;
+    tool: string;
+    outDir: string;
+    pnpmDir: string;
+  }) => Promise<string>;
+}
+
+describe('resolve-locked-tool — the closure install', () => {
+  let closure: ClosureModule;
+  let readWantedLockfile: (dir: string, options: Record<string, unknown>) => Promise<LockfileObject | null>;
+  let fixtureRoot = '';
+  let source: LockfileObject;
+
+  beforeAll(async () => {
+    // The script imports the reader and `yaml`, which the installed reader tree holds.
+    await copyFile(CLOSURE_SCRIPT, path.join(installDir, 'closure.mjs'));
+    closure = (await import(pathToFileURL(path.join(installDir, 'closure.mjs')).href)) as ClosureModule;
+    ({ readWantedLockfile } = (await import(
+      pathToFileURL(path.join(installDir, 'node_modules', READER_PACKAGE, 'lib', 'index.js')).href
+    )) as { readWantedLockfile: typeof readWantedLockfile });
+    fixtureRoot = await mkdtemp(path.join(tmpdir(), 'gco-closure-fixture-'));
+    await mkdir(path.join(fixtureRoot, 'website', 'web'), { recursive: true });
+    for (const [from, to] of [
+      ['root-manifest.json', 'package.json'],
+      ['workspace.pnpm-lock.yaml', 'pnpm-lock.yaml'],
+      ['workspace.pnpm-workspace.yaml', 'pnpm-workspace.yaml'],
+      ['web-manifest.json', 'website/web/package.json'],
+    ] as const) {
+      await copyFile(path.join(SLICE_FIXTURE, from), path.join(fixtureRoot, to));
+    }
+    const read = await readWantedLockfile(fixtureRoot, { ignoreIncompatible: false, wantedVersions: ['9.0'] });
+    if (read === null) throw new Error('the fixture lockfile did not read');
+    source = read;
+  }, 60_000);
+
+  afterAll(async () => {
+    if (fixtureRoot !== '') await rm(fixtureRoot, { recursive: true, force: true });
+  });
+
+  it('the slice holds exactly cf’s closure, every entry as the lockfile records it', () => {
+    const { lockfile, dependencies, closure: walked } = closure.sliceLockfile(source, 'website/web', 'cf');
+    // The two roots at their exact versions; the peer suffix stays on the locked reference.
+    expect(dependencies).toEqual({ cf: '1.2.0', '@types/node': '26.6.11' });
+    expect(lockfile.importers).toEqual({
+      '.': {
+        specifiers: { cf: '1.2.0', '@types/node': '26.6.11' },
+        devDependencies: { cf: '1.2.0(@types/node@26.6.11)', '@types/node': '26.6.11' },
+      },
+    });
+    // Closed: every dependency of every sliced package is in the slice.
+    const keys = new Set(Object.keys(lockfile.packages));
+    for (const [depPath, entry] of Object.entries(lockfile.packages)) {
+      for (const [name, ref] of Object.entries({ ...entry.dependencies, ...entry.optionalDependencies })) {
+        // An aliased dependency is recorded as the other package's own `name@version`.
+        const at = ref.indexOf('@', 1);
+        const paren = ref.indexOf('(');
+        const key = at > 0 && (paren === -1 || at < paren) ? ref : `${name}@${ref}`;
+        expect(keys.has(key), `${depPath} needs ${key}`).toBe(true);
+      }
+      // Each entry is the lockfile's own: version and integrity unchanged.
+      expect(entry, depPath).toEqual(source.packages[depPath]);
+      expect(entry.resolution?.integrity, depPath).toMatch(/^sha512-/);
+    }
+    // Exactly the walk: 65 packages (every platform variant of the optional binaries), and nothing of the
+    // importer's other dependencies.
+    expect(walked).toEqual([...keys].sort());
+    expect(walked).toHaveLength(65);
+    expect(walked).toContain('cf@1.2.0(@types/node@26.6.11)');
+    expect(walked.filter((key) => key.startsWith('picocolors@'))).toEqual([]);
+  });
+
+  it('a missing tool, or an importer that is not one, fails naming both and offering no fallback', () => {
+    expect(() => closure.sliceLockfile(source, 'website/web', 'wrangler')).toThrow(
+      "importer 'website/web' declares no 'wrangler' in pnpm-lock.yaml, so it cannot be installed. Add 'wrangler' to that package; there is no fallback version.",
+    );
+    expect(() => closure.sliceLockfile(source, 'website/admin', 'cf')).toThrow(/'website\/admin' is not a workspace importer/);
+  });
+
+  it('a patched package in the closure is refused', () => {
+    const patched = { ...source, patchedDependencies: { 'undici-types': { path: 'patches/u.patch', hash: 'x' } } };
+    expect(() => closure.sliceLockfile(patched, 'website/web', 'cf')).toThrow(/patches undici-types@.*unpatched/);
+  });
+
+  it("the slice carries the consumer's release-age and trust keys, and nothing else of pnpm-workspace.yaml", async () => {
+    const text = await readFile(path.join(fixtureRoot, 'pnpm-workspace.yaml'), 'utf-8');
+    expect(closure.policyOf(text)).toEqual({ minimumReleaseAge: 10080, minimumReleaseAgeExclude: ['cf@1.2.0'] });
+    expect(closure.policyOf('trustPolicy: no-downgrade\ncatalog: {}\n')).toEqual({ trustPolicy: 'no-downgrade' });
+    expect(closure.policyOf(undefined)).toEqual({});
+  });
+
+  it('pnpm is taken only by an exact version with its sha512, and a tarball must match it', () => {
+    const hex = 'a'.repeat(128);
+    expect(closure.parsePackageManager(`pnpm@12.27.0+sha512.${hex}`)).toEqual({ version: '12.27.0', sha512: hex });
+    for (const value of ['pnpm@12.27.0', 'pnpm@^12.0.0+sha512.' + hex, `npm@11.0.0+sha512.${hex}`, undefined]) {
+      expect(() => closure.parsePackageManager(value), String(value)).toThrow(/packageManager/);
+    }
+    const buffer = Buffer.from('pnpm tarball');
+    const sha512 = createHash('sha512').update(buffer).digest('hex');
+    expect(() => closure.checkTarball(buffer, sha512)).not.toThrow();
+    expect(() => closure.checkTarball(buffer, hex)).toThrow(/not the a+ the repository's packageManager records/);
+  });
+
+  it('the output directory must lie under the job temp directory', () => {
+    expect(closure.checkOutDir('/runner/_temp/gco-locked-cf', ['/runner/_temp'])).toBe('/runner/_temp/gco-locked-cf');
+    for (const outDir of ['/runner/_temp', '/runner/work/repo/gco-locked-cf', '/runner/_temp/../x']) {
+      expect(() => closure.checkOutDir(outDir, ['/runner/_temp']), outDir).toThrow(/is not under/);
+    }
+  });
+
+  it('installs the slice frozen, with no install script, and reuses it within the job', async () => {
+    const work = await mkdtemp(path.join(tmpdir(), 'gco-closure-install-'));
+    try {
+      // A stand-in pnpm, planted where fetchPnpm keeps the checked download: it records its argv and
+      // working directory and writes the tool's bin, as an install would.
+      const { sha512 } = closure.parsePackageManager(
+        (JSON.parse(await readFile(path.join(fixtureRoot, 'package.json'), 'utf-8')) as { packageManager: string })
+          .packageManager,
+      );
+      const pnpmDir = path.join(work, 'gco-pnpm');
+      await mkdir(path.join(pnpmDir, 'package', 'bin'), { recursive: true });
+      await writeFile(path.join(pnpmDir, '.gco-sha512'), sha512);
+      const calls = path.join(work, 'calls.jsonl');
+      await writeFile(
+        path.join(pnpmDir, 'package', 'bin', 'pnpm.mjs'),
+        [
+          "import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';",
+          `appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }) + '\\n');`,
+          "mkdirSync('node_modules/.bin', { recursive: true });",
+          "writeFileSync('node_modules/.bin/cf', '');",
+        ].join('\n'),
+      );
+      const outDir = path.join(work, 'gco-locked-cf');
+      const options = { workspaceRoot: fixtureRoot, importer: 'website/web', tool: 'cf', outDir, pnpmDir };
+      const bin = await closure.installClosure(options);
+      expect(bin).toBe(path.join(outDir, 'node_modules', '.bin', 'cf'));
+
+      const recorded = (await readFile(calls, 'utf-8')).trim().split('\n').map((line) => JSON.parse(line) as { cwd: string; args: string[] });
+      expect(recorded).toHaveLength(1);
+      expect(recorded[0]!.cwd).toBe(await realpath(outDir));
+      expect(recorded[0]!.args).toEqual(['install', '--frozen-lockfile', '--ignore-scripts', '--store-dir', path.join(outDir, '.pnpm-store')]);
+
+      // The project the install ran on: the two roots exact, the consumer's packageManager, the
+      // release-age policy, and a lockfile holding the env document and exactly the slice.
+      const pkg = JSON.parse(await readFile(path.join(outDir, 'package.json'), 'utf-8')) as Record<string, unknown>;
+      expect(pkg).toMatchObject({
+        private: true,
+        devDependencies: { cf: '1.2.0', '@types/node': '26.6.11' },
+        packageManager: (JSON.parse(await readFile(path.join(fixtureRoot, 'package.json'), 'utf-8')) as Record<string, unknown>)
+          ['packageManager'],
+      });
+      expect(parseYaml(await readFile(path.join(outDir, 'pnpm-workspace.yaml'), 'utf-8'))).toEqual({
+        minimumReleaseAge: 10080,
+        minimumReleaseAgeExclude: ['cf@1.2.0'],
+      });
+      const written = await readFile(path.join(outDir, 'pnpm-lock.yaml'), 'utf-8');
+      expect(written.startsWith('---\n'), 'the env document (packageManagerDependencies) comes first').toBe(true);
+      expect(written).toContain('packageManagerDependencies');
+      const slice = await readWantedLockfile(outDir, { ignoreIncompatible: false, wantedVersions: ['9.0'] });
+      expect(Object.keys(slice?.packages ?? {}).sort()).toEqual(closure.sliceLockfile(source, 'website/web', 'cf').closure);
+
+      // A second call in the job with the same slice reuses the install: pnpm does not run again.
+      expect(await closure.installClosure(options)).toBe(bin);
+      expect((await readFile(calls, 'utf-8')).trim().split('\n')).toHaveLength(1);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
+  it('the action installs only on request, from the same reader install, under $RUNNER_TEMP', async () => {
+    const steps = await compositeSteps('.github/actions/resolve-locked-tool/action.yml');
+    const step = steps.find((s) => s.id === 'closure');
+    expect(step, 'resolve-locked-tool has no closure step').toBeDefined();
+    expect((step as CompositeStep & { if?: string }).if).toBe("inputs.install == 'true'");
+    expect(step!.env).toMatchObject({
+      INSTALL_DIR: '${{ steps.install.outputs.dir }}',
+      IMPORTER: '${{ inputs.importer }}',
+      TOOL: '${{ inputs.tool }}',
+    });
+    expect(step!.run).toMatch(/OUT_DIR="\$RUNNER_TEMP\/gco-locked-/);
+    expect(step!.run).toContain('node "$INSTALL_DIR/closure.mjs"');
+    expect(step!.run).not.toContain('GITHUB_WORKSPACE/');
   });
 });

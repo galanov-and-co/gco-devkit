@@ -61,6 +61,7 @@ import {
   applyCatalogPlan,
   postgresMigrateChange,
   ensureNamedCatalogs,
+  assertNamedCatalogsComplete,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
 } from './scaffold/project-files/workspace.js';
@@ -72,6 +73,7 @@ import {
 } from './scaffold/project-files/compose.js';
 import { addD1SchemaBinding } from './scaffold/project-files/wrangler.js';
 import {
+  releasesAsNodePackage,
   updateReleasePlease,
   updateReleasePleaseManifest,
 } from './scaffold/project-files/release-please.js';
@@ -93,6 +95,7 @@ import {
   componentTypesPresent,
   isHost,
   isHttpWorker,
+  renderTemplate,
   roleContext,
   workerRole,
   type Component,
@@ -100,7 +103,7 @@ import {
 } from './engine/template.js';
 import { BINDING_KINDS } from './scaffold/binding-kinds.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
-import { assertProductSyncable, requireMaxTierShape, syncProduct } from './i18n/product.js';
+import { assertProductSyncable, projectI18nTool, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import {
   componentCatalogNames,
   databaseCatalogNames,
@@ -202,6 +205,20 @@ async function writePackagesReadme(projectRoot: string): Promise<void> {
   await copyFile(path.join(TEMPLATES_DIR, 'root', PACKAGES_README), dest);
 }
 
+/**
+ * Write `e2e/<worker>.smoke.e2e.test.ts`, the health check of an HTTP worker `add` brings: `e2e/smoke.e2e.test.ts` is
+ * the user's, rendered once at `create`. Returns the files written: none for a worker that serves no HTTP, for a
+ * project without `e2e/`, and for one that already has the file.
+ */
+async function writeWorkerSmokeTest(projectRoot: string, component: Component, context: TemplateContext): Promise<string[]> {
+  const rel = path.join('e2e', `${component.name}.smoke.e2e.test.ts`);
+  const dest = path.join(projectRoot, rel);
+  if (!isHttpWorker(component) || !existsSync(path.dirname(dest)) || existsSync(dest)) return [];
+  const template = path.join(TEMPLATES_DIR, 'components', 'worker', 'smoke.e2e.test.ts.eta');
+  await writeFile(dest, await renderTemplate(template, context), 'utf-8');
+  return [rel];
+}
+
 /** The `openapi-codegen-check` hook's manifest, relative to the project root. */
 const OPENAPI_CONFIG_PATH = path.join('packages', 'openapi', 'config.yaml');
 
@@ -238,13 +255,14 @@ function plannedPackageNames(files: Map<string, string>): string[] {
 /**
  * The root `.dockerignore` entries a worker image needs. Its dev stage copies the whole `edge/` tree, so without them
  * every worker's local `node_modules/` would be laid over the image's install and its `.wrangler/` local state would
- * seed the container's state volume. The template ships both; a project made before it gains them on its next `add`.
+ * seed the container's state volume; an SSR website's `.cloudflare/` (its Build Output) is a build product too. The
+ * template ships all three; a project made before it gains them on its next `add`.
  */
-export const DOCKERIGNORE_ENTRIES = ['**/node_modules/', '**/.wrangler/'] as const;
+export const DOCKERIGNORE_ENTRIES = ['**/node_modules/', '**/.wrangler/', '**/.cloudflare/'] as const;
 
 /**
  * Write each of `DOCKERIGNORE_ENTRIES` the project's root `.dockerignore` lacks at its end, creating the file when
- * there is none, and return what was written; a file that has both is left unchanged.
+ * there is none, and return what was written; a file that has them all is left unchanged.
  */
 export async function ensureDockerIgnoreEntries(projectRoot: string): Promise<string[]> {
   const file = path.join(projectRoot, '.dockerignore');
@@ -284,8 +302,8 @@ export function inferImplicitBinding(
 /**
  * A worker/go component left UNBOUND because its `--components` spec was
  * ambiguous — there are ≥2 DBs of the type it would bind (d1 for workers,
- * postgres for go), so the locked Phase-1 "no auto-pick on ambiguity" rule
- * declined to pick one. This is the discoverability signal for F15: a
+ * postgres for go), so the "no auto-pick on ambiguity" rule
+ * declined to pick one. This is the discoverability signal for it: a
  * worker/go with NO DBs of its type at all is intentionally stateless and is
  * NOT reported here — only the ambiguous case (≥2 candidates, none picked).
  */
@@ -327,7 +345,7 @@ export function findAmbiguouslyUnbound(
 }
 
 /**
- * Render the human-readable F15 unbound-discoverability notice as a list of
+ * Render the human-readable unbound-discoverability notice as a list of
  * lines. Shared by the `create` and `add` CLI paths. Returns `[]` when the
  * unbound list is empty (caller prints nothing).
  */
@@ -402,6 +420,8 @@ export interface AddComponentOptions {
   skipProjectCheck?: boolean;
   /** Skip `gco-i18n sync` (used by createProject(), which syncs once at the end) */
   skipI18nSync?: boolean;
+  /** Skip the worker's own smoke test (createProject() renders `e2e/smoke.e2e.test.ts` from the whole component list) */
+  skipSmokeTest?: boolean;
   /** Skip `go mod tidy` for a go component (createProject() passes its `goModTidy: false`) */
   skipGoModTidy?: boolean;
   /**
@@ -453,6 +473,12 @@ export interface AddComponentResult {
    */
   openapiConfigChanged: boolean;
   /**
+   * This add enrolled the component in `release-please-config.json` as a `node` package, whose `release-deps.txt`
+   * `add` does not write: it runs no install, so the lockfile lacks the new importer. The `add` CLI says to run
+   * `scripts/release-deps.mjs` once it has.
+   */
+  releaseDepsPending: boolean;
+  /**
    * Build-output directories deleted in SIBLING website components because the
    * same transition moved their `outDir`. Empty whenever `rebasedFiles` is.
    * See `discardStaleBuildOutput`.
@@ -472,7 +498,7 @@ export interface AddComponentResult {
    */
   staleAfterRebase: string[];
   /**
-   * F15: set when the just-added worker/go component was left unbound by an
+   * Set when the just-added worker/go component was left unbound by an
    * ambiguous DB spec (≥2 DBs of the type it would bind, no explicit
    * binding). The `add` CLI prints a discoverability notice for it.
    * `null` when the component is bound or intentionally stateless.
@@ -683,13 +709,16 @@ export async function addComponent(
   // The catalog entries the files below name, and the product's languages as they stand, both before the first write:
   // the files below add a component and change no existing one's i18n rows, so a row of the project as it stands that
   // refuses would refuse after them too.
+  await assertNamedCatalogsComplete(projectRoot, component);
   const catalogPlan = await checkedCatalogPlan(projectRoot, [
     ...(await componentCatalogNames(component, context)),
     ...(await rootCatalogNames(projectRoot, component, context)),
     ...(gooseVersionDatabases.length > 0 ? [POSTGRES_MIGRATE] : []),
   ]);
   const syncs = component.type !== 'go' && !(options.skipI18nSync ?? false);
-  if (syncs) assertProductSyncable(projectRoot);
+  // One tool for this preflight and the sync at step 9, so the two judge the project alike.
+  const i18nTool = syncs ? await projectI18nTool(projectRoot) : undefined;
+  if (i18nTool !== undefined) assertProductSyncable(projectRoot, i18nTool);
 
   const openapiConfigPath = path.join(projectRoot, OPENAPI_CONFIG_PATH);
   const openapiConfigBefore = await readTextOrNull(openapiConfigPath);
@@ -710,6 +739,10 @@ export async function addComponent(
       });
       await writeWorkerBindingFiles(path.join(projectRoot, componentPath), modules);
       componentFiles.push(...[...modules.keys()].map((rel) => path.join(componentPath, rel)));
+    }
+
+    if (!(options.skipSmokeTest ?? false)) {
+      componentFiles.push(...(await writeWorkerSmokeTest(projectRoot, component, context)));
     }
 
     // 5a. A second website takes the project off the root base, so the websites
@@ -772,7 +805,7 @@ export async function addComponent(
     await appendComponent(projectRoot, manifest, component);
 
     // 9. Write the new component's locale modules, catalogs and format data, and their hashes in the lock.
-    if (syncs) syncProduct(projectRoot);
+    if (i18nTool !== undefined) syncProduct(projectRoot, i18nTool);
     return {
       componentFiles,
       rebasedFiles,
@@ -799,7 +832,7 @@ export async function addComponent(
 
   const openapiConfigChanged = (await readTextOrNull(openapiConfigPath)) !== openapiConfigBefore;
 
-  // F15: report when this worker/go was left unbound by an ambiguous DB spec.
+  // Report when this worker/go was left unbound by an ambiguous DB spec.
   const ambiguouslyUnbound =
     findAmbiguouslyUnbound([component], manifest.spec.databases)[0] ?? null;
 
@@ -811,6 +844,7 @@ export async function addComponent(
     rebasedFiles,
     rewiredFiles,
     openapiConfigChanged,
+    releaseDepsPending: releasesAsNodePackage(component),
     removedBuildOutput,
     removedFiles,
     staleAfterRebase: [
@@ -897,13 +931,14 @@ export const WEBSITE_BASE_STALE_AFTER_REBASE: readonly string[] = [
  * Per-website generated files that become stale when a sole website moves
  * from `/` to `/<name>/`. Unlike the root-level list above, these paths are
  * relative to each existing website because every component owns its own
- * `wrangler.toml`. `public/_headers` is listed only while it survives the
+ * `wrangler.toml` (static mode) or `cloudflare.config.ts` (SSR mode). `public/_headers` is listed only while it survives the
  * transition, that is when it was edited by hand: an unedited one is deleted
  * (`removeUnchangedSoleWebsiteFiles`), since with several websites the build
  * writes the staging rule and the old file would be served as a public asset.
  */
 export const WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
   'wrangler.toml',
+  'cloudflare.config.ts',
   'public/_headers',
 ];
 
@@ -1113,6 +1148,8 @@ export interface AddDatabaseResult {
    * each.
    */
   catalogChanges: CatalogChange[];
+  /** A Postgres database: enrolled as a released `node` package, as `AddComponentResult.releaseDepsPending`. */
+  releaseDepsPending: boolean;
 }
 
 /**
@@ -1219,7 +1256,13 @@ export async function addDatabase(
 
   await appendDatabase(projectRoot, manifest, db);
 
-  return { projectRoot, db, scaffoldedFiles: files, ...withPostgresMigrateChange(catalogPlan.changes) };
+  return {
+    projectRoot,
+    db,
+    scaffoldedFiles: files,
+    releaseDepsPending: db.type === 'postgres' && releasesAsNodePackage(db),
+    ...withPostgresMigrateChange(catalogPlan.changes),
+  };
 }
 
 export interface AddSchemaOptions {
@@ -1311,7 +1354,7 @@ async function assertMigrationImageIsCurrent(
  * 1. Find project root + read manifest
  * 2. Validate DB exists; validate schema not already present
  * 3. Scaffold schema directory
- * 4. For D1: add wrangler.toml binding. For Postgres: refuse `public`,
+ * 4. For D1: add wrangler.toml binding, and render the workflows, whose release migrates each schema. For Postgres: refuse `public`,
  *    names Postgres reserves and a migration image without `--schemas`, add the schema to `tables.ts`, and re-emit the
  *    dev stack's schema services so the next `up` creates and migrates it
  * 5. Append schema name to DB in manifest
@@ -1371,7 +1414,7 @@ export async function addSchema(
     dbName,
     dbPath: db.path,
     schemaName,
-    databases: manifest.spec.databases,
+    databases: manifest.spec.databases.map((d) => (d === db ? { ...db, schemas: [...db.schemas, schemaName] } : d)),
     components: manifest.spec.components,
     hasComponentType: componentTypesPresent(manifest.spec.components),
   };
@@ -1385,6 +1428,7 @@ export async function addSchema(
   if (db.type === 'd1') {
     const wranglerPath = path.join(projectRoot, db.path, 'wrangler.toml');
     await addD1SchemaBinding(wranglerPath, schemaName, dbName);
+    await renderWorkflows(projectRoot, context);
   } else {
     const tablesPath = path.join(projectRoot, db.path, POSTGRES_TABLES_FILE);
     const current = existsSync(tablesPath) ? await readFile(tablesPath, 'utf-8') : undefined;
@@ -1813,6 +1857,7 @@ export async function addI18n(workerName: string, options: AddI18nOptions = {}):
 
   const catalogPlan = await checkedCatalogPlan(projectRoot, plannedPackageNames(files));
   const syncs = !(options.skipI18nSync ?? false);
+  const i18nTool = syncs ? await projectI18nTool(projectRoot) : undefined;
 
   // No preflight before the writes: they change this worker's own rows (its `package.json` gains the part's packages),
   // so the project as it stands can fail a row the writes fix. A refusal in the sync undoes the writes before it
@@ -1821,7 +1866,7 @@ export async function addI18n(workerName: string, options: AddI18nOptions = {}):
     await writeWorkerBindingFiles(workerDir, files);
     await applyCatalogPlan(projectRoot, catalogPlan);
     await recordComponentI18n(projectRoot, manifest, component.name);
-    if (syncs) syncProduct(projectRoot);
+    if (i18nTool !== undefined) syncProduct(projectRoot, i18nTool);
   };
   await (syncs ? withRollback(projectRoot, write) : write());
 
@@ -1854,6 +1899,8 @@ export interface AddDurableObjectResult {
   keptFiles: string[];
   /** Every line a new host wrote into the project's default catalog; the `add` CLI prints each. Empty otherwise. */
   catalogChanges: CatalogChange[];
+  /** A new host: enrolled as a released `node` package, as `AddComponentResult.releaseDepsPending`. False otherwise. */
+  releaseDepsPending: boolean;
 }
 
 /**
@@ -1891,6 +1938,7 @@ export async function addDurableObject(
       writtenFiles: result.scaffoldedFiles,
       keptFiles: [],
       catalogChanges: result.catalogChanges,
+      releaseDepsPending: result.releaseDepsPending,
     };
   }
   if (!isHost(existing)) {
@@ -1935,5 +1983,6 @@ export async function addDurableObject(
     writtenFiles: [...modules.keys(), ...files.keys()].map((rel) => path.join(host.path, rel)),
     keptFiles: adding && !writesClassModule(modules, className) ? [path.join(host.path, classModuleFile(className))] : [],
     catalogChanges: [],
+    releaseDepsPending: false,
   };
 }

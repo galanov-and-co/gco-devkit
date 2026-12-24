@@ -8,8 +8,7 @@ until a harness acknowledges the start, retries a vendor's passing failure, logs
 streams the events, the text and a final `done` or `error`. `image()` is its counterpart for images: it starts one
 job on fal's queue, with no session, and returns the job to read, wait for or cancel ([Media](#media)).
 
-Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
-RFC and decisions it links.
+Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus.
 
 **Requires Node >= 22.19.0.** The root entry, `dist/server.js`, is the server build;
 a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-edge)).

@@ -89,8 +89,7 @@ describe('the emitted gate reads catalogs.expo the same way a real YAML parser d
     // A bare `[^\s#]+` value branch is a silent catch-all for every quoted shape
     // that failed to close: `'~7.11.0` matches it verbatim, stray quote included,
     // and the gate then grades a spec no catalog ever held. Each of these is a
-    // could-not-run, never a guess — the same fail-closed reading the root
-    // maturity-gate guard's `stripInlineComment` takes.
+    // could-not-run, never a guess.
     const source = (await readFile(WORKSPACE_SOURCE, 'utf-8')).split('\n');
     const at = source.findIndex(
       (line) => line.startsWith('    ') && line.includes("'@sentry/react-native'"),

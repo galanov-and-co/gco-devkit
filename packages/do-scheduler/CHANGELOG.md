@@ -17,9 +17,7 @@
 
 ### Bug Fixes
 
-* **create-gco-app:** bind no D1 to a host implicitly, and match add to create ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
 * **do-scheduler:** count an unknown task's row as run only when its write lands ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
-* **gco-doctor:** derive binding env names as create-gco-app does, and create D1s in enam ([ea7058d](https://github.com/galanov-and-co/gco-devkit/commit/ea7058d4d18fc1f9dc4438336aef2193a2130533))
 
 ## [1.1.0](https://github.com/galanov-and-co/gco-devkit/compare/do-scheduler-v1.0.0...do-scheduler-v1.1.0) (2026-12-10)
 

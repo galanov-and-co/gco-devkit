@@ -18,13 +18,15 @@
  * - One image file builds at a time per Docker engine. Each image file takes its turn in a
  *   `beforeAll` of its own ({@link takeImageFileTurn}, timeout {@link IMAGE_FILE_HOOK_TIMEOUT_MS}):
  *   it waits while another run is inside an image file, then needs {@link IMAGE_FILE_NEED_GB} free,
- *   or the figure the file passes to `reserveImageFile({ needGb })` (52 GB for the e2e file, 10 GB
+ *   or the figure the file passes to `reserveImageFile({ needGb })` (35 GB for the e2e file, 10 GB
  *   for the visual file),
  *   or fails with the shortfall. The wait never counts against a build's or a test's own timeout,
  *   and while the file holds its turn its builds ask Docker nothing about it.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
- *   holds one file's layers at most. Within a file every layer stays: the e2e row rebuilds its
- *   website from its own `pnpm install` layer, and asserts the rebuild finds it cached.
+ *   holds one file's layers at most. Within a file every layer stays, unless the file names the
+ *   services it builds again (`startLiveStack`'s `rebuilds`): then {@link emptyAcceptanceBuilder}
+ *   runs after each batch of the others. The e2e row names its website and its API Worker, and
+ *   asserts that the website's rebuild finds its `pnpm install` layer cached.
  * - BuildKit's GC caps the builder at {@link BUILDER_MAX_USED_MB}, above the largest file's cache.
  *   Its free-space floor is off: it counts every session's data on the disk.
  *
@@ -65,6 +67,7 @@ export const BUILDX_BUILDER_ENV = 'BUILDX_BUILDER';
  * evicted its website's `pnpm install` layer, and the rebuild that asserts the layer cached failed
  * (gco-devkit#1915). Left to grow, its cache reached 26.79GB on CI and 24.04GB locally, both on runs
  * that did not finish (gco-devkit#1930), so 30,000 is a margin over figures that are not yet a peak.
+ * That file now empties its builder between batches and held 10.68GB at most (2026-12-16).
  */
 export const BUILDER_MAX_USED_MB = 30_000;
 
@@ -85,12 +88,11 @@ export const BUILDER_MIN_FREE_MB = 0;
 export const IMAGE_FILE_NEED_GB = 30;
 
 /**
- * The free Docker disk the e2e row's file needs, in GB. In November it took 27.3 and 27.4 GB (see
- * the PR for #1249). Measured again with its cache left to grow: the eight images loaded before the
- * disk filled took 19.8 GB, beside a cache of 24 GB and more (gco-devkit#1930). So 52 is
- * {@link BUILDER_MAX_USED_MB}'s 30 GB plus about 22 GB of images.
+ * The free Docker disk the e2e row's file needs, in GB. From its turn to its peak it took 29.5 GB on
+ * CI (2026-12-16): its ten images in one copy, the cache of the two services it builds again, and the
+ * stack's volumes. 35 leaves a margin over that one run.
  */
-export const E2E_IMAGE_FILE_NEED_GB = 52;
+export const E2E_IMAGE_FILE_NEED_GB = 35;
 
 /** How long a file's first build waits for another run's image file before it fails. */
 export const DISK_WAIT_MS = 30 * 60_000;
@@ -970,6 +972,31 @@ function recordTurn(builder: string): void {
 }
 
 /**
+ * Empty the run's builder between two builds of one file, for a layer no later build of the file
+ * reads: the daemon's store already holds the image it was built for (`default-load`). The container
+ * keeps running, so the file keeps its turn. Only ever a builder this harness named, as
+ * {@link pruneAcceptanceBuilder}. A prune that fails is logged, not thrown: it costs disk, no check.
+ */
+export async function emptyAcceptanceBuilder(
+  name: string | undefined,
+  when: string,
+  run: DockerRunner = runDocker,
+): Promise<void> {
+  if (name === undefined || parseBuilderOwner(name) === undefined) return;
+  const prune = await run(
+    ['buildx', 'prune', '--builder', name, '--all', '--force'],
+    REMOVE_TIMEOUT_MS,
+  );
+  const total = /Total:\s*(\S+)/.exec(prune.output)?.[1];
+  if (prune.exitCode === 0)
+    console.log(`[build-cache] pruned builder ${name} ${when}: ${total ?? '?'}`);
+  else
+    console.warn(
+      `[build-cache] could not prune builder ${name} (exit ${prune.exitCode}):\n${prune.output.slice(-2000)}`,
+    );
+}
+
+/**
  * When a file ends: empty the run's builder and stop its container, so the next file starts with
  * no cache and the running containers name the runs inside an image file. A no-op for a builder
  * this harness did not name, and while the container is not running (the file built nothing).
@@ -983,17 +1010,7 @@ export async function pruneAcceptanceBuilder(
 ): Promise<boolean> {
   if (name === undefined || parseBuilderOwner(name) === undefined) return false;
   if (!(await builderIsRunning(name, run, sleep))) return false;
-  const prune = await run(
-    ['buildx', 'prune', '--builder', name, '--all', '--force'],
-    REMOVE_TIMEOUT_MS,
-  );
-  const total = /Total:\s*(\S+)/.exec(prune.output)?.[1];
-  if (prune.exitCode === 0)
-    console.log(`[build-cache] pruned builder ${name} after the file: ${total ?? '?'}`);
-  else
-    console.warn(
-      `[build-cache] could not prune builder ${name} (exit ${prune.exitCode}):\n${prune.output.slice(-2000)}`,
-    );
+  await emptyAcceptanceBuilder(name, 'after the file', run);
   const stop = await run(['buildx', 'stop', name], DOCKER_CALL_TIMEOUT_MS);
   if (stop.exitCode !== 0) {
     console.warn(

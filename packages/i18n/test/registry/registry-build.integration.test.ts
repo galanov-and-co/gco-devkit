@@ -94,7 +94,7 @@ describe('registryParentLocales keeps every kind of CLDR parent from a registry 
   });
 });
 
-describe('the plural locales (decisions.md PD-140)', () => {
+describe('the plural locales', () => {
   const claims = readPluralClaims();
   const needing = source.languages
     .filter((l) => l.plurals === 'cldr' && ENGINES.some((engine) => (claims[engine]?.[l.code] ?? 'unclaimed') === 'unclaimed'))

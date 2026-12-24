@@ -1,10 +1,10 @@
 /**
  * Scenario matrix for the scaffold-and-execute acceptance suite.
  *
- * Two layers, by cost (execution plan §6):
+ * Two layers, by cost:
  *
  *  - structure (structural, no install) iterates **all 13** entries of `SCENARIOS` —
- *    the 12 §9 verification scenarios:
+ *    the 12 verification scenarios:
  *
  *      root-only, single-worker, worker-plus-d1, multi-worker, go-only, multi-go,
  *      website-only, multi-website, single-postgres, multi-schema-d1,
@@ -13,7 +13,7 @@
  *    plus `full-multi-stack`, which structure sweeps as well because it is the only
  *    scenario with two instances of every multi-instance type.
  *
- *    The 13th §9 shape, `multi-postgres`, is in `REFUSED_SCENARIOS`: a project
+ *    The 13th shape, `multi-postgres`, is in `REFUSED_SCENARIOS`: a project
  *    has one Postgres database, so the scaffolder must refuse it by name. So is
  *    `full-multi-stack-two-postgres`, the superset's shape before that rule.
  *
@@ -33,7 +33,7 @@
  *
  *    Rationale: run check tests are scenario-agnostic — `worker eslint` doesn't
  *    care if there are 1 or 3 other components in the scaffold, only that a
- *    worker exists to lint. The per-instance assertions F13/F15 need ≥2
+ *    worker exists to lint. The per-instance assertions need ≥2
  *    instances of each multi-type, which `full-multi-stack` provides.
  *
  * The last slot is `full-multi-stack`, NOT the `one-schema-d1` placeholder
@@ -118,7 +118,7 @@ const FULL_MULTI_STACK_COMPONENTS: readonly ScenarioComponent[] = [
 ];
 
 /**
- * The 12 §9 verification scenarios the scaffolder accepts (structure-tier
+ * The 12 verification scenarios the scaffolder accepts (structure-tier
  * matrix) plus `full-multi-stack` (the build/run superset) — **13** in total. Re-scaffold each
  * into its own isolated temp dir (NOT the shared `.scaffolded-dev-app/`).
  *

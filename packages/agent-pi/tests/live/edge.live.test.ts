@@ -1,4 +1,4 @@
-// The edge build's live case (phase-7-edge.md, step 7): the Worker of tests/live/edge-worker, built as Wrangler
+// The edge build's live case: the Worker of tests/live/edge-worker, built as Wrangler
 // builds one for upload and run by Miniflare in this process, on the owner's fal key passed as a binding beside
 // decoy bindings: `FAL_KEY`, `OPENROUTER_API_KEY` and the three variables the `openai` client reads. Every request
 // the Worker sends leaves through the outbound service here, which logs its method, URL, header names and

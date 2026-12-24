@@ -78,6 +78,8 @@ export interface ProbeVerdict {
   readonly present: boolean;
   /** Why the capability reads absent: what the check did and what it saw. Set whenever `present` is false. */
   readonly cause?: string;
+  /** True when the check could not run, so `present: false` says nothing about the capability. */
+  readonly unprobed?: true;
 }
 
 interface CapabilityProbe {
@@ -192,6 +194,36 @@ export function dindProbeCommand(dir: string): readonly [string, ...string[]] {
   ];
 }
 
+/** The pauses before each retry of the image pull: the registry's quota is counted per minute. */
+const DIND_PULL_RETRY_PAUSES_MS = [20_000, 60_000] as const;
+
+/** Blocks this process for `ms`: the probes run synchronously, while a test file is collected. */
+function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Makes `DIND_PROBE_IMAGE` present on the daemon, pulling it only where it is missing, and returns the verdict when it
+ * cannot. Apart from the `docker run`, so that a slow or refused pull on a fresh host is retried, and one that keeps
+ * failing reads as unprobed, not as a daemon that cannot bind-mount. An inspect that fails for any other reason (no
+ * daemon) is not retried.
+ */
+function pullDindProbeImage(run: ProbeRunner, sleep: (ms: number) => void): ProbeVerdict | undefined {
+  const inspected = run(['docker', 'image', 'inspect', '--format', '{{.Id}}', DIND_PROBE_IMAGE], { timeoutMs: 120_000 });
+  if (inspected.ok) return undefined;
+  if (!/no such image/i.test(inspected.cause)) return { present: false, cause: inspected.cause };
+  for (let attempt = 0; ; attempt += 1) {
+    const pulled = run(['docker', 'pull', '--quiet', DIND_PROBE_IMAGE], { timeoutMs: 300_000 });
+    if (pulled.ok) return undefined;
+    const wait = DIND_PULL_RETRY_PAUSES_MS[attempt];
+    if (wait === undefined) {
+      const cause = `pulling the probe image failed ${String(attempt + 1)} times, the last: ${pulled.cause}`;
+      return { present: false, cause, unprobed: true };
+    }
+    sleep(wait);
+  }
+}
+
 /** Undo mountinfo's octal escapes (`\\040` for a space). */
 function unescapeMountField(field: string): string {
   return field.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(Number.parseInt(octal, 8)));
@@ -235,6 +267,14 @@ function readMountinfo(): string | null {
 /** The most of a container's unexpected output a cause quotes. */
 const OUTPUT_QUOTE_CHARS = 200;
 
+/** What `dindVisible` reads from this host unless a test gives it. */
+interface DindProbeOptions {
+  /** A `/proc/self/mountinfo` text, or `null` for none. */
+  readonly mountinfo?: string | null;
+  /** Waits between two pulls of the image. */
+  readonly sleep?: (ms: number) => void;
+}
+
 /**
  * `docker-dind`: a file written on this host, under the base every scaffold lives in, is visible to a container
  * the daemon runs with that directory bind-mounted. The run tier's containers mount scaffold directories
@@ -243,13 +283,16 @@ const OUTPUT_QUOTE_CHARS = 200;
  *
  * An absent verdict names the directory it used, the mount that directory lies on in this process (Linux), and what
  * the container did: a daemon without the bind creates an empty directory at the path, so `cat` exits 1 with "No such
- * file"; a slow daemon times out; a refused pull or an unreachable daemon exits with docker's own stderr.
+ * file"; a slow daemon times out. The image is pulled first, so a pull that fails says so and an unreachable daemon
+ * answers with docker's own stderr, both without a marker.
  */
 export function dindVisible(
   run: ProbeRunner,
   base: string = suiteBase().dir,
-  mountinfo: string | null = readMountinfo(),
+  { mountinfo = readMountinfo(), sleep = pause }: DindProbeOptions = {},
 ): ProbeVerdict {
+  const unpulled = pullDindProbeImage(run, sleep);
+  if (unpulled !== undefined) return unpulled;
   let dir: string | undefined;
   try {
     const token = randomUUID();
@@ -261,7 +304,6 @@ export function dindVisible(
     }
     const mount = mountinfo === null ? undefined : mountCovering(mountinfo, dir);
     const where = `marker in ${dir}${mount === undefined ? '' : `, on mount ${mount}`}`;
-    // A first pull of the image fits in this; a daemon that cannot answer does not.
     const outcome = run(dindProbeCommand(dir), { timeoutMs: 120_000 });
     if (!outcome.ok) return { present: false, cause: `${where}: ${outcome.cause}` };
     if (outcome.stdout.trim() === token) return { present: true };
@@ -304,8 +346,8 @@ export function planInstallLocations(plan: string): string[] {
 
 /**
  * `browsers`: every component of the scaffolds' Playwright Chromium (the browser, its headless shell, ffmpeg) is
- * installed where that Playwright looks for it — `PLAYWRIGHT_BROWSERS_PATH` when set, as on the fleet's runner
- * image, its per-user cache otherwise — each with the `INSTALLATION_COMPLETE` marker Playwright writes last.
+ * installed where that Playwright looks for it — `PLAYWRIGHT_BROWSERS_PATH` when set, as on an image that bakes its
+ * browsers, its per-user cache otherwise — each with the `INSTALLATION_COMPLETE` marker Playwright writes last.
  * The frontend a11y rows run axe in that host Chromium. No browser is downloaded: `--dry-run` only prints the plan,
  * so a host without it reads absent. `npx` may still fetch the `playwright` package itself when it is not cached.
  */
@@ -470,14 +512,16 @@ export function parseSharedVerdicts(raw: string | undefined): ReadonlyMap<Capabi
   if (unknownIds.length > 0) throw new Error(`${PROBE_VERDICTS_ENV}: unknown capability ${unknownIds.join(', ')}`);
   const verdicts = new Map<Capability, ProbeVerdict>();
   for (const id of ALL_CAPABILITIES) {
-    const v = record[id] as { present?: unknown; cause?: unknown } | null | undefined;
+    const v = record[id] as { present?: unknown; cause?: unknown; unprobed?: unknown } | null | undefined;
     const valid =
       v !== null &&
       typeof v === 'object' &&
       typeof v.present === 'boolean' &&
-      (v.present ? v.cause === undefined : typeof v.cause === 'string');
+      (v.present ? v.cause === undefined : typeof v.cause === 'string') &&
+      (v.unprobed === undefined || (v.unprobed === true && !v.present));
     if (!valid) throw new Error(`${PROBE_VERDICTS_ENV}: ${id} has no valid verdict: ${JSON.stringify(v)}`);
-    verdicts.set(id, v.present ? { present: true } : { present: false, cause: v.cause as string });
+    const absent = { present: false, cause: v.cause as string, ...(v.unprobed === true && { unprobed: true as const }) };
+    verdicts.set(id, v.present ? { present: true } : absent);
   }
   return verdicts;
 }
@@ -551,11 +595,18 @@ export interface CapabilityEnvironment {
   readonly present: (capability: Capability) => boolean;
   /** Why an absent capability reads absent, when the probe said. */
   readonly cause?: (capability: Capability) => string | undefined;
+  /** True when the probe could not run, so the capability is not known to be absent. */
+  readonly unprobed?: (capability: Capability) => boolean;
 }
 
 /** This process's environment: `GCO_ACCEPTANCE_CAPS` plus the cached probes. */
 export function hostCapabilityEnvironment(): CapabilityEnvironment {
-  return { declared: declaredCapabilities(), present: has, cause: (c) => detect(c).cause };
+  return {
+    declared: declaredCapabilities(),
+    present: has,
+    cause: (c) => detect(c).cause,
+    unprobed: (c) => detect(c).unprobed === true,
+  };
 }
 
 /** The message a declared-but-absent capability fails the run with. */
@@ -565,15 +616,16 @@ function declaredButAbsentMessage(
   env: CapabilityEnvironment,
 ): string {
   const labels = absent.map((c) => `"${c}" (${capabilityLabel(c)})`).join(', ');
+  const unprobed = (c: Capability): boolean => env.unprobed?.(c) === true;
   return [
     `[acceptance] ${scope} requires ${labels}, DECLARED in ${CAPABILITIES_ENV} ` +
-      `but ABSENT on this host.`,
+      `but ${absent.every(unprobed) ? 'COULD NOT BE PROBED' : 'ABSENT'} on this host.`,
     `A declared capability must be present: gating it into a skip would let this`,
     `file report green having executed none of its tests.`,
     `Fix the environment, or drop ${absent.map((c) => `"${c}"`).join(', ')} from ` +
       `${CAPABILITIES_ENV} to accept the skips.`,
     `  declared: ${[...env.declared].join(', ') || '(none)'}`,
-    ...absent.map((c) => `  why "${c}" is absent: ${env.cause?.(c) ?? '(the probe gave no cause)'}`),
+    ...absent.map((c) => `  why "${c}" ${unprobed(c) ? 'could not be probed' : 'is absent'}: ${env.cause?.(c) ?? '(the probe gave no cause)'}`),
   ].join('\n');
 }
 

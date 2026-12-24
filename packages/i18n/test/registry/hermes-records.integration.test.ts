@@ -4,6 +4,8 @@
  * `DATE_CALENDARS` names, printed in the app: each must print its calendar's year. And every Hermes record was
  * measured on the Hermes that create-gco-app's `react-native` (held to `catalog:expo`) builds an app with, as WebKit's
  * record is held to Playwright's build: an Expo or React Native bump that moves Hermes is red until both re-probes run.
+ * The two verdict records judge FormatJS's classes on Hermes, so each names its FormatJS releases and the README
+ * publishes them. A FormatJS move asks for no re-probe here.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -131,5 +133,26 @@ describe('the Hermes records’ release', () => {
       .filter(([, build]) => release(build) !== hermes)
       .map(([record, build]) => `${record}: ${String(release(build))}`);
     expect(stale, `create-gco-app's react-native builds Hermes ${hermes}; re-probe ${HERMES_REPROBE}`).toEqual([]);
+  });
+});
+
+describe('the Hermes records’ FormatJS', () => {
+  it('is all seven releases in each record, as the README publishes them', () => {
+    const { devDependencies } = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
+      devDependencies: Record<string, string>;
+    };
+    const packages = Object.keys(devDependencies).filter((name) => name.startsWith('@formatjs/intl-')).sort();
+    expect(packages).toHaveLength(7);
+    const recorded = PLATFORMS.map((platform) => {
+      const record = JSON.parse(readFileSync(path.join(PROBE_DIR, `hermes-${platform}.json`), 'utf8')) as { formatjs?: Record<string, string> };
+      return record.formatjs ?? {};
+    });
+    for (const formatjs of recorded) expect(Object.keys(formatjs).sort()).toEqual(packages);
+    const readme = readFileSync(path.join(PACKAGE_ROOT, 'README.md'), 'utf8');
+    const [, ios, android] = /\*\*Hermes verdicts probed on:\*\*\s+iOS\s([^;]+);\s+Android\s([^;]+?)\.\s/u.exec(readme) ?? [];
+    const published = [ios, android].map((list) =>
+      Object.fromEntries([...(list ?? '').matchAll(/\b(intl-[a-z]+)\s+(\d+\.\d+\.\d+)/gu)].map(([, name, version]) => [`@formatjs/${name}`, version])),
+    );
+    expect(published).toEqual(recorded);
   });
 });

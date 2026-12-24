@@ -1,5 +1,5 @@
 // The live readers `schema verify` and `schema apply` hand to `diffSchema`: one aliased
-// GraphQL request per surface (plan step 2.6).
+// GraphQL request per surface.
 //
 // | Request | Surface |
 // |---|---|
@@ -339,7 +339,7 @@ export async function readLiveStore({
       message: [
         `issues schema: could not read the built-in workflows of ${projectName}, so nothing was compared.`,
         // Only when GitHub's refusal establishes it: a transport failure, a rate limit or an
-        // empty reply says nothing about the token's permissions (review 1 S1).
+        // empty reply says nothing about the token's permissions.
         ...(listedWorkflows.errors.some((error) => error.type === 'FORBIDDEN')
           ? ['  An App installation token needs Projects: write to read them; GitHub refuses them under Projects: read.']
           : []),

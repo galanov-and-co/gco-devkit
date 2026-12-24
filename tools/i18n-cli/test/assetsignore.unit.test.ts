@@ -1,5 +1,5 @@
 /**
- * The `.assetsignore` sync writes, run through the matcher wrangler applies to it (decisions.md PD-114).
+ * The `.assetsignore` sync writes, run through the matcher wrangler applies to it.
  *
  * wrangler 4.x bundles `ignore` 5.3.1 (`wrangler-dist/cli.js`, `node_modules/.pnpm/ignore@5.3.1`, checked at wrangler
  * 4.124.0), and `createAssetsIgnoreFunction` builds it as below: `ignore().add()` over three metafile patterns and the

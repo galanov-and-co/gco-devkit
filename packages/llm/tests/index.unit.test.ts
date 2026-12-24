@@ -10,10 +10,10 @@ describe('index (public surface)', () => {
     // resultSizeMeta is the one deliberate exception to "no vendor-flavoured
     // export" below — a caller running its own MCP server needs the same
     // Claude `anthropic/maxResultSizeChars` conversion this package already
-    // applies inbound (C7 of the wiki retrieval follow-up plan, gco-devkit#403).
+    // applies inbound.
     expect(typeof pkg.resultSizeMeta).toBe('function');
     // No other vendor-flavoured export leaks through: effort.ts and usage.ts
-    // are internal plumbing for prompt.ts (Phase 2), never a caller's concern.
+    // are internal plumbing for prompt.ts, never a caller's concern.
     expect('toClaude' in pkg).toBe(false);
     expect('toCodex' in pkg).toBe(false);
     expect('normalise' in pkg).toBe(false);

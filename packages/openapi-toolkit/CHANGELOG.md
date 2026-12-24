@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.4](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v4.0.3...openapi-toolkit-v4.0.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* **openapi-toolkit:** write the edge.errors.ts a Worker's contract imports ([166b447](https://github.com/galanov-and-co/gco-devkit/commit/166b447b74a6f86a19930a9caf0887b1da649413)), refs [#1715](https://github.com/galanov-and-co/gco-devkit/issues/1715)
+
 ## [4.0.3](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v4.0.2...openapi-toolkit-v4.0.3) (2026-12-15)
 
 

@@ -24,7 +24,7 @@
  * A devkit-owned unit test rather than a structure-tier acceptance test: it reads
  * `DEVKIT_ROOT` only and never a generated scaffold, so it belongs where the
  * default `pnpm test` gates it on every pull request
- * (`devkit/how-to/update-acceptance-suite.md`, "Tiering"). It imports the LEAF
+ * (`devkit/rules/acceptance-suite.md` §6). It imports the LEAF
  * harness module for the root path, never `harness/index.ts`, whose barrel
  * installs process-level signal handlers at import time.
  */

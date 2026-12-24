@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * The acceptance records of a Renovate branch: which ones may change, and the push of the bot's commit that changes
- * them.
+ * them. The weekly release-age cleanup's branch (`CLEANUP_BRANCH`) gets the same treatment: it deletes expired
+ * exceptions from the scaffold's workspace template, which changes the records just as a catalog move does.
  *
  *   node tools/create-gco-app/scripts/renovate-records.mjs changed
  *   node tools/create-gco-app/scripts/renovate-records.mjs check --sources
@@ -10,7 +11,8 @@
  *
  * Run from the repository root. Every input is an environment variable: `HEAD_SHA` (the Renovate commit), and for
  * `push` also `HEAD_BRANCH` and `TREE`; `RECORDS_READ_TOKEN` and `RECORDS_PUSH_TOKEN` are the two credentials;
- * `GITHUB_OUTPUT` and `RUNNER_TEMP` are the runner's own.
+ * `GITHUB_OUTPUT` and `RUNNER_TEMP` are the runner's own. The push workflow sets both to its job's built-in token, the
+ * one credential it holds; they stay two variables so that each reaches only the calls listed under CREDENTIALS.
  *
  * WHY TWO WORKFLOWS USE IT. A Renovate branch is untrusted code: installing it runs the bumped packages' install
  * scripts, and writing the records loads them again. `devkit-renovate-records.yml` runs that code with no secret and
@@ -34,7 +36,11 @@
  *   Admitted, it lets the hashes of `wrangler.toml` items change too.
  * - `push`: re-checks `TREE` against `HEAD_SHA` with the same comparison, commits it as the records bot on top of
  *   `HEAD_SHA` and pushes it with a lease on `HEAD_SHA`, so a branch Renovate moved or deleted since is never
- *   overwritten. `--dry-run` runs all of it with `git push --dry-run`.
+ *   overwritten. `--dry-run` runs all of it with `git push --dry-run`. A push made with the built-in token gets pull
+ *   request runs triggered by `github-actions[bot]`, which this public repository holds for approval, so the checks
+ *   run only once gco-portfolio's scheduled job closes and reopens the pull request with the GCO App's token; the
+ *   commit's author, the records bot, is what tells every records run and Renovate itself that the commit is not
+ *   Renovate's.
  *
  * A refusal or a failure exits 1; a branch that moved or was deleted before the push is a race, not a failure, and
  * exits 0 with a notice.
@@ -65,7 +71,11 @@ import { fileURLToPath } from 'node:url';
 /** The file whose hashes the records workflows rewrite, from the repository root. */
 export const SCAFFOLD_LIST = 'tools/create-gco-app/acceptance/inventory/scaffold-list.json';
 
-/** The records bot: the GitHub App's bot user. Renovate's own author differs, and `renovate.json` ignores this one. */
+/**
+ * The records bot: the commit author of every records commit, the GitHub App's bot user, whichever token pushes the
+ * commit. Renovate's own author differs, `renovate.json` ignores this one, and both records workflows skip a head
+ * commit it wrote.
+ */
 export const BOT_NAME = 'galanov-and-co-bot[bot]';
 export const BOT_EMAIL = '329586839+galanov-and-co-bot[bot]@users.noreply.github.com';
 
@@ -88,6 +98,8 @@ const CGA = 'tools/create-gco-app';
 export const RECORDS_MAP = Object.freeze([
   // The npm manager reads the pnpm catalogs; `templates/root/pnpm-workspace.yaml.eta` renders them.
   { source: `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`, generated: ['pnpm-workspace.yaml'] },
+  // The npm manager reads `packageManager`; `templates/root/package.json.eta` renders it.
+  { source: `${CGA}/dependencies/package-manager/package.json`, generated: ['package.json'] },
   // The gomod manager. `go.mod.eta` and `.golangci.yml.eta` both read its `go` line.
   { source: `${CGA}/dependencies/go/go.mod`, generated: ['go.mod', '.golangci.yml'] },
   // The preset's regex managers: the scanner images in the root scripts, `vrt-runner` in the website's.
@@ -101,8 +113,10 @@ export const RECORDS_MAP = Object.freeze([
   { source: `${CGA}/templates/components/worker/base/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/d1/Dockerfile.eta`, generated: ['Dockerfile'] },
   { source: `${CGA}/templates/databases/postgres/Dockerfile.eta`, generated: ['Dockerfile'] },
+  // Not a Renovate source: gco-portfolio's `release-age-exceptions.yml` deletes the expired exceptions it carries.
+  { source: `${CGA}/templates/root/pnpm-workspace.yaml.eta`, generated: ['pnpm-workspace.yaml'] },
   // The github-actions manager and the preset's `renovate-version` manager: the plain (not `.eta`) workflow templates.
-  ...['check-overrides', 'cleanup-storage', 'issue-reference', 'renovate', 'renovate-config'].map((name) => ({
+  ...['check-overrides', 'cleanup-storage', 'issue-reference', 'release-deps', 'renovate', 'renovate-config'].map((name) => ({
     source: `${CGA}/templates/.github/workflows/common/${name}.yml`,
     generated: [`.github/workflows/${name}.yml`],
   })),
@@ -244,18 +258,21 @@ function requireSha(name) {
   return value;
 }
 
-/** A `renovate/` branch name git accepts as a ref and a refspec cannot misread. */
+/** The branch gco-portfolio's `release-age-exceptions.yml` opens gco-devkit's clean-up pull request from. */
+export const CLEANUP_BRANCH = 'release-age-exceptions/remove';
+
+/** A `renovate/` branch name, or `CLEANUP_BRANCH`, that git accepts as a ref and a refspec cannot misread. */
 function requireBranch() {
   const value = process.env['HEAD_BRANCH'] ?? '';
   const valid =
-    value.startsWith('renovate/') &&
+    (value.startsWith('renovate/') || value === CLEANUP_BRANCH) &&
     /^[A-Za-z0-9._/-]+$/.test(value) &&
     !value.includes('..') &&
     !value.includes('//') &&
     !value.endsWith('/') &&
     !value.endsWith('.lock') &&
     !value.split('/').some((part) => part.startsWith('.'));
-  if (!valid) throw new Refusal(`HEAD_BRANCH is not a renovate/ branch name: '${value}'`);
+  if (!valid) throw new Refusal(`HEAD_BRANCH is neither a renovate/ branch name nor ${CLEANUP_BRANCH}: '${value}'`);
   return value;
 }
 

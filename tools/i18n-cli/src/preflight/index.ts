@@ -124,7 +124,7 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
       fix: 'write the product brief.',
     });
   }
-  // A file git left conflict markers in is a merge's: a plain restore fails on the unmerged path (decisions.md PD-12).
+  // A file git left conflict markers in is a merge's: a plain restore fails on the unmerged path.
   const merge = { problem: 'has merge conflict markers.', fix: TAKE_ONE_SIDE };
   for (const [tag, catalog] of product.catalogs) {
     if (typeof catalog === 'string') {
@@ -163,7 +163,7 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
 /**
  * The rows, in the order they are reported: versions, spec, owned files, catalogs, language files. `components` (`sync
  * --component`) narrows the Versions row to the named components: an image's build context holds its own component
- * alone. The other rows judge the whole product (decisions.md PD-114).
+ * alone. The other rows judge the whole product.
  */
 export function preflight(product: Product, command: Command, options: { readonly components?: readonly string[] } = {}): Preflight {
   const spec = resolveSpec(product, 'development');
@@ -184,7 +184,7 @@ export function preflight(product: Product, command: Command, options: { readonl
     problems.push(...ownedProblems(product, product.lock, { languages, regenerate }));
   }
   problems.push(...catalogs.problems);
-  // sync writes the missing files (decisions.md PD-14).
+  // sync writes the missing files.
   if (command !== 'sync') {
     for (const tag of languages) {
       if (tag !== 'en' && !product.catalogs.has(tag)) {

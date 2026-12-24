@@ -5,7 +5,6 @@ import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 import {
   DEPENDENCY_OVERRIDES,
-  PEER_ALLOWANCES,
   getDependencySources,
   overridesFor,
 } from './sources.js';
@@ -194,44 +193,28 @@ describe('dependency sources', () => {
     expect(read).toEqual(ties);
   });
 
-  // GHSA-c6wh-w8c3-cv3g affects every glob below 14.0.6, and 7.x has no fix. A website's
-  // @lhci/cli 0.16.1 declares chrome-launcher ^0.13.4, whose rimraf 3 calls glob 7's
-  // callback API. chrome-launcher 0.14.0 dropped rimraf, and 0.15.2 is the newest
-  // CommonJS release (1.x is ESM only). lhci calls only `Launcher.getInstallations()`.
-  it('floors chrome-launcher under @lhci/cli past the rimraf 3 that brings glob 7 (GHSA-c6wh-w8c3-cv3g)', () => {
-    const launcher = DEPENDENCY_OVERRIDES.filter((o) => o.selector === '@lhci/cli>chrome-launcher');
-    expect(launcher.map((o) => o.floor)).toEqual(['^0.15.2']);
-    const floor = launcher[0]?.floor ?? '';
-    // Non-vacuity: lhci's own range admits only the rimraf 3 line.
-    expect(semver.satisfies('0.13.4', '^0.13.4')).toBe(true);
-    expect(semver.satisfies('0.14.0', '^0.13.4')).toBe(false);
-    for (const withRimraf of ['0.13.4', '0.13.5']) {
-      expect(semver.satisfies(withRimraf, floor)).toBe(false);
-    }
-    expect(semver.satisfies('0.15.2', floor)).toBe(true);
-    expect(semver.satisfies('1.0.0', floor)).toBe(false);
-  });
-
   // GHSA-2xp8-p559-r942 affects css-what from 2.0.0, GHSA-9j36-46c5-8qff and GHSA-4x64-245j-54h4
-  // from 3.0.0, all below 8.1.0. A website's astro brings svgo 4.1.0 (the newest), which declares
-  // css-what ^7 itself and through css-select 6.0.0, and a mobile app's react-native-svg brings
-  // css-select 5, which declares ^6.1.0, so no in-range update reaches the fix.
-  it('floors css-what under svgo 4, css-select 6 and css-select 5 at 8.1.0 (GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4)', () => {
-    const cssWhat = DEPENDENCY_OVERRIDES.filter((o) => o.selector.endsWith('>css-what'));
-    expect(cssWhat.map((o) => [o.selector, o.floor])).toEqual([
+  // from 3.0.0, all below 8.1.0. GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf, with four more,
+  // affect domutils up to 4.0.2. svgo 4 and react-native-svg 15 reach both through css-select 6
+  // and 5, which cannot run on domutils 4, so css-select itself moves to 7.
+  it('floors css-what, css-select and domutils under svgo 4, react-native-svg 15 and htmlparser2 9', () => {
+    const floors = DEPENDENCY_OVERRIDES.filter((o) => /css-what|css-select|domutils/.test(o.selector));
+    expect(floors.map((o) => [o.selector, o.floor])).toEqual([
       ['svgo@4>css-what', '^8.1.0'],
-      ['css-select@6>css-what', '^8.1.0'],
-      ['css-select@5>css-what', '^8.1.0'],
+      ['svgo@4>css-select', '^7.0.0'],
+      ['htmlparser2@9>domutils', '^4.1.2'],
+      ['react-native-svg@15>css-select', '^7.0.0'],
     ]);
-    // Non-vacuity: no parent's own range admits the fix.
-    expect(semver.satisfies('8.1.0', '^7.0.0')).toBe(false);
-    expect(semver.satisfies('8.1.0', '^6.1.0')).toBe(false);
-    for (const { floor } of cssWhat) {
-      for (const affected of ['6.2.2', '7.0.0', '8.0.0']) {
-        expect(semver.satisfies(affected, floor)).toBe(false);
-      }
-      expect(semver.satisfies('8.1.0', floor)).toBe(true);
-      expect(semver.satisfies('9.0.0', floor)).toBe(false);
+    // Non-vacuity: no parent's own range admits the fix, and no floor admits an affected version.
+    for (const [parentRange, floor, fixed, affected] of [
+      ['^7.0.0', '^8.1.0', '8.1.0', '8.0.0'],
+      ['^6.0.0', '^7.0.0', '7.0.0', '6.0.0'],
+      ['^5.1.0', '^7.0.0', '7.0.0', '5.2.2'],
+      ['^3.1.0', '^4.1.2', '4.1.2', '4.0.2'],
+    ] as const) {
+      expect(semver.satisfies(fixed, parentRange)).toBe(false);
+      expect(semver.satisfies(fixed, floor)).toBe(true);
+      expect(semver.satisfies(affected, floor)).toBe(false);
     }
   });
 
@@ -339,9 +322,8 @@ describe('dependency sources', () => {
   // Every shape `overridesFor` can be asked about, measured on a gated,
   // lockfile-only resolution per shape. ESLint's minimatch: every component and
   // every database lints with ESLint 10, a bare root does not. @expo/fingerprint,
-  // and the Jest and Sentry glob parents and react-native-svg's css-what: a
-  // mobile app only. chrome-launcher and css-what under svgo: a website only,
-  // through @lhci/cli and astro.
+  // and the Jest and Sentry glob parents and react-native-svg's css-select: a
+  // mobile app only. svgo's (through astro) and htmlparser2's: a website only.
   const ESLINT = [
     'eslint@10>minimatch',
     '@eslint/config-array@0.23>minimatch',
@@ -356,9 +338,11 @@ describe('dependency sources', () => {
     'test-exclude@7>glob',
     'test-exclude@7>minimatch',
     'babel-plugin-istanbul@6>test-exclude',
-    'css-select@5>css-what',
+    'react-native-svg@15>css-select',
+    'jsdom@26>parse5',
+    '@types/jsdom@21>parse5',
   ];
-  const WEBSITE = ['@lhci/cli>chrome-launcher', 'svgo@4>css-what', 'css-select@6>css-what'];
+  const WEBSITE = ['svgo@4>css-what', 'svgo@4>css-select', 'htmlparser2@9>domutils'];
   it.each([
     ['nothing', [], [], []],
     ['a postgres database alone', [], [{ type: 'postgres' }], ESLINT],
@@ -379,50 +363,10 @@ describe('dependency sources', () => {
     expect(overridesFor(components, databases).map((o) => o.selector)).toEqual(selectors);
   });
 
-  // gco-devkit#1098. Every @opentelemetry 2.x SDK package caps its api peer
-  // below 1.10, and the 2.x line is what @sentry/node 10 (lighthouse's
-  // dependency) peers on, so once api 1.10.0 clears the gate a fresh resolve
-  // pairs it with core 2.12.0 and `strictPeerDependencies` fails the install.
-  // The ranges below were copied by hand from the core, resources, sdk-trace and
-  // sdk-trace-base 2.12.0 manifests on 2026-10-25 (the same across the 2.x
-  // line), so this test cannot see a new release change them. The registry
-  // guard is acceptance global setup, which resolves the real tree under the
-  // shipped 7-day gate and strictPeerDependencies. Each consumer needs
-  // its own allowance: pnpm matches `<consumer>><peer>`, and removing any one
-  // of the four alone fails resolution again (measured on a full-multi-stack
-  // scaffold, 2026-10-25).
-  it('admits @opentelemetry/api 1.10 for every OpenTelemetry 2.x package that caps it', () => {
-    const capped: Record<string, string> = {
-      '@opentelemetry/core': '>=1.0.0 <1.10.0',
-      '@opentelemetry/resources': '>=1.3.0 <1.10.0',
-      '@opentelemetry/sdk-trace': '>=1.3.0 <1.10.0',
-      '@opentelemetry/sdk-trace-base': '>=1.3.0 <1.10.0',
-    };
-    const misses: string[] = [];
-    for (const [consumer, range] of Object.entries(capped)) {
-      const selector = `${consumer}>@opentelemetry/api`;
-      const allowance = PEER_ALLOWANCES.find((a) => a.selector === selector);
-      // Non-vacuity: without an allowance the peer range really rejects 1.10.0.
-      expect(semver.satisfies('1.10.0', range)).toBe(false);
-      if (!allowance) {
-        misses.push(`${selector}: no allowance`);
-        continue;
-      }
-      if (!semver.satisfies('1.10.0', `${range} || ${allowance.allowed}`)) {
-        misses.push(`${selector}: '${allowance.allowed}' does not admit 1.10.0`);
-      }
-      // Narrow: the allowance admits the 1.10 line only, not the next minor.
-      if (semver.satisfies('1.11.0', allowance.allowed)) {
-        misses.push(`${selector}: '${allowance.allowed}' also admits 1.11.0`);
-      }
-    }
-    expect(misses).toEqual([]);
-  });
-
   it('loads backend go version and require entries', async () => {
     const sources = await getDependencySources();
 
-    expect(sources.go.version).toBe('1.26.12');
+    expect(sources.go.version).toBe('1.27.5');
     expect(sources.go.requires).toContainEqual({
       module: 'github.com/jackc/pgx/v5',
       version: 'v5.13.0',

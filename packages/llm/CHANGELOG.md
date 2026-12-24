@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.3.3...llm-v0.3.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **agent:** refuse a path holding % or \ on the edge build ([#1913](https://github.com/galanov-and-co/gco-devkit/issues/1913)) ([5c2c1bf](https://github.com/galanov-and-co/gco-devkit/commit/5c2c1bfe39a2127130807391ea127581e925f35d)), refs [#1883](https://github.com/galanov-and-co/gco-devkit/issues/1883)
+
 ## [0.3.3](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.3.2...llm-v0.3.3) (2026-10-22)
 
 

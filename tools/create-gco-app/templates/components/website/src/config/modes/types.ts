@@ -9,7 +9,7 @@ import type { AstroUserConfig, ViteUserConfig } from 'astro';
  */
 export interface ModeConfig {
   /** Astro-level config fields spread into `defineConfig()`. */
-  astro: Pick<AstroUserConfig, 'adapter' | 'output'>;
+  astro: Pick<AstroUserConfig, 'adapter' | 'output' | 'session'>;
   /** Vite-level config merged into the vite block via `mergeConfig`. */
   vite: ViteUserConfig;
 }

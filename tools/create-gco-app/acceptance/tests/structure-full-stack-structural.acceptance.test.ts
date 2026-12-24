@@ -100,7 +100,7 @@ describe('acceptance proof-of-life — full-stack [structure]', () => {
   // entry's `args` actually launch `@galanov-and-co/gco-wiki-mcp` — was ported
   // there first and proven to fail on a wrong package name.
 
-  it('structure — website Dockerfile has no dangling COPY source (F4 class)', async () => {
+  it('structure — website Dockerfile has no dangling COPY source', async () => {
     const dangling = await findDanglingCopyRefs(
       scaffold.projectDir,
       'website/main/Dockerfile',
@@ -109,6 +109,23 @@ describe('acceptance proof-of-life — full-stack [structure]', () => {
       dangling,
       `dangling COPY refs: ${dangling.map((d) => d.reference).join(', ')}`,
     ).toEqual([]);
+  });
+
+  it('structure — release-please excludes the test folders each component ships, and nothing else', async () => {
+    const config = (await readJsonFile(scaffold.projectDir, '.github/release-please-config.json')) as {
+      packages: Record<string, { 'exclude-paths'?: string[] }>;
+    };
+    const excluded = Object.entries(config.packages).flatMap(([component, entry]) =>
+      (entry['exclude-paths'] ?? []).map((folder) => [component, folder]),
+    );
+    expect(excluded.sort()).toEqual([
+      ['edge/workers/api', 'edge/workers/api/tests'],
+      ['website/main', 'website/main/tests'],
+    ]);
+    // A folder the scaffold lacks would exclude nothing.
+    for (const [, folder] of excluded) {
+      expect(await scaffoldHas(scaffold.projectDir, folder!), folder).toBe(true);
+    }
   });
 
   // Docker-gated: VISIBLE skip when Docker is unavailable.

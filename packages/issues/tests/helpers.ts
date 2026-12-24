@@ -77,14 +77,13 @@ export const PROJECT_FIELDS = [
 ];
 
 /**
- * The organization's issue fields, carrying the three the grooming verbs write since plan
- * step 4.3 — and carrying them BESIDE the project's identically named fields above, which is
- * the live shape of the migration window: only the list a resolution reads decides which
- * surface a write lands on.
+ * The organization's issue fields, carrying the three the grooming verbs write — and carrying
+ * them BESIDE the project's identically named fields above, which is the live shape of the
+ * migration window: only the list a resolution reads decides which surface a write lands on.
  *
  * `Start date` and `Target date` are gone from here because they are gone from the store:
- * step 4.12 deleted GitHub's two default organization issue fields, and step 4.12a dropped
- * their declarations with them. A fixture that still listed them would put an
+ * GitHub's two default organization issue fields were deleted, and their declarations
+ * dropped with them. A fixture that still listed them would put an
  * `undeclared_issue_field` finding into every diff that is supposed to be clean.
  */
 export const ISSUE_FIELDS = [
@@ -133,9 +132,9 @@ const TEXT_FIELDS = ['Title'];
 const CANONICAL_FIELDS = ['Status', 'Priority', 'Effort', 'Groomed', 'Title'];
 
 /**
- * The fields that live on the ISSUE since plan step 4.3, and so arrive through the issue's
- * own `issueFieldValues` rather than the board item's `fieldValues`. A node fixture still
- * names them all in one `fields: {…}` map; this is where they are split onto the two surfaces.
+ * The fields that live on the ISSUE, and so arrive through the issue's own `issueFieldValues`
+ * rather than the board item's `fieldValues`. A node fixture still names them all in one
+ * `fields: {…}` map; this is where they are split onto the two surfaces.
  */
 const ISSUE_FIELD_NAMES = ['Priority', 'Effort', 'Groomed'];
 
@@ -401,7 +400,7 @@ export interface FieldWriteCall {
   fieldId: string;
   optionId: string | null;
   date: string | null;
-  /** Which store the write landed in — the discriminator plan step 4.4 turns on. */
+  /** Which store the write landed in. */
   surface: 'project' | 'issue';
 }
 

@@ -1,7 +1,7 @@
 /**
- * The root-pattern assert on workerd's own date data (phase-7-cldr-data.md step 7): with nothing registered, the
- * seven languages workerd 2026-08-15 prints the ICU root pattern for each throw, naming the language and set; a
- * language whose date workerd ships does not. Its own file, so its isolate holds no registered data.
+ * The root-pattern assert on workerd's own date data: with nothing registered, the seven languages workerd
+ * 2026-08-15 prints the ICU root pattern for each throw, naming the language and set; a language whose date
+ * workerd ships does not. Its own file, so its isolate holds no registered data.
  */
 import { describe, expect, it } from 'vitest';
 

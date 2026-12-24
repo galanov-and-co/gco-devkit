@@ -1,7 +1,7 @@
-// The contract suite on the pinned Pi over fal's OpenRouter endpoint (D3), with the owner's fal key and the decoys
+// The contract suite on the pinned Pi over fal's OpenRouter endpoint, with the owner's fal key and the decoys
 // set: every text case runs, or is refused by design from tests/contract/by-design/pi.ts. All four triggers are
 // `before` triggers: Pi's transcript holds the turn before the request goes out, so a request that fails at a closed
-// port is retried on a transcript that exists (D29 S5). `AGENT_RECORD=1` (`pnpm test:record`) writes each case's
+// port is retried on a transcript that exists. `AGENT_RECORD=1` (`pnpm test:record`) writes each case's
 // chat requests with their responses, or the connection failure each met.
 import { Harness } from '@earendil-works/pi-durable';
 import { afterEach, beforeEach, expect, it } from 'vitest';

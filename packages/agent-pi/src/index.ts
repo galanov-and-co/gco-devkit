@@ -1,5 +1,5 @@
 // The package's entry on Node: `pi({ auth })`, the Pi harness as `createAgent` of `@galanov-and-co/agent` takes it
-// under the name `pi` (D17 R2). A Worker resolves the package to src/edge.ts instead.
+// under the name `pi`. A Worker resolves the package to src/edge.ts instead.
 import { Harness } from '@earendil-works/pi-durable';
 import type { BuiltHarness } from '@galanov-and-co/agent/harness';
 
@@ -9,7 +9,7 @@ import type { PiAuth, PiOptions } from './auth.js';
 /**
  * The Pi harness for the server build, for
  * `createAgent({ harnesses: { pi: pi({ auth: { provider: 'fal', apiKey } }) } })`. It starts nothing and sends
- * nothing: a run opens its own `Harness`, shared by its sessions (D4).
+ * nothing: a run opens its own `Harness`, shared by its sessions.
  */
 export function pi(options: PiOptions): BuiltHarness<'pi', PiAuth> {
   return {

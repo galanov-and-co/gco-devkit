@@ -1,4 +1,4 @@
-// P6 (D16): a picture part of `run()`'s input is bytes or an `https` link, with an optional `detail`. On Pi, bytes go
+// A picture part of `run()`'s input is bytes or an `https` link, with an optional `detail`. On Pi, bytes go
 // up by the provider's storage flow and reach the model as the link it gives, a link passes through, and `detail` is
 // written into the part's `image_url.detail`; with no flow (a registry without the provider's media adapter), bytes
 // stay inline. Claude and Codex pass a link through and refuse a part naming `detail`: each package's own
@@ -44,7 +44,7 @@ async function piSession(
   return session;
 }
 
-describe('a picture on Pi (P6, D16)', () => {
+describe('a picture on Pi', () => {
   it('bytes with no upload flow go inline as a data URL, and no detail is sent when none is named', async () => {
     const chat = chatFetch(answer('seen', USAGE));
     await piSession(chat, [
@@ -182,7 +182,7 @@ describe('a media type the core did not check, handed to the adapter', () => {
   });
 });
 
-describe('run() with pictures (P6)', () => {
+describe('run() with pictures', () => {
   it('a link part reaches the model as it is', async () => {
     const chat = chatFetch(answer('seen', USAGE));
     const { agent } = mockAgent({ open: openPi, fetch: chat.fetch });

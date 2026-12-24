@@ -1,4 +1,4 @@
-// The subscription guard (D15) on the step 3.7 probe's `accountInfo()` readings: the stored login passes, and each
+// The subscription guard on the account probe's `accountInfo()` readings: the stored login passes, and each
 // credential variable, set to a dummy value, is refused.
 import type { AccountInfo } from '@anthropic-ai/claude-agent-sdk';
 import { readFileSync } from 'node:fs';
@@ -41,14 +41,14 @@ describe('the Claude subscription guard', () => {
     expect(subscriptionRefusal(noProvider)).toMatch(/not a subscription login/);
   });
 
-  it('refuses a subscription login that also reports an API key source (step 3.7)', () => {
+  it('refuses a subscription login that also reports an API key source', () => {
     const login = reading('login');
     expect(subscriptionRefusal({ ...login, apiKeySource: 'ANTHROPIC_API_KEY' })).toMatch(
       /credential source ANTHROPIC_API_KEY/,
     );
   });
 
-  it('refuses a subscription login that also reports a token source (step 3.7)', () => {
+  it('refuses a subscription login that also reports a token source', () => {
     const login = reading('login');
     expect(subscriptionRefusal({ ...login, tokenSource: 'CLAUDE_CODE_OAUTH_TOKEN' })).toMatch(
       /credential source CLAUDE_CODE_OAUTH_TOKEN/,

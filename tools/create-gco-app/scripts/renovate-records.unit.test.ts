@@ -29,6 +29,7 @@ import { CATALOG_PATH as CATALOG_FILE } from './release-gate.mjs';
 import {
   BOT_EMAIL,
   BOT_NAME,
+  CLEANUP_BRANCH,
   catalogVersion,
   catalogWrangler,
   COMPAT_DATE,
@@ -950,6 +951,17 @@ function expectReachedPush(result: Run): void {
 }
 
 describe('push', () => {
+  it('takes the release-age cleanup branch, and refuses a branch that is neither it nor renovate/', () => {
+    const { ci, env } = approved();
+    const refused = run(ci, ['push'], { ...env, HEAD_BRANCH: 'feature/records' });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(`nor ${CLEANUP_BRANCH}: 'feature/records'`);
+    expect(subcommands(refused)).not.toContain('push');
+    const cleanup = run(ci, ['push'], { ...env, HEAD_BRANCH: CLEANUP_BRANCH });
+    expect(cleanup.stderr).not.toContain('HEAD_BRANCH');
+    expect(subcommands(cleanup)).toContain('push');
+  });
+
   it("pushes check's tree as the bot's child of head_sha, with the lease", () => {
     const { f, ci, tree, env } = approved();
     const result = run(ci, ['push'], env);
@@ -1101,7 +1113,7 @@ describe('the script itself', () => {
 
 /**
  * The built-in managers Renovate enables by default and the files each reads, as `defaultConfig.managerFilePatterns`
- * of each manager in Renovate 43.288.0 (the version devkit-renovate.yml pins), the "File Matching" default listed per
+ * of each manager in Renovate 43.288.0 (the version gco-devkit's Renovate workflow then pinned), the "File Matching" default listed per
  * manager at https://docs.renovatebot.com/modules/manager/. A manager off by default is left out.
  */
 const BUILTIN_MANAGER_PATTERNS: Record<string, readonly string[]> = {
@@ -1248,9 +1260,22 @@ const TOOLCHAIN = `${CGA}/src/dependencies/toolchain.ts`;
 const EXCLUDED: Record<string, string> = {
   [`${CGA}/acceptance/harness/go-tools.ts`]: "the acceptance harness's golangci-lint pin, which no template renders",
   [`${CGA}/package.json`]: "the CLI's own manifest: only `--version` reads it, and no template renders it",
+  ...Object.fromEntries(
+    ['production', 'staging'].flatMap((env) =>
+      ['assets/index.html', 'assets/en-XA/index.html'].map((page) => [
+        `${CGA}/acceptance/fixtures/cf-build-output/${env}/workers/default/${page}`,
+        "a Build Output fixture's page, which only the cf deploy-path unit tests read; the html manager matches it, but it loads no script",
+      ]),
+    ),
+  ),
   [`${CGA}/scripts/expo-doctor-canary.mjs`]: "the expo-doctor canary's own pin, which only the canary's run reads",
   [`${CGA}/src/engine/dockerfile-ffmpeg-deny.test.ts`]:
     "a unit test no scaffold renders; the dockerfile manager's name pattern matches it, but it holds no FROM line",
+};
+
+/** Mapped sources no Renovate manager reads, and the workflow that changes each. */
+const NOT_RENOVATE: Record<string, string> = {
+  [`${CGA}/templates/root/pnpm-workspace.yaml.eta`]: "gco-portfolio's release-age-exceptions.yml",
 };
 
 /** Which data source each `it.dependencies.<field>` a template reads comes from; null when no manager tracks it. */
@@ -1259,6 +1284,7 @@ const FIELD_SOURCES: Record<string, string | null> = {
   catalogs: `${CGA}/dependencies/pnpm/pnpm-workspace.yaml`,
   go: `${CGA}/dependencies/go/go.mod`,
   corepackVersion: TOOLCHAIN,
+  packageManager: `${CGA}/dependencies/package-manager/package.json`,
   // No manager reads it: the records workflow moves it with the catalog's wrangler, when the catalog's vitest-plugin
   // pins that same wrangler.
   compatibility: COMPAT_DATE.source,
@@ -1297,7 +1323,12 @@ describe("the map's contract", () => {
     expect(tracked).toContain(TOOLCHAIN);
     const sources = RECORDS_MAP.map((row) => row.source);
     for (const file of Object.keys(EXCLUDED)) expect(sources, `${file} is excluded and mapped`).not.toContain(file);
-    expect([...sources, ...Object.keys(EXCLUDED)].sort()).toEqual(tracked);
+    for (const file of Object.keys(NOT_RENOVATE)) {
+      expect(sources, `${file} is changed by ${NOT_RENOVATE[file]}`).toContain(file);
+      expect(tracked, `${file} is said to be no Renovate source`).not.toContain(file);
+    }
+    const renovateSources = sources.filter((file) => !(file in NOT_RENOVATE));
+    expect([...renovateSources, ...Object.keys(EXCLUDED)].sort()).toEqual(tracked);
     for (const row of RECORDS_MAP) {
       if (row.source.includes('/templates/')) expect(row.generated, row.source).toContain(renderedName(row.source));
     }

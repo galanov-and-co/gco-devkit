@@ -13,22 +13,15 @@
  *    `go mod tidy` internally so `go.sum` is in place by the end.
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
- * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present. From here on
+ * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present, then each released
+ *     node package's `release-deps.txt` (`scripts/release-deps.mjs`). From here on
  *     every command runs where no repository but the tree itself is discoverable, so none reaches an enclosing one
  * 11. git init + initial commit (if options.git), then the git hooks (if options.install too)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
  */
 
-import {
-  readdir,
-  mkdir,
-  writeFile,
-  copyFile,
-  symlink,
-  lstat,
-  readlink,
-} from 'node:fs/promises';
+import { readdir, mkdir, readFile, writeFile, copyFile, symlink, lstat, readlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -44,7 +37,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { componentTypesPresent, renderTemplate } from './engine/template.js';
 import { nodeReleaseAgeDeps } from './release-age/node-deps.js';
-import { installWithReleaseAgeRetry, type InstallResult, type ReleaseAgeDeps } from './release-age/retry.js';
+import {
+  installWithReleaseAgeRetry,
+  type InstallResult,
+  type ReleaseAgeDeps,
+} from './release-age/retry.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import {
   addComponent,
@@ -62,7 +59,7 @@ import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
-import { renderWorkflows } from './scaffold/project-files/workflows.js';
+import { RELEASE_DEPS_SCRIPT, renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
 import { assertDatabaseName, firstSchemaFor } from './scaffold/postgres-schemas.js';
@@ -149,7 +146,11 @@ export interface CreateOptions {
    * which stand in for the registry install; production passes nothing and spawns `pnpm`. `environment` is applied
    * over the inherited environment: every call passes `outsideAnyRepository`.
    */
-  runPnpmCommand?: (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void>;
+  runPnpmCommand?: (
+    targetDir: string,
+    args: string[],
+    environment: RunEnvironment,
+  ) => Promise<void>;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -201,6 +202,8 @@ const ROOT_SKIP_ALWAYS = new Set([
   'compose.yaml.eta',
   // package.json written manually by writeRootManifest
   'package.json.eta',
+  // written by renderWorkflows, beside the workflow that runs it
+  RELEASE_DEPS_SCRIPT,
 ]);
 
 // ─── Pre-flight ───────────────────────────────────────────────────────────────
@@ -214,9 +217,7 @@ async function preflight(targetDir: string): Promise<void> {
       entries = [];
     }
     if (entries.length > 0) {
-      throw new Error(
-        `Target directory "${targetDir}" already exists and is not empty.`,
-      );
+      throw new Error(`Target directory "${targetDir}" already exists and is not empty.`);
     }
   }
 }
@@ -258,10 +259,7 @@ async function writeRootManifest(
 
 // ─── Root scaffold ────────────────────────────────────────────────────────────
 
-async function scaffoldRoot(
-  targetDir: string,
-  context: TemplateContext,
-): Promise<void> {
+async function scaffoldRoot(targetDir: string, context: TemplateContext): Promise<void> {
   const rootTemplateDir = path.join(TEMPLATES_DIR, 'root');
   const allFiles = await collectFiles(rootTemplateDir);
 
@@ -302,16 +300,9 @@ async function scaffoldRoot(
 
 // ─── Initial config files (assembled, not from templates) ────────────────────
 
-async function writeInitialConfigs(
-  targetDir: string,
-  context: TemplateContext,
-): Promise<void> {
+async function writeInitialConfigs(targetDir: string, context: TemplateContext): Promise<void> {
   // pnpm-workspace.yaml — start with empty packages + full catalog from template
-  const workspaceTemplatePath = path.join(
-    TEMPLATES_DIR,
-    'root',
-    'pnpm-workspace.yaml.eta',
-  );
+  const workspaceTemplatePath = path.join(TEMPLATES_DIR, 'root', 'pnpm-workspace.yaml.eta');
   // Render with an empty components list so we get just the catalog + e2e.
   // `packages/openapi` is a static root package (like e2e), emitted whenever
   // an OpenAPI consumer (worker → orval, go → oapi-codegen) is present.
@@ -351,18 +342,10 @@ async function writeInitialConfigs(
     },
     hasOpenapiPackage: hasOpenapiConsumer,
   });
-  await writeFile(
-    path.join(targetDir, 'pnpm-workspace.yaml'),
-    workspaceContent,
-    'utf-8',
-  );
+  await writeFile(path.join(targetDir, 'pnpm-workspace.yaml'), workspaceContent, 'utf-8');
 
   // compose.yaml — base structure (traefik only, no includes, no website services)
-  const composeTemplatePath = path.join(
-    TEMPLATES_DIR,
-    'root',
-    'compose.yaml.eta',
-  );
+  const composeTemplatePath = path.join(TEMPLATES_DIR, 'root', 'compose.yaml.eta');
   const composeContent = await renderTemplate(composeTemplatePath, {
     ...context,
     components: [],
@@ -377,11 +360,7 @@ async function writeInitialConfigs(
   // lefthook.yml — render from template so the per-template defaults
   // (notably the gco-doctor pre-push hook) survive. `updateLefthook` then
   // amends per-component hooks during addComponent.
-  const lefthookTemplatePath = path.join(
-    TEMPLATES_DIR,
-    'root',
-    'lefthook.yml.eta',
-  );
+  const lefthookTemplatePath = path.join(TEMPLATES_DIR, 'root', 'lefthook.yml.eta');
   const lefthookContent = await renderTemplate(lefthookTemplatePath, {
     ...context,
     components: [],
@@ -391,19 +370,14 @@ async function writeInitialConfigs(
       go: false,
     },
   });
-  await writeFile(
-    path.join(targetDir, 'lefthook.yml'),
-    lefthookContent,
-    'utf-8',
-  );
+  await writeFile(path.join(targetDir, 'lefthook.yml'), lefthookContent, 'utf-8');
 
   const githubDir = path.join(targetDir, '.github');
   await mkdir(githubDir, { recursive: true });
 
   // .github/release-please-config.json — initial structure with separator/tag settings
   const releasePleaseConfig = {
-    $schema:
-      'https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json',
+    $schema: 'https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json',
     packages: {},
     // Release-please applies this label as it opens each release pull request, which is
     // how that pull request passes the scaffolded `Issue Reference` check
@@ -438,11 +412,7 @@ async function writeInitialConfigs(
   );
 
   // .release-please-manifest.json — empty manifest at project root (dot-prefixed)
-  await writeFile(
-    path.join(targetDir, '.release-please-manifest.json'),
-    '{}\n',
-    'utf-8',
-  );
+  await writeFile(path.join(targetDir, '.release-please-manifest.json'), '{}\n', 'utf-8');
 }
 
 // ─── pnpm install ─────────────────────────────────────────────────────────────
@@ -492,7 +462,10 @@ async function spawnPnpm(command: {
     const child = spawn('pnpm', command.args, {
       cwd: command.cwd,
       env: command.env,
-      stdio: command.capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      // No stdin for a captured install: on a terminal's, pnpm 12 asks whether to exempt a version inside the
+      // release-age gate, cannot read the answer over a piped stdout, and fails with another error than the one the
+      // retry reads.
+      stdio: command.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
       shell: false,
     });
     let output = '';
@@ -518,11 +491,7 @@ async function runGitInit(targetDir: string, environment: RunEnvironment): Promi
   const env = applyRunEnvironment(environment);
   await execFileAsync('git', ['init'], { cwd: targetDir, env });
   await execFileAsync('git', ['add', '-A'], { cwd: targetDir, env });
-  await execFileAsync(
-    'git',
-    ['commit', '-m', 'chore: initial scaffold'],
-    { cwd: targetDir, env },
-  );
+  await execFileAsync('git', ['commit', '-m', 'chore: initial scaffold'], { cwd: targetDir, env });
 }
 
 // ─── Main orchestrator ────────────────────────────────────────────────────────
@@ -530,6 +499,20 @@ async function runGitInit(targetDir: string, environment: RunEnvironment): Promi
 /** A worker (orval) or a go service (oapi-codegen) consumes `packages/openapi`. */
 function hasOpenapiConsumer(context: TemplateContext): boolean {
   return context.hasComponentType?.worker === true || context.hasComponentType?.go === true;
+}
+
+/**
+ * Whether release-please releases a node package of the project: one that commits a `release-deps.txt`. The filter
+ * `scripts/release-deps.mjs` applies to `.github/release-please-config.json`.
+ */
+async function releasesNodePackage(targetDir: string): Promise<boolean> {
+  const config = JSON.parse(await readFile(path.join(targetDir, '.github', 'release-please-config.json'), 'utf-8')) as {
+    'release-type'?: string;
+    packages?: Record<string, { 'release-type'?: string }>;
+  };
+  return Object.values(config.packages ?? {}).some(
+    (pkg) => (pkg['release-type'] ?? config['release-type'] ?? 'node') === 'node',
+  );
 }
 
 /**
@@ -580,7 +563,20 @@ export interface CreateProjectResult {
    * operator to run it, because until then no hook refuses a commit.
    */
   gitHooksPending: boolean;
+  /**
+   * True when the project has a released node package and its `release-deps.txt` were not written: no lockfile
+   * exists (`install` was off, or the install wrote none), or `scripts/release-deps.mjs` could not pin from it (a
+   * `file:` dependency, a lockfile shape it does not read). The caller tells the operator to run it, because `release-deps.yml` fails the
+   * first pull request that changes the lockfile until they are committed.
+   */
+  releaseDepsPending: boolean;
 }
+
+/** Printed when `createProject` returns `releaseDepsPending`. */
+export const RELEASE_DEPS_PENDING_NOTICE =
+  'The released packages\' release-deps.txt are not written: once `pnpm install` has written the lockfile, run ' +
+  '`node scripts/release-deps.mjs` in the project, which names what it could not pin, and commit what it writes, ' +
+  'or the `Release deps current` check fails the first pull request that changes the lockfile.';
 
 /** Printed when `createProject` returns `gitHooksPending`. */
 export const GIT_HOOKS_PENDING_NOTICE =
@@ -598,10 +594,10 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // refuses a duplicate), and `add --binding` looks a component up by name alone.
   const seenAt = new Map<string, ComponentType>();
   const hosts = options.durableObjects ?? [];
-  const named = [...(Object.entries(components) as [ComponentType, string[]][]), ['worker', hosts]] as [
-    ComponentType,
-    string[] | undefined,
-  ][];
+  const named = [
+    ...(Object.entries(components) as [ComponentType, string[]][]),
+    ['worker', hosts],
+  ] as [ComponentType, string[] | undefined][];
   for (const [type, names] of named) {
     if (!names) continue;
     for (const name of names) {
@@ -621,7 +617,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // A host's class takes its name: refuse one that cannot be a class before anything is written.
   for (const host of hosts) {
     const problem = classNameProblem(hostClassName(host));
-    if (problem !== undefined) throw new Error(`--durable-object ${host}: its class would be ${problem}.`);
+    if (problem !== undefined)
+      throw new Error(`--durable-object ${host}: its class would be ${problem}.`);
   }
   // A later Go component's `/server/<name>` must not take a route the first serves.
   assertGoRouteNames(
@@ -653,18 +650,20 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   );
 
   const componentEntries: [ComponentType, string][] = [
-    ...((components.website ?? []).map((name) => ['website', name] as [ComponentType, string])),
-    ...((components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string])),
+    ...(components.website ?? []).map((name) => ['website', name] as [ComponentType, string]),
+    ...(components.worker ?? []).map((name) => ['worker', name] as [ComponentType, string]),
     ...hosts.map((name) => ['worker', name] as [ComponentType, string]),
-    ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
-    ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
+    ...(components.go ?? []).map((name) => ['go', name] as [ComponentType, string]),
+    ...(components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string]),
   ];
 
   // The workers that take the i18n part: each must be one this project creates.
   const localized = new Set(options.localizedWorkers ?? []);
   for (const name of localized) {
     if (!(components.worker ?? []).includes(name) && !hosts.includes(name)) {
-      throw new Error(`localizedWorkers names "${name}", which is not among the workers this project creates.`);
+      throw new Error(
+        `localizedWorkers names "${name}", which is not among the workers this project creates.`,
+      );
     }
   }
 
@@ -691,8 +690,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   );
 
   const databaseEntries: [DatabaseType, string][] = [
-    ...((databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string])),
-    ...((databases.postgres ?? []).map((name) => ['postgres', name] as [DatabaseType, string])),
+    ...(databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string]),
+    ...(databases.postgres ?? []).map((name) => ['postgres', name] as [DatabaseType, string]),
   ];
 
   const requestedDatabases: DatabaseResource[] = databaseEntries.map(([type, name]) => ({
@@ -707,7 +706,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // worker/go but a host inherits an implicit single-DB binding when exactly
   // one DB of the matching type exists (and stays unbound otherwise). A host
   // binds a D1 only when asked. Computing it here lets the README render
-  // (step 5) and the F15 notice see the final bindings.
+  // (step 5) and the unbound notice see the final bindings.
   const requestedComponents: Component[] = componentEntries.map(([type, name]) => {
     const bindings = hosts.includes(name) ? [] : inferImplicitBinding(type, requestedDatabases);
     const bare: Component = { type, name, path: resolveComponentPath(type, name) };
@@ -718,13 +717,10 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
 
-  // F15: worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
+  // Worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
   // the type they would bind, so no auto-pick). Drives the README section and
   // the post-scaffold CLI notice.
-  const unboundComponents = findAmbiguouslyUnbound(
-    requestedComponents,
-    requestedDatabases,
-  );
+  const unboundComponents = findAmbiguouslyUnbound(requestedComponents, requestedDatabases);
 
   // 1. Pre-flight
   await preflight(targetDir);
@@ -778,6 +774,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       skipWorkflowRender: true,
       skipProjectCheck: true,
       skipI18nSync: true,
+      skipSmokeTest: true,
       skipGoModTidy: !(options.goModTidy ?? true),
       ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
       ...(hosts.includes(name) ? { classes: [hostClassName(name)] } : {}),
@@ -817,9 +814,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   } else {
     // Say so. A silent skip is indistinguishable from a silent write, and the
     // whole of gco-devkit#227 was the tool being quiet about which it did.
-    console.log(
-      'Wiki seeding skipped (--no-seed-wiki): no gco-wiki checkout was written to.',
-    );
+    console.log('Wiki seeding skipped (--no-seed-wiki): no gco-wiki checkout was written to.');
   }
 
   // 10. pnpm install. The tree is not a repository yet, so lefthook's postinstall would walk up to the repository
@@ -829,6 +824,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // pnpm installs again before a run whenever it finds the dependencies out of date, and steps 11 and 12.
   const noRepository = outsideAnyRepository(targetDir);
   let openapiCodegenPending = false;
+  let releaseDepsPending = false;
   if (install) {
     await pnpm(targetDir, ['install'], noRepository);
     // 10.1 The generated OpenAPI artifacts (the Worker's `src/generated/orval`, each caller's
@@ -847,6 +843,24 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     }
   } else {
     openapiCodegenPending = hasOpenapiConsumer(rootContext);
+  }
+  // 10.2 Each released node package's `release-deps.txt`, from the lockfile the install wrote, for the initial commit
+  // to take in: `release-deps.yml` fails a pull request whose lockfile moves without it. With no lockfile (`install`
+  // off, or an install that wrote none) there is nothing to pin yet, so a released node package's pins are reported
+  // as still to write: the target started empty, and no template ships a lockfile. A failure (a `file:` dependency, a
+  // lockfile shape the script does not read) does not abort the scaffold, for 10.1's reason: the tree is already
+  // written. It is reported instead.
+  if (existsSync(path.join(targetDir, 'pnpm-lock.yaml'))) {
+    try {
+      await execFileAsync(process.execPath, [RELEASE_DEPS_SCRIPT], {
+        cwd: targetDir,
+        env: applyRunEnvironment(noRepository),
+      });
+    } catch {
+      releaseDepsPending = true;
+    }
+  } else {
+    releaseDepsPending = await releasesNodePackage(targetDir);
   }
 
   // 11. git init, then the hooks. The install above ran lefthook's postinstall where no repository
@@ -888,6 +902,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     unboundComponents,
     openapiCodegenPending,
     gitHooksPending,
+    releaseDepsPending,
     ...(issueSchema === undefined ? {} : { issueSchema }),
   };
 }

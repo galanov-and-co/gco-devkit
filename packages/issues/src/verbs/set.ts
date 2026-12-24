@@ -36,8 +36,8 @@ export async function set(context: VerbContext): Promise<ExitCode> {
     });
   }
 
-  // The escalation half (plan step 5.0). They are opposites, so naming both says nothing
-  // about the state the caller wants the issue left in — refused before any call.
+  // The escalation half. They are opposites, so naming both says nothing about the state the
+  // caller wants the issue left in — refused before any call.
   const escalate = flagEnabled(flags['escalate']);
   const resolve = flagEnabled(flags['resolve']);
   if (escalate && resolve) {
@@ -119,7 +119,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   });
   if (!located.ok) return located.code;
 
-  // AN ESCALATED ITEM IS RANKED, NOT PARKED (phase 5 design): the runtime that reads
+  // AN ESCALATED ITEM IS RANKED, NOT PARKED: the runtime that reads
   // `needs-human` has to be able to order what it finds. The band may already be set or be
   // set by this same invocation; neither, and nothing is written at all.
   let escalationId: string | null = null;
@@ -135,7 +135,7 @@ export async function set(context: VerbContext): Promise<ExitCode> {
   // precisely the one about to be refused: the just-in-time groomer who has one item in
   // context and has never seen the queue.
   if (typeof priority === 'string') {
-    // ONE SEARCH REQUEST, NO BOARD SCAN (plan step 4.5). With the ordering field on the issue
+    // ONE SEARCH REQUEST, NO BOARD SCAN. With the ordering field on the issue
     // the band is a search filter — `field.priority:"P1"` scoped to the board — where it used
     // to be the whole board filtered client-side: 8 pages at 2 points each, 16 GraphQL points
     // for one printed band (measured 2026-09-16). The reply is re-asserted below.

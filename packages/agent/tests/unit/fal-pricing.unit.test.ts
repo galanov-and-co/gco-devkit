@@ -1,6 +1,6 @@
 // An image job's cost (src/providers/fal/pricing.ts): the units the result bills, `x-fal-billable-units`, times the
 // endpoint's unit price from fal's pricing API, read once per endpoint on a provider instance. The pricing replies
-// are the two the live probe captured (tests/fixtures/fal/probe.json, from A5-account-1.json).
+// are the two the live probe captured (tests/fixtures/fal/probe.json).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Cost } from '../../src/contracts.js';

@@ -1,5 +1,5 @@
-// Resolution without a cache (plan step 1.6): one request, folded into the verb's first
-// query when it can be, and a miss refuses with the valid set printed.
+// Resolution without a cache: one request, folded into the verb's first query when it can
+// be, and a miss refuses with the valid set printed.
 
 import { describe, expect, it } from 'vitest';
 

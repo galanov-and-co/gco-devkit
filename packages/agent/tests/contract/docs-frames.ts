@@ -1,4 +1,4 @@
-// The docs frames' inventory (D3), as each package holding recordings checks its own: a recording for a vendor state
+// The docs frames' inventory, as each package holding recordings checks its own: a recording for a vendor state
 // that cannot be provoked on purpose carries `source: 'docs'` and its `ref`, and the package's `docs-frames.json`
 // lists every one, so adding or replacing one is a visible diff. The core's is ./docs-frames.unit.test.ts; a harness
 // package's is its own tests/contract/docs-frames.unit.test.ts.

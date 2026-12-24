@@ -185,7 +185,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
 
 /**
  * Every command goes through the injected runner, so its cwd and environment are seen here. The one exception:
- * the release-age lookups (`pnpm config get` and `pnpm view`, `nodeReleaseAgeDeps`) run their own pnpm, and are
+ * the release-age lookup (`pnpm config get`, `nodeReleaseAgeDeps`) runs its own pnpm, and is
  * handed the same environment as the install they serve, not the runner.
  */
 describe('T3: lintTemplates', () => {
@@ -266,7 +266,6 @@ describe('T3: lintTemplates', () => {
         lookupEnvs.push(env);
         return {
           gateMinutes: () => Promise.resolve(10_080),
-          publishedAt: () => Promise.reject(new Error('no lookup in this test')),
           now: () => new Date(),
           sleep: () => Promise.resolve(),
           log: (line) => logs.push(line),

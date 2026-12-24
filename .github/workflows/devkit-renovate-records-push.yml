@@ -16,6 +16,14 @@
 # besides, the worker compat date's record moved to the branch's catalog wrangler as the registry gives it, when the
 # catalog's vitest-plugin pins that same wrangler, with the `wrangler.toml` hashes it moves. The write job's verdict
 # decides nothing.
+#
+# THE PUSH GOES OUT ON THE BUILT-IN TOKEN, so its checks do not run: GitHub creates the pull request's runs for the new
+# head, triggered by `github-actions[bot]`, and holds each for approval (`action_required`), as it does for an outside
+# contributor on this public repository. The checks are started from outside this repository instead: a scheduled job
+# in gco-portfolio closes and reopens each Renovate pull request whose head is a records commit with no run but those
+# held runs, and the reopening, sent with the GCO App's token, starts every check as an ordinary pull request event.
+# The commit's author stays the records bot (`renovate-records.mjs`), which the guard below and Renovate's ignored
+# authors read.
 
 name: Renovate records push
 
@@ -23,12 +31,12 @@ on:
   workflow_run:
     workflows: [Renovate records]
     types: [completed]
-    branches: ["renovate/**"]
+    branches: ["renovate/**", "release-age-exceptions/remove"]
 
 # The built-in token reads the repository (the fetch of an absent commit, the re-read of the branch after a failed
-# push) and the triggering run's artifact. The push goes out as the GitHub App, with a token minted below.
+# push) and the triggering run's artifact, and pushes the approved records commit.
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 # One push per branch at a time; a queued run waits rather than cancelling the one that may be pushing.
@@ -39,36 +47,34 @@ concurrency:
 jobs:
   push:
     name: Push the acceptance records
-    # A successful push run of the write workflow's file in this repository, on a Renovate branch, whose head commit
-    # is not the records bot's own.
+    # A successful push run of the write workflow's file in this repository, on a Renovate branch or the release-age
+    # cleanup's, whose head commit is not the records bot's own.
     if: >-
       ${{
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
-        startsWith(github.event.workflow_run.head_branch, 'renovate/') &&
+        (startsWith(github.event.workflow_run.head_branch, 'renovate/') ||
+          github.event.workflow_run.head_branch == 'release-age-exceptions/remove') &&
         github.event.workflow_run.path == '.github/workflows/devkit-renovate-records.yml' &&
         github.event.workflow_run.head_commit.author.email != '329586839+galanov-and-co-bot[bot]@users.noreply.github.com'
       }}
-    # runner-class: credential-bearing (write-capable organisation secret)
-    #   `GH__CI__ORG_BOT_PRIVATE_KEY` mints installation tokens of the organisation's GitHub App, which holds write on
-    #   contents, checks, issues and pull requests of every repository, so a host that reads it can push to all of
-    #   them. The token this job mints is narrowed to gco-devkit `contents: write`; the narrowing bounds what the job
-    #   asks for, not what the runner is handed. The built-in token is read-only here.
+    # runner-class: credential-bearing (write-scoped built-in token)
+    #   The workflow-level block grants `contents: write` on this repository, for the push. No secret: the token
+    #   expires with the job.
     #   On `ubuntu-slim`, the 1-vCPU hosted container (a third of `ubuntu-latest`'s rate): it runs no
     #   container and ends under the runner's 15-minute cap (devkit/rules/reusable-workflows.md §10).
     runs-on: ubuntu-slim
-    environment: prod
     # Stops a hung run: no run history yet, so derived analytically (reusable-workflows.md §13). Set up at most 16 s
     # (acceptance-parity's 43 green checks entries 2026-11-19/20); the full-history checkout of a 17 MB repository and
-    # a fetch of one commit, at most 90 s together; the artifact download, the token mint, two runs of the check
+    # a fetch of one commit, at most 90 s together; the artifact download, two runs of the check
     # (reading git objects, and two registry documents when the compat date record moves) and the push, at most
     # 60 s. Worst case under 3 min, doubled and rounded up to 10.
     timeout-minutes: 10
     steps:
       # `main`, with full history (every branch, so the head commit is usually present and the merge base is found)
-      # and nothing persisted: a persisted built-in token would be sent as a header on the push too, and the push
-      # would go out read-only as `github-actions[bot]` whatever token it names.
+      # and nothing persisted: the token, which can push here, must reach only the git calls `renovate-records.mjs`
+      # hands it to, never `.git/config`, where every later git command would send it.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,21 +113,9 @@ jobs:
           node tools/create-gco-app/scripts/renovate-records.mjs check
           --diff "$RUNNER_TEMP/renovate-records/records.diff"
 
-      # Minted only once the check has passed, for gco-devkit alone and `contents: write` alone; it expires within the
-      # hour. An installation token's push triggers CI on the branch, which a built-in token's would not.
-      - name: Mint the push token
-        id: app-token
-        if: ${{ steps.check.outputs.tree != '' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.GCO_APP_ID }}
-          private-key: ${{ secrets.GH__CI__ORG_BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: gco-devkit
-          permission-contents: write
-
-      # Re-checks the tree against the head commit, commits it as the App's bot user and pushes it with a lease on the
-      # head commit: a branch Renovate moved or deleted since is left alone, and exits 0 with a notice.
+      # Re-checks the tree against the head commit, commits it as the records bot and pushes it with a lease on the
+      # head commit: a branch Renovate moved or deleted since is left alone, and exits 0 with a notice. The push token
+      # reaches this step alone, and only the push itself inside the script.
       - name: Push the records commit
         if: ${{ steps.check.outputs.tree != '' }}
         env:
@@ -129,5 +123,5 @@ jobs:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           TREE: ${{ steps.check.outputs.tree }}
           RECORDS_READ_TOKEN: ${{ github.token }}
-          RECORDS_PUSH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RECORDS_PUSH_TOKEN: ${{ github.token }}
         run: node tools/create-gco-app/scripts/renovate-records.mjs push

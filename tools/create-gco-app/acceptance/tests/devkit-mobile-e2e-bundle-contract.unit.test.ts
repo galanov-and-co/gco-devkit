@@ -28,7 +28,7 @@
  * the `APK_PATH` env rather than a literal, which is what makes the two unable to drift.
  *
  * WHY `.unit.test.ts`. It reads only `DEVKIT_ROOT` — devkit's own workflow, no generated
- * scaffold — so per `devkit/how-to/update-acceptance-suite.md` it belongs under the
+ * scaffold — so per `devkit/rules/acceptance-suite.md` §6 it belongs under the
  * DEFAULT config, where it gates every PR, rather than in the acceptance tiers. Same
  * argument as the sibling `devkit-*.unit.test.ts` files. It imports the leaf
  * `devkit-root` module, never `harness/index.ts`, whose barrel installs process-signal
@@ -867,7 +867,7 @@ describe('the Sync step, executed', () => {
   it('fails the job when that script fails', async () => {
     const dir = await component({ 'i18n:sync': 'node -e "process.exit(3)"' });
     const run = await runStep(stepNamed(SYNC_STEP), {}, undefined, dir);
-    // pnpm hands back the script's own exit code (read on 11.1.2, 11.27.1 and 11.28.11), so the
+    // pnpm hands back the script's own exit code (read on 12.27.0), so the
     // job fails with what the app's script said, not with a generic 1.
     expect(run.status).toBe(3);
   });

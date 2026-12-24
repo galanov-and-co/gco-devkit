@@ -1,7 +1,7 @@
 // The library surface, exercised the only way a consumer can reach it: through the package's
 // own name, resolved by its `exports` map to the BUILT entry point. Nothing here imports from
 // `src/` at runtime — a verb a consumer cannot construct the context for is not a library
-// function (plan step 1.4, "as library functions").
+// function.
 //
 // The specifier is held in a variable so the type-check that runs before `pnpm build` does
 // not need `dist/` to exist; the types come from the source the entry point is built from.

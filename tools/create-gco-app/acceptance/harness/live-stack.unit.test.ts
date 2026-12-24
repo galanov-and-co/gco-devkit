@@ -6,21 +6,28 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  buildOverlayDockerfile,
   liveStackProjectName,
   publishedPeerRange,
   startLiveStack,
   unhealthyServices,
 } from './live-stack.js';
 
-// The real composeBuildEnv, with a hook to stand for the time its engine turn takes.
-const turn = vi.hoisted(() => ({ before: undefined as (() => void) | undefined }));
+// The real composeBuildEnv, with a hook to stand for the time its engine turn takes, and the builder
+// a run exports, set once the turn is past so no test takes a real one.
+const turn = vi.hoisted(() => ({
+  before: undefined as (() => void) | undefined,
+  builder: undefined as string | undefined,
+}));
 vi.mock('./compose-build-env.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./compose-build-env.js')>();
   return {
     ...real,
     composeBuildEnv: async () => {
       turn.before?.();
-      return real.composeBuildEnv();
+      const env = await real.composeBuildEnv();
+      if (turn.builder !== undefined) vi.stubEnv('BUILDX_BUILDER', turn.builder);
+      return env;
     },
   };
 });
@@ -119,6 +126,7 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
   vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
   vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
+  vi.stubEnv('BUILDX_BUILDER', undefined);
   vi.stubEnv('FAKE_DOCKER_UP_LOG', path.join(dir, 'up.log'));
   // A caller's own `HOST_PORT` must never reach Compose or the route poll.
   vi.stubEnv('HOST_PORT', '3000');
@@ -131,6 +139,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   turn.before = undefined;
+  turn.builder = undefined;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await new Promise((resolve) => server.close(resolve));
@@ -145,6 +154,28 @@ async function calls(): Promise<string[]> {
   const lines = (await readFile(path.join(dir, 'calls.log'), 'utf-8')).trim().split('\n');
   return lines.map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : line));
 }
+
+describe('buildOverlayDockerfile', () => {
+  it('adds the vendored packages and the hard-link setting before the first install', () => {
+    const overlay = buildOverlayDockerfile(
+      'FROM node AS base\nRUN corepack enable\nWORKDIR /app\nCOPY package.json ./\nRUN pnpm install\n',
+      '.devkit-vendored',
+    );
+    expect(overlay?.text.split('\n').filter((line) => line !== '' && !line.startsWith('#'))).toEqual([
+      'FROM node AS base',
+      'RUN corepack enable',
+      'WORKDIR /app',
+      'COPY .devkit-vendored/ ./.devkit-vendored/',
+      'ENV pnpm_config_package_import_method=hardlink',
+      'COPY package.json ./',
+      'RUN pnpm install',
+    ]);
+  });
+
+  it('leaves a Dockerfile with no pnpm install alone', () => {
+    expect(buildOverlayDockerfile('FROM golang\nWORKDIR /src\nRUN go build ./...\n', '.devkit-vendored')).toBeUndefined();
+  });
+});
 
 describe('startLiveStack builds before it starts', () => {
   it('builds each built service on its own, then starts without building', async () => {
@@ -200,6 +231,34 @@ describe('startLiveStack builds before it starts', () => {
       'build go-server',
       'up -d --wait --no-build',
     ]);
+  });
+
+  it('builds the services the caller rebuilds last, and empties its own builder after each batch of the others', async () => {
+    turn.builder = 'gco-acceptance-aaaaaa-33-1000';
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000, rebuilds: ['website-main'] });
+    const prune = `buildx prune --builder ${turn.builder} --all --force`;
+    expect(await calls()).toEqual([
+      'config --format json',
+      'build worker-api',
+      prune,
+      'build go-server',
+      prune,
+      'build website-main',
+      'up -d --wait --no-build',
+    ]);
+  });
+
+  it('never empties a builder the harness did not name', async () => {
+    turn.builder = 'default';
+    await startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000, rebuilds: ['website-main'] });
+    expect((await calls()).filter((call) => call.startsWith('buildx'))).toEqual([]);
+  });
+
+  it('refuses a rebuilt service the stack does not build, before any build', async () => {
+    await expect(startLiveStack(projectDir, { hostPorts, timeoutMs: 30_000, routeTimeoutMs: 5_000, rebuilds: ['website-man'] })).rejects.toThrow(
+      /website-man in `rebuilds`, but .* builds only website-main, worker-api, go-server/,
+    );
+    expect(await calls()).toEqual(['config --format json']);
   });
 
   it('stops at a failed build, naming the service, and never starts the stack', async () => {

@@ -17,7 +17,7 @@ import {
   PNPM_LOOKUPS,
   TOO_YOUNG,
   fakeReleaseAge,
-  pnpmLookupsPublishedNow,
+  pnpmLookupsFarGate,
 } from './release-age/fake-deps.js';
 
 // A child that prints `output` on stdout (and `errorOutput` on stderr) and exits with `code`.
@@ -55,8 +55,9 @@ describe("create-gco-app's install waits out the release-age race (gco-devkit#13
     await pnpmRunner(deps)('/project', ['install'], environment);
     expect(spawn).toHaveBeenCalledTimes(2);
     expect(spawn.mock.calls[1]).toEqual(spawn.mock.calls[0]);
-    // Piped, not inherited: an inherited stdout leaves nothing to read, and the retry would never fire.
-    expect(spawn.mock.calls[0]?.[2]).toMatchObject({ stdio: ['inherit', 'pipe', 'pipe'] });
+    // Piped, not inherited: an inherited stdout leaves nothing to read, and the retry would never fire. No stdin: on
+    // a terminal's, pnpm prompts about the young version instead of printing the error the retry reads.
+    expect(spawn.mock.calls[0]?.[2]).toMatchObject({ stdio: ['ignore', 'pipe', 'pipe'] });
     expect(writeError.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain(
       'WARN deprecated subdependency',
     );
@@ -84,7 +85,7 @@ describe("create-gco-app's install waits out the release-age race (gco-devkit#13
   it('by default asks pnpm in the project, with the install environment, and explains on stderr', async () => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const explain = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    execFile.mockImplementation(pnpmLookupsPublishedNow);
+    execFile.mockImplementation(pnpmLookupsFarGate);
     spawn.mockImplementationOnce(childPrinting(TOO_YOUNG, 1));
     await expect(
       pnpmRunner()('/project', ['install'], { set: { GCO_MARKER: 'install-env' }, unset: [] }),

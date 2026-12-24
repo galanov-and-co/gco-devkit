@@ -75,7 +75,7 @@ export interface GeneratedScaffold {
 export interface GenerateOptions {
   /**
    * When true, link the current devkit checkout into the `overrides:` block of
-   * the scaffold's `pnpm-workspace.yaml` — the only place pnpm 11 reads them —
+   * the scaffold's `pnpm-workspace.yaml` — the only place pnpm reads them —
    * so build/run installs resolve `@galanov-and-co/*` to THIS code. Default true — the whole point of the suite. Disable only for
    * a deliberate published-deps test.
    */
@@ -165,7 +165,7 @@ async function finalize(
   const linkLocal = opts.linkLocalDeps ?? true;
   if (linkLocal) {
     // `useLocalDeps` writes the `link:` refs straight into the scaffold's
-    // `pnpm-workspace.yaml` `overrides:` — the only place pnpm 11 reads them —
+    // `pnpm-workspace.yaml` `overrides:` — the only place pnpm reads them —
     // so a build/run `pnpm install` resolves `@galanov-and-co/*` to THIS checkout
     // rather than published packages. Until gco-devkit#483 it wrote them to `package.json` instead and
     // this step had to mirror them across; `harness/local-deps.ts` is gone with

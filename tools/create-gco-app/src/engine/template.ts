@@ -138,8 +138,6 @@ export interface TemplateContext {
   stem?: string;
   /** Binding-fragment rendering (`it.slot`): the bound database the fragment renders for. */
   binding?: BindingTargetValue;
-  /** The worker `deploy.yml` rendering: the D1 database its inputs default to (`planWorkflows`). */
-  deployDatabase?: DatabaseResource;
   /** DB-scoped rendering: the database name (e.g. "main") */
   dbName?: string;
   /** DB-scoped rendering: workspace-relative path to the DB directory */
@@ -171,7 +169,7 @@ export interface TemplateContext {
 }
 
 /**
- * F15: a worker/go component left unbound by an ambiguous DB spec, as
+ * A worker/go component left unbound by an ambiguous DB spec, as
  * surfaced to the README template.
  */
 export interface UnboundComponentNotice {

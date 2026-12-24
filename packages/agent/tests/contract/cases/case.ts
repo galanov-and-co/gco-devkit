@@ -1,4 +1,4 @@
-// The contract suite's types (D3): a case, the context the frame hands it, and what an adapter supplies.
+// The contract suite's types: a case, the context the frame hands it, and what an adapter supplies.
 import type { Agent, AgentConfig, AgentInternals, Run } from '../../../src/agent.js';
 import type {
   Build,
@@ -54,14 +54,14 @@ export interface CaseContext {
   readonly mode: Mode;
   /** The exact model every case runs on, so no second cell follows. */
   readonly model: ExactModel;
-  /** The category, one cell on `model`, that a case's children are created on (D26). */
+  /** The category, one cell on `model`, that a case's children are created on. */
   readonly category: string;
   /** An agent on the adapter alone, with the case's configuration; `internals.retryDelaysMs` shortens the retry. */
   agent(config?: Partial<AgentConfig>, internals?: CaseInternals): Agent;
   /** Reads a run's whole stream, noting at its final event which `close()` calls had settled. */
   collect(run: Run): Promise<RunStreamEvent[]>;
   readonly seen: Seen;
-  /** Called once at the case's first `acknowledged`, the first session's `session.created` (D29 S1). */
+  /** Called once at the case's first `acknowledged`, the first session's `session.created`. */
   atAcknowledged(fn: () => void | Promise<void>): void;
   /** Called at every harness event, before the core reads it. */
   atEvent(fn: (seen: SeenEvent) => void | Promise<void>): void;
@@ -71,8 +71,8 @@ export interface CaseContext {
 
 /**
  * A capability a case needs; without it the core must refuse the case loudly, naming it. A capability the core
- * meets another way has no `attempt`: without `midTurnInput` the core wakes the session instead (D4), and without
- * `steerRefusal` the harness reports every steer accepted (D3), so the case is refused by the declaration alone.
+ * meets another way has no `attempt`: without `midTurnInput` the core wakes the session instead, and without
+ * `steerRefusal` the harness reports every steer accepted, so the case is refused by the declaration alone.
  */
 export interface Need {
   /** The words the core's refusal names the capability with. */
@@ -82,13 +82,13 @@ export interface Need {
   attempt?(ctx: CaseContext): unknown;
 }
 
-/** The internals a case may set on its agent (D29 S5). */
+/** The internals a case may set on its agent. */
 export type CaseInternals = Pick<AgentInternals, 'retryDelaysMs'>;
 
-/** What a `during` trigger is called with, at each attempt's acknowledgement and its first output (D3). */
+/** What a `during` trigger is called with, at each attempt's acknowledgement and its first output. */
 export interface DuringContext {
   readonly at: 'acknowledged' | 'output';
-  /** The spec passed to this attempt's `start`, after any `before` trigger: `resumeId` tells a retry (D29 S5). */
+  /** The spec passed to this attempt's `start`, after any `before` trigger: `resumeId` tells a retry. */
   readonly spec: SessionSpec;
   vendorPid(): number;
 }
@@ -98,9 +98,9 @@ export interface TextCase {
   readonly name: string;
   readonly kind: 'text';
   readonly needs?: readonly Need[];
-  /** Live, its failure is provoked by the adapter's trigger, or the case is on its `byDesign` list (D3). */
+  /** Live, its failure is provoked by the adapter's trigger, or the case is on its `byDesign` list. */
   readonly trigger?: true;
-  /** The error kind this case's vendor frame carries: a live run that meets one saves the real frame (D3). */
+  /** The error kind this case's vendor frame carries: a live run that meets one saves the real frame. */
   readonly errorKind?: ErrorKind;
   run(ctx: CaseContext): Promise<void>;
 }
@@ -133,16 +133,16 @@ export interface MediaCase {
   readonly name: string;
   readonly kind: 'media';
   readonly needs?: undefined;
-  /** Live, the vendor cannot be made to give it on purpose: the case is on the adapter's `byDesign` list (D3). */
+  /** Live, the vendor cannot be made to give it on purpose: the case is on the adapter's `byDesign` list. */
   readonly trigger?: true;
-  /** The error kind this case's vendor frame carries: a live run that meets one saves the real frame (D3). */
+  /** The error kind this case's vendor frame carries: a live run that meets one saves the real frame. */
   readonly errorKind?: ErrorKind;
   run(ctx: MediaContext): Promise<void>;
 }
 
 export type ContractCase = TextCase | MediaCase;
 
-/** A trigger for a case a live call provokes on purpose (D3). */
+/** A trigger for a case a live call provokes on purpose. */
 export type Trigger =
   | {
       /** Applied before `start`: a changed spec, and env entries for this session's `childEnv` only. */
@@ -151,14 +151,14 @@ export type Trigger =
   | {
       /**
        * Called at every attempt's acknowledgement and again at its first output (its first text or tool call, a
-       * vendor built-in one included); the trigger decides when it acts (D3).
+       * vendor built-in one included); the trigger decides when it acts.
        */
       during(ctx: DuringContext): void | Promise<void>;
     };
 
 export type Triggers = Readonly<Partial<Record<string, Trigger>>>;
 
-/** A case the adapter cannot run as written (D3). */
+/** A case the adapter cannot run as written. */
 export type ByDesignEntry =
   | {
       readonly case: string;
@@ -192,7 +192,7 @@ export interface ContractAdapter {
   /**
    * Live: registers the listener, replacing any earlier one, that the adapter calls at each vendor call's first
    * output. No harness event shows a vendor built-in tool call, so without it the first output is the first `text`
-   * or `turnEnd` (D3).
+   * or `turnEnd`.
    */
   watchOutput?(listener: () => void): void;
   /** Live: the vendor process ids that appeared since the case started. */

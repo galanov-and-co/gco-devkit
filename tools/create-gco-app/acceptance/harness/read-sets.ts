@@ -30,17 +30,6 @@ import type { ReadSet } from './workspace.js';
 export const WITHOUT_NODE_MODULES: ReadSet = ['.'];
 
 /**
- * `deps:maturity-gate:check` is `node scripts/check-maturity-gate.mjs`, which
- * imports only node builtins and reads `pnpm-workspace.yaml`; `pnpm run` reads the
- * script from `package.json`.
- */
-export const MATURITY_GATE: ReadSet = [
-  'package.json',
-  'pnpm-workspace.yaml',
-  'scripts/check-maturity-gate.mjs',
-];
-
-/**
  * `scan:osv` runs osv-scanner `--recursive ./ --config=./osv-scanner.toml` in a
  * container. It extracts packages only from the pnpm lockfile and each Go
  * service's module files (`go.mod`, with its `go.sum`): without them the Go half

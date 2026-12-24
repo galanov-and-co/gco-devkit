@@ -23,7 +23,7 @@
  * Both entered the tree as a plausible-looking line in a diff about something
  * else. That is what a standing guard is for, and `harness/temp-path-guard.ts`
  * is it — this file runs it over the repo and, per
- * `devkit/how-to/update-acceptance-suite.md`, exercises every branch against
+ * `devkit/rules/acceptance-suite.md` §1, exercises every branch against
  * inlined PRE-FIX fixtures too. A positive without a negative is the
  * vacuous-pass shape the suite exists to catch.
  *

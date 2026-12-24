@@ -1,5 +1,5 @@
 // The input tokens of a chat request the adapter built, counted by the package: what a failed attempt is estimated
-// from when it was sent and cut before the provider stated a figure (decision 22). Pi has no counter.
+// from when it was sent and cut before the provider stated a figure. Pi has no counter.
 //
 // The count is an estimate, not a tokenizer's: the characters of what the model reads of the request (its messages
 // without their pictures, its tools and its response format, as JSON) at `charsPerToken`, and each picture given as

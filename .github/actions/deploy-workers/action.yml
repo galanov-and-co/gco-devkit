@@ -1,7 +1,8 @@
 name: Deploy Cloudflare Service
 description: >-
   Deploy a pre-built Cloudflare service to a target environment: wrangler versions upload and versions deploy
-  when only the Worker version changes, wrangler deploy when routes or other triggers must be written
+  when only the Worker version changes, wrangler deploy when routes or other triggers must be written, and
+  cf deploy for a release that holds a Build Output per environment
 
 inputs:
   service-path:
@@ -16,8 +17,10 @@ inputs:
     default: ''
   cloudflare-account-id:
     description: >-
-      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler only. Empty (the default): wrangler otherwise has
-      to look the account up; Cloudflare documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens.
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for the deploy and the read-back: wrangler's, or for a Build
+      Output release `cf deploy` and `cf workers deployments list`. Empty (the default): each tool
+      looks the account up from the token; Cloudflare documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens. Pass
+      it when that lookup fails, such as a token that reaches more than one account.
     required: false
     default: ''
   route-change:
@@ -28,7 +31,7 @@ inputs:
     default: 'false'
   dry-run:
     description: >-
-      'true' runs `wrangler deploy --dry-run` and stops: nothing is uploaded,
+      'true' runs `wrangler deploy --dry-run` (a Build Output release: `cf deploy --prebuilt --dry-run`) and stops: nothing is uploaded,
       no Cloudflare API is called, and the route guard and read-back are skipped, so no token is
       needed. `gco-website-ci.yml` runs it on the CI-built `dist/` in a checkout with nothing
       installed, the conditions a release deploy runs under.
@@ -58,16 +61,19 @@ runs:
         # sed reads all of ls's output. head closes the pipe early, ls then fails and pipefail fails the step.
         ls -la dist/ | sed -n 1,20p
 
-    # Which config the deploy reads, from the layout of dist/ (deploy-target.mjs): an SSR release's
-    # dist/<env>/server/wrangler.json with --config and no --env, else wrangler.toml with --env. A
-    # dist/ the deploy cannot use (one SSR build made without CLOUDFLARE_ENV, or a release with no
-    # build for this environment) fails here, before anything is read or uploaded.
+    # Which config the deploy reads, from the layout of dist/ (deploy-target.mjs): a Build Output
+    # release's dist/<env>/[<base>/]config.json, deployed by cf; else wrangler.toml with --env. A
+    # dist/ the deploy cannot use (a Wrangler SSR build's server/wrangler.json, a Build Output built in
+    # another mode, or a release with no build for this environment) fails here, before anything is
+    # read or uploaded. A Build Output is restored into DEPLOY_DIR, which holds nothing else: every cf
+    # call runs there, where no cloudflare.config.ts, .env or package.json changes what cf loads.
     - name: Choose the Worker config
       id: target
       shell: bash
       working-directory: ${{ inputs.service-path }}
       env:
         ENVIRONMENT: ${{ inputs.environment }}
+        DEPLOY_DIR: ${{ runner.temp }}/gco-cf-deploy
       run: node "$GITHUB_ACTION_PATH/deploy-target.mjs"
 
     # THE ABSENCE OF AN INSTALL IS LOAD-BEARING, AND SO IS THE FACT THAT THE
@@ -133,9 +139,8 @@ runs:
     # importer path, so no caller changes.
     #
     # WHICH REF THAT LOCKFILE COMES FROM: the release tag. Every caller checks the tag
-    # out (reusable production deploy plan, D1; `gco-release-deploy-staging.yml` runs on
-    # the release commit itself), so the lockfile, `wrangler.toml` and the archive all
-    # come from the release being deployed.
+    # out (`gco-release-deploy-staging.yml` runs on the release commit itself), so the
+    # lockfile, `wrangler.toml` and the archive all come from the release being deployed.
     #
     # This also closes the divergence the literal could not: in a single
     # `gco-workers-deploy.yml` run, `apply-d1-migrations` runs the wrangler the
@@ -150,6 +155,7 @@ runs:
     # because a fallback is how `wrangler@4` came to run production deploys.
     - name: Resolve the wrangler version from the repository's lockfile
       id: wrangler
+      if: steps.target.outputs.layout != 'cf'
       uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
       with:
         tool: wrangler
@@ -159,7 +165,7 @@ runs:
     # Installed in $RUNNER_TEMP from the same resolved spec, never in the checkout.
     - name: Install the wrangler config reader
       id: reader
-      if: inputs.dry-run != 'true'
+      if: inputs.dry-run != 'true' && steps.target.outputs.layout != 'cf'
       shell: bash
       env:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
@@ -168,7 +174,8 @@ runs:
     # Fails before anything uploads on a custom domain, a zone_id or bare-string route, a
     # pattern another Worker holds, or a production route change the dispatch did not
     # declare with `route-change`; a config with no route passes. Writes `command`, the deploy the
-    # next step runs (route-guard.mjs says when each is chosen).
+    # next step runs (route-guard.mjs says when each is chosen). A Build Output release is read from
+    # its Worker config (BUILD_OUTPUT) and always takes `cf`.
     - name: Check routes before the deploy
       id: guard-pre
       if: inputs.dry-run != 'true'
@@ -179,7 +186,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
+        BUILD_OUTPUT: ${{ steps.target.outputs.layout == 'cf' && format('{0}/.cloudflare/output/v1', steps.target.outputs.deploy-dir) || '' }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
 
     # WHICH COMMAND. When the route guard finds nothing but the Worker version to change
@@ -204,6 +211,7 @@ runs:
     # the API, so it writes no route. It stays `deploy` because `versions upload --dry-run` logs no
     # asset-directory read, which the no-install row (build-website-no-install-deploy) checks.
     - name: Deploy to ${{ inputs.environment }}
+      if: steps.target.outputs.layout != 'cf'
       shell: bash
       working-directory: ${{ inputs.service-path }}
       env:
@@ -213,13 +221,11 @@ runs:
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         DRY_RUN: ${{ inputs.dry-run }}
         COMMAND: ${{ steps.guard-pre.outputs.command }}
-        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
       run: |
         # Not -e: the exit status is read from PIPESTATUS after tee.
         set +e -uo pipefail
-        # The config: an SSR release's flattened one by --config alone (never with --env, which renames the
-        # Worker <name>-<env>-<env>), else wrangler.toml's environment (the "Choose the Worker config" step).
-        if [[ -n "${WRANGLER_CONFIG:-}" ]]; then target=(--config "$WRANGLER_CONFIG"); else target=(--env "$ENVIRONMENT"); fi
+        # The config: wrangler.toml's environment (the "Choose the Worker config" step).
+        target=(--env "$ENVIRONMENT")
         # The read-back step reads this file; the path is fixed so the two agree.
         export WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/gco-wrangler-output.ndjson"
         log="$RUNNER_TEMP/gco-wrangler-deploy.log"
@@ -270,6 +276,21 @@ runs:
             ;;
         esac
 
+    # A Build Output release: cf and its locked closure, then one `cf deploy --prebuilt --no-provision --force`
+    # (a dry run: `cf deploy --prebuilt --dry-run`) in the deploy directory. deploy-build-output says why each flag.
+    - name: Deploy to ${{ inputs.environment }} with cf
+      id: cf
+      if: steps.target.outputs.layout == 'cf'
+      uses: galanov-and-co/gco-devkit/.github/actions/deploy-build-output@v1
+      with:
+        deploy-dir: ${{ steps.target.outputs.deploy-dir }}
+        importer: ${{ inputs.service-path }}
+        environment: ${{ inputs.environment }}
+        command: ${{ steps.guard-pre.outputs.command }}
+        dry-run: ${{ inputs.dry-run }}
+        cloudflare-api-token: ${{ inputs.cloudflare-api-token }}
+        cloudflare-account-id: ${{ inputs.cloudflare-account-id }}
+
     # The version wrangler uploaded must be the one the deployment routes at 100%.
     - name: Read back the deployed version
       id: read-back
@@ -282,7 +303,12 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         OUTPUT_FILE: ${{ runner.temp }}/gco-wrangler-output.ndjson
-        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
+        CF_BIN: ${{ steps.cf.outputs.bin }}
+        CF_SEND_TELEMETRY: 'false'
+        CLOUDFLARE_DEPENDENCIES_INSTRUMENTATION: 'false'
+        DEPLOY_LOG: ${{ runner.temp }}/gco-cf-deploy.log
+        DEPLOY_DIR: ${{ steps.target.outputs.deploy-dir }}
+        WORKER: ${{ steps.target.outputs.worker }}
       run: node "$GITHUB_ACTION_PATH/read-back.mjs"
 
     # Live must now equal declared; a route wrangler's fallback left behind is named. A config
@@ -296,7 +322,7 @@ runs:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         ENVIRONMENT: ${{ inputs.environment }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
-        WRANGLER_CONFIG: ${{ steps.target.outputs.config }}
+        BUILD_OUTPUT: ${{ steps.target.outputs.layout == 'cf' && format('{0}/.cloudflare/output/v1', steps.target.outputs.deploy-dir) || '' }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" post
 
     - name: Publish summary
@@ -306,6 +332,7 @@ runs:
         SERVICE_PATH: ${{ inputs.service-path }}
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+        CF_SPEC: ${{ steps.cf.outputs.spec }}
         VERSION_ID: ${{ steps.read-back.outputs.version-id }}
         TARGETS: ${{ steps.read-back.outputs.targets }}
         ROUTES: ${{ steps.guard-post.outputs.routes }}
@@ -314,20 +341,26 @@ runs:
         echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
         echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
         echo "**Environment:** $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
+        if [ -n "$CF_SPEC" ]; then
+          echo "**cf:** $CF_SPEC (cf deploy --prebuilt --no-provision --force)" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
+        fi
         echo "**Version:** $VERSION_ID (100%)" >> "$GITHUB_STEP_SUMMARY"
         echo "**Routes:** ${ROUTES:-(none declared; live routes not compared)}" >> "$GITHUB_STEP_SUMMARY"
         # Only `versions deploy` publishes no targets by design; `wrangler deploy` with no route,
         # crons or workers.dev publishes none either.
         if [ "$COMMAND" = versions ]; then
           NO_TARGETS='(none: versions deploy publishes no targets; routes above)'
+        elif [ "$COMMAND" = cf ]; then
+          NO_TARGETS='(the Build Output triggers; routes above)'
         else
           NO_TARGETS='(none published)'
         fi
         echo "**Targets:** ${TARGETS:-$NO_TARGETS}" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Publish dry-run summary
-      if: inputs.dry-run == 'true'
+      if: inputs.dry-run == 'true' && steps.target.outputs.layout != 'cf'
       shell: bash
       env:
         SERVICE_PATH: ${{ inputs.service-path }}
@@ -341,4 +374,21 @@ runs:
           echo "**Wrangler:** $WRANGLER_SPEC"
           echo "**Would upload (Worker modules):**"
           ls -1 "$RUNNER_TEMP/gco-wrangler-dry-run" | sed 's/^/- /'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Publish cf dry-run summary
+      if: inputs.dry-run == 'true' && steps.target.outputs.layout == 'cf'
+      shell: bash
+      env:
+        SERVICE_PATH: ${{ inputs.service-path }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        CF_SPEC: ${{ steps.cf.outputs.spec }}
+        BUILD_OUTPUT: ${{ steps.target.outputs.config }}
+      run: |
+        {
+          echo "## Service Deployment (dry run)"
+          echo "**Service:** $SERVICE_PATH"
+          echo "**Environment:** $ENVIRONMENT"
+          echo "**cf:** $CF_SPEC (cf deploy --prebuilt --dry-run)"
+          echo "**Build Output:** $BUILD_OUTPUT"
         } >> "$GITHUB_STEP_SUMMARY"

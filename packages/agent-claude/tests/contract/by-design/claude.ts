@@ -1,6 +1,6 @@
-// Claude's cases refused by design (D3): the states a live call cannot provoke on purpose. Live, each is refused by
-// name; replay runs its frame. A spent subscription and a refusal replay a docs frame from the pinned SDK's types
-// (step 3.8); the subscription guard replays the account frames step 3.7's probe recorded.
+// Claude's cases refused by design: the states a live call cannot provoke on purpose. Live, each is refused by
+// name; replay runs its frame. A spent subscription and a refusal replay a docs frame from the pinned SDK's types;
+// the subscription guard replays the account frames tests/live/claude-account.probe.ts recorded.
 import type { ByDesign } from '../../../../agent/tests/contract/cases/case.js';
 
 export const byDesign: ByDesign = [

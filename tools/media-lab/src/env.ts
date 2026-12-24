@@ -1,5 +1,5 @@
 /**
- * `FAL_KEY` loading, per contract.md §12.
+ * `FAL_KEY` loading.
  *
  * `node --env-file` cannot be used: the process is launched through a `bin`
  * shebang and Node rejects `--env-file` in `NODE_OPTIONS`. So the file is read
@@ -25,21 +25,21 @@ export interface LoadFalKeyOptions {
   /** Overrides `<toolDir>` — the package root by default. */
   toolDir?: string;
   /**
-   * The environment §12's two inputs are read from — `$FAL_KEY` and
+   * The environment the two inputs are read from — `$FAL_KEY` and
    * `$MEDIA_LAB_ENV`. Defaults to `process.env`, so behaviour is unchanged
    * where it is omitted.
    *
-   * It exists because both of §12's inputs were process-global reads on a path
-   * with no seam, while §1's `$MEDIA_LAB_STUDY` was injectable from
+   * It exists because both inputs were process-global reads on a path
+   * with no seam, while the `$MEDIA_LAB_STUDY` was injectable from
    * `CliOptions.env` in the same invocation — so an in-process caller could
    * supply a study but not a credential, and had to mutate process-global state
    * to say anything about one. That is not academic: three separate credential
-   * probes in this phase produced wrong answers because the probe had to
-   * control the process environment instead of passing a value, and the §12
-   * amendment made it worse by adding a second authoritative, non-falling-
+   * probes produced wrong answers because the probe had to
+   * control the process environment instead of passing a value, and
+   * `$MEDIA_LAB_ENV` made it worse by adding a second authoritative, non-falling-
    * through process-global read on the same unreachable path.
    *
-   * **What this object does and does not decide.** It supplies §12's two
+   * **What this object does and does not decide.** It supplies the two
    * *inputs*: the already-set-`FAL_KEY` short-circuit, and the override path.
    * It is **not** where a file's key comes back: `process.loadEnvFile` is
    * Node's only `.env` reader here (see the module header) and it writes into
@@ -56,11 +56,11 @@ export interface LoadFalKeyOptions {
 }
 
 /**
- * The resolution order of contract §12. Excludes the already-set
+ * The credential's resolution order. Excludes the already-set
  * `process.env['FAL_KEY']` short-circuit, which reads no file at all.
  *
  * **The order is not uniform, and this list cannot express the difference.**
- * §12: "Candidates 2 and 3 fall through when absent; candidate 1 never does."
+ * Candidates 2 and 3 fall through when absent; candidate 1 never does.
  * When `$MEDIA_LAB_ENV` is set it is `[0]` and it is *authoritative* — a path
  * that does not exist is `E_NO_CREDENTIAL`, not a reason to try `[1]`. This
  * function answers "which paths are on the order", which is what a refusal
@@ -73,7 +73,7 @@ export interface LoadFalKeyOptions {
  * empty value names no file, so it cannot be authoritative about one: refusing
  * on it would break every shell that exports the variable empty, and carrying
  * it as a candidate would resolve the process's working directory. This is the
- * same reading `$MEDIA_LAB_STUDY` (§1) gives an empty value, so the tool has
+ * same reading `$MEDIA_LAB_STUDY` gives an empty value, so the tool has
  * one rule for both of its environment overrides.
  */
 export function envFileCandidates(options: LoadFalKeyOptions = {}): string[] {
@@ -94,7 +94,7 @@ export function envFileCandidates(options: LoadFalKeyOptions = {}): string[] {
  * An already-set `process.env['FAL_KEY']` wins outright and no file is read, so
  * an exported shell variable works without any file existing.
  *
- * Otherwise, contract §12's order applies with **one asymmetry that is the whole
+ * Otherwise, the order applies with **one asymmetry that is the whole
  * point of the override**:
  *
  * - **`$MEDIA_LAB_ENV` is authoritative when set and never falls through.** A
@@ -105,7 +105,7 @@ export function envFileCandidates(options: LoadFalKeyOptions = {}): string[] {
  * - **Candidates 2 and 3 fall through when absent**, which is the ordinary
  *   layering: no home file, try the tool directory.
  *
- * §12 carried the opposite rule until 2026-08-16 — "a hit is a file that exists"
+ * An earlier rule was the opposite — "a hit is a file that exists"
  * applied uniformly — while justifying it with "a typo'd `$MEDIA_LAB_ENV`
  * failing loudly beats silently reading a stale key from somewhere else", which
  * is the behaviour the rule prevented. It was found when two agents disagreed
@@ -119,9 +119,9 @@ export function envFileCandidates(options: LoadFalKeyOptions = {}): string[] {
  * file than for a missing one. An unreadable or malformed file refuses too.
  */
 export function loadFalKey(options: LoadFalKeyOptions = {}): string {
-  // Both of §12's inputs come from `options.env`, defaulting to `process.env`.
+  // Both inputs come from `options.env`, defaulting to `process.env`.
   // An in-process caller can therefore supply *or suppress* a credential
-  // through the seam, exactly as §1's `$MEDIA_LAB_STUDY` already allows,
+  // through the seam, exactly as the `$MEDIA_LAB_STUDY` already allows,
   // instead of mutating process-global state to say anything about one.
   const env = options.env ?? process.env;
   const exported = env['FAL_KEY'];
@@ -144,14 +144,14 @@ export function loadFalKey(options: LoadFalKeyOptions = {}): string {
       key = readEnvFileKey(candidate);
     } catch {
       // Missing is the ordinary case for candidates 2 and 3 and moves on.
-      // Missing is a **refusal** for the override (§12). Anything else —
+      // Missing is a **refusal** for the override. Anything else —
       // unreadable, malformed — is a precondition failure on the same
       // credential, and gets the same named exit rather than a stack trace.
       if (!existsSync(candidate)) {
         if (!isOverride) continue;
         throw noCredential(
           `$MEDIA_LAB_ENV is set to ${candidate}, which does not exist. An explicit override names the ` +
-            'file to use, so contract §12 refuses here rather than falling through to ' +
+            'file to use, so this refuses here rather than falling through to ' +
             '~/.config/media-lab/.env — a typo must not silently resolve a different key. Fix the path, ' +
             'or unset $MEDIA_LAB_ENV to use the default order',
           candidates,
@@ -180,7 +180,7 @@ export function loadFalKey(options: LoadFalKeyOptions = {}): string {
  * `process.env` already carries**. So without this, a caller that injected an
  * env *without* a credential, over a process that has one, would read the
  * ambient key back out of `process.env` and be told the file supplied it: the
- * exact wrong answer three credential probes in this phase already produced.
+ * exact wrong answer three credential probes have already produced.
  *
  * The restore puts back exactly what was there, so this function never changes
  * a `FAL_KEY` the process already carried. Where nothing was carried — the
@@ -210,7 +210,7 @@ function noCredential(reason: string, candidates: string[]): MediaLabError {
     [
       `FAL_KEY is not available: ${reason}.`,
       'Export FAL_KEY, or write it into one of these paths — $MEDIA_LAB_ENV is authoritative when set,',
-      'and the other two fall through when absent (contract §12):',
+      'and the other two fall through when absent:',
       ...candidates.map((candidate, index) => `  ${index + 1}. ${candidate}`),
     ].join('\n'),
   );
