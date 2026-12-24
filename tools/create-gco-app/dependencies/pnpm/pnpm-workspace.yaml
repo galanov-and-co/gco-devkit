@@ -49,7 +49,7 @@ catalog:
   '@galanov-and-co/create-worktree': 2.1.1
   '@galanov-and-co/d1-migrate': 2.1.3
   '@galanov-and-co/do-scheduler': 2.0.0
-  '@galanov-and-co/eslint-rules': 4.2.2
+  '@galanov-and-co/eslint-rules': 5.0.0
   '@galanov-and-co/i18n': 4.3.0
   '@galanov-and-co/i18n-cli': 8.1.0
   '@galanov-and-co/issues': 3.2.3
