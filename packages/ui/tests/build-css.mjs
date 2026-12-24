@@ -14,7 +14,7 @@ const TAILWIND = join(PACKAGE, 'node_modules', '.bin', 'tailwindcss');
 
 /** The minified stylesheet built from `input`, a path relative to the package, written to `output` when given. */
 export function buildCss(input, output) {
-  const dir = output === undefined ? mkdtempSync(join(tmpdir(), 'design-css-')) : undefined;
+  const dir = output === undefined ? mkdtempSync(join(tmpdir(), 'ui-css-')) : undefined;
   const out = output ?? join(dir, 'out.css');
   try {
     execFileSync(TAILWIND, ['--input', input, '--output', out, '--minify'], {

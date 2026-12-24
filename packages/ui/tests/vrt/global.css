@@ -4,7 +4,7 @@
 
 @source './page.html';
 
-@import '@galanov-and-co/design/theme.css';
+@import '@galanov-and-co/ui/theme.css';
 
 @plugin 'daisyui' {
   themes: false;
@@ -13,6 +13,6 @@
   exclude: properties;
 }
 
-@import '@galanov-and-co/design/daisyui-theme.css';
-@import '@galanov-and-co/design/base.css';
-@import '@galanov-and-co/design/utilities.css';
+@import '@galanov-and-co/ui/daisyui-theme.css';
+@import '@galanov-and-co/ui/base.css';
+@import '@galanov-and-co/ui/utilities.css';

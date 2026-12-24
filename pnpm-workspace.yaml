@@ -81,7 +81,7 @@ allowBuilds:
   # eslint-plugin-import-x (config-eslint 3's import ordering) resolves through
   # this native resolver; its postinstall checks for the platform binding.
   unrs-resolver: true
-  # The Tailwind CLI's file watcher (packages/design builds its test fixtures with the CLI, never in
+  # The Tailwind CLI's file watcher (packages/ui builds its test fixtures with the CLI, never in
   # watch mode). Its install script only builds from source when no prebuilt binding installed.
   "@parcel/watcher": false
   # Both arrive under @earendil-works/pi-ai (packages/agent-pi, the Pi harness), for its

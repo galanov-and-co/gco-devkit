@@ -33,7 +33,7 @@ The repository-structure reference and all shared knowledge now live in the cent
 | `@galanov-and-co/openapi-toolkit`        | `packages/openapi-toolkit/`      | OpenAPI codegen and client helpers                         |
 | `@galanov-and-co/workers-logging`        | `packages/workers-logging/`      | Structured logging helper for Cloudflare Workers           |
 | `@galanov-and-co/do-scheduler`           | `packages/do-scheduler/`         | The one owner of a Durable Object's alarm: tasks once or on a cron, in a table it creates itself, retries with backoff |
-| `@galanov-and-co/design`                 | `packages/design/`               | The bundle's shared look as CSS source: tokens, a daisyUI theme, the font, base styles, component classes |
+| `@galanov-and-co/ui`                     | `packages/ui/`                   | The products' shared UI library: today the look as CSS source (tokens, theme, font, base styles, component classes) |
 | `@galanov-and-co/create-gco-app`         | `tools/create-gco-app/`          | Scaffold generator CLI                                     |
 | `@galanov-and-co/start-stack`            | `tools/start-stack/`             | Docker Compose stack orchestration                         |
 | `@galanov-and-co/check-stale-overrides`  | `tools/check-stale-overrides/`   | Stale pnpm override checker                                |

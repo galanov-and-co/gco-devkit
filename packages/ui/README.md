@@ -1,8 +1,10 @@
-# @galanov-and-co/design
+# @galanov-and-co/ui
 
-The bundle's shared look as CSS source: design tokens, one light daisyUI theme, the Hanken Grotesk font, base styles
-and a few component classes. It ships source, never prebuilt CSS: each app's own Tailwind build compiles it, so a
-build holds only the classes and tokens its pages use. There is no runtime.
+The products' shared UI library. Today it holds the look as CSS source (design tokens, one light daisyUI theme, the
+Hanken Grotesk font, base styles, component classes); a component joins when a second app needs the same one.
+
+It ships source, never prebuilt CSS: each app's own Tailwind build compiles it, so a build holds only the classes and
+tokens its pages use. There is no runtime.
 
 ## Use
 
@@ -11,7 +13,7 @@ Install it beside Tailwind 4 and daisyUI 5, which it takes as peers:
 ```json
 {
   "dependencies": {
-    "@galanov-and-co/design": "^0.1.0",
+    "@galanov-and-co/ui": "^0.1.0",
     "daisyui": "5.8.3",
     "tailwindcss": "4.3.5"
   }
@@ -24,9 +26,9 @@ Wire it in the app's `src/styles/global.css`, in this order:
 @import 'tailwindcss' source(none);
 
 @source '../**/*.{astro,svelte,tsx,ts,jsx,js,md,mdx,html}';
-@source '../../node_modules/@galanov-and-co/design/src/**/*.{astro,svelte}';
+@source '../../node_modules/@galanov-and-co/ui/src/**/*.{astro,svelte}';
 
-@import '@galanov-and-co/design/theme.css';
+@import '@galanov-and-co/ui/theme.css';
 
 @plugin 'daisyui' {
   themes: false;
@@ -35,9 +37,9 @@ Wire it in the app's `src/styles/global.css`, in this order:
   exclude: properties;
 }
 
-@import '@galanov-and-co/design/daisyui-theme.css';
-@import '@galanov-and-co/design/base.css';
-@import '@galanov-and-co/design/utilities.css';
+@import '@galanov-and-co/ui/daisyui-theme.css';
+@import '@galanov-and-co/ui/base.css';
+@import '@galanov-and-co/ui/utilities.css';
 ```
 
 - **`@source`:** scan the package's component sources only, `src/**/*.{astro,svelte}`, never the whole package. Its

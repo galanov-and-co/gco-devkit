@@ -6,11 +6,11 @@
 @source '../**/*.{astro,svelte,tsx,ts,jsx,js,md,mdx,html}';
 
 /* The package's component sources only, never its README, tests or fixtures, so a class name written there generates
-   nothing. In an app the same glob starts at '../../node_modules/@galanov-and-co/design/src'; here the package is
+   nothing. In an app the same glob starts at '../../node_modules/@galanov-and-co/ui/src'; here the package is
    this fixture's grandparent. */
 @source '../../../../src/**/*.{astro,svelte}';
 
-@import '@galanov-and-co/design/theme.css';
+@import '@galanov-and-co/ui/theme.css';
 
 /* The app's own list: only the daisyUI components it uses. The package's theme is the only theme. */
 @plugin 'daisyui' {
@@ -20,6 +20,6 @@
   exclude: properties;
 }
 
-@import '@galanov-and-co/design/daisyui-theme.css';
-@import '@galanov-and-co/design/base.css';
-@import '@galanov-and-co/design/utilities.css';
+@import '@galanov-and-co/ui/daisyui-theme.css';
+@import '@galanov-and-co/ui/base.css';
+@import '@galanov-and-co/ui/utilities.css';

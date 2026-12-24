@@ -1,12 +1,12 @@
 {
-  "name": "@galanov-and-co/design",
+  "name": "@galanov-and-co/ui",
   "version": "0.0.0",
   "type": "module",
-  "description": "The bundle's design system as CSS source: tokens, the daisyUI theme, the brand font, base styles and component classes that a consuming app's Tailwind build compiles",
+  "description": "The products' shared UI library: the look as CSS source (tokens, theme, font, base styles, component classes) that a consuming app's Tailwind build compiles",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
-    "directory": "packages/design"
+    "directory": "packages/ui"
   },
   "exports": {
     "./theme.css": "./src/theme.css",
@@ -31,8 +31,8 @@
     "lint:fix": "eslint . --fix",
     "lint:css": "stylelint 'src/**/*.css' 'tests/**/global.css'",
     "build:vrt": "node tests/vrt/build-page.mjs",
-    "vrt:check": "pnpm build:vrt && docker run --rm --platform=linux/amd64 --ipc=host --user \"$(id -u):$(id -g)\" -e CI -v \"$(cd ../.. && pwd)\":/work -w /work/packages/design ghcr.io/galanov-and-co/vrt-runner:v2.1.2 node_modules/.bin/playwright test --config=tests/vrt/playwright.vrt.config.mjs",
-    "vrt:update": "pnpm build:vrt && docker run --rm --platform=linux/amd64 --ipc=host --user \"$(id -u):$(id -g)\" -e CI -v \"$(cd ../.. && pwd)\":/work -w /work/packages/design ghcr.io/galanov-and-co/vrt-runner:v2.1.2 node_modules/.bin/playwright test --config=tests/vrt/playwright.vrt.config.mjs --update-snapshots",
+    "vrt:check": "pnpm build:vrt && docker run --rm --platform=linux/amd64 --ipc=host --user \"$(id -u):$(id -g)\" -e CI -v \"$(cd ../.. && pwd)\":/work -w /work/packages/ui ghcr.io/galanov-and-co/vrt-runner:v2.1.2 node_modules/.bin/playwright test --config=tests/vrt/playwright.vrt.config.mjs",
+    "vrt:update": "pnpm build:vrt && docker run --rm --platform=linux/amd64 --ipc=host --user \"$(id -u):$(id -g)\" -e CI -v \"$(cd ../.. && pwd)\":/work -w /work/packages/ui ghcr.io/galanov-and-co/vrt-runner:v2.1.2 node_modules/.bin/playwright test --config=tests/vrt/playwright.vrt.config.mjs --update-snapshots",
     "quality:local": "pnpm lint:code && pnpm lint:css && pnpm test && pnpm vrt:check"
   },
   "publishConfig": {

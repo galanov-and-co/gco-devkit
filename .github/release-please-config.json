@@ -169,11 +169,11 @@
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["tools/postgres-migrate/tests"]
     },
-    "packages/design": {
+    "packages/ui": {
       "release-type": "node",
-      "component": "design",
+      "component": "ui",
       "changelog-path": "CHANGELOG.md",
-      "exclude-paths": ["packages/design/scripts", "packages/design/tests"]
+      "exclude-paths": ["packages/ui/scripts", "packages/ui/tests"]
     },
     "packages/vrt-runner": {
       "release-type": "simple",
