@@ -14,7 +14,7 @@
  */
 import { pathToFileURL } from 'node:url';
 
-import { DEFAULT_API_BASE, GuardError, apiErrors, cloudflareGet } from './route-guard.mjs';
+import { DEFAULT_API_BASE, EMPTY_TOKEN, GuardError, apiErrors, cloudflareGet } from './route-guard.mjs';
 import { ReaderError, findConfigFile, loadReader } from './wrangler-reader.mjs';
 
 const PER_PAGE = 1000;
@@ -102,7 +102,7 @@ async function main() {
     CLOUDFLARE_API_BASE_URL: baseUrl,
   } = process.env;
   if (!ENVIRONMENT) throw new GuardError('ENVIRONMENT is not set.');
-  if (!token) throw new GuardError('CLOUDFLARE_API_TOKEN is not set.');
+  if (!token) throw new GuardError(EMPTY_TOKEN);
   const configPath = findConfigFile(process.cwd());
   if (configPath === undefined) throw new GuardError(`no wrangler config in ${process.cwd()}.`);
   const { read } = await loadReader(READER_DIR);

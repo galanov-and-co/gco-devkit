@@ -69,6 +69,9 @@ export class GuardError extends Error {
   }
 }
 
+/** The deploy workflows read the token by a name their caller may set; no other secret stands in for an empty one. */
+export const EMPTY_TOKEN =
+  'the Cloudflare token is empty: the secret the deploy names with `cloudflare-api-token-secret` has no value.';
 export const DEFAULT_API_BASE = 'https://api.cloudflare.com/client/v4';
 
 /** A hung Cloudflare API call fails the guard instead of holding the job to its timeout. */
@@ -418,11 +421,7 @@ async function main() {
   const environment = process.env.ENVIRONMENT ?? '';
   const token = process.env.CLOUDFLARE_API_TOKEN ?? '';
   if (environment === '') throw new GuardError('ENVIRONMENT is not set.');
-  if (token === '') {
-    throw new GuardError(
-      'the Cloudflare token is empty: the secret the deploy names with `cloudflare-api-token-secret` has no value.',
-    );
-  }
+  if (token === '') throw new GuardError(EMPTY_TOKEN);
   const common = {
     mode,
     environment,
