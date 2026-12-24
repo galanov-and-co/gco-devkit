@@ -35,7 +35,7 @@ on:
       has-object-migrations:
         description: >-
           Whether this worker hosts Durable Object classes with Drizzle migrations (runs the Lint job's
-          db:check-base, which fails a pull request that changes a migration the base branch already holds).
+          db:check-base, which fails a pull request that changes a migration or loses a class the base branch holds).
           Default false: no other worker ships the script; a host's CI caller sets true.
         required: false
         type: boolean
@@ -331,12 +331,14 @@ jobs:
       - name: Code lint
         run: pnpm run lint:code
 
-      # A change to a migration the base branch already holds; on any other event the script compares nothing.
+      # A change to a migration, or the loss of a class, that the base branch already holds; on any other event the
+      # scripts compare nothing. The label `class-change` lets a class go.
       - name: Migrations against the base
         if: ${{ inputs.has-object-migrations }}
         run: pnpm run db:check-base
         env:
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CLASS_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'class-change') }}
 
   bundle-size:
     name: Bundle Size Check

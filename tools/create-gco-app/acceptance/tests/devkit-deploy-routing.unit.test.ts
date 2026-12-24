@@ -651,7 +651,10 @@ describe('devkit CI — the release deploy routes by content, not by name', () =
     expect(check, 'no db:check-base step in Lint').toBeDefined();
     expect(str(check!['run'])).toBe('pnpm run db:check-base');
     expect(str(check!['if'])).toContain('inputs.has-object-migrations');
-    expect(asRecord(check!['env'])?.['GITHUB_HEAD_SHA']).toBe('${{ github.event.pull_request.head.sha }}');
+    expect(asRecord(check!['env'])).toEqual({
+      GITHUB_HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      CLASS_CHANGE: "${{ contains(github.event.pull_request.labels.*.name, 'class-change') }}",
+    });
   });
 
   // ── Negatives — every guard must reject the known-bad input ────────────────

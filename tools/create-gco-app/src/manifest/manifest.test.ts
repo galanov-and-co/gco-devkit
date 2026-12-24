@@ -247,6 +247,31 @@ describe('readManifest — name identity', () => {
   });
 });
 
+// ─── cloudflareTokenSecret ────────────────────────────────────────────────────
+
+describe('cloudflareTokenSecret', () => {
+  async function specWith(value: unknown): Promise<string> {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    const spec = { name: 'own-token', org: 'my-org', domain: 'example.com', cloudflareTokenSecret: value };
+    await writeSpec(dir, { ...spec, components: [], databases: [] });
+    return dir;
+  }
+
+  it('is read, and survives a rewrite of the spec', async () => {
+    const dir = await specWith('CLOUDFLARE__CI__OWN_TOKEN');
+    const manifest = await readManifest(dir);
+    expect(manifest.spec.cloudflareTokenSecret).toBe('CLOUDFLARE__CI__OWN_TOKEN');
+    await appendComponent(dir, manifest, { type: 'worker', name: 'api', path: 'edge/workers/api' });
+    expect(await readSpec(dir)).toMatchObject({ cloudflareTokenSecret: 'CLOUDFLARE__CI__OWN_TOKEN' });
+  });
+
+  it.each(['own-token', 'GITHUB_TOKEN', 'A }} ${{ x', '', 7])('%j is refused: no GitHub secret has that name', async (value) => {
+    await expect(readManifest(await specWith(value))).rejects.toThrow('cloudflareTokenSecret');
+  });
+});
+
 // ─── i18n block ───────────────────────────────────────────────────────────────
 
 // `gco-i18n` owns the block's meaning; the scaffolder passes it through unread, so a

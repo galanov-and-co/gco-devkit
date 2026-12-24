@@ -4,6 +4,7 @@ import { defineMiddleware } from 'astro:middleware';
 
 import pkg from '#pkg';
 import { USER_FACING_LOCALES } from '@/i18n/locales.ts';
+import { logDeployCheck } from '@/utils/deploy-check.ts';
 import { withStagingNoindex } from '@/utils/staging-noindex.ts';
 
 const componentRoot = import.meta.env.BASE_URL.endsWith('/')
@@ -24,6 +25,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 async function resolve(context: APIContext, next: MiddlewareNext): Promise<Response> {
   if (!context.isPrerendered) {
+    logDeployCheck(context.request);
     const redirect = localeRedirect(context.request, {
       locales: USER_FACING_LOCALES,
       componentRoot,

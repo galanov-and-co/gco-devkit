@@ -43,6 +43,8 @@ describe.skipIf(REACHED.length === 0)('bound Durable Object classes', () => {
     await object.createObject();
     expect(await object.objectStatus()).not.toStrictEqual(notSetUp);
     await object.eraseObject();
-    expect(await object.objectStatus()).toStrictEqual(notSetUp);
+    // The second answer is a class's that sets `eraseForGood`.
+    const erased = [notSetUp, { gone: true, method: 'objectStatus' }];
+    expect(erased).toContainEqual(await object.objectStatus());
   });
 });

@@ -6,6 +6,7 @@ export { PostStepObject } from './post-step-object.js';
 export {
   FieldAlarmObject,
   FieldFunctionObject,
+  ForGoodObject,
   GetAccessorObject,
   HookedObject,
   MethodBeforeAccessorObject,

@@ -100,7 +100,7 @@ jobs:
       (<%= migrationGate %>)
     # runner-class: credential-bearing (write-capable organisation secret)
     #   LITERAL, emitted literal so a scaffolded project is BORN classified. This job passes
-    #   `CLOUDFLARE__CI__WORKERS_RW_TOKEN` to `apply-d1-migrations` below — a credential that deploys
+    #   the project's Cloudflare token to `apply-d1-migrations` below — a credential that deploys
     #   arbitrary code to production Workers and rewrites a production D1 database. It is
     #   rotated by hand and unbounded until somebody does.
     runs-on: ubuntu-latest
@@ -128,7 +128,7 @@ jobs:
           database-name: DB_<%= schema.toUpperCase() %>
           environment: staging
           migrations-path: <%= d1.path %>
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__WORKERS_RW_TOKEN }}
+          cloudflare-api-token: ${{ secrets.<%= it.cloudflareTokenSecret ?? 'CLOUDFLARE__CI__WORKERS_RW_TOKEN' %> }}
 <% } -%>
 <% } -%>
 <% } -%>

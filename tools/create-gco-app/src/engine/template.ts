@@ -82,6 +82,8 @@ export interface TemplateContext {
   org: string;
   orgRepo: string;
   domain: string;
+  /** The project's own Cloudflare token secret, by name (`.gco.spec.json`). Undefined takes the workflows' default. */
+  cloudflareTokenSecret?: string | undefined;
   componentName?: string;
   componentPath?: string;
   workflowFileName?: string;
