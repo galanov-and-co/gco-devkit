@@ -279,12 +279,15 @@ describe('status', () => {
     });
   });
 
-  it('lists a task being retried with its tries, until a success, a give-up or a new schedule', async () => {
+  it('lists the tasks being retried, soonest first, until a success, a give-up or a new schedule', async () => {
     failSwitch.on = true;
     capture('warn');
     capture('error');
     const stub = freshObject();
     await stub.schedule('switch', { ref: 'a', at: T0 });
+    await stub.schedule('switch', { at: T0 + MINUTE });
+    // Gives up on its one try at 00:01 and stays armed for the next day, so it is failed, not being retried.
+    await stub.schedule('doomed', { ref: 'daily', cron: '1 0 * * *' });
     await stub.schedule('ok', { ref: 'waits', at: T0 + 60 * MINUTE });
     expect((await stub.status()).retryingTasks).toEqual([]);
     await runDurableObjectAlarm(stub);
@@ -293,7 +296,9 @@ describe('status', () => {
     vi.setSystemTime(T0 + MINUTE);
     await runDurableObjectAlarm(stub);
     const twice = { ...once, attempts: 2, dueAt: T0 + 3 * MINUTE };
-    expect((await stub.status()).retryingTasks).toEqual([twice]);
+    const objectWide = { task: 'switch', ref: undefined, attempts: 1, dueAt: T0 + 2 * MINUTE };
+    expect((await stub.status()).retryingTasks).toEqual([objectWide, twice]);
+    await stub.cancel('switch');
     await stub.schedule('switch', { ref: 'a', at: T0 + 3 * MINUTE });
     expect((await stub.status()).retryingTasks).toEqual([]);
     for (const at of [3, 4, 6]) {
@@ -302,7 +307,10 @@ describe('status', () => {
     }
     const status = await stub.status();
     expect(status.retryingTasks).toEqual([]);
-    expect(status.failedTasks).toMatchObject([{ task: 'switch', ref: 'a' }]);
+    expect(status.failedTasks).toMatchObject([
+      { task: 'doomed', ref: 'daily' },
+      { task: 'switch', ref: 'a' },
+    ]);
   });
 
   it('on an object with no table reads empty and creates none', async () => {
