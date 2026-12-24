@@ -1,0 +1,4 @@
+{
+  "$comment": "Transfer bytes (gzip -9) of the minified stylesheet a page using every class of the package receives, Tailwind's preflight and daisyUI's button included: tests/vrt/global.css over tests/vrt/page.html. The README states the same figure.",
+  "stylesheetGzipBytes": 4500
+}

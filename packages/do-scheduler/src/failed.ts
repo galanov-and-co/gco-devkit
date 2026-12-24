@@ -1,6 +1,6 @@
 /**
- * The daily failed-task step. It rides on wakes that happen anyway, the end of an alarm run, a `schedule()` or a
- * `cancel()`, and runs at most once a day per object, except that a step that deleted a full batch runs again at the
+ * The daily failed-task step. It rides on wakes that happen anyway, the end of an alarm run, a `scheduleTask()` or a
+ * `cancelTask()`, and runs at most once a day per object, except that a step that deleted a full batch runs again at the
  * next of them. It never arms the alarm, or every object that ever scheduled would wake daily for good, and never
  * creates the table. It logs the failed tasks and deletes failed rows that hold no next run and failed more than 30
  * days ago.
@@ -23,9 +23,9 @@ export class FailedStep {
     private readonly table: TaskTable,
   ) {}
 
-  /** Runs the step when the table exists in this wake and a day has passed since its last run. */
+  /** Runs the step when the table exists and a day has passed since its last run. */
   maybeRun(now: number): void {
-    if (!this.table.known) {
+    if (!this.table.exists()) {
       return;
     }
     if (this.#checkedAt === undefined) {
@@ -51,7 +51,7 @@ export class FailedStep {
       first.failedAt < now - FAILED_RETENTION_MS &&
       deleteFailedBefore(this.storage.sql, now - FAILED_RETENTION_MS) === FAILED_DELETE_LIMIT
     ) {
-      // A backlog may remain: the time stays unstored, so the next run end, `schedule()` or `cancel()` continues.
+      // A backlog may remain: the time stays unstored, so the next run end, `scheduleTask()` or `cancelTask()` continues.
       return;
     }
     this.storage.kv.put(FAILED_CHECKED_KEY, now);

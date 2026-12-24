@@ -27,7 +27,7 @@ import {
   isCreating,
   isNotSetUp,
   ObjectShell,
-  schedule,
+  scheduleTask,
   shellHooks,
   SpendLimitError,
   type ClassMigrations,
@@ -568,7 +568,7 @@ describe('erase', () => {
     await stub.write('a');
     await runInDurableObject(stub, (instance) => instance.alarm());
     expect(calls.tasks).toContain('erase-scheduled-due-1');
-    await runInDurableObject(stub, (instance) => schedule(instance, 'ok', { at: Date.now() }));
+    await runInDurableObject(stub, (instance) => scheduleTask(instance, 'ok', { at: Date.now() }));
     calls.tasks.length = 0;
 
     await stub.eraseObject();
@@ -594,11 +594,12 @@ describe('erase', () => {
       trip: null,
       failedTaskCount: 0,
       failedTasks: [],
+      retryingTasks: [],
     });
   });
 });
 
-// The scheduler across the create and the erase: the setup's `schedule()`, an alarm during a held setup or a held
+// The scheduler across the create and the erase: the setup's `scheduleTask()`, an alarm during a held setup or a held
 // external delete, and a retried setup.
 describe('create and erase race with the scheduler', () => {
   /** Settles the outside call `name` holds open, once the object has made it. */
@@ -611,7 +612,7 @@ describe('create and erase race with the scheduler', () => {
     return runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
   }
 
-  it('the setup is given the object: its schedule() arms the alarm on a new object', async () => {
+  it('the setup is given the object: its scheduleTask() arms the alarm on a new object', async () => {
     const before = Date.now();
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName('create-scheduled-1'));
     await stub.createObject();
@@ -650,7 +651,7 @@ describe('create and erase race with the scheduler', () => {
     expect(await tablesOf(stub)).toEqual({});
   });
 
-  it('a setup that schedules a task and then throws leaves the object not set up; the next createObject() runs it again and its schedule() arms the task', async () => {
+  it('a setup that schedules a task and then throws leaves the object not set up; the next createObject() runs it again and its scheduleTask() arms the task', async () => {
     const name = 'flaky-scheduled-1';
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
     await expect(stub.createObject()).rejects.toThrow('setup failed');
@@ -670,7 +671,7 @@ describe('create and erase race with the scheduler', () => {
     const stub = env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
     await stub.createObject();
     await stub.write('kept until the erase');
-    await runInDurableObject(stub, (instance) => schedule(instance, 'ok', { at: Date.now() }));
+    await runInDurableObject(stub, (instance) => scheduleTask(instance, 'ok', { at: Date.now() }));
     expect(await alarmOf(stub)).not.toBeNull();
     const erase = stub.eraseObject();
     await vi.waitFor(() => expect(held.has(name)).toBe(true));

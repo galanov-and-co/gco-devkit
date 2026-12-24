@@ -4,6 +4,7 @@
  * daily step's delete uses `__scheduled_task_ended_by_failed_at`.
  */
 import { ENDED_INDEX, TABLE } from './table.js';
+import type { ScheduledTask } from './types.js';
 
 /** A task's stored `ref` for an object-wide task: the key's columns cannot be null. */
 export const OBJECT_WIDE_REF = '';
@@ -77,20 +78,18 @@ export function deleteTask(
   return row === undefined ? undefined : { dueAt: row.due_at };
 }
 
-/** One task's row, read by its key: its cron and next due time. `undefined` when there is none. */
-export function readTask(
-  sql: SqlStorage,
-  task: string,
-  ref: string,
-): { cron: string | null; dueAt: number | null } | undefined {
+/** One task's row, read by its key: its cron, next due time and tries. `undefined` when there is none. */
+export function taskByKey(sql: SqlStorage, task: string, ref: string): ScheduledTask | undefined {
   const row = sql
-    .exec<{ cron: string | null; due_at: number | null }>(
-      `SELECT cron, due_at FROM ${TABLE} WHERE task = ? AND ref = ?`,
+    .exec<{ cron: string | null; due_at: number | null; attempts: number }>(
+      `SELECT cron, due_at, attempts FROM ${TABLE} WHERE task = ? AND ref = ?`,
       task,
       ref,
     )
     .toArray()[0];
-  return row === undefined ? undefined : { cron: row.cron, dueAt: row.due_at };
+  return row === undefined
+    ? undefined
+    : { cron: row.cron, dueAt: row.due_at, attempts: row.attempts };
 }
 
 export function dueTasks(sql: SqlStorage, now: number, limit: number): DueTask[] {
@@ -212,6 +211,29 @@ export function failedTasks(
     count,
     oldest: rows.map((row) => ({ task: row.task, ref: row.ref, failedAt: row.failed_at })),
   };
+}
+
+/** How many armed rows, soonest first, the retried-task read looks through: a retry is due within minutes. */
+export const RETRYING_SCAN_LIMIT = 1000;
+
+export const RETRYING_SQL = `SELECT task, ref, attempts, due_at FROM
+  (SELECT task, ref, attempts, due_at, failed_at FROM ${TABLE}
+   WHERE due_at IS NOT NULL ORDER BY due_at LIMIT ?)
+  WHERE attempts > 0 AND failed_at IS NULL ORDER BY due_at LIMIT ?`;
+
+/** The tasks tried at least once and waiting for their next try, soonest first, for `status()`. */
+export function retryingTasks(
+  sql: SqlStorage,
+  limit: number,
+): { task: string; ref: string; attempts: number; dueAt: number }[] {
+  return sql
+    .exec<{ task: string; ref: string; attempts: number; due_at: number }>(
+      RETRYING_SQL,
+      RETRYING_SCAN_LIMIT,
+      limit,
+    )
+    .toArray()
+    .map((row) => ({ task: row.task, ref: row.ref, attempts: row.attempts, dueAt: row.due_at }));
 }
 
 /** Whether a task's row still holds what a run wrote: no schedule and no other run since. */

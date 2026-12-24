@@ -1,0 +1,3 @@
+# The test builds' stylesheets and Playwright's reports, written by each run.
+tests/**/.build/
+tests/vrt/.vrt/

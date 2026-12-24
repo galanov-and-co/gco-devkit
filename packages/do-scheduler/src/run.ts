@@ -5,7 +5,8 @@
  * Each task's attempt and next try are written before its handler runs, so a handler that kills the object cannot loop:
  * the retried alarm finds the task not yet due. A success deletes a task that runs once, or moves a repeating one to
  * its first match after now, only if `due_at` still holds the written value, so a task scheduled again during its run
- * is kept. A repeating task's last failed attempt keeps its next match.
+ * is kept. A repeating task's last failed attempt keeps its next match. A handler may empty the object's storage: with
+ * the table gone, the run is over.
  */
 import { hashSeed, nextMatch } from './cron.js';
 import { errorFields, log } from './log.js';
@@ -18,6 +19,7 @@ import {
   writeAhead,
 } from './queries.js';
 import type { DueTask } from './queries.js';
+import type { TaskTable } from './table.js';
 import type { TaskMap, TaskRun } from './types.js';
 
 export const DEFAULT_ATTEMPTS = 3;
@@ -36,6 +38,7 @@ export interface RunContext {
   storage: DurableObjectStorage;
   /** The object's id, which seeds `H` in its repeating tasks. */
   objectId: string;
+  table: TaskTable;
 }
 
 export async function runDue(context: RunContext, tasks: TaskMap): Promise<void> {
@@ -54,7 +57,7 @@ export async function runDue(context: RunContext, tasks: TaskMap): Promise<void>
     for (const row of fresh) {
       if (await runOne(context, tasks, row)) {
         ran.add(key(row));
-        if (ran.size === DUE_BATCH) {
+        if (ran.size === DUE_BATCH || !context.table.exists()) {
           return;
         }
       }
@@ -64,7 +67,7 @@ export async function runDue(context: RunContext, tasks: TaskMap): Promise<void>
 
 /** Runs one due row; `false` when the row changed since the due read, and nothing ran. */
 async function runOne(context: RunContext, tasks: TaskMap, row: DueTask): Promise<boolean> {
-  const { storage } = context;
+  const { storage, table } = context;
   const definition = Object.hasOwn(tasks, row.task) ? tasks[row.task] : undefined;
   const now = Date.now();
   if (definition === undefined) {
@@ -101,7 +104,7 @@ async function runOne(context: RunContext, tasks: TaskMap, row: DueTask): Promis
   } catch (error) {
     // A task scheduled again or cancelled during its attempt is no longer this run's: the failure neither retries it
     // nor gives it up, and is logged with no next try of its own.
-    if (holdsWritten(storage.sql, written)) {
+    if (table.exists() && holdsWritten(storage.sql, written)) {
       await failed({ definition, run, error, nextTry: retry, task: row.task });
     } else {
       log('warn', 'scheduler_task_failed', {
@@ -111,6 +114,9 @@ async function runOne(context: RunContext, tasks: TaskMap, row: DueTask): Promis
         ...errorFields(error),
       });
     }
+    return true;
+  }
+  if (!table.exists()) {
     return true;
   }
   if (row.cron === null) {

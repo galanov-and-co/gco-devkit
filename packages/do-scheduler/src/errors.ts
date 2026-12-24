@@ -9,7 +9,7 @@ export const SPEND_CAP_MESSAGE = "Exceeded the account's spending cap for Durabl
 export class SpendLimitError extends Error {
   override readonly name = 'SpendLimitError';
 
-  /** `operation` is the scheduler step the block stopped, such as `schedule` or `start`. */
+  /** `operation` is the scheduler step the block stopped, such as `schedule_task` or `start`. */
   constructor(
     readonly operation: string,
     options?: ErrorOptions,
