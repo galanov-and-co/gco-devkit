@@ -7,12 +7,13 @@ import { MATCH_TABLE } from './picker-table.ts';
 
 const language = (tag: string): string => tag.split('-')[0] ?? '';
 
-/** A language this website serves besides English, which the match table matches to itself. */
-const OTHER = USER_FACING_LOCALES.find(
+/**
+ * A language this website serves besides English, which the match table matches to itself; `undefined` on a website
+ * that serves English alone.
+ */
+const OTHER = (USER_FACING_LOCALES as readonly string[]).find(
   (tag) => language(tag) !== 'en' && leanMatch([tag], MATCH_TABLE) === tag,
 );
-if (OTHER === undefined) throw new Error('the website serves no language but English to offer');
-const other: string = OTHER;
 
 const request = (headers: Record<string, string>): Request =>
   new Request('https://example.com/en/', { headers });
@@ -32,28 +33,45 @@ describe('offerStrings', () => {
 describe('lineFor', () => {
   const strings = { line: 'Line.', link: 'Read', close: 'Close' };
 
-  it('reads the offered language’s strings only when a line is offered', async () => {
-    const read = vi.fn(() => Promise.resolve(strings));
-    const options = { page: 'en', table: MATCH_TABLE, served: USER_FACING_LOCALES, read };
-    expect(await lineFor(request({ 'Accept-Language': other }), options)).toEqual({
-      tag: other,
-      ...strings,
+  // Each website registers the case its languages make: a second language to offer, or none.
+  if (OTHER === undefined) {
+    it('offers no line, and reads no strings, on a website that serves English alone', async () => {
+      expect(USER_FACING_LOCALES).toEqual(['en']);
+      const read = vi.fn(() => Promise.resolve(strings));
+      const options = { page: 'en', table: MATCH_TABLE, served: USER_FACING_LOCALES, read };
+      for (const asked of ['de', 'ar', 'en-GB', '*'])
+        expect(
+          await lineFor(request({ 'Accept-Language': asked }), options),
+          asked,
+        ).toBeUndefined();
+      expect(read).not.toHaveBeenCalled();
     });
-    expect(await lineFor(request({ 'Accept-Language': 'en' }), options)).toBeUndefined();
-    expect(read.mock.calls).toEqual([[other]]);
-  });
+  } else {
+    const other = OTHER;
 
-  it('renders no line when its strings cannot be read', async () => {
-    const read = () => Promise.resolve(undefined);
-    expect(
-      await lineFor(request({ 'Accept-Language': other }), {
-        page: 'en',
-        table: MATCH_TABLE,
-        served: USER_FACING_LOCALES,
-        read,
-      }),
-    ).toBeUndefined();
-  });
+    it('reads the offered language’s strings only when a line is offered', async () => {
+      const read = vi.fn(() => Promise.resolve(strings));
+      const options = { page: 'en', table: MATCH_TABLE, served: USER_FACING_LOCALES, read };
+      expect(await lineFor(request({ 'Accept-Language': other }), options)).toEqual({
+        tag: other,
+        ...strings,
+      });
+      expect(await lineFor(request({ 'Accept-Language': 'en' }), options)).toBeUndefined();
+      expect(read.mock.calls).toEqual([[other]]);
+    });
+
+    it('renders no line when its strings cannot be read', async () => {
+      const read = () => Promise.resolve(undefined);
+      expect(
+        await lineFor(request({ 'Accept-Language': other }), {
+          page: 'en',
+          table: MATCH_TABLE,
+          served: USER_FACING_LOCALES,
+          read,
+        }),
+      ).toBeUndefined();
+    });
+  }
 });
 
 describe('cachedReader', () => {

@@ -35,6 +35,16 @@ describe('SSR root negotiation', () => {
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
   });
 
+  it('logs the mark of a deploy verification, which the root redirect answers', async () => {
+    const line = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { result } = run(false, { 'x-deploy-check': '19283746551-1' });
+    expect(((await result) as Response).status).toBe(302);
+    expect(line).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ event: 'deploy_check' }),
+    );
+    line.mockRestore();
+  });
+
   it('passes a prerendered page through', async () => {
     const { result, next } = run(true, {});
     expect(await ((await result) as Response).text()).toBe('page');

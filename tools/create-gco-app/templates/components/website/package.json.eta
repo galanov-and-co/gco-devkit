@@ -137,6 +137,7 @@
     "@formatjs/intl-listformat": "catalog:",
     "@formatjs/intl-numberformat": "catalog:",
     "@formatjs/intl-relativetimeformat": "catalog:",
-    "@galanov-and-co/i18n": "catalog:"
+    "@galanov-and-co/i18n": "catalog:",
+    "@galanov-and-co/workers-logging": "catalog:"
   }
 }

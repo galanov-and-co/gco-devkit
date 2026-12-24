@@ -333,14 +333,48 @@ describe('the callers pass the deploy inputs', () => {
     });
   });
 
-  it('the workers deploy offers `route-change` (off by default) and passes it', async () => {
+  it('the workers deploy offers `route-change` and `class-change` (off by default) and passes them', async () => {
     const workerDir = await scaffold(EDGE, { worker: ['api'] });
     const caller = await workflow(workerDir, 'worker-deploy.yml');
-    expect(caller.on.workflow_dispatch.inputs['route-change']).toMatchObject({
-      type: 'boolean',
-      default: false,
+    for (const input of ['route-change', 'class-change']) {
+      expect(caller.on.workflow_dispatch.inputs[input]).toMatchObject({
+        type: 'boolean',
+        default: false,
+      });
+      expect(caller.jobs['deploy']?.with[input]).toBe(`\${{ inputs.${input} }}`);
+    }
+  });
+
+  it("every deploy names the project's own Cloudflare token when the spec does, and none otherwise", async () => {
+    const targetDir = path.join(suiteRoot, 'own-token');
+    await createProject({
+      projectName: 'own-token',
+      org: 'galanov-and-co',
+      domain: 'own-token.dev',
+      cloudflareTokenSecret: 'CLOUDFLARE__CI__OWN_TOKEN',
+      targetDir,
+      components: { website: ['main'], worker: ['api'] },
+      databases: { d1: ['main'] },
+      install: false,
+      git: false,
+      seedWiki: false,
     });
-    expect(caller.jobs['deploy']?.with['route-change']).toBe('${{ inputs.route-change }}');
+    const callers = [
+      'website-main-deploy-staging.yml',
+      'website-main-deploy-production.yml',
+      'worker-deploy.yml',
+      'deploy-staging.yml',
+    ];
+    for (const file of callers) {
+      const own = await workflow(targetDir, file);
+      expect(own.jobs['deploy']?.with['cloudflare-api-token-secret'], file).toBe('CLOUDFLARE__CI__OWN_TOKEN');
+    }
+    const shared = await workflow(soloDir, 'website-main-deploy-staging.yml');
+    expect(shared.jobs['deploy']?.with).not.toHaveProperty('cloudflare-api-token-secret');
+    // The one job of a generated workflow that holds the token itself.
+    const release = await readFile(path.join(targetDir, '.github/workflows/release.yml'), 'utf-8');
+    expect(release).toContain('cloudflare-api-token: ${{ secrets.CLOUDFLARE__CI__OWN_TOKEN }}');
+    expect(release).not.toContain('CLOUDFLARE__CI__WORKERS_RW_TOKEN');
   });
 
   it('a sole website verifies staging, from its own caller and from the release\'s staging deploy', async () => {

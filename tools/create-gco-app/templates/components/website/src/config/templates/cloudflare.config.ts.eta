@@ -35,7 +35,8 @@ const worker = {
   compatibilityFlags: ['nodejs_compat'],
   workersDev: false,
   previewUrls: false,
-  // Workers Logs, invocation logs included: the deploy's verify step reads the live Worker's logs.
+  // Workers Logs stay on: the deploy's verify step reads this Worker's log line (src/utils/deploy-check.ts).
+  // It does not need the invocation logs.
   observability: { enabled: true, headSamplingRate: 1, logs: { invocationLogs: true } },
 <% if (site.atRoot) { -%>
   assets: { runWorkerFirst: ['/'] },

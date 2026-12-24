@@ -47,7 +47,7 @@ const _host = it.role === 'durable-object';
     "test:all": "pnpm test:unit && pnpm test:integration",
 <% if (_host) { -%>
     "db:generate": "node ./scripts/db-generate.mjs",
-    "db:check-base": "node ./scripts/check-migrations-base.mjs",
+    "db:check-base": "node ./scripts/check-migrations-base.mjs && node ./scripts/check-classes-base.mjs",
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run test:all"
 <% } else { -%>
     "bundle-size:check": "node ./scripts/check-bundle-size.js",

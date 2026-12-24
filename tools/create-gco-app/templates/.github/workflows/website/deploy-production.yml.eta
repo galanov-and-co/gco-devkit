@@ -34,5 +34,8 @@ jobs:
 <% } -%>
       # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
       enable-pseudo-scan: true
+<% if (it.cloudflareTokenSecret) { -%>
+      cloudflare-api-token-secret: <%= it.cloudflareTokenSecret %>
+<% } -%>
       github-environment: prod
     secrets: inherit

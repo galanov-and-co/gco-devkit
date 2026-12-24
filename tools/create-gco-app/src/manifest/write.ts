@@ -20,8 +20,9 @@ async function writeManifest(
   // truth for the project's languages, and a key this destructure does not name is
   // destroyed on the next `gco add` with no error and no diff to notice. A spec
   // without the block stays without it (`JSON.stringify` drops `undefined`).
-  const { org, domain, i18n, components, databases } = manifest.spec;
-  const spec = { name: manifest.name, org, domain, i18n, components, databases };
+  // So with `cloudflareTokenSecret`.
+  const { org, domain, i18n, cloudflareTokenSecret, components, databases } = manifest.spec;
+  const spec = { name: manifest.name, org, domain, i18n, cloudflareTokenSecret, components, databases };
 
   await writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf-8');
 }

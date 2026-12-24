@@ -874,6 +874,13 @@ describe('route-guard.mjs as the composite runs it', () => {
     expect(r.outputs).toBe('routes=staging.example.com/*\ncommand=versions\n');
   });
 
+  it('pre: an empty token stops the deploy, naming the input that names its secret', async () => {
+    const r = await cli('pre', 'staging', HOST, 'false', { CLOUDFLARE_API_TOKEN: '' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('the secret the deploy names with `cloudflare-api-token-secret` has no value');
+    expect(r.outputs).toBe('');
+  });
+
   it('post: a match exits 0 and writes the routes output', async () => {
     zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
     const r = await cli('post', 'staging', TWO_ENVS);
