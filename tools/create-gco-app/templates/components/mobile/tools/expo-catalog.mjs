@@ -468,14 +468,14 @@ export const BOUNDARY_EXCLUSIONS = [];
  * `react-native-worklets`) was rejected because it passes green while the tree
  * carries duplicates it does not name.
  *
- * FIVE ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
- * mobile-only apps on SDK 58.1.2, `@react-native/asset-utils`,
- * `@react-native/normalize-colors`, `pretty-format`, `@sentry/cli` and `flow-parser`
- * are packages asked for at RANGES THAT DO NOT INTERSECT — there is no version to
- * dedupe to, so an override could only force some package outside its own declared
- * range, silently, since overrides are not peer-checked.
+ * FOUR ENTRIES, NONE OF WHICH CAN BE DEDUPED. Measured on freshly scaffolded
+ * mobile-only apps on SDK 58.1.2, `@react-native/normalize-colors`,
+ * `pretty-format`, `@sentry/cli` and `flow-parser` are packages asked for at
+ * RANGES THAT DO NOT INTERSECT — there is no version to dedupe to, so an override
+ * could only force some package outside its own declared range, silently, since
+ * overrides are not peer-checked.
  *
- * What makes all five cheap is the same fact: the hazard the assertion exists to
+ * What makes all four cheap is the same fact: the hazard the assertion exists to
  * catch — an invalid hook call, or two native module registries — is a
  * WITHIN-ONE-RUNTIME hazard, and the packages that carry it (`react`, `react-dom`,
  * `react-native`, `react-native-reanimated`, `react-native-worklets`,
@@ -490,18 +490,6 @@ export const BOUNDARY_EXCLUSIONS = [];
  * @type {import('./expo-catalog.d.mts').Exclusion[]}
  */
 export const SINGLETON_EXCLUSIONS = [
-  {
-    name: '@react-native/asset-utils',
-    reason:
-      'the Android asset path helpers Metro and the Expo CLI use at build time, at 0.88.1 and ' +
-      '0.88.2, each an EXACT pin: `expo-updates@58.0.23`, the newest release the SDK blesses, ' +
-      'pins 0.88.1, while `@react-native/community-cli-plugin@0.88.2` and `@expo/cli@58.1.24` ' +
-      'pin 0.88.2. Exact pins that differ DO NOT INTERSECT. The two releases hold the same ' +
-      'code: pure functions with no registry and no shared state, in no bundle at all.',
-    expiry:
-      'retire when the `expo-updates` the SDK blesses pins the `@react-native/asset-utils` ' +
-      'version `react-native` pins.',
-  },
   {
     name: '@react-native/normalize-colors',
     reason:
