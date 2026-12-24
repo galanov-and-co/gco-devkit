@@ -1,5 +1,23 @@
 # Changelog
 
+## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.2.2...eslint-rules-v5.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **eslint-rules:** list a query across modules by function in `schema-ownership`: `crossModuleQueries` names the file, the function, the other modules' tables it uses and the reason. An import those entries do not cover is refused, and so are another module's table named in SQL and an entry whose function is gone
+* **eslint-rules:** ESLint refuses `schema-ownership`'s `allowBareImport`. Remove it, or list each function that used another module's tables in `crossModuleQueries`. A table named `<module>__<table>` in a string or a template is now checked too, when `src/<module>/` exists
+
+### Features
+
+* **eslint-rules:** list a query across modules by function in `schema-ownership`: `crossModuleQueries` names the file, the function, the other modules' tables it uses and the reason. An import those entries do not cover is refused, and so are another module's table named in SQL and an entry whose function is gone ([fd65a17](https://github.com/galanov-and-co/gco-devkit/commit/fd65a17d33aabe55743213f6d73d895c66b00102))
+* **eslint-rules:** list cross-module queries by function ([#2160](https://github.com/galanov-and-co/gco-devkit/issues/2160)) ([fd65a17](https://github.com/galanov-and-co/gco-devkit/commit/fd65a17d33aabe55743213f6d73d895c66b00102))
+
+
+### Bug Fixes
+
+* **eslint-rules:** name `scheduleTask()` in `no-set-alarm`'s message ([fd65a17](https://github.com/galanov-and-co/gco-devkit/commit/fd65a17d33aabe55743213f6d73d895c66b00102))
+
 ## [4.2.2](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.2.1...eslint-rules-v4.2.2) (2026-12-14)
 
 
