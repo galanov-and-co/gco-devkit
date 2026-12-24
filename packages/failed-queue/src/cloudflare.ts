@@ -1,5 +1,6 @@
 const API = 'https://api.cloudflare.com/client/v4';
 const QUEUES_PER_PAGE = 100;
+const ANSWER_WITHIN_MS = 30_000;
 
 export interface Access {
   accountId: string;
@@ -62,6 +63,7 @@ async function call(access: Access, { action, path, body }: Call): Promise<unkno
       method: body === undefined ? 'GET' : 'POST',
       headers: { authorization: `Bearer ${access.token}`, 'content-type': 'application/json' },
       ...(body !== undefined && { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
     });
     cause = `HTTP ${response.status}`;
     const { success, result, errors = [] } = (await response.json()) as Answer;
@@ -76,7 +78,7 @@ async function call(access: Access, { action, path, body }: Call): Promise<unkno
 export async function listQueues(access: Access): Promise<Queue[]> {
   const queues: Queue[] = [];
   for (let page = 1; ; page++) {
-    const path = `/?page=${page}&per_page=${QUEUES_PER_PAGE}`;
+    const path = `?page=${page}&per_page=${QUEUES_PER_PAGE}`;
     const found = (await call(access, { action: 'list the queues', path })) as Queue[];
     queues.push(...found);
     if (found.length < QUEUES_PER_PAGE) return queues;

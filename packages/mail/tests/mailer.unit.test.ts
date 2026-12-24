@@ -112,7 +112,8 @@ describe('what it writes', () => {
 });
 
 describe('what it refuses, before it writes', () => {
-  it.each(['', 'a'.repeat(101), 'two words', 'anna@example.org', 'é'])(
+  const noText = null as unknown as string;
+  it.each(['', 'a'.repeat(101), 'two words', 'anna@example.org', 'é', noText])(
     'the malformed ID "%s", which it doesn’t repeat',
     async (id) => {
       const { send, normal } = setUp();

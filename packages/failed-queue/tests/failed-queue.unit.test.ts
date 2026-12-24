@@ -116,7 +116,7 @@ describe('sendAllAgain', () => {
     const bodies = failed(250);
     cloudflare.add(FAILED, 'plain text');
 
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 251, left: 0 });
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 251, left: 0, skipped: 0 });
     expect(cloudflare.bodies(NORMAL)).toEqual([...bodies, 'plain text']);
     const types = cloudflare.queues.get(NORMAL)?.map(({ type }) => type);
     expect(types).toEqual([...bodies.map(() => 'json'), 'text']);
@@ -135,7 +135,7 @@ describe('sendAllAgain', () => {
     });
     cloudflare.add(FAILED, { n: 1 });
 
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 1, left: 0 });
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 1, left: 0, skipped: 0 });
     expect(cloudflare.bodies(NORMAL)).toEqual([{ n: 1 }]);
   });
 
@@ -145,29 +145,29 @@ describe('sendAllAgain', () => {
     cloudflare.meanwhile = ({ path }) => {
       if (path.endsWith('/batch') && arrived++ < 5) cloudflare.add(FAILED, { n: 'new' });
     };
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 150, left: 0 });
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 150, left: 0, skipped: 0 });
     expect(cloudflare.bodies(NORMAL)).toHaveLength(150);
     expect(cloudflare.bodies(FAILED)).toEqual([{ n: 'new' }, { n: 'new' }]);
   });
 
   it('stops after a given number, says how many are left, and the next call moves them', async () => {
     const bodies = failed(130);
-    expect(await sendAllAgain(SETTINGS, FAILED, 110)).toEqual({ sent: 110, left: 20 });
-    expect(await sendAllAgain(SETTINGS, FAILED, 110)).toEqual({ sent: 20, left: 0 });
+    expect(await sendAllAgain(SETTINGS, FAILED, 110)).toEqual({ sent: 110, left: 20, skipped: 0 });
+    expect(await sendAllAgain(SETTINGS, FAILED, 110)).toEqual({ sent: 20, left: 0, skipped: 0 });
     expect(cloudflare.bodies(NORMAL)).toEqual(bodies);
   });
 
   it('ends when nothing more comes, though Cloudflare counted more', async () => {
     failed(3);
     cloudflare.count = 5;
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 3, left: 2 });
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 3, left: 2, skipped: 0 });
   });
 
   it('writes large messages in as many parts as Cloudflare takes', async () => {
     failed(0);
     const large = Array.from({ length: 5 }, (_, n) => ({ n, text: 'é'.repeat(59_000) }));
     cloudflare.add(FAILED, ...large);
-    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 5, left: 0 });
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 5, left: 0, skipped: 0 });
     expect(cloudflare.bodies(NORMAL)).toEqual(large);
   });
 
@@ -220,12 +220,18 @@ describe('sendAllAgain', () => {
     expect(writes()).toEqual([]);
   });
 
-  it('moves nothing of a batch that holds a message it can’t write back unchanged', async () => {
-    failed(1);
+  it('leaves a message it can’t write back unchanged, and moves the others', async () => {
+    const bodies = failed(120);
     cloudflare.write(FAILED, 'v8', 'x');
-    await expect(sendAllAgain(SETTINGS, FAILED)).rejects.toThrow('v8');
-    expect(cloudflare.bodies(NORMAL)).toEqual([]);
-    expect(cloudflare.bodies(FAILED)).toHaveLength(2);
+    expect(await sendAllAgain(SETTINGS, FAILED)).toEqual({ sent: 120, left: 1, skipped: 1 });
+    expect(cloudflare.bodies(NORMAL)).toEqual(bodies);
+    expect(cloudflare.bodies(FAILED)).toHaveLength(1);
+  });
+
+  it.each([0, -1, 2.5, NaN])('refuses a limit of %s before it asks Cloudflare', async (limit) => {
+    failed(3);
+    await expect(sendAllAgain(SETTINGS, FAILED, limit)).rejects.toThrow('whole number');
+    expect(cloudflare.requests).toEqual([]);
   });
 });
 

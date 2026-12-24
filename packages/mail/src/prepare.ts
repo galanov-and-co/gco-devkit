@@ -36,7 +36,7 @@ export function prepare(env: MailEnv, mail: Mail): Prepared {
 
 function check(env: MailEnv, mail: Mail): Prepared {
   const { from, to, subject, html, text, urgent = false, id = crypto.randomUUID() } = mail;
-  const idIsGood = ID.test(id);
+  const idIsGood = typeof id === 'string' && ID.test(id);
   // A malformed ID can hold an address, so neither the answer nor the line repeats it.
   const mailId = idIsGood ? id : crypto.randomUUID();
   const domain = senderDomain(mail);

@@ -15,12 +15,13 @@ const settings = {
 
 await showFailedQueues(settings); // [{ name: 'gco-mail-failed-prod', count: 212, oldestAt: 1798121999123 }]
 await lookAtMessages(settings, 'gco-mail-failed-prod'); // { messages: [{ id, writtenAt, tries, body }], more: true }
-await sendAllAgain(settings, 'gco-mail-failed-prod', 100); // { sent: 100, left: 112 }
+await sendAllAgain(settings, 'gco-mail-failed-prod', 100); // { sent: 100, left: 112, skipped: 0 }
 ```
 
 - `showFailedQueues` and `lookAtMessages` take nothing out. A look returns up to 100 messages.
 - `sendAllAgain` moves as many messages as lay there at the start, or as many as its last argument says. Call it again
-  for the rest.
+  for the rest. `left` comes from Cloudflare's count, which can lag behind; run `showFailedQueues` again to be sure.
+- `skipped` counts messages that are neither JSON nor text. They can't be written back unchanged, so they stay.
 - Every other queue is refused. No error holds a message's text or the token.
 
 ## Names

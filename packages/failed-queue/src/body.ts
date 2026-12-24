@@ -1,12 +1,8 @@
 import type { NewMessage, RawMessage } from './cloudflare.js';
 
-export function contentType(message: RawMessage): string {
-  return message.metadata?.['CF-Content-Type'] ?? 'unknown';
-}
-
 /** The message as it was written, ready to be written again, or `undefined` if that can't be told from what came. */
 export function asWritten(message: RawMessage): NewMessage | undefined {
-  const type = contentType(message);
+  const type = message.metadata?.['CF-Content-Type'];
   if (type === 'text') return { body: message.body, content_type: 'text' };
   if (type !== 'json') return undefined;
   for (const read of [fromBase64, (body: string) => body]) {

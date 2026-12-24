@@ -71,7 +71,7 @@ import { fakeMailer } from '@galanov-and-co/mail/testing';
 
 const fake = fakeMailer({ MAIL_DOMAINS: 'notify.example.com' });
 await fake.send(mail);
-fake.mails; // the mails it was given
+fake.mails; // the mails it accepted, also when `answer` is a reason
 ```
 
 It refuses what `mailer` refuses and needs no queue. Its options: `answer` (`'ok'` or a reason), `waitMs`, and `print`,

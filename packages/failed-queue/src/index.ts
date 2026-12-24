@@ -1,4 +1,4 @@
-import { asWritten, contentType } from './body.js';
+import { asWritten } from './body.js';
 import {
   acknowledge,
   listQueues,
@@ -8,7 +8,6 @@ import {
   readMetrics,
   type Access,
   type NewMessage,
-  type PulledMessage,
   type Queue,
 } from './cloudflare.js';
 
@@ -84,13 +83,17 @@ export async function lookAtMessages(
 /**
  * Writes the messages of a failed queue back to its normal queue, as many as lay there at the start or `limit` of them.
  * Each is deleted only once it is written, so a run that stops halfway loses none, but a message can come twice.
+ * `skipped` counts those that can't be written back unchanged; they stay, and `left` counts them too.
  */
 export async function sendAllAgain(
   settings: FailedQueueSettings,
   name: string,
   limit = Infinity,
-): Promise<{ sent: number; left: number }> {
+): Promise<{ sent: number; left: number; skipped: number }> {
   const normal = normalNameOrThrow(settings, name);
+  if (limit !== Infinity && !(Number.isInteger(limit) && limit > 0)) {
+    throw new Error(`The limit must be a whole number above 0, not ${limit}`);
+  }
   const queues = await listQueues(settings);
   const from = find(queues, name);
   const to = find(queues, normal);
@@ -98,13 +101,19 @@ export async function sendAllAgain(
 
   const wanted = Math.min(atStart, limit);
   let sent = 0;
-  while (sent < wanted) {
+  let skipped = 0;
+  while (sent + skipped < wanted) {
     const pulled = await pull(settings, from, {
-      batch_size: Math.min(BATCH, wanted - sent),
+      batch_size: Math.min(BATCH, wanted - sent - skipped),
       visibility_timeout_ms: RESERVED_MS,
     });
     if (pulled.length === 0) break;
-    for (const part of inParts(pulled)) {
+    const movable = pulled.flatMap((raw) => {
+      const message = asWritten(raw);
+      return message ? [{ leaseId: raw.lease_id, message }] : [];
+    });
+    skipped += pulled.length - movable.length;
+    for (const part of inParts(movable)) {
       await push(
         settings,
         to,
@@ -118,7 +127,7 @@ export async function sendAllAgain(
       sent += part.length;
     }
   }
-  return { sent, left: Math.max(0, atStart - sent) };
+  return { sent, left: Math.max(0, atStart - sent), skipped };
 }
 
 /** `gco-mail-prod` for `gco-mail-failed-prod`, or `undefined` for a queue that isn't one of ours that failed. */
@@ -148,21 +157,17 @@ interface Resend {
   message: NewMessage;
 }
 
-/** The pulled messages in parts that Cloudflare takes in one write. Throws if one can't be written back unchanged. */
-function inParts(pulled: PulledMessage[]): Resend[][] {
+/** The messages in parts that Cloudflare takes in one write. */
+function inParts(movable: Resend[]): Resend[][] {
   const parts: Resend[][] = [];
   let bytes = Infinity;
-  for (const raw of pulled) {
-    const message = asWritten(raw);
-    if (!message) {
-      throw new Error(`A message of type ${contentType(raw)} can't be written back unchanged`);
-    }
-    const size = new TextEncoder().encode(JSON.stringify(message.body)).length + OWN_BYTES;
+  for (const one of movable) {
+    const size = new TextEncoder().encode(JSON.stringify(one.message.body)).length + OWN_BYTES;
     if (bytes + size > BATCH_BYTES) {
       parts.push([]);
       bytes = 0;
     }
-    parts.at(-1)?.push({ leaseId: raw.lease_id, message });
+    parts.at(-1)?.push(one);
     bytes += size;
   }
   return parts;

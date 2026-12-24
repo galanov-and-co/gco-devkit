@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { fromCustomer } from '../src/index.js';
 
 /** What a mail program may turn into a link: a scheme, a mail address, a dotted name in any script, an IP address. */
-const LINK = /:\/\/\S|[/\\]{2}\S|\S[@＠]\S|[^\s.][.․。．｡][\p{Cf}\p{M}]*\p{L}|\d+(?:\.\d+){3}/u;
+const LINK =
+  /:\/\/\S|[/\\]{2}\S|\S[@＠﹫]\S|[^\s.][.․。．｡﹒][\p{Cf}\p{M}]*\p{Alphabetic}|\d+(?:\.\d+){3}/u;
 
 describe('fromCustomer', () => {
   it.each([
@@ -18,6 +19,8 @@ describe('fromCustomer', () => {
     ['例え。テスト', '例え。 テスト'],
     ['ｅｘａｍｐｌｅ．ｃｏｍ', 'ｅｘａｍｐｌｅ． ｃｏｍ'],
     ['anna＠example․com', 'anna＠ example․ com'],
+    ['anna﹫example﹒com', 'anna﹫ example﹒ com'],
+    ['example.Ⓒom', 'example. Ⓒom'],
     ['مثال.إختبار', 'مثال. إختبار'],
     ['example.\u200Dcom', 'example. \u200Dcom'],
     ['http://192.168.0.1', 'http:// 192. 168. 0. 1'],
@@ -47,9 +50,14 @@ describe('fromCustomer', () => {
     expect(fromCustomer(' build\r\nserver\t\u2028 two\u0000 ')).toBe('build server two');
   });
 
+  it('takes out what would turn round the rest of the line', () => {
+    expect(fromCustomer('build\u202E\u2067 server')).toBe('build server');
+  });
+
   it('cuts to 60 characters', () => {
     expect(fromCustomer('x'.repeat(60))).toBe('x'.repeat(60));
     expect(fromCustomer('x'.repeat(61))).toBe('x'.repeat(60));
+    expect(fromCustomer(`a${'\u0301'.repeat(100)}`)).toHaveLength(60);
   });
 
   it.each([
@@ -63,6 +71,12 @@ describe('fromCustomer', () => {
     expect(fromCustomer(`${start}${letter}`)).toBe(start);
     const fits = 'x'.repeat(60 - letter.length);
     expect(fromCustomer(`${fits}${letter}y`)).toBe(`${fits}${letter}`);
+  });
+
+  it.each(['/', '1', '.', 'x@'])('takes no time over a huge text of "%s"', (part) => {
+    const start = performance.now();
+    fromCustomer(part.repeat(100_000));
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it('leaves no link wherever the cut falls', () => {
