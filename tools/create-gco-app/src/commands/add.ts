@@ -279,6 +279,13 @@ export function registerAdd(program: Command): void {
             console.warn(`Review those files if you had edited any by hand.`);
           }
 
+          if (result.keptDevProxies.length > 0) {
+            console.warn(`\nLeft as they are, since you had edited them: add the new API's prefix to each by hand.`);
+            for (const file of result.keptDevProxies) {
+              console.warn(`  ${file}`);
+            }
+          }
+
           if (result.openapiConfigChanged) {
             console.warn(`\n${ADD_CODEGEN_PENDING_NOTICE}`);
           }

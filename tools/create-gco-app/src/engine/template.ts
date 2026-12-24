@@ -168,6 +168,10 @@ export interface TemplateContext {
     go: boolean;
   }>;
   /**
+   * A Go service re-rendered without the example route: its project has deleted it, or never had it.
+   */
+  withoutExample?: boolean;
+  /**
    * Root-scope rendering: whether the static `packages/openapi` workspace
    * package is emitted (true when an OpenAPI consumer — worker or go — exists).
    */

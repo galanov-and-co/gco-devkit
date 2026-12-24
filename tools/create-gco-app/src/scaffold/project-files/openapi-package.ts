@@ -72,14 +72,21 @@ function configName(component: Pick<Component, 'type' | 'name'>): string {
   return `${component.type}-${component.name}`;
 }
 
-/** The entry `config.yaml` gains for `component`: its API when it owns a spec, or the APIs it calls. */
-function configEntry(component: Component, components: readonly Component[]): Record<string, unknown> {
+/**
+ * The entry `config.yaml` gains for `component`: its API when it owns a spec, or the APIs it calls, by the names
+ * `nameOf` gives them there.
+ */
+function configEntry(
+  component: Component,
+  components: readonly Component[],
+  nameOf: (component: Component) => string,
+): Record<string, unknown> {
   const entry = { name: configName(component), path: component.path };
   if (isBackend(component)) {
     const { api } = backendSpec(component, components);
     return api === undefined ? entry : { ...entry, api: { openapi: api, prefix: apiPrefix(component, components) } };
   }
-  const calls = apiOwners(components).map(configName);
+  const calls = apiOwners(components).map(nameOf);
   if (calls.length === 0) return entry;
   return { ...entry, ...(component.type === 'mobile' ? { clientMode: 'react-query' } : {}), calls };
 }
@@ -100,7 +107,8 @@ function addCall(doc: Document, entry: YAMLMap, type: Component['type'], api: st
 
 /**
  * `configYaml` with an entry for each of `components` it lacks, and each API this adds named in the `calls` of the
- * websites and mobile apps it has already. Nothing else changes: the project's own edits stay.
+ * websites and mobile apps it has already. An entry is a component's when it holds its path, whatever the project
+ * named it, or its name. Nothing else changes: the project's own edits stay.
  */
 export function withComponentEntries(configYaml: string, components: readonly Component[]): string {
   const doc = parseDocument(configYaml);
@@ -109,27 +117,31 @@ export function withComponentEntries(configYaml: string, components: readonly Co
     throw new Error(`Cannot read ${OPENAPI_PACKAGE_DIR}/${CONFIG_YAML_REL}: it needs a "components" list.`);
   }
   const entries = list as YAMLSeq<YAMLMap>;
-  const typeOf = new Map(components.map((c) => [configName(c), c.type]));
   const rank = (type: Component['type']): number => CONFIG_ORDER.indexOf(type);
-  const named = (): Set<unknown> => new Set(entries.items.filter((e) => isMap(e)).map((e) => e.get('name')));
+  const isOf = (entry: YAMLMap, c: Component): boolean => entry.get('path') === c.path || entry.get('name') === configName(c);
+  const entryOf = (c: Component): YAMLMap | undefined => entries.items.find((e) => isMap(e) && isOf(e, c));
+  const typeOf = (entry: YAMLMap): Component['type'] | undefined => components.find((c) => isOf(entry, c))?.type;
+  const nameOf = (c: Component): string => {
+    const name = entryOf(c)?.get('name');
+    return typeof name === 'string' ? name : configName(c);
+  };
 
-  const before = named();
   const listed = components.filter((c) => c.type !== 'worker' || isBackend(c));
-  const missing = listed.filter((c) => !before.has(configName(c)));
+  const missing = listed.filter((c) => entryOf(c) === undefined);
   if (missing.length === 0) return configYaml;
   const newApis = apiOwners(missing.filter((c) => backendSpec(c, components).api !== undefined)).map(configName);
   for (const entry of entries.items) {
-    const type = typeOf.get(String(entry.get('name')));
+    const type = typeOf(entry);
     if (type !== 'website' && type !== 'mobile') continue;
     for (const api of newApis) addCall(doc, entry, type, api);
   }
   for (const component of missing) {
     // Past the last entry of its own type or an earlier one.
     const at = entries.items.reduce((end, e, i) => {
-      const type = typeOf.get(String(e.get('name')));
+      const type = typeOf(e);
       return type !== undefined && rank(type) <= rank(component.type) ? i + 1 : end;
     }, 0);
-    entries.items.splice(at, 0, doc.createNode(configEntry(component, components)) as YAMLMap);
+    entries.items.splice(at, 0, doc.createNode(configEntry(component, components, nameOf)) as YAMLMap);
   }
   entries.flow = false;
   return doc.toString({ lineWidth: 0, flowCollectionPadding: false });

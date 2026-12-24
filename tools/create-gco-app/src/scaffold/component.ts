@@ -8,6 +8,7 @@ import {
   readFile,
   rm,
 } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { renderTemplate } from '../engine/template.js';
@@ -233,9 +234,6 @@ export const WEBSITE_BASE_DEPENDENT_ETA: readonly string[] = [
   'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];
 
-/** The website file that lists the project's public backends, re-rendered when the project gains one. */
-export const WEBSITE_DEV_PROXY_ETA: readonly string[] = ['src/config/dev-proxy.ts.eta'];
-
 /** The mobile files that list the app's API clients, re-rendered when the project gains an API (`mobile-api-clients.test.ts`). */
 export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
   'src/utils/api-clients.ts.eta',
@@ -300,6 +298,34 @@ export const WEBSITE_I18N_DOCKERFILE_COPIES: readonly string[] = [
   'COPY i18n/ ./i18n/',
 ];
 
+/** The website file that lists the project's public backends, re-rendered when the project gains one. */
+const WEBSITE_DEV_PROXY_ETA = 'src/config/dev-proxy.ts.eta';
+
+/** sha256 of the dev proxy each website was given before it listed the project's backends. */
+const DEV_PROXY_BEFORE_AREAS = 'b4775ab9dbd0af3d8e772ec49930b04778192e0f0991c72e0ec395e0999ab1ae';
+
+/**
+ * Re-render `website`'s dev proxy for the backends of `context`, unless it was edited: one that is not what the
+ * scaffold wrote for `componentsBefore` is left as it is. Returns the file and whether it was rewritten, or undefined
+ * for a website without one.
+ */
+export async function rescaffoldUneditedDevProxy(
+  projectRoot: string,
+  website: Component,
+  { context, componentsBefore }: { context: TemplateContext; componentsBefore: Component[] },
+): Promise<{ file: string; rewritten: boolean } | undefined> {
+  const file = path.join(website.path, templateDestPath(WEBSITE_DEV_PROXY_ETA));
+  const destPath = path.join(projectRoot, file);
+  if (!existsSync(destPath)) return undefined;
+  const current = await readFile(destPath, 'utf-8');
+  const template = await componentTemplate(website, WEBSITE_DEV_PROXY_ETA, 're-render');
+  const unedited =
+    current === (await renderTemplate(template, { ...context, components: componentsBefore })) ||
+    createHash('sha256').update(current).digest('hex') === DEV_PROXY_BEFORE_AREAS;
+  if (unedited) await writeFile(destPath, await renderTemplate(template, context), 'utf-8');
+  return { file, rewritten: unedited };
+}
+
 /**
  * Re-render a named subset of a component's `.eta` templates in place.
  *
@@ -332,6 +358,17 @@ export async function rescaffoldComponentEtaFiles(
   return rendered;
 }
 
+/** The Go service's example module, which serves the example route of the spec it is scaffolded with. */
+const GO_EXAMPLE_MODULE = 'modules/greeting';
+
+/**
+ * Whether a Go service already in the project still serves the example route: its spec has it only while the module is
+ * there, and a service from before areas never had it. `cmd/main.go` calls the module, so a re-render follows this.
+ */
+function servesExample(projectRoot: string, component: Component): boolean {
+  return !isWithoutArea(component) && existsSync(path.join(projectRoot, component.path, GO_EXAMPLE_MODULE));
+}
+
 /**
  * Re-render the component's `.eta` templates in place, leaving static files
  * untouched. Used by binding-change flows so worker-side wrangler.toml,
@@ -344,11 +381,13 @@ export async function rescaffoldComponentEta(
   context: TemplateContext,
 ): Promise<string[]> {
   const componentDestDir = path.join(projectRoot, component.path);
+  const withExample = servesExample(projectRoot, component);
 
   const rendered: string[] = [];
 
   for (const [relPath, srcPath] of await componentTemplateFiles(component.type, componentParts(component))) {
     if (!relPath.endsWith('.eta')) continue;
+    if (!withExample && relPath.startsWith(`${GO_EXAMPLE_MODULE}/`)) continue;
     // The spec is the project's own once written.
     if (relPath === SPEC_TEMPLATE && isBackend(component)) continue;
     if (component.type === 'website' && isSoleWebsiteOnly(relPath, context)) continue;
@@ -357,7 +396,7 @@ export async function rescaffoldComponentEta(
     const destPath = path.join(componentDestDir, destRelPath);
 
     await mkdir(path.dirname(destPath), { recursive: true });
-    const renderedContent = await renderTemplate(srcPath, context);
+    const renderedContent = await renderTemplate(srcPath, { ...context, withoutExample: !withExample });
     await writeFile(destPath, renderedContent, 'utf-8');
     rendered.push(path.join(component.path, destRelPath));
   }

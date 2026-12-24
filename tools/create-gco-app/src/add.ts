@@ -35,12 +35,12 @@ import {
 } from './manifest/write.js';
 import {
   WEBSITE_BASE_DEPENDENT_ETA,
-  WEBSITE_DEV_PROXY_ETA,
   WEBSITE_MULTI_SUPPORT_FILES,
   MOBILE_API_CLIENTS_ETA,
   rescaffoldComponentEta,
   removeUnchangedSoleWebsiteFiles,
   rescaffoldComponentEtaFiles,
+  rescaffoldUneditedDevProxy,
   scaffoldComponent,
   writeMissingComponentFiles,
 } from './scaffold/component.js';
@@ -484,10 +484,11 @@ export interface AddComponentResult {
   keptSpec?: string;
   /**
    * Files re-rendered in EXISTING websites and mobile apps because this add gave the project a public API: each
-   * website's dev proxy (`WEBSITE_DEV_PROXY_ETA`), and each app's list of API clients (`MOBILE_API_CLIENTS_ETA`).
-   * Empty in every other case.
+   * website's dev proxy, and each app's list of API clients (`MOBILE_API_CLIENTS_ETA`). Empty in every other case.
    */
   rewiredFiles: string[];
+  /** The dev proxies this add left as they are, since they were edited: the new API is not in them. */
+  keptDevProxies: string[];
   /**
    * `packages/openapi/config.yaml` differs after this add from before it, created included. It is the
    * `openapi-codegen-check` hook's glob, and `add` runs neither install nor codegen, so the `add` CLI says to run both.
@@ -761,7 +762,7 @@ export async function addComponent(
       manifest.spec.components,
       context,
     );
-    const rewiredFiles = await rewireApiCallers(
+    const { rewiredFiles, keptDevProxies } = await rewireApiCallers(
       projectRoot,
       component,
       manifest.spec.components,
@@ -819,6 +820,7 @@ export async function addComponent(
       removedBuildOutput,
       removedFiles,
       rewiredFiles,
+      keptDevProxies,
       keptRouterRules,
       workflowFiles,
       releaseLabelWarning,
@@ -832,6 +834,7 @@ export async function addComponent(
     removedBuildOutput,
     removedFiles,
     rewiredFiles,
+    keptDevProxies,
     keptRouterRules,
     workflowFiles,
     releaseLabelWarning,
@@ -852,6 +855,7 @@ export async function addComponent(
     workflowFiles,
     rebasedFiles,
     rewiredFiles,
+    keptDevProxies,
     openapiConfigChanged,
     releaseDepsPending: releasesAsNodePackage(component),
     removedBuildOutput,
@@ -1032,31 +1036,40 @@ async function staleWebsitesHelper(projectRoot: string, added: Component): Promi
 
 /**
  * Re-render what the PRE-EXISTING websites and mobile apps list of the project's public backends, when `added` is one:
- * each website's dev proxy, and, when `added` owns a spec they call, each app's API clients.
+ * each website's dev proxy unless it was edited, and, when `added` owns a spec they call, each app's API clients.
+ * Returns the files written, and the edited proxies left as they are.
  */
 async function rewireApiCallers(
   projectRoot: string,
   added: Component,
   componentsBefore: readonly Component[],
   context: TemplateContext,
-): Promise<string[]> {
-  if (!isBackend(added) || apiPrefix(added, context.components) === undefined) return [];
-  const listed: Partial<Record<ComponentType, readonly string[]>> = {
-    website: WEBSITE_DEV_PROXY_ETA,
-    ...(backendSpec(added, context.components).api === undefined ? {} : { mobile: MOBILE_API_CLIENTS_ETA }),
-  };
-  const rewired: string[] = [];
+): Promise<{ rewiredFiles: string[]; keptDevProxies: string[] }> {
+  const rewiredFiles: string[] = [];
+  const keptDevProxies: string[] = [];
+  if (!isBackend(added) || apiPrefix(added, context.components) === undefined) return { rewiredFiles, keptDevProxies };
+  const ownsSpec = backendSpec(added, context.components).api !== undefined;
   for (const caller of componentsBefore) {
-    rewired.push(
-      ...(await rescaffoldComponentEtaFiles(
-        projectRoot,
-        caller,
-        { ...context, componentName: caller.name, componentPath: caller.path, componentDatabases: [], bindings: [] },
-        listed[caller.type] ?? [],
-      )),
-    );
+    const callerContext = {
+      ...context,
+      componentName: caller.name,
+      componentPath: caller.path,
+      componentDatabases: [],
+      bindings: [],
+    };
+    if (caller.type === 'website') {
+      const proxy = await rescaffoldUneditedDevProxy(projectRoot, caller, {
+        context: callerContext,
+        componentsBefore: [...componentsBefore],
+      });
+      if (proxy !== undefined) (proxy.rewritten ? rewiredFiles : keptDevProxies).push(proxy.file);
+    } else if (caller.type === 'mobile' && ownsSpec) {
+      rewiredFiles.push(
+        ...(await rescaffoldComponentEtaFiles(projectRoot, caller, callerContext, MOBILE_API_CLIENTS_ETA)),
+      );
+    }
   }
-  return rewired;
+  return { rewiredFiles, keptDevProxies };
 }
 
 /**

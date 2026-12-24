@@ -121,31 +121,24 @@ const CODEGEN_NOTICE =
   'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
   'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
 
-/**
- * Run `add <verb> <name>` with `addComponent` resolving to a result that re-rendered `rewiredFiles` and did or did not
- * change `packages/openapi/config.yaml`; return stderr.
- */
-async function warnedBy(
-  verb: string,
-  name: string,
-  rewiredFiles: string[],
-  openapiConfigChanged: boolean,
-  releaseDepsPending = false,
-): Promise<string> {
+/** Run `add <verb> <name>` with `addComponent` resolving to a result that is empty but for `result`; return stderr. */
+async function warnedBy(verb: string, name: string, result: Partial<AddComponentResult>): Promise<string> {
   vi.mocked(addComponent).mockResolvedValueOnce({
     projectRoot: '/p',
     component: { type: verb, name, path: name },
     scaffoldedFiles: [],
     workflowFiles: [],
     rebasedFiles: [],
-    rewiredFiles,
-    openapiConfigChanged,
-    releaseDepsPending,
+    rewiredFiles: [],
+    keptDevProxies: [],
+    openapiConfigChanged: false,
+    releaseDepsPending: false,
     removedBuildOutput: [],
     removedFiles: [],
     staleAfterRebase: [],
     workerRoutesToAdd: [],
     catalogChanges: [],
+    ...result,
   } as unknown as AddComponentResult);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   let warned = '';
@@ -167,7 +160,7 @@ describe('add — the codegen notice on stderr', () => {
 
   it('the first Go service in a project with a mobile app: the rewritten files, the review sentence, then codegen', async () => {
     const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
-    expect(await warnedBy('go', 'server', files, true)).toBe(
+    expect(await warnedBy('go', 'server', { rewiredFiles: files, openapiConfigChanged: true })).toBe(
       "\nRe-rendered the files that list the project's public APIs:\n" +
         `  ${files[0]}\n  ${files[1]}\n` +
         'Review those files if you had edited any by hand.\n' +
@@ -175,24 +168,32 @@ describe('add — the codegen notice on stderr', () => {
     );
   });
 
+  it('a dev proxy that was edited: named as left alone, with what to do', async () => {
+    const keptDevProxies = ['website/main/src/config/dev-proxy.ts'];
+    expect(await warnedBy('worker', 'api', { keptDevProxies })).toBe(
+      "\nLeft as they are, since you had edited them: add the new API's prefix to each by hand.\n" +
+        `  ${keptDevProxies[0]}\n`,
+    );
+  });
+
   it('a Go service in a project with no mobile app: codegen alone', async () => {
-    expect(await warnedBy('go', 'server', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('go', 'server', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a Worker: codegen too', async () => {
-    expect(await warnedBy('worker', 'api', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('worker', 'api', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a mobile app in a project with a Go service: codegen, for the new caller', async () => {
-    expect(await warnedBy('mobile', 'app', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('mobile', 'app', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a website in a project with a Go service: codegen, for the new caller', async () => {
-    expect(await warnedBy('website', 'admin', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('website', 'admin', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a website in a project with no Go service or Worker: nothing', async () => {
-    expect(await warnedBy('website', 'admin', [], false)).toBe('');
+    expect(await warnedBy('website', 'admin', {})).toBe('');
   });
 });
 
@@ -204,7 +205,7 @@ describe('add — the release-deps notice on stderr', () => {
   });
 
   it('a Worker that changed the OpenAPI config: codegen, then release-deps', async () => {
-    expect(await warnedBy('worker', 'api', [], true, true)).toBe(
+    expect(await warnedBy('worker', 'api', { openapiConfigChanged: true, releaseDepsPending: true })).toBe(
       `\n${CODEGEN_NOTICE}\n\n${ADD_RELEASE_DEPS_PENDING_NOTICE}\n`,
     );
   });
@@ -286,6 +287,7 @@ describe('add i18n and --i18n', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -319,6 +321,7 @@ describe('add worker|go --area and --internal', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -391,6 +394,7 @@ describe('add website --domain', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -414,6 +418,7 @@ describe('add website --domain', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -455,6 +460,7 @@ describe('add — the catalog lines it wrote', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],

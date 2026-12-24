@@ -26,7 +26,7 @@ interface Backend {
 
 /**
  * The project's public backends, the longest prefix first, so a nested area is tried before its parent.
- * Re-rendered by `create-gco-app add`: edits here are overwritten.
+ * `create-gco-app add` keeps the list current while this file is unedited. An edited one it leaves, and names.
  */
 const BACKENDS: readonly Backend[] = [
 <% for (const { component, prefix } of it.publicBackends()) { -%>

@@ -1438,6 +1438,26 @@ describe('component-to-database binding model', () => {
     expect(Object.keys(after).filter((file) => after[file] !== before[file])).toEqual(['go-svc-ci.yml']);
   });
 
+  // A binding renders cmd/main.go again, and the example route's code is generated from a spec that `add` never changes.
+  it.each([
+    { service: 'that serves the example route: main.go still serves it', address: { area: 'user' }, hasModule: true },
+    { service: 'whose project deleted the example', address: { area: 'user' }, hasModule: false },
+    { service: 'with no public address, whose project deleted the example', address: { internal: true }, hasModule: false },
+    { service: 'from before areas, which never had the example', address: {}, hasModule: false },
+  ] as const)('binds a go service $service', async ({ address, hasModule }) => {
+    await addComponent('go', 'svc', { projectRoot: tmpDir, ...address });
+    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    const service = path.join(tmpDir, 'server/svc');
+    if (!hasModule) await rm(path.join(service, 'modules/greeting'), { recursive: true });
+
+    await addBinding('svc', { to: 'main' }, { projectRoot: tmpDir });
+
+    const main = await readText(path.join(service, 'cmd/main.go'));
+    expect(main).toContain('database.Open(');
+    expect(/greeting/i.test(main), 'main.go serves the example route').toBe(hasModule);
+    expect(await fileExists(path.join(service, 'modules/greeting'))).toBe(hasModule);
+  });
+
   const specPath = (): string => path.join(tmpDir, '.gco.spec.json');
 
   it('refuses a second Postgres database by name and leaves the project as it was', async () => {
@@ -1562,6 +1582,51 @@ describe('component-to-database binding model', () => {
       expect(await fileExists(at('edge/workers/owner-api/openapi.yaml'))).toBe(true);
       expect(await fileExists(at('e2e/owner-api.smoke.e2e.test.ts'))).toBe(false);
     }, 120_000);
+
+    it('lists the new API in an unedited dev proxy, the one from before areas included, and names an edited one', async () => {
+      /** What every website was given before areas. */
+      const oldProxy = await readText(
+        path.resolve(import.meta.dirname, '../acceptance/fixtures/website-before-areas/dev-proxy.ts.txt'),
+      );
+      const proxies = ['old', 'edited'].map((name) => `website/${name}/src/config/dev-proxy.ts`);
+      await addComponent('website', 'old', { projectRoot: tmpDir });
+      await addComponent('website', 'edited', { projectRoot: tmpDir });
+      await writeFile(at(proxies[0]!), oldProxy);
+      const edited = oldProxy.replace("'^/edge/'", "'^/api/environment/'");
+      await writeFile(at(proxies[1]!), edited);
+
+      const added = await addComponent('worker', 'user-api', { projectRoot: tmpDir, area: 'user' });
+      expect(added.rewiredFiles).toEqual([proxies[0]]);
+      expect(added.keptDevProxies).toEqual([proxies[1]]);
+      expect(await readText(at(proxies[0]!))).toContain("prefix: '/api/user'");
+      expect(await readText(at(proxies[1]!))).toBe(edited);
+
+      const next = await addComponent('worker', 'owner-api', { projectRoot: tmpDir, area: 'owner' });
+      expect(next.rewiredFiles).toEqual([proxies[0]]);
+      expect(await readText(at(proxies[0]!))).toContain("prefix: '/api/owner'");
+      await writeFile(at(proxies[0]!), `${await readText(at(proxies[0]!))}// ours\n`);
+      const last = await addComponent('worker', 'ops-api', { projectRoot: tmpDir, area: 'ops' });
+      expect(last.keptDevProxies).toEqual(proxies);
+      expect(await readText(at(proxies[0]!))).toMatch(/\/\/ ours\n$/);
+    });
+
+    it("takes an entry of config.yaml at a component's path as its own, whatever the project named it", async () => {
+      await addComponent('mobile', 'mobile', { projectRoot: tmpDir });
+      await addComponent('worker', 'api', { projectRoot: tmpDir });
+      const config = at('packages/openapi/config.yaml');
+      const named = (await readText(config))
+        .replaceAll('worker-api', 'worker-main')
+        .replace('name: mobile-mobile', 'name: mobile-nightly');
+      await writeFile(config, named);
+
+      await addComponent('worker', 'user-api', { projectRoot: tmpDir, area: 'user' });
+      await addComponent('website', 'www', { projectRoot: tmpDir });
+
+      const entries = await configured();
+      expect(Object.keys(entries)).toEqual(['worker-main', 'worker-user-api', 'website-www', 'mobile-nightly']);
+      expect(entries['mobile-nightly']?.calls).toEqual(['worker-main', 'worker-user-api']);
+      expect(entries['website-www']?.calls).toEqual(['worker-main', 'worker-user-api']);
+    });
   });
 
   it('leaves a spec written before its component, and an entry of config.yaml edited by hand, as they are', async () => {

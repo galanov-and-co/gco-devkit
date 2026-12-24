@@ -1,4 +1,5 @@
 <% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
+<% const hasExample = !it.withoutExample; -%>
 package main
 
 import (
@@ -14,7 +15,9 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
+<% if (hasExample) { -%>
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/greeting"
+<% } -%>
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/health"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/config"
@@ -112,7 +115,7 @@ func run() error {
 	}
 
 	// Wire StrictServerInterface: compose all module facade methods into one struct.
-	strictServer := &strictAPIServer{health: healthMod, greeting: greeting.New()}
+	strictServer := &strictAPIServer{health: healthMod<% if (hasExample) { %>, greeting: greeting.New()<% } %>}
 
 	mux := http.NewServeMux()
 	api.HandlerFromMux(api.NewStrictHandlerWithOptions(strictServer, nil, api.StrictHTTPServerOptions{
@@ -210,8 +213,12 @@ func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
 
 // strictAPIServer aggregates module facade methods to satisfy api.StrictServerInterface.
 type strictAPIServer struct {
+<% if (hasExample) { -%>
 	health   *health.Module
 	greeting *greeting.Module
+<% } else { -%>
+	health *health.Module
+<% } -%>
 }
 
 // GetHealth delegates to the health module facade.
@@ -224,6 +231,7 @@ func (s *strictAPIServer) GetHealth(ctx context.Context, req api.GetHealthReques
 	return resp, nil
 }
 
+<% if (hasExample) { -%>
 // GetV1Greeting delegates to the greeting module facade.
 func (s *strictAPIServer) GetV1Greeting(ctx context.Context, req api.GetV1GreetingRequestObject) (api.GetV1GreetingResponseObject, error) {
 	resp, err := s.greeting.GetV1Greeting(ctx, req)
@@ -234,6 +242,7 @@ func (s *strictAPIServer) GetV1Greeting(ctx context.Context, req api.GetV1Greeti
 	return resp, nil
 }
 
+<% } -%>
 type shutdownConfig struct {
 	srv       *http.Server
 	healthMod *health.Module
