@@ -524,8 +524,9 @@ export function isCreating(object: object): boolean {
 declare const ATOMIC: unique symbol;
 
 /**
- * The handle of an open `atomically()` block. A repository function takes it in place of the object's `db`: with
- * `db` its write commits by itself, with the handle it is part of the block. A facade that writes passes it on.
+ * The handle of an open `atomically()` block, which a repository function takes in place of the object's `db` and a
+ * facade that writes passes on. Every write made while the block is open is part of it, one through the object's `db`
+ * too, so a write to keep when the block is undone goes after the block.
  */
 export type AtomicDb = DrizzleSqliteDODatabase & { readonly [ATOMIC]: true };
 
@@ -538,15 +539,16 @@ export type AtomicDb = DrizzleSqliteDODatabase & { readonly [ATOMIC]: true };
  * inner one alone; so does its `undoIf`.
  *
  * The object's other calls wait until the block ends, and one open for 30 seconds restarts the object. So never call
- * out in a block: schedule a task in it, which runs once the block is kept. A module function, not a member of the
- * object, so no RPC caller reaches it.
+ * out in a block: schedule a task in it, which runs once the block is kept. During a restore it throws
+ * `ObjectRestoringError`. A module function, not a member of the object, so no RPC caller reaches it.
  */
 export async function atomically<Result>(
   object: object,
   fn: (tx: AtomicDb) => Promise<Result> | Result,
   options: { readonly undoIf?: (result: Result) => boolean } = {},
 ): Promise<Result> {
-  const { ctx, db } = stateOf(object);
+  const { ctx, db, restoring } = stateOf(object);
+  if (restoring !== undefined) throw new ObjectRestoringError('atomically');
   let refused: { readonly result: Result } | undefined;
   try {
     return await ctx.storage.transaction(async () => {

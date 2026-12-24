@@ -435,6 +435,7 @@ describe('restore', () => {
         await failure(() => instance.restoreObject({ bookmark: 'second' })),
         await failure(() => instance.eraseObject()),
         await failure(() => scheduleTask(instance, 'ok', { at: Date.now() })),
+        await failure(() => atomically(instance, () => 'ran')),
       ];
       const ran = calls.tasks.includes(name);
       release();
@@ -443,7 +444,7 @@ describe('restore', () => {
       return { during, ran, answer };
     });
     expect(outcome).toEqual({
-      during: Array.from({ length: 5 }, () => 'ObjectRestoringError'),
+      during: Array.from({ length: 6 }, () => 'ObjectRestoringError'),
       ran: false,
       answer: 'Error: no such bookmark',
     });
