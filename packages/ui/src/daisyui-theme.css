@@ -1,0 +1,41 @@
+/* The one daisyUI theme, light only: square corners, flat, 2 px borders, 48 px controls. Its colours map the tokens
+   of `theme.css`, so import that file first. Which daisyUI components a build holds is the app's own `include` list,
+   in its own `@plugin 'daisyui'` block; this file names none. */
+@plugin "daisyui/theme" {
+  --color-base-100: theme(--color-stone);
+  --color-base-200: theme(--color-pebble);
+  --color-base-300: theme(--color-pebble);
+  --color-base-content: theme(--color-ink);
+  --color-primary: theme(--color-persimmon);
+  --color-primary-content: theme(--color-paper);
+  --color-secondary: theme(--color-ink);
+  --color-secondary-content: theme(--color-stone);
+  --color-accent: theme(--color-persimmon);
+  --color-accent-content: theme(--color-paper);
+  --color-neutral: theme(--color-ink);
+  --color-neutral-content: theme(--color-stone);
+  --color-info: theme(--color-ink);
+  --color-info-content: theme(--color-stone);
+  --color-success: theme(--color-ink);
+  --color-success-content: theme(--color-stone);
+  --color-warning: theme(--color-ink);
+  --color-warning-content: theme(--color-stone);
+  --color-error: theme(--color-ink);
+  --color-error-content: theme(--color-stone);
+
+  --radius-selector: 0;
+  --radius-field: 0;
+  --radius-box: 0;
+  --size-selector: 0.25rem;
+  --size-field: 0.3rem;
+  --border: 2px;
+  --depth: 0;
+  --noise: 0;
+
+  name: 'light';
+  default: true;
+  color-scheme: light;
+
+  /* No page switches themes, so the theme-controller selector is weight with no use. */
+  themecontroller: false;
+}

@@ -64,6 +64,9 @@ allowBuilds:
   # eslint-plugin-import-x (config-eslint 3's import ordering) resolves through
   # this native resolver; its postinstall checks for the platform binding.
   unrs-resolver: true
+  # The Tailwind CLI's file watcher (packages/ui builds its test fixtures with the CLI, never in
+  # watch mode). Its install script only builds from source when no prebuilt binding installed.
+  "@parcel/watcher": false
   # Both arrive under @earendil-works/pi-ai (packages/agent-pi, the Pi harness), for its
   # Google provider, which packages/agent-pi never loads: their install scripts stay
   # unrun.
@@ -71,14 +74,12 @@ allowBuilds:
   protobufjs: false
 
 catalog:
-  # DECLARATIVE TODAY - this entry binds nothing yet. No package.json in this repo
-  # resolves `@playwright/test` through `catalog:`, and the lockfile's
-  # `catalogs.default` block carries no entry for it, so nothing installs at this
-  # version. The Playwright this repo actually installs comes from
-  # `configs/playwright`'s peer range and `tools/capture-animation`'s
-  # `playwright-core` devDependency, neither of which routes through here.
-  # Exact rather than caret so that the day a package does adopt `catalog:`, it
-  # cannot pick up whatever npm serves that day: the runner image bakes browsers for
+  # `packages/ui` resolves this for its screenshot tests, which run inside the vrt-runner image:
+  # the image named in its `vrt:*` scripts must bake the same Playwright version.
+  # `configs/playwright`'s peer range and `tools/capture-animation`'s `playwright-core`
+  # devDependency do not route through here.
+  # Exact rather than caret so that an install cannot pick up whatever npm serves
+  # that day: the runner image bakes browsers for
   # ONE Playwright version with no CDN to fall back to. Moving it is a contract
   # change: see gco-infra `docker/gco-runner/Dockerfile` `ARG PLAYWRIGHT_VERSION`.
   "@playwright/test": "1.66.0"

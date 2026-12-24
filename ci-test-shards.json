@@ -21,6 +21,7 @@
       "packages/llm",
       "packages/mail",
       "packages/openapi-toolkit",
+      "packages/ui",
       "packages/vitest-no-skips",
       "packages/workers-logging",
       "tools/capture-animation",
