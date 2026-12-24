@@ -24,12 +24,7 @@
 import { readdir, mkdir, readFile, writeFile, copyFile, symlink, lstat, readlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import {
-  assertGoRouteNames,
-  assertNotReservedRouteName,
-  firstPathSegments,
-  SERVER_SPEC_PATH,
-} from './engine/go-route-prefix.js';
+import { areaProblem, assertNotReservedRouteName, isWithoutArea } from './engine/api-prefix.js';
 import { websiteDomainProblem } from './engine/website-host.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +48,8 @@ import {
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import { assertOnePostgresDatabase, withBoundDatabases } from './manifest/bindings.js';
-import { withHostClasses, withI18n, withWebsiteDomain } from './manifest/write.js';
+import { withAddress, withHostClasses, withI18n, withWebsiteDomain } from './manifest/write.js';
+import type { BackendAddress } from './manifest/write.js';
 import { classNameProblem, hostClassName } from './manifest/classes.js';
 import { DEFAULT_I18N, readCheckedManifest } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
@@ -107,6 +103,14 @@ export interface CreateOptions {
    * one's manifest entry records that `domain`. Every other website serves on `domain`.
    */
   websiteDomains?: Readonly<Record<string, string>>;
+  /**
+   * The API area of a backend, of `components.worker` or `components.go` (`--area`): it serves at `/api/<area>`. A
+   * backend with no entry here or in `internal` keeps the address of a project from before areas (`apiPrefix`); the
+   * command refuses it.
+   */
+  areas?: Readonly<Record<string, string>>;
+  /** The backends with no public address (`--internal`). */
+  internal?: readonly string[];
   components: {
     website?: string[];
     worker?: string[];
@@ -519,21 +523,6 @@ async function releasesNodePackage(targetDir: string): Promise<boolean> {
   );
 }
 
-/**
- * The first path segments the first Go component serves in a new project: those of the `server.yaml`
- * `create` renders from `templates/root/packages/openapi/server.yaml.eta`.
- */
-export async function templateFirstServiceSegments(projectName: string): Promise<string[]> {
-  const spec = await renderTemplate(path.join(TEMPLATES_DIR, 'root', `${SERVER_SPEC_PATH}.eta`), {
-    projectName,
-    org: '',
-    orgRepo: '',
-    domain: '',
-    components: [],
-  });
-  return firstPathSegments(spec);
-}
-
 /** Printed when `createProject` returns `openapiCodegenPending` (gco-devkit#659). */
 export const OPENAPI_CODEGEN_PENDING_NOTICE =
   'The OpenAPI artifacts are not generated yet: once `pnpm install` has run, run ' +
@@ -624,11 +613,6 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     if (problem !== undefined)
       throw new Error(`--durable-object ${host}: its class would be ${problem}.`);
   }
-  // A later Go component's `/server/<name>` must not take a route the first serves.
-  assertGoRouteNames(
-    (components.go ?? []).map((name) => ({ type: 'go', name })),
-    await templateFirstServiceSegments(projectName),
-  );
 
   // Validate: check for duplicate names within each database type
   for (const [type, names] of Object.entries(databases) as [DatabaseType, string[]][]) {
@@ -686,6 +670,22 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     if (problem !== undefined) throw new Error(`Cannot give website "${name}" the domain ${problem}.`);
   }
 
+  // Where each backend serves: each name must be a backend this project creates.
+  const areas = new Map(Object.entries(options.areas ?? {}));
+  const internal = new Set(options.internal ?? []);
+  const backends = [...(components.worker ?? []), ...(components.go ?? [])];
+  for (const [option, names] of [['areas', areas.keys()], ['internal', internal]] as const) {
+    for (const name of names) {
+      if (!backends.includes(name)) {
+        throw new Error(`${option} names "${name}", which is not among the HTTP Workers and Go services this project creates.`);
+      }
+    }
+  }
+  const addressOf = (name: string): BackendAddress => ({
+    ...(areas.has(name) ? { area: areas.get(name)! } : {}),
+    ...(internal.has(name) ? { internal: true } : {}),
+  });
+
   // Fail before creating the target directory: Cloudflare rejects a Worker name over 63
   // characters, and every website and Worker deploys as `<project>-<component>-production`.
   assertWorkerNamesFit(
@@ -716,10 +716,16 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     const bare: Component = { type, name, path: resolveComponentPath(type, name) };
     const plain = hosts.includes(name) ? withHostClasses(bare, [hostClassName(name)]) : bare;
     const own = type === 'website' ? websiteDomains.get(name) : undefined;
-    const placed = own === undefined ? plain : withWebsiteDomain(plain, own);
+    const placed = own === undefined ? withAddress(plain, addressOf(name)) : withWebsiteDomain(plain, own);
     const unbound = type === 'worker' && localized.has(name) ? withI18n(placed) : placed;
     return bindings.length > 0 ? withBoundDatabases(unbound, bindings) : unbound;
   });
+
+  // A new project's specs are the templates', whose paths no nested area can take.
+  for (const component of requestedComponents) {
+    const problem = isWithoutArea(component) ? undefined : areaProblem(component, requestedComponents, () => []);
+    if (problem !== undefined) throw new Error(`Nothing created: ${problem}.`);
+  }
 
   // Worker/go components left unbound by an ambiguous DB spec (≥2 DBs of
   // the type they would bind, so no auto-pick). Drives the README section and
@@ -785,6 +791,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
       ...(hosts.includes(name) ? { classes: [hostClassName(name)] } : {}),
       ...(ownDomain === undefined ? {} : { domain: ownDomain }),
+      ...addressOf(name),
     });
   }
 

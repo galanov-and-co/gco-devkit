@@ -95,6 +95,13 @@ describe('T1: uncoveredCells', () => {
     expect(await uncoveredCells(TEMPLATES, noHost)).toEqual(['host of Durable Object classes: no shape renders it']);
   });
 
+  it('names each address cell no worker is in', async () => {
+    const noInternal = withShapes([{ ...workersShape, internal: [] }, mobileOnly]);
+    expect(await uncoveredCells(TEMPLATES, noInternal)).toEqual(['worker with no public address: no shape renders it']);
+    const noArea = withShapes([{ ...workersShape, areas: {} }, mobileOnly]);
+    expect(await uncoveredCells(TEMPLATES, noArea)).toEqual(['worker with an API area: no shape renders it']);
+  });
+
   it('names the mobile no-API and the no-HTTP e2e cells without the mobile-only shape', async () => {
     expect(await uncoveredCells(TEMPLATES, [workersShape])).toEqual([
       'mobile with no API: no shape renders it',

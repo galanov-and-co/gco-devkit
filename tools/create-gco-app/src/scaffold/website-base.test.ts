@@ -118,7 +118,6 @@ function topLevelExportNames(source: string): string[] {
 const ROOT_ETA_GRAPH_ENUMERATORS: readonly string[] = [
   '.github/release-please-manifest.json.eta',
   'compose.yaml.eta',
-  'packages/openapi/config.yaml.eta',
   'pnpm-workspace.yaml.eta',
 ];
 

@@ -1,0 +1,63 @@
+<%
+const _port = { go: ['HOST_API_PORT', 8080], worker: ['HOST_WORKERS_PORT', 8787] };
+const _own = (c) => `HOST_${`${c.type}_${c.name}`.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase()}_PORT`;
+-%>
+/**
+ * Minimal Vite proxy target options (subset of vite's `ProxyOptions`).
+ * Defined locally to avoid adding `vite` as an explicit devDependency — it is
+ * already available transitively through `@tailwindcss/vite` and `astro`.
+ */
+interface DevProxyEntry {
+  target: string;
+  changeOrigin: boolean;
+}
+
+/** A backend this website reaches on its own origin. */
+interface Backend {
+  /** The prefix it serves its API under. */
+  prefix: string;
+  /** The environment variable that moves its local port alone. */
+  portEnv: string;
+  /** The one that moves the port of every backend of its type. */
+  typePortEnv: string;
+  /** Its port with neither set. */
+  port: number;
+}
+
+/**
+ * The project's public backends, the longest prefix first, so a nested area is tried before its parent.
+ * Re-rendered by `create-gco-app add`: edits here are overwritten.
+ */
+const BACKENDS: readonly Backend[] = [
+<% for (const { component, prefix } of it.publicBackends()) { -%>
+  {
+    prefix: '<%= prefix %>',
+    portEnv: '<%= _own(component) %>',
+    typePortEnv: '<%= _port[component.type][0] %>',
+    port: <%= _port[component.type][1] %>,
+  },
+<% } -%>
+];
+
+function resolvePort({ portEnv, typePortEnv, port }: Backend): number {
+  const ports = [portEnv, typePortEnv].map((name) => parseInt(process.env[name] ?? '', 10));
+  return ports.find((parsed) => parsed > 0) ?? port;
+}
+
+/**
+ * Returns a Vite `server.proxy` configuration for standalone website
+ * development (`STANDALONE_DEV=true`): each backend's prefix, matched as whole
+ * path segments, goes to its local port. A key that starts with `^` is a
+ * regular expression, so `/api/users` is not `/api/user`.
+ *
+ * In Docker Compose mode (`pnpm stack:up`), Traefik routes the prefixes and
+ * this proxy is not applied.
+ */
+export function resolveDevProxy(): Record<string, DevProxyEntry> {
+  return Object.fromEntries(
+    BACKENDS.map((backend) => [
+      `^${backend.prefix}([/?]|$)`,
+      { target: `http://localhost:${resolvePort(backend)}`, changeOrigin: true },
+    ]),
+  );
+}

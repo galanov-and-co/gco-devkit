@@ -1,0 +1,26 @@
+package internal_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/greeting/internal"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
+)
+
+func TestService_Greet(t *testing.T) {
+	name, err := internal.NewService().Greet("Ada")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Ada", name)
+}
+
+func TestService_Greet_BlankName_IsAValidationError(t *testing.T) {
+	_, err := internal.NewService().Greet(" ")
+
+	var appErr *apperr.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, map[string]string{"name": "must not be blank"}, appErr.Fields)
+}

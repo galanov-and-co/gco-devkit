@@ -69,10 +69,9 @@
  * documented — in this very file — to build parts of that tree differently:
  *
  *  - `packages/openapi/config.yaml` is rendered when the FIRST worker/go
- *    component is added, so a later-added Go component is never enrolled as a
- *    `server.yaml` consumer and a perturbation there reaches NO consumer. See
- *    the `openapi-codegen-check` fixture commentary, which exists because that
- *    asymmetry once made a BLOCKS assertion pass vacuously.
+ *    component is added, and each later one is written into the file as it
+ *    stands. A component left out of it would be a consumer that no drift
+ *    reaches, and a BLOCKS assertion on its spec would pass vacuously.
  *  - Fix 14 (`4e09712`): `packages/openapi/dist/server.yaml` was not written in
  *    add-mode. The codegen prime "appeared to succeed" and the breakage only
  *    surfaced ~20 hooks later, in `server-quality > FIRES`. See the prime's
@@ -616,30 +615,15 @@ func   TestT3BadProbe( t *testing.T )   {
 `;
 
 /**
- * Drifting `edge.yaml`: an entirely-replacement spec carrying a new `/t3-probe`
- * path. The worker's `openapi:codegen:check` regenerates orval artifacts from
- * the bundled dist/edge.yaml and diffs — any new path adds a new TypeScript
+ * Drift in the spec of the worker's area: an entirely-replacement spec carrying
+ * a new `/t3-probe` path. The worker's `openapi:codegen:check` regenerates orval
+ * artifacts from the bundled spec and diffs — any new path adds a new TypeScript
  * symbol, so the diff is non-empty and the hook exits non-zero.
- *
- * Why overwrite (vs. splice into the baseline)?
- *
- *   1. `edge.yaml.eta` ships `paths: {}` inline — no `paths:\n` anchor for a
- *      regex append.
- *   2. `server.yaml`-targeted drift used to be the perturbation, but in
- *      `add`-built scaffolds `packages/openapi/config.yaml` is rendered when
- *      the FIRST worker/go is added: if the worker is added before the go
- *      (which it is in the `full-stack` scenario), the go service is never
- *      enrolled as a `server.yaml` consumer (the codegen pipeline filters
- *      components by `api: !== undefined`). Drifting `server.yaml` then
- *      flows to no consumer, the check reports parity, and the BLOCKS test
- *      fails. `edge.yaml` is consumed by the worker in BOTH modes (the worker
- *      always carries the `api:` block as the first-of-type), so this drift
- *      is detected regardless of how the scaffold was built.
  *
  * Title/version are kept verbatim from the template so the FIRES test's
  * "prepend a comment" path stays a syntactic-only mutation.
  */
-const DRIFTED_OPENAPI_EDGE_YAML = `# Edge API spec — T3 lefthook BLOCKS drift probe (overwritten by the
+const DRIFTED_OPENAPI_SPEC = `# User API spec — T3 lefthook BLOCKS drift probe (overwritten by the
 # acceptance test; baseline is restored on per-hook reset).
 #
 # The 2xx response carries an inline application/json schema. Earlier
@@ -652,12 +636,12 @@ const DRIFTED_OPENAPI_EDGE_YAML = `# Edge API spec — T3 lefthook BLOCKS drift 
 # valid spec lets codegen complete and the diff become the BLOCKER.
 openapi: 3.0.3
 info:
-  title: t3-edge-probe
+  title: t3-user-probe
   version: 0.0.1
 paths:
   /t3-probe:
     get:
-      operationId: getT3EdgeProbe
+      operationId: getT3UserProbe
       summary: T3 lefthook negative — drift probe path.
       responses:
         "200":
@@ -914,33 +898,21 @@ const HOOKS: readonly HookSpec[] = [
     kind: 'pre-commit',
     description: 'openapi codegen drift (project-wide)',
     fixture: {
-      // The hook's glob is `packages/openapi/{config,server,edge,common}.yaml`.
-      // We mutate `edge.yaml` (NOT `server.yaml`) because the worker is the
-      // only spec consumer that is enrolled in `packages/openapi/config.yaml`
-      // in BOTH create-built AND add-built scaffolds: in add-mode the config
-      // is rendered when the FIRST worker/go is added, and the `full-stack`
-      // scenario adds the worker first, so the later-added go component is
-      // never written into config.yaml as a `server.yaml` consumer. The
-      // codegen pipeline (`pnpm openapi:codegen:check`) filters components by
-      // `api: !== undefined`, so a `server.yaml` perturbation in add-mode
-      // flows to NO consumer and the check passes vacuously. `edge.yaml` is
-      // owned by the worker in both modes — perturbing it produces orval
-      // drift, the check exits non-zero, and the BLOCKS dimension is
-      // exercised for real.
-      matching: 'packages/openapi/edge.yaml',
+      // The hook's glob, `*openapi*.yaml`, takes in every spec: those of `packages/openapi/`, and the `openapi.yaml`
+      // a backend with no public address holds in its own directory. We mutate the spec of the worker's area, `user`.
+      matching: 'packages/openapi/user.yaml',
       // Clean = the spec as-emitted, untouched (re-write file as-is after read).
       // We can't know the exact baseline content here, so we use a marker: the
       // FIRES test re-stages the unchanged file (no drift). To do that safely
       // we read the baseline at runtime — see the per-hook impl.
       cleanContent: '',
-      violatingContent: DRIFTED_OPENAPI_EDGE_YAML,
+      violatingContent: DRIFTED_OPENAPI_SPEC,
       nonMatching: 'docs/t3-openapi-noop.md',
       nonMatchingContent: '# t3 openapi no-op\n',
     },
     // The worker-side `generate-check.mjs` emits "generated Workers OpenAPI
     // artifacts are out of date" on drift (templates/components/worker/http/
-    // scripts/generate-check.mjs:84). The `edge.yaml` fixture is the worker-
-    // owned drift carrier — see the fixture commentary above — so the worker
+    // scripts/generate-check.mjs:84). The fixture is the worker's spec, so its
     // check is the one that fires. The "out of date" substring is shared
     // with the Go Makefile's drift message (templates/components/go/
     // Makefile.eta:33) — either source satisfies the assertion.
@@ -1643,14 +1615,8 @@ function registerGlobbedHookTests(
       async () => {
         const worktree = getWorktree();
         // For openapi-codegen-check `violatingContent` is a complete spec
-        // replacement (see DRIFTED_OPENAPI_EDGE_YAML and the fixture
-        // commentary on why edge.yaml is the drift carrier). Earlier versions
-        // spliced an extra path into the baseline via a `paths:\n` regex; that
-        // (a) doesn't anchor against `edge.yaml`'s inline `paths: {}` and
-        // (b) targeted `server.yaml`, which add-mode does not enroll as a
-        // codegen consumer — so the perturbation was a no-op and the check
-        // PASSED. Overwriting `edge.yaml` gives the worker (always enrolled
-        // in both modes) something to drift against.
+        // replacement (see DRIFTED_OPENAPI_SPEC and the fixture
+        // commentary): the worker's generated code has something to drift against.
         const content = fixture.violatingContent;
         await writeWorktreeFile(worktree, fixture.matching, content);
         // Same companion-file concern as FIRES: for whole-project hooks the

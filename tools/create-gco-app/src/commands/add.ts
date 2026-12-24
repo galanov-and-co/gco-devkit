@@ -8,6 +8,7 @@ import {
   addI18n,
   addI18nNotice,
   addSchema,
+  assertAddress,
   ensureDockerIgnoreEntries,
   formatUnboundNotice,
   workerRoutesNotice,
@@ -46,6 +47,9 @@ const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
   schema: { max: 2, text: 'add schema <dbName> <schemaName> [--type d1|postgres]' },
 };
 
+/** The verbs that add a component serving an API, and so take `--area` or `--internal`. */
+const BACKEND_VERBS: readonly string[] = ['worker', 'go'];
+
 /** Writes the root `.dockerignore` entries the project lacks (`ensureDockerIgnoreEntries`) and prints each. */
 async function writeDockerIgnoreEntries(projectRoot: string): Promise<void> {
   for (const entry of await ensureDockerIgnoreEntries(projectRoot)) console.log(`  .dockerignore: added ${entry}`);
@@ -57,6 +61,19 @@ interface AddOptions {
   i18n?: boolean;
   class?: string;
   domain?: string;
+  area?: string;
+  internal?: true;
+}
+
+/** Printed when `add` found the new component's spec already written: what it left alone, and what is left to do. */
+export function keptSpecNotice(component: { type: string; path: string }, spec: string): string {
+  return (
+    `${spec} was there already, so it is left as you wrote it. ${component.path} holds the scaffold's example routes: ` +
+    `after \`pnpm openapi:codegen\`, ` +
+    (component.type === 'go'
+      ? 'it compiles once its handlers match the spec, and `modules/greeting` goes with the example route.'
+      : 'serve the spec\'s operations in it, and delete `src/greeting` with the example route.')
+  );
 }
 
 export function registerAdd(program: Command): void {
@@ -69,8 +86,14 @@ export function registerAdd(program: Command): void {
     .option('--i18n', 'add worker: give the worker the i18n part, for one that shows people text')
     .option('--class <Class>', 'add durable-object: the class to add to the host')
     .option('--domain <host>', 'add website: serve the website at the root of this host of its own')
+    .option('--area <area>', 'add worker|go: serve the API at /api/<area>: user, or user/session for a nested area')
+    .option('--internal', 'add worker|go: give the component no public address')
     .action(async (verb: string, args: string[], options: AddOptions) => {
       const [arg1, arg2] = args as [string, string | undefined];
+      if ((options.area !== undefined || options.internal === true) && !BACKEND_VERBS.includes(verb)) {
+        console.error('--area and --internal apply to add worker and add go alone: only they add an API');
+        process.exit(1);
+      }
       if (options.domain !== undefined && verb !== 'website') {
         console.error('--domain applies to add website alone: add website <name> --domain <host>');
         process.exit(1);
@@ -93,7 +116,7 @@ export function registerAdd(program: Command): void {
         console.error(`--type takes d1 or postgres, not "${options.type}"`);
         process.exit(1);
       }
-      const usage = USAGE[verb] ?? (COMPONENT_TYPES.includes(verb as ComponentType) ? { max: 1, text: `add ${verb} <name>` } : undefined);
+      const usage = USAGE[verb] ?? (COMPONENT_TYPES.includes(verb as ComponentType) ? { max: 1, text: BACKEND_VERBS.includes(verb) ? `add ${verb} <name> --area <area> | --internal` : `add ${verb} <name>` } : undefined);
       if (usage !== undefined && args.length > usage.max) {
         console.error(`Usage: ${usage.text}`);
         process.exit(1);
@@ -220,7 +243,10 @@ export function registerAdd(program: Command): void {
       } else if (COMPONENT_TYPES.includes(verb as ComponentType)) {
         // verb is the component type, arg1 = name
         try {
+          assertAddress(verb as ComponentType, arg1, options);
           const result = await addComponent(verb as ComponentType, arg1, {
+            ...(options.area === undefined ? {} : { area: options.area }),
+            ...(options.internal === true ? { internal: true } : {}),
             ...(options.i18n === true ? { i18n: true } : {}),
             ...(options.domain === undefined ? {} : { domain: options.domain }),
           });
@@ -240,11 +266,13 @@ export function registerAdd(program: Command): void {
             console.log(`  README.md: added the paragraph on the ${verb}'s language UI, under "Languages"`);
           }
 
-          // The project just gained its first Go service or Worker, so every
-          // existing mobile app's API-client list was rewritten. Name the files,
-          // as for the website re-render below: a live app may have edited them.
+          if (result.keptSpec !== undefined) console.warn(`\n${keptSpecNotice(result.component, result.keptSpec)}`);
+
+          // The websites and mobile apps list the project's public APIs, and this
+          // add brought one. Name the files, as for the website re-render below:
+          // a live app may have edited them.
           if (result.rewiredFiles.length > 0) {
-            console.warn(`\nRe-rendered the mobile API clients list:`);
+            console.warn(`\nRe-rendered the files that list the project's public APIs:`);
             for (const file of result.rewiredFiles) {
               console.warn(`  ${file}`);
             }

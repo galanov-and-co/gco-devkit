@@ -56,7 +56,7 @@ const skipReason = (gate.skip ? gate.reason : dockerGate.reason) ?? '';
 const SCENARIO: Scenario = {
   slug: 'd1-schema-from-source',
   description: 'One worker bound to one D1 database, reading it through the schema the D1 package exports.',
-  components: [{ type: 'worker', name: 'api' }],
+  components: [{ type: 'worker', name: 'api', area: 'user' }],
   databases: [{ type: 'd1', name: 'main' }],
   isMultiInstance: false,
 };
@@ -64,8 +64,8 @@ const SCENARIO: Scenario = {
 const WORKER_DIR = path.join('edge', 'workers', 'api');
 const D1_DIR = path.join('edge', 'd1', 'main');
 const SEED = { id: 42, name: 'seeded-in-stack' } as const;
-/** The worker's route, behind Traefik's `/edge/api` prefix. */
-const ROUTE = '/edge/api/public/examples';
+/** The worker's route, behind Traefik's `/api/user` prefix. */
+const ROUTE = '/api/user/v1/public/examples';
 
 /** The worker module: every `example` row, read through Drizzle from the table the D1 package exports. */
 const ROUTES_TS = `import { drizzle } from 'drizzle-orm/d1';
@@ -90,7 +90,7 @@ async function mountPublicRoutes(workerDir: string): Promise<void> {
   const indexTs = path.join(workerDir, 'src', 'index.ts');
   const before = await readFile(indexTs, 'utf-8');
   const importAnchor = "import { greetingRoutes } from './greeting/index.js';";
-  const routeAnchor = "  app.route('/greeting', greetingRoutes);";
+  const routeAnchor = "  app.route('/v1/greeting', greetingRoutes);";
   if (!before.includes(importAnchor) || !before.includes(routeAnchor)) {
     throw new Error(`${indexTs}: the greeting route's import or mount moved; the public route cannot be added`);
   }
@@ -98,7 +98,7 @@ async function mountPublicRoutes(workerDir: string): Promise<void> {
     indexTs,
     before
       .replace(importAnchor, `${importAnchor}\nimport { publicRoutes } from './public/index.js';`)
-      .replace(routeAnchor, `${routeAnchor}\n  app.route('/public', publicRoutes);`),
+      .replace(routeAnchor, `${routeAnchor}\n  app.route('/v1/public', publicRoutes);`),
     'utf-8',
   );
 }

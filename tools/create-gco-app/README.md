@@ -28,6 +28,8 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
 | `--durable-object <host>` | Add a host of Durable Object classes: a worker with no route and one class named after it (repeatable) | `--durable-object tenant` |
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
+| `--area <component=area>` | Serve a `--worker` or `--go` at `/api/<area>` (repeatable; see [Where an API serves](#where-an-api-serves)) | `--area api=user` |
+| `--internal <component>` | Give a `--worker` or `--go` no public address (repeatable) | `--internal svc` |
 | `--mobile <name>` | Add an Expo/React Native app component (repeatable) | `--mobile app` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
 | `--postgres <name>` | Add the project's Postgres database (one per project; a new module is a schema in it) | `--postgres core` |
@@ -46,8 +48,8 @@ npx @galanov-and-co/create-gco-app create my-product \
   --org my-org \
   --domain myproduct.dev \
   --website main \
-  --worker api \
-  --go svc \
+  --worker api --area api=user \
+  --go svc --area svc=billing \
   --d1 main
 ```
 
@@ -59,8 +61,28 @@ npx @galanov-and-co/create-gco-app create my-site \
   --website main
 ```
 
-A component name is unique across types: `--worker api --go api` is refused before anything is written, and so is
-`add go api` in a project that has a worker `api`. The interactive prompt suggests `server` for a Go service.
+A component name is unique across types: a `--worker api` beside a `--go api` is refused before anything is written, and
+so is `add go api` in a project that has a worker `api`. The interactive prompt suggests `server` for a Go service.
+
+#### Where an API serves
+
+Every Worker and Go service says where it serves its API: `--area <area>` or `--internal`. `create` takes both per
+component (`--area api=user`), `add worker` and `add go` take them plain, and one with neither is refused.
+
+- **`--area user`** serves the API at `/api/user`. Its spec is `packages/openapi/user.yaml`, whose route keys start
+  with the version and leave out the prefix (`/v1/...`), so a client calls `/api/user/v1/...`; the health check is
+  `/api/user/health`. The websites and mobile apps get a generated client of it.
+- **`--area user/session`** is a nested area: its requests go to its own component, not to the one that serves
+  `user`. So no path in `user.yaml` may start with `/session`, and none with a path parameter.
+- **`--internal`** gives the component no public address: no route, no router in the dev stack, no entry in a website's
+  dev proxy. Its spec is the `openapi.yaml` in its own directory. Another component reaches it over a binding, or by its
+  name on the project's network.
+
+`add` leaves a spec that is there already as it is, so a contract can be written before its component. A
+`--durable-object` host serves no HTTP and takes neither flag. `api`, `edge` and `server` are no website's name.
+
+A project from before areas keeps its addresses, `/server` and `/edge/<name>`, and `add` puts a new area beside them.
+`gco-doctor` warns of a component with neither, and finds in a project's `.gco.spec.json` everything `add` refuses.
 
 #### Where a website serves
 
@@ -85,12 +107,12 @@ zone for a host that is `--domain` or a subdomain of it, and the host itself oth
 a Cloudflare zone of its own. A domain must be a lowercase host name that is not `--domain`, another website's domain,
 or the `staging.` or `www.` host of either.
 
-Every HTTP Worker is routed at `/edge/<worker>/*` on `--domain` and on each website's own host, in its staging and
+Every Worker with an area is routed at `/api/<area>/*` on `--domain` and on each website's own host, in its staging and
 production environments, so a website calls the project's Workers on its own origin: the generated API client's
-default base URL is the relative `/edge/<worker>`. `add website <name> --domain <host>` leaves an existing Worker's
+default base URL is the relative `/api/<area>`. `add website <name> --domain <host>` leaves an existing Worker's
 `wrangler.toml` as it is, because the file is yours, and prints the two routes to add to it. The scaffold routes no Go
-service (`/server/*`): the server you deploy it to decides which hosts it answers on, so a website on a host of its own
-reaches one only once you route `/server/*` on that host there.
+service: the server you deploy it to decides which hosts it answers on, so a website on a host of its own reaches one
+only once you route its `/api/<area>/*` on that host there.
 
 Universal SSL covers a zone's apex and its first-level subdomains only, so the staging host of a subdomain website
 (`staging.account.myproduct.dev`) is two levels deep and needs a certificate of its own before its first staging
@@ -115,6 +137,7 @@ pnpm scaffold:dev --published
 ```
 
 Generates ignored output in `.scaffolded-dev-app/`. Default components: `website:main,worker:api,go:server,mobile:app,d1:main`.
+Each Worker and Go service serves the API area of its own name, such as `/api/server`.
 By default, generated `@galanov-and-co/*` dependencies are linked to this devkit checkout through the `overrides:`
 block of the generated `pnpm-workspace.yaml`.
 Use `--published` to keep registry-backed dependency behavior for release parity checks.
@@ -218,9 +241,9 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 | Verb | Path | Description |
 |---|---|---|
 | `website <name>` | `website/<name>/` | Astro/React website application; `--domain <host>` serves it at the root of a host of its own |
-| `worker <name>` | `edge/workers/<name>/` | Cloudflare Worker (Hono); `--i18n` gives it the i18n part |
+| `worker <name>` | `edge/workers/<name>/` | Cloudflare Worker (Hono); takes `--area <area>` or `--internal`; `--i18n` gives it the i18n part |
 | `durable-object <host>` | `edge/workers/<host>/` | A host of Durable Object classes: no route, no HTTP app; `--class <Class>` adds a class, or on a host that does not exist yet, its only class |
-| `go <name>` | `server/<name>/` | Go service |
+| `go <name>` | `server/<name>/` | Go service; takes `--area <area>` or `--internal` |
 | `mobile <name>` | `mobile/<name>/` | Expo/React Native application |
 | `database d1 <name>` | `edge/d1/<name>/` | Cloudflare D1 database |
 | `database postgres <name>` | `server/postgres/<name>/` | Postgres database |
@@ -238,7 +261,7 @@ npx @galanov-and-co/create-gco-app add website admin
 npx @galanov-and-co/create-gco-app add website docs --domain docs.myproduct.dev
 
 # Add a Cloudflare Worker
-npx @galanov-and-co/create-gco-app add worker notifications
+npx @galanov-and-co/create-gco-app add worker notifications --area notifications
 
 # Add a host of Durable Object classes, then a second class in it
 npx @galanov-and-co/create-gco-app add durable-object tenant
@@ -248,7 +271,7 @@ npx @galanov-and-co/create-gco-app add durable-object tenant --class Room
 npx @galanov-and-co/create-gco-app add i18n notifications
 
 # Add a Go backend service
-npx @galanov-and-co/create-gco-app add go payments
+npx @galanov-and-co/create-gco-app add go payments --internal
 
 # Add a D1 database, then bind a worker to it
 npx @galanov-and-co/create-gco-app add database d1 analytics
@@ -363,6 +386,9 @@ The following variables are available in `.eta` template files:
 | `hasComponentType.worker` | `boolean` | Whether any HTTP worker exists; a Durable Object host does not count |
 | `hasComponentType.go` | `boolean` | Whether any Go service component exists |
 | `isHttpWorker` | `(component) => boolean` | Whether a component is a worker that serves HTTP, not a host |
+| `api` | `{ prefix?, source, input, api? }` | The rendered backend's API prefix (undefined with `--internal`) and the spec it implements (Worker and Go service rendering only) |
+| `publicBackends` | `() => { component, prefix }[]` | Every Worker and Go service with a public address and its prefix, the longest first |
+| `apiOwners` | `() => Component[]` | The components a website or a mobile app generates a client of |
 | `classModuleStem` | `(className) => string` | A class's module file name without its extension: `ChatRoom` gives `chat-room` |
 | `languageUi` | `{ website: string; mobile: string }` | The root README's paragraph on each UI type's language picker |
 

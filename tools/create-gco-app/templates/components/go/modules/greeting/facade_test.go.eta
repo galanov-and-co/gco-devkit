@@ -1,0 +1,60 @@
+package greeting_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/greeting"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
+)
+
+// testServer serves the greeting operation from the module, and no other: the
+// embedded interface is nil.
+type testServer struct {
+	api.StrictServerInterface
+
+	greeting *greeting.Module
+}
+
+func (s *testServer) GetV1Greeting(ctx context.Context, req api.GetV1GreetingRequestObject) (api.GetV1GreetingResponseObject, error) {
+	resp, err := s.greeting.GetV1Greeting(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("greeting: %w", err)
+	}
+	return resp, nil
+}
+
+func TestModuleGetV1Greeting_HTTPRouting(t *testing.T) {
+	mux := http.NewServeMux()
+	api.HandlerFromMux(api.NewStrictHandlerWithOptions(&testServer{greeting: greeting.New()}, nil, api.StrictHTTPServerOptions{
+		ResponseErrorHandlerFunc: httputil.WriteError,
+	}), mux)
+
+	tests := []struct {
+		name string
+		path string
+		code int
+		body string
+	}{
+		{"named", "/v1/greeting?name=Ada", http.StatusOK, `{"name":"Ada"}`},
+		{
+			"blank name", "/v1/greeting?name=%20", http.StatusUnprocessableEntity,
+			`{"code":"VALIDATION_FAILED","error":"Unprocessable Entity","detail":"validation failed","fields":{"name":"must not be blank"}}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, http.NoBody))
+
+			assert.Equal(t, tt.code, rec.Code)
+			assert.JSONEq(t, tt.body, rec.Body.String())
+		})
+	}
+}

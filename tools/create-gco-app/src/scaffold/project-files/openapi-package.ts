@@ -13,12 +13,14 @@
  * the two entry points cannot drift.
  */
 
-import { mkdir, readdir, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMap, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
+import { apiOwners, apiPrefix, backendSpec, isBackend } from '../../engine/api-prefix.js';
 import { renderTemplate } from '../../engine/template.js';
-import type { TemplateContext } from '../../engine/template.js';
+import type { Component, TemplateContext } from '../../engine/template.js';
 import { updateWorkspacePackage } from './workspace.js';
 import { templateDestPath } from '../template-path.js';
 
@@ -56,36 +58,97 @@ async function collectFiles(dir: string): Promise<string[]> {
 }
 
 /**
- * Project-relative path of the component-graph manifest. This is the ONE file
- * under `packages/openapi/` whose contents depend on the live component list
- * — `@galanov-and-co/openapi-toolkit` reads it to decide which per-surface
- * specs to bundle (`server.yaml` only when ≥1 go consumer; `edge.yaml` only
- * when ≥1 worker consumer) and which `website → api` `calls` edges to wire.
- * Every other template under `packages/openapi/` is a static stub.
+ * The component-graph manifest, the one file here that depends on the component list: `@galanov-and-co/openapi-toolkit`
+ * reads which component owns which spec, at which prefix, and which components call it. Its presence says the package
+ * is rendered; a spec alone does not, since a project may write one before its component.
  */
 const CONFIG_YAML_REL = 'config.yaml';
 
+/** The order `config.yaml` lists components in: those that serve an API, then those that call one. */
+const CONFIG_ORDER: readonly Component['type'][] = ['go', 'worker', 'website', 'mobile'];
+
+/** `component`'s name in `config.yaml`, scoped by type. */
+function configName(component: Pick<Component, 'type' | 'name'>): string {
+  return `${component.type}-${component.name}`;
+}
+
+/** The entry `config.yaml` gains for `component`: its API when it owns a spec, or the APIs it calls. */
+function configEntry(component: Component, components: readonly Component[]): Record<string, unknown> {
+  const entry = { name: configName(component), path: component.path };
+  if (isBackend(component)) {
+    const { api } = backendSpec(component, components);
+    return api === undefined ? entry : { ...entry, api: { openapi: api, prefix: apiPrefix(component, components) } };
+  }
+  const calls = apiOwners(components).map(configName);
+  if (calls.length === 0) return entry;
+  return { ...entry, ...(component.type === 'mobile' ? { clientMode: 'react-query' } : {}), calls };
+}
+
+/** Name `api` in the `calls` of a website or a mobile app. */
+function addCall(doc: Document, entry: YAMLMap, type: Component['type'], api: string): void {
+  const calls = entry.get('calls');
+  if (!isSeq(calls)) {
+    if (type === 'mobile' && !entry.has('clientMode')) entry.set('clientMode', 'react-query');
+    entry.set('calls', doc.createNode([api]));
+    return;
+  }
+  if ((calls.toJSON() as unknown[]).includes(api)) return;
+  calls.add(doc.createNode(api));
+  // Prettier breaks a long flow list its own way; a block list has one form.
+  calls.flow = false;
+}
+
 /**
- * Render `templates/root/packages/openapi/**` into `<projectRoot>/packages/
- * openapi/` and register the package in `pnpm-workspace.yaml`.
+ * `configYaml` with an entry for each of `components` it lacks, and each API this adds named in the `calls` of the
+ * websites and mobile apps it has already. Nothing else changes: the project's own edits stay.
+ */
+export function withComponentEntries(configYaml: string, components: readonly Component[]): string {
+  const doc = parseDocument(configYaml);
+  const list = doc.get('components');
+  if (doc.errors.length > 0 || !isSeq(list)) {
+    throw new Error(`Cannot read ${OPENAPI_PACKAGE_DIR}/${CONFIG_YAML_REL}: it needs a "components" list.`);
+  }
+  const entries = list as YAMLSeq<YAMLMap>;
+  const typeOf = new Map(components.map((c) => [configName(c), c.type]));
+  const rank = (type: Component['type']): number => CONFIG_ORDER.indexOf(type);
+  const named = (): Set<unknown> => new Set(entries.items.filter((e) => isMap(e)).map((e) => e.get('name')));
+
+  const before = named();
+  const listed = components.filter((c) => c.type !== 'worker' || isBackend(c));
+  const missing = listed.filter((c) => !before.has(configName(c)));
+  if (missing.length === 0) return configYaml;
+  const newApis = apiOwners(missing.filter((c) => backendSpec(c, components).api !== undefined)).map(configName);
+  for (const entry of entries.items) {
+    const type = typeOf.get(String(entry.get('name')));
+    if (type !== 'website' && type !== 'mobile') continue;
+    for (const api of newApis) addCall(doc, entry, type, api);
+  }
+  for (const component of missing) {
+    // Past the last entry of its own type or an earlier one.
+    const at = entries.items.reduce((end, e, i) => {
+      const type = typeOf.get(String(e.get('name')));
+      return type !== undefined && rank(type) <= rank(component.type) ? i + 1 : end;
+    }, 0);
+    entries.items.splice(at, 0, doc.createNode(configEntry(component, components)) as YAMLMap);
+  }
+  entries.flow = false;
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+}
+
+/**
+ * Render `templates/root/packages/openapi/**` into `<projectRoot>/packages/openapi/` unless the package is there, and
+ * register it in `pnpm-workspace.yaml`; then give `config.yaml` the entries it lacks (`withComponentEntries`). A file
+ * already there is kept.
  *
- * Component-graph-aware re-render: `config.yaml` (the only file whose contents
- * depend on the component list) is rendered EVERY call, so each subsequent
- * worker/go `add` re-enrolls the full updated graph. The other templates
- * (`server.yaml`, `edge.yaml`, `common.yaml`, `package.json`, README,
- * redocly.yaml, `.prettierignore`) are component-graph-INDEPENDENT stubs and
- * are written only on the first call — the package-root presence of
- * `config.yaml` is the sentinel.
- *
- * Returns the project-relative paths written (just `config.yaml` on
- * subsequent calls, the full package on the first).
+ * Returns the project-relative paths written: `config.yaml`, and on the first call the rest of the package.
  */
 export async function renderOpenapiPackage(
   projectRoot: string,
   context: TemplateContext,
 ): Promise<string[]> {
   const destDir = path.join(projectRoot, OPENAPI_PACKAGE_DIR);
-  const alreadyRendered = existsSync(destDir);
+  const configPath = path.join(destDir, CONFIG_YAML_REL);
+  const alreadyRendered = existsSync(configPath);
 
   const templateDir = path.join(
     TEMPLATES_DIR,
@@ -94,15 +157,12 @@ export async function renderOpenapiPackage(
     'openapi',
   );
   const written: string[] = [];
-  for (const relPath of await collectFiles(templateDir)) {
+  for (const relPath of alreadyRendered ? [] : await collectFiles(templateDir)) {
     if (path.basename(relPath) === '.gitkeep') continue;
     const destRelPath = templateDestPath(relPath);
-    // On re-renders, only `config.yaml` is re-emitted; every other file is a
-    // component-graph-independent stub and stays untouched.
-    if (alreadyRendered && destRelPath !== CONFIG_YAML_REL) continue;
-
     const srcPath = path.join(templateDir, relPath);
     const destPath = path.join(destDir, destRelPath);
+    if (existsSync(destPath)) continue;
     await mkdir(path.dirname(destPath), { recursive: true });
     if (relPath.endsWith('.eta')) {
       const rendered = await renderTemplate(srcPath, context);
@@ -112,6 +172,11 @@ export async function renderOpenapiPackage(
     }
     written.push(path.join(OPENAPI_PACKAGE_DIR, destRelPath));
   }
+
+  const config = await readFile(configPath, 'utf-8');
+  const next = withComponentEntries(config, context.components);
+  if (next !== config) await writeFile(configPath, next, 'utf-8');
+  if (alreadyRendered) written.push(path.join(OPENAPI_PACKAGE_DIR, CONFIG_YAML_REL));
 
   // Join the pnpm workspace so `pnpm --filter @packages/openapi …` and the
   // `openapi:*` scripts resolve — mirrors the create-path workspace seed.

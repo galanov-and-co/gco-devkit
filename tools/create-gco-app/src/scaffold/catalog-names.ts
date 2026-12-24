@@ -67,7 +67,7 @@ const ROOT_ISSUES_ENTRY = '@galanov-and-co/issues';
 /**
  * The names an `add` of `component` writes at the project root: the root `package.json` entries
  * `updateRootPackageJson` adds where they are absent, and, while the project after the add holds an HTTP worker or a Go
- * service and has no `packages/openapi/`, the whole `packages/openapi/package.json` `renderOpenapiPackage` writes.
+ * service and has no `packages/openapi/config.yaml`, the whole `packages/openapi/package.json` `renderOpenapiPackage` writes.
  */
 export async function rootCatalogNames(
   projectRoot: string,
@@ -88,7 +88,7 @@ export async function rootCatalogNames(
     (name) => rootDevDependencies[name] === undefined,
   );
   const openapiPackage = (context.hasComponentType?.worker ?? false) || (context.hasComponentType?.go ?? false);
-  if (openapiPackage && !existsSync(path.join(projectRoot, 'packages', 'openapi'))) {
+  if (openapiPackage && !existsSync(path.join(projectRoot, 'packages', 'openapi', 'config.yaml'))) {
     const template = path.join(TEMPLATES_DIR, 'root', 'packages', 'openapi', 'package.json.eta');
     names.push(...writtenCatalogNames(await renderTemplate(template, context)));
   }

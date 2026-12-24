@@ -10,7 +10,8 @@ const ADD_VERBS = ['website', 'worker', 'go', 'mobile', 'database', 'schema', 'b
 const DATABASE_TYPES = ['d1', 'postgres'];
 const ADD_SCHEMA_FLAGS = ['--type'];
 const ADD_WEBSITE_FLAGS = ['--domain'];
-const ADD_WORKER_FLAGS = ['--i18n'];
+const ADD_WORKER_FLAGS = ['--area', '--internal', '--i18n'];
+const ADD_GO_FLAGS = ['--area', '--internal'];
 const ADD_DURABLE_OBJECT_FLAGS = ['--class'];
 const CREATE_FLAGS = [
   '--org',
@@ -20,6 +21,8 @@ const CREATE_FLAGS = [
   '--worker',
   '--durable-object',
   '--go',
+  '--area',
+  '--internal',
   '--mobile',
   '--d1',
   '--postgres',
@@ -78,7 +81,11 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
     if (cur.startsWith('--type=')) return takesType ? DATABASE_TYPES.map((t) => `--type=${t}`) : [];
     if (cur.startsWith('--')) {
       if (verb === 'website' && !typed) return prev.includes('--domain') ? [] : ADD_WEBSITE_FLAGS;
-      if (verb === 'worker' && !typed) return ADD_WORKER_FLAGS;
+      if ((verb === 'worker' || verb === 'go') && !typed) {
+        const flags = verb === 'worker' ? ADD_WORKER_FLAGS : ADD_GO_FLAGS;
+        const addressed = prev.includes('--area') || prev.includes('--internal');
+        return addressed ? flags.filter((flag) => flag !== '--area' && flag !== '--internal') : flags;
+      }
       return takesType && !typed ? ADD_SCHEMA_FLAGS : [];
     }
     const positionalIndex = positional.length - 1;

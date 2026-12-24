@@ -1,8 +1,8 @@
 /**
  * Orval codegen wrapper.
  *
- * 1. Runs orval to regenerate src/generated/orval/edge.zod.ts from dist/edge.yaml.
- * 2. Runs openapi-typescript to emit src/generated/orval/edge.types.ts from dist/edge.yaml.
+ * 1. Runs orval to regenerate src/generated/orval/edge.zod.ts from this Worker's spec.
+ * 2. Runs openapi-typescript to emit src/generated/orval/edge.types.ts from it.
  * 3. Invokes the strict contract generator to emit edge.strict.gen.ts.
  * 4. Formats all generated files with Prettier.
  */
@@ -30,8 +30,7 @@ function run(command, args, cwd) {
 
 const ORVAL_GEN_DIR = path.join(PACKAGE_ROOT, 'src', 'generated', 'orval');
 // Absolute paths anchored to PACKAGE_ROOT so the script is safe to run from any cwd.
-const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../../..');
-const EDGE_SPEC = path.join(REPO_ROOT, 'packages', 'openapi', 'dist', 'edge.yaml');
+const EDGE_SPEC = path.join(PACKAGE_ROOT, '<%= it.api.input %>');
 
 const EDGE_TYPES_OUTPUT = path.join(ORVAL_GEN_DIR, 'edge.types.ts');
 

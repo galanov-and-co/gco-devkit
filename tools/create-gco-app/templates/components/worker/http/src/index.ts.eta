@@ -7,8 +7,13 @@ import { d1Session } from './middleware/d1-session.js';
 import { handleError, handleNotFound } from './middleware/error-handler.js';
 
 export function createApp(): Hono<AppBindings> {
-  // basePath('/edge/<%= it.componentName %>') matches the Cloudflare route pattern (domain.com/edge/<%= it.componentName %>/*).
-  const app = new Hono<AppBindings>().basePath('/edge/<%= it.componentName %>');
+<% if (it.api.prefix !== undefined) { -%>
+  // The base path is the prefix of this Worker's routes (`wrangler.toml`).
+  const app = new Hono<AppBindings>().basePath('<%= it.api.prefix %>');
+<% } else { -%>
+  // No base path: this Worker has no public route, and its callers reach it through a service binding.
+  const app = new Hono<AppBindings>();
+<% } -%>
 
   // Middleware stack: env validation
   let envValidated = false;
@@ -32,7 +37,7 @@ export function createApp(): Hono<AppBindings> {
     return c.json({ status: 'healthy', version: 'dev' });
   });
 
-  app.route('/greeting', greetingRoutes);
+  app.route('/v1/greeting', greetingRoutes);
 
   return app;
 }

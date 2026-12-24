@@ -1,14 +1,17 @@
 import path from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { overridesFor } from './dependencies/sources.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import {
-  assertGoRouteNames,
+  apiPrefix,
+  areaProblem,
   assertNotReservedRouteName,
+  backendSpec,
   firstPathSegments,
-  SERVER_SPEC_PATH,
-} from './engine/go-route-prefix.js';
+  isBackend,
+  isWithoutArea,
+} from './engine/api-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { siteHosts, websiteDomainProblem, websiteHost } from './engine/website-host.js';
 import { findProjectRoot } from './manifest/find.js';
@@ -24,12 +27,15 @@ import {
   recordHostClasses,
   replaceComponent,
   updateComponentBindings,
+  withAddress,
   withHostClasses,
   withI18n,
   withWebsiteDomain,
+  type BackendAddress,
 } from './manifest/write.js';
 import {
   WEBSITE_BASE_DEPENDENT_ETA,
+  WEBSITE_DEV_PROXY_ETA,
   WEBSITE_MULTI_SUPPORT_FILES,
   MOBILE_API_CLIENTS_ETA,
   rescaffoldComponentEta,
@@ -206,14 +212,15 @@ async function writePackagesReadme(projectRoot: string): Promise<void> {
 }
 
 /**
- * Write `e2e/<worker>.smoke.e2e.test.ts`, the health check of an HTTP worker `add` brings: `e2e/smoke.e2e.test.ts` is
- * the user's, rendered once at `create`. Returns the files written: none for a worker that serves no HTTP, for a
+ * Write `e2e/<worker>.smoke.e2e.test.ts`, the health check of a public worker `add` brings: `e2e/smoke.e2e.test.ts` is
+ * the user's, rendered once at `create`. Returns the files written: none for a worker with no public address, for a
  * project without `e2e/`, and for one that already has the file.
  */
 async function writeWorkerSmokeTest(projectRoot: string, component: Component, context: TemplateContext): Promise<string[]> {
   const rel = path.join('e2e', `${component.name}.smoke.e2e.test.ts`);
   const dest = path.join(projectRoot, rel);
-  if (!isHttpWorker(component) || !existsSync(path.dirname(dest)) || existsSync(dest)) return [];
+  const isPublic = component.type === 'worker' && apiPrefix(component, context.components) !== undefined;
+  if (!isPublic || !existsSync(path.dirname(dest)) || existsSync(dest)) return [];
   const template = path.join(TEMPLATES_DIR, 'components', 'worker', 'smoke.e2e.test.ts.eta');
   await writeFile(dest, await renderTemplate(template, context), 'utf-8');
   return [rel];
@@ -448,6 +455,14 @@ export interface AddComponentOptions {
    * alone.
    */
   domain?: string;
+  /**
+   * Serve the backend at `/api/<area>` (`add worker|go <name> --area <area>`): its manifest entry records `"area"`,
+   * and its API is `packages/openapi/<area>.yaml`. A backend with neither this nor `internal` keeps the address of a
+   * project from before areas (`apiPrefix`); the command refuses it.
+   */
+  area?: string;
+  /** Give the backend no public address (`--internal`): its manifest entry records `"internal": true`. */
+  internal?: true;
 }
 
 export interface AddComponentResult {
@@ -463,8 +478,14 @@ export interface AddComponentResult {
    */
   rebasedFiles: string[];
   /**
-   * API-client files re-rendered in EXISTING mobile apps because this add gave the project its first Go service or
-   * first Worker (`MOBILE_API_CLIENTS_ETA`). Empty in every other case.
+   * The spec this backend implements, when the project had written it already: `add` read it and left it as it was, so
+   * the component's example code may not match it yet. Undefined when `add` wrote the spec.
+   */
+  keptSpec?: string;
+  /**
+   * Files re-rendered in EXISTING websites and mobile apps because this add gave the project a public API: each
+   * website's dev proxy (`WEBSITE_DEV_PROXY_ETA`), and each app's list of API clients (`MOBILE_API_CLIENTS_ETA`).
+   * Empty in every other case.
    */
   rewiredFiles: string[];
   /**
@@ -505,9 +526,9 @@ export interface AddComponentResult {
    */
   ambiguouslyUnbound: AmbiguouslyUnboundComponent | null;
   /**
-   * The routes each existing HTTP Worker lacks on the host of a website this add gave a domain of its own: an HTTP
-   * Worker is routed at `/edge/<name>/*` on every host a website serves on (`siteHosts`), and its `wrangler.toml` is
-   * the user's, so `add` names the routes instead of rewriting it. Empty for any other add.
+   * The routes each existing public Worker lacks on the host of a website this add gave a domain of its own: such a
+   * Worker is routed on every host a website serves on (`siteHosts`), and its `wrangler.toml` is the user's, so `add`
+   * names the routes instead of rewriting it. Empty for any other add.
    */
   workerRoutesToAdd: WorkerRoutesToAdd[];
   /** The root README gained this type's language-UI paragraph (`ensureLanguageUiParagraph`); the `add` CLI says so. */
@@ -601,26 +622,6 @@ export async function addComponent(
   // Before anything is written: the Worker names this component deploys to must fit Cloudflare.
   assertWorkerNamesFit(manifest.name, [{ type, name }]);
   assertNotReservedRouteName(type, name);
-  // A later Go component's `/server/<name>` must not take a route the first serves: the paths of the
-  // project's server spec, which the first Go component serves.
-  // A first Go component needs no check, and its spec may not exist yet.
-  if (type === 'go' && manifest.spec.components.some((c) => c.type === 'go')) {
-    const specPath = path.join(projectRoot, SERVER_SPEC_PATH);
-    if (!existsSync(specPath)) {
-      throw new Error(
-        `${SERVER_SPEC_PATH} is missing: it lists the routes the first Go component serves, which a later ` +
-          `Go component's name is checked against. Restore it, then rerun.`,
-      );
-    }
-    let segments: string[];
-    try {
-      segments = firstPathSegments(await readFile(specPath, 'utf-8'));
-    } catch (error) {
-      throw new Error(`Cannot parse ${SERVER_SPEC_PATH}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    assertGoRouteNames([...manifest.spec.components, { type, name }], segments, name);
-  }
-
   // 4. Resolve component path
   const componentPath = resolveComponentPath(type, name);
 
@@ -661,7 +662,7 @@ export async function addComponent(
     bindings = implicit.length > 0 ? implicit : undefined;
   }
 
-  const bare: Component = { type, name, path: componentPath };
+  const bare = withAddress({ type, name, path: componentPath }, options);
   const plain = options.classes === undefined ? bare : withHostClasses(bare, options.classes);
   const placed = options.domain === undefined ? plain : withWebsiteDomain(plain, options.domain);
   const unbound = options.i18n === true ? withI18n(placed) : placed;
@@ -669,6 +670,10 @@ export async function addComponent(
 
   // Build template context
   const allComponentsAfterAdd = [...manifest.spec.components, component];
+  const addressProblem = isWithoutArea(component)
+    ? undefined
+    : areaProblem(component, allComponentsAfterAdd, (c) => specPathSegments(projectRoot, c, component));
+  if (addressProblem !== undefined) throw new Error(`Nothing added: ${addressProblem}.`);
 
   const hasComponentType = componentTypesPresent(allComponentsAfterAdd);
 
@@ -728,7 +733,7 @@ export async function addComponent(
   // undone, so a refusal leaves the project as it was (gco-devkit#1385).
   const write = async () => {
     // 5. Scaffold component directory
-    const { componentFiles } = await scaffoldComponent(
+    const { componentFiles, keptSpec } = await scaffoldComponent(
       projectRoot,
       component,
       context,
@@ -756,7 +761,7 @@ export async function addComponent(
       manifest.spec.components,
       context,
     );
-    const rewiredFiles = await rewireMobileApiClients(
+    const rewiredFiles = await rewireApiCallers(
       projectRoot,
       component,
       manifest.spec.components,
@@ -809,6 +814,7 @@ export async function addComponent(
     if (i18nTool !== undefined) syncProduct(projectRoot, i18nTool);
     return {
       componentFiles,
+      keptSpec,
       rebasedFiles,
       removedBuildOutput,
       removedFiles,
@@ -821,6 +827,7 @@ export async function addComponent(
   };
   const {
     componentFiles,
+    keptSpec,
     rebasedFiles,
     removedBuildOutput,
     removedFiles,
@@ -841,6 +848,7 @@ export async function addComponent(
     projectRoot,
     component,
     scaffoldedFiles: componentFiles,
+    ...(keptSpec === undefined ? {} : { keptSpec }),
     workflowFiles,
     rebasedFiles,
     rewiredFiles,
@@ -862,6 +870,37 @@ export async function addComponent(
   };
 }
 
+/**
+ * Refuse a Worker or a Go service that names neither `area` nor `internal`: `addComponent` would give it the address
+ * of a project from before areas.
+ */
+export function assertAddress(type: ComponentType, name: string, address: BackendAddress): void {
+  const component = withAddress({ type, name, path: '' }, address);
+  if (!isWithoutArea(component)) return;
+  throw new Error(`Nothing added: ${areaProblem(component, [], () => [])}.`);
+}
+
+/**
+ * The first path segments of the spec of `backend`, an area component. The spec of `added` may not be written yet; a
+ * component the project already holds without its spec cannot be checked, so that refuses.
+ */
+function specPathSegments(projectRoot: string, backend: Component, added: Component): string[] {
+  const { source } = backendSpec(backend, [backend]);
+  const file = path.join(projectRoot, source);
+  if (!existsSync(file)) {
+    if (backend.name === added.name) return [];
+    throw new Error(
+      `${source} is missing: it lists the paths ${backend.type} "${backend.name}" serves, which a nested area is ` +
+        `checked against. Restore it, then rerun.`,
+    );
+  }
+  try {
+    return firstPathSegments(readFileSync(file, 'utf-8'));
+  } catch (error) {
+    throw new Error(`Cannot parse ${source}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /** An HTTP Worker's `wrangler.toml` and the route entries it lacks in its staging and production `routes`. */
 export interface WorkerRoutesToAdd {
   /** The Worker's `wrangler.toml`, relative to the project root. */
@@ -875,7 +914,7 @@ export interface WorkerRoutesToAdd {
 /** What `add website <name> --domain <host>` prints when the project's HTTP Workers are not routed on that host yet. */
 export function workerRoutesNotice(website: Component, missing: readonly WorkerRoutesToAdd[]): string {
   return [
-    `Website "${website.name}" calls the project's HTTP Workers at /edge/<worker> on its own host, ` +
+    `Website "${website.name}" calls the project's public Workers on its own host, ` +
       `where they are not routed yet. Add these routes by hand — each wrangler.toml is yours, so it was left untouched:`,
     ...missing.flatMap((m) => [`  ${m.file}`, `    [env.staging] routes:    ${m.staging}`, `    [env.production] routes: ${m.production}`]),
   ].join('\n');
@@ -896,11 +935,12 @@ async function workerRoutesToAdd(
   if (site === undefined) return [];
   const missing: WorkerRoutesToAdd[] = [];
   for (const worker of componentsBefore.filter(isHttpWorker)) {
+    const prefix = apiPrefix(worker, componentsBefore);
+    if (prefix === undefined) continue;
     const file = path.join(worker.path, 'wrangler.toml');
     const config = await readTextOrNull(path.join(projectRoot, file));
-    const route = (host: string): string =>
-      `{ pattern = "${host}/edge/${worker.name}/*", zone_name = "${site.zone}" }`;
-    if (config === null || config.includes(`"${site.host}/edge/${worker.name}/*"`)) continue;
+    const route = (host: string): string => `{ pattern = "${host}${prefix}/*", zone_name = "${site.zone}" }`;
+    if (config === null || config.includes(`"${site.host}${prefix}/*"`)) continue;
     missing.push({ file, staging: route(site.stagingHost), production: route(site.host) });
   }
   return missing;
@@ -991,29 +1031,28 @@ async function staleWebsitesHelper(projectRoot: string, added: Component): Promi
 }
 
 /**
- * Re-render the API-client files of every PRE-EXISTING mobile app when the project gains its first Go service or its
- * first HTTP worker: a mobile app calls exactly those two surfaces (`config.yaml`'s `calls`), and lists them in
- * `MOBILE_API_CLIENTS_ETA`. A later Go service or HTTP worker changes neither, and a host serves neither, so nothing is
- * re-rendered for them.
+ * Re-render what the PRE-EXISTING websites and mobile apps list of the project's public backends, when `added` is one:
+ * each website's dev proxy, and, when `added` owns a spec they call, each app's API clients.
  */
-async function rewireMobileApiClients(
+async function rewireApiCallers(
   projectRoot: string,
   added: Component,
   componentsBefore: readonly Component[],
   context: TemplateContext,
 ): Promise<string[]> {
-  // An HTTP worker or a go service: a host serves no surface a mobile app calls (`componentTypesPresent`).
-  const kind = added.type === 'go' ? 'go' : 'worker';
-  if (!componentTypesPresent([added])[kind]) return [];
-  if (componentTypesPresent(componentsBefore)[kind]) return [];
+  if (!isBackend(added) || apiPrefix(added, context.components) === undefined) return [];
+  const listed: Partial<Record<ComponentType, readonly string[]>> = {
+    website: WEBSITE_DEV_PROXY_ETA,
+    ...(backendSpec(added, context.components).api === undefined ? {} : { mobile: MOBILE_API_CLIENTS_ETA }),
+  };
   const rewired: string[] = [];
-  for (const mobile of componentsBefore.filter((c) => c.type === 'mobile')) {
+  for (const caller of componentsBefore) {
     rewired.push(
       ...(await rescaffoldComponentEtaFiles(
         projectRoot,
-        mobile,
-        { ...context, componentName: mobile.name, componentPath: mobile.path, componentDatabases: [], bindings: [] },
-        MOBILE_API_CLIENTS_ETA,
+        caller,
+        { ...context, componentName: caller.name, componentPath: caller.path, componentDatabases: [], bindings: [] },
+        listed[caller.type] ?? [],
       )),
     );
   }

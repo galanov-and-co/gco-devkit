@@ -1,0 +1,103 @@
+<% const { prefix } = it.api; -%>
+<% const id = it.componentName.split(/[^A-Za-z0-9]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(''); -%>
+<% // The quote Prettier wants where the spec is: single in a Worker directory, double in packages/openapi. -%>
+<% const q = prefix === undefined ? "'" : '"'; -%>
+# The API of the `<%= it.componentName %>` Worker<%= prefix === undefined ? ", which only the product's own components reach" : `, served at ${prefix}` %>.
+# Run `pnpm openapi:codegen` from the repository root after a change.
+#
+# A route key starts with the version (`/v1/...`); only `/health` has none.<% if (prefix !== undefined) { %>
+# The keys leave out the prefix, which the client adds.<% } %>
+#
+# An `operationId` is unique across the project's specs.
+openapi: 3.0.3
+info:
+  title: <%= q %><%= it.projectName %> <%= it.componentName %> API<%= q %>
+  version: 0.0.1
+paths:
+  /health:
+    get:
+      operationId: get<%= id %>Health
+      summary: Health check
+      tags:
+        - health
+      responses:
+        <%= q %>200<%= q %>:
+          description: The Worker is up
+          content:
+            application/json:
+              schema:
+                $ref: <%= q %>#/components/schemas/HealthResponse<%= q %>
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: <%= q %>#/components/schemas/ErrorResponse<%= q %>
+  /v1/greeting:
+    get:
+      operationId: get<%= id %>Greeting
+      summary: Example route; replace it with the first real one
+      tags:
+        - greeting
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        <%= q %>200<%= q %>:
+          description: The name it was given
+          content:
+            application/json:
+              schema:
+                $ref: <%= q %>#/components/schemas/Greeting<%= q %>
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: <%= q %>#/components/schemas/ErrorResponse<%= q %>
+components:
+  schemas:
+    # The envelope `src/errors.ts` answers with. Clients branch on `code` and never show `error`.
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - error
+      properties:
+        code:
+          type: string
+          enum:
+            - not_found
+            - invalid_request
+            - unauthorized
+            - forbidden
+            - rate_limited
+            - internal
+        error:
+          type: string
+        message:
+          description: The message to show, in the request's language. Only a Worker with i18n sends it.
+          type: string
+    Greeting:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - version
+      properties:
+        status:
+          type: string
+          enum:
+            - healthy
+        version:
+          type: string

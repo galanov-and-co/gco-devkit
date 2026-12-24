@@ -1,9 +1,9 @@
 # Redocly lint configuration for the OpenAPI spec package.
 #
 # `openapi-build` (from @galanov-and-co/openapi-toolkit) runs `redocly lint`
-# over common.yaml / server.yaml / edge.yaml. The scaffolded specs ship as
-# minimal STUBS — schema-only `common.yaml`, route-less `server.yaml` /
-# `edge.yaml` — so the strict built-in ruleset would reject a fresh project.
+# over common.yaml and every spec config.yaml names. A scaffolded spec has no
+# `servers`, and `common.yaml` no paths, so the strict built-in ruleset would
+# reject a fresh project.
 #
 # `minimal` is the lenient baseline; the three overrides below switch off the
 # rules that only make sense once real routes/servers exist:

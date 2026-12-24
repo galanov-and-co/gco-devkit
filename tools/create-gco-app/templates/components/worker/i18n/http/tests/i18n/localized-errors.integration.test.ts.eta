@@ -28,7 +28,7 @@ function request(
 ): Promise<Response> {
   return Promise.resolve(
     worker.request(
-      `/edge/<%= it.componentName %>${path}`,
+      <% if (it.api.prefix === undefined) { %>path<% } else { %>`<%= it.api.prefix %>${path}`<% } %>,
       { headers: { 'Accept-Language': acceptLanguage } },
       { ...makeTestEnv({}, { I18N_MODE: mode }), ASSETS: env.ASSETS },
     ),
@@ -45,7 +45,7 @@ async function expected(
 
 describe('localized error envelope', () => {
   it('answers a request without a name with invalid_request, its message in the negotiated language', async () => {
-    const res = await request('/greeting', `xx, ${DEFAULT_LOCALE};q=0.5`, 'development');
+    const res = await request('/v1/greeting', `xx, ${DEFAULT_LOCALE};q=0.5`, 'development');
     const t = await expected(DEFAULT_LOCALE, 'development');
 
     expect(res.status).toBe(400);

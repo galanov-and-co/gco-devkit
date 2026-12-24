@@ -96,7 +96,7 @@ describe('computeCompletions — completion <shell>', () => {
 });
 
 describe('computeCompletions — create', () => {
-  it('emits all 14 flags for "--"', async () => {
+  it('emits all 16 flags for "--"', async () => {
     const result = await computeCompletions(['create', '--']);
     expect(result).toEqual([
       '--org',
@@ -106,6 +106,8 @@ describe('computeCompletions — create', () => {
       '--worker',
       '--durable-object',
       '--go',
+      '--area',
+      '--internal',
       '--mobile',
       '--d1',
       '--postgres',
@@ -174,11 +176,14 @@ describe('computeCompletions — add', () => {
     expect(await computeCompletions(['add', 'schema', 'main', 'ledger', '--'])).toEqual(['--type']);
   });
 
-  it('offers no flag once --type or --domain is given, and each verb only its own', async () => {
+  it('offers no flag its verb was given, and each verb only its own', async () => {
     expect(await computeCompletions(['add', 'schema', '--type', 'd1', 'main', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'database', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'binding', 'svc', '--'])).toEqual([]);
-    expect(await computeCompletions(['add', 'worker', 'api', '--'])).toEqual(['--i18n']);
+    expect(await computeCompletions(['add', 'worker', 'api', '--'])).toEqual(['--area', '--internal', '--i18n']);
+    expect(await computeCompletions(['add', 'worker', 'api', '--area', 'user', '--'])).toEqual(['--i18n']);
+    expect(await computeCompletions(['add', 'go', 'svc', '--'])).toEqual(['--area', '--internal']);
+    expect(await computeCompletions(['add', 'go', 'svc', '--internal', '--'])).toEqual([]);
     expect(await computeCompletions(['add', 'website', 'main', '--'])).toEqual(['--domain']);
     expect(await computeCompletions(['add', 'website', 'main', '--domain', 'app.example.com', '--'])).toEqual([]);
   });
@@ -487,6 +492,8 @@ describe('__complete (CLI end-to-end)', () => {
       '--worker',
       '--durable-object',
       '--go',
+      '--area',
+      '--internal',
       '--mobile',
       '--d1',
       '--postgres',

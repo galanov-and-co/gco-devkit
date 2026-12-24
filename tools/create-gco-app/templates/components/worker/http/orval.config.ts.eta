@@ -2,7 +2,7 @@ import { createOrvalConfig } from '@galanov-and-co/openapi-toolkit/src/create-or
 
 export default createOrvalConfig({
   specName: 'edge',
-  inputPath: '../../../packages/openapi/dist/edge.yaml',
+  inputPath: '<%= it.api.input %>',
   output: 'src/generated/orval/edge.zod.ts',
   mode: 'single',
   client: 'zod',

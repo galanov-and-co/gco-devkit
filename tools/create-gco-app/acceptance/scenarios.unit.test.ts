@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { REFUSED_SCENARIOS, SCENARIOS, getScenario } from './scenarios.js';
+import { REFUSED_SCENARIOS, SCENARIOS, getScenario, type ScenarioComponent } from './scenarios.js';
 
 /**
  * The required acceptance contract, deliberately independent of `SCENARIOS`.
@@ -22,18 +22,19 @@ import { REFUSED_SCENARIOS, SCENARIOS, getScenario } from './scenarios.js';
  */
 const REQUIRED_SCENARIO_SHAPES = [
   { slug: 'root-only', components: [], databases: [] },
-  { slug: 'single-worker', components: ['worker:api'], databases: [] },
+  { slug: 'single-worker', components: ['worker:api:/api/user'], databases: [] },
   {
     slug: 'worker-plus-d1',
-    components: ['worker:api'],
+    components: ['worker:api:/api/user'],
     databases: ['d1:main'],
   },
   {
     slug: 'multi-worker',
+    // The two HTTP workers, and both services of `multi-go`, have the addresses of a project from before areas.
     components: ['worker:api', 'worker:edge', 'worker:tenant:durable-object', 'worker:ledger:durable-object:localized'],
     databases: [],
   },
-  { slug: 'go-only', components: ['go:api'], databases: [] },
+  { slug: 'go-only', components: ['go:api:internal'], databases: [] },
   {
     slug: 'multi-go',
     components: ['go:api', 'go:worker'],
@@ -47,18 +48,18 @@ const REQUIRED_SCENARIO_SHAPES = [
   },
   {
     slug: 'single-postgres',
-    components: ['go:api'],
+    components: ['go:api:/api/ops'],
     databases: ['postgres:main'],
   },
   {
     slug: 'multi-schema-d1',
-    components: ['worker:api'],
+    components: ['worker:api:/api/user'],
     databases: ['d1:main', 'd1:audit'],
   },
   { slug: 'mobile-only', components: ['mobile:app'], databases: [] },
   {
     slug: 'full-stack',
-    components: ['website:main', 'worker:api', 'go:server'],
+    components: ['website:main', 'worker:api:/api/user', 'go:server:/api/ops'],
     databases: ['d1:main'],
   },
   {
@@ -66,13 +67,14 @@ const REQUIRED_SCENARIO_SHAPES = [
     components: [
       'website:main',
       'website:admin',
-      // The one worker with the i18n part: the worker i18n rows run on it, and `edge` is the plain shape.
-      'worker:api:localized',
-      'worker:edge',
+      // The one worker with the i18n part: the worker i18n rows run on it, and `edge` is the plain shape. `edge` has
+      // no public address, and Go service `worker` serves an area nested in that of `api`: run-e2e-checks asks each.
+      'worker:api:/api/user:localized',
+      'worker:edge:internal',
       // The host `api` binds: build compiles its source in `api`'s typecheck, run calls it from `api`.
       'worker:tenant:durable-object:localized',
-      'go:server',
-      'go:worker',
+      'go:server:/api/ops',
+      'go:worker:/api/user/billing',
       'mobile:rider',
       'mobile:driver',
     ],
@@ -80,9 +82,19 @@ const REQUIRED_SCENARIO_SHAPES = [
   },
 ] as const;
 
-/** A scenario component as the inventory above writes it: `type:name`, then `:localized` for the i18n part. */
-const shapeOf = ({ type, name, localized, role }: { type: string; name: string; localized?: true; role?: string }): string =>
-  `${type}:${name}${role === undefined ? '' : `:${role}`}${localized === true ? ':localized' : ''}`;
+/**
+ * A scenario component as the inventory above writes it: `type:name`, then its role, the address of its area or
+ * `internal`, and `:localized` for the i18n part.
+ */
+const shapeOf = ({ type, name, localized, role, area, internal }: ScenarioComponent): string =>
+  [
+    type,
+    name,
+    ...(role === undefined ? [] : [role]),
+    ...(area === undefined ? [] : [`/api/${area}`]),
+    ...(internal === true ? ['internal'] : []),
+    ...(localized === true ? ['localized'] : []),
+  ].join(':');
 
 describe('the acceptance scenario matrix', () => {
   it('carries 13 scenarios: the 12 verification shapes the scaffolder accepts plus full-multi-stack', () => {
@@ -102,7 +114,7 @@ describe('the acceptance scenario matrix', () => {
     const refused = REFUSED_SCENARIOS.find((s) => s.slug === 'full-multi-stack-two-postgres')!;
     const superset = getScenario('full-multi-stack');
     expect(refused.components).toEqual(superset.components);
-    expect(refused.components.map(shapeOf)).toContain('worker:api:localized');
+    expect(refused.components.map(shapeOf)).toContain('worker:api:/api/user:localized');
     expect(refused.databases).toEqual([...superset.databases, { type: 'postgres', name: 'analytics' }]);
   });
 

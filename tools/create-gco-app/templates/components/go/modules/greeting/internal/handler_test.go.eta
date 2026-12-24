@@ -1,0 +1,40 @@
+package internal_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/greeting/internal"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
+)
+
+// mockGreeter implements internal.Greeter for handler tests.
+type mockGreeter struct {
+	name string
+	err  error
+}
+
+func (m *mockGreeter) Greet(string) (string, error) {
+	return m.name, m.err
+}
+
+func TestHandler_GetV1Greeting(t *testing.T) {
+	h := internal.NewHandler(&mockGreeter{name: "Ada"})
+
+	resp, err := h.GetV1Greeting(t.Context(), api.GetV1GreetingRequestObject{})
+
+	require.NoError(t, err)
+	assert.Equal(t, api.GetV1Greeting200JSONResponse{Name: "Ada"}, resp)
+}
+
+func TestHandler_GetV1Greeting_ServiceError_WrapsAndReturns(t *testing.T) {
+	sentinel := errors.New("no greeting")
+	h := internal.NewHandler(&mockGreeter{err: sentinel})
+
+	_, err := h.GetV1Greeting(t.Context(), api.GetV1GreetingRequestObject{})
+
+	require.ErrorIs(t, err, sentinel)
+}

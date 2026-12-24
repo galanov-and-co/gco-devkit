@@ -205,6 +205,8 @@ export async function generateViaCreate(
     durableObjects: hostNames(scenario),
     databases: groupDatabases(scenario),
     localizedWorkers: localizedWorkers(scenario),
+    areas: areas(scenario),
+    internal: internalNames(scenario),
     websiteDomains: websiteDomains(scenario),
     ...(opts.i18n ? { i18n: opts.i18n } : {}),
     ...(opts.goModTidy === false ? { goModTidy: false } : {}),
@@ -270,6 +272,8 @@ export async function generateViaAdd(
       projectRoot: projectDir,
       skipInstall: true,
       ...(comp.localized === true ? { i18n: true } : {}),
+      ...(comp.area === undefined ? {} : { area: comp.area }),
+      ...(comp.internal === true ? { internal: true } : {}),
       ...(comp.domain === undefined ? {} : { domain: comp.domain }),
     });
   }
@@ -429,6 +433,16 @@ function localizedWorkers(scenario: Scenario): string[] {
   return scenario.components.filter((c) => c.type === 'worker' && c.localized === true).map((c) => c.name);
 }
 
+/** The API area of each backend that has one: `createProject()`'s `areas`, the CLI's `--area`. */
+function areas(scenario: Scenario): Record<string, string> {
+  return Object.fromEntries(scenario.components.flatMap((c) => (c.area === undefined ? [] : [[c.name, c.area]])));
+}
+
+/** The backends with no public address: `createProject()`'s `internal`, the CLI's `--internal`. */
+function internalNames(scenario: Scenario): string[] {
+  return scenario.components.filter((c) => c.internal === true).map((c) => c.name);
+}
+
 /** The scenario's websites with a host of their own: `createProject()`'s `websiteDomains`, the CLI's `--website-domain`. */
 function websiteDomains(scenario: Scenario): Record<string, string> {
   return Object.fromEntries(
@@ -462,6 +476,12 @@ function componentFlags(scenario: Scenario): string[] {
   }
   for (const name of localizedWorkers(scenario)) {
     flags.push('--i18n', name);
+  }
+  for (const [name, area] of Object.entries(areas(scenario))) {
+    flags.push('--area', `${name}=${area}`);
+  }
+  for (const name of internalNames(scenario)) {
+    flags.push('--internal', name);
   }
   for (const [name, domain] of Object.entries(websiteDomains(scenario))) {
     flags.push('--website-domain', `${name}=${domain}`);

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import type { AppBindings } from '@/env';
 import app, { createApp } from '@/index';
 
-/** The Worker's route prefix. */
-const BASE = '/edge/<%= it.componentName %>';
+/** The Worker's base path. */
+const BASE = '<%= it.api.prefix ?? '' %>';
 
 /** Asks for English, so a localized Worker answers in it too. */
 const ENGLISH = { headers: { 'Accept-Language': 'en' } };
@@ -19,7 +19,7 @@ function request(path: string, worker: Hono<AppBindings> = app): Promise<Respons
 
 describe('greeting integration', () => {
   it('answers with the name it was given, as data', async () => {
-    const res = await request('/greeting?name=Ada');
+    const res = await request('/v1/greeting?name=Ada');
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toStrictEqual({ name: 'Ada' });
@@ -28,7 +28,7 @@ describe('greeting integration', () => {
 
 describe('error envelope integration', () => {
   it('answers a request without a name with invalid_request and the developer-facing error', async () => {
-    const res = await request('/greeting');
+    const res = await request('/v1/greeting');
 
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toMatchObject({

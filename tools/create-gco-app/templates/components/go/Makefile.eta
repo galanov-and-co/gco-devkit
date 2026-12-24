@@ -27,8 +27,8 @@ quality: fmt-check lint openapi-codegen-check sqlc-check test-cover build ## Run
 # --- Code Generation ---
 
 openapi-codegen: ## Run OpenAPI code generation (oapi-codegen)
-	oapi-codegen -config oapi-codegen.yaml ../../packages/openapi/dist/server.yaml
-	cp ../../packages/openapi/dist/server.yaml pkg/api/spec.gen.yaml
+	oapi-codegen -config oapi-codegen.yaml <%= it.api.input %>
+	cp <%= it.api.input %> pkg/api/spec.gen.yaml
 
 sqlc-gen: ## Run sqlc code generation only
 	sqlc generate

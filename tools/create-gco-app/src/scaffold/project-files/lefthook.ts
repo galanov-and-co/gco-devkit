@@ -240,6 +240,15 @@ function appendHooks(
   }
 }
 
+/**
+ * What the `openapi-codegen-check` hook runs on: `packages/openapi/*.yaml`, and the `openapi.yaml` in each internal
+ * component's directory. Under the `gobwas` matcher a `*` crosses directories.
+ */
+const OPENAPI_GLOB = '*openapi*.yaml';
+
+/** The glob the hook had when a project held two specs, by name. */
+const OPENAPI_GLOB_WITHOUT_AREAS = 'packages/openapi/{config,server,edge,common}.yaml';
+
 export interface UpdateLefthookOptions {
   /** Did any worker OR go component exist in the project BEFORE this add call? */
   hadWorkerOrGoBefore: boolean;
@@ -296,7 +305,8 @@ export interface UpdateLefthookOptions {
  *
  * Introduce-on-add contract: each hook is added exactly once on the introducing call.
  * Dedup-by-name in `appendHooks` then preserves user edits/deletions on later calls —
- * never reconcile-to-spec, or user customizations are clobbered.
+ * never reconcile-to-spec, or user customizations are clobbered. The one value a later call changes is the
+ * `openapi-codegen-check` glob, and only while it is the very one an earlier scaffold wrote.
  *
  * Callers MUST pass `options` derived from authoritative in-memory state, NOT by
  * re-reading `.gco.spec.json` from disk: `addComponent` calls this BEFORE it writes
@@ -338,11 +348,14 @@ export async function updateLefthook(
   if (introducingFirstWorkerOrGo) {
     appendHooks(preCommitCommands, {
       'openapi-codegen-check': {
-        glob: 'packages/openapi/{config,server,edge,common}.yaml',
+        glob: OPENAPI_GLOB,
         run: 'pnpm openapi:codegen:check',
       },
     });
   }
+  // A project from before areas names its two specs: one that still has that very glob takes in every spec.
+  const checkGlob = ['openapi-codegen-check', 'glob'];
+  if (preCommitCommands.getIn(checkGlob) === OPENAPI_GLOB_WITHOUT_AREAS) preCommitCommands.setIn(checkGlob, OPENAPI_GLOB);
 
   // Per-website pre-push hook: page-weight budgets
   if (component.type === 'website') {

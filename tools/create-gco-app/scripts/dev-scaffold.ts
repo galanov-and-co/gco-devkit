@@ -138,6 +138,8 @@ export async function regenerateDevScaffold(
     domain: DEFAULT_DOMAIN,
     targetDir: config.outDir,
     components: config.components,
+    // Every backend serves the area of its own name.
+    areas: Object.fromEntries([...config.components.worker, ...config.components.go].map((name) => [name, name])),
     databases: config.databases,
     install: false,
     git: false,

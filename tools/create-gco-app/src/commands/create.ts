@@ -8,6 +8,7 @@ import {
   RELEASE_DEPS_PENDING_NOTICE,
 } from '../create.js';
 import { formatUnboundNotice } from '../add.js';
+import { areaProblem } from '../engine/api-prefix.js';
 import { DEFAULT_I18N } from '../manifest/read.js';
 import type { I18nBlock } from '../manifest/read.js';
 import { parseTokenSecretFlag, type TokenSecretSpec } from '../manifest/token-secret.js';
@@ -35,6 +36,13 @@ export function registerCreate(program: Command): void {
       [],
     )
     .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
+    .option(
+      '--area <component=area>',
+      'Serve a --worker or --go at /api/<area>: api=user, or api=user/session for a nested area (repeatable)',
+      collect,
+      [],
+    )
+    .option('--internal <component>', 'Give a --worker or --go no public address (repeatable)', collect, [])
     .option('--mobile <name>', 'Add mobile (Expo/React Native) component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
     .option('--postgres <name>', 'Add the Postgres database (one per project)', collect, [])
@@ -209,9 +217,21 @@ export function registerCreate(program: Command): void {
 
       let localizedWorkers: string[];
       let websiteDomains: Record<string, string>;
+      let addresses: BackendAddresses;
       try {
         localizedWorkers = resolveLocalizedWorkers(opts.i18n, workerNames, opts.durableObject ?? []);
         websiteDomains = resolveWebsiteDomains(opts.websiteDomain ?? [], websiteNames);
+        const backends = [
+          ...workerNames.map((name) => ({ type: 'worker' as const, name })),
+          ...goNames.map((name) => ({ type: 'go' as const, name })),
+        ];
+        addresses = resolveAddresses(opts.area ?? [], opts.internal ?? [], backends);
+        for (const { backend, problem } of withoutAddress(addresses, backends)) {
+          if (isNonInteractive) throw new Error(`Nothing created: ${problem}.`);
+          const area = await promptArea(backend);
+          if (area === '') addresses.internal.push(backend.name);
+          else addresses.areas[backend.name] = area;
+        }
       } catch (err) {
         p.log.error(err instanceof Error ? err.message : String(err));
         process.exit(1);
@@ -242,6 +262,8 @@ export function registerCreate(program: Command): void {
           },
           localizedWorkers,
           ...(Object.keys(websiteDomains).length > 0 ? { websiteDomains } : {}),
+          areas: addresses.areas,
+          internal: addresses.internal,
           ...((opts.durableObject?.length ?? 0) > 0 ? { durableObjects: opts.durableObject } : {}),
           install: opts.install ?? true,
           git: opts.git ?? true,
@@ -332,20 +354,74 @@ export function resolveLocalizedWorkers(
  * command creates, at most once. `createProject` checks the hosts themselves.
  */
 export function resolveWebsiteDomains(values: readonly string[], websites: readonly string[]): Record<string, string> {
-  const domains: Record<string, string> = {};
+  return assignments(values, websites, {
+    flag: '--website-domain',
+    shape: '<website>=<host>, such as app=app.example.com',
+    kind: 'website',
+  });
+}
+
+/** What `--area` and `--internal` say of the Workers and Go services a command creates. */
+export interface BackendAddresses {
+  /** Each component's area, by name. */
+  areas: Record<string, string>;
+  /** The names of the components with no public address. */
+  internal: string[];
+}
+
+/** A Worker or Go service the command creates. */
+interface CreatedBackend {
+  type: 'worker' | 'go';
+  name: string;
+}
+
+/** `--area`'s and `--internal`'s values, each naming one of `backends`. `createProject` checks the areas themselves. */
+export function resolveAddresses(
+  areas: readonly string[],
+  internal: readonly string[],
+  backends: readonly CreatedBackend[],
+): BackendAddresses {
+  const names = backends.map(({ name }) => name);
+  const unknown = internal.find((name) => !names.includes(name));
+  if (unknown !== undefined) {
+    throw new Error(`--internal names "${unknown}", which is not a Worker or Go service this command creates.`);
+  }
+  return {
+    areas: assignments(areas, names, {
+      flag: '--area',
+      shape: '<component>=<area>, such as api=user',
+      kind: 'Worker or Go service',
+    }),
+    internal: [...new Set(internal)],
+  };
+}
+
+/** The backends `addresses` leaves out, each with the refusal that says so. */
+export function withoutAddress(
+  { areas, internal }: BackendAddresses,
+  backends: readonly CreatedBackend[],
+): { backend: CreatedBackend; problem: string }[] {
+  return backends
+    .filter(({ name }) => !Object.hasOwn(areas, name) && !internal.includes(name))
+    .map((backend) => ({ backend, problem: areaProblem(backend, [], () => [])! }));
+}
+
+/** A repeatable flag's `<name>=<value>` values as a record: each names one of `names`, at most once. */
+function assignments(
+  values: readonly string[],
+  names: readonly string[],
+  { flag, shape, kind }: { flag: string; shape: string; kind: string },
+): Record<string, string> {
+  const record: Record<string, string> = {};
   for (const value of values) {
     const separator = value.indexOf('=');
-    if (separator <= 0 || separator === value.length - 1) {
-      throw new Error(`--website-domain takes <website>=<host>, such as app=app.example.com; got "${value}".`);
-    }
-    const website = value.slice(0, separator);
-    if (!websites.includes(website)) {
-      throw new Error(`--website-domain names "${website}", which is not a website this command creates.`);
-    }
-    if (Object.hasOwn(domains, website)) throw new Error(`--website-domain names "${website}" twice.`);
-    domains[website] = value.slice(separator + 1);
+    if (separator <= 0 || separator === value.length - 1) throw new Error(`${flag} takes ${shape}; got "${value}".`);
+    const name = value.slice(0, separator);
+    if (!names.includes(name)) throw new Error(`${flag} names "${name}", which is not a ${kind} this command creates.`);
+    if (Object.hasOwn(record, name)) throw new Error(`${flag} names "${name}" twice.`);
+    record[name] = value.slice(separator + 1);
   }
-  return domains;
+  return record;
 }
 
 /** The spec's `i18n` block for `--max-tier`: `DEFAULT_I18N` when it is omitted. */
@@ -371,6 +447,10 @@ interface CliOptions {
   /** `--durable-object`: the hosts to create. */
   durableObject?: string[];
   go?: string[];
+  /** `--area`: `<component>=<area>` values. */
+  area?: string[];
+  /** `--internal`: the components with no public address. */
+  internal?: string[];
   mobile?: string[];
   d1?: string[];
   postgres?: string[];
@@ -445,6 +525,20 @@ async function promptComponentNames(
     .split(',')
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
+}
+
+/** Ask for `backend`'s area; empty for a component with no public address. */
+async function promptArea({ type, name }: CreatedBackend): Promise<string> {
+  const result = await p.text({
+    message: `Area of ${type} "${name}", served at /api/<area> (empty: no public address):`,
+    placeholder: 'user',
+    validate: (v) => (v ? areaProblem({ type, name, area: v.trim() }, [], () => []) : undefined),
+  });
+  if (p.isCancel(result)) {
+    p.cancel('Cancelled.');
+    process.exit(0);
+  }
+  return String(result ?? '').trim();
 }
 
 function capitalize(s: string): string {

@@ -183,6 +183,7 @@ afterEach(async () => {
 
 describe('add website main', () => {
   it.each([
+    ['api', '/api'],
     ['server', '/server'],
     ['edge', '/edge'],
   ])('refuses a website named %s, the reserved %s prefix, before writing it', async (name, prefix) => {
@@ -1490,65 +1491,124 @@ describe('component-to-database binding model', () => {
     expect(await readText(path.join(tmpDir, 'server/jobs/cmd/main.go'))).toContain('const apiPrefix = "/server/jobs"\n');
   });
 
-  it('refuses a later go service named after a route the first serves under /server, before writing it', async () => {
-    await addComponent('go', 'api', { projectRoot: tmpDir });
-    await expect(addComponent('go', 'health', { projectRoot: tmpDir })).rejects.toThrow(
-      /Go component "health" would serve at \/server\/health, which the first Go component "api" serves/,
-    );
-    expect(existsSync(path.join(tmpDir, 'server/health'))).toBe(false);
+  describe('add with an area, in a project from before areas', () => {
+    const at = (file: string): string => path.join(tmpDir, file);
+    const labels = async (key: string): Promise<string[] | undefined> =>
+      (parseYaml(await readText(at('compose.yaml'))) as { services: Record<string, { labels?: string[] }> }).services[key]
+        ?.labels;
+    /** `packages/openapi/config.yaml`'s components, by name. */
+    const configured = async (): Promise<Record<string, { api?: object; calls?: string[] }>> => {
+      const { components } = parseYaml(await readText(at('packages/openapi/config.yaml'))) as {
+        components: { name: string; api?: object; calls?: string[] }[];
+      };
+      return Object.fromEntries(components.map((c) => [c.name, c]));
+    };
+    /** The files that hold the address of the project's own components. */
+    const OLD_FILES = [
+      'server/server/cmd/main.go',
+      'edge/workers/api/src/index.ts',
+      'edge/workers/api/wrangler.toml',
+      'packages/openapi/server.yaml',
+      'packages/openapi/edge.yaml',
+    ];
+
+    it('changes no address the project has: a new API serves beside them, and an internal component nowhere', async () => {
+      for (const [type, name] of [['website', 'main'], ['mobile', 'app'], ['go', 'server'], ['worker', 'api']] as const) {
+        await addComponent(type, name, { projectRoot: tmpDir });
+      }
+      const before = await Promise.all(OLD_FILES.map((file) => readText(at(file))));
+      const routed = [await labels('go-server'), await labels('worker-api')];
+      const entries = await configured();
+
+      const added = await addComponent('worker', 'user-api', { projectRoot: tmpDir, area: 'user' });
+
+      expect(await Promise.all(OLD_FILES.map((file) => readText(at(file))))).toEqual(before);
+      expect([await labels('go-server'), await labels('worker-api')]).toEqual(routed);
+      expect(routed.flat()).toEqual(
+        expect.arrayContaining([
+          'traefik.http.routers.go-server.rule=PathRegexp(`^/server(/|$)`)',
+          'traefik.http.routers.worker-api.rule=PathRegexp(`^/edge/api(/|$)`)',
+        ]),
+      );
+      expect(await labels('worker-user-api')).toContain(
+        'traefik.http.routers.worker-user-api.rule=PathRegexp(`^/api/user(/|$)`)',
+      );
+
+      const now = await configured();
+      expect(now['go-server']).toEqual(entries['go-server']);
+      expect(now['worker-api']).toEqual(entries['worker-api']);
+      expect(now['worker-user-api']?.api).toEqual({ openapi: 'user.yaml', prefix: '/api/user' });
+      for (const caller of ['website-main', 'mobile-app']) {
+        expect(now[caller]?.calls, caller).toEqual(['go-server', 'worker-api', 'worker-user-api']);
+      }
+      // The callers' files list every address, so an add with a new one writes them again and names them.
+      expect(added.rewiredFiles).toEqual([
+        'website/main/src/config/dev-proxy.ts',
+        'mobile/app/src/utils/api-clients.ts',
+        'mobile/app/tests/api-clients.unit.test.ts',
+      ]);
+      const proxy = await readText(at('website/main/src/config/dev-proxy.ts'));
+      for (const prefix of ['/server', '/edge/api', '/api/user']) expect(proxy).toContain(`prefix: '${prefix}'`);
+
+      const callers = ['website/main/src/config/dev-proxy.ts', 'mobile/app/src/utils/api-clients.ts'];
+      const listed = await Promise.all(callers.map((file) => readText(at(file))));
+      const internal = await addComponent('worker', 'owner-api', { projectRoot: tmpDir, internal: true });
+
+      expect(internal.rewiredFiles).toEqual([]);
+      expect(await Promise.all(callers.map((file) => readText(at(file))))).toEqual(listed);
+      expect(((await labels('worker-owner-api')) ?? []).join('\n')).not.toContain('.rule=');
+      expect(await readText(at('edge/workers/owner-api/wrangler.toml'))).not.toMatch(/^routes\b/m);
+      expect((await configured())['worker-owner-api']).toEqual({ name: 'worker-owner-api', path: 'edge/workers/owner-api' });
+      expect(await fileExists(at('edge/workers/owner-api/openapi.yaml'))).toBe(true);
+      expect(await fileExists(at('e2e/owner-api.smoke.e2e.test.ts'))).toBe(false);
+    }, 120_000);
   });
 
-  it("refuses a later go service named after a path the project's server spec gained, and accepts another name", async () => {
-    await addComponent('go', 'api', { projectRoot: tmpDir });
-    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
-    const spec = parseYaml(await readText(specPath)) as { paths: Record<string, unknown> };
-    spec.paths['/payments/{id}'] = { get: { responses: { '200': { description: 'A payment' } } } };
-    await writeFile(specPath, stringifyYaml(spec));
+  it('leaves a spec written before its component, and an entry of config.yaml edited by hand, as they are', async () => {
+    await addComponent('worker', 'environment-api', { projectRoot: tmpDir });
+    const configPath = path.join(tmpDir, 'packages/openapi/config.yaml');
+    const edited = (await readText(configPath)).replace('/edge/environment-api', '/api/environment');
+    await writeFile(configPath, edited);
+    const specPath = path.join(tmpDir, 'packages/openapi/user.yaml');
+    const contract = "openapi: 3.0.4 # ours\npaths:\n  '/v1/me':\n    get: {}\n";
+    await writeFile(specPath, contract);
 
-    await expect(addComponent('go', 'payments', { projectRoot: tmpDir })).rejects.toThrow(
-      /Go component "payments" would serve at \/server\/payments, which the first Go component "api" serves/,
-    );
-    expect(existsSync(path.join(tmpDir, 'server/payments'))).toBe(false);
+    const added = await addComponent('worker', 'user-api', { projectRoot: tmpDir, area: 'user' });
 
-    await addComponent('go', 'billing', { projectRoot: tmpDir });
-    expect(existsSync(path.join(tmpDir, 'server/billing'))).toBe(true);
+    expect(added.keptSpec).toBe('packages/openapi/user.yaml');
+    expect(added.scaffoldedFiles).not.toContain('packages/openapi/user.yaml');
+    expect(await readText(specPath)).toBe(contract);
+    const { components } = parseYaml(await readText(configPath)) as { components: { name: string; api?: object }[] };
+    expect(components).toMatchObject([
+      { name: 'worker-environment-api', api: { openapi: 'edge.yaml', prefix: '/api/environment' } },
+      { name: 'worker-user-api', api: { openapi: 'user.yaml', prefix: '/api/user' } },
+    ]);
   });
 
-  it('accepts the first go service while the project has no server spec yet', async () => {
-    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
-    expect(existsSync(specPath)).toBe(false);
-    await addComponent('go', 'api', { projectRoot: tmpDir });
-    expect(existsSync(path.join(tmpDir, 'server/api'))).toBe(true);
-  });
+  describe("a nested area, checked against its parent's spec", () => {
+    const parentSpec = (): string => path.join(tmpDir, 'packages/openapi/user.yaml');
+    const nested = () => addComponent('go', 'sessions', { projectRoot: tmpDir, area: 'user/session' });
+    beforeEach(() => addComponent('worker', 'user-api', { projectRoot: tmpDir, area: 'user' }));
 
-  it('refuses a later go service, naming the server spec, when the spec is missing', async () => {
-    await addComponent('go', 'api', { projectRoot: tmpDir });
-    await rm(path.join(tmpDir, 'packages/openapi/server.yaml'));
-    await expect(addComponent('go', 'health', { projectRoot: tmpDir })).rejects.toThrow(
-      /packages\/openapi\/server\.yaml is missing/,
-    );
-    expect(existsSync(path.join(tmpDir, 'server/health'))).toBe(false);
-  });
+    it("is added beside the parent's scaffolded paths", async () => {
+      await nested();
+      expect(await fileExists(path.join(tmpDir, 'packages/openapi/user.session.yaml'))).toBe(true);
+    });
 
-  it('refuses a later go service, naming the server spec, when the spec does not parse', async () => {
-    await addComponent('go', 'api', { projectRoot: tmpDir });
-    await writeFile(path.join(tmpDir, 'packages/openapi/server.yaml'), 'paths: [unclosed\n');
-    await expect(addComponent('go', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
-      /Cannot parse packages\/openapi\/server\.yaml/,
-    );
-    expect(existsSync(path.join(tmpDir, 'server/billing'))).toBe(false);
-  });
+    it.each([
+      ['a path of its name', "paths:\n  '/session/{id}': {}\n", /has a path that starts with \/session/],
+      ['a path that starts with a parameter', "paths:\n  '/{tenant}/me': {}\n", /starts with \{tenant\}, a path parameter/],
+      ['a spec that does not parse', 'paths: [unclosed\n', /Cannot parse packages\/openapi\/user\.yaml/],
+      ['no spec', undefined, /packages\/openapi\/user\.yaml is missing/],
+    ])('is refused for %s, before anything is written', async (_case, spec, refusal) => {
+      if (spec === undefined) await rm(parentSpec());
+      else await writeFile(parentSpec(), spec);
+      const before = await treeOf(tmpDir);
 
-  it('checks only the go service being added, so an existing collision does not block another name', async () => {
-    await addComponent('go', 'api', { projectRoot: tmpDir });
-    await addComponent('go', 'billing', { projectRoot: tmpDir });
-    const specPath = path.join(tmpDir, 'packages/openapi/server.yaml');
-    const spec = parseYaml(await readText(specPath)) as { paths: Record<string, unknown> };
-    spec.paths['/billing/report'] = { get: { responses: { '200': { description: 'A report' } } } };
-    await writeFile(specPath, stringifyYaml(spec));
+      await expect(nested()).rejects.toThrow(refusal);
 
-    await addComponent('go', 'jobs', { projectRoot: tmpDir });
-    expect(existsSync(path.join(tmpDir, 'server/jobs'))).toBe(true);
+      expect(await treeOf(tmpDir)).toEqual(before);
+    });
   });
 
   it('binds a second go service to the one Postgres database', async () => {
@@ -3569,12 +3629,12 @@ describe('duplicate detection', () => {
   });
 
   it('refuses a name another type already holds, before writing anything', async () => {
-    await addComponent('website', 'api', { projectRoot: tmpDir });
+    await addComponent('website', 'docs', { projectRoot: tmpDir });
 
-    await expect(addComponent('worker', 'api', { projectRoot: tmpDir })).rejects.toThrow(
-      /already exists in the manifest \(path: website\/api\): a component name is unique across types/,
+    await expect(addComponent('worker', 'docs', { projectRoot: tmpDir })).rejects.toThrow(
+      /already exists in the manifest \(path: website\/docs\): a component name is unique across types/,
     );
-    expect(await fileExists(path.join(tmpDir, 'edge/workers/api'))).toBe(false);
+    expect(await fileExists(path.join(tmpDir, 'edge/workers/docs'))).toBe(false);
   });
 });
 
@@ -3786,7 +3846,7 @@ describe('addComponent — project-wide lefthook hooks', () => {
         aDoc['pre-commit'].commands['openapi-codegen-check'],
       );
       expect(bDoc['pre-commit'].commands['openapi-codegen-check']).toEqual({
-        glob: 'packages/openapi/{config,server,edge,common}.yaml',
+        glob: '*openapi*.yaml',
         run: 'pnpm openapi:codegen:check',
       });
 
@@ -3797,6 +3857,21 @@ describe('addComponent — project-wide lefthook hooks', () => {
     } finally {
       await rm(bDir, { recursive: true, force: true });
     }
+  });
+
+  it.each([
+    ['takes in every spec, in a project whose glob names two', 'packages/openapi/{config,server,edge,common}.yaml', '*openapi*.yaml'],
+    ['keeps a glob the project wrote itself', 'packages/openapi/mine.yaml', 'packages/openapi/mine.yaml'],
+  ])('openapi-codegen-check %s', async (_case, written, expected) => {
+    seededDir = await seedProject({ worker: ['api'] });
+    const doc = await readLefthook(seededDir);
+    doc['pre-commit'].commands['openapi-codegen-check']!.glob = written;
+    await writeFile(path.join(seededDir, 'lefthook.yml'), stringifyYaml(doc), 'utf-8');
+
+    await addComponent('worker', 'owner-api', { projectRoot: seededDir, internal: true });
+
+    const after = await readLefthook(seededDir);
+    expect(after['pre-commit'].commands['openapi-codegen-check']?.glob).toBe(expected);
   });
 
   it('does not add openapi-codegen-check when adding a website', async () => {

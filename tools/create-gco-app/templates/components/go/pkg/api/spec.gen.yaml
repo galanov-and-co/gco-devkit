@@ -1,12 +1,10 @@
 openapi: 3.0.4
 info:
   title: API
-  version: 0.1.0
-  description: Backend API service
+  version: 0.0.1
 paths:
   /health:
     get:
-      operationId: getHealth
       summary: Health check
       description: Returns the process's own health and version; it checks no dependency.
       tags:
@@ -36,6 +34,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/greeting:
+    get:
+      summary: Example route; replace it with the first real one
+      tags:
+        - greeting
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: The name it was given
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Greeting'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestValidationErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
     ErrorResponse:
@@ -57,6 +86,13 @@ components:
         error:
           type: string
         detail:
+          type: string
+    Greeting:
+      type: object
+      required:
+        - name
+      properties:
+        name:
           type: string
     HealthResponse:
       type: object

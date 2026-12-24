@@ -1,0 +1,29 @@
+package greeting
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/greeting/internal"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
+)
+
+// Module is the greeting module.
+type Module struct {
+	h *internal.Handler
+}
+
+// New creates the greeting module.
+func New() *Module {
+	return &Module{h: internal.NewHandler(internal.NewService())}
+}
+
+// GetV1Greeting implements api.StrictServerInterface, delegating to the internal handler.
+func (m *Module) GetV1Greeting(ctx context.Context, req api.GetV1GreetingRequestObject) (api.GetV1GreetingResponseObject, error) {
+	resp, err := m.h.GetV1Greeting(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("get greeting: %w", err)
+	}
+
+	return resp, nil
+}

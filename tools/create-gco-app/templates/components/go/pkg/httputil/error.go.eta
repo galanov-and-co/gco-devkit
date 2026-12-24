@@ -10,7 +10,7 @@ import (
 )
 
 // Error codes carried on the wire. Each is an alias of the enum member
-// oapi-codegen generated from the `code` enums in packages/openapi/server.yaml,
+// oapi-codegen generated from the `code` enums in the service's spec,
 // so a code that stops being a member of its schema's enum stops COMPILING here.
 //
 // That guarantee runs one way only: every constant below is a generated member,

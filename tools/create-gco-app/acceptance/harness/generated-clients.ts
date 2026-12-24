@@ -17,6 +17,7 @@
  */
 
 import path from 'node:path';
+import { apiOwners } from '../../src/engine/api-prefix.js';
 import type { Scenario } from '../scenarios.js';
 import { requireCapabilities } from './capabilities.js';
 import { runCommand, type CommandResult } from './exec.js';
@@ -26,15 +27,12 @@ import { countFilesUnder } from './build.js';
 
 /**
  * The client directories a mobile app of `scenario` imports, under
- * `src/generated/clients/`: the first Go service's and the first Worker's,
- * the surface owners `packages/openapi/config.yaml` lists in its `calls`
+ * `src/generated/clients/`: one per API in `packages/openapi/config.yaml`, which
+ * lists them in the app's `calls`
  * (`templates/components/mobile/src/utils/api-clients.ts.eta`).
  */
 export function mobileClientDirs(scenario: Scenario): string[] {
-  return (['go', 'worker'] as const).flatMap((type) => {
-    const owner = scenario.components.find((c) => c.type === type);
-    return owner ? [`${owner.type}-${owner.name}`] : [];
-  });
+  return apiOwners(scenario.components.map((c) => ({ ...c, path: '' }))).map((c) => `${c.type}-${c.name}`);
 }
 
 /** True when a mobile app of `scenario` imports a generated client. */

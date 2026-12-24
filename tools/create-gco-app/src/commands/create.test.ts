@@ -9,10 +9,12 @@ import { DEFAULT_I18N } from '../manifest/read.js';
 import {
   installOutsideAnyRepositoryNotice,
   registerCreate,
+  resolveAddresses,
   resolveLocalizedWorkers,
   resolveWebsiteDomains,
   resolveMaxTier,
   validateComponentNames,
+  withoutAddress,
 } from './create.js';
 
 vi.mock('../create.js', async (importOriginal) => ({
@@ -154,7 +156,10 @@ describe('create --i18n, as the command parses it', () => {
     program.exitOverride();
     registerCreate(program);
     await program.parseAsync(
-      ['create', project, '--org', 'o', '--domain', 'd.dev', '--worker', 'api', '--worker', 'edge', ...flags],
+      [
+        ...['create', project, '--org', 'o', '--domain', 'd.dev', '--worker', 'api', '--worker', 'edge'],
+        ...['--area', 'api=user', '--internal', 'edge', ...flags],
+      ],
       { from: 'user' },
     );
     expect(createProject).toHaveBeenCalledOnce();
@@ -198,6 +203,43 @@ describe('--website-domain', () => {
     expect(() => resolveWebsiteDomains(['www=a.example.org', 'www=b.example.org'], ['www'])).toThrow(
       new Error('--website-domain names "www" twice.'),
     );
+  });
+});
+
+describe('--area and --internal', () => {
+  const backends = [
+    { type: 'worker' as const, name: 'user-api' },
+    { type: 'go' as const, name: 'jobs' },
+  ];
+
+  it('gives each named component its area, and lists the internal ones once', () => {
+    expect(resolveAddresses(['user-api=user/session'], ['jobs', 'jobs'], backends)).toEqual({
+      areas: { 'user-api': 'user/session' },
+      internal: ['jobs'],
+    });
+  });
+
+  it.each([['user-api'], ['=user'], ['user-api=']])('refuses --area %j, which is no <component>=<area>', (value) => {
+    expect(() => resolveAddresses([value], [], backends)).toThrow(
+      new Error(`--area takes <component>=<area>, such as api=user; got "${value}".`),
+    );
+  });
+
+  it('refuses a component the command does not create, and one named twice', () => {
+    const kind = 'which is not a Worker or Go service this command creates.';
+    expect(() => resolveAddresses(['web=user'], [], backends)).toThrow(new Error(`--area names "web", ${kind}`));
+    expect(() => resolveAddresses([], ['web'], backends)).toThrow(new Error(`--internal names "web", ${kind}`));
+    expect(() => resolveAddresses(['jobs=a', 'jobs=b'], [], backends)).toThrow(new Error('--area names "jobs" twice.'));
+  });
+
+  it('finds the components with neither, naming both flags', () => {
+    const left = withoutAddress({ areas: { 'user-api': 'user' }, internal: [] }, backends);
+    expect(left).toEqual([
+      {
+        backend: { type: 'go', name: 'jobs' },
+        problem: 'go "jobs" needs --area <area>, to serve at /api/<area>, or --internal, for no public address',
+      },
+    ]);
   });
 });
 

@@ -2345,7 +2345,7 @@ export async function mutateWebsiteVrtStyle(projectDir: string, name: string): P
 
 /**
  * e2e `test:e2e` ← break a probed health endpoint. The full-stack scaffold's
- * smoke test (`smoke.e2e.test.ts`) probes `GET /edge/<name>/health` and asserts
+ * smoke test (`smoke.e2e.test.ts`) probes `GET /api/<area>/health` and asserts
  * `200 + body.status === 'healthy'`. Renaming the worker's `/health` route to
  * `/health-DISABLED` makes the probe return 404 and the smoke run exits
  * non-zero — without breaking the container build (the worker still compiles

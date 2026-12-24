@@ -1,0 +1,33 @@
+package internal
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
+)
+
+// Greeter abstracts the service layer for testing.
+type Greeter interface {
+	Greet(name string) (string, error)
+}
+
+// Handler handles greeting requests using the strict server interface.
+type Handler struct {
+	greeter Greeter
+}
+
+// NewHandler creates the greeting handler.
+func NewHandler(greeter Greeter) *Handler {
+	return &Handler{greeter: greeter}
+}
+
+// GetV1Greeting implements api.StrictServerInterface for greetings.
+func (h *Handler) GetV1Greeting(_ context.Context, req api.GetV1GreetingRequestObject) (api.GetV1GreetingResponseObject, error) {
+	name, err := h.greeter.Greet(req.Params.Name)
+	if err != nil {
+		return nil, fmt.Errorf("greet: %w", err)
+	}
+
+	return api.GetV1Greeting200JSONResponse{Name: name}, nil
+}

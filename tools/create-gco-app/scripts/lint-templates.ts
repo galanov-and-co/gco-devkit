@@ -48,6 +48,9 @@ export interface Shape {
   /** The project's directory name in the gate directory. */
   readonly name: string;
   readonly components: CreateOptions['components'];
+  /** The area each worker serves; one named in `internal` has no public address instead. */
+  readonly areas: Readonly<Record<string, string>>;
+  readonly internal: readonly string[];
   readonly databases: CreateOptions['databases'];
   /** The D1s each worker is bound to after render, by `add binding`; a worker not named is unbound. */
   readonly bindings: Readonly<Record<string, readonly string[]>>;
@@ -59,15 +62,17 @@ export interface Shape {
 
 /**
  * The two scaffolds. With two D1s create binds no worker, so `add binding` puts `api` in the cell of a worker bound
- * to two D1s, `jobs` in the one-D1 cell and leaves `edge` in the unbound one; `tenant` is a host of one class. The
- * mobile-only project renders the mobile no-API cell and the no-HTTP-component `e2e` cell. The workers project runs
- * first: the mobile-only project's packages are nearly a subset of its, so a release-age wait, if any, comes in the
- * first.
+ * to two D1s, `jobs` in the one-D1 cell and leaves `edge` in the unbound one; `tenant` is a host of one class. `edge`
+ * serves an area nested in `api`'s, and `jobs` has no public address. The mobile-only project renders the mobile
+ * no-API cell and the no-HTTP-component `e2e` cell. The workers project runs first: the mobile-only project's packages
+ * are nearly a subset of its, so a release-age wait, if any, comes in the first.
  */
 export const SHAPES: readonly Shape[] = [
   {
     name: 'workers',
     components: { website: ['main'], worker: ['api', 'edge', 'jobs'], mobile: ['app'] },
+    areas: { api: 'user', edge: 'user/session' },
+    internal: ['jobs'],
     databases: { d1: ['main', 'audit'] },
     bindings: { api: ['main', 'audit'], jobs: ['main'] },
     durableObjects: ['tenant'],
@@ -76,6 +81,8 @@ export const SHAPES: readonly Shape[] = [
   {
     name: 'mobile-only',
     components: { mobile: ['app'] },
+    areas: {},
+    internal: [],
     databases: {},
     bindings: {},
     durableObjects: [],
@@ -95,13 +102,15 @@ const hasHttp = (shape: Shape) => has(shape, 'website') || has(shape, 'worker') 
 
 /**
  * The cells of the TypeScript templates that render differently by shape: the worker's binding branches
- * (`componentDatabases`), the worker's host role (`role === 'durable-object'`), mobile's API clients (`apis.length`)
- * and the root `e2e` smoke test's HTTP branch.
+ * (`componentDatabases`), whether it has a public address (`api.prefix`), the worker's host role
+ * (`role === 'durable-object'`), mobile's API clients (`apis.length`) and the root `e2e` smoke test's HTTP branch.
  */
 const CELLS: readonly Cell[] = [
   { name: 'worker bound to one D1', renderedBy: (s) => boundCounts(s).includes(1) },
   { name: 'worker with no D1 binding', renderedBy: (s) => boundCounts(s).includes(0) },
   { name: 'worker bound to two or more D1s', renderedBy: (s) => boundCounts(s).some((n) => n >= 2) },
+  { name: 'worker with an API area', renderedBy: (s) => Object.keys(s.areas).length > 0 },
+  { name: 'worker with no public address', renderedBy: (s) => s.internal.length > 0 },
   { name: 'host of Durable Object classes', renderedBy: (s) => s.durableObjects.length > 0 },
   { name: 'mobile with an API', renderedBy: (s) => has(s, 'mobile') && (has(s, 'worker') || has(s, 'go')) },
   { name: 'mobile with no API', renderedBy: (s) => has(s, 'mobile') && !has(s, 'worker') && !has(s, 'go') },
@@ -236,6 +245,8 @@ async function lintShape(shape: Shape, projectDir: string, deps: GateDeps): Prom
       domain: 'app.invalid',
       targetDir: projectDir,
       components: shape.components,
+      areas: shape.areas,
+      internal: shape.internal,
       databases: shape.databases,
       durableObjects: [...shape.durableObjects],
       install: false,

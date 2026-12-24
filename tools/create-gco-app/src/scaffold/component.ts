@@ -12,6 +12,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { renderTemplate } from '../engine/template.js';
 import { websiteHost } from '../engine/website-host.js';
+import { backendSpec, isBackend, isWithoutArea } from '../engine/api-prefix.js';
 import type { TemplateContext, Component } from '../engine/template.js';
 import { componentParts, componentTemplateFiles } from './layers.js';
 import { templateDestPath } from './template-path.js';
@@ -29,14 +30,37 @@ async function componentTemplate(component: Component, relPath: string, use: str
 }
 
 export interface ScaffoldResult {
-  /** Files written to the component directory (relative to project root) */
+  /** Files written (relative to project root) */
   componentFiles: string[];
+  /** The backend's spec, when it was there already and so left untouched. */
+  keptSpec?: string;
+}
+
+/**
+ * A backend's template for the spec it implements. It scaffolds to the spec's own place (`backendSpec`), once: the
+ * spec is the project's from then on, and one the project wrote first is kept.
+ */
+const SPEC_TEMPLATE = 'openapi.yaml.eta';
+
+/** Write the spec `component` implements unless it exists; returns its path and whether it was written. */
+async function writeSpec(
+  projectRoot: string,
+  component: Component,
+  srcPath: string,
+  context: TemplateContext,
+): Promise<{ source: string; written: boolean }> {
+  const { source } = backendSpec(component, context.components);
+  const destPath = path.join(projectRoot, source);
+  if (existsSync(destPath)) return { source, written: false };
+  await mkdir(path.dirname(destPath), { recursive: true });
+  await writeFile(destPath, await renderTemplate(srcPath, context), 'utf-8');
+  return { source, written: true };
 }
 
 /**
  * Scaffold a component from its composed templates (`./layers.ts`) into `projectRoot`.
  *
- * Component files go to `<projectRoot>/<component.path>/`.
+ * Component files go to `<projectRoot>/<component.path>/`, but for a backend's spec (`SPEC_TEMPLATE`).
  */
 export async function scaffoldComponent(
   projectRoot: string,
@@ -46,8 +70,16 @@ export async function scaffoldComponent(
   const componentDestDir = path.join(projectRoot, component.path);
 
   const componentFiles: string[] = [];
+  let keptSpec: string | undefined;
 
   for (const [relPath, srcPath] of await componentTemplateFiles(component.type, componentParts(component))) {
+    if (relPath === SPEC_TEMPLATE && isBackend(component)) {
+      const { source, written } = await writeSpec(projectRoot, component, srcPath, context);
+      if (written) componentFiles.push(source);
+      // Without an area the spec is one that several components share, so it being there says nothing.
+      if (!written && !isWithoutArea(component)) keptSpec = source;
+      continue;
+    }
     const destRelPath = templateDestPath(relPath);
     const destPath = path.join(componentDestDir, destRelPath);
 
@@ -77,7 +109,7 @@ export async function scaffoldComponent(
     componentFiles.push(path.join(component.path, destRelPath));
   }
 
-  return { componentFiles };
+  return { componentFiles, ...(keptSpec === undefined ? {} : { keptSpec }) };
 }
 
 /**
@@ -201,7 +233,10 @@ export const WEBSITE_BASE_DEPENDENT_ETA: readonly string[] = [
   'tests/vrt/layout-inflation.vrt.test.ts.eta',
 ];
 
-/** The mobile files that list the app's API clients, re-rendered when the project gains its first Go service or Worker (`mobile-api-clients.test.ts`). */
+/** The website file that lists the project's public backends, re-rendered when the project gains one. */
+export const WEBSITE_DEV_PROXY_ETA: readonly string[] = ['src/config/dev-proxy.ts.eta'];
+
+/** The mobile files that list the app's API clients, re-rendered when the project gains an API (`mobile-api-clients.test.ts`). */
 export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
   'src/utils/api-clients.ts.eta',
   'tests/api-clients.unit.test.ts.eta',
@@ -314,6 +349,8 @@ export async function rescaffoldComponentEta(
 
   for (const [relPath, srcPath] of await componentTemplateFiles(component.type, componentParts(component))) {
     if (!relPath.endsWith('.eta')) continue;
+    // The spec is the project's own once written.
+    if (relPath === SPEC_TEMPLATE && isBackend(component)) continue;
     if (component.type === 'website' && isSoleWebsiteOnly(relPath, context)) continue;
 
     const destRelPath = templateDestPath(relPath);

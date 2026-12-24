@@ -1,14 +1,15 @@
-<% const comps = it.components || []; -%>
-<% // The API surfaces this app calls: the first Go service and the first Worker, as in `packages/openapi/config.yaml`. -%>
-<% const apis = [...comps.filter((c) => c.type === 'go').slice(0, 1), ...comps.filter(it.isHttpWorker).slice(0, 1)]; -%>
-<% const ident = (c) => `${c.type}-${c.name}`.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase()) + 'Client'; -%>
+<% // The APIs this app calls: every one in `packages/openapi/config.yaml`, in the order the import rule wants. -%>
+<% const apis = it.apiOwners().map((c) => `${c.type}-${c.name}`).sort(); -%>
+<% // Prettier keeps the list on one line while it fits in 100 columns. -%>
+<% const list = (names) => (`const clients: readonly ApiClient[] = [${names.join(', ')}];`.length <= 100 ? names.join(', ') : `\n${names.map((n) => `  ${n},\n`).join('')}`); -%>
+<% const ident = (id) => id.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase()) + 'Client'; -%>
 // Re-rendered by `create-gco-app add`: edits here are overwritten. Configure a client further in the app's own modules.
 /**
  * Every generated API client in this app's `calls`, configured from one origin. Each client keeps its own route
  * prefix.
  */
-<% for (const c of apis) { -%>
-import * as <%= ident(c) %> from '@/generated/clients/<%= c.type %>-<%= c.name %>/client';
+<% for (const id of apis) { -%>
+import * as <%= ident(id) %> from '@/generated/clients/<%= id %>/client';
 <% } -%>
 <% if (apis.length > 0) { -%>
 
@@ -17,7 +18,7 @@ interface ApiClient {
   configure: (options: { origin: string }) => void;
 }
 
-const clients: readonly ApiClient[] = [<%= apis.map(ident).join(', ') %>];
+const clients: readonly ApiClient[] = [<%= list(apis.map(ident)) %>];
 
 /** Point every generated API client at `origin`. */
 export function configureApiClients(origin: string): void {

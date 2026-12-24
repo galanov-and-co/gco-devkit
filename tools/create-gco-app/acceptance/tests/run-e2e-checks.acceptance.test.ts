@@ -134,7 +134,7 @@ async function waitForBrokenWorkerToStart(
         'worker-api',
         'node',
         '-e',
-        "fetch('http://127.0.0.1:8787/edge/api/health').then(() => process.exit(0)).catch(() => process.exit(1))",
+        "fetch('http://127.0.0.1:8787/api/user/health').then(() => process.exit(0)).catch(() => process.exit(1))",
       ],
       { cwd: projectDir, timeout: 10_000, env: { ...hostPorts } },
     );
@@ -419,18 +419,22 @@ describe('run — e2e package checks (full-multi-stack) [run]', () => {
 // ─── A caller and its host in the live stack ─────────────────────────────────
 
 /** The caller and the host it binds in full-multi-stack, read from the scenario. */
-const { CALLER, HOST_BINDING } = (() => {
+const { CALLER, CALLER_PREFIX, HOST_BINDING } = (() => {
   for (const comp of getScenario('full-multi-stack').components) {
     const bound = comp.bindings?.find((b) => b.kind === 'durable-object');
     if (bound) {
       const binding = { kind: 'durable-object', to: bound.to, class: bound.class! } as const;
-      return { CALLER: comp.name, HOST_BINDING: { ...binding, envName: bindingEnvName(binding) } };
+      return {
+        CALLER: comp.name,
+        CALLER_PREFIX: `/api/${comp.area!}`,
+        HOST_BINDING: { ...binding, envName: bindingEnvName(binding) },
+      };
     }
   }
   throw new Error('full-multi-stack binds no host: the caller-to-host rows have nothing to call');
 })();
 /** The route the copy gives the caller to call the host. */
-const HOST_PROBE_PATH = `/edge/${CALLER}/host-probe`;
+const HOST_PROBE_PATH = `${CALLER_PREFIX}/v1/host-probe`;
 
 /**
  * A caller route that creates one host object, adds an item and lists the object's items: each call reaches the
@@ -460,12 +464,12 @@ async function writeHostProbe(projectDir: string): Promise<void> {
   await writeFile(path.join(src, 'host-probe', 'index.ts'), HOST_PROBE_ROUTE, 'utf-8');
   const entry = path.join(src, 'index.ts');
   const source = await readFile(entry, 'utf-8');
-  const mount = "  app.route('/greeting', greetingRoutes);\n";
+  const mount = "  app.route('/v1/greeting', greetingRoutes);\n";
   if (!source.includes(mount)) throw new Error(`${entry} no longer mounts the greeting routes: place the probe anew`);
   await writeFile(
     entry,
     `import { hostProbeRoutes } from './host-probe/index.js';\n` +
-      source.replace(mount, `${mount}  app.route('/host-probe', hostProbeRoutes);\n`),
+      source.replace(mount, `${mount}  app.route('/v1/host-probe', hostProbeRoutes);\n`),
     'utf-8',
   );
 }
@@ -619,13 +623,13 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
     async () => {
       // The poll is what keeps the first probe out of Traefik's unrouted
       // window, so pin what it waited on: the full-multi-stack shape's two go
-      // services and two HTTP workers. A partial set passes `startLiveStack`, whose
-      // own guard only refuses an empty one. The host `tenant` serves no route.
+      // services and its public HTTP worker. A partial set passes `startLiveStack`, whose
+      // own guard only refuses an empty one. The worker `edge` has no public
+      // address, and the host `tenant` serves no route.
       expect(started?.routes.map((route) => route.path)).toEqual([
-        '/edge/api/health',
-        '/edge/edge/health',
-        '/server/health',
-        '/server/worker/health',
+        '/api/ops/health',
+        '/api/user/billing/health',
+        '/api/user/health',
       ]);
       // The host's own container came up healthy: its check is that wrangler accepts a connection.
       expect(await serviceHealth(scaffold.projectDir, liveProject!, 'worker-tenant')).toBe('healthy');
@@ -659,6 +663,37 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       ).toEqual([]);
     },
     14 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    'each public backend answers under its own area alone, and one with no public address nowhere [positive + negative]',
+    async () => {
+      const get = async (pathname: string): Promise<{ status: number; type: string; body: string }> => {
+        const response = await fetch(`${started!.origin}${pathname}`);
+        return {
+          status: response.status,
+          type: response.headers.get('content-type') ?? '',
+          body: (await response.text()).slice(0, 500),
+        };
+      };
+      // Traefik forwards a path unchanged and a backend serves its own prefix alone, so a 200 under an area comes from
+      // that area's backend: the nested one is not its parent's.
+      for (const area of ['/api/user', '/api/ops', '/api/user/billing']) {
+        const greeting = await get(`${area}/v1/greeting?name=Ada`);
+        expect(greeting, `GET ${area}/v1/greeting`).toMatchObject({ status: 200, body: expect.stringContaining('Ada') as string });
+      }
+      // The worker `edge` runs, so a path that finds no backend is not one that is down.
+      expect(await serviceHealth(scaffold.projectDir, liveProject!, 'worker-edge')).toBe('healthy');
+      // Every backend answers JSON, its 404 included; Traefik and a website do not.
+      for (const pathname of ['/api/userx/health', '/api/user/billingx/health', '/api/edge/health', '/edge/edge/health', '/health']) {
+        const answer = await get(pathname);
+        const parent = pathname.startsWith('/api/user/');
+        expect(answer.status, `GET ${pathname}: ${answer.body}`).toBe(404);
+        if (parent) expect(answer.body, 'the parent area answers a path no nested area takes').toContain('not_found');
+        else expect(answer.type, `GET ${pathname} reached a backend: ${answer.body}`).not.toContain('json');
+      }
+    },
+    3 * 60_000,
   );
 
   it.skipIf(skip)(
@@ -823,7 +858,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
           `${service} without the host's config did not start:\n${recreated.output.slice(-2000)}`,
         ).toBe(0);
         // Healthy and routed: the caller itself is up.
-        const health = `/edge/${CALLER}/health`;
+        const health = `${CALLER_PREFIX}/health`;
         await waitForRoutedHealth(started!.origin, [health], { timeoutMs: 3 * 60_000 });
         const call = await callHostProbe(started!.origin, 'unhosted', 'first');
         const logs = await runCommand('docker', ['compose', '-p', liveProject!, 'logs', '--no-color', service], {
