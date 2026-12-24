@@ -92,7 +92,7 @@ function addCall(doc: Document, entry: YAMLMap, type: Component['type'], api: st
     entry.set('calls', doc.createNode([api]));
     return;
   }
-  if ((calls.toJSON() as unknown[]).includes(api)) return;
+  if (calls.toJSON().includes(api)) return;
   calls.add(doc.createNode(api));
   // Prettier breaks a long flow list its own way; a block list has one form.
   calls.flow = false;
