@@ -21,13 +21,13 @@ import type { Env } from '#/env.js';
  * and run the product's setup; any other call on it writes nothing and returns `NotSetUp`. While the create runs the
  * object is creating (`isCreating()`): the setup may call the shell's helpers and storage, but not the class's methods.
  * Its start, in the constructor, brings a set-up object's schema to the newest migration, then starts its scheduler.
- * `eraseObject()` deletes everything it holds, `restoreObject()` takes its storage back to an earlier point, and
- * `objectStatus()` reports its schema version, its bookmarks and its scheduler.
+ * `eraseObject()` deletes everything it holds, for good in a class that sets `eraseForGood`; `restoreObject()` takes
+ * its storage back to an earlier point; and `objectStatus()` reports its versions, its bookmarks and its scheduler.
  *
  * The scheduler (`@galanov-and-co/do-scheduler`) is the object's one alarm owner: the shell's `alarm()` delegates to
  * it. A class that declares its own `alarm()` fails its constructor, and one with a class field named `alarm` fails
- * its start. A class schedules and reads its tasks through this
- * file's `scheduleTask()`, `cancelTask()` and `readTask()`, never through the object, so no RPC caller reaches them.
+ * its start. A class schedules and reads its tasks through this file's `scheduleTask()`, `cancelTask()` and
+ * `readTask()`, never through the object, so no RPC caller reaches them.
  */
 
 /** A class's migrations, as drizzle-kit's `migrations.js` in `drizzle/<Class>/` exports them. */
@@ -67,6 +67,11 @@ interface ShellOptionsBase<Self> {
    * `eraseObject()` and when the setup throws, so it must accept data that was never created.
    */
   readonly deleteExternal?: (object: Self) => Promise<void> | void;
+  /**
+   * Whether an erased object stays erased: every later call then returns `Gone`, `createObject()` included. Left out,
+   * an erased object can be created again. A name that will be used again needs it left out.
+   */
+  readonly eraseForGood?: boolean;
 }
 
 /**
@@ -93,6 +98,18 @@ export function isNotSetUp(value: unknown): value is NotSetUp {
   return (
     typeof value === 'object' && value !== null && (value as Partial<NotSetUp>).notSetUp === true
   );
+}
+
+/** The result of a call on an object erased for good (`eraseForGood`): it did nothing, and no later call will. */
+export interface Gone {
+  readonly gone: true;
+  /** The method called. */
+  readonly method: string;
+}
+
+/** Whether `value` is the result of a call on an object erased for good. */
+export function isGone(value: unknown): value is Gone {
+  return typeof value === 'object' && value !== null && (value as Partial<Gone>).gone === true;
 }
 
 /** A point in the object's history, recorded just before a migration ran on it. */
@@ -180,6 +197,9 @@ export const GUARDED = Symbol('guarded');
 /** The storage key of the set-up mark. */
 const SET_UP_KEY = '__object_set_up';
 
+/** The storage key of the mark an erase for good leaves. */
+const ERASED_KEY = '__object_erased';
+
 /** The storage key of the bookmarks recorded before migrations, newest first, and how many it holds. */
 const BOOKMARKS_KEY = '__object_bookmarks';
 const BOOKMARKS_KEPT = 5;
@@ -203,9 +223,11 @@ interface ShellState {
   /** Creates a scheduler for the object from its class's tasks and options. */
   readonly newScheduler: () => Scheduler<string>;
   setUp: boolean;
-  /** The `createObject()` in flight, which a concurrent one and an alarm await. */
+  /** Whether the object was erased for good. */
+  gone: boolean;
+  /** The `createObject()` in flight, which a concurrent one, an erase for good and an alarm await. */
   creating?: Promise<void>;
-  /** The `eraseObject()` in flight, which a concurrent create and an alarm await. */
+  /** The `eraseObject()` in flight, which a concurrent create, a second erase for good and an alarm await. */
   erasing?: Promise<void>;
   /** The `restoreObject()` in flight, set until the object restarts unless it failed; every other call is refused. */
   restoring?: Promise<Restored>;
@@ -222,8 +244,11 @@ const UNWRAPPED = new Set<PropertyKey>(['constructor']);
 /** The shell's own `alarm()` checks the guard itself and is never wrapped; a class's own `alarm()` is refused. */
 const SHELL_ALARM = 'alarm';
 
-/** The methods that pass the guard on an object not set up. */
+/** The methods that pass the guard on an object not set up; `ERASE` too in a class that erases for good. */
 const ON_NOT_SET_UP = new Set(['createObject', 'restoreObject']);
+
+/** The method that passes the guard on an object erased for good. */
+const ERASE = 'eraseObject';
 
 /** The type-only key of the class's task names, which `scheduleTask()`, `cancelTask()` and `readTask()` read from its type. */
 declare const TASK_NAMES: unique symbol;
@@ -262,6 +287,7 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
       scheduler: newScheduler(),
       newScheduler,
       setUp: false,
+      gone: false,
     });
     void ctx
       .blockConcurrencyWhile(async () => {
@@ -271,7 +297,7 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
           throw new AlarmOnObjectClassError(this.constructor.name);
         }
         const state = stateOf(this);
-        state.setUp = ctx.storage.kv.get(SET_UP_KEY) === true;
+        readMarks(state, ctx);
         let pending = false;
         if (state.setUp) {
           await upgradeSchema(this, ctx);
@@ -288,26 +314,33 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
   /**
    * Sets the object up: creates its schema, runs the product's setup, then marks it set up. On an object already set
    * up it does nothing; a call while another is in flight awaits that one, and a call during an erase sets the object
-   * up after it. Until it returns, other calls return `NotSetUp`. If the setup throws, the object is cleared and stays
-   * not set up, and the error is rethrown.
+   * up after it, unless that erase is for good. Until it returns, other calls return `NotSetUp`. If the setup throws,
+   * the object is cleared and stays not set up, and the error is rethrown.
    */
-  async createObject(): Promise<void> {
+  async createObject(): Promise<NotSetUp | Gone | undefined> {
     const state = stateOf(this);
     await state.erasing?.catch(() => undefined);
-    if (state.setUp) return;
+    if (state.gone) return gone('createObject');
+    if (state.setUp) return undefined;
     state.creating ??= setUpObject(state, this.ctx).finally(() => {
       state.creating = undefined;
     });
-    return state.creating;
+    await state.creating;
+    return undefined;
   }
 
   /**
    * Deletes what the object made outside itself, its alarm and all its storage; it is then not set up. From its start
    * other calls return `NotSetUp`, and a `createObject()` waits for it. If a delete throws, the object stays set up.
+   *
+   * In a class with `eraseForGood` the object then returns `Gone` to every call but this one, which does nothing more.
+   * There it also takes an object not set up, waiting for a create in flight, so an erase can be repeated and a create
+   * that comes late finds `Gone`.
    */
   async eraseObject(): Promise<void> {
     const state = stateOf(this);
-    state.erasing = eraseSetUp(state, this.ctx).finally(() => {
+    if (state.gone) return;
+    state.erasing ??= eraseSetUp(state, this.ctx).finally(() => {
       state.erasing = undefined;
     });
     return state.erasing;
@@ -322,7 +355,7 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
    * An object not set up takes a bookmark only, so a restore to before it was created can be undone. During a create or
    * an erase it returns `NotSetUp`. What the object made outside itself is not restored.
    */
-  async restoreObject(point: RestorePoint): Promise<Restored | NotSetUp> {
+  async restoreObject(point: RestorePoint): Promise<Restored | NotSetUp | Gone> {
     const state = stateOf(this);
     checkRestorePoint(point);
     const busy = state.creating !== undefined || state.erasing !== undefined;
@@ -467,15 +500,26 @@ async function setUpObject(state: ShellState, ctx: DurableObjectState): Promise<
   state.setUp = true;
 }
 
-/** `eraseObject()`'s work: refuses other calls from its start, and on a failure leaves the object set up. */
+/**
+ * `eraseObject()`'s work: refuses other calls from its start, and on a failure leaves the object as its storage says.
+ * Only an erase for good comes here on an object not set up, or during its create.
+ */
 async function eraseSetUp(state: ShellState, ctx: DurableObjectState): Promise<void> {
+  await state.creating?.catch(() => undefined);
+  const external = state.setUp;
   state.setUp = false;
   try {
-    await erase(state, ctx, { carryOn: false });
+    await erase(state, ctx, { external, forGood: state.options.eraseForGood });
   } catch (error) {
-    state.setUp = ctx.storage.kv.get(SET_UP_KEY) === true;
+    readMarks(state, ctx);
     throw error;
   }
+}
+
+/** Reads from storage whether the object is set up, and whether it was erased for good. */
+function readMarks(state: ShellState, ctx: DurableObjectState): void {
+  state.gone = ctx.storage.kv.get(ERASED_KEY) === true;
+  state.setUp = ctx.storage.kv.get(SET_UP_KEY) === true;
 }
 
 /** Throws unless `point` is a bookmark, or a time in the history Cloudflare keeps, and not both. */
@@ -522,22 +566,33 @@ async function setRestore(
 /**
  * The shell's one erase, and its only `deleteAll()`: the product's external delete, then the alarm and all storage,
  * then a fresh scheduler, which keeps none of the old one's table state or alarm time; the object is then not set up.
- * A failing external delete stops it, or with `carryOn` is returned once the rest ran.
+ * A failing external delete stops it, or with `carryOn` is returned once the rest ran. `external: false` leaves the
+ * external delete out, and `forGood` leaves the erased mark.
  */
 async function erase(
   state: ShellState,
   ctx: DurableObjectState,
-  { carryOn }: { carryOn: boolean },
+  {
+    external = true,
+    carryOn,
+    forGood,
+  }: { external?: boolean; carryOn?: boolean; forGood?: boolean },
 ): Promise<unknown> {
   let deleteError: unknown;
   try {
-    await state.options.deleteExternal?.(state.object);
+    if (external) await state.options.deleteExternal?.(state.object);
   } catch (error) {
     if (!carryOn) throw error;
     deleteError = error;
   }
   await ctx.storage.deleteAlarm();
-  await ctx.storage.deleteAll();
+  const deleted = ctx.storage.deleteAll();
+  if (forGood === true) {
+    // With no `await` since `deleteAll()`, storage keeps the two together: a crash leaves both or neither.
+    ctx.storage.kv.put(ERASED_KEY, true);
+    state.gone = true;
+  }
+  await deleted;
   state.scheduler = state.newScheduler();
   state.setUp = false;
   return deleteError;
@@ -545,6 +600,10 @@ async function erase(
 
 function notSetUp(method: string): NotSetUp {
   return { notSetUp: true, method };
+}
+
+function gone(method: string): Gone {
+  return { gone: true, method };
 }
 
 /**
@@ -590,14 +649,21 @@ function guardPrototypes(instance: object): void {
 type Method = (this: object, ...args: unknown[]) => unknown;
 
 /**
- * The wrapper: on an object not set up, the typed result (a 404 for `fetch`); otherwise, while the scheduler's start
- * left the alarm's re-arm pending, the re-arm and then the method; with nothing pending, the method, called directly.
+ * The wrapper: on an object not set up or erased for good, the typed result (a 404 or a 410 for `fetch`); otherwise,
+ * while the scheduler's start left the alarm's re-arm pending, the re-arm and then the method; with nothing pending, the method, called directly.
  * The re-arm clears its mark before its first await, so a method the call reaches inside itself is called directly.
  */
 function guard(name: string, method: Method): Method {
   const wrapper = function (this: object, ...args: unknown[]): unknown {
     const state = stateOf(this);
-    if (state.restoring !== undefined || (!state.setUp && !ON_NOT_SET_UP.has(name))) {
+    if (state.gone && name !== ERASE) {
+      return name === 'fetch' ? Response.json(gone(name), { status: 410 }) : gone(name);
+    }
+    const accepted =
+      state.setUp ||
+      ON_NOT_SET_UP.has(name) ||
+      (name === ERASE && state.options.eraseForGood === true);
+    if (state.restoring !== undefined || !accepted) {
       return name === 'fetch' ? Response.json(notSetUp(name), { status: 404 }) : notSetUp(name);
     }
     if (state.scheduler.rearmPending) {

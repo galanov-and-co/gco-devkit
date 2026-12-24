@@ -5,7 +5,12 @@ import { standInPointInTime } from './helpers/bookmarks.js';
 
 import type { Env } from '@/env';
 import { countItems } from '@/example';
-import { ObjectShell, scheduleTask, type ClassMigrations } from '@/object-shell';
+import {
+  ObjectShell,
+  scheduleTask,
+  type ClassMigrations,
+  type ObjectShellOptions,
+} from '@/object-shell';
 
 /**
  * The shell tests' classes: test-only, exported by `tests/entry.ts` and bound by the test config. The test and the
@@ -64,7 +69,11 @@ export const OK_DELAY_MS = 60_000;
  * finished, and its `ok` task records its name.
  */
 export class HookedObject extends ObjectShell<'ok', HookedObject> {
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(
+    ctx: DurableObjectState,
+    env: Env,
+    options?: Partial<ObjectShellOptions<'ok', HookedObject>>,
+  ) {
     const name = ctx.id.name ?? ctx.id.toString();
     super(ctx, env, {
       name: 'HookedObject',
@@ -107,6 +116,7 @@ export class HookedObject extends ObjectShell<'ok', HookedObject> {
         if (name.startsWith('held-erase')) await outsideCall(name, 'external delete failed');
         external.delete(name);
       },
+      ...options,
     });
     standInPointInTime(ctx.storage);
   }
@@ -120,6 +130,17 @@ export class HookedObject extends ObjectShell<'ok', HookedObject> {
       0,
     );
     return this.ctx.storage.sql.exec('SELECT 1 FROM example__item').toArray().length;
+  }
+}
+
+/** A `HookedObject` whose erase is for good. */
+export class ForGoodObject extends HookedObject {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env, { name: 'ForGoodObject', eraseForGood: true });
+  }
+
+  fetch(): Response {
+    return new Response('here');
   }
 }
 
