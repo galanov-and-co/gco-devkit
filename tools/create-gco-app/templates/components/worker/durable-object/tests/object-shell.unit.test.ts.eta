@@ -3,6 +3,7 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
+import { pointInTime, resetPointInTime } from './helpers/bookmarks.js';
 import {
   calls,
   external,
@@ -12,6 +13,8 @@ import {
   OK_DELAY_MS,
   SPEND_CAP_MESSAGE,
   upgrade,
+  type HookedObject,
+  type UpgradeObject,
 } from './shell-objects.js';
 
 <% /* import-x/order sorts the two `@/` imports by path, so the class's comes first when its stem sorts first. */ -%>
@@ -23,6 +26,7 @@ import {
 <% } -%>
 import {
   AccessorOnObjectClassError,
+  currentBookmark,
   GUARDED,
   isCreating,
   isNotSetUp,
@@ -31,6 +35,7 @@ import {
   shellHooks,
   SpendLimitError,
   type ClassMigrations,
+  type RestorePoint,
 } from '@/object-shell';
 <% if (!classFirst) { -%>
 <%~ classImport %>
@@ -58,6 +63,7 @@ function useHooks(): void {
 }
 
 afterEach(() => {
+  resetPointInTime();
   upgrade.migrations = exampleMigrations;
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -237,6 +243,243 @@ describe('upgrade', () => {
     expect((await stub.objectStatus()).schema).toEqual({ when: second!.when + 1000, tag: null });
     expect(migrated).toEqual([]);
   });
+});
+
+/** A log line, with the fields the tests read. */
+interface Line {
+  readonly event?: string;
+  readonly bookmark?: string;
+  readonly at?: number;
+  readonly migration?: string;
+}
+
+/** What was logged since `captureLogs()`. */
+const logged: Line[] = [];
+
+/** Keeps the console quiet and its lines in `logged`. */
+function captureLogs(): void {
+  logged.length = 0;
+  for (const method of ['info', 'log', 'warn', 'error'] as const) {
+    vi.spyOn(console, method).mockImplementation((line) => logged.push(line as Line));
+  }
+}
+
+function linesOf(event: string): Line[] {
+  return logged.filter((line) => line.event === event);
+}
+
+describe('bookmarks', () => {
+  beforeEach(captureLogs);
+
+  /** An object created with the class's first migration only. */
+  async function atFirst(name: string): Promise<DurableObjectStub<UpgradeObject>> {
+    upgrade.migrations = cut(1);
+    const stub = env.UPGRADE_OBJECT.get(env.UPGRADE_OBJECT.idFromName(name));
+    await stub.createObject();
+    return stub;
+  }
+
+  it('a start with a migration to run records and logs one bookmark first; a create and a start with none record nothing', async () => {
+    const stub = await atFirst('bookmark-one');
+    expect((await stub.objectStatus()).bookmarks).toEqual([]);
+
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const { bookmarks } = await stub.objectStatus();
+    expect(bookmarks).toHaveLength(1);
+    expect(bookmarks[0]).toMatchObject({ migration: second!.tag });
+    expect(bookmarks[0]!.bookmark).toMatch(/^bookmark-\d+$/);
+    expect(Math.abs(Date.now() - bookmarks[0]!.at)).toBeLessThan(60_000);
+    expect(linesOf('object_bookmark')).toMatchObject([
+      { objectName: 'bookmark-one', ...bookmarks[0] },
+    ]);
+
+    await evictDurableObject(stub);
+    expect((await stub.objectStatus()).bookmarks).toEqual(bookmarks);
+    expect(linesOf('object_bookmark')).toHaveLength(1);
+  });
+
+  it('a migration that fails at each of ten starts keeps the bookmark of the first', async () => {
+    const stub = await atFirst('bookmark-failing');
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const [earlier] = (await stub.objectStatus()).bookmarks;
+
+    upgrade.migrations = withFailingThird();
+    await evictDurableObject(stub);
+    const failing = env.UPGRADE_OBJECT.idFromName('bookmark-failing');
+    // Each failed start resets the object, so the next call starts it again.
+    for (let start = 0; start < 10; start++) {
+      await expect(env.UPGRADE_OBJECT.get(failing).objectStatus()).rejects.toThrow();
+    }
+    expect(linesOf('object_schema_upgrade_failed')).toHaveLength(10);
+    const recorded = linesOf('object_bookmark').filter((l) => l.migration === '0002_failing');
+    expect(recorded).toHaveLength(1);
+
+    upgrade.migrations = exampleMigrations;
+    const { bookmarks } = await env.UPGRADE_OBJECT.get(failing).objectStatus();
+    expect(bookmarks).toEqual([
+      { bookmark: recorded[0]!.bookmark, at: recorded[0]!.at, migration: '0002_failing' },
+      earlier,
+    ]);
+  });
+
+  it('a sixth bookmark drops the oldest', async () => {
+    const stub = await atFirst('bookmark-kept');
+    await runInDurableObject(stub, (_instance, state) => {
+      const entry = (n: number) => ({ bookmark: `old-${n}`, at: n, migration: `old-${n}` });
+      state.storage.kv.put('__object_bookmarks', [5, 4, 3, 2, 1].map(entry));
+    });
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const { bookmarks } = await stub.objectStatus();
+    expect(bookmarks.map((b) => b.migration)).toEqual([
+      second!.tag,
+      'old-5',
+      'old-4',
+      'old-3',
+      'old-2',
+    ]);
+  });
+
+  it('a bookmark that cannot be read is one log line, and the migration runs', async () => {
+    const stub = await atFirst('bookmark-unavailable');
+    pointInTime.currentFails = new Error('no history here');
+    upgrade.migrations = exampleMigrations;
+    await evictDurableObject(stub);
+    const status = await stub.objectStatus();
+    expect(status.schema?.tag).toBe(second!.tag);
+    expect(status.bookmarks).toEqual([]);
+    expect(linesOf('object_bookmark_unavailable')).toMatchObject([
+      { migration: second!.tag, error: 'Error: no history here' },
+    ]);
+  });
+});
+
+describe('restore', () => {
+  useHooks();
+  beforeEach(captureLogs);
+
+  function hooked(name: string): DurableObjectStub<HookedObject> {
+    return env.HOOKED_OBJECT.get(env.HOOKED_OBJECT.idFromName(name));
+  }
+
+  it('currentBookmark() is the bookmark of the object now', async () => {
+    const bookmark = await runInDurableObject(hooked('restore-current'), (instance) =>
+      currentBookmark(instance),
+    );
+    expect(bookmark).toMatch(/^bookmark-\d+$/);
+  });
+
+  it.each([
+    ['a bookmark', () => ({ bookmark: 'saved' }), 'saved'],
+    ['a time', (now: number) => ({ time: now - 60_000 }), undefined],
+  ] as const)(
+    'to %s sets that point, answers with and logs the bookmark that undoes it, then restarts the object',
+    async (kind, pointAt, expected) => {
+      const stub = hooked(`restore-${kind}`);
+      await stub.createObject();
+      const point = pointAt(Date.now()) as RestorePoint;
+      const target = expected ?? `bookmark-at-${point.time!}`;
+      starts.length = 0;
+
+      expect(await stub.restoreObject(point)).toEqual({ undoBookmark: `undo-${target}` });
+      expect(pointInTime.restores).toEqual([target]);
+      expect(linesOf('object_restore')).toMatchObject([
+        { objectName: `restore-${kind}`, bookmark: target, undoBookmark: `undo-${target}` },
+      ]);
+      expect(starts).toEqual([]);
+      expect(await stub.write('before the restart')).toEqual({ notSetUp: true, method: 'write' });
+
+      // The restart breaks the stub, as any `abort()` does: the next call takes a new one.
+      await vi.waitFor(async () => expect(await hooked(`restore-${kind}`).write('after')).toBe(1), {
+        timeout: 5000,
+      });
+      expect(starts).toEqual(['HookedObject']);
+    },
+  );
+
+  it('a restore refuses other calls, a second restore and the alarm from its start; when Cloudflare refuses the bookmark the object answers again', async () => {
+    clockAhead();
+    const name = 'restore-held-scheduled-due';
+    const stub = hooked(name);
+    await stub.createObject();
+    let release = (): void => undefined;
+    pointInTime.hold = new Promise((resolve) => (release = resolve));
+    pointInTime.restoreFails = new Error('no such bookmark');
+    const outcome = await runInDurableObject(stub, async (instance) => {
+      const restore = instance.restoreObject({ bookmark: 'unknown' }).catch(String);
+      const alarm = instance.alarm();
+      const during = [
+        instance.write('during'),
+        await instance.createObject(),
+        await instance.restoreObject({ bookmark: 'second' }),
+        await instance.eraseObject(),
+        await scheduleTask(instance, 'ok', { at: Date.now() }),
+      ];
+      const ran = calls.tasks.includes(name);
+      release();
+      const answer = await restore;
+      await alarm;
+      return { during, ran, answer };
+    });
+    expect(outcome).toEqual({
+      during: ['write', 'createObject', 'restoreObject', 'eraseObject', 'scheduleTask'].map(
+        (method) => ({ notSetUp: true, method }),
+      ),
+      ran: false,
+      answer: 'Error: no such bookmark',
+    });
+    expect(pointInTime.restores).toEqual([]);
+    expect(calls.tasks).toContain(name);
+    expect(await stub.write('after')).toBe(1);
+  });
+
+  it('an object not set up takes a bookmark, so a restore to before it was created can be undone', async () => {
+    const stub = hooked('restore-not-set-up');
+    expect(await stub.restoreObject({ bookmark: 'undo' })).toEqual({ undoBookmark: 'undo-undo' });
+    expect(pointInTime.restores).toEqual(['undo']);
+  });
+
+  it.each([
+    ['a time in the future', () => ({ time: Date.now() + 60_000 })],
+    ['a time over 30 days ago', () => ({ time: Date.now() - 30 * 86_400_000 - 60_000 })],
+    ['a time that is no number', () => ({ time: Number.NaN })],
+    ['both a bookmark and a time', () => ({ bookmark: 'a', time: Date.now() })],
+    ['neither', () => ({})],
+    ['an empty bookmark', () => ({ bookmark: '' })],
+  ])('refuses %s, with nothing set', async (what, point) => {
+    const stub = hooked(`restore-refused-${what}`);
+    await stub.createObject();
+    await expect(stub.restoreObject(point() as RestorePoint)).rejects.toThrow('restoreObject()');
+    expect(pointInTime.restores).toEqual([]);
+    expect(await stub.write('still there')).toBe(1);
+  });
+
+  it.each([
+    ['a time on an object not set up', 'restore-refused-time', false, { time: 0 }],
+    ['any restore during a create', 'held-create-restore', false, { bookmark: 'a' }],
+    ['any restore during an erase', 'held-erase-restore', true, { bookmark: 'a' }],
+  ] as const)(
+    'answers "not set up" to %s, with nothing set',
+    async (_what, name, created, point) => {
+      const stub = hooked(name);
+      if (created) await stub.createObject();
+      const outside = created
+        ? stub.eraseObject()
+        : name.startsWith('held')
+          ? stub.createObject()
+          : undefined;
+      if (outside !== undefined) await vi.waitFor(() => expect(held.has(name)).toBe(true));
+      const at = 'time' in point ? { time: Date.now() - 1000 } : point;
+      expect(await stub.restoreObject(at)).toEqual({ notSetUp: true, method: 'restoreObject' });
+      if (outside !== undefined) {
+        await runInDurableObject(stub, () => held.get(name)!(false));
+        await outside;
+      }
+      expect(pointInTime.restores).toEqual([]);
+    },
+  );
 });
 
 describe('create', () => {
@@ -501,6 +744,7 @@ describe('guard', () => {
       'eraseObject',
       'objectStatus',
       'resetSchedulerBreaker',
+      'restoreObject',
     ]);
   });
 
@@ -589,6 +833,7 @@ describe('erase', () => {
     const alarm = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
     expect(await stub.objectStatus()).toEqual({
       schema: { when: second!.when, tag: second!.tag },
+      bookmarks: [],
       nextAlarm: alarm,
       paused: false,
       trip: null,

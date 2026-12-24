@@ -21,7 +21,8 @@ import type { Env } from '#/env.js';
  * and run the product's setup; any other call on it writes nothing and returns `NotSetUp`. While the create runs the
  * object is creating (`isCreating()`): the setup may call the shell's helpers and storage, but not the class's methods.
  * Its start, in the constructor, brings a set-up object's schema to the newest migration, then starts its scheduler.
- * `eraseObject()` deletes everything it holds, and `objectStatus()` reports its schema version and its scheduler.
+ * `eraseObject()` deletes everything it holds, `restoreObject()` takes its storage back to an earlier point, and
+ * `objectStatus()` reports its schema version, its bookmarks and its scheduler.
  *
  * The scheduler (`@galanov-and-co/do-scheduler`) is the object's one alarm owner: the shell's `alarm()` delegates to
  * it. A class that declares its own `alarm()` fails its constructor, and one with a class field named `alarm` fails
@@ -94,13 +95,37 @@ export function isNotSetUp(value: unknown): value is NotSetUp {
   );
 }
 
+/** A point in the object's history, recorded just before a migration ran on it. */
+export interface MigrationBookmark {
+  /** Cloudflare's point-in-time bookmark, which `restoreObject()` takes for 30 days. */
+  readonly bookmark: string;
+  /** When it was recorded, in Unix ms. */
+  readonly at: number;
+  /** The tag of the first migration about to run. */
+  readonly migration: string;
+}
+
+/** The point `restoreObject()` goes back to: a bookmark, or a time in Unix ms within the last 30 days. */
+export type RestorePoint =
+  | { readonly bookmark: string; readonly time?: undefined }
+  | { readonly time: number; readonly bookmark?: undefined };
+
+/** `restoreObject()`'s answer once the restore is set. */
+export interface Restored {
+  /** The bookmark that undoes the restore, given to another `restoreObject()`. */
+  readonly undoBookmark: string;
+}
+
 /**
- * `objectStatus()`'s answer: the schema version, and the scheduler's status (the next alarm, the pause, a trip with its
- * recorded version, and the failed tasks) in the shape do-scheduler's `logSweepSummary` takes.
+ * `objectStatus()`'s answer: the schema version, the recent bookmarks, and the scheduler's status (the next alarm, the
+ * pause, a trip with its recorded version, the failed tasks and the tasks being retried) in the shape do-scheduler's
+ * `logSweepSummary` takes.
  */
 export interface ObjectStatus extends SchedulerStatus {
   /** The newest migration applied: its journal `when` and tag, or null when the class has none. */
   readonly schema: { readonly when: number; readonly tag: string | null } | null;
+  /** The bookmarks recorded before the last migrations, newest first, at most 5. */
+  readonly bookmarks: readonly MigrationBookmark[];
 }
 
 /** A class declared a `get` or `set` accessor, an entry point the guard cannot wrap: declare a method instead. */
@@ -120,6 +145,14 @@ export class AlarmOnObjectClassError extends Error {
   constructor(className: string) {
     super(`${className}.alarm is declared; the scheduler owns the alarm: schedule a task instead`);
     this.name = 'AlarmOnObjectClassError';
+  }
+}
+
+/** `restoreObject()` was given no point it can go back to; nothing was set. */
+export class RestorePointError extends Error {
+  constructor(problem: string) {
+    super(`restoreObject() takes a bookmark, or a time in the last 30 days: ${problem}`);
+    this.name = 'RestorePointError';
   }
 }
 
@@ -147,6 +180,16 @@ export const GUARDED = Symbol('guarded');
 /** The storage key of the set-up mark. */
 const SET_UP_KEY = '__object_set_up';
 
+/** The storage key of the bookmarks recorded before migrations, newest first, and how many it holds. */
+const BOOKMARKS_KEY = '__object_bookmarks';
+const BOOKMARKS_KEPT = 5;
+
+/** How far back Cloudflare keeps an object's history. */
+const HISTORY_MS = 30 * 86_400_000;
+
+/** How long the restored object's restart waits, so that `restoreObject()`'s answer has left it. */
+const RESTART_DELAY_MS = 1_000;
+
 /** Each instance's state, read by the wrapper and this file's functions; never an instance field, which RPC refuses. */
 interface ShellState {
   readonly name: string;
@@ -154,6 +197,7 @@ interface ShellState {
   readonly options: ShellOptionsBase<unknown>;
   /** The object, which the hooks and the task handlers are given. */
   readonly object: unknown;
+  readonly ctx: DurableObjectState;
   /** The object's scheduler; the erase helper replaces it with a fresh one. */
   scheduler: Scheduler<string>;
   /** Creates a scheduler for the object from its class's tasks and options. */
@@ -163,6 +207,8 @@ interface ShellState {
   creating?: Promise<void>;
   /** The `eraseObject()` in flight, which a concurrent create and an alarm await. */
   erasing?: Promise<void>;
+  /** The `restoreObject()` in flight, set until the object restarts unless it failed; every other call is refused. */
+  restoring?: Promise<Restored>;
 }
 
 const states = new WeakMap<object, ShellState>();
@@ -176,8 +222,8 @@ const UNWRAPPED = new Set<PropertyKey>(['constructor']);
 /** The shell's own `alarm()` checks the guard itself and is never wrapped; a class's own `alarm()` is refused. */
 const SHELL_ALARM = 'alarm';
 
-/** The method that passes the guard on an object not set up. */
-const CREATE = 'createObject';
+/** The methods that pass the guard on an object not set up. */
+const ON_NOT_SET_UP = new Set(['createObject', 'restoreObject']);
 
 /** The type-only key of the class's task names, which `scheduleTask()`, `cancelTask()` and `readTask()` read from its type. */
 declare const TASK_NAMES: unique symbol;
@@ -212,6 +258,7 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
       migrations: options.migrations,
       options: options as ShellOptionsBase<unknown>,
       object: this,
+      ctx,
       scheduler: newScheduler(),
       newScheduler,
       setUp: false,
@@ -267,7 +314,28 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
   }
 
   /**
-   * The object's schema version and its scheduler's status, in the shape do-scheduler's `logSweepSummary` takes. It
+   * Takes the object's whole storage back to `point`, then restarts the object, which starts from that state: its
+   * migrations since then run again. From its start every other call returns `NotSetUp`, as during an erase, so nothing
+   * is written that the restore would lose; if Cloudflare refuses the point, the object answers as before and the error
+   * is rethrown. The answer, also logged, holds the bookmark that undoes the restore.
+   *
+   * An object not set up takes a bookmark only, so a restore to before it was created can be undone. During a create or
+   * an erase it returns `NotSetUp`. What the object made outside itself is not restored.
+   */
+  async restoreObject(point: RestorePoint): Promise<Restored | NotSetUp> {
+    const state = stateOf(this);
+    checkRestorePoint(point);
+    const busy = state.creating !== undefined || state.erasing !== undefined;
+    if (busy || (!state.setUp && point.bookmark === undefined)) return notSetUp('restoreObject');
+    state.restoring = setRestore(state, this.ctx, point).catch((error: unknown) => {
+      state.restoring = undefined;
+      throw error;
+    });
+    return state.restoring;
+  }
+
+  /**
+   * The object's schema version, bookmarks and scheduler status, in the shape do-scheduler's `logSweepSummary` takes. It
    * writes nothing; as the first call after a start it performs the start's pending re-arm, as every call does.
    */
   async objectStatus(): Promise<ObjectStatus> {
@@ -275,7 +343,7 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
     const when = lastApplied(this.ctx);
     const entry = state.migrations.journal.entries.find((e) => e.when === when);
     const schema = when === undefined ? null : { when, tag: entry?.tag ?? null };
-    return { schema, ...(await state.scheduler.status()) };
+    return { ...(await state.scheduler.status()), schema, bookmarks: bookmarksOf(this.ctx) };
   }
 
   /**
@@ -287,14 +355,15 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
   }
 
   /**
-   * Delegates to the scheduler, the object's one alarm owner. An alarm first awaits the erase in flight, then the
-   * create in flight: on an object then not set up it does nothing and leaves no alarm; after an erase that failed,
-   * the object is still set up and the scheduler runs the wake.
+   * Delegates to the scheduler, the object's one alarm owner. An alarm first awaits the erase, the create or the restore
+   * in flight: on an object then not set up it does nothing and leaves no alarm; after an erase or a restore that
+   * failed, the object is still set up and the scheduler runs the wake.
    */
   async alarm(): Promise<void> {
     const state = stateOf(this);
     await state.erasing?.catch(() => undefined);
     await state.creating?.catch(() => undefined);
+    await state.restoring?.catch(() => undefined);
     if (!state.setUp) return;
     await state.scheduler.alarm();
   }
@@ -368,6 +437,14 @@ export function isCreating(object: object): boolean {
   return state.creating !== undefined && !state.setUp;
 }
 
+/**
+ * The object's bookmark now, to save before a restore: `restoreObject()` goes back to it. Cloudflare keeps no history in
+ * local development, where this throws. A module function, not a member of the object, so no RPC caller reaches it.
+ */
+export async function currentBookmark(object: object): Promise<string> {
+  return stateOf(object).ctx.storage.getCurrentBookmark();
+}
+
 /** Creates the schema, runs the setup and writes the mark; on a failure erases the object and throws the error. */
 async function setUpObject(state: ShellState, ctx: DurableObjectState): Promise<void> {
   try {
@@ -397,6 +474,47 @@ async function eraseSetUp(state: ShellState, ctx: DurableObjectState): Promise<v
     await erase(state, ctx, { carryOn: false });
   } catch (error) {
     state.setUp = ctx.storage.kv.get(SET_UP_KEY) === true;
+    throw error;
+  }
+}
+
+/** Throws unless `point` is a bookmark, or a time in the history Cloudflare keeps, and not both. */
+function checkRestorePoint(point: RestorePoint): void {
+  // The caller may be another Worker, whose types this one cannot see.
+  const { bookmark, time } = point as { bookmark?: unknown; time?: unknown };
+  if ((bookmark === undefined) === (time === undefined)) {
+    throw new RestorePointError('give one of the two');
+  }
+  if (time === undefined) {
+    if (typeof bookmark !== 'string' || bookmark === '') {
+      throw new RestorePointError('the bookmark must be a non-empty string');
+    }
+    return;
+  }
+  const age = typeof time === 'number' ? Date.now() - time : Number.NaN;
+  if (!(age >= 0 && age <= HISTORY_MS)) throw new RestorePointError('the time is not in them');
+}
+
+/**
+ * `restoreObject()`'s work: refuses other calls from its start, sets the restore for the next start, and restarts the
+ * object once the answer has left. On a failure the object is as it was.
+ */
+async function setRestore(
+  state: ShellState,
+  ctx: DurableObjectState,
+  point: RestorePoint,
+): Promise<Restored> {
+  const wasSetUp = state.setUp;
+  state.setUp = false;
+  try {
+    const bookmark = point.bookmark ?? (await ctx.storage.getBookmarkForTime(point.time));
+    const undoBookmark = await ctx.storage.onNextSessionRestoreBookmark(bookmark);
+    log.warn('object_restore', { ...identity(state, ctx), bookmark, undoBookmark });
+    // keep-awake: one short wait, which the restart ends
+    setTimeout(() => ctx.abort('restoreObject() restarts the object'), RESTART_DELAY_MS);
+    return { undoBookmark };
+  } catch (error) {
+    state.setUp = wasSetUp;
     throw error;
   }
 }
@@ -479,7 +597,7 @@ type Method = (this: object, ...args: unknown[]) => unknown;
 function guard(name: string, method: Method): Method {
   const wrapper = function (this: object, ...args: unknown[]): unknown {
     const state = stateOf(this);
-    if (name !== CREATE && !state.setUp) {
+    if (state.restoring !== undefined || (!state.setUp && !ON_NOT_SET_UP.has(name))) {
       return name === 'fetch' ? Response.json(notSetUp(name), { status: 404 }) : notSetUp(name);
     }
     if (state.scheduler.rearmPending) {
@@ -496,9 +614,52 @@ async function createSchema(state: ShellState, ctx: DurableObjectState): Promise
   await migrate(drizzle(ctx.storage), state.migrations);
 }
 
+/** The fields that name the object in a log line. */
+function identity(
+  state: ShellState,
+  ctx: DurableObjectState,
+): { className: string; objectId: string; objectName: string | undefined } {
+  return { className: state.name, objectId: ctx.id.toString(), objectName: ctx.id.name };
+}
+
+/** The bookmarks recorded before migrations, newest first. */
+function bookmarksOf(ctx: DurableObjectState): readonly MigrationBookmark[] {
+  return ctx.storage.kv.get<readonly MigrationBookmark[]>(BOOKMARKS_KEY) ?? [];
+}
+
 /**
- * Brings a set-up object's schema to the class's newest migration: with no migrations table nothing runs; a table
- * with no row is older than any migration. A failure is logged, naming the object and the migrations being applied,
+ * Records and logs Cloudflare's bookmark of the object as it is before `migration` runs, confirmed in storage before it
+ * returns, since a failing migration rolls back and restarts the object. A migration tried again keeps the bookmark of
+ * its first try. Without a bookmark, as in local development, it logs one line: a restore by time still works.
+ */
+async function recordBookmark(
+  state: ShellState,
+  ctx: DurableObjectState,
+  migration: string,
+): Promise<void> {
+  const kept = bookmarksOf(ctx);
+  if (kept[0]?.migration === migration) return;
+  const at = Date.now();
+  let bookmark: string;
+  try {
+    bookmark = await ctx.storage.getCurrentBookmark();
+  } catch (error) {
+    log.warn('object_bookmark_unavailable', {
+      ...identity(state, ctx),
+      migration,
+      error: String(error),
+    });
+    return;
+  }
+  const recorded: MigrationBookmark = { bookmark, at, migration };
+  ctx.storage.kv.put(BOOKMARKS_KEY, [recorded, ...kept].slice(0, BOOKMARKS_KEPT));
+  await ctx.storage.sync();
+  log.info('object_bookmark', { ...identity(state, ctx), ...recorded });
+}
+
+/**
+ * Brings a set-up object's schema to the class's newest migration, once its bookmark is recorded: with no migrations
+ * table nothing runs; a table with no row is older than any migration. A failure is logged, naming the object and the migrations being applied,
  * then rethrown; drizzle's migrator rolls them all back.
  */
 async function upgradeSchema(instance: object, ctx: DurableObjectState): Promise<void> {
@@ -506,13 +667,13 @@ async function upgradeSchema(instance: object, ctx: DurableObjectState): Promise
   if (!hasMigrationsTable(ctx)) return;
   const last = lastApplied(ctx) ?? Number.NEGATIVE_INFINITY;
   const pending = state.migrations.journal.entries.filter((e) => e.when > last).map((e) => e.tag);
+  if (pending[0] === undefined) return;
+  await recordBookmark(state, ctx, pending[0]);
   try {
     await migrate(drizzle(ctx.storage), state.migrations);
   } catch (error) {
     log.error('object_schema_upgrade_failed', {
-      className: state.name,
-      objectId: ctx.id.toString(),
-      objectName: ctx.id.name,
+      ...identity(state, ctx),
       migrations: pending,
       error: String(error),
     });

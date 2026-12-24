@@ -1,6 +1,7 @@
 import type { DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite';
 
 import exampleMigrations from '../drizzle/<%= it.classes[0] %>/migrations.js';
+import { standInPointInTime } from './helpers/bookmarks.js';
 
 import type { Env } from '@/env';
 import { countItems } from '@/example';
@@ -107,6 +108,7 @@ export class HookedObject extends ObjectShell<'ok', HookedObject> {
         external.delete(name);
       },
     });
+    standInPointInTime(ctx.storage);
   }
 
   /** A domain write. */
@@ -128,6 +130,7 @@ export const upgrade: { migrations: ClassMigrations } = { migrations: exampleMig
 export class UpgradeObject extends ObjectShell {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env, { name: 'UpgradeObject', migrations: upgrade.migrations });
+    standInPointInTime(ctx.storage);
   }
 }
 
