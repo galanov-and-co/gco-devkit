@@ -22,23 +22,40 @@ Enforces strict test filename patterns and forbids `.spec` files.
 
 ### `schema-ownership` Rule
 
-Enforces that each domain module only imports from its own domain schema sub-path. Prevents cross-domain schema access
-in a modulith architecture.
+Enforces that each domain module uses only its own tables, unless a listed function needs another module's. Prevents
+cross-domain schema access in a modulith architecture.
 
 **Convention:** Files in `src/{module}/` must import from `<schemaPath>/{module}`, not from another domain's
 sub-path, for every schema path in `schemaPaths`: one per D1 database the worker binds. A re-export
 (`export { … } from`, `export * from`) is checked as an import is. An import that starts with none of them is not
-checked. Where two paths overlap, an import is checked against the longest one it starts with.
+checked. Where two paths overlap, an import is checked against the longest one it starts with. A table name in a string
+or a template, `users__profile`, is held to the same when `src/users/` exists.
 
 **Options:**
 
-| Option            | Type       | Default    | Description                                                                                               |
-| ----------------- | ---------- | ---------- | --------------------------------------------------------------------------------------------------------- |
-| `schemaPaths`     | `string[]` | (required) | Schema import prefixes, one per bound database, with no trailing `/`; ESLint refuses a config without one |
-| `allowBareImport` | `string[]` | `[]`       | Modules allowed to use a bare schema path import                                                          |
-| `exemptDirs`      | `string[]` | `[]`       | Directory names exempt from ownership check                                                               |
+| Option               | Type                  | Default    | Description                                                                                               |
+| -------------------- | --------------------- | ---------- | --------------------------------------------------------------------------------------------------------- |
+| `schemaPaths`        | `string[]`            | (required) | Schema import prefixes, one per bound database, with no trailing `/`; ESLint refuses a config without one |
+| `crossModuleQueries` | `CrossModuleQuery[]`  | `[]`       | The functions that may use other modules' tables                                                          |
+| `exemptDirs`         | `string[]`            | `[]`       | Directory names exempt from ownership check                                                               |
 
-ESLint refuses the 3.x `schemaPackage` option.
+ESLint refuses the 3.x `schemaPackage` option and the 4.x `allowBareImport`.
+
+**A listed query** is one function where a single query across modules is worth the exception:
+
+```typescript
+{
+  file: "orders/repository.ts",       // under src/
+  function: "ordersWithBuyers",       // a function at the top level of that file
+  tables: ["users__profile"],         // the other modules' tables it uses
+  reason: "one read for the order list",
+}
+```
+
+Only that function may use those tables: it names them in SQL, or the file imports them by name
+(`import { profile } from "@d1/main/schema/users"`). The export stands for the table `<module>__<export>`, case and
+underscores aside. A bare or namespace import and a re-export are always refused, and so is an entry whose function is
+gone.
 
 **Examples:**
 
@@ -60,6 +77,7 @@ A scaffolded worker reads the list from its generated bindings file, so a new bi
 import rules from '@galanov-and-co/eslint-rules';
 
 import { bindings } from './src/worker.generated.ts';
+import { crossModuleQueries } from './tests/cross-module-queries.ts';
 
 const d1Bindings = bindings.filter((binding) => binding.kind === 'd1');
 
@@ -71,7 +89,7 @@ const d1Bindings = bindings.filter((binding) => binding.kind === 'd1');
       'error',
       {
         schemaPaths: d1Bindings.map((binding) => `${binding.package}/schema`),
-        allowBareImport: [],        // modules allowed to import a bare schema path
+        crossModuleQueries, // from './tests/cross-module-queries.ts'
         exemptDirs: ['middleware', 'test-utils', 'test-config'],
       },
     ],
@@ -162,7 +180,7 @@ stray call reached, or wipe one without deleting what it made outside itself.
 | Rule | Flags | Allowed |
 | ---- | ----- | ------- |
 | `storage-in-shell` | the `storage` of `ctx` or of any `.ctx` (`ctx.storage`, `this.ctx.storage`, `object.ctx.storage`), and Drizzle's raw client, the `$client` of `db` or any `.db` (`this.db.$client`): written out (`ctx['storage']` too) or destructured (`const { storage } = this.ctx`, `const { ctx: { storage } } = this`) | anywhere in `src/object-shell.ts`; product code uses `this.db`, or the `db` of the object a hook or task is given |
-| `no-set-alarm` | every read of `setAlarm`, written out or destructured, whatever it is read from | nowhere: the scheduler package owns the alarm, so work for later is a task through the shell's `schedule()` |
+| `no-set-alarm` | every read of `setAlarm`, written out or destructured, whatever it is read from | nowhere: the scheduler package owns the alarm, so work for later is a task through the shell's `scheduleTask()` |
 | `delete-all-in-erase` | every read of `deleteAll`, written out or destructured, whatever it is read from | directly in the module function `erase` of `src/object-shell.ts`, the shell's one erase, which deletes external data and the alarm first; not a nested function or arrow inside it, not a class method. Elsewhere call `eraseObject()` |
 | `migrate-in-schema-helpers` | a value read of `migrate` imported from a Drizzle migrator (`drizzle-orm/<driver>/migrator`), named, renamed or through a namespace, read (`migrator.migrate`) or destructured (`const { migrate } = migrator`), and a re-export of it (`export { migrate } from`, `export * from`) | directly in the module functions `createSchema` and `upgradeSchema` of `src/object-shell.ts`; a type (`typeof migrate`) passes anywhere |
 
