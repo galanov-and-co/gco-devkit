@@ -29,6 +29,12 @@ inputs:
       environment, where a route difference is printed and applied.
     required: false
     default: 'false'
+  class-change:
+    description: >-
+      'true' allows a deploy that drops a Durable Object class Cloudflare holds for the Worker, or marks it deleted,
+      renamed or transferred. Without it such a deploy fails before anything uploads, on every environment.
+    required: false
+    default: 'false'
   dry-run:
     description: >-
       'true' runs `wrangler deploy --dry-run` (a Build Output release: `cf deploy --prebuilt --dry-run`) and stops: nothing is uploaded,
@@ -188,6 +194,21 @@ runs:
         READER_DIR: ${{ steps.reader.outputs.dir }}
         BUILD_OUTPUT: ${{ steps.target.outputs.layout == 'cf' && format('{0}/.cloudflare/output/v1', steps.target.outputs.deploy-dir) || '' }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
+
+    # Fails before anything uploads when the deploy would lose a Durable Object class Cloudflare holds for the Worker
+    # and `class-change` does not say so, or when those classes can't be read (class-guard.mjs). A Build Output
+    # release is a website's, which hosts no class.
+    - name: Check Durable Object classes before the deploy
+      if: inputs.dry-run != 'true' && steps.target.outputs.layout != 'cf'
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        CLASS_CHANGE: ${{ inputs.class-change }}
+        READER_DIR: ${{ steps.reader.outputs.dir }}
+      run: node "$GITHUB_ACTION_PATH/class-guard.mjs"
 
     # WHICH COMMAND. When the route guard finds nothing but the Worker version to change
     # (`command` = versions; route-guard.mjs lists what it compares: routes, cron schedules,

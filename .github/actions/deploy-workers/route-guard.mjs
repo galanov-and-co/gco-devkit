@@ -239,7 +239,7 @@ export function diffRoutes(declared, live, script) {
   return { added, removed, unchanged, foreign };
 }
 
-async function cloudflareGet(url, { fetch, token }) {
+export async function cloudflareGet(url, { fetch, token }) {
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -253,7 +253,7 @@ async function cloudflareGet(url, { fetch, token }) {
   return { status: response.status, body };
 }
 
-function apiErrors(body) {
+export function apiErrors(body) {
   const errors = body?.errors;
   return Array.isArray(errors) && errors.length > 0
     ? ` Cloudflare said: ${errors.map((e) => `${e.message} [code: ${e.code}]`).join('; ')}.`

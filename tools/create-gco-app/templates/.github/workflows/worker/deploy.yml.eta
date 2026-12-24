@@ -39,6 +39,11 @@ on:
         required: false
         type: boolean
         default: false
+      class-change:
+        description: 'Allow this deploy to drop, delete, rename or transfer a live Durable Object class. The objects of a deleted class lose their storage for good.'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -115,6 +120,7 @@ jobs:
       version: ${{ inputs.version }}
       d1-migrations: ${{ needs.d1.outputs.d1-migrations }}
       route-change: ${{ inputs.route-change }}
+      class-change: ${{ inputs.class-change }}
       # A production deploy ships only if its upload carries no pseudo-locale (gco-i18n pseudo-scan).
       enable-pseudo-scan: true
       github-environment: ${{ inputs.environment == 'production' && 'prod' || 'stg' }}

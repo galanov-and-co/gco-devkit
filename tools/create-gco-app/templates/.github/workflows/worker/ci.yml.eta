@@ -65,7 +65,7 @@ jobs:
       # A host of Durable Object classes serves no HTTP: no OpenAPI codegen and no bundle-size budget to check.
       has-openapi: false
       has-bundle-size: false
-      # Its classes' migrations: db:check-base fails a PR that changes one the base branch already holds.
+      # Its classes: db:check-base fails a PR that changes a migration or loses a class the base branch holds.
       has-object-migrations: true
 <% } -%>
     # Explicit one-line mapping, one per secret gco-workers-ci.yml declares. Jobs in that

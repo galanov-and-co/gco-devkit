@@ -113,17 +113,17 @@ it('no run: script reads it: only env and wrangler-action carry it', () => {
     expect(step.run, step.name).not.toMatch(/CLOUDFLARE_ACCOUNT_ID|CLOUDFLARE__CI_PROD__ACCOUNT_ID|cloudflare-account-id/);
 });
 
-it('deploy-workers sets it on the deploy and the read-back alone, never on the route guard', () => {
+it('deploy-workers sets it on the class guard, the deploy and the read-back alone, never on the route guard', () => {
   const steps = action('deploy-workers').runs.steps;
+  const setting = [
+    'Check Durable Object classes before the deploy',
+    'Deploy to ${{ inputs.environment }}',
+    'Read back the deployed version',
+  ];
   expect(
     steps.filter((step) => step.env?.['CLOUDFLARE_ACCOUNT_ID'] === INPUT).map((step) => step.name),
-  ).toEqual(['Deploy to ${{ inputs.environment }}', 'Read back the deployed version']);
-  const others = steps.filter(
-    (step) =>
-      !['Deploy to ${{ inputs.environment }}', 'Read back the deployed version'].includes(
-        step.name ?? '',
-      ),
-  );
+  ).toEqual(setting);
+  const others = steps.filter((step) => !setting.includes(step.name ?? ''));
   for (const step of others) expect(namesIt(step.env), step.name).toBe(false);
   const guards = steps.filter((step) => step.run?.includes('route-guard.mjs'));
   expect(guards).toHaveLength(2);

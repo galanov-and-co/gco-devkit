@@ -258,12 +258,13 @@ describe('action: a dry run reads no token and calls no Cloudflare API', () => {
     );
     expect(reading.map((step) => step.name)).toEqual([
       'Check routes before the deploy',
+      'Check Durable Object classes before the deploy',
       'Deploy to ${{ inputs.environment }}',
       'Read back the deployed version',
       'Check routes after the deploy',
     ]);
     for (const step of reading.filter((s) => !s.name?.startsWith('Deploy to'))) {
-      expect(step.if, step.name).toBe("inputs.dry-run != 'true'");
+      expect(step.if, step.name).toContain("inputs.dry-run != 'true'");
     }
   });
 });

@@ -333,14 +333,16 @@ describe('the callers pass the deploy inputs', () => {
     });
   });
 
-  it('the workers deploy offers `route-change` (off by default) and passes it', async () => {
+  it('the workers deploy offers `route-change` and `class-change` (off by default) and passes them', async () => {
     const workerDir = await scaffold(EDGE, { worker: ['api'] });
     const caller = await workflow(workerDir, 'worker-deploy.yml');
-    expect(caller.on.workflow_dispatch.inputs['route-change']).toMatchObject({
-      type: 'boolean',
-      default: false,
-    });
-    expect(caller.jobs['deploy']?.with['route-change']).toBe('${{ inputs.route-change }}');
+    for (const input of ['route-change', 'class-change']) {
+      expect(caller.on.workflow_dispatch.inputs[input]).toMatchObject({
+        type: 'boolean',
+        default: false,
+      });
+      expect(caller.jobs['deploy']?.with[input]).toBe(`\${{ inputs.${input} }}`);
+    }
   });
 
   it('a sole website verifies staging, from its own caller and from the release\'s staging deploy', async () => {
