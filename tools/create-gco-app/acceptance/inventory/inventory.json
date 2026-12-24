@@ -1085,6 +1085,8 @@
       "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > a tombstone of a class no longer held",
       "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > as the action runs it, a refusal is an ::error:: line and exit 1, and `CLASS_CHANGE` lets it through",
       "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > live classes that cannot be read stop the deploy, `class-change` or not",
+      "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > no page past the last is asked for, with a total count (false) or without",
+      "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > no page past the last is asked for, with a total count (true) or without",
       "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > nothing changed",
       "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > one of two classes dropped",
       "scaffolder|acceptance/tests/devkit-class-check.unit.test.ts > a deploy against the classes Cloudflare holds > the action runs it before anything uploads, with `class-change` off by default",
