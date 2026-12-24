@@ -97,14 +97,14 @@ describe('start', () => {
     expect(await inObject(next, (instance) => instance.scheduler.rearmPending)).toBe(false);
   });
 
-  it('a trip that cannot be read is logged, and schedule() arms the one-minute retry, not its own time', async () => {
+  it('a trip that cannot be read is logged, and scheduleTask() arms the one-minute retry, not its own time', async () => {
     const errors = capture('error');
     const stub = freshObject();
     await stub.touch();
     const next = await evicted(stub);
     faults.kvGet = new Error('disk');
     await inObject(next, (instance) =>
-      instance.scheduler.schedule('ok', { ref: 'held', at: Date.now() + FAR }),
+      instance.scheduler.scheduleTask('ok', { ref: 'held', at: Date.now() + FAR }),
     );
     clearFaults();
     expect(await alarmOf(next)).toBeLessThanOrEqual(Date.now() + 60_000);

@@ -11,20 +11,20 @@ export function names(ctx: DurableObjectState): void {
     expire: { run: () => undefined },
   });
 
-  void scheduler.schedule('remind', { ref: 'user-1', at: 0 });
-  void scheduler.schedule('expire', { at: 0 });
-  void scheduler.cancel('remind', { ref: 'user-1' });
-  void scheduler.cancel('expire');
+  void scheduler.scheduleTask('remind', { ref: 'user-1', at: 0 });
+  void scheduler.scheduleTask('expire', { at: 0 });
+  void scheduler.cancelTask('remind', { ref: 'user-1' });
+  void scheduler.cancelTask('expire');
 
   // @ts-expect-error -- `unknown` is not a task name
-  void scheduler.schedule('unknown', { ref: 'user-1', at: 0 });
+  void scheduler.scheduleTask('unknown', { ref: 'user-1', at: 0 });
   // @ts-expect-error -- `unknown` is not a task name
-  void scheduler.cancel('unknown', { ref: 'user-1' });
+  void scheduler.cancelTask('unknown', { ref: 'user-1' });
   // @ts-expect-error -- a task needs `at` or `cron`
-  void scheduler.schedule('remind', { ref: 'user-1' });
+  void scheduler.scheduleTask('remind', { ref: 'user-1' });
 
-  void scheduler.schedule('remind', { ref: 'user-1', cron: 'H 3 * * *' });
-  void scheduler.schedule('expire', { cron: '*/5 * * * *' });
+  void scheduler.scheduleTask('remind', { ref: 'user-1', cron: 'H 3 * * *' });
+  void scheduler.scheduleTask('expire', { cron: '*/5 * * * *' });
   // @ts-expect-error -- a task runs once at `at` or repeats on `cron`, never both
-  void scheduler.schedule('remind', { ref: 'user-1', at: 0, cron: 'H 3 * * *' });
+  void scheduler.scheduleTask('remind', { ref: 'user-1', at: 0, cron: 'H 3 * * *' });
 }

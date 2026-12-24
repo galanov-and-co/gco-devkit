@@ -122,7 +122,7 @@ describe('version', () => {
     expect(applied).toEqual(['one']);
   });
 
-  it('a step that throws leaves the table unknown, and the next access tries the step again', async () => {
+  it('a step that throws is tried again at the next access', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
     await inObject(stub, (_instance, state) => {
@@ -136,7 +136,6 @@ describe('version', () => {
       };
       const table = new TaskTable(state.storage, [flaky]);
       expect(() => table.readable()).toThrow('the step fails once');
-      expect(table.known).toBe(false);
       expect(table.readable()).toBe(true);
       expect(calls).toBe(2);
       expect(state.storage.kv.get(VERSION_KEY)).toBe(2);

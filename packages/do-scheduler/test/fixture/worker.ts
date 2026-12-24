@@ -32,7 +32,7 @@ export const journal: JournalEntry[] = [];
 export const gate = { open: false };
 
 /**
- * How many microtask ticks a `stray` run waits before its un-awaited `schedule()`, so a test can land that call
+ * How many microtask ticks a `stray` run waits before its un-awaited `scheduleTask()`, so a test can land that call
  * anywhere in the run's end, with no mock on storage.
  */
 export const strayTicks: { n: number; onLand?: () => void } = { n: 0 };
@@ -225,7 +225,7 @@ export class ScheduledObject extends DurableObject {
             record('ok')(run);
           },
         },
-        // Loops that never call `schedule()` from their own handler: through a queue, and through a service binding.
+        // Loops that never call `scheduleTask()` from their own handler: through a queue, and through a service binding.
         viaQueue: {
           run: async (run) => {
             record('viaQueue')(run);
@@ -257,7 +257,7 @@ export class ScheduledObject extends DurableObject {
             });
           },
         },
-        // Starts a schedule() it does not await, as a handler that fires off a helper does.
+        // Starts a scheduleTask() it does not await, as a handler that fires off a helper does.
         stray: {
           run: (run) => {
             record('stray')(run);
@@ -266,7 +266,7 @@ export class ScheduledObject extends DurableObject {
                 await Promise.resolve();
               }
               strayTicks.onLand?.();
-              await this.scheduler.schedule('ok', { ref: 'stray', at: Date.now() + 60_000 });
+              await this.scheduler.scheduleTask('ok', { ref: 'stray', at: Date.now() + 60_000 });
             })();
           },
         },
@@ -286,7 +286,10 @@ export class ScheduledObject extends DurableObject {
         everySecond: {
           run: async (run) => {
             record('everySecond')(run);
-            await this.scheduler.schedule('everySecond', { ref: run.ref, at: Date.now() + 1_000 });
+            await this.scheduler.scheduleTask('everySecond', {
+              ref: run.ref,
+              at: Date.now() + 1_000,
+            });
           },
         },
         fail: {
@@ -341,48 +344,48 @@ export class ScheduledObject extends DurableObject {
         again: {
           run: async (run) => {
             record('again')(run);
-            await this.scheduler.schedule('again', { ref: run.ref, at: Date.now() + 120_000 });
+            await this.scheduler.scheduleTask('again', { ref: run.ref, at: Date.now() + 120_000 });
           },
         },
         loop: {
           run: async (run) => {
             record('loop')(run);
-            await this.scheduler.schedule('loop', { ref: run.ref, at: Date.now() });
+            await this.scheduler.scheduleTask('loop', { ref: run.ref, at: Date.now() });
           },
         },
         // Cancels `ok` for `b` and moves `ok` for `c` a day out, both read as due in the same run.
         meddle: {
           run: async (run) => {
             record('meddle')(run);
-            await this.scheduler.cancel('ok', { ref: 'b' });
-            await this.scheduler.schedule('ok', { ref: 'c', at: Date.now() + 86_400_000 });
+            await this.scheduler.cancelTask('ok', { ref: 'b' });
+            await this.scheduler.scheduleTask('ok', { ref: 'c', at: Date.now() + 86_400_000 });
           },
         },
         // Schedules `ok` for `b` to run once at this very time, which is the due time of a repeating `b`.
         demote: {
           run: async (run) => {
             record('demote')(run);
-            await this.scheduler.schedule('ok', { ref: 'b', at: Date.now() });
+            await this.scheduler.scheduleTask('ok', { ref: 'b', at: Date.now() });
           },
         },
         // Schedules itself one minute out: the very time a failed first attempt's next try would be.
         later: {
           run: async (run) => {
             record('later')(run);
-            await this.scheduler.schedule('later', { ref: run.ref, at: Date.now() + 60_000 });
+            await this.scheduler.scheduleTask('later', { ref: run.ref, at: Date.now() + 60_000 });
           },
         },
         // Schedules itself for a time long past, so it sorts ahead of every due row.
         rewind: {
           run: async (run) => {
             record('rewind')(run);
-            await this.scheduler.schedule('rewind', { ref: run.ref, at: 0 });
+            await this.scheduler.scheduleTask('rewind', { ref: run.ref, at: 0 });
           },
         },
         arm: {
           run: async (run) => {
             record('arm')(run);
-            await this.scheduler.schedule('ok', { ref: 'from-arm', at: Date.now() + 300_000 });
+            await this.scheduler.scheduleTask('ok', { ref: 'from-arm', at: Date.now() + 300_000 });
           },
         },
         slow: {
@@ -451,12 +454,12 @@ export class ScheduledObject extends DurableObject {
 
   async schedule(name: TaskName, when: ScheduleWhen): Promise<void> {
     await this.enter();
-    await this.scheduler.schedule(name, when);
+    await this.scheduler.scheduleTask(name, when);
   }
 
   async cancel(name: TaskName, target?: TaskTarget): Promise<void> {
     await this.enter();
-    await this.scheduler.cancel(name, target);
+    await this.scheduler.cancelTask(name, target);
   }
 
   /** Erases the object's storage and gives it a fresh scheduler, as a host's `eraseObject()` does. */
