@@ -273,6 +273,34 @@ describe('alarm upkeep', () => {
     expect(result.alarm).toBe(T0 + MINUTE);
   });
 
+  it('a repair rolled back with its transaction is made again by the next call, whatever its time', async () => {
+    const stub = freshObject();
+    await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+    const alarms = await inObject(stub, async ({ scheduler }, state) => {
+      const { storage } = state;
+      vi.spyOn(storage, 'setAlarm').mockRejectedValueOnce(new Error('setAlarm failed'));
+      await expect(scheduler.scheduleTask('ok', { ref: 'a', at: T0 + MINUTE })).rejects.toThrow(
+        'setAlarm failed',
+      );
+      let repaired: number | null = null;
+      await expect(
+        storage.transaction(async () => {
+          await scheduler.scheduleTask('ok', { ref: 'lost', at: T0 + 90 * MINUTE });
+          repaired = await storage.getAlarm();
+          throw new Error('rolled back');
+        }),
+      ).rejects.toThrow('rolled back');
+      const rolledBack = await storage.getAlarm();
+      await scheduler.scheduleTask('ok', { ref: 'b', at: T0 + 90 * MINUTE });
+      return { repaired, rolledBack, last: await storage.getAlarm() };
+    });
+    expect(alarms).toEqual({
+      repaired: T0 + MINUTE,
+      rolledBack: T0 + 60 * MINUTE,
+      last: T0 + MINUTE,
+    });
+  });
+
   it('a failed alarm read leaves the alarm for repair, so the next call sets it from the table', async () => {
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'far', at: T0 + 60 * MINUTE });

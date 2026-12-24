@@ -1,6 +1,6 @@
 /**
- * Scope "row costs": the rows each operation writes, counted from each statement cursor's `rowsWritten` as workerd
- * reports it.
+ * Scope "row costs": the rows each operation writes and reads, counted from each statement cursor's `rowsWritten` and
+ * `rowsRead` as workerd reports them.
  */
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -87,13 +87,15 @@ describe('row costs', () => {
     succeeding.exec.mockRestore();
   });
 
-  it('scheduling a task again in place writes 2 rows too', async () => {
+  it('scheduling a task again in place writes 2 rows too, and reads 1 in SQL for the earliest due_at', async () => {
     const stub = freshObject();
+    await stub.schedule('ok', { ref: 'later', at: T0 + 60 * MINUTE });
     await stub.schedule('ok', { ref: 'r', at: T0 + 10 * MINUTE });
     await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
       await instance.scheduler.scheduleTask('ok', { ref: 'r', at: T0 + 20 * MINUTE });
       expect(sql.written()).toBe(2);
+      expect(sql.read()).toBe(1);
       sql.exec.mockRestore();
     });
   });
