@@ -376,11 +376,10 @@ describe('a migration after a trigger', () => {
       _meta.tables[`"${from}"`] = `"${to}"`;
     },
   });
-  /** Drops `member`, which the trigger is on. */
-  const dropTable: Later = {
-    sql: 'DROP TABLE `member`;',
-    change: ({ tables }) => delete tables['member'],
-  };
+  const dropTable = (table: string): Later => ({
+    sql: `DROP TABLE \`${table}\`;`,
+    change: ({ tables }) => delete tables[table],
+  });
   const dropTrigger: Later = { sql: 'DROP TRIGGER IF EXISTS member_added;' };
   const createTrigger: Later = {
     sql: 'CREATE TRIGGER IF NOT EXISTS `member_added` AFTER INSERT ON member BEGIN\n  DELETE FROM log;\nEND;',
@@ -401,8 +400,21 @@ describe('a migration after a trigger', () => {
   it.each<[string, readonly Later[]]>([
     ['dropped in a migration before it', [dropTrigger, rebuild('log'), createTrigger]],
     ['dropped in the same one', [{ sql: `${dropTrigger.sql}\n${rebuild('log').sql}` }]],
-    ['gone with its table', [dropTable, rebuild('log')]],
+    ['gone with its table', [dropTable('member'), rebuild('log')]],
   ])('may rebuild the table once the trigger is %s', async (_what, steps) => {
+    expect(await runLater(steps)).toHaveLength(steps.length);
+  });
+
+  it('is refused when it drops a table the body names', async () => {
+    await expect(runLater([dropTable('log')])).rejects.toThrow(
+      '`log` is dropped while the trigger `member_added` names it',
+    );
+  });
+
+  it.each<[string, readonly Later[]]>([
+    ['the trigger is dropped', [dropTrigger, dropTable('log')]],
+    ["the trigger's own table is gone", [dropTable('member'), dropTable('log')]],
+  ])('may drop that table once %s', async (_what, steps) => {
     expect(await runLater(steps)).toHaveLength(steps.length);
   });
 });

@@ -14,8 +14,10 @@
 // drizzle-kit does not know triggers, so a person writes one by hand, in a migration of its own:
 //   pnpm exec drizzle-kit generate --custom --name <name> --config drizzle/<Class>.config.ts
 // starts the file, and `pnpm db:generate`, run once the trigger is in it, finishes it. The trigger is kept as written:
-// each `DROP TRIGGER` goes before the other statements and each `CREATE TRIGGER` after them. A later rebuild of a table
-// the trigger names is refused, since it drops the trigger or fails under it.
+// each `DROP TRIGGER` goes before the other statements and each `CREATE TRIGGER` after them. Three things are refused:
+//   - a trigger that uses `ROLLBACK`, which breaks the object;
+//   - a later rebuild of a table the trigger names, which drops the trigger or fails under it;
+//   - a later drop of such a table while the trigger stays, which fails the trigger's writes and every later rebuild.
 // What it cannot rewrite it refuses, naming the tables, so `db:generate` puts the class's directory back as it was.
 // Each migration is processed once: the first line of its `.sql` carries MARK, and a marked file is never read again.
 import { checkFills, splitStatements } from '@galanov-and-co/d1-migrate/rebuild-guard';
@@ -558,6 +560,14 @@ export async function postStepMigration(input) {
           `\`${table}\` is rebuilt while the view \`${view}\` reads it, and the rebuild's rename fails under a view: remove the view in one db:generate run and add it back after the rebuild in the next`,
         );
       }
+    }
+  }
+  const present = new Set([...nextTables.keys(), ...Object.keys(next.views ?? {})]);
+  for (const trigger of kept.filter((t) => t.on === undefined || present.has(t.on))) {
+    for (const table of trigger.tables.filter((t) => !present.has(t))) {
+      refused.push(
+        `\`${table}\` is dropped while the trigger \`${trigger.name}\` names it, and every write the trigger runs on then fails: drop the trigger in a migration of its own first`,
+      );
     }
   }
   if (rewrite.size > 0) {
