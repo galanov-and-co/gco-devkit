@@ -185,6 +185,25 @@ export class RestorePointError extends Error {
   }
 }
 
+/**
+ * The object is being restored, so the call did nothing. The caller retries it, on a new stub, once the object has
+ * restarted: about a second after the restore was set. Cloudflare does not retry an error our own code throws. `fetch`
+ * answers 503 instead.
+ *
+ * A caller in another Worker recognises it by `retryable`, never by `name`: before compatibility date 2026-04-21 the
+ * name arrives as `Error`.
+ */
+export class ObjectRestoringError extends Error {
+  readonly retryable = true;
+
+  constructor(method: string) {
+    super(
+      `${method}() did nothing: the object is being restored; retry on a new stub in a few seconds`,
+    );
+    this.name = 'ObjectRestoringError';
+  }
+}
+
 /** Cloudflare's spend limit stopped Durable Objects for this account ("Exceeded the account's spending cap…"). */
 export class SpendLimitError extends Error {
   constructor(cause: Error) {
@@ -366,9 +385,9 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
 
   /**
    * Takes the object's whole storage back to `point`, then restarts the object, which starts from that state: its
-   * migrations since then run again. From its start every other call returns `NotSetUp`, as during an erase, so nothing
-   * is written that the restore would lose; if Cloudflare refuses the point, the object answers as before and the error
-   * is rethrown. The answer, also logged, holds the bookmark that undoes the restore.
+   * migrations since then run again. From its start every other call throws `ObjectRestoringError`; what a method
+   * already running writes until the restart is lost with the rest. If Cloudflare refuses the point, the object answers
+   * as before and the error is rethrown. The answer, also logged, holds the bookmark that undoes the restore.
    *
    * An object not set up takes a bookmark only, so a restore to before it was created can be undone. During a create or
    * an erase it returns `NotSetUp`. What the object made outside itself is not restored.
@@ -414,15 +433,15 @@ export class ObjectShell<Name extends string = never, Self = unknown> extends Du
 
   /**
    * Delegates to the scheduler, the object's one alarm owner. An alarm first awaits the erase, the create or the
-   * restore in flight: on an object then not set up it does nothing and leaves no alarm; after an erase or a restore
-   * that failed, the object is still set up and the scheduler runs the wake.
+   * restore in flight: on an object then not set up, or about to restart restored, it does nothing and leaves no alarm;
+   * after an erase or a restore that failed, the scheduler runs the wake.
    */
   async alarm(): Promise<void> {
     const state = stateOf(this);
     await state.erasing?.catch(() => undefined);
     await state.creating?.catch(() => undefined);
     await state.restoring?.catch(() => undefined);
-    if (!state.setUp) return;
+    if (!state.setUp || state.restoring !== undefined) return;
     await state.scheduler.alarm();
   }
 }
@@ -449,9 +468,9 @@ function boundTasks<Self>(
 
 /**
  * Schedules the class's task `name` on `object`, as do-scheduler's `scheduleTask()`: once at `at`, or on `cron`, for
- * `ref`. On an object neither set up nor creating it writes nothing and returns `NotSetUp`; a setup may call it. While
- * the breaker is tripped it writes the row and arms nothing. A module function, not a member of the object, so no RPC
- * caller reaches it.
+ * `ref`. On an object neither set up nor creating it writes nothing and returns `NotSetUp`; a setup may call it. During
+ * a restore it throws `ObjectRestoringError`. While the breaker is tripped it writes the row and arms nothing. A module
+ * function, not a member of the object, so no RPC caller reaches it.
  */
 export async function scheduleTask<Name extends string>(
   object: ObjectShell<Name, never>,
@@ -459,6 +478,7 @@ export async function scheduleTask<Name extends string>(
   when: ScheduleWhen,
 ): Promise<NotSetUp | undefined> {
   const state = stateOf(object);
+  if (state.restoring !== undefined) throw new ObjectRestoringError('scheduleTask');
   if (!state.setUp && !isCreating(object)) return notSetUp('scheduleTask');
   await state.scheduler.scheduleTask(name, when);
   return undefined;
@@ -567,27 +587,20 @@ function checkRestorePoint(point: RestorePoint): void {
 }
 
 /**
- * `restoreObject()`'s work: refuses other calls from its start, sets the restore for the next start, and restarts the
- * object once the answer has left. On a failure the object is as it was.
+ * `restoreObject()`'s work: sets the restore for the next start, and restarts the object once the answer has left. On a
+ * failure nothing is set.
  */
 async function setRestore(
   state: ShellState,
   ctx: DurableObjectState,
   point: RestorePoint,
 ): Promise<Restored> {
-  const wasSetUp = state.setUp;
-  state.setUp = false;
-  try {
-    const bookmark = point.bookmark ?? (await ctx.storage.getBookmarkForTime(point.time));
-    const undoBookmark = await ctx.storage.onNextSessionRestoreBookmark(bookmark);
-    log.warn('object_restore', { ...identity(state, ctx), bookmark, undoBookmark });
-    // keep-awake: one short wait, which the restart ends
-    setTimeout(() => ctx.abort('restoreObject() restarts the object'), RESTART_DELAY_MS);
-    return { undoBookmark };
-  } catch (error) {
-    state.setUp = wasSetUp;
-    throw error;
-  }
+  const bookmark = point.bookmark ?? (await ctx.storage.getBookmarkForTime(point.time));
+  const undoBookmark = await ctx.storage.onNextSessionRestoreBookmark(bookmark);
+  log.warn('object_restore', { ...identity(state, ctx), bookmark, undoBookmark });
+  // keep-awake: one short wait, which the restart ends
+  setTimeout(() => ctx.abort('restoreObject() restarts the object'), RESTART_DELAY_MS);
+  return { undoBookmark };
 }
 
 /**
@@ -676,10 +689,11 @@ function guardPrototypes(instance: object): void {
 type Method = (this: object, ...args: unknown[]) => unknown;
 
 /**
- * The wrapper: on an object not set up or erased for good, the typed result (a 404 or a 410 for `fetch`); otherwise,
- * while the scheduler's start left the alarm's re-arm pending, the re-arm and then the method; with nothing pending,
- * the method, called directly. The re-arm clears its mark before its first await, so a method the call reaches inside
- * itself is called directly.
+ * The wrapper: on an object not set up or erased for good, the typed result (a 404 or a 410 for `fetch`); during a
+ * restore, `ObjectRestoringError` (a 503); otherwise, while the scheduler's start left the alarm's re-arm pending, the
+ * re-arm and then the wrapper again, since a restore or an erase may have started meanwhile; with nothing pending, the
+ * method, called directly. The re-arm clears its mark before its first await, so a method the call reaches inside itself
+ * is called directly.
  */
 function guard(name: string, method: Method): Method {
   const wrapper = function (this: object, ...args: unknown[]): unknown {
@@ -687,15 +701,21 @@ function guard(name: string, method: Method): Method {
     if (state.gone && name !== ERASE) {
       return name === 'fetch' ? Response.json(gone(name), { status: 410 }) : gone(name);
     }
+    if (state.restoring !== undefined) {
+      const restoring = new ObjectRestoringError(name);
+      if (name !== 'fetch') throw restoring;
+      const headers = { 'retry-after': '2' };
+      return Response.json({ restoring: true, method: name }, { status: 503, headers });
+    }
     const accepted =
       state.setUp ||
       ON_NOT_SET_UP.has(name) ||
       (name === ERASE && state.options.eraseForGood === true);
-    if (state.restoring !== undefined || !accepted) {
+    if (!accepted) {
       return name === 'fetch' ? Response.json(notSetUp(name), { status: 404 }) : notSetUp(name);
     }
     if (state.scheduler.rearmPending) {
-      return state.scheduler.rearmIfPending().then(() => method.apply(this, args));
+      return state.scheduler.rearmIfPending().then(() => wrapper.apply(this, args));
     }
     return method.apply(this, args);
   };

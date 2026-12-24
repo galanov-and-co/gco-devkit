@@ -151,15 +151,15 @@ handlers to be safe to repeat.
 
 These bullets state what the scheduler does when [the guard](#what-the-guard-allows) allows it to arm.
 
-- Outside a run, each `scheduleTask()` and `cancelTask()` reads the alarm's time, one row, and remembers nothing: a call
-  made in a `ctx.storage.transaction()` that is rolled back takes its alarm with it, and the next call sees that.
-  `status()` reads it too, and so does `start()` unless paused or tripped.
+- Outside a run, each `scheduleTask()` and `cancelTask()` reads the alarm's time and the earliest `due_at`, one row each,
+  and remembers neither: a call made in a `ctx.storage.transaction()` that is rolled back takes its alarm with it, and
+  the next call sees that. `status()` reads the alarm's time too, and so does `start()` unless paused or tripped.
 - In normal operation the alarm holds the earliest `due_at` while a row is armed, and is unset when none is. Among what
   can leave it earlier, later or unset: a moved or cancelled task, a pause, a trip, a restart, a run in progress and a
   storage failure (the bullets below and [the guard](#what-the-guard-allows)).
-- `scheduleTask()` sets the alarm only for an earlier time, and `cancelTask()` only when its row held the alarm's time.
-  So moving the task that holds the alarm's time to a later time leaves the alarm where it was, and that wake finds
-  nothing due.
+- Outside a run, `scheduleTask()` and `cancelTask()` set the alarm when the earliest `due_at` is before it, and
+  `cancelTask()` also when its row held the alarm's time. So moving the task that holds the alarm's time to a later time
+  leaves the alarm where it was, and that wake finds nothing due.
 - While a run is in progress, no `scheduleTask()` or `cancelTask()`, from a handler or a concurrent call, touches the
   alarm. The run ends by setting the alarm to the earliest `due_at`, or deleting it.
 - A `scheduleTask()` or `cancelTask()` outside a run that finds no alarm while rows are armed sets it to the earliest
@@ -199,7 +199,8 @@ does not, so only a loop that keeps the object awake trips it.
 
 While tripped, a wake runs no task, and a `scheduleTask()` from any code writes its row and arms nothing ([the
 guard](#what-the-guard-allows)), so no loop restarts itself, through a queue, another Worker or an RPC back into the
-object included. Every task waits until the trip clears.
+object included. Every task waits until the trip clears. When the wake that trips also empties the object's storage, the
+key goes and the trip stays in memory: tasks wait until the object's next start or a `resetBreaker()`.
 
 A class whose correct work outgrew its limit passes a higher `maxWakesPerHour` in a deploy, which also clears its trips.
 A backlog counts one wake per 50 tasks it runs.
@@ -324,10 +325,10 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | Creating the table | Once per object, at its first `scheduleTask()`, with one KV write (the daily step's first time) |
 | The daily step | One KV write, none after a full batch, plus one row per row deleted, at most 1,000 a step |
 
-Reads: each `scheduleTask()` and `cancelTask()` outside a run reads the alarm, one row, as `status()` does, and
-`start()` unless paused or tripped. The check for the table reads no row. A start that finds the alarm unset or still
-ahead then also reads one row per entry in the object's SQLite schema and, if the scheduler's table exists, one more: 7
-SQL rows on the test fixture. The failed count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows
+Reads: each `scheduleTask()` and `cancelTask()` outside a run reads the alarm and the earliest `due_at`, one row each;
+`status()` reads the alarm, and so does `start()` unless paused or tripped. The check for the table reads no
+row. A start that finds the alarm unset or still ahead then also reads one row per entry in the object's SQLite schema
+and, if the scheduler's table exists, one more: 7 SQL rows on the test fixture. The failed count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows
 that are only armed add no read there, and up to 1,000 of them to `status()`'s look for tasks being retried. When the
 oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and a delete that found
 only rows with a next run read 4.

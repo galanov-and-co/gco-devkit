@@ -23,7 +23,7 @@ import { NEEDED_FLOORS } from './needed-floors.js';
  */
 const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Record<string, string>> }>> = {
   '@galanov-and-co/d1-migrate': { version: '2.1.0', peers: {} },
-  '@galanov-and-co/do-scheduler': { version: '2.0.0', peers: {} },
+  '@galanov-and-co/do-scheduler': { version: '1.2.0', peers: {} },
   '@galanov-and-co/eslint-rules': { version: '4.2.0', peers: { eslint: '^9.39.0 || ^10.0.0' } },
   '@galanov-and-co/gco-doctor': { version: '7.1.0', peers: {} },
   '@galanov-and-co/i18n': {

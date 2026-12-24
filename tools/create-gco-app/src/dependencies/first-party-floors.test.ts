@@ -210,10 +210,10 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
   },
   {
     name: '@galanov-and-co/do-scheduler',
-    floor: '2.0.0',
+    floor: '1.2.0',
     because:
-      "a Durable Object host's `src/object-shell.ts` calls the scheduler's `scheduleTask()`, `cancelTask()` and " +
-      '`readTask()`, named so from 2.0.0; below it the host fails `tsc`',
+      "a Durable Object host's `src/object-shell.ts` exports `task()`, which calls the scheduler's `task()` and " +
+      'returns its `ScheduledTask`, both from 1.2.0; below it the host fails `tsc`',
     source: 'packages/do-scheduler/package.json',
   },
 ];

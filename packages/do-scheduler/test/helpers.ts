@@ -69,22 +69,24 @@ export function rows(state: DurableObjectState): TaskRow[] {
     .toArray();
 }
 
-/** Spies on every statement the object runs; `written()` sums the rows they wrote. */
+/** Spies on every statement the object runs; `written()` and `read()` sum the rows they wrote and read. */
 export function spyOnSql(state: DurableObjectState): {
   exec: MockInstance<SqlStorage['exec']>;
   written(): number;
+  read(): number;
   statements(): string[];
 } {
   const exec = vi.spyOn(state.storage.sql, 'exec');
+  const total = (count: 'rowsWritten' | 'rowsRead') =>
+    exec.mock.results.reduce(
+      (sum, result) =>
+        sum + (result.type === 'return' ? (result.value as SqlStorageCursor<never>)[count] : 0),
+      0,
+    );
   return {
     exec,
-    written: () =>
-      exec.mock.results.reduce(
-        (sum, result) =>
-          sum +
-          (result.type === 'return' ? (result.value as SqlStorageCursor<never>).rowsWritten : 0),
-        0,
-      ),
+    written: () => total('rowsWritten'),
+    read: () => total('rowsRead'),
     statements: () => exec.mock.calls.map((call) => call[0]),
   };
 }

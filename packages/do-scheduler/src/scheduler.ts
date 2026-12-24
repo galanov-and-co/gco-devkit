@@ -67,7 +67,7 @@ export function schedulerWithSteps<Tasks extends TaskMap>(
       await typedFailures('schedule_task', async () => {
         table.writable(now);
         upsertTask(storage.sql, { task: name, ref, dueAt, cron, now });
-        await alarm.scheduled(dueAt);
+        await alarm.scheduled();
         failedStep.maybeRun(now);
       });
     },

@@ -35,7 +35,7 @@ tsRuleTester.run('no-set-alarm', rule, {
     // Deleting or reading the alarm is not setting it
     { filename: SHELL, code: 'await ctx.storage.deleteAlarm(); await ctx.storage.getAlarm();' },
     // Work in the future goes through the scheduler
-    { filename: MODULE, code: "await scheduleTask(object, 'expire', { at: Date.now() + 60_000 });" },
+    { filename: MODULE, code: "await schedule(object, 'expire', { at: Date.now() + 60_000 });" },
     // A computed key is a variable, not the method name
     { filename: MODULE, code: 'storage[method](Date.now());' },
     // Test files may arm the alarm to drive the scheduler

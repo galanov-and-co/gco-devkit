@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.6.5](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.4...create-gco-app-v10.6.5) (2026-12-24)
+
+
+### Bug Fixes
+
+* **create-gco-app:** drop the mobile singleton exclusion Expo no longer needs ([#2149](https://github.com/galanov-and-co/gco-devkit/issues/2149)) ([44ecfca](https://github.com/galanov-and-co/gco-devkit/commit/44ecfca688467a08eb853da447c00a4ba26c3e56))
+
 ## [10.6.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v10.6.3...create-gco-app-v10.6.4) (2026-12-23)
 
 

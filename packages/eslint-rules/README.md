@@ -162,7 +162,7 @@ stray call reached, or wipe one without deleting what it made outside itself.
 | Rule | Flags | Allowed |
 | ---- | ----- | ------- |
 | `storage-in-shell` | the `storage` of `ctx` or of any `.ctx` (`ctx.storage`, `this.ctx.storage`, `object.ctx.storage`), and Drizzle's raw client, the `$client` of `db` or any `.db` (`this.db.$client`): written out (`ctx['storage']` too) or destructured (`const { storage } = this.ctx`, `const { ctx: { storage } } = this`) | anywhere in `src/object-shell.ts`; product code uses `this.db`, or the `db` of the object a hook or task is given |
-| `no-set-alarm` | every read of `setAlarm`, written out or destructured, whatever it is read from | nowhere: the scheduler package owns the alarm, so work for later is a task through the shell's `scheduleTask()` |
+| `no-set-alarm` | every read of `setAlarm`, written out or destructured, whatever it is read from | nowhere: the scheduler package owns the alarm, so work for later is a task through the shell's `schedule()` |
 | `delete-all-in-erase` | every read of `deleteAll`, written out or destructured, whatever it is read from | directly in the module function `erase` of `src/object-shell.ts`, the shell's one erase, which deletes external data and the alarm first; not a nested function or arrow inside it, not a class method. Elsewhere call `eraseObject()` |
 | `migrate-in-schema-helpers` | a value read of `migrate` imported from a Drizzle migrator (`drizzle-orm/<driver>/migrator`), named, renamed or through a namespace, read (`migrator.migrate`) or destructured (`const { migrate } = migrator`), and a re-export of it (`export { migrate } from`, `export * from`) | directly in the module functions `createSchema` and `upgradeSchema` of `src/object-shell.ts`; a type (`typeof migrate`) passes anywhere |
 
@@ -189,7 +189,7 @@ await ctx.storage.deleteAll(); // Error (delete-all-in-erase) outside the shell'
 await migrate(drizzle(ctx.storage), migrations); // Error (migrate-in-schema-helpers) outside the two helpers
 
 addItem(this.db, name); // Valid
-await scheduleTask(object, 'expire', { at }); // Valid
+await schedule(object, 'expire', { at }); // Valid
 ```
 
 ### `module-boundary` Rule

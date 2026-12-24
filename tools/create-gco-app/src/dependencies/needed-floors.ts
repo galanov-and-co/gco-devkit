@@ -7,7 +7,7 @@
  */
 export const NEEDED_FLOORS: Readonly<Record<string, string>> = {
   '@galanov-and-co/d1-migrate': '2.1.0',
-  '@galanov-and-co/do-scheduler': '2.0.0',
+  '@galanov-and-co/do-scheduler': '1.2.0',
   '@galanov-and-co/eslint-rules': '4.2.0',
   '@galanov-and-co/gco-doctor': '7.1.0',
   '@galanov-and-co/i18n': '4.2.0',

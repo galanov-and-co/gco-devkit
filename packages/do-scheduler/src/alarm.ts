@@ -33,16 +33,16 @@ export class AlarmKeeper {
   }
 
   /**
-   * After a `scheduleTask()` of `dueAt`, as the guard allows: re-arms for an earlier time, or when no alarm is set while
-   * rows are armed.
+   * After a `scheduleTask()`, as the guard allows: re-arms when the earliest `due_at` is before the alarm, or when no
+   * alarm is set while rows are armed.
    */
-  async scheduled(dueAt: number): Promise<void> {
-    await this.#rearmWhen((at) => dueAt < at);
+  async scheduled(): Promise<void> {
+    await this.#rearmWhen(() => false);
   }
 
   /**
    * After a `cancelTask()`: `removed` is the `due_at` the deleted row held, `undefined` when no row was deleted.
-   * Re-arms, as the guard allows, when the row held the alarm's time, or when no alarm is set while rows are armed.
+   * Re-arms, as the guard allows, when the row held the alarm's time, and as after a `scheduleTask()`.
    */
   async cancelled(removed: number | null | undefined): Promise<void> {
     await this.#rearmWhen((at) => removed === at);
@@ -73,8 +73,10 @@ export class AlarmKeeper {
   }
 
   /**
-   * Reads the alarm, then sets it to the earliest `due_at` when none is set, when it needs repair or when `moved` says
-   * so of its time. Does nothing when a run or a stop owns the alarm, before the read or after it.
+   * Reads the alarm and the earliest `due_at`, one row each, then sets the alarm to that `due_at` when none is set, when
+   * it is later, when it needs repair or when `moved` says so of its time. A transaction rolled back can undo a repair,
+   * so the read, not `#repair`, tells that an alarm is late. Does nothing when a run or a stop owns the alarm, before
+   * the read or after it.
    */
   async #rearmWhen(moved: (at: number) => boolean): Promise<void> {
     if (this.#running || this.guard() === 'stop') {
@@ -97,10 +99,11 @@ export class AlarmKeeper {
       await this.#keepRetry(at);
       return;
     }
-    if (at !== null && !this.#repair && !moved(at)) {
+    const time = this.earliest();
+    const late = at === null || (time !== null && time < at);
+    if (!late && !this.#repair && !moved(at)) {
       return;
     }
-    const time = this.earliest();
     if (time !== at || this.#repair) {
       await this.#write(time);
     }

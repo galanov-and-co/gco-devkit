@@ -24,7 +24,7 @@ const rule: Rule.RuleModule = {
     schema: [],
     messages: {
       setAlarm:
-        'The scheduler owns the object\'s alarm, so host code never calls `setAlarm`. Schedule a task with the shell\'s `scheduleTask()` instead.',
+        'The scheduler owns the object\'s alarm, so host code never calls `setAlarm`. Schedule a task with the shell\'s `schedule()` instead.',
     },
   },
 
