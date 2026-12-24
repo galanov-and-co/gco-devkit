@@ -9,6 +9,9 @@
 # The keys leave out the prefix, which the client adds.<% } %>
 #
 # An `operationId` is unique across the project's specs.
+#
+# `x-workers-handler-mode: manual` marks an operation `src/index.ts` wires by hand. One without it needs a handler in
+# `EdgeStrictHandlers`.
 openapi: 3.0.3
 info:
   title: <%= q %><%= it.projectName %> <%= it.componentName %> API<%= q %>
@@ -17,6 +20,7 @@ paths:
   /health:
     get:
       operationId: get<%= id %>Health
+      x-workers-handler-mode: manual
       summary: Health check
       tags:
         - health
@@ -36,6 +40,7 @@ paths:
   /v1/greeting:
     get:
       operationId: get<%= id %>Greeting
+      x-workers-handler-mode: manual
       summary: Example route; replace it with the first real one
       tags:
         - greeting

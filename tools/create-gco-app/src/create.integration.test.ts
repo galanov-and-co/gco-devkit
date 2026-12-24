@@ -2071,6 +2071,8 @@ describe('createProject — single compose.yaml', () => {
       expect(await read(own.file)).toContain(own.line);
       if (!key.startsWith('go-')) {
         expect(await read(`${dir}/wrangler.toml`)).toContain(`{ pattern = "test.dev${prefix}/*", zone_name = "test.dev" }`);
+        // `src/index.ts` wires each example operation by hand, so a project's first `EdgeStrictHandlers` holds only its own.
+        expect(await read(`packages/openapi/${spec}`)).not.toMatch(/operationId: .*\n(?! +x-workers-handler-mode: manual\n)/);
       }
     });
 
