@@ -1,6 +1,7 @@
 /**
- * Scope "failed reads": `status()`, the daily step's list and the deletion of old failed rows read the same number of
- * rows however many armed rows the table holds, and a bounded number however many rows failed.
+ * Scope "failed reads": the daily step's list and the deletion of old failed rows read the same number of rows
+ * however many armed rows the table holds, and a bounded number however many rows failed. `status()` also looks for
+ * tasks being retried, among a bounded number of armed rows.
  */
 import { evictDurableObject } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,13 +17,13 @@ afterEach(stopClock);
 
 const FEW = 1;
 const MANY = 300;
-/** Above what the failed rows and the status checks read, and far below `MANY`. */
+/** Above what the failed rows read, and far below `MANY`. */
 const BOUND = 20;
 
 async function readsWith(armed: number): Promise<Record<string, number>> {
   const stub = freshObject();
   await stub.schedule('ok', { ref: 'seed', at: T0 + 100 * MINUTE });
-  return inObject(stub, async (instance, state) => {
+  return inObject(stub, async (_instance, state) => {
     const { sql } = state.storage;
     sql.exec(
       `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
@@ -53,7 +54,6 @@ async function readsWith(armed: number): Promise<Record<string, number>> {
       );
     };
     const reads = {
-      status: await readBy(() => instance.scheduler.status()),
       list: await readBy(() => failedTasks(sql, 100)),
       deletion: await readBy(() => deleteFailedBefore(sql, T0 - 1500)),
     };
@@ -86,6 +86,24 @@ async function withFailed(
   return stub;
 }
 
+/** An object holding `count` tasks waiting for their first try. */
+async function withArmed(count: number): Promise<Stub> {
+  const stub = freshObject();
+  await stub.schedule('ok', { ref: 'seed', at: T0 + 100 * MINUTE });
+  await inObject(stub, (_instance, state) => {
+    state.storage.sql.exec(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+       INSERT INTO ${TABLE} (task, ref, due_at, attempts, created_at, updated_at)
+       SELECT 'ok', 'a-' || i, ? + i, 0, ?, ? FROM n`,
+      count,
+      T0 + 200 * MINUTE,
+      T0,
+      T0,
+    );
+  });
+  return stub;
+}
+
 /** What `status()` and the daily step read with `count` failed rows, none past retention. */
 async function failedReads(count: number): Promise<Record<string, number>> {
   const stub = await withFailed(count);
@@ -105,7 +123,7 @@ async function failedReads(count: number): Promise<Record<string, number>> {
     };
     const reads = {
       status: await readBy(() => instance.scheduler.status()),
-      daily: await readBy(() => instance.scheduler.cancel('ok', { ref: 'missing' })),
+      daily: await readBy(() => instance.scheduler.cancelTask('ok', { ref: 'missing' })),
     };
     exec.mockRestore();
     return reads;
@@ -118,6 +136,21 @@ describe('failed reads', () => {
     const many = await readsWith(MANY);
     expect(many).toEqual(few);
     for (const read of Object.values(many)) expect(read).toBeLessThan(BOUND);
+  });
+
+  it('status() reads the same rows at 1,100 and at 1,500 armed rows', async () => {
+    const readAt = async (armed: number): Promise<number> =>
+      inObject(await withArmed(armed), async (instance, state) => {
+        const exec = vi.spyOn(state.storage.sql, 'exec');
+        await instance.scheduler.status();
+        const read = exec.mock.results.reduce(
+          (sum, result) => sum + (result.type === 'return' ? result.value.rowsRead : 0),
+          0,
+        );
+        exec.mockRestore();
+        return read;
+      });
+    expect(await readAt(1500)).toBe(await readAt(1100));
   });
 
   it('counts up to the limit and lists the oldest 100', async () => {

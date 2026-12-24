@@ -1,5 +1,5 @@
 /**
- * The scheduler's own table. Only `schedule()` creates it; a read or a `cancel()` on an object without it creates
+ * The scheduler's own table. Only `scheduleTask()` creates it; a read or a `cancelTask()` on an object without it creates
  * nothing. Its version lives in the object's synchronous KV store, readable without the table: no record means the
  * first version, and each step in `TABLE_STEPS` moves the table one version on, once per object.
  */
@@ -41,10 +41,19 @@ const CREATE_DUE_AT_INDEX = `CREATE INDEX ${DUE_AT_INDEX} ON ${TABLE} (due_at) W
 const CREATE_FAILED_AT_INDEX = `CREATE INDEX ${FAILED_AT_INDEX} ON ${TABLE} (failed_at) WHERE failed_at IS NOT NULL`;
 const CREATE_ENDED_INDEX = `CREATE INDEX ${ENDED_INDEX} ON ${TABLE} (failed_at) WHERE failed_at IS NOT NULL AND due_at IS NULL`;
 
-const TABLE_EXISTS = `SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = ?`;
+// Reads the schema SQLite already holds in memory: no row is read, where a scan of `sqlite_master` reads one per table
+// and index of the object.
+const TABLE_EXISTS = `SELECT 1 AS found FROM pragma_table_info('${TABLE}') LIMIT 1`;
 
-/** Applies the steps a table at `from` has not had, and records the version they reach. */
-function upgrade(storage: DurableObjectStorage, steps: readonly TableStep[], from: number): void {
+/**
+ * Brings a table found in storage up to date: applies the steps it has not had and records the version they reach. No
+ * version record means the first version.
+ */
+function upgrade(storage: DurableObjectStorage, steps: readonly TableStep[]): void {
+  if (steps.length === 0) {
+    return;
+  }
+  const from = storage.kv.get<number>(VERSION_KEY) ?? 1;
   const target = steps.length + 1;
   if (from >= target) {
     return;
@@ -57,77 +66,43 @@ function upgrade(storage: DurableObjectStorage, steps: readonly TableStep[], fro
   });
 }
 
-/** The version a table found in storage is at. */
-function storedVersion(storage: DurableObjectStorage): number {
-  const version = storage.kv.get<number>(VERSION_KEY);
-  return typeof version === 'number' ? version : 1;
-}
-
 /**
- * The table's state for one wake: whether it exists, checked at the first access, and kept in memory after that.
- * A new scheduler, built by the next wake, checks again.
+ * Whether the table exists, asked of storage at each access and never remembered: a transaction rolled back takes a new
+ * table with it, and a `deleteAll()` any table.
  */
 export class TaskTable {
-  #exists: boolean | undefined;
-
   constructor(
     private readonly storage: DurableObjectStorage,
     private readonly steps: readonly TableStep[] = TABLE_STEPS,
   ) {}
 
-  /** Whether the table is known to exist in this wake, without a check. */
-  get known(): boolean {
-    return this.#exists === true;
-  }
-
   /** Whether the table exists, with no version check, so it never writes: for `status()`. */
   exists(): boolean {
-    return this.#exists ?? this.#found();
+    return this.storage.sql.exec(TABLE_EXISTS).toArray().length > 0;
   }
 
-  /**
-   * For reads and `cancel()`: whether the table exists. The first call in a wake checks; the first that finds it
-   * runs the version check. Creates nothing.
-   */
+  /** For reads and `cancelTask()`: whether the table exists, brought up to date when it does. Creates nothing. */
   readable(): boolean {
-    if (this.#exists === undefined) {
-      const found = this.#found();
-      if (found) {
-        // Known only once its steps applied: a step that throws is tried again at the next access.
-        upgrade(this.storage, this.steps, storedVersion(this.storage));
-      }
-      this.#exists = found;
+    if (!this.exists()) {
+      return false;
     }
-    return this.#exists;
+    upgrade(this.storage, this.steps);
+    return true;
   }
 
-  /** For `schedule()`: makes sure the table exists. After the first call in a wake, it runs no statement. */
+  /** For `scheduleTask()`: makes sure the table exists. */
   writable(now: number): void {
-    if (this.#exists === true) {
+    if (this.readable()) {
       return;
     }
-    if (this.#found()) {
-      upgrade(this.storage, this.steps, storedVersion(this.storage));
-    } else {
-      this.storage.transactionSync(() => {
-        this.storage.sql.exec(CREATE_TABLE);
-        this.storage.sql.exec(CREATE_DUE_AT_INDEX);
-        this.storage.sql.exec(CREATE_FAILED_AT_INDEX);
-        this.storage.sql.exec(CREATE_ENDED_INDEX);
-        // A new table has no failed rows: the daily step's first run is a day from now.
-        this.storage.kv.put(FAILED_CHECKED_KEY, now);
-      });
-      upgrade(this.storage, this.steps, 1);
-    }
-    this.#exists = true;
-  }
-
-  /** Forgets what this wake knows, after a statement found the table gone. */
-  forget(): void {
-    this.#exists = undefined;
-  }
-
-  #found(): boolean {
-    return this.storage.sql.exec(TABLE_EXISTS, TABLE).toArray().length > 0;
+    this.storage.transactionSync(() => {
+      this.storage.sql.exec(CREATE_TABLE);
+      this.storage.sql.exec(CREATE_DUE_AT_INDEX);
+      this.storage.sql.exec(CREATE_FAILED_AT_INDEX);
+      this.storage.sql.exec(CREATE_ENDED_INDEX);
+      // A new table has no failed rows: the daily step's first run is a day from now.
+      this.storage.kv.put(FAILED_CHECKED_KEY, now);
+    });
+    upgrade(this.storage, this.steps);
   }
 }

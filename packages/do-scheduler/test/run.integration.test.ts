@@ -187,7 +187,7 @@ describe('run', () => {
                 links += 1;
                 // Bounded, so a wake that never stops fails here rather than hanging the test.
                 if (links < 1_000) {
-                  await scheduler.schedule('link', {
+                  await scheduler.scheduleTask('link', {
                     ref: String(Number(ref) + 1),
                     at: Date.now() + offset,
                   });
@@ -197,7 +197,7 @@ describe('run', () => {
           },
           { maxWakesPerHour: 2 },
         );
-        await scheduler.schedule('link', { ref: '0', at: T0 });
+        await scheduler.scheduleTask('link', { ref: '0', at: T0 });
         const perWake: number[] = [];
         for (let wake = 0; wake < 3; wake++) {
           const before = links;
@@ -222,7 +222,7 @@ describe('run', () => {
           run: async () => {
             runs += 1;
             for (let index = 0; index < 60; index += 1) {
-              await scheduler.schedule('leaf', { ref: String(index), at: Date.now() });
+              await scheduler.scheduleTask('leaf', { ref: String(index), at: Date.now() });
             }
           },
         },
@@ -232,7 +232,7 @@ describe('run', () => {
           },
         },
       });
-      await scheduler.schedule('fan', { at: T0 });
+      await scheduler.scheduleTask('fan', { at: T0 });
       const perWake: number[] = [];
       for (let wake = 0; wake < 2; wake += 1) {
         const before = runs;
@@ -252,13 +252,13 @@ describe('run', () => {
           run: async ({ ref }) => {
             ran.push(String(ref));
             if (ref === 'r00') {
-              await scheduler.cancel('t', { ref: 'r01' });
+              await scheduler.cancelTask('t', { ref: 'r01' });
             }
           },
         },
       });
       for (let index = 0; index < 51; index += 1) {
-        await scheduler.schedule('t', {
+        await scheduler.scheduleTask('t', {
           ref: `r${String(index).padStart(2, '0')}`,
           at: T0 - 100 + index,
         });
@@ -277,12 +277,12 @@ describe('run', () => {
           run: async () => {
             runs += 1;
             if (runs < 3) {
-              await scheduler.schedule('again', { at: Date.now() - runs });
+              await scheduler.scheduleTask('again', { at: Date.now() - runs });
             }
           },
         },
       });
-      await scheduler.schedule('again', { at: T0 });
+      await scheduler.scheduleTask('again', { at: T0 });
       await scheduler.alarm();
       expect(runs).toBe(1);
     });
@@ -295,7 +295,7 @@ describe('run', () => {
         first: {
           run: async () => {
             ran.push('first');
-            await scheduler.schedule('second', { at: Date.now() });
+            await scheduler.scheduleTask('second', { at: Date.now() });
           },
         },
         second: {
@@ -305,8 +305,8 @@ describe('run', () => {
         },
         later: { run: () => undefined },
       });
-      await scheduler.schedule('first', { at: T0 });
-      await scheduler.schedule('later', { at: T0 + MINUTE });
+      await scheduler.scheduleTask('first', { at: T0 });
+      await scheduler.scheduleTask('later', { at: T0 + MINUTE });
       await scheduler.alarm();
       expect(ran).toEqual(['first', 'second']);
       expect(rows(state).map((row) => [row.task, row.due_at])).toEqual([['later', T0 + MINUTE]]);
@@ -314,7 +314,7 @@ describe('run', () => {
     });
   });
 
-  it('a concurrent schedule() of a row read but not yet reached moves it, and it runs once at its new time', async () => {
+  it('a concurrent scheduleTask() of a row read but not yet reached moves it, and it runs once at its new time', async () => {
     await inObject(freshObject(), async (_instance, state) => {
       const ran: string[] = [];
       let release = (): void => undefined;
@@ -339,11 +339,11 @@ describe('run', () => {
           },
         },
       });
-      await scheduler.schedule('hold', { at: T0 - 2 });
-      await scheduler.schedule('moved', { at: T0 - 1 });
+      await scheduler.scheduleTask('hold', { at: T0 - 2 });
+      await scheduler.scheduleTask('moved', { at: T0 - 1 });
       const run = scheduler.alarm();
       await started;
-      await scheduler.schedule('moved', { at: T0 + 10 * MINUTE });
+      await scheduler.scheduleTask('moved', { at: T0 + 10 * MINUTE });
       release();
       await run;
       expect(ran).toEqual(['hold']);
@@ -362,29 +362,29 @@ describe('run', () => {
     const stub = freshObject();
     await inObject(stub, async (instance) => {
       const untyped = instance.scheduler as unknown as {
-        schedule(name: string, when: { ref?: unknown; at: unknown }): Promise<void>;
-        cancel(name: string, target?: { ref?: unknown }): Promise<void>;
+        scheduleTask(name: string, when: { ref?: unknown; at: unknown }): Promise<void>;
+        cancelTask(name: string, target?: { ref?: unknown }): Promise<void>;
       };
-      await expect(untyped.schedule('unknown', { at: T0 })).rejects.toThrow(
+      await expect(untyped.scheduleTask('unknown', { at: T0 })).rejects.toThrow(
         'no task named "unknown"',
       );
-      await expect(untyped.cancel('unknown')).rejects.toThrow('no task named "unknown"');
-      await expect(untyped.schedule('toString', { at: T0 })).rejects.toThrow(
+      await expect(untyped.cancelTask('unknown')).rejects.toThrow('no task named "unknown"');
+      await expect(untyped.scheduleTask('toString', { at: T0 })).rejects.toThrow(
         'no task named "toString"',
       );
-      await expect(untyped.schedule('ok', { at: Number.NaN })).rejects.toThrow(
+      await expect(untyped.scheduleTask('ok', { at: Number.NaN })).rejects.toThrow(
         '`at` must be a whole number',
       );
-      await expect(untyped.schedule('ok', { at: String(T0) })).rejects.toThrow(
+      await expect(untyped.scheduleTask('ok', { at: String(T0) })).rejects.toThrow(
         '`at` must be a whole number',
       );
-      await expect(untyped.schedule('ok', { at: T0 + 0.5 })).rejects.toThrow(
+      await expect(untyped.scheduleTask('ok', { at: T0 + 0.5 })).rejects.toThrow(
         '`at` must be a whole number',
       );
-      await expect(untyped.schedule('ok', { ref: '', at: T0 })).rejects.toThrow(
+      await expect(untyped.scheduleTask('ok', { ref: '', at: T0 })).rejects.toThrow(
         '`ref` must be a non-empty string',
       );
-      await expect(untyped.cancel('ok', { ref: 7 })).rejects.toThrow(
+      await expect(untyped.cancelTask('ok', { ref: 7 })).rejects.toThrow(
         '`ref` must be a non-empty string',
       );
     });
@@ -428,7 +428,7 @@ describe('run', () => {
           },
         },
       });
-      await scheduler.schedule('bare', { ref: 'a', at: T0 });
+      await scheduler.scheduleTask('bare', { ref: 'a', at: T0 });
       await scheduler.alarm();
       expect(rows(state)).toEqual([
         expect.objectContaining({
@@ -519,8 +519,8 @@ describe('run', () => {
           },
         },
       });
-      await scheduler.schedule('odd', { ref: 'a', at: T0 - 1 });
-      await scheduler.schedule('next', { ref: 'a', at: T0 });
+      await scheduler.scheduleTask('odd', { ref: 'a', at: T0 - 1 });
+      await scheduler.scheduleTask('next', { ref: 'a', at: T0 });
       await expect(scheduler.alarm()).resolves.toBeUndefined();
       expect(ran).toEqual(['odd', 'next']);
     });
@@ -567,7 +567,7 @@ describe('run', () => {
         turn: {
           attempts: 1,
           run: async ({ ref }) => {
-            await scheduler.schedule('turn', { ref, at: Date.now() + 10 * MINUTE });
+            await scheduler.scheduleTask('turn', { ref, at: Date.now() + 10 * MINUTE });
             throw new Error('turn fails after scheduling itself again');
           },
           giveUp: () => {
@@ -575,7 +575,7 @@ describe('run', () => {
           },
         },
       });
-      await scheduler.schedule('turn', { ref: 'r', at: T0 });
+      await scheduler.scheduleTask('turn', { ref: 'r', at: T0 });
       await scheduler.alarm();
       expect(gaveUp).toEqual([]);
       expect(rows(state).map((row) => [row.due_at, row.attempts, row.failed_at])).toEqual([

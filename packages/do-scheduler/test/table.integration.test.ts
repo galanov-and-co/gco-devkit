@@ -1,12 +1,12 @@
 /**
- * Scope "table": only `schedule()` creates the scheduler's table, and later calls in the wake run no check; a
- * read or a `cancel()` without the table writes nothing. Besides its key's, the table holds three partial indexes:
+ * Scope "table": only `scheduleTask()` creates the scheduler's table, and every call finds the table as storage holds it; a
+ * read or a `cancelTask()` without the table writes nothing. Besides its key's, the table holds three partial indexes:
  * `__scheduled_task_by_due_at`, which both reads of armed rows use, `__scheduled_task_by_failed_at`, which the
  * failed-task count and list use, and `__scheduled_task_ended_by_failed_at`, which the deletion of old failed rows
  * uses.
  */
 import { evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DELETE_FAILED_SQL,
@@ -16,6 +16,7 @@ import {
   FAILED_LIST_SQL,
 } from '../src/queries.js';
 import { DUE_AT_INDEX, ENDED_INDEX, FAILED_AT_INDEX, TABLE } from '../src/table.js';
+import { journal } from './fixture/worker.ts';
 import {
   MINUTE,
   T0,
@@ -32,59 +33,103 @@ beforeEach(startClock);
 afterEach(stopClock);
 
 describe('table', () => {
-  it('creates the table at the first schedule() in a wake, and runs no check after it', async () => {
+  it('creates the table at the first scheduleTask(), and later calls ask for it at no row read', async () => {
     const stub = freshObject();
-    const { first, second } = await inObject(stub, async (instance, state) => {
+    await inObject(stub, async (instance, state) => {
       expect(userTables(state)).toEqual([]);
       const sql = spyOnSql(state);
-      await instance.scheduler.schedule('ok', { ref: 'a', at: T0 + MINUTE });
-      const first = sql.statements();
+      await instance.scheduler.scheduleTask('ok', { ref: 'a', at: T0 + MINUTE });
+      expect(sql.statements().some((statement) => statement.startsWith('CREATE TABLE'))).toBe(true);
       sql.exec.mockClear();
-      await instance.scheduler.schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
-      const second = sql.statements();
+      await instance.scheduler.scheduleTask('ok', { ref: 'b', at: T0 + 2 * MINUTE });
+      expect(sql.statements().some((statement) => statement.startsWith('CREATE'))).toBe(false);
+      const checks = sql.exec.mock.results.filter((_result, index) =>
+        sql.statements()[index]?.includes('pragma_table_info'),
+      );
+      expect(checks.length).toBeGreaterThan(0);
+      for (const check of checks) {
+        expect((check.value as SqlStorageCursor<never>).rowsRead).toBe(0);
+      }
       sql.exec.mockRestore();
       expect(userTables(state)).toEqual([TABLE]);
-      return { first, second };
     });
-    expect(first.some((statement) => statement.includes('sqlite_master'))).toBe(true);
-    expect(first.some((statement) => statement.startsWith('CREATE TABLE'))).toBe(true);
-    // The second call is the upsert alone: no existence check, no create, no alarm read from the table.
-    expect(second).toHaveLength(1);
-    expect(second[0]).toMatch(/^INSERT INTO __scheduled_task/);
   });
 
-  it('a new wake finds the table once, then runs no check', async () => {
+  it.each([
+    ["the object's first", false],
+    ['a later', true],
+  ])(
+    '%s scheduleTask() rolled back with its transaction leaves nothing, and the next one is stored and armed',
+    async (_, scheduledBefore) => {
+      await inObject(freshObject(), async (instance, state) => {
+        const { scheduler } = instance;
+        if (scheduledBefore) {
+          await scheduler.scheduleTask('ok', { ref: 'far', at: T0 + 60 * MINUTE });
+        }
+        const before = await state.storage.getAlarm();
+        await expect(
+          state.storage.transaction(async () => {
+            await scheduler.scheduleTask('ok', { ref: 'lost', at: T0 + MINUTE });
+            throw new Error('rolled back');
+          }),
+        ).rejects.toThrow('rolled back');
+        expect(await state.storage.getAlarm()).toBe(before);
+        await expect(scheduler.readTask('ok', { ref: 'lost' })).resolves.toBeNull();
+
+        // Later than the lost task's time: an alarm time remembered from it would leave this one unarmed.
+        await scheduler.scheduleTask('ok', { ref: 'kept', at: T0 + 5 * MINUTE });
+        expect(await state.storage.getAlarm()).toBe(T0 + 5 * MINUTE);
+        await expect(scheduler.readTask('ok', { ref: 'kept' })).resolves.toMatchObject({
+          dueAt: T0 + 5 * MINUTE,
+        });
+      });
+    },
+  );
+
+  it('runs on time what an object stored under 1.x, whose table this version finds as it stands', async () => {
     const stub = freshObject();
-    await stub.schedule('ok', { ref: 'a', at: T0 + MINUTE });
-    await evictDurableObject(stub);
-    const { unstarted, started, second } = await inObject(stub, async (instance, state) => {
-      const sql = spyOnSql(state);
-      await instance.newScheduler().schedule('ok', { ref: 'b', at: T0 + 2 * MINUTE });
-      const unstarted = sql.statements();
-      sql.exec.mockClear();
-      const scheduler = instance.newScheduler();
-      await scheduler.start();
-      await scheduler.schedule('ok', { ref: 'c', at: T0 + 3 * MINUTE });
-      const started = sql.statements();
-      sql.exec.mockClear();
-      await scheduler.schedule('ok', { ref: 'd', at: T0 + 4 * MINUTE });
-      const second = sql.statements();
-      sql.exec.mockRestore();
-      return { unstarted, started, second };
+    await inObject(stub, async (_instance, state) => {
+      // The table, its keys and its alarm as 1.x wrote them, copied here so a change to the package's own cannot
+      // follow into this test.
+      for (const statement of [
+        `CREATE TABLE __scheduled_task (
+          task TEXT NOT NULL, ref TEXT NOT NULL, due_at INTEGER, cron TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+          failed_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (task, ref)
+        ) STRICT, WITHOUT ROWID`,
+        `CREATE INDEX __scheduled_task_by_due_at ON __scheduled_task (due_at) WHERE due_at IS NOT NULL`,
+        `CREATE INDEX __scheduled_task_by_failed_at ON __scheduled_task (failed_at) WHERE failed_at IS NOT NULL`,
+        `CREATE INDEX __scheduled_task_ended_by_failed_at ON __scheduled_task (failed_at)
+          WHERE failed_at IS NOT NULL AND due_at IS NULL`,
+        `INSERT INTO __scheduled_task VALUES
+          ('ok', 'once', ${String(T0 + MINUTE)}, NULL, 0, NULL, ${String(T0)}, ${String(T0)}),
+          ('flaky', 'retried', ${String(T0 + MINUTE)}, NULL, 1, NULL, ${String(T0)}, ${String(T0)}),
+          ('ok', 'repeats', ${String(T0 + 5 * MINUTE)}, '*/5 * * * *', 0, NULL, ${String(T0)}, ${String(T0)})`,
+      ]) {
+        state.storage.sql.exec(statement);
+      }
+      state.storage.kv.put('__scheduled_task.failed_checked_at', T0);
+      await state.storage.setAlarm(T0 + MINUTE);
     });
-    for (const first of [unstarted, started]) {
-      expect(first.filter((statement) => statement.includes('sqlite_master'))).toHaveLength(1);
-      expect(first.some((statement) => statement.startsWith('CREATE'))).toBe(false);
+    await evictDurableObject(stub);
+    for (const at of [MINUTE, 5 * MINUTE, 10 * MINUTE]) {
+      expect(await inObject(stub, (_instance, state) => state.storage.getAlarm())).toBe(T0 + at);
+      vi.setSystemTime(T0 + at);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
     }
-    expect(second).toHaveLength(1);
+    expect(journal.map((entry) => [entry.at - T0, entry.ref, entry.attempt])).toEqual([
+      [MINUTE, 'retried', 2],
+      [MINUTE, 'once', 1],
+      [5 * MINUTE, 'repeats', 1],
+      [10 * MINUTE, 'repeats', 1],
+    ]);
   });
 
-  it('a cancel() on an object without the table writes nothing and creates nothing', async () => {
+  it('a cancelTask() on an object without the table writes nothing and creates nothing', async () => {
     const stub = freshObject();
     const written = await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
-      await instance.scheduler.cancel('ok', { ref: 'a' });
-      await instance.scheduler.cancel('ok');
+      await instance.scheduler.cancelTask('ok', { ref: 'a' });
+      await instance.scheduler.cancelTask('ok');
       const written = sql.written();
       sql.exec.mockRestore();
       expect(userTables(state)).toEqual([]);
@@ -201,7 +246,6 @@ describe('table', () => {
       expect(rows(state).map((row) => [row.task, row.ref])).toEqual([['ok', '']]);
     });
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    const { journal } = await import('./fixture/worker.ts');
     expect(journal.map((entry) => [entry.task, entry.ref])).toEqual([['ok', undefined]]);
   });
 });

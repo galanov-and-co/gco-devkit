@@ -51,18 +51,18 @@ export class Room extends DurableObject<Env> {
   async setUp(): Promise<void> {
     await this.scheduler.rearmIfPending();
     // Once, when the object is set up: daily, at one minute between 03:00 and 03:29 UTC of this object's own.
-    await this.scheduler.schedule('sendDigest', { cron: 'H(0-29) 3 * * *' });
+    await this.scheduler.scheduleTask('sendDigest', { cron: 'H(0-29) 3 * * *' });
   }
 
   async invite(id: string): Promise<void> {
     await this.scheduler.rearmIfPending();
     // ...
-    await this.scheduler.schedule('expireInvite', { ref: id, at: Date.now() + 86_400_000 });
+    await this.scheduler.scheduleTask('expireInvite', { ref: id, at: Date.now() + 86_400_000 });
   }
 
   async revoke(id: string): Promise<void> {
     await this.scheduler.rearmIfPending();
-    await this.scheduler.cancel('expireInvite', { ref: id });
+    await this.scheduler.cancelTask('expireInvite', { ref: id });
   }
 
   override async alarm(): Promise<void> {
@@ -74,15 +74,15 @@ export class Room extends DurableObject<Env> {
 | Call | Does |
 |---|---|
 | `createScheduler(ctx, tasks, options?)` | Registers each task's handler by name. Touches no storage; refuses an object without SQLite storage (`ctx.storage.sql` and `ctx.storage.kv`). Options: `maxWakesPerHour`, `className`, `version`, `paused` ([Guards](#guards)). |
-| `schedule(name, { ref?, at })` | Runs the task once at `at`, a whole number of Unix ms. One task per name and ref: scheduling again replaces it and resets its attempts. |
-| `schedule(name, { ref?, cron })` | Runs the task on `cron`, a five-field UTC expression ([Repeating tasks](#repeating-tasks)), from its first match after now. Never with `at` as well. |
-| `cancel(name, { ref? }?)` | Removes the task, if there is one. |
-| `task(name, { ref? }?)` | Reads the task: `{ cron, dueAt }`, or `null` when there is none ([Reading a task](#reading-a-task)). Writes nothing. |
+| `scheduleTask(name, { ref?, at })` | Runs the task once at `at`, a whole number of Unix ms. One task per name and ref: scheduling again replaces it and resets its attempts. |
+| `scheduleTask(name, { ref?, cron })` | Runs the task on `cron`, a five-field UTC expression ([Repeating tasks](#repeating-tasks)), from its first match after now. Never with `at` as well. |
+| `cancelTask(name, { ref? }?)` | Removes the task, if there is one. |
+| `readTask(name, { ref? }?)` | Reads the task: `{ cron, dueAt, attempts }`, or `null` when there is none ([Reading a task](#reading-a-task)). Writes nothing. |
 | `alarm()` | Runs up to 50 due tasks, as [the guard](#what-the-guard-allows) allows. Never throws: the platform retries a throwing alarm, each retry a wake of its own. |
 | `start()` | Awaited in the constructor's `blockConcurrencyWhile`, after the migrations. Clears a trip from another version and resolves to whether it marked a re-arm. Sets no alarm, creates no table, never throws. |
 | `rearmIfPending()` | Called first by `fetch`, every RPC method and the WebSocket handlers, never by `alarm()`. Performs a marked re-arm and resolves to whether it found the mark. Never throws. |
 | `rearmPending` | Read-only and synchronous: whether a re-arm is marked. |
-| `status()` | Reads the next alarm, the failed tasks, the pause and the trip. Writes nothing. Rejects while the trip cannot be read. |
+| `status()` | Reads the next alarm, the failed tasks, the tasks being retried, the pause and the trip. Writes nothing. Rejects while the trip cannot be read. |
 | `resetBreaker()` | Clears a trip whose cause was data, and re-arms as [the guard](#what-the-guard-allows) allows. On an object whose trip reads as clear, after storage calls that all succeeded, it writes nothing. |
 
 - A name not in `tasks` does not compile, and is refused at run time.
@@ -151,22 +151,24 @@ handlers to be safe to repeat.
 
 These bullets state what the scheduler does when [the guard](#what-the-guard-allows) allows it to arm.
 
-- The scheduler keeps the alarm's time in memory and reads it only when it does not hold it, as at a wake's first call
-  or after a failed alarm write; `status()` reads it too, and so does `start()` unless paused or tripped.
+- Outside a run, each `scheduleTask()` and `cancelTask()` reads the alarm's time and the earliest `due_at`, one row each,
+  and remembers neither: a call made in a `ctx.storage.transaction()` that is rolled back takes its alarm with it, and
+  the next call sees that. `status()` reads the alarm's time too, and so does `start()` unless paused or tripped.
 - In normal operation the alarm holds the earliest `due_at` while a row is armed, and is unset when none is. Among what
   can leave it earlier, later or unset: a moved or cancelled task, a pause, a trip, a restart, a run in progress and a
   storage failure (the bullets below and [the guard](#what-the-guard-allows)).
-- `schedule()` sets the alarm only for an earlier time, and `cancel()` only when its row held the alarm's time. So
-  moving the task that holds the alarm's time to a later time leaves the alarm where it was, and that wake finds nothing
-  due.
-- While a run is in progress, no `schedule()` or `cancel()`, from a handler or a concurrent call, touches the alarm. The
-  run ends by setting the alarm to the earliest `due_at`, or deleting it.
-- A `schedule()` or `cancel()` outside a run that finds no alarm while rows are armed sets it to the earliest `due_at`,
-  as after something else deleted the alarm.
-- Concurrent calls that set the alarm compare against the time it is being set to, so it ends at the earliest of them.
-- The run's end sets its time, then lets calls compare against that time while its write is under way, so a `schedule()`
-  that lands then, such as one a handler started without awaiting it, still arms its row. When the run's write fails,
-  the failure is logged and the run ends normally.
+- Outside a run, `scheduleTask()` and `cancelTask()` set the alarm when the earliest `due_at` is before it, and
+  `cancelTask()` also when its row held the alarm's time. So moving the task that holds the alarm's time to a later time
+  leaves the alarm where it was, and that wake finds nothing due.
+- While a run is in progress, no `scheduleTask()` or `cancelTask()`, from a handler or a concurrent call, touches the
+  alarm. The run ends by setting the alarm to the earliest `due_at`, or deleting it.
+- A `scheduleTask()` or `cancelTask()` outside a run that finds no alarm while rows are armed sets it to the earliest
+  `due_at`, as after something else deleted the alarm.
+- A call that finds the alarm written while it read the time reads it again, so concurrent calls leave it at the earliest
+  of them.
+- The run's end starts its write, then lets calls read the time it set while that write is under way, so a
+  `scheduleTask()` that lands then, such as one a handler started without awaiting it, still arms its row. When the
+  run's write fails, the failure is logged and the run ends normally.
 
 So the object's code never calls `setAlarm()` or defines its own timers, and calls `deleteAlarm()` only to erase the
 object ([What the host does](#what-the-host-does)): the scheduler owns them.
@@ -175,12 +177,12 @@ object ([What the host does](#what-the-host-does)): the scheduler owns them.
 
 ### What the guard allows
 
-Each `schedule()`, `cancel()` and re-arm, and each wake's end, asks the guard when it acts, again after any alarm read,
-so a trip read that recovers acts on what it finds. The one failure a cell states is the trip read the retry row is
-about. Any other failed storage read or write makes a `schedule()`, `cancel()` or `resetBreaker()` throw, and after one
-the alarm can be early, late or unset. The first row that matches decides:
+Each `scheduleTask()`, `cancelTask()` and re-arm, and each wake's end, asks the guard when it acts, again after any
+alarm read, so a trip read that recovers acts on what it finds. The one failure a cell states is the trip read the retry
+row is about. Any other failed storage read or write makes a `scheduleTask()`, `cancelTask()` or `resetBreaker()` throw,
+and after one the alarm can be early, late or unset. The first row that matches decides:
 
-| State | Guard | A `schedule()`, `cancel()` or re-arm | A wake's end | A wake's due tasks, decided at the wake's start |
+| State | Guard | A `scheduleTask()`, `cancelTask()` or re-arm | A wake's end | A wake's due tasks, decided at the wake's start |
 |---|---|---|---|---|
 | Paused | `stop` | Sets nothing | Deletes the alarm | Up to 50, none if the trip is set or cannot be read |
 | Tripped | `stop` | Sets nothing; `resetBreaker()` clears the trip, then acts on the rows below | Deletes the alarm | None |
@@ -195,9 +197,10 @@ The scheduler counts its object's alarm wakes over the last hour, in memory, at 
 `tag` and `timestamp` of the `version` option. It never throws. The key outlasts hibernation and eviction; the count
 does not, so only a loop that keeps the object awake trips it.
 
-While tripped, a wake runs no task, and a `schedule()` from any code writes its row and arms nothing ([the
+While tripped, a wake runs no task, and a `scheduleTask()` from any code writes its row and arms nothing ([the
 guard](#what-the-guard-allows)), so no loop restarts itself, through a queue, another Worker or an RPC back into the
-object included. Every task waits until the trip clears.
+object included. Every task waits until the trip clears. When the wake that trips also empties the object's storage, the
+key goes and the trip stays in memory: tasks wait until the object's next start or a `resetBreaker()`.
 
 A class whose correct work outgrew its limit passes a higher `maxWakesPerHour` in a deploy, which also clears its trips.
 A backlog counts one wake per 50 tasks it runs.
@@ -244,28 +247,34 @@ again as the guard allows, so that wake can make two `setAlarm` calls.
 ### Spend limits
 
 The message "Exceeded the account's spending cap for Durable Objects", from `setAlarm()` or SQL, becomes a typed
-`SpendLimitError`, logged once as `scheduler_spend_limit`. `schedule()`, `cancel()`, `task()`, `status()` and
+`SpendLimitError`, logged once as `scheduler_spend_limit`. `scheduleTask()`, `cancelTask()`, `readTask()`, `status()` and
 `resetBreaker()` throw it. `start()`, `rearmIfPending()` and `alarm()` log it and do not throw. A `resetBreaker()` whose re-arm failed is
 retried by the next `resetBreaker()` on that instance.
 
 ### Status and the sweep line
 
 `status()` returns `nextAlarm`, `paused`, `trip` (its time and version, or `null`), `failedTaskCount` (counted up to 1,000,
-so 1,000 means 1,000 or more) and `failedTasks` (the oldest 100). It only reads, and never runs the daily step.
+so 1,000 means 1,000 or more), `failedTasks` (the oldest 100) and `retryingTasks`: up to 100 tasks, soonest first, that
+were tried at least once and wait for their next try, each with its `attempts` and `dueAt`. A task on its first try at
+that moment is among them; a repeating task that gave up at an earlier match stays in `failedTasks` instead. The read
+looks through the 1,000 armed tasks due soonest. `status()` only reads, and never runs the daily step.
 
-`logSweepSummary(className, statuses)` is a plain function, importable with no Durable Object context. A product's
+`logSweepSummary(className, statuses, fields?)` is a plain function, importable with no Durable Object context. A product's
 periodic sweep calls it once per class with that class's `status()` results, and it logs one `do_sweep_summary` line with
 `class`, `objects`, `tripped` and `failedTasks`, however many objects there are. `failedTasks` sums the objects' counts, so
-it is a lower bound when any object is at 1,000.
+it is a lower bound when any object is at 1,000. `fields` adds a product's own fields to the line; one with the name of
+a field of the line is ignored.
 
 ## Reading a task
 
-`task(name, { ref? })` resolves to the task scheduled under that name and ref as `{ cron, dueAt }`: `cron` is its
-expression, `null` for a task that runs once, and `dueAt` its next run in Unix ms, `null` for a task that gave up and
-has no next run. It resolves to `null` when there is no such task, and on an object without the table. A product reads
-its tasks through it and never queries the table itself: it reads through the same path as `cancel()`, so a table
-at an older version is brought up to date first. It never creates the table, sets no alarm and never runs the daily
-step, and refuses a name and a ref as `cancel()` does.
+`readTask(name, { ref? })` resolves to the task scheduled under that name and ref as `{ cron, dueAt, attempts }`: `cron`
+is its expression, `null` for a task that runs once; `dueAt` its next run in Unix ms, `null` for a task that gave up and
+has no next run; and `attempts` how often it was tried, 0 for one that waits for its first try. There is no call that
+changes a task: `scheduleTask()` replaces it, which also gives an untried task an earlier time. It resolves to `null`
+when there is no such task, and on an object without the table. A product reads its tasks through it and never queries
+the table itself: it reads through the same path as `cancelTask()`, so a table at an older version is brought up to date
+first. It never creates the table, sets no alarm and never runs the daily step, and refuses a name and a ref as
+`cancelTask()` does.
 
 ## The table
 
@@ -277,7 +286,7 @@ it, and the host prepares nothing.
 | `task`, `ref` | The primary key; `ref` is `''` for an object-wide task |
 | `due_at` | Unix ms of the next run; null once a task that runs once has failed |
 | `cron` | A repeating task's expression; null for a task that runs once |
-| `attempts` | The attempt number last written; `schedule()` and a repeating task's success reset it to 0 |
+| `attempts` | The attempt number last written; `scheduleTask()` and a repeating task's success reset it to 0 |
 | `failed_at` | When the task gave up; a repeating task's success clears it |
 | `created_at`, `updated_at` | Unix ms |
 
@@ -286,14 +295,15 @@ armed rows and serves the due read and the earliest-due read; `__scheduled_task_
 and serves the failed count and list; `__scheduled_task_ended_by_failed_at` holds only failed rows with no next run and
 serves their deletion.
 
-- **Created by `schedule()` only**, at its first call in a wake, after which an in-memory flag skips the check. A
-  `cancel()`, a `task()` or an alarm on an object without the table creates nothing and writes nothing, so an object
-  that never schedules stays empty.
+- **Created by `scheduleTask()` only**, when there is none. Each call asks SQLite's own schema whether the table is
+  there, which reads no row, and remembers nothing: a transaction rolled back takes a new table with it, and a task's
+  handler may call `deleteAll()`, which ends the run with no error. A `cancelTask()`, a `readTask()` or an alarm on an
+  object without the table creates nothing and writes nothing, so an object that never schedules stays empty.
 - **Upgraded by the package.** The table's version is a key in the object's synchronous KV store
   (`ctx.storage.kv`), `__scheduled_task.version`; no key means the first version. The package's list of table steps
-  runs at the first access in a wake that finds the table, `status()` excepted, each step once per object.
-- **The daily failed-task step** rides on wakes that happen anyway: the end of an alarm run, a `schedule()` or a
-  `cancel()`, at most once a day per object (its last run is the KV key `__scheduled_task.failed_checked_at`). It
+  runs at an access that finds the table, `status()` excepted, each step once per object.
+- **The daily failed-task step** rides on wakes that happen anyway: the end of an alarm run, a `scheduleTask()` or a
+  `cancelTask()`, at most once a day per object (its last run is the KV key `__scheduled_task.failed_checked_at`). It
   counts the failed rows up to 1,000, logs the oldest 100 as one `scheduler_failed_tasks` line, and deletes up to 1,000
   of the oldest failed rows that hold no next run and failed more than 30 days ago. A step that deleted a full 1,000
   stores no time, so the next of those calls runs it again, log line included, until the backlog is gone. It never
@@ -312,15 +322,16 @@ Rows written, as each statement's `rowsWritten` reports them under workerd:
 | A write-ahead that keeps a row armed and sets or keeps `failed_at` | 3 rather than 2, so a repeating task with `attempts: 1` costs 5 for a firing that succeeds and 3 for one that fails |
 | The last write-ahead of a task that runs once | 3 |
 | Each `setAlarm()` | 1, billed as a row written; made only when the alarm's time may change |
-| Creating the table | Once per object, at its first `schedule()`, with one KV write (the daily step's first time) |
+| Creating the table | Once per object, at its first `scheduleTask()`, with one KV write (the daily step's first time) |
 | The daily step | One KV write, none after a full batch, plus one row per row deleted, at most 1,000 a step |
 
-Reads: the scheduler reads the alarm only when it does not hold its time in memory; `status()` reads it too, and so does
-`start()` unless paused or tripped. A start that finds the alarm unset or still ahead then also reads one row per entry
-in the object's SQLite schema and, if the scheduler's table exists, one more: 7 SQL rows on the test fixture. The failed
-count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows that are only armed add no read. When
-the oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and a delete that
-found only rows with a next run read 4.
+Reads: each `scheduleTask()` and `cancelTask()` outside a run reads the alarm and the earliest `due_at`, one row each;
+`status()` reads the alarm, and so does `start()` unless paused or tripped. The check for the table reads no
+row. A start that finds the alarm unset or still ahead then also reads one row per entry in the object's SQLite schema
+and, if the scheduler's table exists, one more: 7 SQL rows on the test fixture. The failed count and list read 1,100 rows at 1,000 failed rows and the same at 5,000; rows
+that are only armed add no read there, and up to 1,000 of them to `status()`'s look for tasks being retried. When the
+oldest failed row is past 30 days, the daily step also deletes: a full batch read 5,000 rows, and a delete that found
+only rows with a next run read 4.
 
 ## Logs
 
@@ -334,7 +345,7 @@ Lines have the edge shape `{ event, level, ...fields }`:
 | `scheduler_task_unknown` | error | A due row names a task the code does not register |
 | `scheduler_cron_invalid` | error | A repeating row's expression no longer parses: `cron` and the parser's `error`; the row stops |
 | `scheduler_failed_tasks` | warn | The daily step found failed tasks: `count` (up to 1,000), `oldestFailedAt`, and `tasks`, the oldest 100 as JSON text of `[task, ref]` pairs |
-| `scheduler_run_failed` | error | A scheduler step hit a storage error, such as a table erased under it: `operation` names the step |
+| `scheduler_run_failed` | error | A scheduler step hit a storage error: `operation` names the step |
 | `scheduler_breaker_tripped` | error | The breaker tripped, once per trip: `class`, `objectId`, `wakesInHour` |
 | `scheduler_spend_limit` | error | A spend-limit block stopped a step: `operation` |
 | `do_sweep_summary` | info | `logSweepSummary()`, once per class: `class`, `objects`, `tripped`, `failedTasks` |

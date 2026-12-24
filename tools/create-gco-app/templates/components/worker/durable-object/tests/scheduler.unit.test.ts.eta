@@ -15,13 +15,13 @@ import { SchedulerObject, schedulerCalls, schedulerSettings } from './shell-obje
 import {
   AccessorOnObjectClassError,
   AlarmOnObjectClassError,
-  cancel,
+  cancelTask,
   GUARDED,
   isNotSetUp,
   ObjectShell,
-  schedule,
+  readTask,
+  scheduleTask,
   shellHooks,
-  task,
   type ObjectStatus,
 } from '@/object-shell';
 <% if (!classFirst) { -%>
@@ -125,7 +125,7 @@ async function alarmLost(stub: DurableObjectStub): Promise<void> {
 async function scheduleOk(stub: SchedulerStub, ref: string, inMs: number): Promise<number> {
   const at = Date.now() + inMs;
   await runInDurableObject(stub, (instance: SchedulerObject) =>
-    schedule(instance, 'ok', { ref, at }),
+    scheduleTask(instance, 'ok', { ref, at }),
   );
   return at;
 }
@@ -140,7 +140,7 @@ async function wakes(stub: DurableObjectStub<ObjectShell<string>>, count: number
 /** Trips the object's breaker: a `loop` task run past its class's limit. */
 async function trip(stub: SchedulerStub): Promise<void> {
   await runInDurableObject(stub, (instance: SchedulerObject) =>
-    schedule(instance, 'loop', { ref: 'l', at: Date.now() }),
+    scheduleTask(instance, 'loop', { ref: 'l', at: Date.now() }),
   );
   await wakes(stub, schedulerSettings.maxWakesPerHour + 1);
 }
@@ -286,7 +286,7 @@ describe('scheduler', () => {
     await stub.addItem('one');
     // 500 ms, not 50: the wake must land after the eviction, which is the one round trip left inside the window.
     await runInDurableObject(stub, (instance) =>
-      schedule(instance, 'welcome', { at: Date.now() + 500 }),
+      scheduleTask(instance, 'welcome', { at: Date.now() + 500 }),
     );
     await evictDurableObject(stub);
     await until(() => lines('example_welcome').length > 0);
@@ -362,7 +362,7 @@ describe('scheduler', () => {
     },
   );
 
-  it("cancel() removes the class's task from the object and moves the alarm to the next; a task out of attempts gives up with the object", async () => {
+  it("cancelTask() removes the class's task from the object and moves the alarm to the next; a task out of attempts gives up with the object", async () => {
     capture('warn');
     capture('error');
     const stub = await schedulerObject();
@@ -370,33 +370,33 @@ describe('scheduler', () => {
     const next = await scheduleOk(stub, 'next', 2 * HOUR);
     expect(await alarmOf(stub)).toBe(first);
     await runInDurableObject(stub, (instance: SchedulerObject) =>
-      cancel(instance, 'ok', { ref: 'first' }),
+      cancelTask(instance, 'ok', { ref: 'first' }),
     );
     expect(await alarmOf(stub)).toBe(next);
 
     await runInDurableObject(stub, (instance: SchedulerObject) =>
-      schedule(instance, 'fail', { ref: 'once', at: Date.now() }),
+      scheduleTask(instance, 'fail', { ref: 'once', at: Date.now() }),
     );
     await wakes(stub, 1);
     expect(schedulerCalls.gaveUp).toEqual([`${stub.id.name!}:once`]);
     expect((await stub.objectStatus()).failedTaskCount).toBe(1);
   });
 
-  it("task() reads the class's task for a ref, once or on a cron, and null for a ref with none; it writes nothing", async () => {
+  it("readTask() reads the class's task for a ref, once or on a cron, and null for a ref with none; it writes nothing", async () => {
     const stub = await schedulerObject();
     const at = await scheduleOk(stub, 'once', HOUR);
     await runInDurableObject(stub, (instance: SchedulerObject) =>
-      schedule(instance, 'ok', { ref: 'daily', cron: '0 3 * * *' }),
+      scheduleTask(instance, 'ok', { ref: 'daily', cron: '0 3 * * *' }),
     );
     const alarm = await alarmOf(stub);
 
     const read = await runInDurableObject(stub, async (instance: SchedulerObject) => ({
-      once: await task(instance, 'ok', { ref: 'once' }),
-      daily: await task(instance, 'ok', { ref: 'daily' }),
-      none: await task(instance, 'ok', { ref: 'none' }),
+      once: await readTask(instance, 'ok', { ref: 'once' }),
+      daily: await readTask(instance, 'ok', { ref: 'daily' }),
+      none: await readTask(instance, 'ok', { ref: 'none' }),
     }));
 
-    expect(read.once).toEqual({ cron: null, dueAt: at });
+    expect(read.once).toEqual({ cron: null, dueAt: at, attempts: 0 });
     expect(read.daily?.cron).toBe('0 3 * * *');
     expect(read.daily?.dueAt).toBeGreaterThan(Date.now());
     expect(read.none).toBeNull();
@@ -411,10 +411,10 @@ describe('scheduler', () => {
     expect(await alarmOf(stub)).toBe(due);
   });
 
-  it('schedule() on an object not set up refuses and creates no table', async () => {
+  it('scheduleTask() on an object not set up refuses and creates no table', async () => {
     const stub = examples.get(examples.idFromName(crypto.randomUUID()));
     const result = await runInDurableObject(stub, async (instance, state) => ({
-      result: await schedule(instance, 'welcome', { at: Date.now() + HOUR }),
+      result: await scheduleTask(instance, 'welcome', { at: Date.now() + HOUR }),
       tables: state.storage.sql
         .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
         .toArray()
@@ -423,16 +423,16 @@ describe('scheduler', () => {
       alarm: await state.storage.getAlarm(),
     }));
     expect(result).toEqual({
-      result: { notSetUp: true, method: 'schedule' },
+      result: { notSetUp: true, method: 'scheduleTask' },
       tables: [],
       alarm: null,
     });
   });
 
-  it('task() on an object not set up reads null and creates no table', async () => {
+  it('readTask() on an object not set up reads null and creates no table', async () => {
     const stub = examples.get(examples.idFromName(crypto.randomUUID()));
     const result = await runInDurableObject(stub, async (instance, state) => ({
-      result: await task(instance, 'welcome'),
+      result: await readTask(instance, 'welcome'),
       tables: state.storage.sql
         .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
         .toArray()
@@ -447,11 +447,11 @@ describe('scheduler', () => {
     const stub = examples.get(examples.idFromName(crypto.randomUUID()));
     await stub.createObject();
     await runInDurableObject(stub, async (instance) => {
-      await schedule(instance, 'welcome', { at: Date.now() + HOUR });
+      await scheduleTask(instance, 'welcome', { at: Date.now() + HOUR });
       // @ts-expect-error -- the example class declares no task of this name
-      await schedule(instance, 'farewell', { at: Date.now() + HOUR }).catch(() => undefined);
+      await scheduleTask(instance, 'farewell', { at: Date.now() + HOUR }).catch(() => undefined);
       // @ts-expect-error -- the example class declares no task of this name
-      await task(instance, 'farewell').catch(() => undefined);
+      await readTask(instance, 'farewell').catch(() => undefined);
     });
   });
 });
@@ -524,7 +524,7 @@ describe('breaker', () => {
     },
   );
 
-  it('while tripped, a domain schedule() writes its row and sets no alarm', async () => {
+  it('while tripped, a domain scheduleTask() writes its row and sets no alarm', async () => {
     capture('error');
     const stub = await schedulerObject();
     await trip(stub);

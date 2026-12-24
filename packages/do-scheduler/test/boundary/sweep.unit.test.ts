@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 type Sweep = (
   className: string,
   statuses: readonly { trip: object | null; failedTaskCount: number }[],
+  fields?: Record<string, unknown>,
 ) => void;
 
 const ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist/index.js');
@@ -45,6 +46,27 @@ describe('sweep', () => {
         objects: 3,
         tripped: 2,
         failedTasks: 5,
+      },
+    ]);
+  });
+
+  it("adds a product's own fields to the line, never in place of the line's", () => {
+    const logged = lines(() => {
+      logSweepSummary('Room', [{ trip: TRIP, failedTaskCount: 2 }], {
+        oldestCode: 'v1',
+        tripped: 0,
+        class: 'Other',
+      });
+    });
+    expect(logged).toEqual([
+      {
+        event: 'do_sweep_summary',
+        level: 'info',
+        class: 'Room',
+        objects: 1,
+        tripped: 1,
+        failedTasks: 2,
+        oldestCode: 'v1',
       },
     ]);
   });

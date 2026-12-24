@@ -1,10 +1,12 @@
 /**
  * Scope "erased": an alarm that reaches an object whose table was erased finds no table, ends with no
- * alarm and does not throw, whether the object got a fresh scheduler with the erase or still holds the old one.
+ * alarm and logs no error, whether the object got a fresh scheduler with the erase, still holds the old one, or was
+ * emptied by the task itself.
  */
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createScheduler } from '../src/index.js';
 import { EARLIEST_SQL } from '../src/queries.js';
 import { MINUTE, T0, freshObject, inObject, startClock, stopClock, userTables } from './helpers.ts';
 
@@ -27,7 +29,7 @@ describe('erased', () => {
     });
   });
 
-  it('a stray alarm on the scheduler that knew the table logs the failure, ends with no alarm and creates nothing', async () => {
+  it('a stray alarm on the scheduler that held a task before the erase ends with no alarm, no error and no table', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const stub = freshObject();
     await stub.schedule('ok', { ref: 'a', at: T0 + 5 * MINUTE });
@@ -36,14 +38,56 @@ describe('erased', () => {
       await state.storage.setAlarm(T0);
     });
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    expect(errors.mock.calls.map(([line]) => (line as { event: string }).event)).toEqual([
-      'scheduler_run_failed',
-    ]);
+    expect(errors).not.toHaveBeenCalled();
     await inObject(stub, async (_instance, state) => {
       expect(await state.storage.getAlarm()).toBeNull();
       expect(userTables(state)).toEqual([]);
     });
   });
+
+  it.each([
+    ['succeeds', undefined],
+    ['fails', new Error('fails after emptying the storage')],
+  ])(
+    'a task that empties the storage and then %s logs no error, ends the run, and a task can be scheduled after it',
+    async (_, failure) => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await inObject(freshObject(), async (_instance, state) => {
+        const ran: string[] = [];
+        const scheduler = createScheduler(state, {
+          empty: {
+            run: async () => {
+              ran.push('empty');
+              await state.storage.deleteAll();
+              if (failure !== undefined) {
+                throw failure;
+              }
+            },
+          },
+          behind: {
+            run: () => {
+              ran.push('behind');
+            },
+          },
+        });
+        await scheduler.scheduleTask('empty', { at: T0 - 1 });
+        await scheduler.scheduleTask('behind', { at: T0 });
+        await scheduler.alarm();
+        expect(ran).toEqual(['empty']);
+        expect(userTables(state)).toEqual([]);
+        expect(await state.storage.getAlarm()).toBeNull();
+
+        await scheduler.scheduleTask('behind', { at: T0 + MINUTE });
+        expect(await state.storage.getAlarm()).toBe(T0 + MINUTE);
+        vi.setSystemTime(T0 + MINUTE);
+        await scheduler.alarm();
+        expect(ran).toEqual(['empty', 'behind']);
+      });
+      expect(errors).not.toHaveBeenCalled();
+      expect(warnings).toHaveBeenCalledTimes(failure === undefined ? 0 : 1);
+    },
+  );
 
   it('a run whose end cannot read the next due time sets a retry alarm; one that cannot set the alarm logs it; neither throws', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
