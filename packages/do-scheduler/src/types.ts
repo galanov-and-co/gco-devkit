@@ -53,6 +53,17 @@ export interface FailedTaskStatus {
   failedAt: number;
 }
 
+/** A task whose last try failed, or is running now, and which waits for its next one. */
+export interface RetryingTaskStatus {
+  task: string;
+  /** `undefined` for an object-wide task. */
+  ref: string | undefined;
+  /** How often the task was tried. */
+  attempts: number;
+  /** When its next try is due, in Unix milliseconds. */
+  dueAt: number;
+}
+
 /** What `status()` reads. */
 export interface SchedulerStatus {
   nextAlarm: number | null;
@@ -62,6 +73,8 @@ export interface SchedulerStatus {
   failedTaskCount: number;
   /** The oldest 100 failed tasks. */
   failedTasks: FailedTaskStatus[];
+  /** The tasks being retried, soonest first, up to 100 of those among the 1,000 armed tasks due soonest. */
+  retryingTasks: RetryingTaskStatus[];
 }
 
 /** Where and when a task runs once. */
@@ -88,12 +101,14 @@ export interface ScheduleRepeating {
 /** When a task runs: once at `at`, or on `cron`, never both. */
 export type ScheduleWhen = ScheduleOnce | ScheduleRepeating;
 
-/** A task as `task()` reads it. */
+/** A task as `readTask()` reads it. */
 export interface ScheduledTask {
   /** The task's cron expression; `null` for a task that runs once. */
   cron: string | null;
   /** When it runs next, in Unix milliseconds; `null` for a task that failed and has no next run. */
   dueAt: number | null;
+  /** How often the task was tried: 0 for one that waits for its first try, or that was scheduled again since. */
+  attempts: number;
 }
 
 /** Which task row a call means. */
@@ -107,11 +122,11 @@ export interface Scheduler<Name extends string> {
    * Schedules `name` for `ref`, once at `at` or repeating on `cron`, replacing any task already scheduled under the
    * same name and ref.
    */
-  schedule(name: Name, when: ScheduleWhen): Promise<void>;
+  scheduleTask(name: Name, when: ScheduleWhen): Promise<void>;
   /** Removes the task scheduled under `name` and `ref`, if there is one. */
-  cancel(name: Name, target?: TaskTarget): Promise<void>;
+  cancelTask(name: Name, target?: TaskTarget): Promise<void>;
   /** Reads the task scheduled under `name` and `ref`: `null` when there is none. Creates nothing. */
-  task(name: Name, target?: TaskTarget): Promise<ScheduledTask | null>;
+  readTask(name: Name, target?: TaskTarget): Promise<ScheduledTask | null>;
   /** The object's `alarm()` handler delegates here. Never throws. */
   alarm(): Promise<void>;
   /**
@@ -126,7 +141,7 @@ export interface Scheduler<Name extends string> {
    * and resolves to whether it found the mark. Never throws.
    */
   rearmIfPending(): Promise<boolean>;
-  /** Reads the alarm, the failed tasks, the pause and the trip. Writes nothing. */
+  /** Reads the alarm, the failed tasks, the tasks being retried, the pause and the trip. Writes nothing. */
   status(): Promise<SchedulerStatus>;
   /** Clears a trip whose cause was data, and re-arms as the guard allows. */
   resetBreaker(): Promise<void>;

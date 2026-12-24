@@ -26,7 +26,7 @@ describe('row costs', () => {
     await stub.schedule('ok', { ref: 'later', at: T0 + 10 * MINUTE });
     const sql = await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
-      await instance.scheduler.schedule('ok', { ref: 'now', at: T0 });
+      await instance.scheduler.scheduleTask('ok', { ref: 'now', at: T0 });
       expect(sql.written()).toBe(2);
       sql.exec.mockClear();
       return sql;
@@ -92,7 +92,7 @@ describe('row costs', () => {
     await stub.schedule('ok', { ref: 'r', at: T0 + 10 * MINUTE });
     await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
-      await instance.scheduler.schedule('ok', { ref: 'r', at: T0 + 20 * MINUTE });
+      await instance.scheduler.scheduleTask('ok', { ref: 'r', at: T0 + 20 * MINUTE });
       expect(sql.written()).toBe(2);
       sql.exec.mockRestore();
     });
@@ -103,7 +103,7 @@ describe('row costs', () => {
     await stub.schedule('ok', { ref: 'later', at: T0 + 60 * MINUTE });
     const sql = await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
-      await instance.scheduler.schedule('ok', { ref: 'every', cron: '*/5 * * * *' });
+      await instance.scheduler.scheduleTask('ok', { ref: 'every', cron: '*/5 * * * *' });
       expect(sql.written()).toBe(2);
       sql.exec.mockClear();
       return sql;

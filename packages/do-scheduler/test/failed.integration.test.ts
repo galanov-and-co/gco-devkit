@@ -1,6 +1,6 @@
 /**
- * Scope "failed": the daily failed-task step rides on an alarm run's end, a `schedule()` or a
- * `cancel()`, at most once a day per object. It never arms the alarm and never creates the table; it logs the failed
+ * Scope "failed": the daily failed-task step rides on an alarm run's end, a `scheduleTask()` or a
+ * `cancelTask()`, at most once a day per object. It never arms the alarm and never creates the table; it logs the failed
  * tasks and deletes failed rows past 30 days.
  */
 import { evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
@@ -68,11 +68,11 @@ describe('failed', () => {
   });
 
   it.each([
-    ['cancel()', (stub: Stub) => stub.cancel('ok', { ref: 'missing' }), []],
+    ['cancelTask()', (stub: Stub) => stub.cancel('ok', { ref: 'missing' }), []],
     [
-      'schedule()',
+      'scheduleTask()',
       (stub: Stub) => stub.schedule('ok', { ref: 'later', at: Date.now() + 60 * MINUTE }),
-      // The schedule()'s own arming; the step adds none.
+      // The scheduleTask()'s own arming; the step adds none.
       [[T0 + DAY_MS + 60 * MINUTE]],
     ],
   ])(
@@ -182,7 +182,7 @@ describe('failed', () => {
     vi.setSystemTime(T0 + DAY_MS);
     const statements = await inObject(stub, async (instance, state) => {
       const sql = spyOnSql(state);
-      await instance.scheduler.cancel('ok', { ref: 'missing' });
+      await instance.scheduler.cancelTask('ok', { ref: 'missing' });
       const statements = sql.statements();
       sql.exec.mockRestore();
       return statements;

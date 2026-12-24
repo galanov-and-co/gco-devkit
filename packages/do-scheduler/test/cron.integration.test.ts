@@ -139,7 +139,7 @@ function seedIn(stub: Stub, task: string, ref: string): string {
   return hashSeed(stub.id.toString(), task, ref);
 }
 
-describe('cron: schedule()', () => {
+describe('cron: scheduleTask()', () => {
   beforeEach(startClock);
   afterEach(stopClock);
 
@@ -170,7 +170,7 @@ describe('cron: schedule()', () => {
     const first = await inObject(stub, (_instance, state) => rows(state)[0]?.due_at);
     await stub.schedule('ok', { ref: 'r', cron: 'H * * * *' });
     await inObject(stub, (instance) =>
-      instance.scheduler.schedule('ok', { ref: 'r', cron: 'H * * * *' }),
+      instance.scheduler.scheduleTask('ok', { ref: 'r', cron: 'H * * * *' }),
     );
     expect(await inObject(stub, (_instance, state) => rows(state)[0]?.due_at)).toBe(first);
 
@@ -186,16 +186,16 @@ describe('cron: schedule()', () => {
   it('refuses a six-field expression and `at` with `cron`, and creates no table', async () => {
     const stub = freshObject();
     await inObject(stub, async (instance, state) => {
-      await expect(instance.scheduler.schedule('ok', { cron: '0 * * * * *' })).rejects.toThrow(
+      await expect(instance.scheduler.scheduleTask('ok', { cron: '0 * * * * *' })).rejects.toThrow(
         /five fields/,
       );
       await expect(
-        instance.scheduler.schedule('ok', { at: T0, cron: '* * * * *' } as unknown as {
+        instance.scheduler.scheduleTask('ok', { at: T0, cron: '* * * * *' } as unknown as {
           cron: string;
         }),
       ).rejects.toThrow(/never both/);
       await expect(
-        instance.scheduler.schedule('ok', { cron: 5 } as unknown as { cron: string }),
+        instance.scheduler.scheduleTask('ok', { cron: 5 } as unknown as { cron: string }),
       ).rejects.toThrow(/five-field/);
       expect(userTables(state)).toEqual([]);
     });
@@ -298,7 +298,7 @@ describe('cron: a run', () => {
     });
   });
 
-  // A run seeds `H` as schedule() does, so the task keeps its offset after it fires. Eight objects: a seed that
+  // A run seeds `H` as scheduleTask() does, so the task keeps its offset after it fires. Eight objects: a seed that
   // ignored the object would put all eight at one offset, where each object's own seed matches it 1 time in 5.
   it.each([
     ['a task with a ref', 'r'],
