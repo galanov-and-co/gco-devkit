@@ -9,6 +9,7 @@ import { defineConfig } from 'eslint/config';
 import globals from 'globals';
 
 import { bindings } from './src/worker.generated.ts';
+import { crossModuleQueries } from './tests/cross-module-queries.ts';
 
 /** The D1 bindings `src/worker.generated.ts` lists. */
 const d1Bindings = bindings.filter((binding) => binding.kind === 'd1');
@@ -52,7 +53,7 @@ export default defineConfig([
   },
 
   // ============================================================================
-  // Architecture enforcement (local plugin rules): each module imports only its own schema, for a host of Durable
+  // Architecture enforcement (local plugin rules): each module uses only its own tables, for a host of Durable
   // Object classes and for a worker bound to a D1 database; `add binding` reaches this block through
   // `src/worker.generated.ts`
   // ============================================================================
@@ -67,7 +68,7 @@ export default defineConfig([
               'error',
               {
                 schemaPaths,
-                // allowBareImport: ['module-name'] -- add modules here if they need bare schema access
+                crossModuleQueries,
                 exemptDirs: ['middleware'],
               },
             ],

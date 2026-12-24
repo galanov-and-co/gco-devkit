@@ -34,6 +34,16 @@ const LIFECYCLE_RULES = [
   'local/migrate-in-schema-helpers',
 ] as const;
 
+/** The worker's list of cross-module queries, one entry long. */
+const QUERIES = [
+  {
+    file: 'orders/list.ts',
+    function: 'listOrders',
+    tables: ['users__profile'],
+    reason: 'one read',
+  },
+];
+
 /** A non-D1 binding row, the shape the generated list gives a Durable Object binding. */
 const TENANT_OBJECT = {
   name: 'TENANT',
@@ -73,6 +83,11 @@ async function worker(
     path.join(dir, 'src', 'worker.generated.ts'),
     `export const bindings = ${JSON.stringify(bindings)} as const;\n`,
   );
+  await mkdir(path.join(dir, 'tests'));
+  await writeFile(
+    path.join(dir, 'tests', 'cross-module-queries.ts'),
+    `export const crossModuleQueries = ${JSON.stringify(QUERIES)};\n`,
+  );
   return dir;
 }
 
@@ -98,13 +113,13 @@ describe('the worker eslint.config.js template', () => {
       schemaPaths: ['@d1/main/schema', '@d1/audit/schema'],
     },
   ])(
-    'gives schema-ownership the schema path of every bound D1: $databases',
+    'gives schema-ownership the schema path of every bound D1 and the listed queries: $databases',
     async (row) => {
       const { databases, others, schemaPaths } = row;
       const rules = await rulesFor(await worker(databases, others));
       expect(rules['local/schema-ownership']).toEqual([
         2,
-        expect.objectContaining({ schemaPaths }),
+        expect.objectContaining({ schemaPaths, crossModuleQueries: QUERIES }),
       ]);
       expect(rules['local/require-d1-session']).toEqual([2, expect.anything()]);
     },
@@ -122,7 +137,7 @@ describe('the worker eslint.config.js template', () => {
       const rules = await rulesFor(await worker(row.databases, [], 'durable-object'));
       expect(rules['local/schema-ownership']).toEqual([
         2,
-        expect.objectContaining({ schemaPaths: row.schemaPaths }),
+        expect.objectContaining({ schemaPaths: row.schemaPaths, crossModuleQueries: QUERIES }),
       ]);
       if (row.session) expect(rules['local/require-d1-session']).toEqual([2, expect.anything()]);
       else expect(rules).not.toHaveProperty('local/require-d1-session');

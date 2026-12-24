@@ -4,9 +4,8 @@ import { defineConfig } from 'vitest/config';
 
 import {
   scanAliasImports,
-  scanArchitecturalImports,
   scanModuleImports,
-  scanSqlStrings,
+  scanTableProblems,
 } from './tests/helpers/architecture.ts';
 import { productMessageKeys } from './tests/helpers/product-catalog.ts';
 import { createWorkersTestConfig } from './tests/helpers/vitest-helpers.ts';
@@ -30,10 +29,9 @@ export default defineConfig({
     coverageExclude: ['src/index.ts', 'src/env.schema.ts', 'src/generated/**'],
   }),
   define: {
-    __ARCH_IMPORTS__: JSON.stringify(scanArchitecturalImports()),
+    __TABLE_PROBLEMS__: JSON.stringify(scanTableProblems()),
     __MODULE_IMPORTS__: JSON.stringify(scanModuleImports()),
     __ALIAS_IMPORTS__: JSON.stringify(scanAliasImports()),
-    __SQL_STRINGS__: JSON.stringify(scanSqlStrings()),
     __PRODUCT_MESSAGE_KEYS__: JSON.stringify(productMessageKeys(import.meta.dirname)),
   },
 });
