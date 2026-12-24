@@ -196,7 +196,7 @@ runs:
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
 
     # Fails before anything uploads when the deploy would lose a Durable Object class Cloudflare holds for the Worker
-    # and `class-change` does not say so, or when those classes can't be read (class-guard.mjs). A Build Output
+    # and `class-change` does not say so, or when reading those classes fails (class-guard.mjs). A Build Output
     # release is a website's, which hosts no class.
     - name: Check Durable Object classes before the deploy
       if: inputs.dry-run != 'true' && steps.target.outputs.layout != 'cf'

@@ -160,7 +160,8 @@ describe('a deploy against the classes Cloudflare holds', () => {
   let base: string;
   let held: Held[];
   let accounts: { id: string }[];
-  let refused: boolean;
+  let failing: number | undefined;
+  let pageCap: number;
   let guard: Guard;
   let read: Read;
 
@@ -173,10 +174,11 @@ describe('a deploy against the classes Cloudflare holds', () => {
       };
       if (url.pathname === '/accounts') return answer(200, { success: true, result: accounts });
       if (url.pathname === '/memberships') return answer(200, { success: true, result: [] });
-      if (refused || url.pathname !== '/accounts/acct1/workers/durable_objects/namespaces') {
+      if (failing !== undefined) return answer(failing, { success: false, errors: [] });
+      if (url.pathname !== '/accounts/acct1/workers/durable_objects/namespaces') {
         return answer(403, { success: false, errors: [{ code: 10000, message: 'Authentication error' }] });
       }
-      const size = Number(url.searchParams.get('per_page'));
+      const size = Math.min(Number(url.searchParams.get('per_page')), pageCap);
       const start = (Number(url.searchParams.get('page')) - 1) * size;
       return answer(200, { success: true, result: held.slice(start, start + size) });
     });
@@ -192,7 +194,8 @@ describe('a deploy against the classes Cloudflare holds', () => {
   beforeEach(() => {
     held = [];
     accounts = [{ id: 'acct1' }];
-    refused = false;
+    failing = undefined;
+    pageCap = 1000;
   });
 
   const holds = (...classes: string[]) => classes.map((name) => ({ script: 'host-production', class: name }));
@@ -233,8 +236,24 @@ describe('a deploy against the classes Cloudflare holds', () => {
     expect(passes).toBe(true);
   });
 
-  it('a class on the second page of the list counts', async () => {
-    held = [...Array.from({ length: 1000 }, (_, i) => ({ script: 'other', class: `C${i}` })), ...holds('Room')];
+  it.each([
+    ['Cloudflare lists no class', undefined],
+    ['Cloudflare refuses the token the list', 403],
+  ])('when %s, only a class marked deleted, renamed or transferred needs `class-change`', async (_when, status) => {
+    failing = status;
+    expect((await deploy(ROOM)).passes).toBe(true);
+    expect((await deploy('')).passes).toBe(true);
+    for (const { next, lost } of CASES.filter((row) => row.lost?.includes('marked'))) {
+      const { passes, out } = await deploy(next);
+      expect(out).toContain(lost);
+      expect(passes).toBe(false);
+      expect((await deploy(next, { classChange: true })).passes).toBe(true);
+    }
+  });
+
+  it('a class on a later page of the list counts, however few entries Cloudflare puts on a page', async () => {
+    pageCap = 2;
+    held = [...Array.from({ length: 4 }, (_, i) => ({ script: 'other', class: `C${i}` })), ...holds('Room')];
     expect((await deploy('')).out).toContain('Room is missing');
   });
 
@@ -247,9 +266,9 @@ describe('a deploy against the classes Cloudflare holds', () => {
   });
 
   it('live classes that cannot be read stop the deploy, `class-change` or not', async () => {
-    refused = true;
+    failing = 500;
     const { passes, out } = await deploy(ROOM, { classChange: true });
-    expect(out).toContain('reading the Durable Object classes of host-production returned HTTP 403');
+    expect(out).toContain('reading the Durable Object classes of host-production returned HTTP 500');
     expect(passes).toBe(false);
   });
 
