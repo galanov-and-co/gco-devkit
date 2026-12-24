@@ -607,6 +607,11 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     reason: 'the closure-install unit tests read it; no acceptance file does',
   },
   {
+    match: pkg('acceptance/fixtures/website-before-areas/'),
+    select: [],
+    reason: 'the integration tests of `add` read it; no acceptance file does',
+  },
+  {
     match: pkg('scripts/sync-issues-scripts.ts'),
     select: ['build-issues-scripts'],
     reason: "the generator of the scaffold's issues:* block",
