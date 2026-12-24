@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.5.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.4.0...gco-doctor-v7.5.0) (2026-12-24)
+
+
+### Features
+
+* **gco-doctor:** find a component whose API address cannot stand ([#2166](https://github.com/galanov-and-co/gco-devkit/issues/2166)) ([a51969a](https://github.com/galanov-and-co/gco-devkit/commit/a51969a89f105c9ddee852fde9062fba5e9bed53))
+
 ## [7.4.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.3.0...gco-doctor-v7.4.0) (2026-12-19)
 
 
