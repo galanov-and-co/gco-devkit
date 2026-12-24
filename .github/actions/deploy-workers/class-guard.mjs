@@ -6,8 +6,9 @@
  * deleted, renamed or transferred, fails unless the dispatch said `class-change: true`. A new class passes.
  *
  * When Cloudflare lists no class for the Worker, or refuses the token the list (HTTP 403, as it may for a token of one
- * Worker), the config is judged alone: any class it marks deleted, renamed or transferred fails the same way. Nothing
- * else needs the list, since Cloudflare deletes no class without such a mark. Any other failed read stops the deploy.
+ * Worker), the config is judged alone: any class it marks deleted, renamed or transferred fails the same way. A class
+ * only missing is then Cloudflare's to refuse: documented for `exports`, not for `migrations`. Any other failed read
+ * stops the deploy.
  *
  * It runs for every Worker, since a config that lost all its classes declares none.
  *
@@ -57,15 +58,16 @@ async function getList(url, what, api) {
   if (status !== 200 || body?.success !== true || !Array.isArray(body.result)) {
     throw new GuardError(`reading ${what} returned HTTP ${status}.${apiErrors(body)}`);
   }
-  return body.result;
+  return body;
 }
 
 /** The one account the token reaches, found as wrangler finds it: `/accounts`, then `/memberships`. */
 async function onlyAccount(api) {
-  let ids = (await getList(`${api.base}/accounts`, 'the accounts of the token', api)).map((account) => account.id);
+  const accounts = await getList(`${api.base}/accounts`, 'the accounts of the token', api);
+  let ids = accounts.result.map((account) => account.id);
   if (ids.length === 0) {
     const memberships = await getList(`${api.base}/memberships`, 'the memberships of the token', api);
-    ids = memberships.map((membership) => membership.account.id);
+    ids = memberships.result.map((membership) => membership.account.id);
   }
   if (ids.length !== 1) {
     throw new GuardError(`the token reaches ${ids.length} accounts, so pass \`cloudflare-account-id\`.`);
@@ -77,12 +79,15 @@ async function onlyAccount(api) {
 export async function readLiveClasses(script, accountId, api) {
   const account = accountId || (await onlyAccount(api));
   const classes = [];
+  let count = 0;
   for (let page = 1; ; page += 1) {
     const url = `${api.base}/accounts/${account}/workers/durable_objects/namespaces?page=${page}&per_page=${PER_PAGE}`;
-    const namespaces = await getList(url, `the Durable Object classes of ${script}`, api);
-    // Only an empty page is the end: Cloudflare may serve fewer a page than asked.
-    if (namespaces.length === 0) return classes.sort();
-    for (const entry of namespaces) if (entry.script === script) classes.push(entry.class);
+    const { result, result_info: info } = await getList(url, `the Durable Object classes of ${script}`, api);
+    for (const entry of result) if (entry.script === script) classes.push(entry.class);
+    count += result.length;
+    // Never ask past the last page: what Cloudflare answers there is not documented.
+    const more = Number.isInteger(info?.total_count) ? count < info.total_count : result.length === PER_PAGE;
+    if (!more || result.length === 0) return classes.sort();
   }
 }
 

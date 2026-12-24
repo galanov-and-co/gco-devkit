@@ -162,6 +162,7 @@ describe('a deploy against the classes Cloudflare holds', () => {
   let accounts: { id: string }[];
   let failing: number | undefined;
   let pageCap: number;
+  let counted: boolean;
   let guard: Guard;
   let read: Read;
 
@@ -180,7 +181,9 @@ describe('a deploy against the classes Cloudflare holds', () => {
       }
       const size = Math.min(Number(url.searchParams.get('per_page')), pageCap);
       const start = (Number(url.searchParams.get('page')) - 1) * size;
-      return answer(200, { success: true, result: held.slice(start, start + size) });
+      if (start > 0 && start >= held.length) return answer(400, { success: false, errors: [] });
+      const info = counted ? { result_info: { total_count: held.length } } : {};
+      return answer(200, { success: true, result: held.slice(start, start + size), ...info });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -196,6 +199,7 @@ describe('a deploy against the classes Cloudflare holds', () => {
     accounts = [{ id: 'acct1' }];
     failing = undefined;
     pageCap = 1000;
+    counted = true;
   });
 
   const holds = (...classes: string[]) => classes.map((name) => ({ script: 'host-production', class: name }));
@@ -255,6 +259,15 @@ describe('a deploy against the classes Cloudflare holds', () => {
     pageCap = 2;
     held = [...Array.from({ length: 4 }, (_, i) => ({ script: 'other', class: `C${i}` })), ...holds('Room')];
     expect((await deploy('')).out).toContain('Room is missing');
+  });
+
+  it.each([true, false])('no page past the last is asked for, with a total count (%s) or without', async (total) => {
+    counted = total;
+    held = [...Array.from({ length: 1000 }, (_, i) => ({ script: 'other', class: `C${i}` })), ...holds('Room')];
+    expect((await deploy('')).out).toContain('Room is missing');
+    expect((await deploy(ROOM)).passes).toBe(true);
+    held = held.slice(1);
+    if (total) expect((await deploy(ROOM)).passes).toBe(true);
   });
 
   it('a Worker that still lists `migrations` is held to what they add up to', async () => {

@@ -186,8 +186,12 @@ export class RestorePointError extends Error {
 }
 
 /**
- * The object is being restored, so the call did nothing. Retry it, on a new stub, once the object has restarted: about a
- * second after the restore was set. `fetch` answers 503 instead.
+ * The object is being restored, so the call did nothing. The caller retries it, on a new stub, once the object has
+ * restarted: about a second after the restore was set. Cloudflare does not retry an error our own code throws. `fetch`
+ * answers 503 instead.
+ *
+ * A caller in another Worker recognises it by `retryable`, never by `name`: before compatibility date 2026-04-21 the
+ * name arrives as `Error`.
  */
 export class ObjectRestoringError extends Error {
   readonly retryable = true;
