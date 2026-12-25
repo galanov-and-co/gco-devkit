@@ -71,7 +71,9 @@ component (`--area api=user`), `add worker` and `add go` take them plain, and on
 
 - **`--area user`** serves the API at `/api/user`. Its spec is `packages/openapi/user.yaml`, whose route keys start
   with the version and leave out the prefix (`/v1/...`), so a client calls `/api/user/v1/...`; the health check is
-  `/api/user/health`. The websites and mobile apps get a generated client of it.
+  `/api/user/health`. Mobile apps get a generated client of it, and so does a website made with it or after it. `add`
+  gives a website that is there already only the project's first Go API and first Worker API: name a later one in its
+  `calls` in `packages/openapi/config.yaml`.
 - **`--area user/session`** is a nested area: its requests go to its own component, not to the one that serves
   `user`. So no path in `user.yaml` may start with `/session`, and none with a path parameter.
 - **`--internal`** gives the component no public address: no route, no router in the dev stack, no entry in a website's

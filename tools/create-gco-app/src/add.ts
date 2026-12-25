@@ -135,6 +135,7 @@ interface AfterAddComponentPayload {
   hasComponentType: { website: boolean; worker: boolean; go: boolean };
   context: TemplateContext;
   skipWorkflowRender: boolean;
+  everyWebsiteCalls: boolean;
 }
 
 interface AfterAddResult {
@@ -158,7 +159,7 @@ async function afterAddComponent(
   // graph (so `openapi-build` enrolls every worker AND every go surface);
   // the other files are graph-independent stubs and stay untouched.
   if (payload.hasComponentType.worker || payload.hasComponentType.go) {
-    await renderOpenapiPackage(projectRoot, payload.context);
+    await renderOpenapiPackage(projectRoot, payload.context, { everyApi: payload.everyWebsiteCalls });
   }
   // Root `package.json` is rendered ONCE in `create` mode (with the final
   // component graph) but ONCE in `add` mode at project init (with zero
@@ -431,6 +432,8 @@ export interface AddComponentOptions {
   skipSmokeTest?: boolean;
   /** Skip `go mod tidy` for a go component (createProject() passes its `goModTidy: false`) */
   skipGoModTidy?: boolean;
+  /** Name this API in every website's `calls` (createProject() makes its websites and APIs together) */
+  everyWebsiteCalls?: boolean;
   /**
    * Explicit database bindings for this component. Workers bind D1 names;
    * go services bind postgres names. If omitted, the component inherits
@@ -806,6 +809,7 @@ export async function addComponent(
       hasComponentType,
       context,
       skipWorkflowRender: options.skipWorkflowRender ?? false,
+      everyWebsiteCalls: options.everyWebsiteCalls ?? false,
     });
 
     // 8. Append component to manifest

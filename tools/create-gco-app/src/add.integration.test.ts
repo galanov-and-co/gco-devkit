@@ -1565,9 +1565,8 @@ describe('component-to-database binding model', () => {
       expect(now['go-server']).toEqual(entries['go-server']);
       expect(now['worker-api']).toEqual(entries['worker-api']);
       expect(now['worker-user-api']?.api).toEqual({ openapi: 'user.yaml', prefix: '/api/user' });
-      for (const caller of ['website-main', 'mobile-app']) {
-        expect(now[caller]?.calls, caller).toEqual(['go-server', 'worker-api', 'worker-user-api']);
-      }
+      expect(now['mobile-app']?.calls).toEqual(['go-server', 'worker-api', 'worker-user-api']);
+      expect(now['website-main']?.calls).toEqual(['go-server', 'worker-api']);
       // The callers' files list every address, so an add with a new one writes them again and names them.
       expect(added.rewiredFiles).toEqual([
         'website/main/src/config/dev-proxy.ts',
