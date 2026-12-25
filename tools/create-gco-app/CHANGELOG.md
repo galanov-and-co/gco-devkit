@@ -1,5 +1,23 @@
 # Changelog
 
+## [11.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v11.1.0...create-gco-app-v11.2.0) (2026-12-24)
+
+
+### Features
+
+* **create-gco-app:** let `cloudflareTokenSecret` name one secret for each environment ([4c9e348](https://github.com/galanov-and-co/gco-devkit/commit/4c9e34822823217c570145b1732be44af2eeb857))
+
+
+### Bug Fixes
+
+* **create-gco-app:** run a restored Durable Object's old scheduled tasks. After `restoreObject()` the object wakes within seconds and goes on with the alarm of that point, where an alarm that had fired or been deleted since stayed silent. Tasks that ran since the point run again. During a restore `cancelTask()` throws `ObjectRestoringError`. The answer also holds the `bookmark` the object goes back to, as a time lands earlier than the one given. An existing host copies the new `src/object-shell.ts` and `tests/helpers/bookmarks.ts`, and takes the new `tests/object-shell.unit.test.ts` and `tests/shell-objects.ts`: merge the two test files if you changed them ([d1b8de9](https://github.com/galanov-and-co/gco-devkit/commit/d1b8de92f09a7cf716e9ae3c2615f8d49a7222f3))
+* **deploy:** leave unchanged routes out of a deploy's config ([#2165](https://github.com/galanov-and-co/gco-devkit/issues/2165)) ([4c9e348](https://github.com/galanov-and-co/gco-devkit/commit/4c9e34822823217c570145b1732be44af2eeb857))
+
+
+### Dependencies
+
+* **create-gco-app:** pin gco-doctor 7.5.0 ([#2170](https://github.com/galanov-and-co/gco-devkit/issues/2170)) ([4703fb6](https://github.com/galanov-and-co/gco-devkit/commit/4703fb68b413a45d014ff68a7d363a16fd5f34c4))
+
 ## [11.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v11.0.0...create-gco-app-v11.1.0) (2026-12-24)
 
 
