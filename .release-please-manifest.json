@@ -5,7 +5,7 @@
   "configs/playwright": "2.0.1",
   "configs/stylelint": "1.1.0",
   "packages/workers-logging": "2.0.2",
-  "packages/do-scheduler": "2.0.0",
+  "packages/do-scheduler": "2.0.1",
   "packages/eslint-rules": "5.0.0",
   "packages/failed-queue": "0.1.0",
   "packages/i18n": "4.3.0",

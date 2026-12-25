@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/do-scheduler-v2.0.0...do-scheduler-v2.0.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **do-scheduler:** keep an unused cron parser out of bundles ([#2182](https://github.com/galanov-and-co/gco-devkit/issues/2182)) ([dfc9f89](https://github.com/galanov-and-co/gco-devkit/commit/dfc9f8962b91c728aeb546fc56e90a4006e61a0c))
+
 ## [2.0.0](https://github.com/galanov-and-co/gco-devkit/compare/do-scheduler-v1.2.1...do-scheduler-v2.0.0) (2026-12-24)
 
 
