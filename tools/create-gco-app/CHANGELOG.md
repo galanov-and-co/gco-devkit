@@ -1,5 +1,25 @@
 # Changelog
 
+## [12.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v11.2.0...create-gco-app-v12.0.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** serve every API at `/api/<area>`, or at no public address. `create`, `add worker` and `add go` take `--area <area>` or `--internal`
+* **create-gco-app:** a new Worker or Go service needs a flag. `create --worker api` becomes `create --worker api --area api=user` or `create --worker api --internal api`; `add worker api` becomes `add worker api --area user` or `add worker api --internal`; `add go` takes the same. `api` is no longer a website's name. An existing project's components keep `/server` and `/edge/<name>`, and a new area serves beside them. Its next `add` rewrites each website's `src/config/dev-proxy.ts` and the `openapi-codegen-check` hook's glob in `lefthook.yml`, unless you edited them: `add` names an edited `dev-proxy.ts` and leaves it, so add the new API's prefix there by hand. An `add` of an API with a public address also rewrites each mobile app's `src/utils/api-clients.ts` and `tests/api-clients.unit.test.ts`, even if you edited them, and names both. `gco-doctor` fails on a website called `api`
+
+### Features
+
+* **create-gco-app:** give every Worker and Go service an OpenAPI spec and a generated client of its own. An area's spec is `packages/openapi/<area>.yaml`, its route keys start at `/v1`, and `add` keeps a spec that is already there. An internal component's spec is the `openapi.yaml` in its directory ([75d1868](https://github.com/galanov-and-co/gco-devkit/commit/75d18680791f7f45331343cbe96aff5b85780561))
+* **create-gco-app:** serve every API at `/api/<area>`, or at no public address. `create`, `add worker` and `add go` take `--area <area>` or `--internal` ([75d1868](https://github.com/galanov-and-co/gco-devkit/commit/75d18680791f7f45331343cbe96aff5b85780561))
+* **create-gco-app:** serve every API at its area, or nowhere public ([#2171](https://github.com/galanov-and-co/gco-devkit/issues/2171)) ([75d1868](https://github.com/galanov-and-co/gco-devkit/commit/75d18680791f7f45331343cbe96aff5b85780561))
+
+
+### Bug Fixes
+
+* **create-gco-app:** compare the rows of one millisecond in a Durable Object host's `object-shell.unit.test.ts` without their order, so the test no longer fails now and then ([75d1868](https://github.com/galanov-and-co/gco-devkit/commit/75d18680791f7f45331343cbe96aff5b85780561))
+* **create-gco-app:** keep a website's calls when an API is added ([#2175](https://github.com/galanov-and-co/gco-devkit/issues/2175)) ([1a923b4](https://github.com/galanov-and-co/gco-devkit/commit/1a923b467425611c49528a3f9b08c721898f3efd))
+
 ## [11.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v11.1.0...create-gco-app-v11.2.0) (2026-12-24)
 
 
