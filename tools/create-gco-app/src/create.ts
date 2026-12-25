@@ -788,6 +788,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       skipI18nSync: true,
       skipSmokeTest: true,
       skipGoModTidy: !(options.goModTidy ?? true),
+      everyWebsiteCalls: true,
       ...(type === 'worker' && localized.has(name) ? { i18n: true } : {}),
       ...(hosts.includes(name) ? { classes: [hostClassName(name)] } : {}),
       ...(ownDomain === undefined ? {} : { domain: ownDomain }),

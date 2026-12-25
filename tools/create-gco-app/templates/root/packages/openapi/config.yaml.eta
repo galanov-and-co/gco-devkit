@@ -2,7 +2,9 @@
 # (`openapi-build`, `openapi-codegen`, `openapi-manifest-check`).
 #
 # `create-gco-app add` writes an entry for each component it adds, and names a new API in the
-# `calls` of the websites and mobile apps listed here. It leaves everything else as you have it.
+# `calls` of every mobile app here. A website gets the project's first Go API and first Worker
+# API alone, and none once you remove its `calls`: name a later one there yourself. Everything
+# else stays as you have it.
 #
 # - `name` is scoped by type (`worker-api`), so a Worker and a Go service never collide.
 # - `api` says which spec here a component implements, and the prefix it serves it under. A spec

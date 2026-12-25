@@ -105,12 +105,23 @@ function addCall(doc: Document, entry: YAMLMap, type: Component['type'], api: st
   calls.flow = false;
 }
 
+/** How `config.yaml` gains an API. */
+export interface OpenapiConfigOptions {
+  /** Name it in every website's `calls`. */
+  everyApi?: boolean;
+}
+
 /**
  * `configYaml` with an entry for each of `components` it lacks, and each API this adds named in the `calls` of the
- * websites and mobile apps it has already. An entry is a component's when it holds its path, whatever the project
- * named it, or its name. Nothing else changes: the project's own edits stay.
+ * mobile apps it has already. A website gets the first Go API and the first Worker's alone, and none once the project
+ * removed its `calls`; with `everyApi` it gets each. An entry is a component's when it holds its path, whatever the
+ * project named it, or its name. Nothing else changes: the project's own edits stay.
  */
-export function withComponentEntries(configYaml: string, components: readonly Component[]): string {
+export function withComponentEntries(
+  configYaml: string,
+  components: readonly Component[],
+  { everyApi = false }: OpenapiConfigOptions = {},
+): string {
   const doc = parseDocument(configYaml);
   const list = doc.get('components');
   if (doc.errors.length > 0 || !isSeq(list)) {
@@ -129,11 +140,21 @@ export function withComponentEntries(configYaml: string, components: readonly Co
   const listed = components.filter((c) => c.type !== 'worker' || isBackend(c));
   const missing = listed.filter((c) => entryOf(c) === undefined);
   if (missing.length === 0) return configYaml;
-  const newApis = apiOwners(missing.filter((c) => backendSpec(c, components).api !== undefined)).map(configName);
+  const newApis = apiOwners(missing.filter((c) => backendSpec(c, components).api !== undefined));
+  const typesWithApi = new Set(entries.items.filter((e) => isMap(e) && e.has('api')).map(typeOf));
+  // A website gets its `calls` with the project's first API, so one without them beside an API has had them removed.
+  const websiteGets = (website: YAMLMap, api: Component): boolean => {
+    if (everyApi) return true;
+    const calls = website.get('calls');
+    return !typesWithApi.has(api.type) && (isSeq(calls) ? calls.items.length > 0 : typesWithApi.size === 0);
+  };
   for (const entry of entries.items) {
     const type = typeOf(entry);
     if (type !== 'website' && type !== 'mobile') continue;
-    for (const api of newApis) addCall(doc, entry, type, api);
+    for (const api of newApis) {
+      // A mobile app's own files import every API's client.
+      if (type === 'mobile' || websiteGets(entry, api)) addCall(doc, entry, type, configName(api));
+    }
   }
   for (const component of missing) {
     // Past the last entry of its own type or an earlier one.
@@ -157,6 +178,7 @@ export function withComponentEntries(configYaml: string, components: readonly Co
 export async function renderOpenapiPackage(
   projectRoot: string,
   context: TemplateContext,
+  options: OpenapiConfigOptions = {},
 ): Promise<string[]> {
   const destDir = path.join(projectRoot, OPENAPI_PACKAGE_DIR);
   const configPath = path.join(destDir, CONFIG_YAML_REL);
@@ -186,7 +208,7 @@ export async function renderOpenapiPackage(
   }
 
   const config = await readFile(configPath, 'utf-8');
-  const next = withComponentEntries(config, context.components);
+  const next = withComponentEntries(config, context.components, options);
   if (next !== config) await writeFile(configPath, next, 'utf-8');
   if (alreadyRendered) written.push(path.join(OPENAPI_PACKAGE_DIR, CONFIG_YAML_REL));
 
