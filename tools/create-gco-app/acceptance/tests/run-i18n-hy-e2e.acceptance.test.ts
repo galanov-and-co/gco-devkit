@@ -85,9 +85,9 @@ describe('run — hy end to end: the Worker, a page as props and a runtime islan
   });
 
   it.skipIf(gate.skip)(`the Worker formats hy through catalogFor; workerd alone does not (${gate.reason})`, async () => {
-    expect(stripIsolates(await get('/edge/api/hy-sample'))).toBe(`${HY_NUMBER} · ${HY_DATE}`);
+    expect(stripIsolates(await get('/api/user/hy-sample'))).toBe(`${HY_NUMBER} · ${HY_DATE}`);
     // Control: the same values through workerd's own Intl.
-    const native = await get('/edge/api/hy-native');
+    const native = await get('/api/user/hy-native');
     expect(native).not.toContain(HY_DATE);
     expect(native).not.toContain(HY_NUMBER);
   });

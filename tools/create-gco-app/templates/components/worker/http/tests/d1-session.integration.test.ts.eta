@@ -6,8 +6,8 @@ import type { Env } from '@/env';
 import { createApp } from '@/index';
 import { D1_SESSION_TARGETS, primarySession } from '@/middleware/d1-session';
 
-/** The Worker's route prefix. */
-const BASE = '/edge/<%= it.componentName %>';
+/** The Worker's base path. */
+const BASE = '<%= it.api.prefix ?? '' %>';
 
 /** The real D1 bindings, from the test runtime. */
 const realDatabases = Object.fromEntries(

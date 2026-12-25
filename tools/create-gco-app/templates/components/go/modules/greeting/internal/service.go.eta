@@ -1,0 +1,25 @@
+// Package internal contains the greeting module's internal implementation.
+package internal
+
+import (
+	"strings"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
+)
+
+// Service holds the greeting rules.
+type Service struct{}
+
+// NewService creates the greeting service.
+func NewService() *Service {
+	return &Service{}
+}
+
+// Greet returns the name it is given, and refuses a blank one.
+func (*Service) Greet(name string) (string, error) {
+	if strings.TrimSpace(name) == "" {
+		return "", apperr.Validation(map[string]string{"name": "must not be blank"})
+	}
+
+	return name, nil
+}

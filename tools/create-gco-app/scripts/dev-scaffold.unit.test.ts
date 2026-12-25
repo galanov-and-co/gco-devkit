@@ -136,6 +136,8 @@ describe('dev scaffold regeneration', () => {
     expect(
       await exists(path.join(outDir, 'edge', 'workers', 'api', 'package.json')),
     ).toBe(true);
+    // The worker serves the area of its own name.
+    expect(await exists(path.join(outDir, 'packages', 'openapi', 'api.yaml'))).toBe(true);
     expect(await exists(path.join(outDir, 'website'))).toBe(false);
     expect(await exists(path.join(outDir, 'server'))).toBe(false);
     expect(await exists(path.join(outDir, 'e2e'))).toBe(true);

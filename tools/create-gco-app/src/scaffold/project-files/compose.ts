@@ -5,7 +5,7 @@ import * as yaml from 'yaml';
 import { workerRole, type Component } from '../../engine/template.js';
 import { boundDatabaseNames, typedBindings } from '../../manifest/bindings.js';
 import type { DatabaseResource } from '../../manifest/read.js';
-import { goRouterRule, pathSegmentRule } from '../../engine/go-route-prefix.js';
+import { apiPrefix, pathSegmentRule } from '../../engine/api-prefix.js';
 import {
   POSTGRES_DEV_PASSWORD,
   POSTGRES_DEV_USER,
@@ -185,7 +185,7 @@ const I18N_REBUILD_WATCH = [
  * From two on, each owns the host `<name>.localhost`, every path on it, and keeps its `base` `/<name>`
  * (`templates/components/website/astro.config.ts.eta`): `astro dev` loads `/@vite/client`, `/src/...` and
  * `/@fs/...` from the origin root whatever its base, so a rule on the base's path would leave them unrouted.
- * `priority=1` keeps a website's rule below every `/server` and `/edge` router, on its host as on `localhost`.
+ * `priority=1` keeps a website's rule below every API's router, on its host as on `localhost`.
  */
 function websiteRouterRule(name: string, sole: boolean): string {
   return sole ? 'Host(`localhost`) && PathPrefix(`/`)' : `Host(\`${name}.localhost\`)`;
@@ -267,10 +267,21 @@ function boundHosts(component: Component, allComponents: readonly Component[]): 
     .filter((c): c is Component => c !== undefined);
 }
 
+/** The labels that route a backend's `prefix`, matched as whole path segments, to its `port`. */
+function routerLabels(component: Component, prefix: string, port: number): string[] {
+  const routerKey = serviceKeyFor(component);
+  return [
+    'traefik.enable=true',
+    `traefik.http.routers.${routerKey}.rule=${pathSegmentRule(prefix)}`,
+    `traefik.http.services.${routerKey}.loadbalancer.server.port=${port}`,
+  ];
+}
+
 /**
  * A worker's compose service, keyed on its role and bindings.
  *
- * - A host serves no fetch: no Traefik route, and a healthcheck that opens a TCP connection to its port.
+ * - A host serves no fetch: no Traefik route, and a healthcheck that opens a TCP connection to its port. An internal
+ *   worker has no route either.
  * - A caller of a host runs each bound host in its own container: `wrangler dev` registers a worker in a dev
  *   registry inside its container, at a loopback address, so a host in another container is unreachable. Its
  *   `command` is the Dockerfile's plus `-c wrangler.toml` and one `-c` per bound host's config, and a watch rule
@@ -282,7 +293,6 @@ function buildWorkerService(
   d1ReadyKey: string | undefined,
   allComponents: readonly Component[],
 ): Record<string, unknown> {
-  const routerKey = serviceKeyFor(component);
   const host = workerRole(component) === 'durable-object';
   const hosts = boundHosts(component, allComponents);
   // A workerd process owns its complete Miniflare SQLite state directory.
@@ -304,21 +314,16 @@ function buildWorkerService(
       ...hosts.flatMap((h) => ['-c', `${path.posix.relative(component.path, h.path)}/wrangler.toml`]),
     ];
   }
-  if (!host) {
-    service['labels'] = [
-      'traefik.enable=true',
-      `traefik.http.routers.${routerKey}.rule=${pathSegmentRule(`/edge/${component.name}`)}`,
-      `traefik.http.services.${routerKey}.loadbalancer.server.port=${WRANGLER_DEV_PORT}`,
-    ];
-  }
+  const prefix = apiPrefix(component, allComponents);
+  if (prefix !== undefined) service['labels'] = routerLabels(component, prefix, WRANGLER_DEV_PORT);
   // `docker compose up --wait` only waits for a container to start unless
   // it has a healthcheck. Wrangler starts asynchronously, so without this
   // the live e2e smoke test can reach Traefik before the Worker accepts its
-  // own `/edge/<name>/health` route. A host has no fetch handler, so its
-  // check is that wrangler accepts a connection on its port.
+  // own health route. A host has no fetch handler, so its check is that
+  // wrangler accepts a connection on its port.
   const probe = host
     ? `require('node:net').connect(${WRANGLER_DEV_PORT}, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))`
-    : `fetch('http://127.0.0.1:${WRANGLER_DEV_PORT}/edge/${component.name}/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`;
+    : `fetch('http://127.0.0.1:${WRANGLER_DEV_PORT}${prefix ?? ''}/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`;
   service['healthcheck'] = {
     test: ['CMD', 'node', '-e', probe],
     interval: '5s',
@@ -384,15 +389,15 @@ function ensureWorkerD1Migrations(
 
 interface BackendServiceOptions {
   component: Component;
-  /** The service's Traefik router rule (`goRouterRule`). */
-  routerRule: string;
+  /** Where the service serves its API (`apiPrefix`); undefined for an internal one, which Traefik never routes to. */
+  prefix: string | undefined;
   hasMigrateReady: boolean;
   boundPostgres: DatabaseResource | undefined;
 }
 
 function buildBackendService({
   component,
-  routerRule,
+  prefix,
   hasMigrateReady,
   boundPostgres,
 }: BackendServiceOptions): Record<string, unknown> {
@@ -405,11 +410,7 @@ function buildBackendService({
       dockerfile: 'Dockerfile',
       target: 'dev',
     },
-    labels: [
-      'traefik.enable=true',
-      `traefik.http.routers.${routerKey}.rule=${routerRule}`,
-      `traefik.http.services.${routerKey}.loadbalancer.server.port=8080`,
-    ],
+    ...(prefix === undefined ? {} : { labels: routerLabels(component, prefix, 8080) }),
     volumes: ['./packages/openapi:/packages/openapi:ro'],
     healthcheck: {
       // The image's own `healthcheck` command (on PATH in every stage, dev
@@ -719,8 +720,8 @@ function ensurePostgresServiceFor(
  * binding (theme C/E) reads `component.databases` and resolves each name
  * against this list to drive the go side's `PRIMARY_DB_URL` secret file.
  *
- * `allComponents` is the project's component list (post-add); a Go service's router rule follows its place in
- * it (`goRouterRule`).
+ * `allComponents` is the project's component list (post-add); a backend's prefix can follow its place in it
+ * (`apiPrefix`).
  *
  * Returns the website service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
@@ -803,7 +804,7 @@ export async function updateCompose(
             toNode(
               buildBackendService({
                 component,
-                routerRule: goRouterRule(component.name, allComponents),
+                prefix: apiPrefix(component, allComponents),
                 hasMigrateReady,
                 boundPostgres,
               }),
@@ -864,7 +865,7 @@ export async function updateComposeForComponent(
     const fresh = toNode(
       buildBackendService({
         component,
-        routerRule: goRouterRule(component.name, allComponents),
+        prefix: apiPrefix(component, allComponents),
         hasMigrateReady,
         boundPostgres,
       }),

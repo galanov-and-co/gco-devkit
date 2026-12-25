@@ -1,8 +1,8 @@
 <% const components = it.components; -%>
 <% const website = components.find((c) => c.type === 'website'); -%>
 <% const severalWebsites = components.filter((c) => c.type === 'website').length > 1; -%>
-<% const backend = components.find((c) => c.type === 'go'); -%>
-<% const worker = components.find(it.isHttpWorker); -%>
+<% const { component: backend, prefix: backendPrefix } = it.publicBackends().find((b) => b.component.type === 'go') ?? {}; -%>
+<% const { component: worker, prefix: workerPrefix } = it.publicBackends().find((b) => b.component.type === 'worker') ?? {}; -%>
 <% const hasHttpComponent = Boolean(website || backend || worker); -%>
 <% if (hasHttpComponent) { -%>
 import { expect, test } from '@playwright/test';
@@ -27,7 +27,7 @@ test('website home page responds @smoke', async ({ page }) => {
 <% } -%>
 <% if (backend) { -%>
 <%= website ? '\n' : '' %>test('backend health endpoint responds @smoke', async ({ request }) => {
-  const response = await request.get('<%= it.goRoutePrefix(backend.name, components) %>/health');
+  const response = await request.get('<%= backendPrefix %>/health');
   expect(response.ok()).toBe(true);
 
   const body = (await response.json()) as { status?: unknown };
@@ -36,7 +36,7 @@ test('website home page responds @smoke', async ({ page }) => {
 <% } -%>
 <% if (worker) { -%>
 <%= website || backend ? '\n' : '' %>test('worker health endpoint responds @smoke', async ({ request }) => {
-  const response = await request.get('/edge/<%= worker.name %>/health');
+  const response = await request.get('<%= workerPrefix %>/health');
   expect(response.ok()).toBe(true);
 
   const body = (await response.json()) as { status?: unknown };

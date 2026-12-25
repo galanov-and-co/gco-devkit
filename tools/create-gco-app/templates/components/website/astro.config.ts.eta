@@ -152,10 +152,9 @@ export default defineConfig({
         },
       },
       server: {
-        // Proxy /server/* to the local API server when running standalone
-        // (`STANDALONE_DEV=true`, i.e. `pnpm dev` without Docker Compose).
-        // When using Docker Compose, Traefik handles /server routing and
-        // this proxy is skipped.
+        // Proxy each backend's prefix to its local port when running
+        // standalone (`STANDALONE_DEV=true`, i.e. `pnpm dev` without Docker
+        // Compose). In Docker Compose, Traefik routes the prefixes.
         proxy: process.env['STANDALONE_DEV'] ? resolveDevProxy() : {},
       },
       css: {

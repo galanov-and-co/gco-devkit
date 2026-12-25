@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { WORKER_ROLES, isHost, workerRole, type Component, type WorkerRole } from '../engine/template.js';
+import { areaProblem } from '../engine/api-prefix.js';
 import { websiteDomainProblem } from '../engine/website-host.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { regionState } from '../generated/region.js';
@@ -379,6 +380,26 @@ const websiteDomainsReadable: ManifestExpectation = (components, _databases, pro
       ];
     });
 
+/**
+ * A backend records `area`, its place under `/api`, or `"internal": true`, and no other component does (`areaProblem`).
+ * One with neither is from before areas and keeps its address. Whether a nested area's parent serves a path it would
+ * take is for `add` and gco-doctor to say, which read the specs.
+ */
+const areasReadable: ManifestExpectation = (components) =>
+  components
+    .filter((c) => (c.area as unknown) !== undefined || (c.internal as unknown) !== undefined)
+    .flatMap((c) => {
+      const label = `Component "${c.type}/${c.name}" in ${SPEC_FILENAME}`;
+      if (c.area !== undefined && typeof (c.area as unknown) !== 'string') {
+        return [{ mismatch: `${label} has "area": ${JSON.stringify(c.area)}.`, fix: 'Write "area" as a string, such as "user".' }];
+      }
+      if (c.internal !== undefined && (c.internal as unknown) !== true) {
+        return [{ mismatch: `${label} has "internal": ${JSON.stringify(c.internal)}.`, fix: 'Write "internal": true, or remove the key.' }];
+      }
+      const problem = areaProblem(c, components, () => []);
+      return problem === undefined ? [] : [{ mismatch: `${label}: ${problem}.`, fix: 'Correct its "area" or "internal".' }];
+    });
+
 const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   noFrontendComponents,
   onePostgresDatabase,
@@ -398,6 +419,7 @@ const MANIFEST_EXPECTATIONS: ManifestExpectation[] = [
   noClassesOnHttpWorkers,
   hostClassesReadable,
   websiteDomainsReadable,
+  areasReadable,
 ];
 
 function manifestMismatches({ components, databases, domain }: ManifestSpec): Mismatch[] {

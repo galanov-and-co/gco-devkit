@@ -66,6 +66,13 @@ export interface ScenarioComponent {
    */
   bindings?: readonly BindingTarget[];
   /**
+   * A backend's API area (`create --area <component>=<area>`, `add worker <name> --area <area>`): it serves at
+   * `/api/<area>`. A backend with neither this nor `internal` has the address of a project from before areas.
+   */
+  area?: string;
+  /** A backend with no public address (`create --internal <component>`, `add worker <name> --internal`). */
+  internal?: true;
+  /**
    * A website's own host, at whose root it serves (`create --website-domain <website>=<host>`,
    * `add website <name> --domain <host>`). Missing, the website serves on the project's domain.
    */
@@ -103,16 +110,23 @@ export interface Scenario {
 /**
  * `full-multi-stack`'s components, which its refused two-Postgres shape repeats. The host `tenant` comes after the
  * HTTP workers and `api` binds its class: `api`'s typecheck compiles the host's source, and its dev container runs
- * the host beside it.
+ * the host beside it. The backends hold each kind of address: an area, a nested one of another component's area, and
+ * none (`edge`).
  */
 const FULL_MULTI_STACK_COMPONENTS: readonly ScenarioComponent[] = [
   { type: 'website', name: 'main' },
   { type: 'website', name: 'admin' },
-  { type: 'worker', name: 'api', localized: true, bindings: [{ kind: 'durable-object', to: 'tenant', class: 'Tenant' }] },
-  { type: 'worker', name: 'edge' },
+  {
+    type: 'worker',
+    name: 'api',
+    area: 'user',
+    localized: true,
+    bindings: [{ kind: 'durable-object', to: 'tenant', class: 'Tenant' }],
+  },
+  { type: 'worker', name: 'edge', internal: true },
   { type: 'worker', name: 'tenant', role: 'durable-object', localized: true },
-  { type: 'go', name: 'server' },
-  { type: 'go', name: 'worker' },
+  { type: 'go', name: 'server', area: 'ops' },
+  { type: 'go', name: 'worker', area: 'user/billing' },
   { type: 'mobile', name: 'rider' },
   { type: 'mobile', name: 'driver' },
 ];
@@ -136,14 +150,14 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     slug: 'single-worker',
     description: 'One worker, no database (stateless worker path).',
-    components: [{ type: 'worker', name: 'api' }],
+    components: [{ type: 'worker', name: 'api', area: 'user' }],
     databases: [],
     isMultiInstance: false,
   },
   {
     slug: 'worker-plus-d1',
     description: 'One worker implicitly bound to one D1.',
-    components: [{ type: 'worker', name: 'api' }],
+    components: [{ type: 'worker', name: 'api', area: 'user' }],
     databases: [{ type: 'd1', name: 'main' }],
     isMultiInstance: false,
   },
@@ -151,7 +165,8 @@ export const SCENARIOS: readonly Scenario[] = [
     slug: 'multi-worker',
     description:
       'Two HTTP workers — per-instance CI/check invocation — and two hosts of Durable Object classes, which ' +
-      'the structure host rows read: `tenant` without the i18n part, `ledger` with it.',
+      'the structure host rows read: `tenant` without the i18n part, `ledger` with it. The workers have the ' +
+      'addresses of a project from before areas.',
     components: [
       { type: 'worker', name: 'api' },
       { type: 'worker', name: 'edge' },
@@ -163,14 +178,15 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     slug: 'go-only',
-    description: 'One Go service, no database (stateless Go path).',
-    components: [{ type: 'go', name: 'api' }],
+    description: 'One Go service with no public address and no database (stateless Go path, no API spec in packages/openapi).',
+    components: [{ type: 'go', name: 'api', internal: true }],
     databases: [],
     isMultiInstance: false,
   },
   {
     slug: 'multi-go',
-    description: 'Two Go services — per-instance CI/check invocation.',
+    description:
+      'Two Go services — per-instance CI/check invocation — with the addresses of a project from before areas.',
     components: [
       { type: 'go', name: 'api' },
       { type: 'go', name: 'worker' },
@@ -198,7 +214,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     slug: 'single-postgres',
     description: 'One Go service implicitly bound to one postgres DB.',
-    components: [{ type: 'go', name: 'api' }],
+    components: [{ type: 'go', name: 'api', area: 'ops' }],
     databases: [{ type: 'postgres', name: 'main' }],
     isMultiInstance: false,
   },
@@ -207,7 +223,7 @@ export const SCENARIOS: readonly Scenario[] = [
     description:
       'One worker + two D1 databases — ambiguous spec leaves the worker ' +
       'unbound; per-DB db:check.',
-    components: [{ type: 'worker', name: 'api' }],
+    components: [{ type: 'worker', name: 'api', area: 'user' }],
     databases: [
       { type: 'd1', name: 'main' },
       { type: 'd1', name: 'audit' },
@@ -230,8 +246,8 @@ export const SCENARIOS: readonly Scenario[] = [
     description: 'Website + worker + Go + D1 — the complete stack.',
     components: [
       { type: 'website', name: 'main' },
-      { type: 'worker', name: 'api' },
-      { type: 'go', name: 'server' },
+      { type: 'worker', name: 'api', area: 'user' },
+      { type: 'go', name: 'server', area: 'ops' },
     ],
     databases: [{ type: 'd1', name: 'main' }],
     isMultiInstance: false,
@@ -251,7 +267,8 @@ export const SCENARIOS: readonly Scenario[] = [
       'hooks, and distinct reverse-DNS bundle IDs. Worker `api` takes the i18n ' +
       'part and `edge` does not, so each worker shape is the first of its kind. ' +
       'Host `tenant` holds a Durable Object class, takes the i18n part as `api` ' +
-      'does, and `api` binds its class.',
+      'does, and `api` binds its class. Go service `worker` serves an area ' +
+      'nested in that of `api`, and `edge` has no public address.',
     components: FULL_MULTI_STACK_COMPONENTS,
     databases: [
       { type: 'd1', name: 'main' },
@@ -298,7 +315,7 @@ export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [
       'One Go service + two postgres DBs. A project has one Postgres ' +
       'database (a hub tenant has one): both create and add database refuse ' +
       'the second and name `add schema` for a new module.',
-    components: [{ type: 'go', name: 'api' }],
+    components: [{ type: 'go', name: 'api', area: 'ops' }],
     databases: [
       { type: 'postgres', name: 'main' },
       { type: 'postgres', name: 'analytics' },

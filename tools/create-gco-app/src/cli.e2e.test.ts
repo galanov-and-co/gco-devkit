@@ -307,8 +307,8 @@ describe('6.2 create — all component types smoke test', () => {
         '--org', 'test-org',
         '--domain', 'test.dev',
         '--website', 'main',
-        '--worker', 'api',
-        '--go', 'svc',
+        '--worker', 'api', '--area', 'api=user',
+        '--go', 'svc', '--internal', 'svc',
         '--d1', 'main',
         '--no-install', '--no-git',
       ],
@@ -343,6 +343,12 @@ describe('6.2 create — all component types smoke test', () => {
     const spec = await readJson(path.join(projectDir, '.gco.spec.json')) as Record<string, unknown>;
     expect(spec['org']).toBe('test-org');
     expect(spec['domain']).toBe('test.dev');
+    expect(spec['components']).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'worker', name: 'api', area: 'user' }),
+        expect.objectContaining({ type: 'go', name: 'svc', internal: true }),
+      ]),
+    );
   }, createTimeout + TEST_SLACK);
 });
 
@@ -897,7 +903,7 @@ describe('6.6 add — worker to existing project', () => {
 
     // Step 2: add worker
     const addResult = await runCLI(
-      ['add', 'worker', 'notifications'],
+      ['add', 'worker', 'notifications', '--area', 'notifications'],
       { cwd: projectDir },
     );
 
@@ -952,7 +958,7 @@ describe('6.6 add — owner extra-label lacking bot', () => {
     config['extra-label'] = 'release';
     await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
 
-    const addResult = await runCLI(['add', 'worker', 'notifications'], { cwd: projectDir });
+    const addResult = await runCLI(['add', 'worker', 'notifications', '--internal'], { cwd: projectDir });
 
     expect(addResult.exitCode, `add failed: ${addResult.stderr}`).toBe(0);
     expect(addResult.stderr.split('\n')).toContain(
@@ -984,11 +990,11 @@ describe('6.7 add — duplicate component fails', () => {
     const projectDir = path.join(tmpDir, 'dup-project');
 
     // First add succeeds
-    const firstAdd = await runCLI(['add', 'worker', 'api'], { cwd: projectDir });
+    const firstAdd = await runCLI(['add', 'worker', 'api', '--area', 'user'], { cwd: projectDir });
     expect(firstAdd.exitCode, `first add failed: ${firstAdd.stderr}`).toBe(0);
 
     // Second add of same component fails
-    const secondAdd = await runCLI(['add', 'worker', 'api'], { cwd: projectDir });
+    const secondAdd = await runCLI(['add', 'worker', 'api', '--area', 'user'], { cwd: projectDir });
     expect(secondAdd.exitCode).not.toBe(0);
     expect(secondAdd.stderr.toLowerCase()).toMatch(/already exists/i);
     // Three commands at runCLI's 60 s default: budgeted as their sum plus the slack (gco-devkit#1838).
@@ -1002,7 +1008,7 @@ describe('project check', () => {
 
   async function scaffold(): Promise<string> {
     const created = await runCLI(
-      ['create', 'checked', '--org', 'test-org', '--domain', 'test.dev', '--worker', 'api', '--d1', 'main', '--no-install', '--no-git'],
+      ['create', 'checked', '--org', 'test-org', '--domain', 'test.dev', '--worker', 'api', '--area', 'api=user', '--d1', 'main', '--no-install', '--no-git'],
       { cwd: tmpDir },
     );
     expect(created.exitCode, created.stderr).toBe(0);
@@ -1019,7 +1025,7 @@ describe('project check', () => {
   }
 
   const COMMANDS: [string, string[]][] = [
-    ['add worker', ['add', 'worker', 'second']],
+    ['add worker', ['add', 'worker', 'second', '--area', 'second']],
     ['add database', ['add', 'database', 'd1', 'audit']],
     ['add schema', ['add', 'schema', 'main', 'extra']],
     ['add binding', ['add', 'binding', 'api', 'd1', 'main']],
@@ -1119,7 +1125,7 @@ describe('project check', () => {
     });
     await rm(path.join(dir, 'edge/d1/main'), { recursive: true });
 
-    const result = await runCLI(['add', 'worker', 'second'], { cwd: dir });
+    const result = await runCLI(['add', 'worker', 'second', '--area', 'second'], { cwd: dir });
 
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain(WORKER_FIX);
@@ -1162,7 +1168,7 @@ describe('6.8 add — multiple components accumulate in config', () => {
     expect(addFe.exitCode, `add website admin failed: ${addFe.stderr}`).toBe(0);
 
     // Add go payments
-    const addBe = await runCLI(['add', 'go', 'payments'], { cwd: projectDir });
+    const addBe = await runCLI(['add', 'go', 'payments', '--area', 'payments'], { cwd: projectDir });
     expect(addBe.exitCode, `add go payments failed: ${addBe.stderr}`).toBe(0);
 
     // Both component directories exist
@@ -1198,8 +1204,8 @@ describe('6.12 config validity — all generated YAML/JSON files parse cleanly',
         '--org', 'test-org',
         '--domain', 'test.dev',
         '--website', 'main',
-        '--worker', 'api',
-        '--go', 'svc',
+        '--worker', 'api', '--area', 'api=user',
+        '--go', 'svc', '--internal', 'svc',
         '--d1', 'main',
         '--no-install', '--no-git',
       ],

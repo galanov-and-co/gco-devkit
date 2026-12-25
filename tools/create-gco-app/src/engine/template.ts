@@ -10,7 +10,7 @@ import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../ge
 import { bindingFragmentPath, bindingTarget, isKnownSlot, kindFillsSlot, type BindingTargetValue } from '../scaffold/binding-kinds.js';
 import { classModuleStem } from '../manifest/classes.js';
 import { LANGUAGE_UI_PARAGRAPHS } from '../scaffold/project-files/readme-languages.js';
-import { goRoutePrefix } from './go-route-prefix.js';
+import { apiOwners, apiPrefix, backendSpec, isBackend, publicBackends, type BackendSpec } from './api-prefix.js';
 import { postgresDev } from './postgres-dev.js';
 import { siteHosts, websiteHost } from './website-host.js';
 import { workerPrefix } from './worker-names.js';
@@ -33,6 +33,13 @@ export interface Component {
   role?: WorkerRole;
   /** A host's Durable Object class names, in `.gco.spec.json` order. Only a host records them. */
   classes?: string[];
+  /**
+   * A backend's API area, `user` or nested `user/session`: it serves at `/api/<area>` (`./api-prefix.ts`). Only an
+   * HTTP Worker or a Go service records one.
+   */
+  area?: string;
+  /** A backend with no public address, which only the product's own components reach. It records no `area`. */
+  internal?: true;
   /**
    * A website's own production host, at whose root it serves (`./website-host.ts`). Missing means the project's
    * `domain`. Only a website records one.
@@ -161,6 +168,10 @@ export interface TemplateContext {
     go: boolean;
   }>;
   /**
+   * A Go service re-rendered without the example route: its project has deleted it, or never had it.
+   */
+  withoutExample?: boolean;
+  /**
    * Root-scope rendering: whether the static `packages/openapi` workspace
    * package is emitted (true when an OpenAPI consumer — worker or go — exists).
    */
@@ -259,8 +270,11 @@ export async function renderTemplate(
       workerPrefix: workerPrefix(context.projectName),
       // The dev stack's Postgres values, one source with compose.yaml (`./postgres-dev.ts`).
       postgresDev,
-      // Where a Go component serves its API routes (`./go-route-prefix.ts`).
-      goRoutePrefix,
+      // The rendered backend's API: its prefix and the spec it implements; undefined for any other render.
+      api: backendApi(context),
+      // The public backends of this graph with their prefixes, and those a caller generates a client of (`./api-prefix.ts`).
+      publicBackends: () => publicBackends(context.components),
+      apiOwners: () => apiOwners(context.components),
       // The module file of a host's class, without its extension (`../manifest/classes.ts`).
       classModuleStem,
       // Whether a component is a worker that serves HTTP, the test of every OpenAPI site (`isHttpWorker`).
@@ -278,6 +292,13 @@ export async function renderTemplate(
   }
 
   return source;
+}
+
+/** `it.api`: where the component being rendered serves its API and the spec it implements; none for another type. */
+function backendApi({ componentName, components }: TemplateContext): (BackendSpec & { prefix: string | undefined }) | undefined {
+  const component = components.find((c) => c.name === componentName);
+  if (component === undefined || !isBackend(component)) return undefined;
+  return { prefix: apiPrefix(component, components), ...backendSpec(component, components) };
 }
 
 /** The marks a template renders; their texts live in `../generated/marks.ts` alone. */

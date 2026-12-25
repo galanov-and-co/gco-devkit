@@ -15,8 +15,11 @@ import (
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 )
 
-// testServer satisfies api.StrictServerInterface by wrapping the health module.
+// testServer serves the health operation from the health module, and no other:
+// the embedded interface is nil.
 type testServer struct {
+	api.StrictServerInterface
+
 	health *health.Module
 }
 

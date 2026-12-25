@@ -46,8 +46,8 @@
  *
  *  | kept on a later worker | why it is per-instance                          |
  *  |------------------------|-------------------------------------------------|
- *  | `openapi:codegen:check`| every worker shares the `edge.yaml` surface but |
- *  | (positive + negative)    | generates into its OWN `src/generated`, which   |
+ *  | `openapi:codegen:check`| every worker reads its OWN spec and generates   |
+ *  | (positive + negative)    | into its OWN `src/generated`, which             |
  *  |                        | its own check diffs; this file regenerates each |
  *  |                        | worker itself (see `populateWorkerGenerated`)   |
  *  | `bundle-size:check`    | the MAX is per-worker config, and               |
@@ -157,10 +157,9 @@ function workerScript(
 
 /**
  * Populate ONE worker's `src/generated` (the codegen no-op prerequisite).
- * Builds the shared OpenAPI dist (`@packages/openapi` → `dist/edge.yaml`),
- * then runs the WORKER's OWN `openapi:codegen` — per-worker, because every
- * worker shares the `edge.yaml` surface but generates into its own
- * `src/generated`, and this file never runs the root `openapi:codegen` (which
+ * Builds the bundled specs (`@packages/openapi` → `dist/`), then runs the
+ * WORKER's OWN `openapi:codegen` — per-worker, because every worker has its
+ * own spec and its own `src/generated`, and this file never runs the root `openapi:codegen` (which
  * regenerates every worker, gco-devkit#1142). Throws on failure.
  */
 async function populateWorkerGenerated(
@@ -587,7 +586,7 @@ function workerChecks(
         const scaffold = getScaffold();
         // codegen no-op rule — populate this worker's `src/generated`
         // first via the WORKER's OWN `openapi:codegen` (per-worker — each
-        // worker shares the `edge.yaml` surface but generates independently);
+        // worker has its own spec and generates independently);
         // an empty-vs-empty drift check is a false pass. Shared with the
         // `lint:tsc` positive test above via `primeSharedGenerated`, which runs
         // the prime once per instance whichever test reaches it first.

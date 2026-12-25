@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import app from '@/index';
 
-const HEALTH = '/edge/<%= it.componentName %>/health';
+const HEALTH = '<%= it.api.prefix ?? '' %>/health';
 
 describe('health integration', () => {
   it('serves the health route end-to-end with validation middleware enabled', async () => {

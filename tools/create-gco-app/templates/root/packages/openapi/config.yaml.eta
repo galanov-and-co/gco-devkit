@@ -1,62 +1,13 @@
-<% const comps = it.components || []; -%>
-<% const workers = comps.filter(it.isHttpWorker); -%>
-<% const gos = comps.filter((c) => c.type === 'go'); -%>
-<% const websites = comps.filter((c) => c.type === 'website'); -%>
-<% const mobiles = comps.filter((c) => c.type === 'mobile'); -%>
-<% // Only the first go + first worker own an `api:` block (the surface owners); -%>
-<% // `calls` may reference only api-bearing components, so list those alone. -%>
-<% const apiIds = [...gos.slice(0, 1), ...workers.slice(0, 1)].map((c) => `${c.type}-${c.name}`); -%>
-# Component-graph config for <%= it.projectName %> — consumed by the
-# `@galanov-and-co/openapi-toolkit` codegen pipeline (`openapi-build`,
-# `openapi-codegen`, `openapi-manifest-check`).
+# Component-graph config for <%= it.projectName %>, read by `@galanov-and-co/openapi-toolkit`
+# (`openapi-build`, `openapi-codegen`, `openapi-manifest-check`).
 #
-# Component `name`s are TYPE-SCOPED (`worker-api`, `go-api`, `website-main`)
-# so a worker and a go service sharing a short name do not collide — the
-# toolkit requires globally-unique component names.
+# `create-gco-app add` writes an entry for each component it adds, and names a new API in the
+# `calls` of the websites and mobile apps listed here. It leaves everything else as you have it.
 #
-# OpenAPI specs are PER-SURFACE, not per-component: every Go service shares
-# `server.yaml` and every Worker shares `edge.yaml`
-# (portfolio/rules/packages/openapi.md §1). The toolkit requires
-# a given `api.openapi` spec to appear on AT MOST ONE component, so the `api:`
-# block is carried by the FIRST component of each type (the surface owner);
-# additional same-type components are listed as bare entries — they implement
-# the same shared surface and run their own per-component `openapi:codegen`.
-# Components that CONSUME other APIs list them under `calls`.
-# Edit server.yaml / edge.yaml to define routes; common.yaml for shared schemas.
-components:
-<% gos.forEach((go, i) => { -%>
-  - name: go-<%= go.name %>
-    path: <%= go.path %>
-<% if (i === 0) { -%>
-    api:
-      openapi: server.yaml
-      prefix: <%= it.goRoutePrefix(go.name, comps) %>
-<% } -%>
-<% }); -%>
-<% workers.forEach((worker, i) => { -%>
-  - name: worker-<%= worker.name %>
-    path: <%= worker.path %>
-<% if (i === 0) { -%>
-    api:
-      openapi: edge.yaml
-      prefix: /edge/<%= worker.name %>
-<% } -%>
-<% }); -%>
-<% for (const fe of websites) { -%>
-  - name: website-<%= fe.name %>
-    path: <%= fe.path %>
-<% if (apiIds.length > 0) { -%>
-    calls: [<%= apiIds.join(', ') %>]
-<% } -%>
-<% } -%>
-<% for (const mob of mobiles) { -%>
-  - name: mobile-<%= mob.name %>
-    path: <%= mob.path %>
-<% if (apiIds.length > 0) { -%>
-    # Mobile consumes the shared surface via orval's react-query client mode
-    # (portfolio/rules/mobile/tech-stack.md §3) — TanStack Query hooks over the same generated
-    # `customInstance` mutator every fetch consumer uses.
-    clientMode: react-query
-    calls: [<%= apiIds.join(', ') %>]
-<% } -%>
-<% } -%>
+# - `name` is scoped by type (`worker-api`), so a Worker and a Go service never collide.
+# - `api` says which spec here a component implements, and the prefix it serves it under. A spec
+#   appears on one component. A component with no public address has no `api`: its spec is the
+#   `openapi.yaml` in its own directory.
+# - `calls` names the components whose generated client a component uses. A mobile app's are
+#   TanStack Query hooks (`clientMode: react-query`).
+components: []

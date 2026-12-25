@@ -16,7 +16,8 @@ import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/
 import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
 import { ADD_RELEASE_DEPS_PENDING_NOTICE, registerAdd } from './add.js';
 
-vi.mock('../add.js', () => ({
+vi.mock('../add.js', async (importOriginal) => ({
+  assertAddress: (await importOriginal<typeof import('../add.js')>()).assertAddress,
   ADD_BINDING_USAGE: 'add binding <usage>',
   addBinding: vi.fn(),
   addComponent: vi.fn(),
@@ -120,38 +121,32 @@ const CODEGEN_NOTICE =
   'This add changed packages/openapi/config.yaml, and its OpenAPI code is not generated yet: run `pnpm install`, ' +
   'then `pnpm openapi:codegen`, before you commit, or the `openapi-codegen-check` hook refuses it.';
 
-/**
- * Run `add <verb> <name>` with `addComponent` resolving to a result that re-rendered `rewiredFiles` and did or did not
- * change `packages/openapi/config.yaml`; return stderr.
- */
-async function warnedBy(
-  verb: string,
-  name: string,
-  rewiredFiles: string[],
-  openapiConfigChanged: boolean,
-  releaseDepsPending = false,
-): Promise<string> {
+/** Run `add <verb> <name>` with `addComponent` resolving to a result that is empty but for `result`; return stderr. */
+async function warnedBy(verb: string, name: string, result: Partial<AddComponentResult>): Promise<string> {
   vi.mocked(addComponent).mockResolvedValueOnce({
     projectRoot: '/p',
     component: { type: verb, name, path: name },
     scaffoldedFiles: [],
     workflowFiles: [],
     rebasedFiles: [],
-    rewiredFiles,
-    openapiConfigChanged,
-    releaseDepsPending,
+    rewiredFiles: [],
+    keptDevProxies: [],
+    openapiConfigChanged: false,
+    releaseDepsPending: false,
     removedBuildOutput: [],
     removedFiles: [],
     staleAfterRebase: [],
     workerRoutesToAdd: [],
     catalogChanges: [],
+    ...result,
   } as unknown as AddComponentResult);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   let warned = '';
   vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => {
     warned += `${parts.join(' ')}\n`;
   });
-  const r = await runAdd(verb, name);
+  const address = verb === 'worker' || verb === 'go' ? ['--area', 'user'] : [];
+  const r = await runAdd(verb, name, ...address);
   expect(r.exitCode).toBe(0);
   return warned;
 }
@@ -165,32 +160,40 @@ describe('add — the codegen notice on stderr', () => {
 
   it('the first Go service in a project with a mobile app: the rewritten files, the review sentence, then codegen', async () => {
     const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
-    expect(await warnedBy('go', 'server', files, true)).toBe(
-      '\nRe-rendered the mobile API clients list:\n' +
+    expect(await warnedBy('go', 'server', { rewiredFiles: files, openapiConfigChanged: true })).toBe(
+      "\nRe-rendered the files that list the project's public APIs:\n" +
         `  ${files[0]}\n  ${files[1]}\n` +
         'Review those files if you had edited any by hand.\n' +
         `\n${CODEGEN_NOTICE}\n`,
     );
   });
 
+  it('a dev proxy that was edited: named as left alone, with what to do', async () => {
+    const keptDevProxies = ['website/main/src/config/dev-proxy.ts'];
+    expect(await warnedBy('worker', 'api', { keptDevProxies })).toBe(
+      "\nLeft as they are, since you had edited them: add the new API's prefix to each by hand.\n" +
+        `  ${keptDevProxies[0]}\n`,
+    );
+  });
+
   it('a Go service in a project with no mobile app: codegen alone', async () => {
-    expect(await warnedBy('go', 'server', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('go', 'server', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a Worker: codegen too', async () => {
-    expect(await warnedBy('worker', 'api', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('worker', 'api', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a mobile app in a project with a Go service: codegen, for the new caller', async () => {
-    expect(await warnedBy('mobile', 'app', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('mobile', 'app', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a website in a project with a Go service: codegen, for the new caller', async () => {
-    expect(await warnedBy('website', 'admin', [], true)).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('website', 'admin', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
   });
 
   it('a website in a project with no Go service or Worker: nothing', async () => {
-    expect(await warnedBy('website', 'admin', [], false)).toBe('');
+    expect(await warnedBy('website', 'admin', {})).toBe('');
   });
 });
 
@@ -202,7 +205,7 @@ describe('add — the release-deps notice on stderr', () => {
   });
 
   it('a Worker that changed the OpenAPI config: codegen, then release-deps', async () => {
-    expect(await warnedBy('worker', 'api', [], true, true)).toBe(
+    expect(await warnedBy('worker', 'api', { openapiConfigChanged: true, releaseDepsPending: true })).toBe(
       `\n${CODEGEN_NOTICE}\n\n${ADD_RELEASE_DEPS_PENDING_NOTICE}\n`,
     );
   });
@@ -284,6 +287,7 @@ describe('add i18n and --i18n', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -291,9 +295,9 @@ describe('add i18n and --i18n', () => {
       workerRoutesToAdd: [],
       catalogChanges: [],
     } as unknown as AddComponentResult);
-    const r = await runAdd('worker', 'api', '--i18n');
+    const r = await runAdd('worker', 'api', '--internal', '--i18n');
     expect(r.exitCode).toBe(0);
-    expect(addComponent).toHaveBeenCalledExactlyOnceWith('worker', 'api', { i18n: true });
+    expect(addComponent).toHaveBeenCalledExactlyOnceWith('worker', 'api', { internal: true, i18n: true });
   });
 
   it('refuses --i18n on any verb but worker, before calling it', async () => {
@@ -303,6 +307,72 @@ describe('add i18n and --i18n', () => {
       stderr: '--i18n applies to add worker alone: only a worker takes it; add i18n <worker> gives it to a worker that exists\n',
     });
     expect(addComponent).not.toHaveBeenCalled();
+  });
+});
+
+describe('add worker|go --area and --internal', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(addComponent).mockResolvedValue({
+      projectRoot: '/p',
+      component: { type: 'worker', name: 'user-api', path: 'edge/workers/user-api', area: 'user' },
+      scaffoldedFiles: [],
+      workflowFiles: [],
+      rebasedFiles: [],
+      rewiredFiles: [],
+      keptDevProxies: [],
+      openapiConfigChanged: false,
+      removedBuildOutput: [],
+      removedFiles: [],
+      staleAfterRebase: [],
+      workerRoutesToAdd: [],
+      catalogChanges: [],
+      keptSpec: 'packages/openapi/user.yaml',
+    } as unknown as AddComponentResult);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(addComponent).mockReset();
+  });
+
+  it.each([
+    [['worker', 'user-api', '--area', 'user/session'], { area: 'user/session' }],
+    [['go', 'jobs', '--internal'], { internal: true }],
+  ])('%j reaches addComponent', async (args, options) => {
+    expect((await runAdd(...args)).exitCode).toBe(0);
+    expect(addComponent).toHaveBeenCalledExactlyOnceWith(args[0], args[1], options);
+  });
+
+  it.each(['worker', 'go'])('refuses add %s with neither, naming both', async (verb) => {
+    const r = await runAdd(verb, 'user-api');
+    expect(r).toEqual({
+      exitCode: 1,
+      stderr:
+        `Error: Nothing added: ${verb} "user-api" needs --area <area>, to serve at /api/<area>, or --internal, ` +
+        'for no public address.\n',
+    });
+    expect(addComponent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['website', 'main', '--area', 'user'],
+    ['durable-object', 'tenant', '--internal'],
+  ])('refuses add %s %s %s, before calling it', async (...args) => {
+    const r = await runAdd(...args);
+    expect(r).toEqual({
+      exitCode: 1,
+      stderr: '--area and --internal apply to add worker and add go alone: only they add an API\n',
+    });
+    expect(addComponent).not.toHaveBeenCalled();
+    expect(addDurableObject).not.toHaveBeenCalled();
+  });
+
+  it('says which spec it left as it was, and what is left to do', async () => {
+    await runAdd('worker', 'user-api', '--area', 'user');
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('packages/openapi/user.yaml was there already, so it is left as you wrote it.'),
+    );
   });
 });
 
@@ -324,6 +394,7 @@ describe('add website --domain', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -347,6 +418,7 @@ describe('add website --domain', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -388,6 +460,7 @@ describe('add — the catalog lines it wrote', () => {
       workflowFiles: [],
       rebasedFiles: [],
       rewiredFiles: [],
+      keptDevProxies: [],
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
@@ -399,7 +472,7 @@ describe('add — the catalog lines it wrote', () => {
       ],
     } as unknown as AddComponentResult);
 
-    expect((await runAdd('worker', 'api')).exitCode).toBe(0);
+    expect((await runAdd('worker', 'api', '--area', 'user')).exitCode).toBe(0);
 
     expect(lines()).toEqual(
       expect.arrayContaining([

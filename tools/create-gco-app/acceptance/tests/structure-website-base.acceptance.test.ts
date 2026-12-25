@@ -86,7 +86,7 @@ const ROOT_ALONE: Scenario = {
     { type: 'website', name: 'www' },
     { type: 'website', name: 'signin', domain: 'account.acceptance.local' },
     { type: 'website', name: 'console', domain: 'console.example.org' },
-    { type: 'worker', name: 'api' },
+    { type: 'worker', name: 'api', area: 'user' },
   ],
   databases: [],
   isMultiInstance: true,
@@ -325,9 +325,10 @@ async function assertWebsiteHost(scaffold: GeneratedScaffold, website: ScenarioW
 }
 
 /**
- * Assert every HTTP Worker of a scenario is routed at `/edge/<name>/*` on every host a website serves on: the
+ * Assert every public HTTP Worker of a scenario is routed at its prefix on every host a website serves on: the
  * project's domain first, then each website's own domain in scenario order. The generated API client calls the
- * relative `/edge/<name>`, so a website on a host where the Worker has no route cannot reach it once deployed.
+ * relative prefix, so a website on a host where the Worker has no route cannot reach it once deployed. A Worker with
+ * no public address has no route at all.
  */
 async function assertWorkerRoutes(scaffold: GeneratedScaffold): Promise<number> {
   const projectDomain = (JSON.parse(await read(scaffold, '.gco.spec.json')) as { domain: string }).domain;
@@ -340,9 +341,14 @@ async function assertWorkerRoutes(scaffold: GeneratedScaffold): Promise<number> 
   for (const worker of workers) {
     const label = `${scaffold.scenario.slug} (${scaffold.mode}) worker ${worker.name}`;
     const wrangler = await read(scaffold, 'edge', 'workers', worker.name, 'wrangler.toml');
-    const routes = (prefix: string): string =>
+    if (worker.internal === true) {
+      expect(wrangler, `${label}: no route`).not.toMatch(/^\s*routes?\s*=|^\[\[?.*routes?\]/m);
+      continue;
+    }
+    const prefix = worker.area === undefined ? `/edge/${worker.name}` : `/api/${worker.area}`;
+    const routes = (subdomain: string): string =>
       `routes = [\n${hosts
-        .map(({ host, zone }) => `    { pattern = "${prefix}${host}/edge/${worker.name}/*", zone_name = "${zone}" }`)
+        .map(({ host, zone }) => `    { pattern = "${subdomain}${host}${prefix}/*", zone_name = "${zone}" }`)
         .join(',\n')}\n]`;
     expect(wrangler, `${label}: staging routes on every website host`).toContain(routes('staging.'));
     expect(wrangler, `${label}: production routes on every website host`).toContain(routes(''));

@@ -1,7 +1,5 @@
-<% const comps = it.components || []; -%>
-<% const go = comps.filter((c) => c.type === 'go')[0]; -%>
-<% const worker = comps.filter(it.isHttpWorker)[0]; -%>
-<% const apis = [...(go ? [{ id: `go-${go.name}`, prefix: it.goRoutePrefix(go.name, comps) }] : []), ...(worker ? [{ id: `worker-${worker.name}`, prefix: `/edge/${worker.name}` }] : [])]; -%>
+<% const prefixes = new Map(it.publicBackends().map(({ component, prefix }) => [component.name, prefix])); -%>
+<% const apis = it.apiOwners().map((c) => ({ id: `${c.type}-${c.name}`, prefix: prefixes.get(c.name) })).sort((a, b) => (a.id < b.id ? -1 : 1)); -%>
 <% const ident = (id) => id.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase()) + 'Client'; -%>
 /**
  * Unit test for `src/utils/api-clients.ts`: one origin reaches every generated client under its own route prefix.

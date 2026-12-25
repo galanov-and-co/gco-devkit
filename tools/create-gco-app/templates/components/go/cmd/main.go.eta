@@ -1,4 +1,5 @@
 <% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
+<% const hasExample = !it.withoutExample; -%>
 package main
 
 import (
@@ -14,6 +15,9 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
+<% if (hasExample) { -%>
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/greeting"
+<% } -%>
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/modules/health"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/config"
@@ -33,11 +37,17 @@ var version = "dev"
 // (e.g. Traefik) to detect the unhealthy status via health checks.
 const preDrainDelay = 5 * time.Second
 
+<% if (it.api.prefix !== undefined) { -%>
 // apiPrefix is where the API's routes are served: Traefik in the dev stack,
 // and the gateway in every deployed environment, forward this prefix's paths
 // here unchanged. /health and /metrics are served at the root as well, outside
 // it, on the same port.
-const apiPrefix = "<%= it.goRoutePrefix(it.componentName, it.components) %>"
+const apiPrefix = "<%= it.api.prefix %>"
+<% } else { -%>
+// apiPrefix is empty: this service has no public address, so nothing forwards
+// a prefix's paths here, and its API is served at the root.
+const apiPrefix = ""
+<% } -%>
 
 func main() {
 	if err := run(); err != nil {
@@ -105,7 +115,7 @@ func run() error {
 	}
 
 	// Wire StrictServerInterface: compose all module facade methods into one struct.
-	strictServer := &strictAPIServer{health: healthMod}
+	strictServer := &strictAPIServer{health: healthMod<% if (hasExample) { %>, greeting: greeting.New()<% } %>}
 
 	mux := http.NewServeMux()
 	api.HandlerFromMux(api.NewStrictHandlerWithOptions(strictServer, nil, api.StrictHTTPServerOptions{
@@ -203,7 +213,12 @@ func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
 
 // strictAPIServer aggregates module facade methods to satisfy api.StrictServerInterface.
 type strictAPIServer struct {
+<% if (hasExample) { -%>
+	health   *health.Module
+	greeting *greeting.Module
+<% } else { -%>
 	health *health.Module
+<% } -%>
 }
 
 // GetHealth delegates to the health module facade.
@@ -216,6 +231,18 @@ func (s *strictAPIServer) GetHealth(ctx context.Context, req api.GetHealthReques
 	return resp, nil
 }
 
+<% if (hasExample) { -%>
+// GetV1Greeting delegates to the greeting module facade.
+func (s *strictAPIServer) GetV1Greeting(ctx context.Context, req api.GetV1GreetingRequestObject) (api.GetV1GreetingResponseObject, error) {
+	resp, err := s.greeting.GetV1Greeting(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("greeting: %w", err)
+	}
+
+	return resp, nil
+}
+
+<% } -%>
 type shutdownConfig struct {
 	srv       *http.Server
 	healthMod *health.Module

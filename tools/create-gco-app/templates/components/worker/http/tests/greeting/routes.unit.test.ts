@@ -14,7 +14,7 @@ function appWith(): { request: (path: string) => Promise<Response>; errors: Erro
     errors.push(error);
     return c.text('error', 500);
   });
-  app.route('/greeting', greetingRoutes);
+  app.route('/v1/greeting', greetingRoutes);
   return {
     errors,
     request: async (path) => app.request(path, {}, makeAppBindings()),
@@ -24,13 +24,13 @@ function appWith(): { request: (path: string) => Promise<Response>; errors: Erro
 describe('greeting routes', () => {
   it('answers with the name it was given, as data', async () => {
     const { request } = appWith();
-    const res = await request('/greeting?name=Ada');
+    const res = await request('/v1/greeting?name=Ada');
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toStrictEqual({ name: 'Ada' });
   });
 
-  it.each(['/greeting', '/greeting?name=', '/greeting?name=%20%20'])(
+  it.each(['/v1/greeting', '/v1/greeting?name=', '/v1/greeting?name=%20%20'])(
     'throws invalid_request for %s, a request without a name',
     async (path) => {
       const { request, errors } = appWith();

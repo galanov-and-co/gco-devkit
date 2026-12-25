@@ -898,7 +898,11 @@ describe('guard', () => {
     });
     expect(binary).toEqual(['2']);
     const list = await (await stub.fetch('https://object/')).json();
-    expect(list).toMatchObject([{ name: 'from socket' }, { name: 'bytes' }]);
+    // Rows made in one millisecond have no order.
+    expect((list as { name: string }[]).map(({ name }) => name).sort()).toEqual([
+      'bytes',
+      'from socket',
+    ]);
   });
 
   it('a second instance of the class does not wrap twice', async () => {

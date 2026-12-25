@@ -4,14 +4,15 @@
  * one Cloudflare account never claim the same Worker. `it.workerPrefix` is computed in
  * `src/engine/template.ts` from `src/engine/worker-names.ts`, which also checks the length.
  *
- * An HTTP worker is routed at `/edge/<name>/*` on every host a website serves on (`it.siteHosts()`): the project's
- * domain, then each website's own domain, so a website calls it on its own origin.
+ * A public worker is routed at its API's prefix on every host a website serves on (`it.siteHosts()`): the project's
+ * domain, then each website's own domain, so a website calls it on its own origin. An internal one has no route.
  *
  * A host (`"role": "durable-object"`) serves no route: callers reach its classes through bindings. Its
  * invocation logs are off, since every call into an object would log one, and its classes are
  * `[exports.<Class>]` tables in the generated region, which every environment inherits.
  */
 const _host = it.role === 'durable-object';
+const _prefix = it.api?.prefix;
 -%>
 name = "<%= it.workerPrefix %>-<%= it.componentName %>"
 main = "src/index.ts"
@@ -58,9 +59,9 @@ main = "dist/index.js"
 no_bundle = true
 workers_dev = false
 preview_urls = false
-<% if (!_host) { -%>
+<% if (_prefix !== undefined) { -%>
 routes = [
-<%= it.siteHosts().map((site) => `    { pattern = "${site.stagingHost}/edge/${it.componentName}/*", zone_name = "${site.zone}" }`).join(',\n') %>
+<%= it.siteHosts().map((site) => `    { pattern = "${site.stagingHost}${_prefix}/*", zone_name = "${site.zone}" }`).join(',\n') %>
 ]
 <% } -%>
 <% if (it.i18n) { -%>
@@ -88,9 +89,9 @@ main = "dist/index.js"
 no_bundle = true
 workers_dev = false
 preview_urls = false
-<% if (!_host) { -%>
+<% if (_prefix !== undefined) { -%>
 routes = [
-<%= it.siteHosts().map((site) => `    { pattern = "${site.host}/edge/${it.componentName}/*", zone_name = "${site.zone}" }`).join(',\n') %>
+<%= it.siteHosts().map((site) => `    { pattern = "${site.host}${_prefix}/*", zone_name = "${site.zone}" }`).join(',\n') %>
 ]
 <% } -%>
 <% if (it.i18n) { -%>

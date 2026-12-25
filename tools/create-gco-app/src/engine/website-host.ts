@@ -48,8 +48,8 @@ function placement(host: string, projectDomain: string): Pick<WebsiteHost, 'host
 
 /**
  * Every host a website of `components` serves on: the project's `--domain` first, always, then each website's own
- * domain in graph order. An HTTP Worker is routed at `/edge/<name>/*` on each of them, so a website reaches it on its
- * own origin: the generated API client calls the relative `/edge/<name>`.
+ * domain in graph order. A public Worker is routed at its prefix (`apiPrefix`) on each of them, so a website reaches it
+ * on its own origin: the generated API client calls the relative prefix.
  */
 export function siteHosts(
   components: readonly Component[],

@@ -1,4 +1,4 @@
-# Shared component schemas referenced from server.yaml and edge.yaml.
+# Component schemas the specs here share.
 # This is a scaffolded stub — add reusable schemas under components.schemas.
 openapi: 3.0.3
 info:

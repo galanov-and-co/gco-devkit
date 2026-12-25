@@ -1,19 +1,20 @@
-# Server API spec (consumed by oapi-codegen for Go services).
-# Run `make openapi-codegen` in a server/ component to regenerate stubs.
+<% const { prefix } = it.api; -%>
+# The API of the `<%= it.componentName %>` Go service<%= prefix === undefined ? ", which only the product's own components reach" : `, served at ${prefix}` %>.
+# Run `pnpm openapi:codegen` from the repository root after a change: the
+# service's handlers implement the Go types it generates into `pkg/api`.
 #
-# This ships with the `/health` operation already defined — the scaffolded Go
-# health module's handler (`pkg/api` strict-server types) is generated FROM
-# this spec, so an empty stub here would break `make openapi-codegen` →
-# `make build`. Add new routes / schemas alongside `/health`.
+# A route key starts with the version (`/v1/...`); only `/health` has none.<% if (prefix !== undefined) { %>
+# The keys leave out the prefix, which the client adds.<% } %>
+#
+# An `operationId` is unique across the project's specs. The two operations
+# below have none, so every Go service's generated names for them are alike.
 openapi: 3.0.4
 info:
-  title: "<%= it.projectName %> server API"
+  title: "<%= it.projectName %> <%= it.componentName %> API"
   version: 0.0.1
-  description: Backend API service
 paths:
   /health:
     get:
-      operationId: getHealth
       summary: Health check
       description: Returns the process's own health and version; it checks no dependency.
       tags:
@@ -37,6 +38,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/greeting:
+    get:
+      summary: Example route; replace it with the first real one
+      tags:
+        - greeting
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: The name it was given
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Greeting"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestValidationErrorResponse"
         default:
           description: Error
           content:
@@ -72,6 +104,13 @@ components:
         error:
           type: string
         detail:
+          type: string
+    Greeting:
+      type: object
+      required:
+        - name
+      properties:
+        name:
           type: string
     HealthResponse:
       type: object

@@ -22,6 +22,12 @@ COMMANDS
                              with no route and one class named after it
                              (repeatable)
       --go <name>            Add Go server component (repeatable)
+      --area <component=area>
+                             Serve a --worker or --go at /api/<area>
+                             (repeatable)
+      --internal <component>
+                             Give a --worker or --go no public address
+                             (repeatable)
       --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
       --d1 <name>            Add D1 database (repeatable)
       --postgres <name>      Add the Postgres database (one per project)
@@ -47,11 +53,14 @@ COMMANDS
       add website <name> [--domain <host>]
                                           Astro/React website at website/<name>/; --domain serves it at the root
                                           of a host of its own
-      add worker   <name> [--i18n]        Cloudflare Worker at edge/workers/<name>/; --i18n gives it the i18n part
+      add worker   <name> --area <area> | --internal [--i18n]
+                                          Cloudflare Worker at edge/workers/<name>/, serving /api/<area>, or with no
+                                          public address; --i18n gives it the i18n part
       add durable-object <host> [--class <Class>]
                                           A host of Durable Object classes at edge/workers/<host>/, or a class added
                                           to it; with no --class on an existing host, re-render it from its classes
-      add go       <name>                 Go service at server/<name>/
+      add go       <name> --area <area> | --internal
+                                          Go service at server/<name>/, serving /api/<area>, or with no public address
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
       add database <d1|postgres> <name>   New database: D1 with a public schema, Postgres with a schema named <name>.
                                           One Postgres database per project: a new module is a schema in it
@@ -91,10 +100,11 @@ EXAMPLES
   # Scaffold a full-stack project non-interactively
   create-gco-app create my-product \\
     --org my-org --domain my-product.dev \\
-    --website main --worker api --go svc --d1 main
+    --website main --d1 main \\
+    --worker api --area api=user --go svc --internal svc
 
   # Add components to an existing project
-  create-gco-app add worker notifications
+  create-gco-app add worker notifications --area notifications
   create-gco-app add database postgres core
   create-gco-app add schema core users
 

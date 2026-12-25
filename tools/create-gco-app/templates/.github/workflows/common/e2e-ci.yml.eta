@@ -67,9 +67,9 @@ jobs:
     secrets:
       GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 <% } else { -%>
-<% const backend = it.components.find(c => c.type === 'go'); -%>
-<% const worker = it.components.find(it.isHttpWorker); -%>
-<% const healthPath = backend ? `${it.goRoutePrefix(backend.name, it.components)}/health` : worker ? `/edge/${worker.name}/health` : undefined; -%>
+<% const backends = it.publicBackends(); -%>
+<% const probed = backends.find((b) => b.component.type === 'go') ?? backends[0]; -%>
+<% const healthPath = probed && `${probed.prefix}/health`; -%>
   e2e:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:

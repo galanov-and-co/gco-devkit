@@ -121,6 +121,25 @@ export function withWebsiteDomain(component: Component, domain: string): Compone
   return { type, name, path: componentPath, domain, ...rest };
 }
 
+/** Where a new backend serves: an API area, or nowhere public. */
+export interface BackendAddress {
+  area?: string;
+  internal?: true;
+}
+
+/** A backend recording its `area` or `"internal": true`, written after its `path` (`apiPrefix`). */
+export function withAddress(component: Component, { area, internal }: BackendAddress): Component {
+  const { type, name, path: componentPath, ...rest } = component;
+  return {
+    type,
+    name,
+    path: componentPath,
+    ...(area === undefined ? {} : { area }),
+    ...(internal === undefined ? {} : { internal }),
+    ...rest,
+  };
+}
+
 /** `component` as a host of `classes`: `"role": "durable-object"` and its class names. */
 export function withHostClasses(component: Component, classes: readonly string[]): Component {
   // A key `component` already has keeps its place, so a re-run writes no key-order diff; a missing one is appended.

@@ -65,7 +65,7 @@ interface DevImage {
 }
 
 const IMAGES: readonly DevImage[] = [
-  { service: 'worker-api', dir: 'edge/workers/api', url: 'http://127.0.0.1:8787/edge/api/health' },
+  { service: 'worker-api', dir: 'edge/workers/api', url: 'http://127.0.0.1:8787/api/user/health' },
   { service: 'website-main', dir: 'website/main', url: 'http://127.0.0.1:4321/' },
 ];
 

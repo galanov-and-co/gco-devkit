@@ -219,7 +219,7 @@ describe('run — installed Worker OpenAPI contract [run]', () => {
         shared.fullMultiStack.projectDir,
         async (projectDir) => {
           const worker = workerRoot(projectDir);
-          await writeFile(path.join(projectDir, 'packages/openapi/edge.yaml'), CONTRACT_SPEC);
+          await writeFile(path.join(projectDir, 'packages/openapi/user.yaml'), CONTRACT_SPEC);
           await checked('pnpm', ['--filter', '@packages/openapi', 'run', 'build'], projectDir);
           await checked('pnpm', ['run', 'openapi:codegen'], worker);
 

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import type { AppBindings } from '@/env';
 import { createApp } from '@/index';
 
-/** The Worker's route prefix. */
-const BASE = '/edge/<%= it.componentName %>';
+/** The Worker's base path. */
+const BASE = '<%= it.api.prefix ?? '' %>';
 
 /** Asks for English, so a localized Worker answers in it too. */
 const ENGLISH = { headers: { 'Accept-Language': 'en' } };
