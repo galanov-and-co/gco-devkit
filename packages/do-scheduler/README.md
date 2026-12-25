@@ -263,7 +263,8 @@ looks through the 1,000 armed tasks due soonest. `status()` only reads, and neve
 periodic sweep calls it once per class with that class's `status()` results, and it logs one `do_sweep_summary` line with
 `class`, `objects`, `tripped` and `failedTasks`, however many objects there are. `failedTasks` sums the objects' counts, so
 it is a lower bound when any object is at 1,000. `fields` adds a product's own fields to the line; one with the name of
-a field of the line is ignored.
+a field of the line is ignored. A Worker that imports nothing else has only this function in its bundle: the package says
+that it does nothing on import (`sideEffects`), so a bundler leaves the scheduler and `cron-parser` out.
 
 ## Reading a task
 
@@ -366,7 +367,8 @@ Lines go through `console`, not `@galanov-and-co/workers-logging`.
 The tests run inside workerd under `@cloudflare/vitest-plugin`, beside the fixture worker in `test/fixture/`, whose one
 Durable Object class creates a scheduler. `pnpm test` type-checks (the type test in `test/types/` among it) and runs
 them with coverage at 90%. Then a Node suite in `test/boundary/` bundles the package with esbuild, as Wrangler does,
-and fails on any Node built-in the bundle reaches.
+and fails on any Node built-in the bundle reaches, and on a cron parser in the bundle of a Worker that only logs the sweep
+line.
 
 ```bash
 pnpm quality:local
