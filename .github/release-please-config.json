@@ -68,6 +68,12 @@
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["packages/failed-queue/tests"]
     },
+    "packages/headless-components": {
+      "release-type": "node",
+      "component": "headless-components",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/headless-components/.storybook", "packages/headless-components/tests"]
+    },
     "packages/i18n": {
       "release-type": "node",
       "component": "i18n",
