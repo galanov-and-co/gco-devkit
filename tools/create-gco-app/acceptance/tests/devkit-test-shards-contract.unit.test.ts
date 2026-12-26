@@ -68,6 +68,7 @@ const GATE_ENV: Readonly<Record<string, string>> = {
   PR_NUMBER: '${{ github.event.pull_request.number }}',
   SETUP_RESULT: '${{ needs.setup.result }}',
   TEST_RESULT: '${{ needs.test.result }}',
+  HEADLESS_RESULT: '${{ needs.headless-components.result }}',
   PARITY_RESULT: '${{ needs.acceptance-parity.result }}',
   PLANNER_RESULT: '${{ needs.planner.result }}',
   RUN: '${{ needs.planner.outputs.run }}',
@@ -82,6 +83,7 @@ const GATE_ENV: Readonly<Record<string, string>> = {
 const GATE_NEEDS = [
   'setup',
   'test',
+  'headless-components',
   'acceptance-parity',
   'planner',
   'acceptance',
@@ -95,13 +97,18 @@ const GATE_NEEDS = [
  */
 const GATE_RUN = [
   'echo "heavy: ${HEAVY}; head: ${HEAD_REF}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"',
-  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
+  'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; headless components: ${HEADLESS_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
   'case "$TEST_RESULT" in',
   '  success) ;;',
   `  skipped) { [ "$HEAVY" = false ] && [ "$HEAD_REF" != ${RELEASE_BRANCH} ]; } || problems+=("the test shards are skipped with heavy=\${HEAVY} on \${HEAD_REF}") ;;`,
   '  *) problems+=("the test shards are ${TEST_RESULT}") ;;',
+  'esac',
+  'case "$HEADLESS_RESULT" in',
+  '  success) ;;',
+  `  skipped) [ "$HEAVY" = false ] || problems+=("the headless components' tests are skipped with heavy=\${HEAVY}") ;;`,
+  `  *) problems+=("the headless components' tests are \${HEADLESS_RESULT}") ;;`,
   'esac',
   '[ "$PLANNER_RESULT" = success ] || problems+=("the planner is ${PLANNER_RESULT}")',
   'case "$PARITY_RESULT" in',
@@ -1266,6 +1273,7 @@ const ALL_GREEN: Readonly<Record<string, string>> = {
   PR_NUMBER: '42',
   SETUP_RESULT: 'success',
   TEST_RESULT: 'success',
+  HEADLESS_RESULT: 'success',
   PARITY_RESULT: 'success',
   PLANNER_RESULT: 'success',
   RUN: 'true',
@@ -1291,7 +1299,7 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
     ['every job succeeded on a ready pull request', {}],
     [
       'off the heavy gate: the test shards and every acceptance job skipped with every flag true',
-      { HEAVY: 'false', TEST_RESULT: 'skipped', ...skipped },
+      { HEAVY: 'false', TEST_RESULT: 'skipped', HEADLESS_RESULT: 'skipped', ...skipped },
     ],
     [
       'off the heavy gate on a draft: every heavy job skipped, no gh pr ready asked',
@@ -1427,6 +1435,16 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'acceptance is failure',
     ],
     ['a failed test shard', { TEST_RESULT: 'failure' }, 'the test shards are failure'],
+    [
+      'a failed run of the headless components',
+      { HEADLESS_RESULT: 'failure' },
+      "the headless components' tests are failure",
+    ],
+    [
+      'the headless components skipped under the heavy gate',
+      { HEADLESS_RESULT: 'skipped' },
+      "the headless components' tests are skipped with heavy=true",
+    ],
     [
       'skipped test shards under the heavy gate',
       { TEST_RESULT: 'skipped' },
