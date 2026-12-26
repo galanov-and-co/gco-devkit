@@ -1,5 +1,12 @@
 # Changelog
 
+## [12.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v12.0.0...create-gco-app-v12.1.0) (2026-12-26)
+
+
+### Features
+
+* **create-gco-app:** run component CI on pull requests only ([#2184](https://github.com/galanov-and-co/gco-devkit/issues/2184)) ([36452c4](https://github.com/galanov-and-co/gco-devkit/commit/36452c44705333ebec83758a0f8b24a2aaf57b15))
+
 ## [12.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v11.2.0...create-gco-app-v12.0.0) (2026-12-25)
 
 
