@@ -102,6 +102,43 @@ createTsConfig(globals.node, import.meta.dirname, {}, {plugin: localRules, platf
 Creates the test file config with the custom plugin; `local/no-physical-direction-class` is off in it, even over
 a source block for the same files.
 
+## Plain CSS Websites and UI Libraries
+
+`@galanov-and-co/config-eslint/ui` adds the component rules to a project's existing ESLint configuration. Spread one of
+these in before `prettierConfig`:
+
+```javascript
+import {createUiLibraryConfig, createWebsiteUiConfig} from '@galanov-and-co/config-eslint/ui';
+
+// website/web/eslint.config.js
+...createWebsiteUiConfig({uiLibrary: '@packages/ui-library', approvedPackages: ['cally']}),
+
+// packages/ui-library/eslint.config.js
+...createUiLibraryConfig({approvedPackages: ['cally']}),
+```
+
+`approvedPackages` is the same list in both: the open source packages the UI library may use, none by default. The
+website needs it to recognise them. `@galanov-and-co/headless-components` is always on it.
+
+| Reported | In | Use instead |
+| -------- | -- | ----------- |
+| an import of an approved or headless package | website | the component from the UI library |
+| an import of the whole UI library | website | the component's own file: `@packages/ui-library/button` |
+| `<button>`, `<input>` (not hidden), `<select>`, `<textarea>`, `<dialog>` | website | the component from the UI library |
+| `<style is:global>` | website | a change of the component |
+| an import from outside the library, or of a package that is not approved | UI library | a property; an approved package |
+| `.astro` markup that is not accessible | both | see the rule's message |
+| an exception without a reason, or no longer needed | both | `-- <reason>` after the rule's name, or no exception |
+
+Stories, tests and settings of a UI library may import dev tools. Accessibility of Svelte markup is checked by Svelte's own
+compiler. The component rules are named `gco-ui/…`, so a project's own `no-restricted-imports` and `no-restricted-syntax`
+stay as they are.
+
+Needs ESLint 10 and, next to the packages above, `eslint-plugin-astro`, `eslint-plugin-svelte`,
+`eslint-plugin-jsx-a11y` and `@eslint-community/eslint-plugin-eslint-comments`. A project that doesn't import
+`config-eslint/ui` needs none of them. Turn on [`directComponents`](../../packages/eslint-rules/README.md#module-boundary-rule)
+of `module-boundary` too.
+
 ## eslint-plugin-import-x 4.18: parent imports before siblings
 
 The configs keep `alphabetize` on the shared `['parent', 'sibling', 'index']` group. From eslint-plugin-import-x 4.18.0
