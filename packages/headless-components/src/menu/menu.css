@@ -1,0 +1,43 @@
+/* Only the position. Unlayered styles win over it, and so does any layer declared after `headless`. */
+@layer headless {
+  /* With no room on any side the browser moves a menu back into the window. Chromium tries at most five fallbacks. */
+  [popover][role='menu'] {
+    position: fixed;
+    inset: auto;
+    box-sizing: border-box;
+    inline-size: max-content; /* or the text would wrap at an edge instead of the menu changing sides */
+    max-inline-size: 100dvi;
+    max-block-size: 100dvb;
+    margin: 0;
+    overflow: auto;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline,
+      --headless-menu-shrunk,
+      --headless-menu-shrunk flip-block;
+  }
+
+  [popover][role='menu'] [popover][role='menu'] {
+    position-area: inline-end span-block-end;
+    position-try-fallbacks:
+      flip-inline,
+      flip-block,
+      flip-block flip-inline,
+      --headless-submenu-tall,
+      --headless-submenu-tall flip-inline;
+  }
+}
+
+/* Below the button, as low as the room there, but never too low to use. */
+@position-try --headless-menu-shrunk {
+  position-area: block-end span-inline-end;
+  min-block-size: 8rem;
+  max-block-size: 100%;
+}
+
+/* Beside the item, anywhere along the height of the window. */
+@position-try --headless-submenu-tall {
+  position-area: inline-end span-all;
+}
