@@ -1,0 +1,20 @@
+import type { StoryObj } from '@storybook/html-vite';
+
+export default { title: 'samples' };
+
+export const Good: StoryObj = { render: () => '<p class="box">A small part of a page</p>' };
+export const Other: StoryObj = { render: () => '<p class="box">Another part</p>' };
+export const Fading: StoryObj = {
+  render: () =>
+    '<style>@keyframes appear { from { opacity: 0 } }</style><p class="box" style="animation: appear 3s">Appears slowly</p>',
+};
+export const Empty: StoryObj = { render: () => '<div></div>' };
+export const Crashed: StoryObj = {
+  render: () => {
+    throw new Error('no such option');
+  },
+};
+export const SmallButton: StoryObj = {
+  render: () =>
+    '<button type="button" class="tiny" style="inline-size: 28px; block-size: 28px; padding: 0">x</button>',
+};

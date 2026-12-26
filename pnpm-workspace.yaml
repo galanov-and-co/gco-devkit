@@ -76,6 +76,7 @@ allowBuilds:
 catalog:
   # `packages/ui` resolves this for its screenshot tests, which run inside the vrt-runner image:
   # the image named in its `vrt:*` scripts must bake the same Playwright version.
+  # `packages/ui-checks` resolves it too, for its tests in Chromium.
   # `configs/playwright`'s peer range and `tools/capture-animation`'s `playwright-core`
   # devDependency do not route through here.
   # Exact rather than caret so that an install cannot pick up whatever npm serves

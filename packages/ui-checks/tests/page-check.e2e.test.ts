@@ -1,0 +1,100 @@
+import { expect, test, type Browser } from '@playwright/test';
+import { join } from 'node:path';
+
+import { findProblems } from '../src/find-problems.ts';
+import { languagesByView, VIEWS, type ViewName } from '../src/views.ts';
+import { GOOD, PLANTED, TALL } from './planted.ts';
+import { startServer } from './serve.ts';
+import { sampleHtml, type SamplePage } from './texts.ts';
+
+interface Opened {
+  view: ViewName;
+  language: string;
+}
+
+async function check(
+  browser: Browser,
+  page: SamplePage,
+  { view, language }: Opened,
+): Promise<string[]> {
+  const { width, height, target, touch, dark } = VIEWS[view];
+  const context = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: touch,
+    colorScheme: dark ? 'dark' : 'light',
+  });
+  const tab = await context.newPage();
+  await tab.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/')
+      return route.fulfill({ contentType: 'text/html', body: sampleHtml(page, language) });
+    return pathname === '/data' ? route.fulfill({ json: {} }) : route.fulfill({ status: 404 });
+  });
+  const problems = await findProblems(
+    tab,
+    { url: 'http://sample.test/', story: false },
+    { target },
+  );
+  await context.close();
+  return problems;
+}
+
+/** Every way the check opens a page of a project with several languages. */
+const EVERYWHERE = (
+  Object.entries(languagesByView(['en', 'de', 'th', 'ja'])) as [ViewName, string[]][]
+).flatMap(([view, languages]) => languages.map((language) => ({ view, language })));
+
+for (const [name, { finds, ...page }] of Object.entries(PLANTED))
+  test(`finds: ${name}`, async ({ browser }) => {
+    const others: string[] = [];
+    for (const opened of EVERYWHERE) {
+      const problems = await check(browser, page, opened);
+      if (problems.some((problem) => finds.test(problem))) return;
+      others.push(...problems);
+    }
+    throw new Error(`Not found. The check found: ${others.join('\n') || 'nothing'}`);
+  });
+
+test('accepts a good page everywhere', async ({ browser }) => {
+  for (const opened of EVERYWHERE) expect(await check(browser, {}, opened)).toEqual([]);
+});
+
+for (const [name, page] of Object.entries(GOOD))
+  test(`accepts: ${name}`, async ({ browser }) => {
+    expect(await check(browser, page, { view: 'small phone', language: 'en-XA' })).toEqual([]);
+  });
+
+test('finds: Burmese letters cut off where Latin letters fit', async ({ browser }) => {
+  expect(await check(browser, TALL, { view: 'small phone', language: 'en' })).toEqual([]);
+  expect(await check(browser, TALL, { view: 'small phone', language: 'my' })).toEqual([
+    expect.stringMatching(/^text cut off: \d+px by <div\.x>/),
+  ]);
+});
+
+test.describe('stories', () => {
+  const checkStory = async (browser: Browser, story: string) => {
+    await using server = await startServer(join(import.meta.dirname, '.stories'));
+    const context = await browser.newContext({ viewport: VIEWS['small phone'] });
+    const page = await context.newPage();
+    const url = `${server.url}/iframe.html?id=samples--${story}&viewMode=story&globals=text:en;theme:light`;
+    const problems = await findProblems(page, { url, story: true }, { target: 44 });
+    await context.close();
+    return problems;
+  };
+
+  test('accepts a good story, without landmarks and with a slow animation', async ({ browser }) => {
+    expect(await checkStory(browser, 'good')).toEqual([]);
+    expect(await checkStory(browser, 'fading')).toEqual([]);
+  });
+
+  for (const [story, problem] of [
+    ['empty', /^doesn't open: the story shows nothing/],
+    ['crashed', /^doesn't open: the story crashed: no such option/],
+    ['small-button', /^small target: 28x28 <button\.tiny>/],
+  ] as const)
+    test(`finds: ${story} story`, async ({ browser }) => {
+      expect(await checkStory(browser, story)).toEqual(
+        expect.arrayContaining([expect.stringMatching(problem)]),
+      );
+    });
+});
