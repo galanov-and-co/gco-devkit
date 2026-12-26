@@ -85,3 +85,45 @@ describe('path-filtered workflows and the root install inputs', () => {
     });
   });
 });
+
+describe('CI runs that would repeat a check', () => {
+  it('runs no component CI on a push to main: the merged pull request already ran it', async () => {
+    await renderWorkflows(root, context);
+
+    const dir = path.join(root, '.github', 'workflows');
+    const componentCi = (await readdir(dir)).filter((fileName) => fileName.endsWith('-ci.yml')).sort();
+    expect(componentCi).toEqual([
+      'd1-main-ci.yml',
+      'e2e-ci.yml',
+      'go-svc-ci.yml',
+      'mobile-app-ci.yml',
+      'openapi-ci.yml',
+      'postgres-core-ci.yml',
+      'website-web-ci.yml',
+      'worker-api-ci.yml',
+    ]);
+    for (const fileName of componentCi) {
+      const { on } = parseYaml(await readFile(path.join(dir, fileName), 'utf-8')) as { on: Record<string, unknown> };
+      expect(Object.keys(on), fileName).toEqual(['pull_request', 'workflow_dispatch']);
+    }
+  });
+
+  it('lints the one e2e package once, however many websites the project has', async () => {
+    const websites: Component[] = ['web', 'console', 'www'].map((name) => ({
+      type: 'website',
+      name,
+      path: `website/${name}`,
+    }));
+    await renderWorkflows(root, { ...context, components: websites });
+
+    const { jobs } = parseYaml(await readFile(path.join(root, '.github', 'workflows', 'e2e-ci.yml'), 'utf-8')) as {
+      jobs: { e2e: { strategy: { matrix: { include: { name: string; lint: boolean }[] } }; with: { lint: string } } };
+    };
+    expect(jobs.e2e.strategy.matrix.include.map(({ name, lint }) => [name, lint])).toEqual([
+      ['web', true],
+      ['console', false],
+      ['www', false],
+    ]);
+    expect(jobs.e2e.with.lint).toBe('${{ matrix.lint }}');
+  });
+});

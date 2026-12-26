@@ -52,15 +52,15 @@ afterEach(async () => {
 });
 
 interface CiOn {
-  on: { push: { paths: string[] }; pull_request: { paths: string[] } };
+  on: { pull_request: { paths: string[] } };
 }
 
-async function paths(name: string): Promise<string[][]> {
+async function paths(name: string): Promise<string[]> {
   const ci = parseYaml(await readFile(path.join(root, '.github', 'workflows', name), 'utf-8')) as CiOn;
-  return [ci.on.push.paths, ci.on.pull_request.paths];
+  return ci.on.pull_request.paths;
 }
 
-/** Whether a push or pull request changing `file` runs the workflow, by its `paths` filter. */
+/** Whether a pull request changing `file` runs the workflow, by its `paths` filter. */
 const runsOn = (filters: string[], file: string): boolean => filters.some((glob) => path.posix.matchesGlob(file, glob));
 
 const HOST_FILE = 'edge/workers/tenant/src/tenant.ts';
@@ -75,13 +75,12 @@ describe("a caller's CI paths and its hosts", () => {
     // The top-level bindings are another worker's, as when `add binding` binds `web`: the caller's own count.
     await renderWorkflows(root, contextFor([api, worker('web'), host('tenant')], []));
 
-    for (const filters of await paths('worker-api-ci.yml')) {
-      expect(runsOn(filters, HOST_FILE)).toBe(true);
-      expect(filters.filter((p) => p.startsWith('edge/workers/'))).toEqual([
-        'edge/workers/api/**',
-        'edge/workers/tenant/**',
-      ]);
-    }
+    const filters = await paths('worker-api-ci.yml');
+    expect(runsOn(filters, HOST_FILE)).toBe(true);
+    expect(filters.filter((p) => p.startsWith('edge/workers/'))).toEqual([
+      'edge/workers/api/**',
+      'edge/workers/tenant/**',
+    ]);
   });
 
   it("leaves the CI paths of the host and of a worker that binds no host as they were", async () => {
@@ -92,10 +91,9 @@ describe("a caller's CI paths and its hosts", () => {
     );
 
     for (const name of ['worker-web-ci.yml', 'worker-tenant-ci.yml']) {
-      for (const filters of await paths(name)) {
-        expect(filters.filter((p) => p.startsWith('edge/workers/'))).toEqual([`edge/workers/${name.split('-')[1]}/**`]);
-        if (name === 'worker-web-ci.yml') expect(runsOn(filters, HOST_FILE)).toBe(false);
-      }
+      const filters = await paths(name);
+      expect(filters.filter((p) => p.startsWith('edge/workers/'))).toEqual([`edge/workers/${name.split('-')[1]}/**`]);
+      if (name === 'worker-web-ci.yml') expect(runsOn(filters, HOST_FILE)).toBe(false);
     }
   });
 });

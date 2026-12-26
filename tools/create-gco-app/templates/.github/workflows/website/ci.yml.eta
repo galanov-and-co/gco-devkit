@@ -1,18 +1,6 @@
 name: <%= it.componentName %> - CI
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - '<%= it.componentPath %>/**'
-      - 'packages/**'
-      - 'i18n/**'
-      - '.gco.spec.json'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     # ready_for_review: the reusable skips jobs on a draft, and marking ready must run them.
     types: [opened, synchronize, reopened, ready_for_review]

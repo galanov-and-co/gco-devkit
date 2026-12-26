@@ -5392,6 +5392,8 @@
       "scaffolder|src/scaffold/project-files/worker-workflow-d1.unit.test.ts > worker workflows and bound D1 databases > migrates each schema of a D1 on a release through the binding its wrangler.toml gives it on staging",
       "scaffolder|src/scaffold/project-files/worker-workflow-host-paths.unit.test.ts > a caller's CI paths and its hosts > leaves the CI paths of the host and of a worker that binds no host as they were",
       "scaffolder|src/scaffold/project-files/worker-workflow-host-paths.unit.test.ts > a caller's CI paths and its hosts > runs the caller's CI on a change under each host it binds, and no other worker's",
+      "scaffolder|src/scaffold/project-files/workflow-install-inputs.unit.test.ts > CI runs that would repeat a check > lints the one e2e package once, however many websites the project has",
+      "scaffolder|src/scaffold/project-files/workflow-install-inputs.unit.test.ts > CI runs that would repeat a check > runs no component CI on a push to main: the merged pull request already ran it",
       "scaffolder|src/scaffold/project-files/workflow-install-inputs.unit.test.ts > path-filtered workflows and the root install inputs > lists every root install input on both events exactly where the reusable installs",
       "scaffolder|src/scaffold/project-files/workflow-marks.unit.test.ts > a workflow file other than release.yml > leaves a product's own file under a name no template renders",
       "scaffolder|src/scaffold/project-files/workflow-marks.unit.test.ts > a workflow file other than release.yml > refuses, naming it, a product's own file under a name a template renders",

@@ -2421,7 +2421,7 @@ describe('addBinding — cross-script bindings', () => {
     expect(others(compose.services)).toEqual(others(beforeCompose.services));
     // A change under the host runs the caller's CI, from the binding on.
     const ciPaths = (tree: Record<string, string>): string[] =>
-      (parseYaml(tree['.github/workflows/worker-api-ci.yml']!) as { on: { push: { paths: string[] } } }).on.push.paths;
+      (parseYaml(tree['.github/workflows/worker-api-ci.yml']!) as { on: { pull_request: { paths: string[] } } }).on.pull_request.paths;
     expect(ciPaths(before)).not.toContain('edge/workers/tenant/**');
     expect(ciPaths(after)).toContain('edge/workers/tenant/**');
 

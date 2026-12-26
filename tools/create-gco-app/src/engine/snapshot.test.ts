@@ -572,16 +572,14 @@ describe('go component templates', () => {
       ],
     });
     assertNoUnprocessedTags(output, '.github/workflows/go/ci.yml.eta');
-    const on = (parseYaml(output) as { on: Record<string, { paths?: string[] }> }).on;
-    for (const trigger of ['push', 'pull_request']) {
-      expect(on[trigger]!.paths).toEqual([
-        'edge/workers/api/**',
-        'server/postgres/main/**',
-        'server/postgres/audit/**',
-        'packages/openapi/**',
-        '.github/workflows/worker-api-ci.yml',
-      ]);
-    }
+    const { on } = parseYaml(output) as { on: { pull_request: { paths: string[] } } };
+    expect(on.pull_request.paths).toEqual([
+      'edge/workers/api/**',
+      'server/postgres/main/**',
+      'server/postgres/audit/**',
+      'packages/openapi/**',
+      '.github/workflows/worker-api-ci.yml',
+    ]);
   });
 
   it('renders Dockerfile.eta with component name as binary', async () => {
