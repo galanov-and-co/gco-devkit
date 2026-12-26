@@ -155,6 +155,48 @@ const mistakes = [
     'with layer(vendor)',
   ],
   [
+    'open source styles on a page outside vendor',
+    'gco-ui/vendor-import-layer',
+    "@import 'open-props/style';\n",
+    'with layer(vendor)',
+    'page',
+  ],
+  [
+    'raw font size behind a width name',
+    FAMILY,
+    component('--title-size: 1.3rem;\n\n    font-size: var(--title-size);'),
+    'made for "font-size"',
+  ],
+  [
+    'raw spacing behind a width name',
+    FAMILY,
+    component('--card-size: 13px;\n\n    padding: var(--card-size);'),
+    'made for "padding"',
+  ],
+  [
+    'raw gap behind a width name',
+    FAMILY,
+    component('--card-width: 13px;\n\n    gap: var(--card-width);'),
+  ],
+  [
+    'raw corner behind a width name',
+    FAMILY,
+    component('--card-size: 13px;\n\n    border-radius: var(--card-size);'),
+  ],
+  [
+    'property that only a script sets',
+    'no-unknown-custom-properties',
+    component('inline-size: var(--progress);'),
+    'give it a default in the component',
+  ],
+  ['invisible focus outline', VALUE, component('outline-color: transparent;'), 'focus outline'],
+  [
+    'invisible focus outline in one line',
+    VALUE,
+    component('outline: var(--border-1) solid transparent;'),
+    'focus outline',
+  ],
+  [
     '!important',
     'declaration-no-important',
     component('color: var(--color-ink) !important;'),

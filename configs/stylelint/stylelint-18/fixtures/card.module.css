@@ -3,10 +3,13 @@
     --card-ink: var(--color-ink);
     --card-column-width: 12rem;
     --card-row: 0;
+    --card-gap: var(--space-1);
+    --row-offset-100: var(--space-1);
+    --progress: 0%;
 
     display: grid;
     grid-template-columns: var(--card-column-width) minmax(0, 1fr);
-    gap: var(--space-1);
+    gap: var(--card-gap);
     inline-size: min(100%, 20rem);
     min-block-size: var(--size-control);
     margin: 0 auto;
@@ -39,6 +42,19 @@
     @media (--tablet) {
       gap: var(--space-2);
     }
+  }
+
+  .bar {
+    inline-size: var(--progress);
+    margin: 0;
+    padding: var(--row-offset-100);
+    background: var(--color-chart-100);
+    columns: 12rem;
+  }
+
+  .map :global(.popup) {
+    column-width: 12rem;
+    color: var(--color-ink);
   }
 
   .close {

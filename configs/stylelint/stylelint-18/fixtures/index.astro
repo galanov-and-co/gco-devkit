@@ -2,9 +2,12 @@
 const title = 'Hi';
 ---
 
-<main class="hero" style="z-index: 1">{title}</main>
+<main class="hero" style="--hero-side-width: 16rem">{title}</main>
 
 <style>
+  @import '@packages/ui-library/breakpoints.css';
+  @import 'cally/theme.css' layer(vendor);
+
   @layer pages {
     .hero {
       --hero-side-width: 20rem;
@@ -20,6 +23,12 @@ const title = 'Hi';
       @media (--tablet) {
         grid-template-columns: 1fr var(--hero-side-width);
       }
+    }
+
+    .photo {
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      columns: 2;
     }
   }
 </style>

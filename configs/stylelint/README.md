@@ -33,6 +33,7 @@ Both check that:
 - tokens exist, are defined only in `tokens.css` and have no fallback; components use a colour by its purpose
   (`--color-danger`), never by its value (`--palette-red`, `--red-500`)
 - every rule is in a layer: `reset`, `tokens`, `vendor`, `components` or `pages`
+- style sheets of other packages are imported with `layer(vendor)`; a UI library's package name ends in `ui-library`
 - there is no `!important`, high specificity, left or right, or hidden focus outline, and `:hover` is inside
   `@media (hover: hover)`
 - screen widths are named breakpoints, defined in `breakpoints.css`
@@ -40,12 +41,14 @@ Both check that:
 
 | Only in | Also checked |
 | ------- | ------------ |
-| `ui-library` | no margins except `0`, `auto` and `calc(-1 * var(--space-…))`; styles of other packages are imported with `layer(vendor)` |
+| `ui-library` | no margins except `0`, `auto` and `calc(-1 * var(--space-…))` |
 | `website` | only layout, spacing, widths, and text and background colours; no `:global` |
 
 Token names start with `--border-`, `--color-`, `--ease-`, `--font-`, `--palette-`, `--radius-`, `--shadow-`, `--size-`,
 `--space-`, `--time-` or `--z-`. A component may define properties of its own under any other name, with a token as the
-value. One that holds a width ends in `-width`, `-height`, `-size`, `-column(s)` or `-row(s)` and may hold any length.
+value. One that holds a width ends in `-width`, `-height`, `-size`, `-column(s)` or `-row(s)`. It may hold any
+length, so it can't set spacing, radii or font sizes. One that a script sets gets a default in the component:
+`--progress: 0%`.
 
 An exception says why. Without a reason, or once it is no longer needed, it is an error:
 
@@ -55,6 +58,15 @@ An exception says why. Without a reason, or once it is no longer needed, it is a
 
 Install next to it: `stylelint` 18, `stylelint-config-standard` 41, `postcss-html` 2, `stylelint-plugin-defensive-css` and
 `stylelint-plugin-use-baseline`.
+
+`postcss-html` 2 brings in an old `domutils` with known vulnerabilities, so a security scan fails until the project
+overrides it:
+
+```yaml
+# pnpm-workspace.yaml
+overrides:
+  "htmlparser2@9>domutils": "^4.1.2"
+```
 
 ## Tailwind Websites
 

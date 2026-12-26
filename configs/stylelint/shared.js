@@ -1,16 +1,21 @@
 /** The rules that UI libraries and the pages using them share. Needs Stylelint 18. */
+import { fileURLToPath } from 'node:url';
+
 import { FOUR_VALUE_MIRROR_UNSAFE } from './mirror-unsafe.js';
 
 /** Token names start with one of these; any other custom property belongs to the component that defines it. */
 const FAMILIES = 'border|color|ease|font|palette|radius|shadow|size|space|time|z';
 const LOCAL = `/^--(?!(${FAMILIES})-)/`;
 /** A colour named by its value: `--palette-ink`, `--red-500`, `--color-red-500`. */
-const RAW_COLOUR_TOKEN =
-  'var\\(\\s*--(palette-[\\w-]+|(?!(border|ease|font|radius|shadow|size|space|time|z)-)[a-z]+(-[a-z]+)*-(50|[1-9]00|950))\\s*[,)]';
+const HUES =
+  'slate|gr[ae]y|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brown';
+const RAW_COLOUR_TOKEN = `var\\(\\s*--(palette-[\\w-]+|(color-)?(${HUES})-(50|[1-9]00|950))\\s*[,)]`;
 const RAW_VALUE =
   '#[0-9a-f]{3,8}\\b|\\b(rgb|hsl|hwb|lab|lch|oklab|oklch)a?\\((?!\\s*from\\s+var\\()|(?<![\\w.-])-?[\\d.]*[1-9][\\d.]*(px|rem|em|ms|s)\\b|(?<![\\w-])(white|black|red|green|blue|yellow|orange|purple|pink|brown|gr[ae]y)(?![\\w-])';
 /** Widths and grid sizes are free, also when a component names one: `--column-width: 12rem`. */
 const LOCAL_WIDTH = '(width|height|size|columns?|rows?)$';
+/** Such a name may hold any length, so it is no way to set spacing, corners or text sizes. */
+const LOCAL_NOT_WIDTH = `/^--(?!(${FAMILIES})-)(?!.*${LOCAL_WIDTH})/`;
 
 const TOKEN_FALLBACK = new RegExp(`var\\(\\s*--(${FAMILIES})-[\\w-]+\\s*,`);
 const TOKEN_NAME = new RegExp(`^--(${FAMILIES})-`);
@@ -53,6 +58,8 @@ const FREE_LENGTHS = [
   '/^(background|mask)-size$/',
   '/^grid/',
   '/^flex/',
+  'columns',
+  'column-width',
   '/^inset/',
   'top',
   'bottom',
@@ -80,7 +87,11 @@ export function shared(tokens) {
   if (!tokens) throw new Error("Pass the path of the UI library's tokens.css as `tokens`.");
   return {
     extends: ['stylelint-config-standard'],
-    plugins: ['stylelint-plugin-defensive-css', 'stylelint-plugin-use-baseline'],
+    plugins: [
+      'stylelint-plugin-defensive-css',
+      'stylelint-plugin-use-baseline',
+      fileURLToPath(new URL('vendor-import-layer.js', import.meta.url)),
+    ],
     referenceFiles: [tokens],
     // An exception needs a reason, and goes when it is no longer needed.
     reportDescriptionlessDisables: true,
@@ -93,7 +104,10 @@ export function shared(tokens) {
       // Tokens
       'no-unknown-custom-properties': [
         true,
-        { message: 'Use a token that exists in tokens.css, or add "%s" there first.' },
+        {
+          message:
+            'Use a token that exists in tokens.css or add "%s" there first; if a script sets it, give it a default in the component.',
+        },
       ],
       'value-type-custom-property-required-list': [
         ['color', 'length', 'time'],
@@ -107,9 +121,9 @@ export function shared(tokens) {
       'declaration-property-custom-property-allowed-list': [
         {
           '/color$|^background$|^fill$|^stroke$/': ['/^--(color|palette)-/', LOCAL],
-          '/^(margin|padding|gap|row-gap|column-gap)/': ['/^--space-/', LOCAL],
-          '/radius$/': ['/^--radius-/', LOCAL],
-          'font-size': ['/^--font-size-/', LOCAL],
+          '/^(margin|padding|gap|row-gap|column-gap)/': ['/^--space-/', LOCAL_NOT_WIDTH],
+          '/radius$/': ['/^--radius-/', LOCAL_NOT_WIDTH],
+          'font-size': ['/^--font-size-/', LOCAL_NOT_WIDTH],
           '/^border(-(inline|block)(-(start|end))?)?$/': ['/^--(border|color|palette)-/', LOCAL],
         },
         { message: 'Use a token made for "%s" instead of var(%s).' },
@@ -117,9 +131,12 @@ export function shared(tokens) {
       'declaration-property-value-disallowed-list': [
         {
           [`/^--(${FAMILIES})-/`]: ['/./'],
-          [`/^--(?!(${FAMILIES})-)(?!.*${LOCAL_WIDTH})/`]: [`/${RAW_VALUE}/i`],
+          [LOCAL_NOT_WIDTH]: [`/${RAW_VALUE}/i`],
           '/.*/': [`/var\\(\\s*--(${FAMILIES})-[\\w-]+\\s*,/`, `/${RAW_COLOUR_TOKEN}/`],
-          '/^outline(-style|-width)?$/': ['/^(none|0[a-z]*)(\\s|$)/'],
+          '/^outline(-style|-width|-color)?$/': [
+            '/^(none|0[a-z]*)(\\s|$)/',
+            '/(^|\\s)transparent(\\s|$)/',
+          ],
           '/^(margin|padding|inset|scroll-(margin|padding)|border-(width|style|color))$/': [
             FOUR_VALUE_MIRROR_UNSAFE,
           ],
@@ -155,7 +172,11 @@ export function shared(tokens) {
         { message: 'Use a logical value, such as start or end, instead of left or right.' },
       ],
 
+      // `:global` reaches a third-party class from a CSS Module. Pages may not use it.
+      'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['global'] }],
+
       // Styles never fight each other
+      'gco-ui/vendor-import-layer': true,
       'layer-name-pattern': [
         '^(reset|tokens|vendor|components|pages)$',
         {

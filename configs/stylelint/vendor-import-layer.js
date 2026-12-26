@@ -11,8 +11,14 @@ const rule = (primary) => (root, result) => {
   if (!primary) return;
   root.walkAtRules(/^import$/i, (atRule) => {
     const name = /^(?:url\(\s*)?["']?([^"')\s]+)/i.exec(atRule.params)?.[1];
-    // A path starts with a dot or a slash; anything else is a package or a web address.
-    if (!name || /^[./]/.test(name) || /\slayer\(\s*vendor\s*\)/i.test(atRule.params)) return;
+    // A path starts with a dot or a slash; anything else is a package or a web address. Our own UI libraries bring
+    // their layers along.
+    if (
+      !name ||
+      /^[./]|[/-]ui-library\//.test(name) ||
+      /\slayer\(\s*vendor\s*\)/i.test(atRule.params)
+    )
+      return;
     stylelint.utils.report({
       result,
       ruleName,

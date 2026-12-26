@@ -14,7 +14,10 @@ const ARRANGE = [
   '/^margin/',
   '/^padding/',
   '/^(min-|max-)?(inline-size|block-size|width|height)$/',
+  'columns',
+  'column-width',
   'aspect-ratio',
+  'object-fit',
   'visibility',
   'position',
   '/^inset/',
@@ -46,7 +49,6 @@ export default function website({ tokens }) {
         },
         { message: 'Use a colour token, such as var(--color-text), for "%s".' },
       ],
-      'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['global'] }],
       'selector-pseudo-class-disallowed-list': [
         ['global'],
         { message: 'Change the component in the UI library instead of using :global.' },
