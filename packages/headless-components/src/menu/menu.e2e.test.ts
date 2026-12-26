@@ -169,9 +169,9 @@ test('a submenu stays open while the pointer moves to it across another item', a
   // between the steps, so a busy machine doesn't add to them.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   let crossed = 0;
-  for (let step = 1; step <= 24; step++) {
-    const x = start.x + ((end.x - start.x) * step) / 24;
-    const y = start.y + ((end.y - start.y) * step) / 24;
+  for (let step = 1; step <= 48; step++) {
+    const x = start.x + ((end.x - start.x) * step) / 48;
+    const y = start.y + ((end.y - start.y) * step) / 48;
     await page.mouse.move(x, y);
     await page.clock.runFor(40);
     if (y > neighbour.y && x > neighbour.x && x < neighbour.x + neighbour.width) crossed += 40;
