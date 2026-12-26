@@ -205,6 +205,9 @@ test.describe('pages', () => {
     }
     const { output } = project.playwright('merge-reports', '.visual/blobs');
     expect(output).toContain('there is no screen moved/defualt');
+    expect(output).toMatch(
+      /\d+ pixels differ from main, and no file in visual\/changes declares it/,
+    );
 
     const report = project.report();
     expect(Object.keys(report)).toEqual([

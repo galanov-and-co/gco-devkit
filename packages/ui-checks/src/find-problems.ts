@@ -56,8 +56,6 @@ async function checkAccessibility(page: Page, story: boolean): Promise<string[]>
     runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
     rules: {
       'label-content-name-mismatch': { enabled: english },
-      // A story is a part of a page, so it has no landmarks of its own.
-      region: { enabled: !story },
     },
     // Else every text beside a decoration drawn with ::before counts as unclear. It misses text on a ::before background.
     checks: { 'color-contrast': { options: { ignorePseudo: true } } },

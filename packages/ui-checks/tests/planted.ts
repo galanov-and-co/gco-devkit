@@ -76,6 +76,14 @@ export const PLANTED: Record<string, PlantedPage> = {
     finds: /^loads \/data without aria-busy/,
     after: late('fetch("/data")'),
   },
+  // Only seen by a check that waits: the page is quiet for two seconds before it draws its data.
+  'mistake in data that comes late': {
+    finds: /^small target: 28x28 <button\.x>/,
+    css: '.x{min-block-size:28px;min-inline-size:28px;inline-size:28px;padding:0}',
+    main: '<section aria-busy="true"></section>',
+    after:
+      '<script>setTimeout(()=>{const s=document.querySelector("section");s.innerHTML=\'<button type="button" class="x" aria-label="{save}">x</button>\';s.removeAttribute("aria-busy")},2000)</script>',
+  },
   'small button': {
     finds: /^small target: 28x28 <button\.x>/,
     css: '.x{min-block-size:28px;min-inline-size:28px;inline-size:28px;padding:0}',

@@ -101,7 +101,7 @@ export default class ComparisonReport implements Reporter {
       const lines = views.flatMap(({ view, pictures }) => {
         const [biggest, ...others] = pictures.filter(({ key }) => !seen.has(key) && seen.add(key));
         if (!biggest) return [];
-        const more = others.length ? `, and ${others.length} more places` : '';
+        const more = others.length ? `, and ${others.length} more` : '';
         return `  - ${view}: ${this.save(`${screen} ${view}`, biggest.image)}${more}\n`;
       });
       const { pixels, change } = views[0]!;
