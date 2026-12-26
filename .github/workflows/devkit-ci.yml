@@ -1002,6 +1002,55 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # The browser tests of `packages/headless-components`, in the three browser engines and both text directions. They have
+  # no shard in ci-test-shards.json: the package has no `test` script, because a shard's box has no Firefox or WebKit.
+  # Under the heavy gate, like the shards; `Build & Test` accepts its skip only where that gate is false.
+  headless-components:
+    name: Headless components
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true' }}
+    # runner-class: otherwise excluded (browser downloads)
+    #   The fleet image has only Chromium and blocks every other Playwright download, as measured for
+    #   `devkit-i18n-engines.yml`. Not credential-bearing: `contents: read` and no secret.
+    runs-on: ubuntu-latest
+    # Not measured yet. `devkit-i18n-engines.yml` installs the same three browsers and took 18 min 27 s at most, so its
+    # limit until ten runs of this job exist; then 2 x the longest, rounded up to 5 (reusable-workflows.md §13).
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.0
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+
+      - name: Install the package and its workspace dependencies
+        run: node ci-install.mjs --frozen-lockfile --filter "@galanov-and-co/headless-components..."
+
+      - name: Install the browsers
+        run: pnpm -C packages/headless-components exec playwright install --with-deps chromium firefox webkit
+
+      - name: Build the Storybook
+        run: pnpm -C packages/headless-components storybook:build
+
+      # A step per browser, so the log shows each one's own test count, and a red one hides no other.
+      - name: Chromium
+        run: pnpm -C packages/headless-components exec playwright test --project='chromium-*'
+
+      - name: Firefox
+        if: ${{ !cancelled() }}
+        run: pnpm -C packages/headless-components exec playwright test --project='firefox-*'
+
+      - name: WebKit
+        if: ${{ !cancelled() }}
+        run: pnpm -C packages/headless-components exec playwright test --project='webkit-*'
+
   # The one check the ruleset requires (tools/gh-repo-config/required-checks.json). `always()` makes it
   # report even when a job it needs failed or was cancelled, so a red shard is a red Build & Test and
   # never a skipped one. `setup` and the planner must succeed; acceptance parity may be skipped only when the planner's
@@ -1014,7 +1063,7 @@ jobs:
   # the head until the ready run's Build & Test reports, so a merge could land without acceptance.
   ci:
     name: Build & Test
-    needs: [setup, test, acceptance-parity, planner, acceptance, acceptance-hosted, acceptance-ledger]
+    needs: [setup, test, headless-components, acceptance-parity, planner, acceptance, acceptance-hosted, acceptance-ledger]
     if: ${{ always() }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
@@ -1030,6 +1079,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           SETUP_RESULT: ${{ needs.setup.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          HEADLESS_RESULT: ${{ needs.headless-components.result }}
           PARITY_RESULT: ${{ needs.acceptance-parity.result }}
           PLANNER_RESULT: ${{ needs.planner.result }}
           RUN: ${{ needs.planner.outputs.run }}
@@ -1041,13 +1091,18 @@ jobs:
           LEDGER_RESULT: ${{ needs.acceptance-ledger.result }}
         run: |
           echo "heavy: ${HEAVY}; head: ${HEAD_REF}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"
-          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
+          echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; headless components: ${HEADLESS_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
           problems=()
           [ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")
           case "$TEST_RESULT" in
             success) ;;
             skipped) { [ "$HEAVY" = false ] && [ "$HEAD_REF" != release-please--branches--main--components--create-gco-app ]; } || problems+=("the test shards are skipped with heavy=${HEAVY} on ${HEAD_REF}") ;;
             *) problems+=("the test shards are ${TEST_RESULT}") ;;
+          esac
+          case "$HEADLESS_RESULT" in
+            success) ;;
+            skipped) [ "$HEAVY" = false ] || problems+=("the headless components' tests are skipped with heavy=${HEAVY}") ;;
+            *) problems+=("the headless components' tests are ${HEADLESS_RESULT}") ;;
           esac
           [ "$PLANNER_RESULT" = success ] || problems+=("the planner is ${PLANNER_RESULT}")
           case "$PARITY_RESULT" in

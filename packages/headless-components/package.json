@@ -1,0 +1,58 @@
+{
+  "name": "@galanov-and-co/headless-components",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Behaviour of UI components without a look: keyboard, focus, touch and right-to-left, to style in your own UI library",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/headless-components"
+  },
+  "exports": {
+    "./menu": {
+      "types": "./dist/menu/menu.d.ts",
+      "default": "./dist/menu/menu.js"
+    },
+    "./menu.css": "./dist/menu/menu.css"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json && cp src/menu/menu.css dist/menu/",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "type-check": "tsc",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "storybook": "storybook dev --port 6006 --no-open",
+    "storybook:build": "storybook build --quiet",
+    "test:e2e": "pnpm storybook:build && playwright test",
+    "quality:local": "pnpm type-check && pnpm lint:code && pnpm format:check && pnpm build && pnpm test:e2e"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/config-prettier": "workspace:*",
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@storybook/addon-a11y": "11.0.7",
+    "@storybook/addon-docs": "11.0.7",
+    "@storybook/html-vite": "11.0.7",
+    "@types/node": "catalog:",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "prettier": "catalog:",
+    "storybook": "11.0.7",
+    "typescript": "catalog:",
+    "vite": "^7.3.8"
+  }
+}
