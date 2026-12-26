@@ -435,10 +435,9 @@ describe('structure — a caller of a host, bound with `add binding` [structure]
     for (const { scaffold, hosts, label } of await eachCaller()) {
       const ci = parseYaml(
         await readFile(path.join(scaffold.projectDir, '.github/workflows', `worker-${CALLER}-ci.yml`), 'utf-8'),
-      ) as { on: { push: { paths: string[] }; pull_request: { paths: string[] } } };
-      for (const paths of [ci.on.push.paths, ci.on.pull_request.paths]) {
-        for (const host of hosts) expect(paths, `${label}: ${host.path} in its CI paths`).toContain(`${host.path}/**`);
-      }
+      ) as { on: { pull_request: { paths: string[] } } };
+      const { paths } = ci.on.pull_request;
+      for (const host of hosts) expect(paths, `${label}: ${host.path} in its CI paths`).toContain(`${host.path}/**`);
       const split = await stagingSplitOf(scaffold);
       expect(split.callers, `${label}: the callers`).toEqual([`edge/workers/${CALLER}`]);
       expect(split.hosts, `${label}: the hosts`).toEqual(hosts.map((h) => h.path).sort());

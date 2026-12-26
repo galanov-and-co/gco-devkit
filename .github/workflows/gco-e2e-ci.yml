@@ -11,6 +11,12 @@ on:
         required: false
         type: string
         default: ''
+      # A caller with one matrix leg per website turns this on for one leg: every leg would lint the same `e2e-path`.
+      lint:
+        description: 'Whether to run the Lint job on `e2e-path`.'
+        required: false
+        type: boolean
+        default: true
       node-version:
         required: false
         type: string
@@ -92,6 +98,7 @@ concurrency:
 jobs:
   lint:
     name: Lint
+    if: inputs.lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     defaults:

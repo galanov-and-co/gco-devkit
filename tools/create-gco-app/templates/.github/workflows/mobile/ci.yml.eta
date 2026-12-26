@@ -2,20 +2,6 @@
 name: <%= it.componentName %> - Mobile CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '<%= it.componentPath %>/**'
-<% if (hasPackages) { -%>
-      - 'packages/**'
-<% } -%>
-      - 'i18n/**'
-      - '.gco.spec.json'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'

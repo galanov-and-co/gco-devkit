@@ -3,15 +3,6 @@
 name: 'CI: <%= it.componentPath %>'
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '<%= it.componentPath %>/**'
-<% for (const db of boundPostgres) { -%>
-      - '<%= db.path %>/**'
-<% } -%>
-      - 'packages/openapi/**'
-      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'

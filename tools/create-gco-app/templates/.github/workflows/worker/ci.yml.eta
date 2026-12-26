@@ -5,26 +5,6 @@
 name: <%= it.componentName %> - CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '<%= it.componentPath %>/**'
-<% if (hasPackages) { -%>
-      - 'packages/**'
-<% } -%>
-<% for (const d1 of boundD1s) { -%>
-      - '<%= d1.path %>/**'
-<% } -%>
-<% for (const hostPath of hostPaths) { -%>
-      - '<%= hostPath %>/**'
-<% } -%>
-      - 'i18n/**'
-      - '.gco.spec.json'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'

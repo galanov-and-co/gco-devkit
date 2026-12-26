@@ -1,21 +1,6 @@
 name: Full-Stack E2E - CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'e2e/**'
-<% for (const comp of it.components) { -%>
-      - '<%= comp.path %>/**'
-<% } -%>
-      - 'packages/**'
-      - 'i18n/**'
-      - '.gco.spec.json'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     # ready_for_review: the reusable skips jobs on a draft, and marking ready must run them.
     types: [opened, synchronize, reopened, ready_for_review]
@@ -47,15 +32,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-<% for (const comp of websiteComps) { -%>
+<% for (const [index, comp] of websiteComps.entries()) { -%>
           - website-path: <%= comp.path %>
             name: <%= comp.name %>
+            lint: <%= index === 0 %>
 <% } -%>
     name: e2e (${{ matrix.name }})
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-e2e-ci.yml@v1
     with:
       e2e-path: e2e
       website-path: ${{ matrix.website-path }}
+      # Every website shares the one e2e package, so one leg lints it.
+      lint: ${{ matrix.lint }}
     # Explicit one-line mapping, one per secret this caller passes — NOT one per secret
     # gco-e2e-ci.yml declares. It also declares `AUTH_SECRET` (`required: false`), for a
     # stack whose compose file interpolates one; a scaffolded project has none, so it is

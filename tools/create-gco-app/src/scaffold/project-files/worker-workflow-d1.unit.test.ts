@@ -72,7 +72,7 @@ afterEach(async () => {
 });
 
 interface CiOn {
-  on: { push: { paths: string[] }; pull_request: { paths: string[] } };
+  on: { pull_request: { paths: string[] } };
 }
 interface Step {
   id?: string;
@@ -195,11 +195,8 @@ describe('worker workflows and bound D1 databases', () => {
 
     const api = await read<CiOn>('worker-api-ci.yml');
     const unbound = await read<CiOn>('worker-web-ci.yml');
-    for (const paths of [api.on.push.paths, api.on.pull_request.paths]) {
-      expect(paths).toContain('edge/d1/audit/**');
-      expect(paths.filter((p) => p.startsWith('edge/d1'))).toEqual(['edge/d1/audit/**']);
-    }
-    expect(unbound.on.push.paths.filter((p) => p.startsWith('edge/d1'))).toEqual([]);
+    expect(api.on.pull_request.paths.filter((p) => p.startsWith('edge/d1'))).toEqual(['edge/d1/audit/**']);
+    expect(unbound.on.pull_request.paths.filter((p) => p.startsWith('edge/d1'))).toEqual([]);
   });
 
   it("migrates each schema of a D1 on a release through the binding its wrangler.toml gives it on staging", async () => {

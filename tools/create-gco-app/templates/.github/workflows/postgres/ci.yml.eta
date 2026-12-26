@@ -1,15 +1,6 @@
 name: <%= it.componentName %> - Postgres CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '<%= it.componentPath %>/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'

@@ -1,24 +1,6 @@
 name: 'CI: packages/openapi'
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'packages/openapi/**'
-<% for (const comp of it.components.filter((c) => c.internal === true)) { -%>
-      - '<%= comp.path %>/openapi.yaml'
-<% } -%>
-<% for (const comp of it.components.filter(it.isHttpWorker)) { -%>
-      - '<%= comp.path %>/**/package.json'
-<% } -%>
-<% for (const comp of it.components.filter(c => c.type === 'go')) { -%>
-      - '<%= comp.path %>/**/Makefile'
-<% } -%>
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - 'packages/openapi/**'
