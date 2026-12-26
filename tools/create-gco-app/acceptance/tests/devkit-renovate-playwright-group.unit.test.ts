@@ -62,7 +62,7 @@ describe('shared Renovate preset: Playwright group', () => {
       matchPackageNames: COUPLED,
       groupName: 'playwright',
       groupSlug: 'playwright',
-      // A person merges it once a vrt-runner release carries the browsers: only the non-major group automerges.
+      // A person merges it once a vrt-runner release carries the browsers.
       automerge: false,
       // Longer than the 7 days vrt-runner's own base image waits, so its PR opens first.
       minimumReleaseAge: '10 days',
