@@ -6,7 +6,7 @@ loads only what it uses.
 
 | Component | Import                                     | Use it for                                  | Compressed |
 | --------- | ------------------------------------------ | ------------------------------------------- | ---------- |
-| Menu      | `@galanov-and-co/headless-components/menu` | A list of actions, with or without submenus | 1.4 KB     |
+| Menu      | `@galanov-and-co/headless-components/menu` | A list of actions, with or without submenus | 1.5 KB     |
 
 ## Menu
 
@@ -32,12 +32,15 @@ import '@galanov-and-co/headless-components/menu.css';
 menu(document.querySelector('[popovertarget="actions"]')!);
 ```
 
-- Call it once per menu, after its HTML is on the page. It throws if a `popovertarget` names no menu.
-- An item's action is its own `click` listener or its link. The menu closes itself, and the focus returns to the button
-  unless your action moved it.
+- Call it after the menu's HTML is on the page, submenus included. It throws if a `popovertarget` names no menu. A
+  second call for the same button does nothing.
+- Don't remove items while the menu is open.
+- An item's action is its own `click` listener or its link. The menu closes first and gives the focus back to the button,
+  so your action can move it, or open a dialog that returns it there.
+- A click outside closes the menu too. On empty space it leaves the focus on the page, as such a click always does.
 - It adds `aria-haspopup` and `aria-expanded`. Style an open item with `[aria-expanded='true']`, and the current one
   with `:focus`: hovering moves the focus too.
-- Set `dir="rtl"` on the page or on any element around the menu, and it opens and moves the other way.
+- Set `dir="rtl"` on the page (the `html` element), and the menu opens and moves the other way.
 - To choose a value, use a `select` instead. For a list of links, use a `nav`.
 
 The position styles are in the cascade layer `headless`. Your unlayered styles win over them; if yours are in layers,

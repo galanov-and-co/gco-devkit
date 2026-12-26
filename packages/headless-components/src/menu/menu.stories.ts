@@ -85,3 +85,14 @@ export const DisabledItem: Story = {
 export const LongList: Story = {
   args: { items: Array.from({ length: 40 }, (_, i) => ({ label: `Version ${i + 1}` })) },
 };
+
+/** For the tests: `menu` runs again on the same button, as after a page transition. */
+export const CalledTwice: Story = {
+  ...OneLevel,
+  tags: ['!dev', '!autodocs'],
+  render: (args, context) => {
+    const story = meta.render(args, context);
+    queueMicrotask(() => menu(story.querySelector('button')!));
+    return story;
+  },
+};

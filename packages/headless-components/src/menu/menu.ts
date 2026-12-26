@@ -15,6 +15,7 @@
 export function menu(trigger: HTMLElement): void {
   const root = menuOf(trigger);
   if (!root) throw new Error('menu: popovertarget must name the menu that the button opens');
+  if (done.has(trigger)) return;
 
   const openers = new Map([[root, trigger]]);
   for (const item of root.querySelectorAll<HTMLElement>('[popovertarget]')) {
@@ -22,6 +23,7 @@ export function menu(trigger: HTMLElement): void {
     if (!submenu) throw new Error(`menu: no menu for "${item.textContent.trim()}"`);
     openers.set(submenu, item);
   }
+  done.add(trigger);
 
   for (const [target, opener] of openers) {
     opener.setAttribute('aria-haspopup', 'menu');
@@ -39,11 +41,8 @@ export function menu(trigger: HTMLElement): void {
   };
 
   const close = (target: HTMLElement) => {
-    // An item's own action may have moved the focus elsewhere: leave it there. Safari drops it to the body on a click.
-    const active = document.activeElement;
-    const ours = target.contains(active) || active === document.body;
     target.hidePopover();
-    if (ours) openers.get(target)?.focus();
+    openers.get(target)?.focus();
   };
 
   const focusItem = (item: HTMLElement | undefined, { scroll = true } = {}) => {
@@ -65,17 +64,6 @@ export function menu(trigger: HTMLElement): void {
     open(trigger, root, true);
   });
 
-  root.addEventListener('click', (event) => {
-    const item = itemAt(event);
-    if (!item) return;
-    const submenu = menuOf(item);
-    if (submenu) {
-      event.preventDefault();
-      // `detail` is 0 when the click comes from the keyboard.
-      open(item, submenu, event.detail === 0);
-    } else close(root);
-  });
-
   let hovered: HTMLElement | undefined;
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
   let from = { x: 0, y: 0 };
@@ -86,6 +74,8 @@ export function menu(trigger: HTMLElement): void {
   root.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse') return;
     const to = { x: event.clientX, y: event.clientY };
+    // WebKit sends this for a resting mouse too, when the list scrolls under it.
+    if (to.x === from.x && to.y === from.y) return;
     const item = itemAt(event);
     if (!item) stopHover();
     else {
@@ -95,6 +85,7 @@ export function menu(trigger: HTMLElement): void {
         clearTimeout(hoverTimer);
         hovered = item;
         hoverTimer = setTimeout(() => {
+          if (!item.isConnected) return;
           focusItem(item, { scroll: false });
           const own = menuOf(item);
           if (own) open(item, own, false);
@@ -106,19 +97,38 @@ export function menu(trigger: HTMLElement): void {
   root.addEventListener('pointerleave', stopHover);
   root.addEventListener('beforetoggle', stopHover);
 
+  // Before the item's own listener: what that opens or focuses then finds the menu closed and the focus on the button.
+  root.addEventListener(
+    'click',
+    (event) => {
+      const item = itemAt(event);
+      if (!item) return;
+      clearTimeout(hoverTimer);
+      const submenu = menuOf(item);
+      if (submenu) {
+        event.preventDefault();
+        open(item, submenu, true);
+      } else close(root);
+    },
+    true,
+  );
+
   let typed = '';
   let typedTimer: ReturnType<typeof setTimeout> | undefined;
   const findTyped = (key: string, items: HTMLElement[], at: number) => {
     clearTimeout(typedTimer);
     typedTimer = setTimeout(() => (typed = ''), 500);
-    typed += key.toLocaleLowerCase();
-    const start = typed.length > 1 ? Math.max(at, 0) : at + 1;
+    typed += key;
+    // The same letter again and again goes from one match to the next.
+    const text = typed === key.repeat(typed.length) ? key : typed;
+    const start = text.length > 1 ? Math.max(at, 0) : at + 1;
     return [...items.slice(start), ...items.slice(0, start)].find((item) =>
-      item.textContent.trim().toLocaleLowerCase().startsWith(typed),
+      item.textContent.trim().toLocaleLowerCase().startsWith(text),
     );
   };
 
   root.addEventListener('keydown', (event) => {
+    stopHover();
     const current = (event.target as Element).closest<HTMLElement>('[role=menu]') ?? root;
     const items = itemsOf(current);
     const at = items.indexOf(document.activeElement as HTMLElement);
@@ -138,13 +148,20 @@ export function menu(trigger: HTMLElement): void {
     else if (key === 'End') focusItem(items.at(-1));
     else if (key === inward && submenu) open(items[at]!, submenu, true);
     else if (key === 'Escape' || (key === outward && current !== root)) close(current);
-    else if (key.length === 1 && key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey)
-      focusItem(findTyped(key, items, at));
+    else if (key === ' ' && !typed) {
+      // The browser presses a button on Space, but nothing else.
+      if (items[at]?.localName === 'button') return;
+      items[at]?.click();
+    } else if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)
+      focusItem(findTyped(key.toLocaleLowerCase(), items, at));
     else return;
     event.preventDefault();
     event.stopPropagation();
   });
 }
+
+/** The buttons that have their menu. */
+const done = new WeakSet<HTMLElement>();
 
 /** Milliseconds the pointer rests on an item before the item takes effect. */
 const HOVER_DELAY = 120;

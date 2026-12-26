@@ -21,6 +21,10 @@ const expectInWindow = async (page: Page, locator: Locator) => {
   expect(box.x + box.width).toBeLessThanOrEqual(width);
   expect(box.y + box.height).toBeLessThanOrEqual(height);
 };
+/** After `page.clock.install()`: from here on time moves only with `page.clock.runFor`. */
+const stopClock = async (page: Page) =>
+  page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+
 /** Chromium can undo a scroll in the first frames after a menu opens, sooner than anyone presses a key. */
 const scrollToEnd = async (page: Page) => {
   await page.waitForTimeout(100);
@@ -53,6 +57,39 @@ test('typing finds an item, and a disabled one is skipped', async ({ page, openS
   await page.clock.runFor(600);
   await page.keyboard.type('de');
   await expect(item(page, 'Delete')).toBeFocused();
+});
+
+test('a space belongs to the search, and the same letter again finds the next item', async ({
+  page,
+  openStory,
+}) => {
+  await page.clock.install();
+  await openStory('menu--one-level');
+  await button(page).click();
+  await stopClock(page);
+  await page.keyboard.type('dd');
+  await expect(item(page, 'Delete')).toBeFocused();
+
+  await page.clock.runFor(600);
+  await item(page, 'Rename').evaluate((el) => (el.textContent = 'Share'));
+  await item(page, 'Duplicate').evaluate((el) => (el.textContent = 'Share with team'));
+  await page.keyboard.type('share w');
+  await expect(item(page, 'Share with team')).toBeFocused();
+});
+
+test('Space follows a link', async ({ page, openStory }) => {
+  await openStory('menu--one-level');
+  await page
+    .locator('[role=menuitem]')
+    .first()
+    .evaluate((el) => {
+      el.outerHTML = '<a role="menuitem" tabindex="-1" href="#there">Rename</a>';
+    });
+  await button(page).click();
+  await expect(item(page, 'Rename')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page).toHaveURL(/#there$/);
+  await expect(popup(page, 'Actions')).toBeHidden();
 });
 
 test('Enter opens the menu and picks an item, which closes everything', async ({
@@ -118,6 +155,37 @@ test('an action that moves the focus keeps it', async ({ page, openStory }) => {
   await expect(page.getByRole('textbox')).toBeFocused();
 });
 
+test('a dialog that an item opens gives the focus back to the button', async ({
+  page,
+  openStory,
+}) => {
+  await openStory('menu--one-level');
+  await page.evaluate(() => {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = '<button>Close</button>';
+    document.body.append(dialog);
+    document.querySelector('[role=menuitem]')!.addEventListener('click', () => dialog.showModal());
+  });
+  const pick = [() => page.keyboard.press('Enter'), () => item(page, 'Rename').click()];
+  for (const act of pick) {
+    await button(page).click();
+    await expect(item(page, 'Rename')).toBeFocused();
+    await act();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(button(page)).toBeFocused();
+  }
+});
+
+test('calling it twice for one button changes nothing', async ({ page, openStory }) => {
+  await openStory('menu--called-twice');
+  await button(page).click();
+  await expect(item(page, 'Rename')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(item(page, 'Duplicate')).toBeFocused();
+});
+
 test('the arrow that points inward opens a submenu on that side, the other closes it', async ({
   page,
   openStory,
@@ -157,6 +225,38 @@ test('hover opens a submenu, and another item closes it', async ({ page, openSto
   await expect(item(page, 'Rename')).toBeFocused();
 });
 
+test('a hover ends with a key, or when its item goes away', async ({ page, openStory }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.clock.install();
+  await openStory('menu--one-level');
+  await button(page).click();
+  await stopClock(page);
+  await item(page, 'Delete').hover();
+  await page.keyboard.press('Home');
+  await page.clock.runFor(200);
+  await expect(item(page, 'Rename')).toBeFocused();
+
+  await item(page, 'Duplicate').hover();
+  await item(page, 'Duplicate').evaluate((el) => el.remove());
+  await page.clock.runFor(200);
+  expect(errors).toEqual([]);
+});
+
+test('a resting mouse leaves the focus alone when the list scrolls under it', async ({
+  page,
+  openStory,
+}) => {
+  await openStory('menu--long-list');
+  await button(page).click();
+  await item(page, 'Version 3').hover();
+  await expect(item(page, 'Version 3')).toBeFocused();
+  await scrollToEnd(page);
+  await expect(item(page, 'Version 40')).toBeFocused();
+  await page.waitForTimeout(400);
+  await expect(item(page, 'Version 40')).toBeFocused();
+});
+
 test('a submenu stays open while the pointer moves to it across another item', async ({
   page,
   openStory,
@@ -172,7 +272,7 @@ test('a submenu stays open while the pointer moves to it across another item', a
   const neighbour = await boxOf(item(page, 'Delete'));
   // Slow on purpose: the pointer is over the other item for much longer than the hover delay. The clock stands still
   // between the steps, so a busy machine doesn't add to them.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await stopClock(page);
   let crossed = 0;
   for (let step = 1; step <= 48; step++) {
     const x = start.x + ((end.x - start.x) * step) / 48;
@@ -286,6 +386,8 @@ test.describe('on a phone', () => {
     await expectInWindow(page, popup(page, 'Actions'));
     await item(page, 'Move to').tap();
     await expectInWindow(page, popup(page, 'Move to'));
+    // A screen reader's click looks like a tap, and its user needs the focus in the submenu.
+    await expect(item(page, 'Inbox')).toBeFocused();
     await item(page, 'Projects').tap();
     await expectInWindow(page, popup(page, 'Projects'));
     await item(page, 'Website').tap();
