@@ -124,16 +124,17 @@ import {createUiLibraryConfig, createWebsiteUiConfig} from '@galanov-and-co/conf
 `approvedPackages` is the same list in both: the open source packages the UI library may use, none by default. The
 website needs it to recognise them. `@galanov-and-co/headless-components` is always on it.
 
-`nonUiPackages` lists what `.astro` and `.svelte` files may import besides the UI library, `astro`, `svelte` and `node:`:
-packages that aren't UI, such as translations or search tags. None by default. Plain `.ts` files don't need it.
+`nonUiPackages` lists what `.astro` and `.svelte` files may import besides the UI library and the framework: packages that
+aren't UI, such as translations or search tags. None by default. Plain `.ts` files may import other packages, but not
+their style sheets. Type imports are free.
 
 | Reported | In | Use instead |
 | -------- | -- | ----------- |
 | an import of an approved or headless package | website | the component from the UI library |
-| an import of a package on neither list, in `.astro` and `.svelte` | website | the component from the UI library; `nonUiPackages` if it isn't UI |
+| an import of a package on neither list, in `.astro` and `.svelte`; its style sheet in any file | website | the component from the UI library; `nonUiPackages` if it isn't UI |
 | an import of the whole UI library, or its component exported again | website | the component's own file: `@packages/ui-library/button` |
 | a relative path that leaves the package | website | the package's name |
-| an import of a plain `.css` file, except with `?url` | website | the page's own `<style>` or a `.module.css` file |
+| an import of a plain `.css` file that isn't the UI library's | website | the page's own `<style>` or a `.module.css` file |
 | `<button>`, `<input>` (not hidden), `<select>`, `<textarea>`, `<dialog>` | website | the component from the UI library |
 | `<style is:global>` | website | a change of the component |
 | `<style is:inline>`, except for the order of the layers | website | a normal `<style>` |

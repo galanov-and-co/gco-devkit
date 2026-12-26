@@ -43,10 +43,11 @@ function leavesPackage(file, source) {
 const strings = { type: 'array', items: { type: 'string' } };
 
 /** What pages may import besides packages: files of the project, by path or alias, and what the framework offers. */
-const NOT_A_PACKAGE = /^([./#$]|[@~]\/|(astro|node|virtual):)/;
+const NOT_A_PACKAGE = /^([./#$]|[@~]\/|(astro|cloudflare|node|virtual):)/;
 
-/** `?url` only gives the address, such as that of a font sheet to load later. */
-const PLAIN_STYLES = /(?<!\.module)\.css(\?(?!url$)|$)/;
+const PLAIN_STYLES = /(?<!\.module)\.css(\?|$)/;
+/** The style sheet of a package, which may leave out the ending: `swiper/css`, `open-props/style`. */
+const PACKAGE_STYLES = /\.css(\?|$)|\/(css|styles?)(\/|$)/;
 
 const websiteImports = {
   meta: {
@@ -83,17 +84,19 @@ const websiteImports = {
     const listed = ['astro', 'svelte', ...nonUiPackages];
     /** @returns {string | undefined} the message to report */
     const problem = (source, node) => {
+      // Types load nothing.
+      if (node.importKind === 'type' || node.exportKind === 'type') return undefined;
       if (isFrom(source, [uiLibrary])) {
         if (/^(\/(index(\.\w+)?)?)?$/.test(source.slice(uiLibrary.length))) return 'index';
-        const exported = node.type.startsWith('Export') && node.exportKind !== 'type';
-        return exported ? 'exported' : undefined;
+        return node.type.startsWith('Export') ? 'exported' : undefined;
       }
       if (isFrom(source, [HEADLESS, ...approvedPackages])) return 'package';
       if (leavesPackage(file, source)) return 'outside';
       if (NOT_A_PACKAGE.test(source)) {
         return PLAIN_STYLES.test(source) ? 'styles' : undefined;
       }
-      return inMarkup && !isFrom(source, listed) ? 'unlisted' : undefined;
+      const reported = inMarkup || PACKAGE_STYLES.test(source);
+      return reported && !isFrom(source, listed) ? 'unlisted' : undefined;
     };
     return onImport((node, source, statement) => {
       const messageId = problem(source, statement);

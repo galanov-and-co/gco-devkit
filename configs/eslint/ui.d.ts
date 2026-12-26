@@ -8,7 +8,7 @@ export interface ApprovedPackages {
 export interface WebsiteUiOptions extends ApprovedPackages {
   /** The package name of the UI library, such as `@packages/ui-library`. */
   uiLibrary: string;
-  /** Packages that `.astro` and `.svelte` files may import because they are not UI, `[]` by default. */
+  /** Packages that pages may import, styles included, because they are not UI, `[]` by default. */
   nonUiPackages?: string[];
 }
 
