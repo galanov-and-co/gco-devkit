@@ -1,0 +1,23 @@
+/* Plain styling for the examples only; not part of the package. */
+[popover][role='menu'] {
+  padding: 0.25rem;
+  border: 1px solid #555;
+  background: #fff;
+}
+
+[role='menuitem'] {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+
+  &:focus {
+    outline: 0;
+    background: #1c1b19;
+    color: #fff;
+  }
+}

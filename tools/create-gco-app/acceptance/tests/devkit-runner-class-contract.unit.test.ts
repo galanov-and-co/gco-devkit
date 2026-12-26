@@ -77,6 +77,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   // "Update the runner image and agent"). Measured on the fleet: job 108782534338 failed with
   // "getaddrinfo ENOTFOUND" at the browser download. Hosted by that exclusion.
   "devkit-i18n-engines.yml#registry-engines",
+  // The same browsers, for the tests of `packages/headless-components`.
+  "devkit-ci.yml#headless-components",
   // `packages/ui-checks` tests Burmese letters, whose font the job installs.
   "devkit-ci.yml#ui-checks",
   // The visual and Hermes acceptance files, in one job: the visual file's `vrt:check` runs the amd64 `vrt-runner`
@@ -416,8 +418,9 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 71 -> 70: `gco-issues-schema-verify.yml#verify` left with its workflow; the schema check runs from gco-portfolio.
     // 70 -> 65: `devkit-renovate.yml#renovate`, `devkit-deferred-updates.yml#weekly`, `devkit-merge-updates.yml#merge`
     // and `devkit-release-age-exceptions.yml`'s `#weekly` and `#cleanup` left; these jobs run from gco-portfolio.
-    // 65 -> 66: `devkit-ci.yml#ui-checks` joined, hosted for the font it installs.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(66);
+    // 65 -> 66: `devkit-ci.yml#headless-components` joined, hosted for its Firefox and WebKit.
+    // 66 -> 67: `devkit-ci.yml#ui-checks` joined, hosted for the font it installs.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(67);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
