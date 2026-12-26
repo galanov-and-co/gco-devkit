@@ -21,6 +21,11 @@ const expectInWindow = async (page: Page, locator: Locator) => {
   expect(box.x + box.width).toBeLessThanOrEqual(width);
   expect(box.y + box.height).toBeLessThanOrEqual(height);
 };
+/** Chromium can undo a scroll in the first frames after a menu opens, sooner than anyone presses a key. */
+const scrollToEnd = async (page: Page) => {
+  await page.waitForTimeout(100);
+  await page.keyboard.press('End');
+};
 
 test('arrow keys, Home and End move the focus, and wrap', async ({ page, openStory }) => {
   await openStory('menu--one-level');
@@ -237,7 +242,7 @@ test('a menu taller than the window scrolls', async ({ page, openStory }) => {
   await openStory('menu--long-list');
   await button(page).click();
   await expectInWindow(page, popup(page, 'Actions'));
-  await page.keyboard.press('End');
+  await scrollToEnd(page);
   await expect(item(page, 'Version 40')).toBeInViewport({ ratio: 1 });
 });
 
@@ -254,7 +259,7 @@ test('a submenu taller than the window scrolls beside its item, on the side with
   const parent = await boxOf(item(page, 'Move to'));
   const child = await boxOf(popup(page, 'Move to'));
   expect(child.x + child.width <= parent.x || child.x >= parent.x + parent.width).toBe(true);
-  await page.keyboard.press('End');
+  await scrollToEnd(page);
   await expect(item(page, 'Archive')).toBeInViewport({ ratio: 1 });
 });
 
