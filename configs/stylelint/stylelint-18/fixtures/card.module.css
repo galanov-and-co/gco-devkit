@@ -1,0 +1,51 @@
+@layer components {
+  .card {
+    --card-ink: var(--color-ink);
+    --card-column-width: 12rem;
+    --card-row: 0;
+
+    display: grid;
+    grid-template-columns: var(--card-column-width) minmax(0, 1fr);
+    gap: var(--space-1);
+    inline-size: min(100%, 20rem);
+    min-block-size: var(--size-control);
+    margin: 0 auto;
+    padding: 0 var(--space-2);
+    border: var(--border-1) solid var(--color-ink);
+    border-radius: var(--radius-1);
+    background: var(--color-paper);
+    box-shadow: 0 0 0 var(--border-1) color-mix(in oklch, var(--color-ink) 20%, transparent);
+    color: var(--card-ink);
+    font-size: var(--font-size-1);
+    font-weight: var(--font-weight-700);
+    text-align: start;
+    text-wrap: pretty;
+    scrollbar-width: none;
+    mask-image: linear-gradient(black, transparent);
+    /* A comment right after a line */
+    transition: color var(--time-1);
+    transition-delay: 0s;
+
+    &:focus-visible {
+      outline: var(--border-1) solid var(--color-ink);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--color-ink);
+      }
+    }
+
+    @media (--tablet) {
+      gap: var(--space-2);
+    }
+  }
+
+  .close {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 1rem;
+    margin: calc(-1 * var(--space-1));
+    padding: var(--space-1);
+  }
+}

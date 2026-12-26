@@ -43,7 +43,7 @@
       "release-type": "node",
       "component": "config-stylelint",
       "changelog-path": "CHANGELOG.md",
-      "exclude-paths": ["configs/stylelint/test-fixtures"]
+      "exclude-paths": ["configs/stylelint/stylelint-18", "configs/stylelint/test-fixtures"]
     },
     "packages/workers-logging": {
       "release-type": "node",

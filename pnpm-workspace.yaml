@@ -1,5 +1,6 @@
 packages:
   - "configs/*"
+  - "configs/stylelint/stylelint-18"
   - "packages/*"
   - "tools/*"
 
