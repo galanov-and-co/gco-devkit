@@ -45,9 +45,13 @@
   }
 
   .bar {
+    --icon-size: 20px;
+
     inline-size: var(--progress);
     margin: 0;
     padding: var(--row-offset-100);
+    padding-inline-start: calc(var(--icon-size) + var(--space-1));
+    outline: var(--border-1) solid color-mix(in oklch, transparent 40%, var(--color-ink));
     background: var(--color-chart-100);
     columns: 12rem;
   }

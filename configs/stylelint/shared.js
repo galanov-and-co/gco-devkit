@@ -13,9 +13,13 @@ const RAW_COLOUR_TOKEN = `var\\(\\s*--(palette-[\\w-]+|(color-)?(${HUES})-(50|[1
 const RAW_VALUE =
   '#[0-9a-f]{3,8}\\b|\\b(rgb|hsl|hwb|lab|lch|oklab|oklch)a?\\((?!\\s*from\\s+var\\()|(?<![\\w.-])-?[\\d.]*[1-9][\\d.]*(px|rem|em|ms|s)\\b|(?<![\\w-])(white|black|red|green|blue|yellow|orange|purple|pink|brown|gr[ae]y)(?![\\w-])';
 /** Widths and grid sizes are free, also when a component names one: `--column-width: 12rem`. */
-const LOCAL_WIDTH = '(width|height|size|columns?|rows?)$';
-/** Such a name may hold any length, so it is no way to set spacing, corners or text sizes. */
-const LOCAL_NOT_WIDTH = `/^--(?!(${FAMILIES})-)(?!.*${LOCAL_WIDTH})/`;
+const WIDTH_NAME = '(width|height|size|columns?|rows?)';
+const LOCAL_NOT_WIDTH = `/^--(?!(${FAMILIES})-)(?!.*${WIDTH_NAME}$)/`;
+
+/** The start of a value up to a part that stands alone, outside any function such as `calc()`. */
+const ALONE = '^([^()]|\\(([^()]|\\(([^()]|\\([^()]*\\))*\\))*\\))*(?<![\\w-])';
+/** Such a name may hold any length, so on its own it is no way to set spacing, corners or text sizes. */
+const LOCAL_WIDTH_ALONE = `${ALONE}var\\(\\s*(--(?!(${FAMILIES})-)[\\w-]*${WIDTH_NAME})\\s*[,)]`;
 
 const TOKEN_FALLBACK = new RegExp(`var\\(\\s*--(${FAMILIES})-[\\w-]+\\s*,`);
 const TOKEN_NAME = new RegExp(`^--(${FAMILIES})-`);
@@ -36,6 +40,9 @@ function valueMessage(property, value) {
   }
   if (property.startsWith('outline')) {
     return 'Remove this line to keep the focus outline, or say in a disable comment what shows the focus instead.';
+  }
+  if (new RegExp(LOCAL_WIDTH_ALONE).test(value)) {
+    return `Use a token made for "${property}" instead of "${value}".`;
   }
   return `Write "${property}" with logical values, such as margin-inline-start or inset-inline-end, so that it mirrors in right-to-left languages.`;
 }
@@ -121,9 +128,9 @@ export function shared(tokens) {
       'declaration-property-custom-property-allowed-list': [
         {
           '/color$|^background$|^fill$|^stroke$/': ['/^--(color|palette)-/', LOCAL],
-          '/^(margin|padding|gap|row-gap|column-gap)/': ['/^--space-/', LOCAL_NOT_WIDTH],
-          '/radius$/': ['/^--radius-/', LOCAL_NOT_WIDTH],
-          'font-size': ['/^--font-size-/', LOCAL_NOT_WIDTH],
+          '/^(margin|padding|gap|row-gap|column-gap)/': ['/^--space-/', LOCAL],
+          '/radius$/': ['/^--radius-/', LOCAL],
+          'font-size': ['/^--font-size-/', LOCAL],
           '/^border(-(inline|block)(-(start|end))?)?$/': ['/^--(border|color|palette)-/', LOCAL],
         },
         { message: 'Use a token made for "%s" instead of var(%s).' },
@@ -133,9 +140,12 @@ export function shared(tokens) {
           [`/^--(${FAMILIES})-/`]: ['/./'],
           [LOCAL_NOT_WIDTH]: [`/${RAW_VALUE}/i`],
           '/.*/': [`/var\\(\\s*--(${FAMILIES})-[\\w-]+\\s*,/`, `/${RAW_COLOUR_TOKEN}/`],
+          '/^(margin|padding|gap|row-gap|column-gap)|radius$|^font(-size)?$/': [
+            `/${LOCAL_WIDTH_ALONE}/`,
+          ],
           '/^outline(-style|-width|-color)?$/': [
             '/^(none|0[a-z]*)(\\s|$)/',
-            '/(^|\\s)transparent(\\s|$)/',
+            `/${ALONE}transparent(?![\\w-])/`,
           ],
           '/^(margin|padding|inset|scroll-(margin|padding)|border-(width|style|color))$/': [
             FOUR_VALUE_MIRROR_UNSAFE,
@@ -176,7 +186,7 @@ export function shared(tokens) {
       'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['global'] }],
 
       // Styles never fight each other
-      'gco-ui/vendor-import-layer': true,
+      'gco-ui/vendor-import-layer': 'layer',
       'layer-name-pattern': [
         '^(reset|tokens|vendor|components|pages)$',
         {

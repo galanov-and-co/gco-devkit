@@ -37,6 +37,7 @@ export default function website({ tokens }) {
     ...config,
     rules: {
       ...config.rules,
+      'gco-ui/vendor-import-layer': 'never',
       'property-allowed-list': [
         [...ARRANGE, 'color', 'background', 'background-color'],
         { message: 'Move "%s" into the UI library: pages only arrange.' },
