@@ -12,7 +12,11 @@ import { createUiLibraryConfig, createWebsiteUiConfig } from './ui.js';
 
 const approvedPackages = ['cally'];
 const configs = {
-  page: createWebsiteUiConfig({ uiLibrary: '@packages/ui-library', approvedPackages }),
+  page: createWebsiteUiConfig({
+    uiLibrary: '@packages/ui-library',
+    approvedPackages,
+    nonUiPackages: ['astro-seo'],
+  }),
   library: createUiLibraryConfig({ approvedPackages }),
 };
 
@@ -34,6 +38,8 @@ const list = (messages) =>
 const NATIVE = 'gco-ui/no-native-controls';
 const PAGE_IMPORT = 'gco-ui/website-imports';
 const LIBRARY_IMPORT = 'gco-ui/library-imports';
+const INLINE = 'gco-ui/no-inline-styles';
+const GLOBAL = 'gco-ui/no-global-styles';
 const script = (code) => `<script lang="ts">\n${code}\n</script>\n`;
 
 /** [mistake, rule, config, file name, code, words of the message] */
@@ -77,6 +83,142 @@ const mistakes = [
     'a.ts',
     "export { Button } from '@packages/ui-library';\n",
     'from its own file',
+  ],
+  [
+    'component package that is on no list',
+    PAGE_IMPORT,
+    'page',
+    'a.svelte',
+    script("import { Dialog } from 'bits-ui';"),
+    'nonUiPackages',
+  ],
+  [
+    'package styles',
+    PAGE_IMPORT,
+    'page',
+    'a.astro',
+    "---\nimport 'swiper/css';\n---\n",
+    'nonUiPackages',
+  ],
+  [
+    'package on no list in a page script',
+    PAGE_IMPORT,
+    'page',
+    'a.astro',
+    "<script>\nimport 'swiper';\n</script>\n",
+    'nonUiPackages',
+  ],
+  [
+    'library component by its path',
+    PAGE_IMPORT,
+    'page',
+    'a.astro',
+    "---\nimport Button from '../../../packages/ui-library/src/button/Button.astro';\n---\n\n<Button />\n",
+    'by its package name',
+  ],
+  [
+    'path that leaves the package in a script',
+    PAGE_IMPORT,
+    'page',
+    'a.ts',
+    "import '../../stylelint/index.js';\n",
+    'by its package name',
+  ],
+  [
+    'plain style sheet',
+    PAGE_IMPORT,
+    'page',
+    'a.astro',
+    "---\nimport './page.css';\n---\n",
+    'own <style>',
+  ],
+  [
+    'plain style sheet by an alias',
+    PAGE_IMPORT,
+    'page',
+    'a.ts',
+    "import '@/styles/page.css';\n",
+    'own <style>',
+  ],
+  [
+    'index file of the UI library',
+    PAGE_IMPORT,
+    'page',
+    'a.ts',
+    "import { Button } from '@packages/ui-library/index.js';\n",
+    'from its own file',
+  ],
+  [
+    'library component exported again',
+    PAGE_IMPORT,
+    'page',
+    'a.ts',
+    "export { default as Button } from '@packages/ui-library/button';\n",
+    'where it is used',
+  ],
+  [
+    'is:inline',
+    GLOBAL,
+    'page',
+    'a.astro',
+    '<style is:inline>\n  button {\n    display: none;\n  }\n</style>\n',
+    'Remove is:inline',
+  ],
+  [
+    'style as text',
+    INLINE,
+    'page',
+    'a.astro',
+    '<p style="color: red">Hi</p>\n',
+    'custom properties',
+  ],
+  [
+    'style as an object',
+    INLINE,
+    'page',
+    'a.astro',
+    "<p style={{ color: 'red' }}>Hi</p>\n",
+    'custom properties',
+  ],
+  [
+    'style as a template',
+    INLINE,
+    'page',
+    'a.astro',
+    '<p style={`--row: ${1}; color: red`}>Hi</p>\n',
+    'custom properties',
+  ],
+  [
+    'style behind a condition',
+    INLINE,
+    'page',
+    'a.svelte',
+    '<p style={1 ? "color: red" : undefined}>Hi</p>\n',
+    'custom properties',
+  ],
+  [
+    'style text in Svelte',
+    INLINE,
+    'page',
+    'a.svelte',
+    '<p style="--row: {1}; color: red">Hi</p>\n',
+    'custom properties',
+  ],
+  [
+    'style: in Svelte',
+    INLINE,
+    'page',
+    'a.svelte',
+    '<p style:color="red">Hi</p>\n',
+    'custom properties',
+  ],
+  [
+    'style in the library',
+    INLINE,
+    'library',
+    'a.astro',
+    '<p style="color: red">Hi</p>\n',
+    'custom properties',
   ],
   [
     'button in Astro',
@@ -201,13 +343,19 @@ describe('good files', () => {
       'Astro page',
       'page',
       'a.astro',
-      `---\nimport Button from '@packages/ui-library/button';\nimport { t } from '@/lib/i18n';\n---\n\n<form>\n  <input type="hidden" name="id" value="1" />\n  <Button>{t('save')}</Button>\n  {/* eslint-disable-next-line ${NATIVE} -- the payment provider replaces it */}\n  <button type="button">Pay</button>\n</form>\n<pre tabindex="0" role="region" aria-label="Code">x</pre>\n<a data-next hidden></a>\n<a role="link" aria-disabled="true">Next</a>\n<style></style>\n`,
+      `---\nimport Button from '@packages/ui-library/button';\nimport '@packages/ui-library/styles.css';\nimport { SEO } from 'astro-seo';\nimport 'astro:assets';\nimport 'node:path';\nimport 'virtual:own';\nimport '#pkg';\nimport styles from './page.module.css';\nimport font from './font.css?url';\nimport { t } from '@/lib/i18n';\n---\n\n<style is:inline>@layer reset, tokens, vendor, components, pages;</style>\n<SEO class={styles.a} />\n<p style="--row: 1" /><p style={{ '--row': 1 }} /><p style={\`--row: \${t('a')}\`} /><p style={t('a')} />\n<form>\n  <input type="hidden" name="id" value="1" />\n  <Button>{t('save')}</Button>\n  {/* eslint-disable-next-line ${NATIVE} -- the payment provider replaces it */}\n  <button type="button">Pay</button>\n</form>\n<pre tabindex="0" role="region" aria-label="Code">x</pre>\n<a data-next hidden></a>\n<a role="link" aria-disabled="true">Next</a>\n<style></style>\n`,
+    ],
+    [
+      'script',
+      'page',
+      'a.ts',
+      "import 'nanostores';\nimport './b';\nexport type { Props } from '@packages/ui-library/button';\n",
     ],
     [
       'Svelte page',
       'page',
       'a.svelte',
-      `${script("import Menu from '@packages/ui-library/menu';\nlet n: number = $state(1);")}\n<Menu label={n} />\n<input type="hidden" value={n} />\n<!-- eslint-disable-next-line ${NATIVE} -- the payment provider replaces it -->\n<button>Pay</button>\n`,
+      `${script("import Menu from '@packages/ui-library/menu';\nlet n: number = $state(1);")}\n<Menu label={n} />\n<p style:--row={n}></p>\n<p style="--row: {n}"></p>\n<p style={\`--row: \${n}\`}></p>\n<input type="hidden" value={n} />\n<!-- eslint-disable-next-line ${NATIVE} -- the payment provider replaces it -->\n<button>Pay</button>\n`,
     ],
     [
       'Astro component',

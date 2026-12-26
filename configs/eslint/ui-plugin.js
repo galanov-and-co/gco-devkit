@@ -11,7 +11,7 @@ const isFrom = (source, packages) =>
 /** Calls `check` with every imported or re-exported path, dynamic imports included. */
 function onImport(check) {
   const visit = (node) => {
-    if (typeof node.source?.value === 'string') check(node.source, node.source.value);
+    if (typeof node.source?.value === 'string') check(node.source, node.source.value, node);
   };
   return {
     ImportDeclaration: visit,
@@ -32,7 +32,21 @@ function packageRoot(file) {
   return folder;
 }
 
+/** Whether `source`, imported by `file`, is a path to something outside the package of `file`. */
+function leavesPackage(file, source) {
+  if (!/^\.{1,2}(\/|$)/.test(source)) return false;
+  const root = packageRoot(file);
+  const target = path.resolve(path.dirname(file), source);
+  return root !== undefined && target !== root && !target.startsWith(root + path.sep);
+}
+
 const strings = { type: 'array', items: { type: 'string' } };
+
+/** What pages may import besides packages: files of the project, by path or alias, and what the framework offers. */
+const NOT_A_PACKAGE = /^([./#$]|[@~]\/|(astro|node|virtual):)/;
+
+/** `?url` only gives the address, such as that of a font sheet to load later. */
+const PLAIN_STYLES = /(?<!\.module)\.css(\?(?!url$)|$)/;
 
 const websiteImports = {
   meta: {
@@ -40,25 +54,50 @@ const websiteImports = {
     schema: [
       {
         type: 'object',
-        properties: { uiLibrary: { type: 'string' }, approvedPackages: strings },
-        required: ['uiLibrary', 'approvedPackages'],
+        properties: {
+          uiLibrary: { type: 'string' },
+          approvedPackages: strings,
+          nonUiPackages: strings,
+        },
+        required: ['uiLibrary', 'approvedPackages', 'nonUiPackages'],
         additionalProperties: false,
       },
     ],
     messages: {
       index: 'Import the component from its own file, such as {{uiLibrary}}/<component>.',
+      exported: 'Import "{{source}}" where it is used instead of exporting it from this file.',
+      outside:
+        'Import this by its package name, such as {{uiLibrary}}/<component>, instead of a path that leaves this package.',
+      styles:
+        'Put a page\'s styles in its own <style> or a .module.css file instead of "{{source}}".',
       package:
         'Use a component from {{uiLibrary}} instead of "{{source}}", and add it there first if it is missing.',
+      unlisted:
+        'Use a component from {{uiLibrary}} instead of "{{source}}", or add the package to `nonUiPackages` in the ESLint configuration if it is not for UI, such as translations or search tags.',
     },
   },
   create(context) {
-    const { uiLibrary, approvedPackages } = context.options[0];
-    return onImport((node, source) => {
-      if (source === uiLibrary || source === `${uiLibrary}/index`) {
-        context.report({ node, messageId: 'index', data: { uiLibrary } });
-      } else if (isFrom(source, [HEADLESS, ...approvedPackages])) {
-        context.report({ node, messageId: 'package', data: { uiLibrary, source } });
+    const { uiLibrary, approvedPackages, nonUiPackages } = context.options[0];
+    const file = context.physicalFilename;
+    const inMarkup = /\.(astro|svelte)$/.test(file);
+    const listed = ['astro', 'svelte', ...nonUiPackages];
+    /** @returns {string | undefined} the message to report */
+    const problem = (source, node) => {
+      if (isFrom(source, [uiLibrary])) {
+        if (/^(\/(index(\.\w+)?)?)?$/.test(source.slice(uiLibrary.length))) return 'index';
+        const exported = node.type.startsWith('Export') && node.exportKind !== 'type';
+        return exported ? 'exported' : undefined;
       }
+      if (isFrom(source, [HEADLESS, ...approvedPackages])) return 'package';
+      if (leavesPackage(file, source)) return 'outside';
+      if (NOT_A_PACKAGE.test(source)) {
+        return PLAIN_STYLES.test(source) ? 'styles' : undefined;
+      }
+      return inMarkup && !isFrom(source, listed) ? 'unlisted' : undefined;
+    };
+    return onImport((node, source, statement) => {
+      const messageId = problem(source, statement);
+      if (messageId) context.report({ node, messageId, data: { uiLibrary, source } });
     });
   },
 };
@@ -86,9 +125,7 @@ const libraryImports = {
     const allowed = ['astro', 'svelte', HEADLESS, ...context.options[0].approvedPackages];
     return onImport((node, source) => {
       if (/^\.{1,2}(\/|$)/.test(source)) {
-        const root = packageRoot(file);
-        const target = path.resolve(path.dirname(file), source);
-        if (root && target !== root && !target.startsWith(root + path.sep)) {
+        if (leavesPackage(file, source)) {
           context.report({ node, messageId: 'outside', data: { source } });
         }
       } else if (/^[/@~]\//.test(source)) {
@@ -149,18 +186,93 @@ const noNativeControls = {
   },
 };
 
+/** `@layer reset, tokens;`: the order of the layers, which a layout writes inline, first in `<head>`. */
+const LAYER_ORDER = /^<style[^>]*>\s*@layer [\w\s,.-]+;\s*<\/style>$/;
+
 const noGlobalStyles = {
   meta: {
     type: 'problem',
     schema: [],
     messages: {
       global: 'Remove is:global and change the component in the UI library instead.',
+      inline:
+        'Remove is:inline, which applies these styles to the whole page: only the order of the layers is written inline.',
     },
   },
   create(context) {
     return {
       "JSXAttribute[name.namespace.name='is'][name.name.name='global']"(node) {
         context.report({ node, messageId: 'global' });
+      },
+      "JSXOpeningElement[name.name='style'] > JSXAttribute[name.namespace.name='is'][name.name.name='inline']"(
+        node,
+      ) {
+        if (!LAYER_ORDER.test(context.sourceCode.getText(node.parent.parent))) {
+          context.report({ node, messageId: 'inline' });
+        }
+      },
+    };
+  },
+};
+
+/** The parts of a `style` value whose text is known. An unknown part of a text reads as `0`. */
+function* knownStyles(node) {
+  if (!node) return;
+  switch (node.type) {
+    case 'Literal':
+      yield { node, text: String(node.value) };
+      break;
+    case 'TemplateLiteral':
+      yield { node, text: node.quasis.map(({ value }) => value.cooked).join('0') };
+      break;
+    case 'ConditionalExpression':
+      yield* knownStyles(node.consequent);
+      yield* knownStyles(node.alternate);
+      break;
+    case 'LogicalExpression':
+      yield* knownStyles(node.left);
+      yield* knownStyles(node.right);
+      break;
+    case 'ObjectExpression':
+      for (const { computed, key } of node.properties) {
+        if (key && !computed) yield { node: key, text: `${key.name ?? key.value}:` };
+      }
+  }
+}
+
+const noInlineStyles = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      style:
+        'Move "{{property}}" into the CSS: a style attribute only sets custom properties, such as --progress.',
+    },
+  },
+  create(context) {
+    const check = ({ node, text }) => {
+      for (const [, property] of text.matchAll(/(?:^|;)\s*([\w-]+)\s*:/g)) {
+        if (!property.startsWith('--')) {
+          context.report({ node, messageId: 'style', data: { property } });
+        }
+      }
+    };
+    const checkAll = (value) => {
+      for (const known of knownStyles(value)) check(known);
+    };
+    return {
+      "JSXAttribute[name.name='style']"({ value }) {
+        checkAll(value?.type === 'JSXExpressionContainer' ? value.expression : value);
+      },
+      "SvelteAttribute[key.name='style']"(node) {
+        if (node.value.length === 1 && node.value[0].type === 'SvelteMustacheTag') {
+          checkAll(node.value[0].expression);
+        } else {
+          check({ node, text: node.value.map((part) => part.value ?? '0').join('') });
+        }
+      },
+      SvelteStyleDirective(node) {
+        check({ node, text: `${context.sourceCode.getText(node.key.name)}:` });
       },
     };
   },
@@ -193,6 +305,7 @@ export const uiPlugin = {
     'library-imports': libraryImports,
     'no-native-controls': noNativeControls,
     'no-global-styles': noGlobalStyles,
+    'no-inline-styles': noInlineStyles,
     'describe-markup-exceptions': describeMarkupExceptions,
   },
 };

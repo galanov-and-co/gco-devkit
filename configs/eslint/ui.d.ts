@@ -5,9 +5,11 @@ export interface ApprovedPackages {
   approvedPackages?: string[];
 }
 
-/** `uiLibrary` is the package name of the UI library, such as `@packages/ui-library`. */
 export interface WebsiteUiOptions extends ApprovedPackages {
+  /** The package name of the UI library, such as `@packages/ui-library`. */
   uiLibrary: string;
+  /** Packages that `.astro` and `.svelte` files may import because they are not UI, `[]` by default. */
+  nonUiPackages?: string[];
 }
 
 /** Rules for the pages of a website. Spread the result into the project's ESLint configuration. */

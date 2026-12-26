@@ -54,6 +54,7 @@ const base = [
       ],
     },
   },
+  { files: ['**/*.{astro,svelte}'], rules: { 'gco-ui/no-inline-styles': 'error' } },
   {
     files: ['**/*.svelte'],
     rules: {
@@ -64,14 +65,14 @@ const base = [
 ];
 
 /** For the pages of a website: they use only the UI library, one component at a time. */
-export function createWebsiteUiConfig({ uiLibrary, approvedPackages = [] }) {
+export function createWebsiteUiConfig({ uiLibrary, approvedPackages = [], nonUiPackages = [] }) {
   if (!uiLibrary) throw new TypeError('Pass the package name of the UI library as `uiLibrary`.');
   return [
     ...base,
     {
       files: FILES,
       rules: {
-        'gco-ui/website-imports': ['error', { uiLibrary, approvedPackages }],
+        'gco-ui/website-imports': ['error', { uiLibrary, approvedPackages, nonUiPackages }],
         'gco-ui/no-native-controls': ['error', { uiLibrary }],
         'gco-ui/no-global-styles': 'error',
       },

@@ -111,7 +111,11 @@ these in before `prettierConfig`:
 import {createUiLibraryConfig, createWebsiteUiConfig} from '@galanov-and-co/config-eslint/ui';
 
 // website/web/eslint.config.js
-...createWebsiteUiConfig({uiLibrary: '@packages/ui-library', approvedPackages: ['cally']}),
+...createWebsiteUiConfig({
+  uiLibrary: '@packages/ui-library',
+  approvedPackages: ['cally'],
+  nonUiPackages: ['astro-seo'],
+}),
 
 // packages/ui-library/eslint.config.js
 ...createUiLibraryConfig({approvedPackages: ['cally']}),
@@ -120,12 +124,20 @@ import {createUiLibraryConfig, createWebsiteUiConfig} from '@galanov-and-co/conf
 `approvedPackages` is the same list in both: the open source packages the UI library may use, none by default. The
 website needs it to recognise them. `@galanov-and-co/headless-components` is always on it.
 
+`nonUiPackages` lists what `.astro` and `.svelte` files may import besides the UI library, `astro`, `svelte` and `node:`:
+packages that aren't UI, such as translations or search tags. None by default. Plain `.ts` files don't need it.
+
 | Reported | In | Use instead |
 | -------- | -- | ----------- |
 | an import of an approved or headless package | website | the component from the UI library |
-| an import of the whole UI library | website | the component's own file: `@packages/ui-library/button` |
+| an import of a package on neither list, in `.astro` and `.svelte` | website | the component from the UI library; `nonUiPackages` if it isn't UI |
+| an import of the whole UI library, or its component exported again | website | the component's own file: `@packages/ui-library/button` |
+| a relative path that leaves the package | website | the package's name |
+| an import of a plain `.css` file, except with `?url` | website | the page's own `<style>` or a `.module.css` file |
 | `<button>`, `<input>` (not hidden), `<select>`, `<textarea>`, `<dialog>` | website | the component from the UI library |
 | `<style is:global>` | website | a change of the component |
+| `<style is:inline>`, except for the order of the layers | website | a normal `<style>` |
+| `style="…"`, `style={…}` and `style:…` that set more than custom properties | both | the CSS |
 | an import from outside the library, or of a package that is not approved | UI library | a property; an approved package |
 | `.astro` markup that is not accessible | both | see the rule's message |
 | an exception without a reason, or no longer needed | both | `-- <reason>` after the rule's name, or no exception |
@@ -136,7 +148,8 @@ stay as they are.
 
 Needs ESLint 10 and, next to the packages above, `eslint-plugin-astro`, `eslint-plugin-svelte`,
 `eslint-plugin-jsx-a11y` and `@eslint-community/eslint-plugin-eslint-comments`. A project that doesn't import
-`config-eslint/ui` needs none of them. Turn on [`directComponents`](../../packages/eslint-rules/README.md#module-boundary-rule)
+`config-eslint/ui` needs none of them. The install warns that `eslint-plugin-jsx-a11y` doesn't list ESLint 10 yet; it
+works all the same. Turn on [`directComponents`](../../packages/eslint-rules/README.md#module-boundary-rule)
 of `module-boundary` too.
 
 ## eslint-plugin-import-x 4.18: parent imports before siblings
