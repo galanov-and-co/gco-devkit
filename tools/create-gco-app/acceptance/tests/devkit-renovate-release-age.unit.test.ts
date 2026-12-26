@@ -12,7 +12,7 @@
  *
  * WHEN IT RUNS. devkit's Renovate runs daily, from gco-portfolio, one run at a time; no publish
  * dispatches it (gco-portfolio#236). The `first-party pins` rule opens its PR on any run, a major in the same PR,
- * with no approval wait, and a person merges it. Third-party branches open once a week. The
+ * with no approval wait, and it merges itself on green. Third-party branches open once a week. The
  * preset's window is Monday and Tuesday (UTC), because GitHub starts a consumer's Monday cron up to
  * 20 hours late. devkit's cron is daily, so its own window runs from Monday 08:00 to Tuesday 08:00
  * and holds one run. Only `force` lifts every
@@ -862,7 +862,7 @@ describe('Renovate commit prefixes: a shipped exact pin commits as deps:', () =>
 });
 
 describe('Renovate schedule: first-party pins on any run, third-party once a week', () => {
-  it('the first-party pins rule groups every first-party catalog move, a major included, with no approval wait and no automerge', () => {
+  it('the first-party pins rule groups every first-party catalog move, a major included, with no approval wait, and merges itself', () => {
     const i = only(
       DEVKIT_RULES,
       (r) => r.groupName === 'first-party pins',
@@ -878,7 +878,7 @@ describe('Renovate schedule: first-party pins on any run, third-party once a wee
       schedule: ['at any time'],
       separateMajorMinor: false,
       dependencyDashboardApproval: false,
-      automerge: false,
+      automerge: true,
       prConcurrentLimit: 0,
       prHourlyLimit: 0,
     });
@@ -988,12 +988,13 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
     }
   });
 
-  it("only the preset's non-major group automerges; every other group sets automerge: false", () => {
+  it("only the preset's non-major group and the first-party pins automerge; every other group sets automerge: false", () => {
     // A rule's `automerge` carries over to a later rule that regroups the same update, so each
     // group after the non-major one turns it off itself.
     const groups = rules.filter((r) => r.groupName);
     expect(groups.filter((r) => r.automerge === true).map((r) => r.groupName)).toEqual([
       'non-major dependencies',
+      'first-party pins',
     ]);
     expect(groups.filter((r) => typeof r.automerge !== 'boolean').map((r) => r.groupName)).toEqual(
       [],
