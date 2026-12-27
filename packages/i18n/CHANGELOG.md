@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.4.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.4.0...i18n-v4.4.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **i18n:** mark the language offer busy while it loads ([#2229](https://github.com/galanov-and-co/gco-devkit/issues/2229)) ([7d8b007](https://github.com/galanov-and-co/gco-devkit/commit/7d8b0073bbae972f2996a494a5a34e59f715e2e5))
+
 ## [4.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.3.0...i18n-v4.4.0) (2026-12-27)
 
 

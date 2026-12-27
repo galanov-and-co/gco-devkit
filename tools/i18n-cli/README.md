@@ -925,9 +925,9 @@ passed, and a log without an upload list exits 2.
 
 A website with `cloudflare.config.ts`, built by the Cloudflare Vite plugin, is scanned with `--build-output` and no
 wrangler run: in a release, the Build Output for the environment (`dist/<env>/[<name>/]`, which must have been built in
-that mode); in a pull-request build, `.cloudflare/output/v1/`. `gco-website-ci` scans it in its build job, where the
-build left the tree, and its lint job's scan skips such a website. `--build-output` needs this package at 8.1.0 or
-later.
+that mode); in a pull-request build, `.cloudflare/output/v1/`. `gco-website-ci` scans it in its build job, after
+a production build of its own, and its lint job's scan skips such a website. `--build-output` needs this package at
+8.1.0 or later.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
 maps included: when the dry run wrote no form, and when the product's `gco-i18n` predates `--upload-form` (the action

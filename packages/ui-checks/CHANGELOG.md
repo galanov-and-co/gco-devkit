@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.3.1...ui-checks-v0.4.0) (2026-12-27)
+
+
+### Features
+
+* **ui-checks:** measure the contrast of text on pictures ([#2230](https://github.com/galanov-and-co/gco-devkit/issues/2230)) ([3b6922e](https://github.com/galanov-and-co/gco-devkit/commit/3b6922e71f0eea4407c71380b320fb96db510c30))
+
 ## [0.3.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.3.0...ui-checks-v0.3.1) (2026-12-27)
 
 
