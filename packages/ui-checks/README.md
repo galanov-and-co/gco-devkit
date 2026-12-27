@@ -125,7 +125,8 @@ Declare a change you meant to make in a new file, whose name `main` doesn't have
 The check fails on a difference that no new file declares, a page that doesn't open, and a declared page that doesn't
 exist. `.visual/report/summary.md` lists every change with its pictures (`main`, this branch, the changed pixels in
 red), the biggest first, and what `main` has and the branch dropped: pages, languages and themes. Look at the declared
-and new ones too: a declaration also covers what you didn't mean to change.
+and new ones too: a declaration also covers what you didn't mean to change. "Not compared" lists the pages that didn't
+open, and errors outside the pages, such as a server that didn't start.
 
 ## A UI library
 
@@ -144,7 +145,7 @@ export const checks: Checks = {
 from its id `component-menu--open`. The Storybook needs two toolbar settings: `theme` with the values above, and `text`
 with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A Storybook without them, or whose toolbar lists other
 values, fails. The page check also fails for a component in `src/components` without a story, and for a story that
-crashes or shows nothing.
+crashes or shows nothing. A link laid out as text may be small, because a story shows it without its sentence.
 
 ## Class names as types
 

@@ -1,4 +1,4 @@
-import type { Reporter, TestCase, TestResult } from '@playwright/test/reporter';
+import type { Reporter, TestCase, TestError, TestResult } from '@playwright/test/reporter';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -59,7 +59,13 @@ export default class ComparisonReport implements Reporter {
     this.rows.push({ ...compared, ...result, pictures });
   }
 
+  /** What belongs to no test, such as a server that doesn't start. Without it, a part that compared nothing would go unnoticed. */
+  onError({ message, value }: TestError): void {
+    this.failures.push(`- ${plain(message ?? value)}\n`);
+  }
+
   onEnd(): void {
+    // The page check has no part in this report.
     if (!this.rows.length && !this.failures.length) return;
     rmSync(this.folder, { recursive: true, force: true });
     mkdirSync(this.folder, { recursive: true });

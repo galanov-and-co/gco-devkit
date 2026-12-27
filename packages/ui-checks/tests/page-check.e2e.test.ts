@@ -90,6 +90,10 @@ test.describe('stories', () => {
     expect(await checkStory(browser, 'fading')).toEqual([]);
   });
 
+  test('accepts a text link, which has no sentence around it in a story', async ({ browser }) => {
+    expect(await checkStory(browser, 'text-link')).toEqual([]);
+  });
+
   test('finds a setting the Storybook does not have, and one that does nothing', async ({
     browser,
   }) => {
@@ -111,6 +115,7 @@ test.describe('stories', () => {
     ['empty', /^doesn't open: the story shows nothing/],
     ['crashed', /^doesn't open: the story crashed: no such option/],
     ['small-button', /^small target: 28x28 <button\.tiny>/],
+    ['button-link', /^small target: \d+x\d+ <a\.tiny>/],
   ] as const)
     test(`finds: ${story} story`, async ({ browser }) => {
       expect(await checkStory(browser, story)).toEqual(

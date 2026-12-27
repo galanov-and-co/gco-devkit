@@ -24,3 +24,7 @@ export const SmallButton: StoryObj = {
   render: () =>
     '<button type="button" class="tiny" style="inline-size: 28px; block-size: 28px; padding: 0">x</button>',
 };
+export const TextLink: StoryObj = { render: () => '<a href="#more">Read more</a>' };
+export const ButtonLink: StoryObj = {
+  render: () => '<a href="#more" class="tiny" style="display: inline-block">Read more</a>',
+};

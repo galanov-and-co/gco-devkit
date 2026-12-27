@@ -313,6 +313,27 @@ test('refuses a server that serves another build than its own', () => {
   expect(output).toMatch(/The server for the build of main serves the build of this branch/);
 });
 
+test('the report names a server that does not start, on one machine and in the joined report', () => {
+  const project = new Project(
+    `screens: 'pages', languages: ['en'], serve: 'test -z "$BROKEN" && node ${PACKAGE}/tests/serve.ts $BUILD $PORT'`,
+    { ...site({ '/': {} }), 'visual/screens.yaml': 'home: { path: / }' },
+  );
+  project.buildBoth();
+  const compare = [PLAYWRIGHT, 'test', 'compare', '--config=visual/playwright.config.ts'];
+  const line = /^Not compared \(1\)\n\n- .*webServer.*\n$/;
+
+  expect(project.run(compare, { BROKEN: 'yes' }).failed).toBe(true);
+  expect(project.report()['Not compared']).toMatch(line);
+
+  for (const shard of [1, 2, 3])
+    project.run([...compare, `--shard=${shard}/3`, '--reporter=blob'], {
+      PLAYWRIGHT_BLOB_OUTPUT_FILE: join(project.folder, `.visual/blobs/${shard}.zip`),
+      BROKEN: shard === 2 ? 'yes' : '',
+    });
+  expect(project.playwright('merge-reports', '.visual/blobs').output).toContain('The same: 4');
+  expect(project.report()['Not compared']).toMatch(line);
+});
+
 test('stories are compared in every theme', () => {
   const project = new Project(`screens: 'stories', themes: ['light', 'dark']`, {});
   const stories = join(PACKAGE, 'tests/.stories');
