@@ -27,6 +27,6 @@
   "tools/i18n-cli": "8.2.0",
   "tools/d1-migrate": "2.1.3",
   "tools/postgres-migrate": "3.2.9",
-  "packages/ui-checks": "0.4.0",
+  "packages/ui-checks": "0.4.1",
   "packages/vrt-runner": "2.1.5"
 }

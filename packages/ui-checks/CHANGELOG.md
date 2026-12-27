@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.4.0...ui-checks-v0.4.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **ui-checks:** judge a text by its own letters, covered or not ([#2241](https://github.com/galanov-and-co/gco-devkit/issues/2241)) ([6f7e4c2](https://github.com/galanov-and-co/gco-devkit/commit/6f7e4c25e3a434eda49f627678e6679f9cd98842))
+
 ## [0.4.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.3.1...ui-checks-v0.4.0) (2026-12-27)
 
 
