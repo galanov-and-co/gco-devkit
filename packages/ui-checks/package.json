@@ -1,0 +1,73 @@
+{
+  "name": "@galanov-and-co/ui-checks",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Checks for websites and UI libraries, as Playwright tests: a page check, a screenshot comparison with main, and screenshots to review",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/ui-checks"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "ui-checks": "./bin/ui-checks.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "type-check": "tsc",
+    "lint:code": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "test": "vitest run",
+    "storybook:build": "storybook build --config-dir tests/storybook --output-dir tests/.stories --quiet",
+    "test:e2e": "pnpm build && pnpm storybook:build && playwright test",
+    "quality:local": "pnpm type-check && pnpm lint:code && pnpm format:check && pnpm test && pnpm test:e2e"
+  },
+  "dependencies": {
+    "lightningcss": "^1.33.0",
+    "pngjs": "^7.0.0",
+    "yaml": "^2.9.0"
+  },
+  "peerDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.60.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/config-prettier": "workspace:*",
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@storybook/html-vite": "11.0.7",
+    "@types/node": "catalog:",
+    "@types/pngjs": "^6.0.5",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "prettier": "catalog:",
+    "storybook": "11.0.7",
+    "typescript": "catalog:",
+    "vite": "^7.3.8",
+    "vitest": "catalog:"
+  }
+}

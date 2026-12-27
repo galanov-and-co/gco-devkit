@@ -194,6 +194,12 @@
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["packages/ui/scripts", "packages/ui/tests"]
     },
+    "packages/ui-checks": {
+      "release-type": "node",
+      "component": "ui-checks",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["packages/ui-checks/tests"]
+    },
     "packages/vrt-runner": {
       "release-type": "simple",
       "component": "vrt-runner",

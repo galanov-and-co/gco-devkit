@@ -1,0 +1,11 @@
+body {
+  font-family: system-ui;
+}
+[data-theme='dark'] body {
+  color: #eee;
+  background: #111;
+}
+.box {
+  padding: 8px;
+  border: 1px solid;
+}

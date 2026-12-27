@@ -1,0 +1,14 @@
+{
+  "extends": "@galanov-and-co/config-typescript/base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "target": "es2024",
+    "lib": ["es2025", "esnext.collection", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["src", "tests", "playwright.config.ts", "vitest.config.ts"],
+  "exclude": ["tests/.stories", "tests/.runs"]
+}
