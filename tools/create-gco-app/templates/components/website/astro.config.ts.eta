@@ -57,6 +57,7 @@ import {
   USER_FACING_LOCALES,
 } from './src/i18n/locales.ts';
 import { noI18nFallback } from './src/i18n/no-fallback.ts';
+import { notFoundPages } from './src/i18n/not-found-pages.ts';
 import { builtLocales, pseudoAssetsOutsideProduction } from './src/i18n/pseudo-assets.ts';
 
 // Site URL configuration from package.json
@@ -90,9 +91,8 @@ export default defineConfig({
   site: siteUrl,
   // Locale routing, from `sync` (`portfolio/rules/i18n.md` §8): every language prefixed, the default
   // included, and no fallback. Nothing authored answers the component root: the locale router negotiates it
-  // (`src/locale-router.ts` in static mode, `src/middleware.ts` in SSR mode). `astro dev` therefore 404s at the
-  // root; local smoke tests open `/en/`. `defaultLocale` is restated because `sync`'s object literal widens it to
-  // `string`, and Astro's type wants one of `locales`.
+  // (`src/locale-router.ts` in static mode, `src/middleware.ts` in SSR mode and under `astro dev`). `defaultLocale`
+  // is restated because `sync`'s object literal widens it to `string`, and Astro's type wants one of `locales`.
   i18n: { ...i18n, defaultLocale: DEFAULT_LOCALE },
 <% if (site.atRoot) { -%>
   // The only website on its host: it owns the host's root.
@@ -115,6 +115,7 @@ export default defineConfig({
     // A static build under `dist/<name>/` moves its `.assetsignore` to the root of `dist/`, where wrangler reads it.
     assetsIgnoreAtAssetsRoot(),
     pseudoAssetsOutsideProduction(),
+    notFoundPages(LOCALES),
     svelte(),
     // Before `sitemap()`: it fills `serverPages.urls` when the build starts.
     serverPages.integration,

@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_SEO_THRESHOLDS } from '../../src/i18n/seo-thresholds.ts';
 import {
-  basePath,
   createBreadcrumbSchema,
   createOrganizationSchema,
   createWebPageSchema,
@@ -199,29 +198,11 @@ describe('createOrganizationSchema', () => {
 
 describe('getOGImagePath', () => {
   it('is the one site image at the root', () => {
-    expect(getOGImagePath('')).toBe('/og/site.png');
+    expect(getOGImagePath('/')).toBe('/og/site.png');
   });
 
   it('is prefixed with the serving base', () => {
-    expect(getOGImagePath('main/')).toBe('/main/og/site.png');
-  });
-});
-
-describe('basePath', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it('leaves an already-slashed base alone', () => {
-    vi.stubEnv('BASE_URL', '/');
-    expect(basePath()).toBe('/');
-    vi.stubEnv('BASE_URL', '/main/');
-    expect(basePath()).toBe('/main/');
-  });
-
-  it('appends the separator Astro does not', () => {
-    vi.stubEnv('BASE_URL', '/main');
-    expect(basePath()).toBe('/main/');
+    expect(getOGImagePath('/main/')).toBe('/main/og/site.png');
   });
 });
 
