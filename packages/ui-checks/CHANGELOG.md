@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.3.0...ui-checks-v0.3.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **ui-checks:** turn off Storybook's own scan while a story is checked ([#2218](https://github.com/galanov-and-co/gco-devkit/issues/2218)) ([9db6194](https://github.com/galanov-and-co/gco-devkit/commit/9db61945d94a96b237c475fc47b94abbe6071003))
+
 ## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.2.0...ui-checks-v0.3.0) (2026-12-27)
 
 
