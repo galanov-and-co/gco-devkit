@@ -1,11 +1,10 @@
 ---
 /** Goes to another page or place, from the middle of a text. To do something on this page, use a button. */
-import type { NativeOptions } from '../native.ts';
-import styles from './link.module.css';
+import type { NativeOptions } from '../options.ts';
 
 type Props = NativeOptions<'a'>;
 ---
 
-<a {...Astro.props} class={styles.link}>
+<a {...Astro.props}>
   <slot />
 </a>

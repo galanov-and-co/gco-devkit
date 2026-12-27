@@ -1,8 +1,10 @@
 ---
 /** The title of a page. A page has exactly one, at the top of its content. */
-import styles from './heading.module.css';
+import type { OnlyContent } from '../options.ts';
+
+type Props = OnlyContent;
 ---
 
-<h1 class={styles.heading}>
+<h1>
   <slot />
 </h1>

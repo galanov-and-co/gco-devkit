@@ -11,4 +11,4 @@ export const Default = meta.story();
 
 export const Hover = meta.story({ parameters: { pseudo: { hover: true } } });
 
-export const Focus = meta.story({ parameters: { pseudo: { focusVisible: true } } });
+export const Focus = meta.story({ parameters: { pseudo: { focusVisible: 'a' } } });

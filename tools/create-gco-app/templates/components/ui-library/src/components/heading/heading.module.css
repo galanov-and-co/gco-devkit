@@ -1,8 +1,0 @@
-@layer components {
-  .heading {
-    font-size: var(--font-size-title);
-    font-weight: var(--font-weight-strong);
-    line-height: 1.2;
-    text-wrap: balance;
-  }
-}

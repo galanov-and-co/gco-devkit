@@ -9,7 +9,7 @@
     inline-size: 100%;
     block-size: 85dvh;
     padding: var(--space-m);
-    border: 0;
+    border: var(--border-line) solid transparent; /* visible only where the system sets the colours */
     border-start-start-radius: var(--radius-panel);
     border-start-end-radius: var(--radius-panel);
     background: var(--color-background);
@@ -27,7 +27,7 @@
     @media (--tablet) {
       inline-size: 20rem;
       block-size: auto;
-      max-block-size: min(32rem, 100%);
+      max-block-size: min(32rem, 100% - 2 * var(--space-xs));
       border-radius: var(--radius-panel);
 
       /* A card under its button; in the middle of the screen where the browser can't place it there. */
@@ -71,6 +71,11 @@
     &[aria-current='true'] {
       background: var(--color-selected);
       font-weight: var(--font-weight-strong);
+    }
+
+    /* Inside the row, because the list cuts off what is outside. */
+    &:focus-visible {
+      outline-offset: calc(-1 * var(--border-focus));
     }
 
     @media (hover: hover) {

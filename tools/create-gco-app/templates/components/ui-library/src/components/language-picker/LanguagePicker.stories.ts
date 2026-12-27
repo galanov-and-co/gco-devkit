@@ -6,6 +6,7 @@ import LanguagePicker from './LanguagePicker.astro';
 const meta = preview.meta({
   title: 'Components/Language picker',
   component: LanguagePicker,
+  parameters: { docs: { story: { height: '30rem' } } }, // room for the open list
   args: {
     label: 'Language',
     searchLabel: 'Search languages',

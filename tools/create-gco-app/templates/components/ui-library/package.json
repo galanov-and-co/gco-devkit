@@ -11,6 +11,7 @@
     "./link": "./src/components/link/Link.astro",
     "./notice": "./src/components/notice/Notice.astro",
     "./page-column": "./src/components/page-column/PageColumn.astro",
+    "./assert-fonts": "./src/fonts/assert-fonts.js",
     "./fonts": "./src/fonts/Fonts.astro",
     "./layer-order": "./src/styles/LayerOrder.astro",
     "./base.css": "./src/styles/base.css",

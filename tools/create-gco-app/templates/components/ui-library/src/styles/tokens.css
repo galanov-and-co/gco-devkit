@@ -8,11 +8,11 @@
     --color-text: oklch(25% 0.01 260deg);
     --color-text-muted: oklch(45% 0.01 260deg);
     --color-link: oklch(45% 0.2 260deg);
-    --color-focus: oklch(45% 0.2 260deg);
+    --color-focus: var(--color-link);
     --color-border: oklch(60% 0.01 260deg);
     --color-hover: oklch(95% 0.008 260deg);
     --color-selected: oklch(91% 0.012 260deg);
-    --color-backdrop: oklch(25% 0.01 260deg / 40%);
+    --color-backdrop: color-mix(in oklch, var(--color-text) 40%, transparent);
 
     /* Text. `fonts.css` sets the system fonts of each writing system. */
     --system-fonts: system-ui;
@@ -26,7 +26,6 @@
     --space-xs: 0.25rem;
     --space-s: 0.5rem;
     --space-m: 1rem;
-    --space-l: 1.5rem;
 
     /* Widths and heights that several components share */
     --size-page: 56rem;
@@ -37,10 +36,17 @@
     --border-focus: 2px;
     --radius-control: 0.5rem;
     --radius-panel: 1rem;
-    --shadow-panel: 0 8px 24px oklch(25% 0.01 260deg / 20%);
+    --shadow-panel: 0 8px 24px color-mix(in oklch, var(--color-text) 20%, transparent);
 
     /* Movement */
     --time-quick: 150ms;
     --ease-change: ease-out;
+  }
+
+  /* Whoever asks the system for less movement gets none, because every movement takes its time from here. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --time-quick: 0s;
+    }
   }
 }

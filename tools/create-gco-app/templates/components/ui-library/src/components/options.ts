@@ -5,3 +5,8 @@ export type NativeOptions<Tag extends HTMLTag> = Omit<
   HTMLAttributes<Tag>,
   'class' | 'class:list' | 'style'
 >;
+
+/** The options of a component that takes nothing but what stands inside it. */
+export interface OnlyContent {
+  children?: unknown;
+}

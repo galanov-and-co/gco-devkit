@@ -35,6 +35,7 @@ const preview = definePreview({
       },
     },
   },
+  parameters: { docs: { story: { height: '12rem' } } },
   initialGlobals: { theme: 'light', text: 'en' },
   tags: ['autodocs'],
   decorators: [

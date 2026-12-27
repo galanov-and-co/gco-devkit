@@ -1,7 +1,7 @@
 import preview from '../preview.ts';
 import Tokens from './Tokens.astro';
 
-const meta = preview.meta({ title: 'Foundations', component: Tokens });
+const meta = preview.meta({ title: 'Foundations/Tokens', component: Tokens });
 
 export const Colours = meta.story({ args: { family: '--color-' } });
 

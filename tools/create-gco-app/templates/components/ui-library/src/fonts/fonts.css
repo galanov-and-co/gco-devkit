@@ -144,30 +144,31 @@
   }
 }
 
-/* No system has these four. `Fonts.astro` loads the one a page needs. */
+/* No system has these four. `Fonts.astro` loads the one a page needs. `optional`: a text never changes its font while
+   somebody reads. */
 @font-face {
   font-family: 'Noto Sans Meetei Mayek';
   src: url('@fontsource/noto-sans-meetei-mayek/files/noto-sans-meetei-mayek-meetei-mayek-400-normal.woff2')
     format('woff2');
-  font-display: optional; /* text never changes its font while somebody reads */
+  font-display: optional;
 }
 
 @font-face {
   font-family: 'Noto Sans NKo';
   src: url('@fontsource/noto-sans-nko/files/noto-sans-nko-nko-400-normal.woff2') format('woff2');
-  font-display: optional; /* text never changes its font while somebody reads */
+  font-display: optional;
 }
 
 @font-face {
   font-family: 'Noto Sans Ol Chiki';
   src: url('@fontsource/noto-sans-ol-chiki/files/noto-sans-ol-chiki-ol-chiki-400-normal.woff2')
     format('woff2');
-  font-display: optional; /* text never changes its font while somebody reads */
+  font-display: optional;
 }
 
 @font-face {
   font-family: 'Noto Sans Tifinagh';
   src: url('@fontsource/noto-sans-tifinagh/files/noto-sans-tifinagh-tifinagh-400-normal.woff2')
     format('woff2');
-  font-display: optional; /* text never changes its font while somebody reads */
+  font-display: optional;
 }
