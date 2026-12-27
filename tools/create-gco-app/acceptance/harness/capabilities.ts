@@ -40,6 +40,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SkipAllowEntry } from '@galanov-and-co/vitest-no-skips';
@@ -70,7 +71,7 @@ export type ProbeOutcome =
 /** Runs one probe command. Injectable so the checks unit-test without a daemon. */
 export type ProbeRunner = (
   command: readonly [string, ...string[]],
-  options: { readonly timeoutMs: number },
+  options: { readonly timeoutMs: number; readonly cwd?: string },
 ) => ProbeOutcome;
 
 /** A check's answer: whether the capability is present and, when it is not, why. */
@@ -115,7 +116,7 @@ function quoteStderr(stderr: string): string {
 }
 
 /** The real runner: `execFileSync`, stdout and stderr captured, every failure described. */
-export const runProbeCommand: ProbeRunner = (command, { timeoutMs }) => {
+export const runProbeCommand: ProbeRunner = (command, { timeoutMs, cwd }) => {
   const [cmd, ...args] = command;
   const started = Date.now();
   try {
@@ -123,6 +124,7 @@ export const runProbeCommand: ProbeRunner = (command, { timeoutMs }) => {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: timeoutMs,
+      cwd,
     });
     return { ok: true, stdout };
   } catch (err) {
@@ -355,7 +357,8 @@ export function browsersInstalled(
   run: ProbeRunner,
   version: string = scaffoldPlaywrightVersion(),
 ): ProbeVerdict {
-  const plan = run(browsersPlanCommand(version), { timeoutMs: 120_000 });
+  // Outside the checkout: npx takes a hoisted copy of the same version for installed, and finds no command there.
+  const plan = run(browsersPlanCommand(version), { timeoutMs: 120_000, cwd: tmpdir() });
   if (!plan.ok) return { present: false, cause: plan.cause };
   const locations = planInstallLocations(plan.stdout);
   if (locations.length === 0) return { present: false, cause: `the install plan for Playwright ${version} names no location` };

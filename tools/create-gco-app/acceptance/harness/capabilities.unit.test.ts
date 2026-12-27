@@ -13,7 +13,7 @@
  * test that went through it would assert whatever this host happens to have.
  */
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -266,6 +266,12 @@ describe('runProbeCommand', () => {
     });
   });
 
+  it('runs in the given folder', () => {
+    const cwd = realpathSync(tmpdir());
+    const command = [node, '-e', 'process.stdout.write(process.cwd())'] as const;
+    expect(runProbeCommand(command, { timeoutMs: 20_000, cwd })).toEqual({ ok: true, stdout: cwd });
+  });
+
   it('names the exit code and quotes stderr on a non-zero exit', () => {
     const out = runProbeCommand(
       [node, '-e', 'process.stderr.write("cat: can\'t open\\n  /probe/marker"); process.exit(3)'],
@@ -471,6 +477,15 @@ describe('browsersInstalled', () => {
     }, '1.2.3');
     expect(seen).toEqual(browsersPlanCommand('1.2.3'));
     expect(seen).toEqual(['npx', '--yes', 'playwright@1.2.3', 'install', '--dry-run', 'chromium']);
+  });
+
+  it('asks from the temporary folder, where npx finds no hoisted copy of the same version', () => {
+    let folder: string | undefined;
+    browsersInstalled((_, { cwd }) => {
+      folder = cwd;
+      return { ok: false, cause: 'x' };
+    }, '1.2.3');
+    expect(folder).toBe(tmpdir());
   });
 
   it('reads each install location from the plan', () => {
