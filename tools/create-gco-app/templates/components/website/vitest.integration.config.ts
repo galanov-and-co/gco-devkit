@@ -5,7 +5,7 @@ import { createWebsiteTestConfig } from './tests/helpers/vitest-helpers.ts';
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig(
   createWebsiteTestConfig({
-    include: ['**/*.integration.test.{ts,tsx,js,jsx}'],
+    include: ['**/*.integration.test.{ts,js}'],
     setupFiles: ['./vitest.integration.setup.ts'],
     reportsDirectory: './.integration-tests',
     testTimeout: 15000,

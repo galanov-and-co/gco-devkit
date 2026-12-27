@@ -27,6 +27,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { BUILD_OUTPUT, buildOutputMode } from '../src/config/build-output.ts';
+
 /** The script name the release reusable looks for. */
 export const BUILD_RELEASE_SCRIPT = 'build:release';
 
@@ -38,9 +40,6 @@ export const RELEASE_ENVIRONMENTS = ['staging', 'production'] as const;
 
 /** Where the builds wait while the next one runs; component-relative, removed when the release is assembled. */
 export const RELEASE_WORK_DIR = '.release-build';
-
-/** Where an SSR build writes its Build Output; component-relative. */
-export const BUILD_OUTPUT = path.join('.cloudflare', 'output', 'v1');
 
 /** The entry Worker's config inside a Build Output. */
 const WORKER_CONFIG = path.join('workers', 'default', 'worker.config.json');
@@ -73,10 +72,7 @@ export function wrongBuild(root: string, environment: string): string | undefine
   ) {
     return `the ${environment} build wrote no ${BUILD_OUTPUT}/, so it is not an SSR build: is the website in SSR mode (pnpm mode:ssr)?`;
   }
-  const config = JSON.parse(readFileSync(path.join(output, 'config.json'), 'utf-8')) as {
-    buildContext?: { mode?: unknown };
-  };
-  const mode = config.buildContext?.mode;
+  const mode = buildOutputMode(root);
   if (mode !== environment) {
     return `the ${environment} build's ${path.join(BUILD_OUTPUT, 'config.json')} records mode ${JSON.stringify(mode)}: build:${environment} must run astro build --mode ${environment}.`;
   }

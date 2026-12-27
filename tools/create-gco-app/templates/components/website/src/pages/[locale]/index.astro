@@ -13,11 +13,18 @@ const t = await serverT(locale);
 ---
 
 <BaseLayout locale={locale} t={t} meta={meta} structuredData="WebPage">
-  <main class="mx-auto max-w-4xl p-8">
-    <div class="mb-8 text-center">
-      {/* The site's name is configuration, never a message: a product name is not translated. */}
-      <h1 class="mb-4 text-5xl font-bold">{siteName}</h1>
-      <p class="text-xl opacity-70">{t('web.home.tagline')}</p>
-    </div>
+  <main>
+    {/* The site's name is configuration, never a message: a product name is not translated. */}
+    <h1>{siteName}</h1>
+    <p>{t('web.home.tagline')}</p>
   </main>
 </BaseLayout>
+
+<style>
+  @layer pages {
+    main {
+      display: grid;
+      gap: var(--space-s);
+    }
+  }
+</style>

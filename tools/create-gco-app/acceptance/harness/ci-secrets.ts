@@ -75,7 +75,7 @@ export const PACKAGES_ENV_VAR = 'GH_PACKAGES_TOKEN';
  * staging deploy). That image is repo-linked, so the built-in token legitimately
  * reads it — no org secret needed, and no gco-devkit package involved. The production
  * deploy is not one: its caller declares `packages: write` to move `prod`, a publish
- * scope (b3) exempts on its own.
+ * scope (b2) exempts on its own.
  */
 export const REPO_LINKED_GHCR_REUSABLES = ['gco-release-deploy-staging.yml'] as const;
 
@@ -235,22 +235,6 @@ export function readsPrivatePackages(text: string): boolean {
   return installsPrivateNpmPackages(text) || pullsPrivateGhcrImage(text);
 }
 
-/**
- * The password a `docker/login-action` against ghcr.io presents. Returns the
- * secret NAME (e.g. `GH__CI__PACKAGES_R_TOKEN`), or `undefined` when there is no such
- * login. Of a `secrets.<FULL> || secrets.<OLD>` pair it returns the full name; the
- * pair itself is held by `devkit-secret-full-names.unit.test.ts`. Kept pure so the negative below can prove it
- * tells a `GITHUB_TOKEN` login apart — the shape that 403s in a reusable, whose calling repository's token
- * reaches no package linked to gco-devkit.
- */
-export function ghcrLoginPassword(text: string): string | undefined {
-  const m =
-    /uses:\s*docker\/login-action[\s\S]{0,200}?registry:\s*ghcr\.io[\s\S]{0,200}?password:\s*\$\{\{\s*secrets\.([A-Z0-9_]+)(?:\s*\|\|\s*secrets\.[A-Z0-9_]+)?\s*\}\}/.exec(
-      text,
-    );
-  return m?.[1];
-}
-
 /** Resolve a devkit composite-action `uses:` to its `action.yml` on disk. */
 export function resolveDevkitAction(raw: string): string | undefined {
   if (!isDevkitAction(raw)) return undefined;
@@ -343,9 +327,8 @@ export async function reusableReadsPackages(ref: string): Promise<boolean> {
     const text = await readFile(file, 'utf-8');
     reads = readsPrivatePackages(text);
     if (!reads) {
-      // The install may hide in a devkit composite action (e.g. build-website,
-      // which is how gco-website-vrt-baselines installs without a direct
-      // setup-node-pnpm call site).
+      // The install may hide in a devkit composite action, such as
+      // gco-workers-deploy's apply-d1-migrations.
       for (const m of text.matchAll(/uses:\s*(\S+)/g)) {
         const actionFile = resolveDevkitAction(m[1]!);
         if (!actionFile) continue;

@@ -121,8 +121,7 @@ interface TurnShape {
   readonly exportedBuilders: Set<string>;
 }
 
-// `buildVrtRunnerImage`: a raw `docker build` of packages/vrt-runner (harness/vrt-image.ts) on the run's builder.
-const BUILD_CALLS = ['buildVrtRunnerImage', 'composeBuildEnv', 'startLiveStack'];
+const BUILD_CALLS = ['composeBuildEnv', 'startLiveStack'];
 const REGISTRARS = new Set(['beforeAll', 'beforeEach', 'it', 'test']);
 
 /** Names called anywhere under `node`. */
@@ -342,7 +341,6 @@ describe('every image file takes its turn in a hook of its own, before any hook 
       'run-dev-image-start.acceptance.test.ts',
       'run-e2e-checks.acceptance.test.ts',
       'run-postgres-database.acceptance.test.ts',
-      'run-website-visual.acceptance.test.ts',
     ]);
   });
 

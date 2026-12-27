@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { MOBILE_ONLY_CATALOGS, UI_LIBRARY_CATALOG } from './dependencies/named-catalogs.js';
+import { MOBILE_ONLY_CATALOGS } from './dependencies/named-catalogs.js';
 import { overridesFor } from './dependencies/sources.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import {
@@ -724,10 +724,7 @@ export async function addComponent(
   // The catalog entries the files below name, and the product's languages as they stand, both before the first write:
   // the files below add a component and change no existing one's i18n rows, so a row of the project as it stands that
   // refuses would refuse after them too.
-  const namedCatalogs = [
-    ...(component.type === 'mobile' ? MOBILE_ONLY_CATALOGS : []),
-    ...(bringsLibrary ? [UI_LIBRARY_CATALOG] : []),
-  ];
+  const namedCatalogs = component.type === 'mobile' ? MOBILE_ONLY_CATALOGS : [];
   await assertNamedCatalogsComplete(projectRoot, namedCatalogs);
   const catalogPlan = await checkedCatalogPlan(projectRoot, [
     ...(await componentCatalogNames(component, context)),
@@ -793,8 +790,8 @@ export async function addComponent(
     // 6. Update config files
     await updateWorkspace(projectRoot, component);
     if (bringsLibrary) componentFiles.push(...(await writeUiLibrary(projectRoot)));
-    // What arrives after `create` brings its named catalogs with it. For a mobile
-    // component, the notifier's caller is re-rendered from the same updated component
+    // A mobile component arriving after `create` brings its named catalogs with
+    // it; the notifier's caller is re-rendered from the same updated component
     // list a few lines below, and H1 reads the two together.
     await ensureNamedCatalogs(projectRoot, namedCatalogs);
     // The first component of a root-only project brings the dependency floors

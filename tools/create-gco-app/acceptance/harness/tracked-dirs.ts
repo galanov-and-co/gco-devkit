@@ -22,9 +22,6 @@ import { EXCLUDED_DIR_NAMES } from './integrity.js';
 
 const execFileAsync = promisify(execFile);
 
-/** Playwright's VRT baseline directories, excluded by suffix rather than name. */
-const SNAPSHOT_DIR_SUFFIX = '-snapshots';
-
 /**
  * Every directory under `root` that holds at least one tracked file, as
  * `root`-relative POSIX paths (ancestors included, `root` itself excluded).
@@ -77,8 +74,8 @@ export async function listTrackedDirs(root: string): Promise<ReadonlySet<string>
 
 /**
  * Every COMMITTED directory under `root` whose basename collides with a
- * category-1 integrity exclusion (`EXCLUDED_DIR_NAMES`, or the `-snapshots`
- * suffix) — the directories whose contents would silently go unprotected in
+ * category-1 integrity exclusion (`EXCLUDED_DIR_NAMES`)
+ * — the directories whose contents would silently go unprotected in
  * every shared scaffold.
  *
  * `tracked` is injected rather than read here so the two directions this gate
@@ -99,7 +96,7 @@ export async function findCommittedExclusionCollisions(
       const abs = path.join(dir, entry.name);
       const rel = path.relative(root, abs).split(path.sep).join('/');
       if (!tracked.has(rel)) continue;
-      if (EXCLUDED_DIR_NAMES.has(entry.name) || entry.name.endsWith(SNAPSHOT_DIR_SUFFIX)) {
+      if (EXCLUDED_DIR_NAMES.has(entry.name)) {
         collisions.push(rel);
       } else {
         await walk(abs);

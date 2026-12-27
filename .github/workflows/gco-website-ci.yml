@@ -18,14 +18,6 @@ on:
         required: false
         type: boolean
         default: true
-      enable-a11y:
-        required: false
-        type: boolean
-        default: true
-      enable-vrt:
-        required: false
-        type: boolean
-        default: true
       enable-seo:
         required: false
         type: boolean
@@ -41,7 +33,7 @@ on:
         default: true
     secrets:
       GH__CI__PACKAGES_R_TOKEN:
-        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages and pulling the private ghcr.io/galanov-and-co/vrt-runner image. Optional — setup-node-pnpm falls back to github.token and warns.'
+        description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
 
 permissions:
@@ -63,8 +55,8 @@ concurrency:
 # workflow_dispatch, in a public caller repository, or where the caller's `vars.GCO_HEAVY_CI` is 'true'. In a called
 # workflow `github.event` is the caller's event and `vars` the caller's (repository, then organization) variables, so
 # the gate follows the caller. A private repository runs a heavy job locally, or dispatches its caller to run it here.
-# Heavy here: Performance Tests (Lighthouse), Accessibility Tests (a browser) and Visual Regression Tests. Every
-# other job is light and runs on every pull request. Each job's class is listed in HEAVY_CI_JOBS
+# Heavy here: Performance Tests (Lighthouse). UI Checks has no gate (its own workflow says why), and every other job is
+# light and runs on every pull request. Each job's class is listed in HEAVY_CI_JOBS
 # (acceptance/harness/heavy-ci-gate.ts) and enforced by acceptance/tests/devkit-heavy-ci-gate.unit.test.ts.
 jobs:
   setup:
@@ -212,17 +204,6 @@ jobs:
           cd "$deploy_dir"
           "$cf" deploy --prebuilt --dry-run
 
-      # A cf website's Build Output is outside the dist/ artifact, so its pseudo scan runs here, where the build left
-      # it; Lint Checks' scan then skips such a website (`build-output-scanned`). Every other website is scanned there.
-      - name: Scan the cf Build Output for a pseudo-locale
-        if: >-
-          inputs.enable-pseudo-scan &&
-          hashFiles(format('{0}/cloudflare.config.ts', inputs.website-path)) != ''
-        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
-        with:
-          working-directory: ${{ inputs.website-path }}
-          target: wrangler
-
       # In SSR mode `test:build` rendered every page through the built Worker into `.astro/served-pages/`, and
       # `.astro/served-pages.key.json` names the build (`scripts/served-pages.ts`). Page Weight Budgets and SEO
       # Validation download them and read them instead of rendering every page again; the key keeps them from reading
@@ -274,6 +255,25 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+
+      # A cf website's Build Output is outside the dist/ artifact, so its pseudo scan runs here; Lint Checks' scan then
+      # skips such a website (`build-output-scanned`). Every other website is scanned there. The build above serves the
+      # pseudo-locales, and a production build leaves them out: so build that one, last, as it replaces the other.
+      - name: Build what a cf deploy ships to production
+        if: >-
+          inputs.enable-pseudo-scan &&
+          hashFiles(format('{0}/cloudflare.config.ts', inputs.website-path)) != ''
+        working-directory: ${{ inputs.website-path }}
+        run: pnpm run build:production
+
+      - name: Scan the cf Build Output for a pseudo-locale
+        if: >-
+          inputs.enable-pseudo-scan &&
+          hashFiles(format('{0}/cloudflare.config.ts', inputs.website-path)) != ''
+        uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
+        with:
+          working-directory: ${{ inputs.website-path }}
+          target: wrangler
 
   unit_tests:
     name: Unit Tests
@@ -444,6 +444,9 @@ jobs:
       - name: TypeScript check
         run: pnpm run lint:tsc
 
+      - name: Unused code
+        run: pnpm run lint:unused
+
       - name: CSS lint
         run: pnpm run lint:css
 
@@ -453,10 +456,7 @@ jobs:
       - name: Astro lint
         run: pnpm run lint:astro
 
-      # Gated on the `svelte` input (default true): Svelte is the primary island
-      # provider, so callers run this step by default. A React-only website with
-      # no Svelte toolchain opts out by passing `svelte: false`
-      # (portfolio/rules/frontend/tech-stack.md §2: Svelte default, React fallback).
+      # A website with no Svelte toolchain passes `svelte: false`.
       - name: Svelte lint
         if: inputs.svelte
         run: pnpm run lint:svelte
@@ -733,204 +733,16 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
-  accessibility_tests:
-    name: Accessibility Tests
-    needs: [build_website, setup]
-    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
-      (inputs.enable-a11y &&
-      (github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
-    # §13, re-derived. Sample: every caller's Accessibility Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
-    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=124, longest 489s (job 115616997636);
-    #   n=35, longest 329s. No timeout kills; every cancel was runner-less or a concurrency cancel.
-    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 201s (job 111217958947) = 833s,
-    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: ${{ inputs.website-path }}
-    steps:
-      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
-      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
-      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
-      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
-      # So the raw log is the evidence source and the summary append is a convenience that
-      # is allowed to fail loudly without failing the job.
-      #
-      # The built-in token's reach is NOT echoed here: the runner already emits it
-      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
-      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
-      # declared block and no `github` context property can show. Verified against run
-      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
-      # PullRequests: write`.
-      - name: Record runner identity
-        # Runs BEFORE checkout, so it must not inherit the job\'s default
-        # working-directory — that path does not exist yet.
-        working-directory: ${{ github.workspace }}
-        run: |
-          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
-          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
-            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
-
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node & pnpm
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
-        with:
-          node-version: ${{ inputs.node-version }}
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Download dist artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
-          path: ${{ inputs.website-path }}/dist
-
-      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
-      - name: Download the Build Output
-        if: needs.build_website.outputs.build-output-uploaded != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
-          path: ${{ inputs.website-path }}/.cloudflare/output/v1
-
-      - name: Setup Browser Cache
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
-        with:
-          working-directory: ${{ inputs.website-path }}
-
-      - name: Run accessibility tests
-        run: pnpm run a11y
-
-      - name: Upload accessibility reports
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: accessibility-reports-${{ needs.setup.outputs.artifact-suffix }}
-          path: ${{ inputs.website-path }}/.a11y/
-          if-no-files-found: warn
-          include-hidden-files: true
-          retention-days: 14
-
-  visual_regression_tests:
-    name: Visual Regression Tests
-    needs: [build_website, setup]
-    # runner-class: slot-expensive
-    #   Runs the `vrt-runner` image pinned to amd64 — Playwright names a snapshot by OS, not
-    #   architecture, so one baseline set fits one architecture — and an arm64 host means QEMU at
-    #   5-20x, holding a fleet slot for the length of the run. The baseline generator in
-    #   `gco-website-vrt-baselines.yml` carries the same pin for the same reason — a producer and
-    #   consumer must not render on different hosts.
-    runs-on: ubuntu-latest
-    if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') &&
-      (inputs.enable-vrt &&
-      (github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')))
-    # §13, re-derived. Sample: every caller's Visual Regression Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
-    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, `ubuntu-latest` only. Successes: n=127, longest 890s (job
-    #   114945100287); n=60, longest 494s. No timeout kills; every cancel was runner-less or a concurrency cancel.
-    #   Basis: §13's 2 × max, 890s doubled and rounded up to 5: 30; the hosted install (at most 101s) does not grow.
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: ${{ inputs.website-path }}
-    steps:
-      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
-      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
-      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
-      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
-      # So the raw log is the evidence source and the summary append is a convenience that
-      # is allowed to fail loudly without failing the job.
-      #
-      # The built-in token's reach is NOT echoed here: the runner already emits it
-      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
-      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
-      # declared block and no `github` context property can show. Verified against run
-      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
-      # PullRequests: write`.
-      - name: Record runner identity
-        # Runs BEFORE checkout, so it must not inherit the job\'s default
-        # working-directory — that path does not exist yet.
-        working-directory: ${{ github.workspace }}
-        run: |
-          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
-          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
-            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
-
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node & pnpm
-        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
-        with:
-          node-version: ${{ inputs.node-version }}
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Download dist artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: website-dist-${{ needs.setup.outputs.artifact-suffix }}
-          path: ${{ inputs.website-path }}/dist
-
-      # A cf website's Build Output, which the build job uploads beside the dist/ (see its Upload the Build Output step).
-      - name: Download the Build Output
-        if: needs.build_website.outputs.build-output-uploaded != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: website-build-output-${{ needs.setup.outputs.artifact-suffix }}
-          path: ${{ inputs.website-path }}/.cloudflare/output/v1
-
-      # The vrt:check script runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image, linked to gco-devkit, so the calling repository's built-in
-      # GITHUB_TOKEN cannot read it: same problem as the npm packages, other
-      # registry. A classic read:packages PAT authenticates ghcr.io too, so the
-      # pull uses the same organization secret. A step's `with:` admits the
-      # `secrets` context directly.
-      - name: Log in to ghcr.io
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
-
-      # VRT runs inside the pinned ghcr.io/galanov-and-co/vrt-runner image
-      # (spawned by the vrt:check script) so CI and local rendering are
-      # byte-identical against a single -linux baseline set. No host browser
-      # install needed — browsers are baked into the image.
-      - name: Run Visual Regression Tests
-        env:
-          PREVIEW_URL: ${{ vars.PREVIEW_URL || '' }}
-        run: pnpm run vrt:check
-
-      - name: Upload VRT HTML Report
-        uses: actions/upload-artifact@v7
-        # Diagnostics for a failed run; a green run's copy is never opened.
-        if: failure()
-        with:
-          name: vrt-html-report-${{ needs.setup.outputs.artifact-suffix }}
-          path: ${{ inputs.website-path }}/.vrt/html-report/
-          if-no-files-found: warn
-          include-hidden-files: true
-          retention-days: 30
-
-      - name: Upload VRT Test Artifacts
-        uses: actions/upload-artifact@v7
-        # Diagnostics for a failed run; a green run's copy is never opened.
-        if: failure()
-        with:
-          name: vrt-test-artifacts-${{ needs.setup.outputs.artifact-suffix }}
-          path: ${{ inputs.website-path }}/.vrt/test-artifacts/
-          if-no-files-found: warn
-          include-hidden-files: true
-          retention-days: 7
+  ui_checks:
+    name: UI Checks
+    needs: build_website
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    uses: ./.github/workflows/gco-ui-checks.yml
+    with:
+      path: ${{ inputs.website-path }}
+      node-version: ${{ inputs.node-version }}
+    secrets:
+      GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
   seo_validation:
     name: SEO Validation

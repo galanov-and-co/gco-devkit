@@ -18,8 +18,7 @@
  * - One image file builds at a time per Docker engine. Each image file takes its turn in a
  *   `beforeAll` of its own ({@link takeImageFileTurn}, timeout {@link IMAGE_FILE_HOOK_TIMEOUT_MS}):
  *   it waits while another run is inside an image file, then needs {@link IMAGE_FILE_NEED_GB} free,
- *   or the figure the file passes to `reserveImageFile({ needGb })` (35 GB for the e2e file, 10 GB
- *   for the visual file),
+ *   or the figure the file passes to `reserveImageFile({ needGb })` (35 GB for the e2e file),
  *   or fails with the shortfall. The wait never counts against a build's or a test's own timeout,
  *   and while the file holds its turn its builds ask Docker nothing about it.
  * - When a file ends, {@link pruneAcceptanceBuilder} empties and stops the builder, so the cache
@@ -81,7 +80,7 @@ export const BUILDER_MIN_FREE_MB = 0;
  * The free Docker disk an image-building file needs by default, in GB: its builder cache plus the
  * images `default-load` keeps a second copy of. The postgres-database, dev-image-start and
  * d1-schema-from-source files take it; their caches were 6.9, 12.8 and 7.4 GB at the file's end on CI
- * (gco-devkit#1930). The e2e file passes {@link E2E_IMAGE_FILE_NEED_GB}, the visual file its own figure.
+ * (gco-devkit#1930). The e2e file passes {@link E2E_IMAGE_FILE_NEED_GB}.
  * Four runners can share one host disk, each with its own Docker engine, so a figure above a file's
  * need fails it while a sibling runner's file holds the disk.
  */

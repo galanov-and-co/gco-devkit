@@ -5,19 +5,11 @@ import path from 'node:path';
 import { FRONTEND_MODE_FILE, parseFrontendMode } from '../../scripts/frontend-mode.ts';
 import { SERVED_PAGES_DIR } from '../../scripts/served-pages.ts';
 import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
-import { LOCALES, USER_FACING_LOCALES } from '../../src/i18n/locales.ts';
 
 const COMPONENT_DIR = path.resolve(import.meta.dirname, '../..');
 /** Whether the website is in SSR mode (`pnpm mode:ssr`). */
 export const SSR =
   parseFrontendMode(readFileSync(path.join(COMPONENT_DIR, FRONTEND_MODE_FILE), 'utf8')) === 'ssr';
-
-/**
- * The languages this mode has pages in, as `SERVED_LOCALES` in `src/i18n/server-t/` names them: every language in
- * static mode, the user-facing ones in SSR mode. That module is not imported: in SSR mode it reads
- * `cloudflare:workers`, which only workerd resolves.
- */
-export const PAGE_LOCALES: readonly string[] = SSR ? USER_FACING_LOCALES : LOCALES;
 
 /**
  * The pages, under this website's root. Static mode: Astro's `outDir`, which is `dist/` for the only website and

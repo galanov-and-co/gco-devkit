@@ -1,4 +1,3 @@
-import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import * as sharedConfig from '@galanov-and-co/config-eslint';
 import {
   baseJsConfig,
@@ -6,29 +5,17 @@ import {
   createTestConfig,
   prettierConfig,
 } from '@galanov-and-co/config-eslint';
+import { createWebsiteUiConfig } from '@galanov-and-co/config-eslint/ui';
 import rules from '@galanov-and-co/eslint-rules';
 import { defineConfig } from 'eslint/config';
-import astro from 'eslint-plugin-astro';
-import jsxA11y from 'eslint-plugin-jsx-a11y';
-import react from 'eslint-plugin-react';
-import reactHooks from 'eslint-plugin-react-hooks';
-import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import { readFileSync } from 'node:fs';
-import svelteParser from 'svelte-eslint-parser';
-import tseslint from 'typescript-eslint';
 
 // The fourth argument turns on `local/no-physical-direction-class` for web class strings.
 const websiteTsConfig = createTsConfig(
   globals.browser,
   import.meta.dirname,
-  {
-    // Website-specific override for React attributes
-    '@typescript-eslint/no-misused-promises': [
-      'error',
-      { checksVoidReturn: { attributes: false } },
-    ],
-  },
+  {},
   { plugin: rules, platform: 'web' },
 );
 
@@ -53,8 +40,7 @@ export default defineConfig([
       '.integration-tests',
       '.unit-tests',
       '.e2e',
-      '.vrt',
-      '.a11y',
+      '.visual',
       '.performance',
       '.lighthouseci',
       '.seo',
@@ -75,23 +61,6 @@ export default defineConfig([
   },
 
   // ============================================================================
-  // Disable directives
-  // ============================================================================
-  {
-    // A directive that silences nothing is an error in its own right, not a warning that
-    // `--max-warnings 0` happens to catch. Every disable says why after ` -- `, so an exception to
-    // `local/no-hardcoded-user-string` reaches review with its reason (portfolio/rules/i18n.md §2).
-    linterOptions: { reportUnusedDisableDirectives: 'error' },
-    plugins: { '@eslint-community/eslint-comments': eslintComments },
-    rules: {
-      '@eslint-community/eslint-comments/require-description': [
-        'error',
-        { ignore: ['eslint-enable'] },
-      ],
-    },
-  },
-
-  // ============================================================================
   // Module boundary enforcement (modulith architecture)
   // ============================================================================
   {
@@ -99,14 +68,14 @@ export default defineConfig([
     // rule is a parser-agnostic ESTree visitor (ImportDeclaration / Export*), so
     // the `svelte-eslint-parser` set on `.svelte` files below feeds it standard
     // import nodes -- no shared-package change is required.
-    files: ['src/**/*.{ts,tsx,jsx,astro,svelte}'],
+    files: ['src/**/*.{ts,astro,svelte}'],
     plugins: { local: rules },
     rules: {
       // allowedInfraModules: [] -- add infrastructure modules here
       // Example: allowedInfraModules: ['auth'] for a cross-cutting auth module
-      'local/module-boundary': ['error', { allowedInfraModules: [] }],
+      'local/module-boundary': ['error', { allowedInfraModules: [], directComponents: true }],
       // User-facing copy belongs in the message catalog. The rule deliberately
-      // leaves dynamic expressions alone: only literal JSX/Astro/Svelte forms
+      // leaves dynamic expressions alone: only literal Astro/Svelte forms
       // are statically knowable (portfolio/rules/i18n.md §2).
       'local/no-hardcoded-user-string': 'error',
     },
@@ -118,23 +87,18 @@ export default defineConfig([
   baseJsConfig,
 
   // ============================================================================
-  // TypeScript (type-aware, browser globals, JSX support)
+  // TypeScript (type-aware, browser globals)
   // ============================================================================
-  {
-    ...websiteTsConfig,
-    languageOptions: {
-      ...websiteTsConfig.languageOptions,
-      parserOptions: {
-        ...websiteTsConfig.languageOptions.parserOptions,
-        ecmaFeatures: { jsx: true },
-      },
-    },
-  },
+  websiteTsConfig,
 
   // ============================================================================
-  // Astro files
+  // Pages: only components of the UI library, described exceptions, accessible markup
   // ============================================================================
-  ...astro.configs.recommended,
+  ...createWebsiteUiConfig({
+    uiLibrary: '@packages/ui-library',
+    // For the head and the language, not for the look of a page.
+    nonUiPackages: ['@galanov-and-co/i18n', 'astro-seo'],
+  }),
 
   // ============================================================================
   // TypeScript in Astro <script> tags
@@ -149,73 +113,6 @@ export default defineConfig([
       globals: { ...globals.browser },
     },
     rules: { '@typescript-eslint/no-floating-promises': 'error' },
-  },
-
-  // ============================================================================
-  // React/JSX (recommended rules, hooks, accessibility)
-  // ============================================================================
-  {
-    files: ['**/*.{jsx,tsx}'],
-    plugins: {
-      react,
-      'react-hooks': reactHooks,
-      'jsx-a11y': jsxA11y,
-    },
-    languageOptions: {
-      parserOptions: {
-        ecmaFeatures: {
-          jsx: true,
-        },
-      },
-    },
-    settings: { react: { version: '19' } },
-    rules: {
-      ...react.configs.recommended.rules,
-      ...reactHooks.configs.recommended.rules,
-      'react/react-in-jsx-scope': 'off',
-      'react/prop-types': 'off',
-      'jsx-a11y/alt-text': 'error',
-      'jsx-a11y/anchor-has-content': 'error',
-      'jsx-a11y/anchor-is-valid': 'error',
-      'jsx-a11y/aria-props': 'error',
-      'jsx-a11y/aria-proptypes': 'error',
-      'jsx-a11y/aria-unsupported-elements': 'error',
-      'jsx-a11y/heading-has-content': 'error',
-      'jsx-a11y/img-redundant-alt': 'error',
-      'jsx-a11y/no-redundant-roles': 'error',
-      'jsx-a11y/role-has-required-aria-props': 'error',
-      'jsx-a11y/role-supports-aria-props': 'error',
-    },
-  },
-
-  // ============================================================================
-  // Svelte islands (recommended rules + compiler a11y promoted to errors)
-  // ============================================================================
-  ...svelte.configs.recommended,
-  {
-    files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
-    languageOptions: {
-      // svelte-eslint-parser owns the `.svelte` file; delegate `<script lang="ts">`
-      // to the TS parser and register `.svelte` as a TS-recognized extension so
-      // type-aware tooling resolves island imports (@/modules, @/generated, ...).
-      parser: svelteParser,
-      parserOptions: {
-        parser: tseslint.parser,
-        extraFileExtensions: ['.svelte'],
-        projectService: true,
-        tsconfigRootDir: import.meta.dirname,
-      },
-      globals: { ...globals.browser },
-    },
-    rules: {
-      // Promote the Svelte compiler's `a11y_*` warnings to gating lint errors.
-      // eslint-plugin-svelte ships no a11y rule category -- in Svelte, a11y is the
-      // compiler's job, and `svelte/valid-compile` surfaces those warnings here.
-      // This is the Svelte analog of the `jsx-a11y` block above. Coverage is
-      // static-only (dynamic attribute expressions are skipped); axe-core in the
-      // Playwright E2E layer remains the runtime a11y net.
-      'svelte/valid-compile': 'error',
-    },
   },
 
   // ============================================================================

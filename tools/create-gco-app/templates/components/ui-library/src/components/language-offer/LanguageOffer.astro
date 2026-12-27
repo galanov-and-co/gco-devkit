@@ -1,0 +1,62 @@
+---
+/**
+ * Offers the page in the visitor's own language, in that language. It goes last in `<body>`: it stays at the bottom of
+ * the screen, so it moves nothing when it opens. Someone who closes it doesn't see it again. One per page, on a page
+ * that has a language picker.
+ */
+import Close from '../../icons/close.svg';
+import Globe from '../../icons/globe.svg';
+import Button from '../button/Button.astro';
+import styles from './language-offer.module.css';
+
+interface Offer {
+  /** The language it offers. */
+  lang: string;
+  dir: 'ltr' | 'rtl';
+  /** The offer, such as "This page is available in English." */
+  line: string;
+  /** The words of the link, and where it goes. */
+  link: string;
+  href: string;
+  /** The label of the button that closes it. */
+  close: string;
+}
+
+/** Either the server chose the offer for this visitor, or the browser does. */
+type Props =
+  | { offer: Offer; offersPath?: never }
+  | {
+      offer?: never;
+      /** The address of the folder with the words for each language, which `gco-i18n sync` writes. */
+      offersPath: string;
+    };
+
+const { offer, offersPath } = Astro.props;
+---
+
+<aside
+  aria-labelledby="lang-offer-line"
+  lang={offer?.lang}
+  dir={offer?.dir}
+  hidden={!offer}
+  data-lang-offer={offersPath}
+  data-lang-suggestion={offer && ''}
+  class={styles.offer}
+>
+  <Globe aria-hidden="true" />
+  <p class={styles.text}>
+    <span id="lang-offer-line" data-lang-offer-line>
+      {offer?.line}
+    </span>{' '}
+    <a href={offer?.href} hreflang={offer?.lang} data-lang-offer-link>
+      {offer?.link}
+    </a>
+  </p>
+  <Button aria-label={offer?.close} data-lang-offer-close>
+    <Close aria-hidden="true" />
+  </Button>
+</aside>
+
+<script>
+  import './language-offer.ts';
+</script>

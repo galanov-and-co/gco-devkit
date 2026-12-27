@@ -1,5 +1,5 @@
 /**
- * The `changes` rule devkit CI's planner runs: which changes run the acceptance suite (`run`, `visual`) and which skip
+ * The `changes` rule devkit CI's planner runs: which changes run the acceptance suite (`run`, `hermes`) and which skip
  * `acceptance-parity` (`parity`).
  *
  * The file lists come from temporary repositories whose merge commit is built as GitHub builds a pull request's merge
@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../acceptance/harness/devkit-root.js';
 import { CATALOG_PATH, catalogPins, CROSS_CUTTING_FILES, SCAFFOLD_LIST_PATH } from '../acceptance/selection.js';
-import { fleetFiles, HERMES_FILE, LOCAL_FILES, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
+import { fleetFiles, HERMES_FILE, LOCAL_FILES, suiteFiles } from './acceptance-shards.mjs';
 import {
   CGA_RELEASE_BRANCH,
   nonReleaseFiles,
@@ -353,9 +353,9 @@ function decideWithLists(files: string[], head: string[] | null, base: string[] 
 /** The scaffold-list head of a change that emits a new `package.json`: a path outside the leaf set. */
 const PACKAGE_JSON_CHANGE = [entry('compose.yaml'), entry('osv-scanner.toml'), entry('package.json', 'b')];
 
-const flags = (d: { run: boolean; visual: boolean; parity: boolean }) => ({
+const flags = (d: { run: boolean; hermes: boolean; parity: boolean }) => ({
   run: d.run,
-  visual: d.visual,
+  hermes: d.hermes,
   parity: d.parity,
 });
 
@@ -397,7 +397,7 @@ describe('a release of a package the templates do not link', () => {
       prEnv(head, { PR_HEAD_REF: 'release-please--branches--main--components--agent-pi' }),
       deps({ ghApi: () => { throw new Error('no lookup'); } }),
     );
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect(flags(d)).toEqual({ run: false, hermes: false, parity: false });
   });
 
   it("still runs the suite when a linked package's release files arrive on any other branch: agent, config-eslint", () => {
@@ -416,7 +416,7 @@ describe('a release of a package the templates do not link', () => {
   it("keeps vrt-runner's release, #1315: no run, and parity on its version.txt", () => {
     expect(
       flags(decideFiles(['.release-please-manifest.json', 'packages/vrt-runner/CHANGELOG.md', 'packages/vrt-runner/version.txt'])),
-    ).toEqual({ run: false, visual: false, parity: true });
+    ).toEqual({ run: false, hermes: false, parity: true });
   });
 });
 
@@ -480,7 +480,7 @@ describe('the step log', () => {
     const linkedLine = log.split('\n').find((line) => line.startsWith('linked packages: '));
     expect(closureLine?.split(': ')[1]?.split(', ')).toContain('tools/start-stack');
     expect(linkedLine?.split(': ')[1]?.split(', ')).toContain('tools/start-stack');
-    expect(log).toContain('run: true, visual: true, hermes: true, parity: true');
+    expect(log).toContain('run: true, hermes: true, parity: true');
     expect(log).toContain('tools/start-stack/src/compose-bake-workaround.ts: run (a package the templates link), parity');
     // The selection, as the summary shows it: the count, and each file's rule.
     expect(log).toMatch(/^selected \(\d+\): \S/m);
@@ -496,13 +496,13 @@ describe('the parity skip set and the run rule', () => {
       '.release-please-manifest.json',
     ]);
     // A postgres scaffold installs postgres-migrate, so its release runs the suite; parity still skips it.
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: false });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: false });
   });
 
   it('skips Markdown outside create-gco-app', () => {
     expect(flags(decideFiles(['docs/notes.md', 'tools/media-lab/README.md']))).toEqual({
       run: false,
-      visual: false,
+      hermes: false,
       parity: false,
     });
   });
@@ -515,7 +515,7 @@ describe('the parity skip set and the run rule', () => {
     const file = 'tools/create-gco-app/templates/root/ünïcode-名前.txt';
     const d = decideWithLists([file], [...LIST_BASE, entry('ünïcode-名前.txt')]);
     expect(d.files.map((f) => f.file)).toEqual([SCAFFOLD_LIST_PATH, file]);
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: true });
     expect(d.selection?.output?.emitted).toEqual([{ path: 'ünïcode-名前.txt', leaf: false }]);
   });
 
@@ -535,7 +535,7 @@ describe('the parity skip set and the run rule', () => {
 
   it('runs the parity guard and the suite on a root template that emits a path outside the leaf set', () => {
     const d = decideWithLists(['tools/create-gco-app/templates/root/package.json.eta'], PACKAGE_JSON_CHANGE);
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: true });
     expect(d.selection?.all).toBe(true);
     expect(stepLog(d)).toContain('emitted package.json: everything');
   });
@@ -544,7 +544,7 @@ describe('the parity skip set and the run rule', () => {
     // The harness links devkit packages (`useLocalDeps`) whose production dependencies resolve from this lockfile, so
     // a transitive bump can break a scaffold.
     const d = decideFiles(['pnpm-lock.yaml']);
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: true });
     expect(d.files[0]?.runReason).toBe('the root lockfile');
   });
 
@@ -555,7 +555,7 @@ describe('the parity skip set and the run rule', () => {
       'tools/gco-doctor/docs/usage.md',
       'packages/i18n/README.md',
     ]);
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect(flags(d)).toEqual({ run: false, hermes: false, parity: false });
   });
 
   it("runs the suite on Markdown under a linked package's src/, which it reads at runtime", () => {
@@ -578,7 +578,7 @@ describe('the merge-commit list', () => {
     });
     const d = decide(repo, prEnv(head), deps());
     expect(d.files.map((f) => f.file).sort()).toEqual(['docs/NOTES.md', 'tools/create-gco-app/NOTES.md']);
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: true });
   });
 
   it('runs when an acceptance file moves into a package outside the closure', () => {
@@ -587,7 +587,7 @@ describe('the merge-commit list', () => {
       base: { [from]: 'x\n' },
       move: { [from]: 'tools/postgres-migrate/run-x.acceptance.test.ts' },
     });
-    expect(flags(decide(repo, prEnv(head), deps()))).toEqual({ run: true, visual: true, parity: true });
+    expect(flags(decide(repo, prEnv(head), deps()))).toEqual({ run: true, hermes: true, parity: true });
   });
 
   it('runs a 31-file list whose one guarded file sorts last', () => {
@@ -608,7 +608,7 @@ describe('the merge-commit list', () => {
     });
     const d = decide(repo, prEnv(head), deps());
     expect(d.files.map((f) => f.file)).toEqual(['docs/only.md']);
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect(flags(d)).toEqual({ run: false, hermes: false, parity: false });
   });
 });
 
@@ -646,30 +646,27 @@ describe('no fallback', () => {
 describe('the selection behind the path rule', () => {
   const worker = 'tools/create-gco-app/templates/components/worker/http/src/index.ts.eta';
 
-  it('a worker-only change selects the worker set: run, no visual, no Hermes', () => {
+  it('a worker-only change selects the worker set: run, no Hermes', () => {
     const d = decideFiles([worker, 'tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: false, hermes: false });
+    expect({ run: d.run, hermes: d.hermes }).toEqual({ run: true, hermes: false });
     expect(d.selection?.all).toBe(false);
     expect(fleetFiles(d.selected)).toContain('acceptance/tests/run-worker-checks.acceptance.test.ts');
     expect(fleetFiles(d.selected)).not.toContain('acceptance/tests/run-go-checks.acceptance.test.ts');
     expect(summary(d)).toContain('the worker family');
   });
 
-  it('a website change selects the visual file, a mobile change the Hermes file', () => {
-    const website = decideFiles(['tools/create-gco-app/templates/components/website/astro.config.ts.eta']);
-    expect(website.selected).toContain(VISUAL_FILE);
-    expect({ visual: website.visual, hermes: website.hermes }).toEqual({ visual: true, hermes: false });
+  it('a mobile change selects the Hermes file, a website change does not', () => {
+    expect(decideFiles(['tools/create-gco-app/templates/components/website/astro.config.ts.eta']).hermes).toBe(false);
     const mobile = decideFiles(['tools/create-gco-app/templates/components/mobile/app.config.ts.eta']);
     expect(mobile.selected).toContain(HERMES_FILE);
-    expect({ visual: mobile.visual, hermes: mobile.hermes }).toEqual({ visual: false, hermes: true });
+    expect(mobile.hermes).toBe(true);
   });
 
   it('a change that selects only a local file sets no run flag and names the file and its command', () => {
     const e2e = 'acceptance/tests/run-e2e-checks.acceptance.test.ts';
     const d = decideFiles([`tools/create-gco-app/${e2e}`]);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected, local: d.local }).toEqual({
+    expect({ run: d.run, hermes: d.hermes, selected: d.selected, local: d.local }).toEqual({
       run: false,
-      visual: false,
       hermes: false,
       selected: [e2e],
       local: [e2e],
@@ -704,9 +701,8 @@ describe('the selection behind the path rule', () => {
 
   it('a change whose selection holds no fleet file sets no flag: the scaffold list alone', () => {
     const d = decideFiles(['tools/create-gco-app/acceptance/inventory/scaffold-list.json']);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected }).toEqual({
+    expect({ run: d.run, hermes: d.hermes, selected: d.selected }).toEqual({
       run: false,
-      visual: false,
       hermes: false,
       selected: [],
     });
@@ -715,9 +711,8 @@ describe('the selection behind the path rule', () => {
 
   it('a change the path rule skips is never selected: a root README', () => {
     const d = decideFiles(['README.md']);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes, selected: d.selected, selection: d.selection }).toEqual({
+    expect({ run: d.run, hermes: d.hermes, selected: d.selected, selection: d.selection }).toEqual({
       run: false,
-      visual: false,
       hermes: false,
       selected: [],
       selection: undefined,
@@ -752,9 +747,9 @@ describe('the root templates select by the scaffold list', () => {
   const ROOT_TEMPLATE = 'tools/create-gco-app/templates/root/osv-scanner.toml.eta';
   const LEAF_CHANGE = [entry('compose.yaml'), entry('osv-scanner.toml', 'b'), entry('package.json')];
 
-  it('a root leaf change selects the cross-cutting set: its fleet files, no visual, no Hermes', () => {
+  it('a root leaf change selects the cross-cutting set: its fleet files, no Hermes', () => {
     const d = decideWithLists([ROOT_TEMPLATE], LEAF_CHANGE);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: false, hermes: false });
+    expect({ run: d.run, hermes: d.hermes }).toEqual({ run: true, hermes: false });
     expect(d.selection?.all).toBe(false);
     expect(d.selected).toEqual(CROSS_CUTTING_FILES);
     expect(fleetFiles(d.selected)).toEqual(fleetFiles(CROSS_CUTTING_FILES));
@@ -772,7 +767,7 @@ describe('the root templates select by the scaffold list', () => {
   ])('a list %s selects everything, and the log says why', (_label, base, head, why) => {
     const d = decideWithLists([ROOT_TEMPLATE], head, base);
     expect(d.selection?.all).toBe(true);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: true, hermes: true });
+    expect({ run: d.run, hermes: d.hermes }).toEqual({ run: true, hermes: true });
     expect(stepLog(d)).toMatch(why);
   });
 
@@ -838,9 +833,8 @@ describe('the catalog selects by the keys it changes', () => {
 
   it("gco-devkit#1577's first-party pin selects no file: run false, parity true, and the log names the key", () => {
     const d = catalogPr(after1577, {}, before1577);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes, parity: d.parity, selected: d.selected }).toEqual({
+    expect({ run: d.run, hermes: d.hermes, parity: d.parity, selected: d.selected }).toEqual({
       run: false,
-      visual: false,
       hermes: false,
       parity: true,
       selected: [],
@@ -865,7 +859,7 @@ describe('the catalog selects by the keys it changes', () => {
   it("gco-devkit#1501's msw diff selects everything, and the log names msw other", () => {
     const d = catalogPr(after1501, {}, before1501);
     expect(d.selection?.all).toBe(true);
-    expect({ run: d.run, visual: d.visual, hermes: d.hermes }).toEqual({ run: true, visual: true, hermes: true });
+    expect({ run: d.run, hermes: d.hermes }).toEqual({ run: true, hermes: true });
     expect(stepLog(d)).toContain('catalog key msw (default): other\n');
   });
 
@@ -902,7 +896,7 @@ describe('push', () => {
   it('sets parity and nothing else, and diffs nothing', () => {
     // `scratch` is no repository, so any git call would throw.
     const d = decide(scratch, { GITHUB_EVENT_NAME: 'push' }, deps({ readWorkspace: () => { throw new Error('read'); } }));
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: true });
+    expect(flags(d)).toEqual({ run: false, hermes: false, parity: true });
     expect(d.files).toEqual([]);
   });
 });
@@ -925,7 +919,7 @@ describe('the nightly', () => {
     const { repo, sha, tree } = main();
     const ghApi = api(tree, { conclusion: 'success', path: NIGHTLY_WORKFLOW, head_sha: sha });
     const d = decide(repo, env(event), deps({ ghApi }));
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect(flags(d)).toEqual({ run: false, hermes: false, parity: false });
     expect(d.reason).toContain('run 9 already ran the suite green');
   });
 
@@ -933,7 +927,7 @@ describe('the nightly', () => {
     const { repo, tree } = main();
     const ghApi = api(tree, { conclusion: 'success', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) });
     const d = decide(repo, env('schedule'), deps({ ghApi }));
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: false });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: false });
     expect({ hermes: d.hermes, selected: d.selected }).toEqual({ hermes: true, selected: suiteFiles() });
   });
 
@@ -953,7 +947,7 @@ describe('the nightly', () => {
     const { repo, tree } = main();
     const ghApi = api(tree, { conclusion: 'failure', path: NIGHTLY_WORKFLOW, head_sha: '1'.repeat(40) }, visibility);
     const d = decide(repo, env('schedule'), deps({ ghApi }));
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect(flags(d)).toEqual({ run: false, hermes: false, parity: false });
     expect({ hermes: d.hermes, selected: d.selected }).toEqual({ hermes: false, selected: [] });
     expect(d.reason).toBe(`schedule: o/r is ${visibility}, not public: a scheduled run runs nothing`);
   });
@@ -1001,7 +995,7 @@ describe('a release-please pull request', () => {
   it("runs no acceptance work on create-gco-app's release, and looks nothing up", () => {
     const { repo, head } = release();
     const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), noLookup());
-    expect(flags(d)).toEqual({ run: false, visual: false, parity: false });
+    expect(flags(d)).toEqual({ run: false, hermes: false, parity: false });
     expect({ hermes: d.hermes, selected: d.selected, selection: d.selection }).toEqual({ hermes: false, selected: [], selection: undefined });
     expect(summary(d)).toContain('create-gco-app release: only its release files changed');
   });
@@ -1010,7 +1004,7 @@ describe('a release-please pull request', () => {
     for (const [component, dir] of [['i18n', 'packages/i18n'], ['agent', 'packages/agent']] as const) {
       const { repo, head } = release(dir);
       const d = decide(repo, prEnv(head, { PR_HEAD_REF: `${RELEASE_BRANCH_PREFIX}${component}` }), noLookup());
-      expect(flags(d), component).toEqual({ run: false, visual: false, parity: false });
+      expect(flags(d), component).toEqual({ run: false, hermes: false, parity: false });
       expect(d.reason).toContain(`${component} release: only its release files changed`);
     }
   });
@@ -1018,7 +1012,7 @@ describe('a release-please pull request', () => {
   it('runs the suite when the release branch also carries a hand edit to a template', () => {
     const { repo, head } = release('tools/create-gco-app', { 'tools/create-gco-app/templates/base/README.md.eta': 'hand edit\n' });
     const d = decide(repo, prEnv(head, { PR_HEAD_REF: CGA_RELEASE_BRANCH }), noLookup());
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: true });
     expect(d.reason).toContain('changes more than a release (tools/create-gco-app/templates/base/README.md.eta)');
   });
 
@@ -1049,7 +1043,7 @@ describe('a release-please pull request', () => {
     const { repo, head } = release();
     expect(releaseComponent(repo, `${RELEASE_BRANCH_PREFIX}no-such-component`)).toBeUndefined();
     const d = decide(repo, prEnv(head, { PR_HEAD_REF: `${RELEASE_BRANCH_PREFIX}no-such-component` }), noLookup());
-    expect(flags(d)).toEqual({ run: true, visual: true, parity: true });
+    expect(flags(d)).toEqual({ run: true, hermes: true, parity: true });
   });
 
   it('fails on a release branch whose base has no release-please config, instead of guessing', () => {

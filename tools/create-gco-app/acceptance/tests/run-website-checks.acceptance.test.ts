@@ -10,11 +10,8 @@
  *  |                           | catalogs > 0, messages > 0   | `public/_i18n/`   |
  *  |                           |                              | catalog, named    |
  *  | format:check              | runs                         | mis-indented file |
- *  | lint:css                  | runs; files-linted > 0       | stylelint rule    |
- *  |                           | (copy) a px `--text-*` token | px `font-size` in |
- *  |                           | with a reasoned disable      | `.astro`; px      |
- *  |                           | passes                       | `--text-*` token; |
- *  |                           |                              | reasonless disable|
+ *  | lint:css                  | runs; files-linted > 0       | a colour that is  |
+ *  |                           |                              | no token          |
  *  | lint:code                 | runs; files-linted > 0       | no-debugger rule; |
  *  |                           |                              | deep `.svelte`    |
  *  |                           |                              | boundary import;  |
@@ -31,24 +28,17 @@
  *  | test:unit (arch fitness)  | FITNESS-FILE tests > 0       | shared→modules    |
  *  |                           | (file-attributed, green)     | `.svelte` import  |
  *  | test:integration          | tests > 0                    | failing test      |
- *  | a11y                      | REPORT: pages scanned > 0,   | `<img>` no alt;   |
- *  |                           | all served 200; NO preview   | stacked 40px      |
- *  |                           | daemon left listening        | buttons (REPORT:  |
- *  |                           |                              | `target-size`)    |
  *  | seo:check                 | REPORT from this run:        | break a <title>   |
  *  |                           | totalFiles = built pages + 1 |                   |
  *  |                           | (the sitemap)                |                   |
- *  | test:build                | both build test FILES        | head image alt    |
- *  |                           | collected (file-attributed)  | kept with its     |
- *  |                           |                              | isolation marks;  |
- *  |                           |                              | a picker row's    |
- *  |                           |                              | own name w/o lang |
+ *  | test:build                | every build test FILE        | isolation marks in|
+ *  |                           | collected (file-attributed)  | the head; a picker|
+ *  |                           |                              | row's own name w/o|
+ *  |                           |                              | lang; invalid HTML|
  *  | performance:page-weight   | REPORT: island JS measured,  | bloat the HTML    |
  *  |                           | attributed, and walked       | document;         |
  *  |                           | (not a table parse)          | bloat the island  |
- *  |                           |                              | import graph;     |
- *  |                           |                              | a React island    |
- *  |                           |                              | page              |
+ *  |                           |                              | import graph      |
  *  | performance:lighthouse    | exit 0; this run saved one   | (no clean neg)    |
  *  |                           | scored lhr per configured    |                   |
  *  |                           | run × configured URL, each   |                   |
@@ -64,10 +54,7 @@
  * that pulls it in, charged to the `javascript` budget, and reached through the
  * import graph. Two negatives split the mechanism: one breaches through the HTML
  * document (measurable long before any graph walk), one breaches through the
- * island's own import graph and grows the document by nothing. A third asserts
- * the React fallback island end to end — a React fallback island page fails the Svelte-sized
- * `script` budget and passes ONLY with a per-page entry keyed on the real page
- * path (`/<componentName>/…`).
+ * island's own import graph and grows the document by nothing.
  *
  * THE PROBE ISLAND. The website template ships no island, so every row whose
  * subject is one (`lint:svelte`, the island unit test, the two `.svelte`
@@ -121,19 +108,17 @@
  * The gap is deliberate: a template regression between 150 and 600 ms
  * surfaces only in product CI.
  *
- * `vrt:check` is a website row too, but `run-website-visual` registers its two
- * keys (`VISUAL_ROW_KEYS`), so the Docker-run rows run and are timed on their
- * own; this file registers every other website row (`{ except: VISUAL_ROW_KEYS }`).
+ * The unused-code check and the checks in a browser are `run-ui-checks`', which has a scaffold with a git history.
  *
  * NO-OP RULES:
  *  - lint:css / lint:code run with a JSON formatter → files-linted > 0.
  *  - test:unit / test:integration parse the vitest JSON reporter → tests > 0.
- *  - test:build attributes tests to each of its two files.
+ *  - test:build attributes tests to each of its files.
  *  - build asserts `dist/` is non-empty and parses assert-build's summary.
  *
  * `multi-website` asserts PER-INSTANCE: both `main` and `admin`
  * websites are asserted. The FIRST (`main`) runs every row above; the SECOND
- * (`admin`) runs three, chosen by which property is per-instance:
+ * (`admin`) runs two, chosen by which property is per-instance:
  *
  *  | kept on a later website | why it is per-instance                         |
  *  |--------------------------|------------------------------------------------|
@@ -141,9 +126,9 @@
  *  |                          | `base: '/<name>'` + `outDir: 'dist/<name>/'`    |
  *  |                          | pair, and the no-op proof reads this instance's |
  *  |                          | own `dist/`. (It is not the only interpolated   |
- *  |                          | website config — `.axe.json`, `.lighthouserc`, |
- *  |                          | `psi.config.json`, `robots.txt` and the VRT     |
- *  |                          | pair follow the same base — but it is the one   |
+ *  |                          | website config — `.lighthouserc`,              |
+ *  |                          | `psi.config.json`, `robots.txt` and `visual/`   |
+ *  |                          | follow the same base — but it is the one        |
  *  |                          | `build` reads.)                                 |
  *  | `lint:astro` [positive]        | `astro check` is a TYPE layer `build` does not  |
  *  |                          | run; `BaseLayout.astro` types against the       |
@@ -151,29 +136,17 @@
  *  |                          | (`#pkg`). The pages themselves now ship         |
  *  |                          | verbatim, so this is the row's one per-instance |
  *  |                          | input.                                          |
- *  | `performance:page-weight`| the per-page budget key is the page path the    |
- *  | — React island           | interpolated `base` produces                    |
- *  |                          | (`/<name>/<defaultLocale>/react-probe`), and    |
- *  |                          | the three legs                                  |
- *  |                          | assert exactly that: no entry FAILS, an entry   |
- *  |                          | keyed `/react-probe` still FAILS, and one keyed |
- *  |                          | on the real per-instance path PASSES            |
  *
  * The rest run identical tooling over identically rendered sources with
  * verbatim (non-interpolated) configs, so a second execution repeats work
- * rather than covering a second thing. Two consequences worth stating: the
- * later instance's `vrt:check` rows go with them (they are currently RED on a
- * pinned-image drift, so that signal now comes from the first instance only),
- * and its `performance:page-weight` island/document negatives go while the
- * per-page BUDGET-KEY property above stays covered.
+ * rather than covering a second thing.
  */
 
-import { readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { readdir, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  builtPagePaths,
   countEslintFiles,
   countFilesRecursive,
   countStylelintFiles,
@@ -189,9 +162,9 @@ import {
   loadSharedScaffolds,
   mutations,
   pageWeightPage,
+  type PageWeightIsland,
   readLighthouseRuns,
   fleetTbtVerdict,
-  readNewestA11yReport,
   readNewestPageWeightReport,
   readSeoReport,
   readUnitCoverageFile,
@@ -199,7 +172,6 @@ import {
   rowGate,
   runCommand,
   runVitestJson,
-  VISUAL_ROW_KEYS,
   Tier,
   vitestThresholdBreaches,
   withMutatedCopy,
@@ -215,8 +187,6 @@ import {
   probeIslandPagePath,
 } from '../harness/probe-island.js';
 import { feScript, websiteBuildOnce } from '../harness/website-build.js';
-import { freeLoopbackPort } from '../harness/free-port.js';
-import { ownedPreviewPids } from '../harness/preview-pids.js';
 
 /**
  * Reported-path suffix of the scaffolded architecture fitness test. Attributing
@@ -251,54 +221,13 @@ async function countSvelteSources(dir: string): Promise<number> {
 }
 
 /**
- * Concatenate every stylesheet Astro emitted under `dist/`.
- *
- * The bundled stylesheet's filename carries a content hash (`_astro/*.css`), so
- * it cannot be named; and a build may legitimately emit more than one. Reading
- * all of them and joining keeps the assertion about what the SITE ships rather
- * than about one file's name.
- */
-async function emittedCss(distDir: string): Promise<string> {
-  let entries;
-  try {
-    entries = await readdir(distDir, { withFileTypes: true });
-  } catch {
-    return '';
-  }
-
-  let css = '';
-  for (const entry of entries) {
-    const absolute = path.join(distDir, entry.name);
-    if (entry.isDirectory()) css += await emittedCss(absolute);
-    else if (entry.isFile() && entry.name.endsWith('.css')) {
-      css += await readFile(absolute, 'utf-8');
-    }
-  }
-  return css;
-}
-
-/**
- * The emitted-CSS selector for a probe utility.
- *
- * Tailwind escapes the bracket pair in an arbitrary-value utility, so the class
- * `mt-[17px]` is the selector `.mt-\[17px\]`. Asserting on the raw class string
- * would match the utility's own name wherever it appears (a source map, a
- * comment) instead of a real rule.
- */
-function probeSelector(utility: string): string {
-  return `.${utility.replace(/[[\]]/g, (bracket) => `\\${bracket}`)}`;
-}
-
-/**
  * Install the Playwright Chromium browser for a website instance (the
- * "browsers" capability). The website `a11y` check runs axe in a REAL host
- * Chromium via `@axe-core/playwright` — unlike `vrt:check`, which uses the
- * pinned Playwright Docker image.
+ * "browsers" capability): `performance:lighthouse` falls back to it.
  *
  * Run from the WEBSITE directory: the `playwright` bin is provided by the
  * website's `@playwright/test` devDependency (the scaffold ROOT only carries
  * `@playwright/cli`, a different bin). `playwright install` is idempotent (a
- * host-wide browser cache); a failure is surfaced so an a11y test failure is
+ * host-wide browser cache); a failure is surfaced so a Lighthouse failure is
  * never mistaken for a missing-browser gap.
  */
 async function installBrowsers(
@@ -362,62 +291,9 @@ async function playwrightChromium(
   return result.stdout.trim();
 }
 
-/**
- * The pids of the `astro preview` servers the a11y check left for ONE website
- * directory, by process, never by port: {@link ownedPreviewPids} over `ps` and
- * the directory's `.astro/preview.json`. `ps` rather than a `pkill -f "astro
- * preview"` pattern: the daemon's command line is `node …/astro.mjs preview`,
- * which that pattern never matched.
- */
-async function previewPids(websiteDir: string): Promise<string[]> {
-  const roots = [...new Set([websiteDir, await realpath(websiteDir).catch(() => websiteDir)])];
-  const listing = await runCommand('ps', ['-axww', '-o', 'pid=,command='], { cwd: '/tmp', timeout: 10_000 });
-  const lockPids: number[] = [];
-  for (const root of roots) {
-    try {
-      const lock = JSON.parse(await readFile(path.join(root, '.astro', 'preview.json'), 'utf-8')) as { pid?: unknown };
-      if (typeof lock.pid === 'number') lockPids.push(lock.pid);
-    } catch {
-      // No lock: this Astro wrote none, or no server ran here.
-    }
-  }
-  return ownedPreviewPids(listing.stdout, roots, lockPids);
-}
-
-/**
- * The env for one `pnpm run a11y`: a free loopback port as `PREVIEW_PORT`, so
- * the check's preview server never binds the default 4321 another lane or
- * checkout may be using.
- */
-async function a11yEnv(): Promise<Record<string, string>> {
-  return { PREVIEW_PORT: String(await freeLoopbackPort()) };
-}
-
-/**
- * Stop every preview server {@link previewPids} finds for `websiteDir` — a
- * SAFETY NET, not the mechanism under test.
- *
- * The scaffolded script stops its own daemon (`astro preview stop`, then a
- * SIGKILL escalation), and the positive row reads the leak BEFORE this runs.
- * That ordering matters: leak detection has to happen before the net catches
- * anything, or this helper would hide the very regression it was written for.
- *
- * It stays because a crashed or timed-out run can still leave a daemon behind,
- * and the next run in that directory adopts it through the lock file and scans
- * STALE content: a negative against a mutated copy passing because the
- * surviving server still served the unmutated original (a no-op false-positive).
- * A copy carries its source's lock, so the shared directory's servers are
- * stopped before each copy is made.
- */
-async function stopPreviews(websiteDir: string): Promise<void> {
-  for (const pid of await previewPids(websiteDir)) {
-    try {
-      process.kill(Number(pid), 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
-}
+/** The probe island in a page-weight report, by the chunk it hydrates from. */
+const isCounter = (island: PageWeightIsland): boolean =>
+  island.entries.some((file) => /\/Counter\.[^/]+\.js$/.test(file));
 
 /**
  * Run the website check matrix against ONE website instance.
@@ -444,22 +320,22 @@ function websiteChecks(
      * configs and `tsconfig.json` ship verbatim — so a second execution repeats
      * work rather than covering a second thing.
      */
-    const rows = rowGate('website', it, { battery, except: VISUAL_ROW_KEYS });
+    const rows = rowGate('website', it, { battery });
 
     const feDir = (scaffold: GeneratedScaffold) =>
       path.join(scaffold.projectDir, websiteDir(name));
 
     /**
      * Build the website once (`harness/website-build.ts`) — many checks
-     * (a11y, seo, test:build) need dist/. Per instance: this `describe` runs
+     * (seo, test:build) need dist/. Per instance: this `describe` runs
      * twice.
      *
-     * **Five call sites** on the FULL battery: the Tailwind positive, `a11y`,
-     * `seo:check`, `test:build` and `performance:lighthouse`. The page-weight
+     * **Three call sites** on the FULL battery: `seo:check`,
+     * `test:build` and `performance:lighthouse`. The page-weight
      * positive builds its own probe-island copy instead: the shared scaffold
      * has no island to measure. The `build` positive below deliberately does
      * NOT route through here: it is an assertion about the build, not a
-     * prerequisite for one. On the PER-INSTANCE battery all five call sites are
+     * prerequisite for one. On the PER-INSTANCE battery all three call sites are
      * unregistered, so this memo has ZERO callers there, and costs nothing.
      */
     const ensureBuilt = websiteBuildOnce(getScaffold, name);
@@ -583,105 +459,6 @@ function websiteChecks(
       14 * 60_000,
     );
 
-    // ── tailwind scan boundary ───────────────────────────────────────────
-    /**
-     * The emitted stylesheet contains the utilities the SITE uses, and nothing
-     * from the build tooling beside it (gco-devkit#217).
-     *
-     * Tailwind v4 scans the project root automatically unless the stylesheet
-     * says otherwise, so `scripts/`, `tests/` and every dotfile feed the scan
-     * and every utility-looking string in them becomes a real rule in the
-     * shipped CSS. Nothing downstream notices: the build succeeds, the page
-     * renders, the budget absorbs it, and the dead CSS grows with the repo
-     * rather than with the site.
-     *
-     * The correction has TWO halves — `source(none)` to switch the root scan
-     * off, and an `@source` glob that actually resolves (Tailwind resolves it
-     * relative to the CSS FILE) — and only a runtime reading of the emitted CSS
-     * can tell the fixed pair apart from a stylesheet that now scans nothing.
-     * Hence the live-utility assertion below and the differential negative.
-     */
-    rows('tailwind-scan:positive').skipIf(gate.skip)(
-      'tailwind — the emitted stylesheet keeps the utilities the site uses [positive]',
-      async () => {
-        const scaffold = getScaffold();
-        await ensureBuilt();
-        const css = await emittedCss(path.join(feDir(scaffold), 'dist'));
-
-        // No-op proof: a stylesheet that emitted nothing would satisfy
-        // every absence claim in the negative row below, so the positive row
-        // is what establishes that this build emits utilities at all.
-        expect(
-          css.length,
-          `website ${name} emitted no CSS at all under dist/`,
-        ).toBeGreaterThan(0);
-        // `max-w-4xl` is on the `<main>` of every page the template ships.
-        expect(
-          css.includes('.max-w-4xl'),
-          `website ${name} stylesheet lost .max-w-4xl — the scan is bounded to nothing`,
-        ).toBe(true);
-      },
-      12 * 60_000,
-    );
-
-    rows('tailwind-scan:negative').skipIf(gate.skip)(
-      'tailwind — a utility written in build tooling never reaches the stylesheet [negative]',
-      async () => {
-        const scaffold = getScaffold();
-        const css = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateWebsiteTailwindScanProbes(copy, name);
-            const feRoot = path.join(copy, websiteDir(name));
-            const result = await runCommand('pnpm', ['run', 'build'], {
-              cwd: feRoot,
-              timeout: 8 * 60_000,
-            });
-            expect(
-              result.exitCode,
-              `website ${name} build failed with the scan probes planted:\n` +
-                result.output.slice(-2500),
-            ).toBe(0);
-            return emittedCss(path.join(feRoot, 'dist'));
-          },
-          { label: `fe-${name}-tailwind-scan-neg` },
-        );
-
-        const inTooling = probeSelector(mutations.TAILWIND_SCAN_PROBES.buildTooling);
-
-        // The control arm, one entry per extension the glob declares. One probe
-        // in per extension, one out, from ONE build: without the present-claims
-        // the absence claim below passes on a build that emitted nothing, and
-        // without one per extension the row reads the glob's BASE while its
-        // extension LIST — where `.md` and `.html` silently fell out once — goes
-        // ungated (gco-devkit#217).
-        const sourceArm: readonly (readonly [string, string])[] = [
-          ['src/t3-tailwind-scan-probe.ts', mutations.TAILWIND_SCAN_PROBES.pageSource],
-          ['src/t3-tailwind-scan-probe.md', mutations.TAILWIND_SCAN_PROBES.pageMarkdown],
-          ['src/t3-tailwind-scan-probe.html', mutations.TAILWIND_SCAN_PROBES.pageHtml],
-        ];
-        // A loop over a derived set is vacuous when the set is empty; pin its size.
-        expect(sourceArm).toHaveLength(3);
-
-        for (const [probeFile, utility] of sourceArm) {
-          const selector = probeSelector(utility);
-          expect(
-            css.includes(selector),
-            `website ${name} stylesheet is missing ${selector}, planted in ${probeFile} — ` +
-              "the Tailwind @source glob does not scan that file's extension, so a " +
-              'utility named only there is dropped from the shipped stylesheet',
-          ).toBe(true);
-        }
-
-        expect(
-          css.includes(inTooling),
-          `website ${name} stylesheet contains ${inTooling}, planted under scripts/ — ` +
-            'the Tailwind scan still reaches build tooling',
-        ).toBe(false);
-      },
-      14 * 60_000,
-    );
-
     // ── format:check ─────────────────────────────────────────────────────
     rows('format:check:positive').skipIf(gate.skip)('format:check — passes on a clean scaffold [positive]', async () => {
       const result = await feScript(getScaffold(), name, { script: 'format:check' });
@@ -742,138 +519,29 @@ function websiteChecks(
       8 * 60_000,
     );
 
-    /**
-     * `lint:css` with stylelint's JSON report, on a `withMutatedCopy` copy.
-     * Extra arguments reach the script's own `stylelint` call, so the copy is
-     * linted with the scaffold's glob, `--cache` and `--max-warnings 0`.
-     */
-    const lintCssJsonOnCopy = (
-      label: string,
-      mutate: (copy: string, name: string) => Promise<void>,
-    ): Promise<CommandResult> =>
-      withMutatedCopy(
-        getScaffold().projectDir,
-        async (copy) => {
-          await mutate(copy, name);
-          return runCommand('pnpm', ['run', 'lint:css', '--formatter', 'json'], {
-            cwd: path.join(copy, websiteDir(name)),
-            timeout: 6 * 60_000,
-          });
-        },
-        { label: `fe-${name}-${label}` },
-      );
-
-    /**
-     * A units negative fails on exactly ONE problem: the named rule, in the file
-     * the mutation wrote. Exit 2 is stylelint's "problems found"; 1 (a crash) and
-     * 78 (a config error) mean it never graded the file. The single-problem pin
-     * keeps the class-name pattern or strict-value from standing in for the rule.
-     */
-    const expectOnlyProblem = (
-      result: CommandResult,
-      file: string,
-      rule: string,
-      text?: string,
-    ): void => {
-      const report = lintCssDigest(result);
-      expect(result.exitCode, `website ${name} lint:css must exit 2 on ${rule}: ${report}`).toBe(2);
-      const problems = stylelintWarnings(result);
-      expect(
-        problems,
-        `website ${name} lint:css must report only ${rule}: ${report}`,
-      ).toHaveLength(1);
-      const [problem] = problems;
-      expect(problem!.rule).toBe(rule);
-      expect(
-        problem!.source.endsWith(`/${file}`),
-        `problem is in ${problem!.source}, not ${file}`,
-      ).toBe(true);
-      if (text !== undefined) expect(problem!.text).toBe(text);
-    };
-
     rows('lint:css:negative').skipIf(gate.skip)(
-      'lint:css — fails on a stylelint rule violation [negative]',
+      'lint:css — fails on a colour that is not a token [negative]',
       async () => {
-        const result = await lintCssJsonOnCopy('css-neg', mutations.mutateWebsiteLintCss);
-        expectOnlyProblem(result, 'src/styles/global.css', mutations.LINT_CSS_NEGATIVE_RULE);
-      },
-      10 * 60_000,
-    );
-
-    rows('lint:css:px-font-size-astro:negative').skipIf(gate.skip)(
-      'lint:css — fails on a px font-size in an .astro <style> block [negative]',
-      async () => {
-        const result = await lintCssJsonOnCopy(
-          'css-px-astro-neg',
-          mutations.mutateWebsiteCssPxFontSizeAstro,
-        );
-        expectOnlyProblem(result, mutations.UNITS_PROBE_ASTRO, mutations.PX_FONT_SIZE_RULE);
-      },
-      10 * 60_000,
-    );
-
-    rows('lint:css:px-text-token:negative').skipIf(gate.skip)(
-      'lint:css — fails on a px --text-* token in global.css @theme [negative]',
-      async () => {
-        const result = await lintCssJsonOnCopy(
-          'css-px-token-neg',
-          mutations.mutateWebsiteCssPxTextToken,
-        );
-        expectOnlyProblem(result, 'src/styles/global.css', mutations.PX_FONT_SIZE_RULE);
-      },
-      10 * 60_000,
-    );
-
-    rows('lint:css:descriptionless-disable:negative').skipIf(gate.skip)(
-      'lint:css — fails on a px disable comment with no reason [negative]',
-      async () => {
-        const result = await lintCssJsonOnCopy(
-          'css-descless-neg',
-          mutations.mutateWebsiteCssDescriptionlessDisable,
-        );
-        expectOnlyProblem(
-          result,
-          mutations.UNITS_PROBE_ASTRO,
-          '--report-descriptionless-disables',
-          `Disable for "${mutations.PX_FONT_SIZE_RULE}" is missing a description`,
-        );
-      },
-      10 * 60_000,
-    );
-
-    rows('lint:css:reasoned-px-token:positive').skipIf(gate.skip)(
-      'lint:css — passes on a px --text-* token whose disable comment gives a reason [positive]',
-      async () => {
-        let css = '';
         const result = await withMutatedCopy(
           getScaffold().projectDir,
           async (copy) => {
-            await mutations.mutateWebsiteCssReasonedPxToken(copy, name);
-            const fe = path.join(copy, websiteDir(name));
-            css = await readFile(path.join(fe, 'src/styles/global.css'), 'utf-8');
+            await mutations.mutateWebsiteLintCss(copy, name);
             return runCommand('pnpm', ['run', 'lint:css', '--formatter', 'json'], {
-              cwd: fe,
+              cwd: path.join(copy, websiteDir(name)),
               timeout: 6 * 60_000,
             });
           },
-          { label: `fe-${name}-css-reasoned-px-pos` },
+          { label: `fe-${name}-css-neg` },
         );
-        expect(css, 'the copy does not carry the reasoned px token').toContain(
-          mutations.REASONED_PX_TOKEN,
-        );
-        expect(
-          result.exitCode,
-          `website ${name} lint:css refused a px token with a reasoned disable: ${lintCssDigest(result)}`,
-        ).toBe(0);
-        // No-op proof: global.css was graded, and with nothing to report. The
-        // disable comment is also proof the rule fired on the token: under
-        // `reportNeedlessDisables`, a comment that silenced nothing is an error.
-        expect(stylelintWarnings(result)).toEqual([]);
-        expect(
-          countStylelintFiles(result),
-          `website ${name} stylelint linted 0 files — no-op`,
-        ).toBeGreaterThan(0);
-        expect(result.output).toContain('/src/styles/global.css"');
+        // Exit 2 is stylelint's "problems found"; 1 (a crash) and 78 (a config error) mean it graded nothing.
+        const report = lintCssDigest(result);
+        expect(result.exitCode, report).toBe(2);
+        const problems = stylelintWarnings(result);
+        expect(problems.length, report).toBeGreaterThan(0);
+        for (const { source, text } of problems) {
+          expect(source.endsWith(`/${mutations.LINT_CSS_NEGATIVE_FILE}`), report).toBe(true);
+          expect(text).toMatch(/#555555|"color"/);
+        }
       },
       10 * 60_000,
     );
@@ -1414,160 +1082,6 @@ function websiteChecks(
       12 * 60_000,
     );
 
-    // ── a11y ─────────────────────────────────────────────────────────────
-    rows('a11y:positive').skipIf(gate.skip)('a11y — passes against the built dist/ [positive]', async () => {
-      const scaffold = getScaffold();
-      await ensureBuilt();
-      // Guard against a leaked preview server from a crashed prior run in this
-      // directory. See `stopPreviews`.
-      await stopPreviews(feDir(scaffold));
-      const env = await a11yEnv();
-      const result = await feScript(scaffold, name, { script: 'a11y', timeout: 10 * 60_000, env });
-      // Read the leak BEFORE the safety net fires — `stopPreviews` below
-      // would erase the evidence.
-      const leaked = await previewPids(feDir(scaffold));
-      await stopPreviews(feDir(scaffold));
-      expect(
-        result.exitCode,
-        `website ${name} a11y failed:\n` + result.output.slice(-2500),
-      ).toBe(0);
-      // Against the ECHO-STRIPPED output. `pnpm run` prints `$ tsx
-      // scripts/a11y/check-accessibility.ts` before running it, and that single
-      // line satisfies TWO of the three alternatives below — so against the raw
-      // output this No-op proof could not fail, however little the check
-      // did. The how-to's "assert attribution on echo-stripped output" rule
-      // exists for exactly this shape: a needle that appears in the command as
-      // well as in its output.
-      const emitted = withoutCommandEcho(result.output);
-      expect(
-        /accessib|axe|a11y/i.test(emitted),
-        `website ${name} a11y produced no output — possible no-op:\n` +
-          emitted.slice(-2000),
-      ).toBe(true);
-
-      // No-op proof, from the JSON report rather than the printed summary.
-      // The string match above is inert against the failure this row exists to
-      // catch: a run that never reaches a page still prints the word
-      // "accessibility" a dozen times. What distinguishes a real check is that
-      // axe ANALYZED something, and only the report says so.
-      const report = await readNewestA11yReport(feDir(scaffold));
-      expect(
-        report.summary.totalPages,
-        `a11y reported 0 scanned pages — it exited 0 without analyzing anything`,
-      ).toBeGreaterThan(0);
-      expect(
-        report.scannedPages.map((p) => p.httpStatus),
-        `every scanned page must have been served a 200 by the preview server`,
-      ).toEqual(report.scannedPages.map(() => 200));
-      // The free port reached Astro: every page came from the port this row
-      // passed as PREVIEW_PORT, not the default 4321 another run may hold.
-      expect(
-        report.scannedPages.map((p) => new URL(p.url).port),
-        `the a11y check must serve on the PREVIEW_PORT it was given (${env['PREVIEW_PORT']!})`,
-      ).toEqual(report.scannedPages.map(() => env['PREVIEW_PORT']));
-
-      // The check must not outlive itself. Astro 7 daemonizes `astro preview`
-      // under an agentic environment, so a harness that does not stop the
-      // daemon leaves a listener behind; the next run adopts it and scans the
-      // PREVIOUS build. Exit 0 says nothing about this either way.
-      expect(
-        leaked,
-        `a11y left a preview server running for ${feDir(scaffold)} ` +
-          `(pids ${leaked.join(', ')}) — the next run would scan it instead of ` +
-          `its own build`,
-      ).toEqual([]);
-    }, 14 * 60_000);
-
-    rows('a11y:negative').skipIf(gate.skip)(
-      'a11y — fails on an <img> without alt [negative]',
-      async () => {
-        const scaffold = getScaffold();
-        await stopPreviews(feDir(scaffold));
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateWebsiteA11y(copy, name);
-            const built = await runCommand('pnpm', ['run', 'build'], {
-              cwd: path.join(copy, websiteDir(name)),
-              timeout: 8 * 60_000,
-            });
-            if (built.exitCode !== 0) {
-              throw new Error('a11y-neg build failed:\n' + built.output);
-            }
-            try {
-              return await runCommand('pnpm', ['run', 'a11y'], {
-                cwd: path.join(copy, websiteDir(name)),
-                timeout: 10 * 60_000,
-                env: await a11yEnv(),
-              });
-            } finally {
-              await stopPreviews(path.join(copy, websiteDir(name)));
-            }
-          },
-          { label: `fe-${name}-a11y-neg` },
-        );
-        expect(
-          result.exitCode,
-          `website ${name} a11y must FAIL on a missing-alt <img>:\n` +
-            result.output.slice(-2500),
-        ).not.toBe(0);
-        expect(
-          /image-alt|alternative text|alt/i.test(result.output),
-          `the failure must name the missing-alt violation:\n` +
-            result.output.slice(-2500),
-        ).toBe(true);
-      },
-      18 * 60_000,
-    );
-
-    rows('a11y:target-size:negative').skipIf(gate.skip)(
-      'a11y — fails on stacked 40px buttons at the 44px floor [negative]',
-      async () => {
-        const scaffold = getScaffold();
-        await stopPreviews(feDir(scaffold));
-        const { result, violationIds } = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            const fe = path.join(copy, websiteDir(name));
-            await mutations.mutateWebsiteA11yTargetSize(copy, name);
-            // The copy carries the shared scaffold's reports; only a report
-            // this run writes may answer the question below.
-            await rm(path.join(fe, '.a11y'), { recursive: true, force: true });
-            const built = await runCommand('pnpm', ['run', 'build'], {
-              cwd: fe,
-              timeout: 8 * 60_000,
-            });
-            if (built.exitCode !== 0) {
-              throw new Error('a11y-target-size-neg build failed:\n' + built.output);
-            }
-            const run = await runCommand('pnpm', ['run', 'a11y'], {
-              cwd: fe,
-              timeout: 10 * 60_000,
-              env: await a11yEnv(),
-            }).finally(() => stopPreviews(fe));
-            const report = await readNewestA11yReport(fe);
-            return { result: run, violationIds: report.violations.map((v) => v.id) };
-          },
-          { label: `fe-${name}-a11y-target-size-neg` },
-        );
-        expect(
-          result.exitCode,
-          `website ${name} a11y must FAIL on stacked 40px buttons:\n` +
-            result.output.slice(-2500),
-        ).toBe(1);
-        // Attributed from the REPORT, as the whole rule set: the unmutated page
-        // has no violations, so `target-size` must be the only one. 40px clears
-        // axe's own 24px minimum, so `target-size` here proves the `.axe.json`
-        // `checks` block reached axe — and reached it BEFORE `withTags`: passed
-        // after, `options` discards the tag set and `target-size` never runs.
-        expect(
-          violationIds,
-          `the failure must be target-size at the 44px floor`,
-        ).toEqual(['target-size']);
-      },
-      18 * 60_000,
-    );
-
     // ── seo:check ────────────────────────────────────────────────────────
     rows('seo:check:positive').skipIf(gate.skip)('seo:check — passes against the built dist/ [positive]', async () => {
       const scaffold = getScaffold();
@@ -1629,14 +1143,14 @@ function websiteChecks(
     // `tests/build/*.build.test.ts` read `dist/` and gate what only the output
     // shows: every head tag free of isolation marks (`head.build.test.ts`) and
     // the header's language picker markup (`language-picker.build.test.ts`).
-    // The positive attributes tests to both files; each negative breaks the
-    // source one of them guards, rebuilds a copy and runs the template's
-    // `test:build`.
+    // The positive attributes tests to every file; the negative breaks what each
+    // guards in one copy, rebuilds it and runs the template's `test:build`.
     const HEAD_TEST_SUFFIX = 'tests/build/head.build.test.ts';
     const PICKER_TEST_SUFFIX = 'tests/build/language-picker.build.test.ts';
+    const HTML_TEST_SUFFIX = 'tests/build/html.build.test.ts';
 
     rows('test:build:positive').skipIf(gate.skip)(
-      'test:build — passes against the built dist/; both build test files collected [positive]',
+      'test:build — passes against the built dist/; every build test file collected [positive]',
       async () => {
         const scaffold = getScaffold();
         await ensureBuilt();
@@ -1648,7 +1162,7 @@ function websiteChecks(
           result.exitCode,
           `website ${name} test:build failed:\n` + result.output.slice(-2500),
         ).toBe(0);
-        for (const suffix of [HEAD_TEST_SUFFIX, PICKER_TEST_SUFFIX]) {
+        for (const suffix of [HEAD_TEST_SUFFIX, PICKER_TEST_SUFFIX, HTML_TEST_SUFFIX]) {
           expect(
             countTestsForFile(result, suffix),
             `website ${name} test:build did not collect ${suffix} — no-op`,
@@ -1658,35 +1172,8 @@ function websiteChecks(
       12 * 60_000,
     );
 
-    rows('test:build:head:negative').skipIf(gate.skip)(
-      'test:build — fails when a head tag is written without stripIsolates [negative]',
-      async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            const fe = path.join(copy, websiteDir(name));
-            await mutations.mutateWebsiteHeadIsolates(copy, name);
-            await buildCopy(fe, 'head-isolates-neg');
-            return runCommand('pnpm', ['run', 'test:build'], { cwd: fe, timeout: 6 * 60_000 });
-          },
-          { label: `fe-${name}-head-isolates-neg` },
-        );
-        expect(
-          result.exitCode,
-          `website ${name} test:build must FAIL on a head tag kept with its isolation marks:\n` +
-            result.output.slice(-2500),
-        ).not.toBe(0);
-        expect(
-          withoutCommandEcho(result.output),
-          'the failure must be the isolation-mark test of head.build.test.ts',
-        ).toMatch(/carries no isolation mark/);
-      },
-      16 * 60_000,
-    );
-
-    rows('test:build:picker:negative').skipIf(gate.skip)(
-      "test:build — fails when a picker row's own name has no lang [negative]",
+    rows('test:build:negative').skipIf(gate.skip)(
+      "test:build — fails on isolation marks in the head, a picker row's own name without a lang, and invalid HTML [negative]",
       async () => {
         const scaffold = getScaffold();
         const tag = await mutations.projectDefaultLocale(scaffold.projectDir);
@@ -1694,21 +1181,20 @@ function websiteChecks(
           scaffold.projectDir,
           async (copy) => {
             const fe = path.join(copy, websiteDir(name));
-            await mutations.mutateWebsitePickerRowLang(copy, name, tag);
-            await buildCopy(fe, 'picker-lang-neg');
+            await mutations.mutateWebsiteHeadIsolates(copy, name);
+            await mutations.mutateWebsitePickerRowLang(copy, tag);
+            await mutations.mutateWebsiteInvalidHtml(copy, name);
+            await buildCopy(fe, 'test-build-neg');
             return runCommand('pnpm', ['run', 'test:build'], { cwd: fe, timeout: 6 * 60_000 });
           },
-          { label: `fe-${name}-picker-lang-neg` },
+          { label: `fe-${name}-test-build-neg` },
         );
-        expect(
-          result.exitCode,
-          `website ${name} test:build must FAIL when the ${tag} row's own name has no lang:\n` +
-            result.output.slice(-2500),
-        ).not.toBe(0);
-        // The markup check names the one row: its own-name element is gone.
+        expect(result.exitCode, result.output.slice(-2500)).not.toBe(0);
+        // One build carries the three mistakes: each test file must report its own.
         const output = withoutCommandEcho(result.output);
-        expect(output).toMatch(/renders the complete picker markup/);
+        expect(output).toMatch(/carries no isolation mark/);
         expect(output).toContain(`row ${tag}'s link has no own-name element`);
+        expect(output).toMatch(/<div> element is not permitted as content under <ul>/);
       },
       16 * 60_000,
     );
@@ -1768,23 +1254,13 @@ function websiteChecks(
             `island discovery has regressed: it no longer follows the island's runtime import`,
         ).toBeGreaterThan(0);
 
-        // (2) …and ATTRIBUTED to the island that pulls it in. Chunk FILENAMES
-        // are deliberately not asserted: the island's entry chunk is emitted as
-        // `index.<hash>.js` (the island is re-exported through the module
-        // barrel), so a `Counter.*.js` filename match would never hold. The
-        // island's identity in the report is its `component-export`.
-        const counter = page!.hydration.islands.find(
-          (island) => island.componentExport === 'Counter',
-        );
+        // (2) …and ATTRIBUTED to the island that pulls it in.
+        const counter = page!.hydration.islands.find(isCounter);
         expect(
           counter,
-          `no island attributed to the Counter export — islands: ` +
-            JSON.stringify(page!.hydration.islands.map((i) => i.componentExport)),
+          `no island hydrates from Counter's chunk — islands: ` +
+            JSON.stringify(page!.hydration.islands.map((i) => i.entries)),
         ).toBeDefined();
-        expect(
-          counter!.entries.length,
-          'the Counter island resolved no entry chunk',
-        ).toBeGreaterThan(0);
         expect(
           counter!.transferSize,
           'the Counter island was found but sized at 0 B',
@@ -1951,231 +1427,14 @@ function websiteChecks(
             `payload was inlined into an entry chunk or referenced from markup, ` +
             `and the walk is no longer under test`,
         ).toBe('import-dynamic');
-        const counter = page!.hydration.islands.find(
-          (island) => island.componentExport === 'Counter',
-        );
         expect(
-          counter?.dynamicTransferSize ?? 0,
+          page!.hydration.islands.find(isCounter)?.dynamicTransferSize ?? 0,
           `the bloat must be ATTRIBUTED to the Counter island's deferred ` +
             `payload — otherwise it reached the budget by some route other ` +
             `than this island's graph`,
         ).toBeGreaterThan(0);
       },
       16 * 60_000,
-    );
-
-    // ── the sanctioned React fallback island ───────────────────────────────
-    // Island JS lands in `javascript` against a SVELTE-sized `script` budget, so
-    // a React island page fails until someone adds an explicit per-page entry.
-    // That is the entire policy: the exception stays legitimate but becomes
-    // visible in a diff. This is its only automated evidence.
-    //
-    // Three legs on ONE build, so every leg sees byte-identical output and the
-    // only variable is the budget entry:
-    //   (a) no entry            → FAILS
-    //   (b) entry `/react-probe`→ FAILS — that key matches nothing and falls
-    //                              through to `/*`; the page path is
-    //                              `/<componentName>/<defaultLocale>/react-probe`
-    //                              because Astro is configured with `base` and
-    //                              locale-prefixed pages. An
-    //                              override that "worked" here would be passing
-    //                              for the wrong reason.
-    //   (c) an entry on the real path of EVERY built probe page → PASSES.
-    //       The probe sits in the static `src/pages/<defaultLocale>/`
-    //       directory, so the build emits it once; the pages are still
-    //       enumerated from `dist/`, not assumed, so a probe that came to build
-    //       per language would have every copy keyed (gco-devkit#529).
-    // Each (c) budget is derived from what that page MEASURED in (a), so it
-    // never hard-codes a compressed byte count and survives a React-runtime
-    // version bump.
-    rows('performance:page-weight:react-island').skipIf(gate.skip)(
-      'performance:page-weight — a React island page fails, and passes only ' +
-        'with a correctly-keyed per-page budget',
-      async () => {
-        const scaffold = getScaffold();
-        await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            const copyFe = path.join(copy, websiteDir(name));
-            const runCheck = () =>
-              runCommand('pnpm', ['run', 'performance:page-weight'], {
-                cwd: copyFe,
-                timeout: 6 * 60_000,
-              });
-
-            await mutations.mutateWebsiteReactIsland(copy, name);
-            const built = await runCommand('pnpm', ['run', 'build'], {
-              cwd: copyFe,
-              timeout: 8 * 60_000,
-            });
-            if (built.exitCode !== 0) {
-              throw new Error('react-island build failed:\n' + built.output);
-            }
-
-            const locale = await mutations.projectDefaultLocale(copy);
-            const pagePath = mutations.reactProbePagePath(name, locale);
-            // Every locale variant the build emitted, the default one among
-            // them. Pinning `pagePath` keeps the list from passing empty.
-            const probePagePaths = await builtPagePaths(
-              copyFe,
-              mutations.REACT_PROBE_ROUTE,
-            );
-            expect(
-              probePagePaths,
-              `the build emitted no ${pagePath} — built probe pages: ` +
-                probePagePaths.join(', '),
-            ).toContain(pagePath);
-
-            // (a) No per-page entry — the Svelte-sized budget must reject it.
-            const noEntry = await runCheck();
-            expect(
-              noEntry.exitCode,
-              `a React island page must FAIL the Svelte-sized script budget ` +
-                `(the per-page entry is the sanctioned fallback):\n` + noEntry.output.slice(-2500),
-            ).not.toBe(0);
-
-            const report = await readNewestPageWeightReport(copyFe);
-            const probe = pageWeightPage(report, pagePath);
-            expect(
-              probe,
-              `no ${pagePath} page in the report — pages: ` +
-                report.pages.map((p) => p.pagePath).join(', '),
-            ).toBeDefined();
-            expect(
-              probe!.violations.join('\n'),
-              `the React page must fail on \`javascript\`, not on some other ` +
-                `category — otherwise the policy is unproven`,
-            ).toMatch(/javascript transfer size:/);
-            // Kept for leg (b): the violation carries BOTH the measured size
-            // and the budget it was measured against ("javascript transfer
-            // size: X > Y"), so re-reading it after the wrongly-keyed override
-            // shows whether that override changed the effective budget. It is a
-            // string produced by this run, never a constant this file knows.
-            const defaultJsViolation = probe!.violations.find((v) =>
-              v.startsWith('javascript transfer size:'),
-            );
-            // The React island must be the thing carrying the payload.
-            expect(
-              probe!.hydration.islands.some(
-                (island) => island.componentExport === 'ReactProbe',
-              ),
-              'the probe page reported no ReactProbe island',
-            ).toBe(true);
-
-            const measuredJs =
-              probe!.assets.external['javascript']?.transferSize ?? 0;
-            expect(measuredJs, 'React page measured 0 B of JS').toBeGreaterThan(
-              0,
-            );
-            // Both budgets the page genuinely exceeds, each rounded UP to whole
-            // KB with 50% headroom and DERIVED from this run's measurement — not
-            // a hard-coded compressed byte count. `total` is not optional: React
-            // measures ~59 KB of JS on a website-only scaffold but ~115 KB on
-            // full-multi-stack, where a script-only entry still leaves `total`
-            // breached. A real project sanctioning the page has to lift both.
-            const budgetsFor = (page: NonNullable<typeof probe>) => ({
-              script: Math.ceil(
-                ((page.assets.external['javascript']?.transferSize ?? 0) * 1.5) /
-                  1024,
-              ),
-              total: Math.ceil((page.totals.transferSize * 1.5) / 1024),
-            });
-            const budgetsKb = budgetsFor(probe!);
-            // One budget per built locale page, each from that page's own
-            // measurement in (a). A page the checker did not analyze would
-            // leave (c) passing without having measured it.
-            const budgetsByPage = probePagePaths.map((builtPath) => {
-              const page = pageWeightPage(report, builtPath);
-              expect(
-                page,
-                `built page ${builtPath} is missing from the report — pages: ` +
-                  report.pages.map((p) => p.pagePath).join(', '),
-              ).toBeDefined();
-              return { pagePath: builtPath, budgetsKb: budgetsFor(page!) };
-            });
-
-            // (b) The plausible-looking WRONG key. It falls through to `/*`.
-            await mutations.setPageWeightBudgetOverride(copy, name, {
-              pagePath: '/react-probe',
-              budgetsKb,
-            });
-            const wrongKey = await runCheck();
-            expect(
-              wrongKey.exitCode,
-              `a per-page budget keyed \`/react-probe\` must NOT rescue the ` +
-                `page — the real path is \`${pagePath}\`, so this entry matches ` +
-                `nothing and the page falls through to \`/*\`:\n` +
-                wrongKey.output.slice(-2500),
-            ).not.toBe(0);
-            // Leg (b) stands on its own rather than on the reader tracing the
-            // (a)→(c) chain: a non-zero exit alone would also be produced by
-            // the entry APPLYING and the page breaching some other category.
-            // The page must still be measured against the SAME `javascript`
-            // budget as in (a) — same build, same bytes, so an identical
-            // violation string is exactly "the override matched nothing".
-            // Reads the report `wrongKey` just wrote: the helper picks newest
-            // by mtime, and this run is the most recent to have written one.
-            const wrongKeyReport = await readNewestPageWeightReport(copyFe);
-            const wrongKeyProbe = pageWeightPage(wrongKeyReport, pagePath);
-            expect(
-              wrongKeyProbe,
-              `no ${pagePath} page in the report after the wrongly-keyed ` +
-                `override — pages: ` +
-                wrongKeyReport.pages.map((p) => p.pagePath).join(', '),
-            ).toBeDefined();
-            expect(
-              wrongKeyProbe!.violations.find((v) =>
-                v.startsWith('javascript transfer size:'),
-              ),
-              `the wrongly-keyed entry must leave the page on the DEFAULT ` +
-                `\`javascript\` budget — a different violation here means ` +
-                `\`/react-probe\` matched something and the page failed for ` +
-                `another reason`,
-            ).toBe(defaultJsViolation);
-
-            // (c) The real path of every built locale page — the sanctioned,
-            // reviewable exception. (b)'s wrongly-keyed entry is deliberately
-            // left in the file: the correctly-keyed ones have to win with it
-            // still present, which is the state a real project would be in
-            // after fixing a bad key.
-            for (const entry of budgetsByPage) {
-              await mutations.setPageWeightBudgetOverride(copy, name, entry);
-            }
-            // Delete the earlier legs' reports first, so any report read below
-            // was written by this run. A checker that throws before saving
-            // (a refused budget entry) must not be diagnosed from (b)'s report.
-            const reportDir = path.join(copyFe, '.performance');
-            for (const file of await readdir(reportDir)) {
-              if (file.startsWith('page-weight-') && file.endsWith('.json')) {
-                await rm(path.join(reportDir, file));
-              }
-            }
-            const rightKey = await runCheck();
-            // Name the failing pages from the report: the output's tail can
-            // end on a page that passed.
-            let rightKeyFailures: string;
-            try {
-              rightKeyFailures = (await readNewestPageWeightReport(copyFe))
-                .pages.filter((p) => p.violations.length > 0)
-                .map((p) => `${p.pagePath}: ${p.violations.join('; ')}`)
-                .join('\n');
-            } catch {
-              rightKeyFailures = '(no report written by this run)';
-            }
-            expect(
-              rightKey.exitCode,
-              `per-page budgets keyed on every built probe page ` +
-                `(${JSON.stringify(budgetsByPage)} KB) must let the React ` +
-                `island pages pass. Pages over budget:\n` +
-                rightKeyFailures +
-                '\n' +
-                rightKey.output.slice(-2500),
-            ).toBe(0);
-          },
-          { label: `fe-${name}-react-island` },
-        );
-      },
-      20 * 60_000,
     );
 
     // ── performance:lighthouse — POSITIVE + NO-OP ONLY ────────────────────
@@ -2256,8 +1515,7 @@ function websiteChecks(
       16 * 60_000,
     );
 
-    // Every row `RUN_ROWS.website` declares outside `VISUAL_ROW_KEYS` has now
-    // been registered or gated by key. Throws here — at collection — if the table names a row this file
+    // Every row `RUN_ROWS.website` declares has now been registered or gated by key. Throws here — at collection — if the table names a row this file
     // does not, because the scenario→check matrix derives website's checks
     // from that table and a stale entry would declare coverage nothing runs.
     rows.assertComplete();

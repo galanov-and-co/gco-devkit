@@ -12,7 +12,7 @@ dist/
 .unit-tests/
 .integration-tests/
 .seo/
-.a11y/
+.visual/
 coverage/
 
 # Generated API clients — formatted by their own codegen step.

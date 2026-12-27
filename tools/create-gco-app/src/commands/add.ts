@@ -308,9 +308,8 @@ export function registerAdd(program: Command): void {
             }
 
             console.warn(
-              `Review those files if you had edited any by hand, then rebuild ` +
-                `and refresh VRT baselines (\`pnpm vrt:update\`) — every page ` +
-                `URL moved.`,
+              `Review those files if you had edited any by hand, then rebuild: ` +
+                `every page URL moved.`,
             );
 
             // The old build output is deleted, not left for `pnpm build` to

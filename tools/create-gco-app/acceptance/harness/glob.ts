@@ -18,7 +18,7 @@
  *
  * A plain `minimatch`/`picomatch` matcher would NOT replicate this: their `*`
  * stops at `/` by default, so `website/main/src/*.css` would (wrongly) match
- * zero files even though gobwas matches `src/styles/global.css`. That is the
+ * zero files even though gobwas matches `src/layouts/print.css`. That is the
  * exact false-negative the glob check must avoid.
  *
  * CHOICE: rather than add a Go dependency or a JS gobwas port (none is in the

@@ -36,7 +36,7 @@ async function load(locale: string): Promise<T> {
 
 /**
  * The page's suggestion line: a static page is built before any request, so the browser decides it. It takes what SSR
- * mode's `serverOffer` takes, so `LanguageOffer.astro` calls either.
+ * mode's `serverOffer` takes, so `BaseLayout.astro` calls either.
  */
 export const serverOffer: (request: Request, locale: string) => Promise<ServerOffer> = () =>
   Promise.resolve('browser');

@@ -2,7 +2,7 @@
 /**
  * The build asserts `pnpm build` runs after `astro build`. Astro's own
  * `fallback` is refused earlier, by the `noI18nFallback` integration, and a script with no font stack by
- * `assertFontStacks` in `astro.config.ts`; this script checks what only the output shows:
+ * `assertFonts` in `astro.config.ts`; this script checks what only the output shows:
  *
  * - every compiled catalog in `public/_i18n/` carries exactly the keys of `i18n/en.json`, plus, where `en.json`
  *   holds the language picker's label, every name `gco-i18n sync` adds (`language.<tag>` for each shipped language
@@ -15,7 +15,8 @@
  *   upload takes: `dist/` in static mode, the Build Output's `workers/default/assets/` in SSR mode;
  * - every sitemap file there stays under `SITEMAP_FILE_BYTES`;
  * - the `.assetsignore` at the root of that directory holds every pattern of `public/.assetsignore`: anywhere else,
- *   the pseudo-locale pages and catalogs upload. An SSR build's adapter adds its own patterns to the file.
+ *   the pseudo-locale pages and catalogs upload. An SSR build's adapter adds its own patterns to the file, and one
+ *   outside production leaves out the pseudo-locales' (`src/i18n/pseudo-assets.ts`).
  */
 import {
   DATA_SETS,
@@ -27,8 +28,10 @@ import type { DataSet } from '@galanov-and-co/i18n/registry';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { buildOutputMode, SSR_ASSETS } from '../../src/config/build-output.ts';
 import { SITEMAP_FILE_BYTES } from '../../src/i18n/indexing.ts';
 import { LOCALES } from '../../src/i18n/locales.ts';
+import { withoutPseudoLines } from '../../src/i18n/pseudo-assets.ts';
 import { productRoot } from './product-root.ts';
 
 /** 80% of the 100,000 files a Workers static-assets upload takes. */
@@ -135,9 +138,6 @@ export function sitemapProblems(
     .map(({ file, bytes }) => `${file} is ${bytes} bytes, over ${limit}`);
 }
 
-/** The Worker's assets in an SSR build's Build Output, component-relative. */
-export const SSR_ASSETS = path.join('.cloudflare', 'output', 'v1', 'workers', 'default', 'assets');
-
 /**
  * The assets directory the deploy uploads, component-relative: the Build Output's when the build wrote one (SSR mode;
  * a mode switch removes it), else `dist`, which `wrangler.static.template.toml` names for a static build.
@@ -185,6 +185,9 @@ export function assertBuild(root: string): void {
   const label = assetsRoot(root).split(path.sep).join('/');
   const assets = path.join(root, label);
   const files = listFiles(assets);
+  const synced = readFileSync(path.join(root, 'public/.assetsignore'), 'utf8');
+  const shipsPseudo =
+    existsSync(path.join(root, SSR_ASSETS)) && buildOutputMode(root) !== 'production';
 
   const problems = [
     ...catalogProblems(Object.keys(source), catalogs, LOCALES),
@@ -200,7 +203,7 @@ export function assertBuild(root: string): void {
       assets,
       label,
       files,
-      readFileSync(path.join(root, 'public/.assetsignore'), 'utf8'),
+      shipsPseudo ? withoutPseudoLines(synced) : synced,
     ),
   ];
   if (problems.length > 0) {

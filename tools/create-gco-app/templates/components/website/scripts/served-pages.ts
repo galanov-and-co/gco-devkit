@@ -7,8 +7,8 @@
  * `SERVER_PAGES_FILE` (each language's, the sitemap's unindexed ones included), and writes what the Worker answered
  * into {@link SERVED_PAGES_DIR}, beside a copy of the client assets. That directory has the layout a static build's
  * `dist/` has, URL path for file path, so `test:build`, `performance:page-weight` and `seo:check` read it as they
- * read `dist/`. Lighthouse and VRT load the pages from a running Worker instead (`.lighthouserc.cjs`,
- * `playwright.vrt.config.ts`).
+ * read `dist/`. Lighthouse (`.lighthouserc.cjs`) and the checks in `visual/` load the pages from a running Worker
+ * instead.
  *
  * A route with a parameter besides `locale` is in neither list, so no check reads its pages.
  *
@@ -37,8 +37,8 @@ import {
 import { createServer } from 'node:net';
 import path from 'node:path';
 
+import { BUILD_OUTPUT, SSR_ASSETS } from '../src/config/build-output.ts';
 import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
-import { BUILD_OUTPUT } from './build-release.ts';
 import { detectFrontendMode } from './frontend-mode.ts';
 import { SERVER_PAGES_FILE } from './server-pages.ts';
 
@@ -92,7 +92,7 @@ export function ssrBuildPaths(componentDir: string): {
   const output = path.join(componentDir, BUILD_OUTPUT);
   return {
     config: path.join(output, 'config.json'),
-    assets: path.join(output, 'workers', 'default', 'assets'),
+    assets: path.join(componentDir, SSR_ASSETS),
     pages: path.join(componentDir, 'dist', COMPONENT_ROOT, SERVER_PAGES_FILE),
   };
 }

@@ -2,7 +2,7 @@
 
 Scaffold generator CLI for [gco](https://github.com/galanov-and-co) projects.
 
-Creates, extends, and upgrades full-stack monorepo projects with a website (Astro/React), Go backend, Cloudflare Workers, and D1 databases — all pre-wired with CI/CD, Docker Compose, Renovate, release-please, and lefthook.
+Creates, extends, and upgrades full-stack monorepo projects with a website (Astro), Go backend, Cloudflare Workers, and D1 databases — all pre-wired with CI/CD, Docker Compose, Renovate, release-please, and lefthook.
 
 ## Requirements
 
@@ -242,7 +242,7 @@ npx @galanov-and-co/create-gco-app add <type> <name>
 
 | Verb | Path | Description |
 |---|---|---|
-| `website <name>` | `website/<name>/` | Astro/React website application; `--domain <host>` serves it at the root of a host of its own |
+| `website <name>` | `website/<name>/` | Astro website; `--domain <host>` serves it at the root of a host of its own |
 | `worker <name>` | `edge/workers/<name>/` | Cloudflare Worker (Hono); takes `--area <area>` or `--internal`; `--i18n` gives it the i18n part |
 | `durable-object <host>` | `edge/workers/<host>/` | A host of Durable Object classes: no route, no HTTP app; `--class <Class>` adds a class, or on a host that does not exist yet, its only class |
 | `go <name>` | `server/<name>/` | Go service; takes `--area <area>` or `--internal` |
@@ -427,9 +427,9 @@ The following variables are available in `.eta` template files:
 ### Per component type
 
 **Website** (`website/<name>/`)
-- Astro + React application with Tailwind/DaisyUI
-- A header language picker and a suggestion line in the browser's language, over `@galanov-and-co/i18n/picker`
-- Vitest (unit + integration), Playwright (VRT)
+- Astro website built on the project's UI library (`packages/ui-library/`)
+- A header language picker and a suggestion line in the browser's language, both from the UI library
+- Vitest (unit + integration), and `@galanov-and-co/ui-checks` for the page check and the comparison with `main`
 - Docker setup, CI workflow (`website-main-ci.yml`)
 
 **Worker** (`edge/workers/<name>/`)

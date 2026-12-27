@@ -4,7 +4,7 @@
  *
  *   node tools/create-gco-app/scripts/acceptance-changes.mjs
  *
- * Writes four flags and the selection to `$GITHUB_OUTPUT`, and the closure, the linked set, each file's class, the
+ * Writes three flags and the selection to `$GITHUB_OUTPUT`, and the closure, the linked set, each file's class, the
  * selection rule each file matched and the decision to the step log and to `$GITHUB_STEP_SUMMARY` (the API returns no
  * step summary, so the log is the run's record):
  *
@@ -21,7 +21,6 @@
  *   every changed key is a first-party pin of a package the harness links (the devkit packages, read with Node
  *   built-ins before `decide`), everything otherwise.
  * - `run`: the acceptance suite's fleet shards. True when `selected` holds a file the fleet runs (`fleetFiles`).
- * - `visual`: `run-website-visual`, in `acceptance-hosted`. True when `selected` holds it.
  * - `hermes`: `run-mobile-hermes-export`, in `acceptance-hosted`. True when `selected` holds it.
  * - The selected files no CI job runs (`LOCAL_FILES` in `acceptance-shards.mjs`) are named, with the commands that run
  *   them, in the step log, the summary and a warning annotation, so a person runs them locally before merge. They set
@@ -32,7 +31,7 @@
  *
  * The changed files are what the pull request brings into `main`: the event's merge commit is checked out at depth 2,
  * its second parent must be the head sha, and the list is `git diff --no-renames --name-only HEAD^1 HEAD`. On `push`
- * nothing is diffed: `parity` is true, `run` and `visual` false, since the nightly covers `main`.
+ * nothing is diffed: `parity` is true, `run` and `hermes` false, since the nightly covers `main`.
  *
  * A release-please pull request (`release-please--branches--main--components--<component>`) runs no acceptance work
  * at all, neither the suite nor parity, while it changes only its component's release files: the component's
@@ -61,7 +60,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { CATALOG_PATH, readCommittedScaffoldList, SCAFFOLD_LIST_PATH, selectFiles } from '../acceptance/selection.ts';
 import { discoverDevkitPackages } from '../src/dev/devkit-packages.ts';
-import { fleetFiles, HERMES_FILE, localFiles, localRunCommands, suiteFiles, VISUAL_FILE } from './acceptance-shards.mjs';
+import { fleetFiles, HERMES_FILE, localFiles, localRunCommands, suiteFiles } from './acceptance-shards.mjs';
 
 export const CREATE_GCO_APP = 'tools/create-gco-app';
 /** The packages the closure must hold: the scaffolder, and the i18n CLI its scaffolds run. */
@@ -456,14 +455,13 @@ export function decide(root, env, deps = {}) {
 }
 
 /**
- * The job flags of a selection: `run` when it holds a file the fleet runs, `visual` and `hermes` when it holds their
+ * The job flags of a selection: `run` when it holds a file the fleet runs, `hermes` when it holds the
  * hosted file, `selected` the files themselves, and `local` the selected files no CI job runs, which a person runs
  * locally (`LOCAL_FILES` in `acceptance-shards.mjs`).
  */
 export function flagsFor(selected) {
   return {
     run: fleetFiles(selected).length > 0,
-    visual: selected.includes(VISUAL_FILE),
     hermes: selected.includes(HERMES_FILE),
     selected: [...selected],
     local: localFiles(selected),
@@ -515,7 +513,7 @@ export function summary(decision) {
   const lines = [
     '### Acceptance changes',
     '',
-    `run: ${decision.run}, visual: ${decision.visual}, hermes: ${decision.hermes}, parity: ${decision.parity} (${decision.reason})`,
+    `run: ${decision.run}, hermes: ${decision.hermes}, parity: ${decision.parity} (${decision.reason})`,
     '',
     `selected (${decision.selected.length}): ${decision.selected.join(' ') || 'none'}`,
     '',
@@ -565,7 +563,7 @@ export function summary(decision) {
  */
 export function stepLog(decision) {
   const lines = [
-    `run: ${decision.run}, visual: ${decision.visual}, hermes: ${decision.hermes}, parity: ${decision.parity} (${decision.reason})`,
+    `run: ${decision.run}, hermes: ${decision.hermes}, parity: ${decision.parity} (${decision.reason})`,
     `selected (${decision.selected.length}): ${decision.selected.join(' ') || 'none'}`,
     ...localLines(decision),
   ];
@@ -597,7 +595,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const root = git(process.cwd(), ['rev-parse', '--show-toplevel']);
     const decision = decide(root, process.env, { devkitPackages: await devkitPackageNames(root) });
     const out =
-      `run=${decision.run}\nvisual=${decision.visual}\nhermes=${decision.hermes}\nparity=${decision.parity}\n` +
+      `run=${decision.run}\nhermes=${decision.hermes}\nparity=${decision.parity}\n` +
       `selected=${decision.selected.join(' ')}\n`;
     process.stdout.write(out);
     process.stdout.write(stepLog(decision));

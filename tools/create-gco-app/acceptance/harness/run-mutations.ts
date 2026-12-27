@@ -613,89 +613,6 @@ export async function mutateWebsiteBuild(projectDir: string, name: string): Prom
 }
 
 /**
- * The utility classes the Tailwind scan-boundary fixture plants, one per file
- * the scan must or must not reach.
- *
- * Arbitrary arbitrary-value utilities on purpose: nothing in the starter uses a
- * `13px`/`17px`/`19px`/`23px` top margin, so no selector here can reach the
- * stylesheet by any route except the scan that found the file it was written
- * into.
- */
-export const TAILWIND_SCAN_PROBES = {
-  /** Written under `scripts/` — build tooling. Must NOT reach the stylesheet. */
-  buildTooling: 'mt-[13px]',
-  /** Written under `src/` as `.ts` — real page source. MUST reach the stylesheet. */
-  pageSource: 'mt-[17px]',
-  /** Written under `src/` as `.md` — a content document. MUST reach the stylesheet. */
-  pageMarkdown: 'mt-[19px]',
-  /** Written under `src/` as `.html` — a raw partial. MUST reach the stylesheet. */
-  pageHtml: 'mt-[23px]',
-} as const;
-
-/**
- * FE Tailwind scan boundary ← one probe utility in build tooling and one in page
- * source (gco-devkit#217).
- *
- * This is a DIFFERENTIAL fixture, not a one-sided negative. Asserting only that
- * the build-tooling probe is absent passes on a build that emitted nothing at
- * all — a broken stylesheet, a failed build, a stale `dist/` — so the page-source
- * probe is planted in the same copy and the same build, and it must be PRESENT.
- * One selector in, one out, from one build: that pair is what distinguishes "the
- * scan is bounded" from "the scan is dead".
- *
- * The `src/` probes go in plain files rather than pages: they prove the glob
- * covers the extension list it declares, and they need no component to render.
- * There is one per extension whose loss is silent — `.ts` for module source,
- * `.md` for a content document and `.html` for a raw partial. One probe per
- * extension is what makes the row read the glob's LIST rather than its base:
- * a `.ts`-only fixture is satisfied by a glob whose extension list is `ts`
- * alone and says nothing about the `md` and `html` entries, which is exactly
- * how a content collection loses its utilities behind a green build
- * (gco-devkit#217).
- */
-export async function mutateWebsiteTailwindScanProbes(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const root = path.join(projectDir, websiteDir(name));
-  const scriptsProbe = path.join(root, 'scripts', 't3-tailwind-scan-probe.ts');
-  const sourceProbe = path.join(root, 'src', 't3-tailwind-scan-probe.ts');
-  const markdownProbe = path.join(root, 'src', 't3-tailwind-scan-probe.md');
-  const htmlProbe = path.join(root, 'src', 't3-tailwind-scan-probe.html');
-
-  // `scripts/` and `src/` both ship in every website scaffold; if either has
-  // moved, the fixture is aimed at nothing and must be re-aimed rather than
-  // silently creating a new tree.
-  if (!(await isDirectory(path.join(root, 'scripts')))) missing(path.join(root, 'scripts'));
-  if (!(await isDirectory(path.join(root, 'src')))) missing(path.join(root, 'src'));
-
-  await writeFile(
-    scriptsProbe,
-    '// T3 fixture — a utility-looking string in BUILD TOOLING.\n' +
-      `export const T3_BUILD_TOOLING_PROBE = '${TAILWIND_SCAN_PROBES.buildTooling}';\n`,
-    'utf-8',
-  );
-  await writeFile(
-    sourceProbe,
-    '// T3 fixture — a utility-looking string in PAGE SOURCE.\n' +
-      `export const T3_PAGE_SOURCE_PROBE = '${TAILWIND_SCAN_PROBES.pageSource}';\n`,
-    'utf-8',
-  );
-  await writeFile(
-    markdownProbe,
-    '<!-- T3 fixture — a utility in a MARKDOWN content document. -->\n' +
-      `Probe: <span class="${TAILWIND_SCAN_PROBES.pageMarkdown}">markdown</span>\n`,
-    'utf-8',
-  );
-  await writeFile(
-    htmlProbe,
-    '<!-- T3 fixture — a utility in a RAW HTML partial. -->\n' +
-      `<div class="${TAILWIND_SCAN_PROBES.pageHtml}">html</div>\n`,
-    'utf-8',
-  );
-}
-
-/**
  * The exact refusal workerd emits when a Worker entry module carries a named
  * export that is neither a function nor an `ExportedHandler` (gco-devkit#197).
  *
@@ -756,135 +673,15 @@ export async function mutateWebsiteLintCode(projectDir: string, name: string): P
   );
 }
 
-/** The one rule {@link mutateWebsiteLintCss}'s payload trips under the shared config. */
-export const LINT_CSS_NEGATIVE_RULE = 'declaration-block-single-line-max-declarations';
+/** The page {@link mutateWebsiteLintCss} writes a colour into. */
+export const LINT_CSS_NEGATIVE_FILE = 'src/layouts/BaseLayout.astro';
 
-/**
- * FE `lint:css` ← a stylelint rule violation. We append a one-line rule with two
- * declarations to `global.css`. Under the shared config it trips exactly one
- * rule, {@link LINT_CSS_NEGATIVE_RULE}: the upper-case hex and property name are
- * not reported.
- */
+/** FE `lint:css` ← a colour of the page's own in an `.astro` `<style>` block, where only the library's tokens are allowed. */
 export async function mutateWebsiteLintCss(projectDir: string, name: string): Promise<void> {
-  const css = path.join(projectDir, websiteDir(name), 'src/styles/global.css');
-  await appendOrThrow(
-    css,
-    '\n/* T3 negative — stylelint violation */\n' + '.t3-css-probe { color: #FFF ; COLOR: red; }\n',
+  const layout = path.join(projectDir, websiteDir(name), LINT_CSS_NEGATIVE_FILE);
+  await patchFile(layout, (content) =>
+    content.replace('      display: flex;\n', '      display: flex;\n      color: #555555;\n'),
   );
-}
-
-/**
- * The `.astro` file the `lint:css` units negatives write, relative to the
- * website. The template ships no `<style>` block, so the rows bring their own;
- * `src/layouts/` is a directory the template does ship, inside `lint:css`'s
- * `src/**` glob.
- */
-export const UNITS_PROBE_ASTRO = 'src/layouts/UnitsProbe.astro';
-
-/** The shared config's px font-size rule (`configs/stylelint/index.js`). */
-export const PX_FONT_SIZE_RULE = 'declaration-property-unit-disallowed-list';
-
-/**
- * Write {@link UNITS_PROBE_ASTRO} with one `<style>` declaration block.
- * `.title` is kebab-case, so `selector-class-pattern` stays quiet, and the
- * `src/**\/*.astro` override switches strict-value off: the only rule the block
- * can trip is the one the row names. Refuses when the file already exists or
- * `src/layouts/` is gone, so a template change cannot turn the write into a
- * no-op or an edit of a real layout.
- */
-async function writeUnitsProbeAstro(
-  projectDir: string,
-  name: string,
-  declarations: readonly string[],
-): Promise<void> {
-  const fe = path.join(projectDir, websiteDir(name));
-  const layouts = path.join(fe, 'src/layouts');
-  if (!(await isDirectory(layouts))) missing(layouts);
-  const probe = path.join(fe, UNITS_PROBE_ASTRO);
-  if (await isFile(probe)) {
-    throw new Error(`negative mutation precondition failed: ${probe} already exists.`);
-  }
-  await writeFile(
-    probe,
-    [
-      '<p class="title">Units probe</p>',
-      '',
-      '<style>',
-      '  .title {',
-      ...declarations.map((d) => `    ${d}`),
-      '  }',
-      '</style>',
-      '',
-    ].join('\n'),
-    'utf-8',
-  );
-}
-
-/** Insert `lines` at the top of `global.css`'s single `@theme {` block. */
-async function patchThemeBlock(
-  projectDir: string,
-  name: string,
-  lines: readonly string[],
-): Promise<void> {
-  const css = path.join(projectDir, websiteDir(name), 'src/styles/global.css');
-  if (!(await isFile(css))) missing(css);
-  await patchFile(css, (content) => {
-    const opener = '\n@theme {\n';
-    const at = content.indexOf(opener);
-    if (at === -1 || content.includes(opener, at + 1)) {
-      throw new Error(
-        `negative mutation precondition failed: ${css} must hold exactly one ` +
-          '`@theme {` block to patch.',
-      );
-    }
-    const end = at + opener.length;
-    return content.slice(0, end) + lines.map((l) => `  ${l}\n`).join('') + content.slice(end);
-  });
-}
-
-/** FE `lint:css` ← a px `font-size` in an `.astro` `<style>` block. */
-export async function mutateWebsiteCssPxFontSizeAstro(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  await writeUnitsProbeAstro(projectDir, name, ['font-size: 20px;']);
-}
-
-/** FE `lint:css` ← a px `--text-*` token in `global.css`'s `@theme`. */
-export async function mutateWebsiteCssPxTextToken(projectDir: string, name: string): Promise<void> {
-  await patchThemeBlock(projectDir, name, ['--text-lg: 18px;']);
-}
-
-/**
- * FE `lint:css` ← a disable comment with no `-- <reason>` over a px
- * `font-size` (`reportDescriptionlessDisables`). The comment does silence the
- * px rule, so the only problem left is the missing description.
- */
-export async function mutateWebsiteCssDescriptionlessDisable(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  await writeUnitsProbeAstro(projectDir, name, [
-    `/* stylelint-disable-next-line ${PX_FONT_SIZE_RULE} */`,
-    'font-size: 20px;',
-  ]);
-}
-
-/** The px token the allowed-exception positive adds, and its line. */
-export const REASONED_PX_TOKEN = '--text-caption: 13px;';
-
-/**
- * FE `lint:css` positive copy ← the allowed exception: a px `--text-*` token in
- * `@theme` under a disable comment WITH a reason (styling.md §5 Units).
- */
-export async function mutateWebsiteCssReasonedPxToken(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  await patchThemeBlock(projectDir, name, [
-    `/* stylelint-disable-next-line ${PX_FONT_SIZE_RULE} -- caption size fixed by the print spec */`,
-    REASONED_PX_TOKEN,
-  ]);
 }
 
 /**
@@ -968,45 +765,6 @@ export async function mutateWebsiteTestIntegration(
 }
 
 /**
- * FE `a11y` ← an `<img>` without `alt`. The a11y check runs axe against the
- * built `dist/`; an image with no `alt` attribute is an axe violation.
- */
-export async function mutateWebsiteA11y(projectDir: string, name: string): Promise<void> {
-  const page = localePageFile(projectDir, name, 'index.astro');
-  await patchFile(page, (content) =>
-    content.replace(
-      '<main class="mx-auto max-w-4xl p-8">',
-      '<main class="mx-auto max-w-4xl p-8">\n    <img src="/logo.svg" />',
-    ),
-  );
-}
-
-/**
- * FE `a11y` ← three stacked 40px buttons — above axe's own 24px `target-size`
- * minimum, below foundation.md's 44px floor, so only the `.axe.json` `checks`
- * block can fail them.
- *
- * The wrapper is a flex column placed directly in `<main>`: flex children are
- * blockified, so axe evaluates them. A control whose nearest block ancestor
- * holds any other non-empty text (including the `<style>`/`<script>` Astro
- * injects beside an island) is treated as inline and never evaluated. Each
- * button carries text so `button-name` does not fire alongside.
- */
-export async function mutateWebsiteA11yTargetSize(projectDir: string, name: string): Promise<void> {
-  const page = localePageFile(projectDir, name, 'index.astro');
-  const button = (n: number): string =>
-    `<button type="button" class="btn" style="min-height:0;height:40px">Option ${n}</button>`;
-  await patchFile(page, (content) =>
-    content.replace(
-      '<main class="mx-auto max-w-4xl p-8">',
-      '<main class="mx-auto max-w-4xl p-8">\n    <div class="flex flex-col">' +
-        [1, 2, 3].map(button).join('') +
-        '</div>',
-    ),
-  );
-}
-
-/**
  * FE `seo:check` ← break a `<title>`. The SEO validator flags a title containing
  * a placeholder pattern (`untitled`).
  *
@@ -1066,20 +824,26 @@ export async function mutateWebsiteHeadIsolates(projectDir: string, name: string
 
 /**
  * FE `test:build` (`language-picker.build.test.ts`) ← one row's own name
- * without its `lang`. The header picker's row for `tag` keeps its link,
+ * without its `lang`, in the UI library's picker. Its row for `tag` keeps its link,
  * `hreflang` and the own name's `dir`, so the markup check must name that row.
  */
-export async function mutateWebsitePickerRowLang(
-  projectDir: string,
-  name: string,
-  tag: string,
-): Promise<void> {
-  const picker = path.join(projectDir, websiteDir(name), 'src/components/LanguagePicker.astro');
+export async function mutateWebsitePickerRowLang(projectDir: string, tag: string): Promise<void> {
+  const picker = path.join(
+    projectDir,
+    'packages/ui-library/src/components/language-picker/LanguagePicker.astro',
+  );
   await patchFile(picker, (content) =>
     content.replace(
-      '<span lang={row.tag} dir={row.dir}>',
-      `<span lang={row.tag === '${tag}' ? undefined : row.tag} dir={row.dir}>`,
+      '<span lang={tag} dir={dir}>',
+      `<span lang={tag === '${tag}' ? undefined : tag} dir={dir}>`,
     ),
+  );
+}
+
+/** FE `test:build` (`html.build.test.ts`) ← a list on the home page with something in it that is no list item. */
+export async function mutateWebsiteInvalidHtml(projectDir: string, name: string): Promise<void> {
+  await patchFile(localePageFile(projectDir, name, 'index.astro'), (content) =>
+    content.replace('</main>', '  <ul><div>No list item</div></ul>\n  </main>'),
   );
 }
 
@@ -1148,159 +912,6 @@ export async function mutateWebsiteIslandPayload(projectDir: string, name: strin
         '    });',
     ),
   );
-}
-
-/**
- * Page path the React-fallback proof's probe page builds to.
- *
- * NOT `/react-probe`. Astro is configured with `base: '/<componentName>'`, and
- * the probe page is written below `src/pages/<defaultLocale>/`, so the checker's
- * `htmlFileToPagePath` yields
- * `/<componentName>/<defaultLocale>/react-probe`. A per-page budget entry keyed
- * `/react-probe` matches nothing and falls through to `/*`. The
- * override has to be keyed on the real path, and the proof exercises
- * both keys to show the difference is real rather than asserted.
- */
-export function reactProbePagePath(websiteName: string, defaultLocale: string): string {
-  return `/${websiteName}/${defaultLocale}/react-probe`;
-}
-
-/**
- * Route key of the probe page: its `_<page>.meta.ts` sibling, and the final URL
- * segment every built locale variant of the page shares (`builtPagePaths`).
- */
-export const REACT_PROBE_ROUTE = 'react-probe';
-
-/**
- * FE `performance:page-weight` ← add a sanctioned React fallback island page.
- *
- * The automated evidence for the page-weight policy: island JS lands in `javascript`
- * against a Svelte-sized `script` budget, so a React island page FAILS until an
- * explicit per-page budget entry is added. That policy is the whole reason the
- * budget was not raised to fit React, and a policy with no regression coverage
- * decays — it was once checked by hand only.
- *
- * This writes the page only. The budget override is a separate step
- * (`setPageWeightBudgetOverride`) so one build serves every leg of the proof:
- * the same bytes fail with no entry, still fail with a wrongly-keyed entry, and
- * pass with a correctly-keyed one.
- *
- * The `_<page>.meta.ts` sibling is mandatory, not decorative: the OG endpoint's
- * build-time `assertEveryAstroPageHasMeta` invariant throws for any
- * `src/pages/*.astro` without one, and the build would fail before the gate ran.
- *
- * The page sits in the static `src/pages/<defaultLocale>/` directory beside the
- * `[locale]` route, so it builds once, in the default language: one page, one
- * budget key.
- */
-export async function mutateWebsiteReactIsland(projectDir: string, name: string): Promise<void> {
-  const fe = path.join(projectDir, websiteDir(name));
-  const moduleDir = path.join(fe, 'src/modules/react-probe');
-  await mkdir(moduleDir, { recursive: true });
-  await writeFile(
-    path.join(moduleDir, 'ReactProbe.tsx'),
-    [
-      "import { useState } from 'react';",
-      '',
-      'export function ReactProbe({ label = "Count" }: { label?: string }) {',
-      '  const [count, setCount] = useState(0);',
-      '  return (',
-      '    <button type="button" className="btn btn-primary" onClick={() => setCount(count + 1)}>',
-      '      {label}: {count}',
-      '    </button>',
-      '  );',
-      '}',
-      '',
-    ].join('\n'),
-    'utf-8',
-  );
-
-  const localeRoute = localePageFile(projectDir, name, 'index.astro');
-  if (!(await isFile(localeRoute))) missing(localeRoute);
-  const pagesDir = path.join(fe, 'src/pages', await projectDefaultLocale(projectDir));
-  await mkdir(pagesDir, { recursive: true });
-  await writeFile(
-    path.join(pagesDir, `_${REACT_PROBE_ROUTE}.meta.ts`),
-    [
-      "import type { PageMeta } from '@/utils/og-image-options.ts';",
-      '',
-      'export const meta = {',
-      "  title: () => 'react probe',",
-      "  description: () => 'T3 React-fallback island probe page.',",
-      '} satisfies PageMeta;',
-      '',
-    ].join('\n'),
-    'utf-8',
-  );
-  await writeFile(
-    path.join(pagesDir, `${REACT_PROBE_ROUTE}.astro`),
-    [
-      '---',
-      "import BaseLayout from '@/layouts/BaseLayout.astro';",
-      "import { DEFAULT_LOCALE } from '@/i18n/locales.ts';",
-      "import { serverT } from '@/i18n/server-t.ts';",
-      "import { ReactProbe } from '@/modules/react-probe/ReactProbe.tsx';",
-      `import { meta } from './_${REACT_PROBE_ROUTE}.meta.ts';`,
-      '',
-      'const t = await serverT(DEFAULT_LOCALE);',
-      '---',
-      '',
-      '<BaseLayout locale={DEFAULT_LOCALE} t={t} meta={meta}>',
-      '  <main class="mx-auto max-w-4xl p-8">',
-      '    <ReactProbe client:load label="Count" />',
-      '  </main>',
-      '</BaseLayout>',
-      '',
-    ].join('\n'),
-    'utf-8',
-  );
-}
-
-/**
- * One entry in a `performance-budgets.json` — Lighthouse's budget file format,
- * as both the checker and `.lighthouserc.cjs` read it. Only the keys this
- * mutator writes are modelled; entries it does not touch round-trip through
- * `JSON.parse`/`stringify` untouched.
- */
-interface LighthouseBudgetEntry {
-  path: string;
-  resourceSizes?: { resourceType: string; budget: number }[];
-}
-
-/**
- * Add (or replace) a per-page entry in a scaffold's `performance-budgets.json`.
- *
- * The sanctioned escape hatch from the budget — an explicit, reviewable budget
- * entry for a page that legitimately ships more JS. Every budget is supplied by
- * the caller from what the page actually MEASURED, so the control leg never
- * hard-codes a byte count and never has to be re-tuned when the React runtime
- * changes size. That is not hypothetical: the same probe page measures 59 KB of
- * JS on a website-only scaffold and 115 KB on `full-multi-stack`.
- *
- * The caller must cover EVERY budget the page exceeds, not only the category it
- * is nominally about — a page over the `script` budget by enough is usually over
- * `total` as well, and an entry that lifts one but not the other still fails.
- *
- * @param entry - the budget entry's `path` key and its `resourceType` → KB map
- */
-export async function setPageWeightBudgetOverride(
-  projectDir: string,
-  name: string,
-  entry: { pagePath: string; budgetsKb: Readonly<Record<string, number>> },
-): Promise<void> {
-  const budgetsFile = path.join(projectDir, websiteDir(name), 'performance-budgets.json');
-  await patchFile(budgetsFile, (content) => {
-    const budgets = JSON.parse(content) as LighthouseBudgetEntry[];
-    const kept = budgets.filter((b) => b.path !== entry.pagePath);
-    kept.push({
-      path: entry.pagePath,
-      resourceSizes: Object.entries(entry.budgetsKb).map(([resourceType, budget]) => ({
-        resourceType,
-        budget,
-      })),
-    });
-    return JSON.stringify(kept, null, 2) + '\n';
-  });
 }
 
 /**
@@ -1546,7 +1157,7 @@ export async function mutateWebsiteArchitectureFitness(
       '     (architecture fitness: shared-infrastructure isolation). Authored as',
       '     .svelte so it also proves the fitness scanner covers .svelte. -->',
       '<script lang="ts">',
-      "  import { Counter } from '@/modules/counter';",
+      "  import Counter from '@/modules/counter/components/Counter.svelte';",
       '  const probe = Counter;',
       '</script>',
       '',
@@ -2313,31 +1924,6 @@ export async function mutateGoCoverageDrop(projectDir: string, name: string): Pr
     path.join(projectDir, goDir(name), 'modules', 'health', UNCOVERED_GO_FILE),
     fns.join('\n'),
     'utf-8',
-  );
-}
-
-/**
- * FE `vrt:check` ← change a styled component. `vrt:check` compares rendered
- * screenshots against committed baselines; any visible DOM change produces
- * a pixel diff and `vrt:check` exits non-zero.
- *
- * Inject a large inline-styled block directly into the home page. We DON'T
- * route through `global.css` because Tailwind 4's JIT pipeline processes
- * appended top-level selectors unreliably; an inline `style=` on a DOM node
- * survives every CSS layer and occupies a guaranteed-large pixel region the
- * screenshot diff can't miss on any viewport.
- */
-export async function mutateWebsiteVrtStyle(projectDir: string, name: string): Promise<void> {
-  const page = localePageFile(projectDir, name, 'index.astro');
-  await patchFile(page, (content) =>
-    content.replace(
-      '<main class="mx-auto max-w-4xl p-8">',
-      '<main class="mx-auto max-w-4xl p-8">\n    ' +
-        '<div style="background:#ff00ff;color:#00ff00;height:400px;' +
-        'width:100%;font-size:96px;padding:40px;">' +
-        'T3 VRT NEGATIVE PROBE' +
-        '</div>',
-    ),
   );
 }
 

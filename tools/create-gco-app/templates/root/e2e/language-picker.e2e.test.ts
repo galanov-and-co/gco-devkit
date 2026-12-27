@@ -1,9 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 import { OFFER_DISMISSED_COOKIE } from './helpers/offer-dismissed.js';
-import { pageJson, readJson, shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
+import { pageJson, shippedLanguages, websiteURL, WEBSITES } from './helpers/websites.js';
 
 /**
  * The header's language picker and the suggestion line, walked on the first website `.gco.spec.json` declares. The
@@ -47,32 +46,16 @@ async function moduleRan(page: Page): Promise<void> {
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
+/** Where the parts of the page are. */
+const places = (page: Page) =>
+  page
+    .locator('header, main, main *')
+    .evaluateAll((elements) =>
+      elements.map((element) => JSON.stringify(element.getBoundingClientRect())),
+    );
+
 async function cookie(page: Page, name: string): Promise<string | undefined> {
   return (await page.context().cookies()).find((stored) => stored.name === name)?.value;
-}
-
-/** axe on the open picker, under the website's own `.axe.json` tags, rules and checks. */
-async function expectAccessible(page: Page): Promise<void> {
-  const { axe } = readJson<{
-    axe: {
-      tags: string[];
-      rules?: Record<string, { enabled: boolean }>;
-      checks?: Record<string, unknown>;
-    };
-  }>(`${website?.dir}/.axe.json`);
-  // `options` before `withTags`: `options` replaces the whole option object `withTags` writes into.
-  const results = await new AxeBuilder({ page })
-    .options({
-      ...(axe.rules === undefined ? {} : { rules: axe.rules }),
-      // axe reads `options.checks` at run time; its `RunOptions` type does not declare the key.
-      ...(axe.checks === undefined ? {} : { checks: axe.checks }),
-    })
-    .withTags(axe.tags)
-    .include('#lang-picker')
-    .analyze();
-  expect(
-    results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })),
-  ).toEqual([]);
 }
 
 test.describe('switching the page language from the header @smoke', () => {
@@ -84,7 +67,6 @@ test.describe('switching the page language from the header @smoke', () => {
     await trigger(page).click();
     await expect(picker(page)).toBeVisible();
     await expect(trigger(page)).toHaveAttribute('aria-expanded', 'true');
-    await expectAccessible(page);
     await search(page).fill('germ');
     const first = visibleRows(page).first();
     await expect(first).toHaveAttribute('hreflang', 'de');
@@ -149,7 +131,6 @@ test.describe('the picker on a right-to-left page @smoke', () => {
       const popover = (await picker(page).boundingBox())!;
       expect(popover.x + popover.width / 2).toBeLessThan(viewport.width / 2);
     }
-    await expectAccessible(page);
     const current = page.locator('[data-lang-list] a[aria-current="true"]');
     await expect(current).toHaveCount(1);
     await expect(current).toHaveAttribute('hreflang', 'ar');
@@ -181,7 +162,7 @@ test.describe('the picker on a right-to-left page @smoke', () => {
 test.describe('the suggestion line @smoke', () => {
   test.use({ locale: 'de-DE' });
 
-  test('offers German once, and after its close no line shows and nothing is fetched', async ({
+  test('offers German once and moves nothing, and after its close no line shows and nothing is fetched', async ({
     page,
   }) => {
     const offerFetches: string[] = [];
@@ -198,6 +179,7 @@ test.describe('the suggestion line @smoke', () => {
     // In static mode the module fetches the line's strings; in SSR mode the server sends the line in the page.
     const fetched = (await offer.getAttribute('data-lang-suggestion')) === null ? 1 : 0;
     expect(offerFetches).toHaveLength(fetched);
+    const withOffer = await places(page);
     await offer.locator('[data-lang-offer-close]').click();
     await expect(offer).toBeHidden();
     expect(await cookie(page, OFFER_DISMISSED_COOKIE.name)).toBe(OFFER_DISMISSED_COOKIE.value);
@@ -205,6 +187,7 @@ test.describe('the suggestion line @smoke', () => {
     await moduleRan(page);
     await expect(offer).toBeHidden();
     expect(offerFetches).toHaveLength(fetched);
+    expect(await places(page), 'the offer moved the page').toEqual(withOffer);
   });
 
   test('its link moves to the German page and stores the choice', async ({ page }) => {

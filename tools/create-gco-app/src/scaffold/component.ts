@@ -221,17 +221,14 @@ function isSoleWebsiteOnly(relPath: string, context: TemplateContext): boolean {
  * base-dependent, or stop one from being so, without this list moving.
  */
 export const WEBSITE_BASE_DEPENDENT_ETA: readonly string[] = [
-  '.axe.json.eta',
   '.lighthouserc.cjs.eta',
   'astro.config.ts.eta',
-  'playwright.vrt.config.ts.eta',
   'psi.config.json.eta',
   'public/robots.txt.eta',
   'src/config/templates/cloudflare.config.ts.eta',
   'src/config/templates/wrangler.static.template.toml.eta',
   'src/i18n/component-root.ts.eta',
-  'tests/vrt/home.vrt.test.ts.eta',
-  'tests/vrt/layout-inflation.vrt.test.ts.eta',
+  'visual/checks.ts.eta',
 ];
 
 /** The mobile files that list the app's API clients, re-rendered when the project gains an API (`mobile-api-clients.test.ts`). */
@@ -257,17 +254,17 @@ export const MOBILE_API_CLIENTS_ETA: readonly string[] = [
 export const WEBSITE_I18N_CLOSURE: readonly string[] = [
   'scripts/i18n/assert-build.ts',
   'scripts/i18n/product-root.ts',
+  'src/config/build-output.ts',
   'src/i18n/assets-ignore.ts',
   'src/i18n/component-root.ts.eta',
   'src/i18n/document-locale.ts',
-  'src/i18n/fonts.ts',
   'src/i18n/format.ts',
   'src/i18n/indexing.ts',
   'src/i18n/locale-path.ts',
   'src/i18n/no-fallback.ts',
   'src/i18n/offer.ts',
   'src/i18n/picker-href.ts',
-  'src/i18n/self-hosted-fonts.ts',
+  'src/i18n/pseudo-assets.ts',
   'src/i18n/seo-thresholds.ts',
   'src/i18n/served-locale.ts',
   'src/i18n/server-t.ts',

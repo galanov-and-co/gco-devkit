@@ -4,17 +4,19 @@ import { env } from 'cloudflare:workers';
 
 // Written by `gco-i18n sync`: `catalogFor`, re-exported from `@galanov-and-co/i18n/workers`.
 import { catalogFor } from '../catalog.ts';
-import { USER_FACING_LOCALES } from '../locales.ts';
+import { LOCALES, USER_FACING_LOCALES } from '../locales.ts';
 import { cachedReader, lineFor, offerStrings, type ServerOffer } from '../offer.ts';
 import { MATCH_TABLE } from '../picker-table.ts';
 import { servedUnder } from './serving-base.ts';
 import { TIME_ZONE } from './time-zone.ts';
 
+const PRODUCTION = import.meta.env.MODE === 'production';
+
 /**
- * The languages this mode renders pages in. `gco-i18n sync`'s `public/.assetsignore` keeps the pseudo-locales'
- * catalogs out of every upload, so SSR mode serves the user-facing languages only.
+ * The languages this mode renders pages in: a production build leaves out the pseudo-locales, whose catalogs it does
+ * not upload (`src/i18n/pseudo-assets.ts`).
  */
-export const SERVED_LOCALES: readonly string[] = USER_FACING_LOCALES;
+export const SERVED_LOCALES: readonly string[] = PRODUCTION ? USER_FACING_LOCALES : LOCALES;
 
 /** The `ASSETS` binding at this website's serving base, where its `/_i18n/` files are served, on localhost. */
 const assets = servedUnder(env, import.meta.env.BASE_URL);
@@ -26,12 +28,12 @@ const assets = servedUnder(env, import.meta.env.BASE_URL);
  *
  * How `catalogFor` reads: under `astro dev` (`import.meta.env.DEV`), date options outside the kept sets throw
  * in every language; a build prints a kept set in their place in an add-on language. A production build started
- * under Vitest reads `DEV` from Vitest's environment (`"1"`), so it compiles with refusal on. The mode stays
- * `production`, which also refuses pseudo-locales, never served here.
+ * under Vitest reads `DEV` from Vitest's environment (`"1"`), so it compiles with refusal on. `catalogFor` itself refuses a
+ * pseudo-locale in `production`.
  */
 export function serverT(locale: string): Promise<T> {
   return catalogFor(assets, toLocaleTag(locale), {
-    mode: 'production',
+    mode: PRODUCTION ? 'production' : 'staging',
     refuseUnkeptDates: import.meta.env.DEV,
     timeZone: TIME_ZONE,
   });

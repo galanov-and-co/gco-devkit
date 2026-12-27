@@ -43,8 +43,6 @@ const TREE = '${{ inputs.website-path }}/.cloudflare/output/v1';
 const SERVING_JOBS = [
   'page_weight_budgets',
   'performance_checks',
-  'accessibility_tests',
-  'visual_regression_tests',
   'seo_validation',
 ];
 

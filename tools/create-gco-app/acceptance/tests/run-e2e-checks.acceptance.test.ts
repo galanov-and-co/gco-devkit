@@ -713,11 +713,14 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
         expect(page.body, url).not.toContain(htmlText(english));
 
         // The page's client assets load through Traefik from its host: `astro dev` serves them at the origin root
-        // whatever the base, so a rule on the base's path leaves them unrouted and the page unstyled. Its own
-        // stylesheet and the Vite client are among them, so the list cannot pass empty.
+        // whatever the base, so a rule on the base's path leaves them unrouted and the page unstyled. The
+        // library's stylesheet and the Vite client are among them, so the list cannot pass empty.
         const assets = pageClientAssets(page.body);
         expect(assets, `${url}'s client assets`).toEqual(
-          expect.arrayContaining(['/@vite/client', '/src/styles/global.css']),
+          expect.arrayContaining([
+            '/@vite/client',
+            expect.stringMatching(/\/packages\/ui-library\/src\/styles\/base\.css$/),
+          ]),
         );
         const unserved: string[] = [];
         for (const asset of assets) {

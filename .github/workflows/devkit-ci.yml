@@ -541,7 +541,7 @@ jobs:
   # Decides which acceptance work the run needs and packs the fleet matrix. It runs on every event, drafts included,
   # and must succeed whenever it ran (`Build & Test`). `acceptance-changes.mjs` applies the path rule to the files the
   # pull request brings into main, then the selection map (`acceptance/selection.ts`) to the same files: it outputs the
-  # selected files and sets `run` when they hold a fleet file, `visual` and `hermes` when they hold that hosted file. It
+  # selected files and sets `run` when they hold a fleet file, `hermes` when they hold the hosted file. It
   # throws rather than guessing. `acceptance-shards.mjs` packs the selected files alone into entries by their seconds in
   # `acceptance/durations.json`. Neither needs an install: the
   # closure comes from `pnpm ls` over the lockfile. A release-please pull request that changes only its component's
@@ -561,7 +561,6 @@ jobs:
       actions: read
     outputs:
       run: ${{ steps.changes.outputs.run }}
-      visual: ${{ steps.changes.outputs.visual }}
       hermes: ${{ steps.changes.outputs.hermes }}
       parity: ${{ steps.changes.outputs.parity }}
       selected: ${{ steps.changes.outputs.selected }}
@@ -625,8 +624,8 @@ jobs:
 
   # The acceptance suite on the fleet: one entry per packed group of files (`acceptance-shards.mjs`), each running its
   # lane's own command (`harness/lanes.ts`) over its files, so a private-lane entry never waits for the shared
-  # scaffolds. `run-website-visual` runs in `acceptance-hosted`. Under the heavy gate, on pull requests out of draft only,
-  # and only when the planner's `run` is true.
+  # scaffolds. `run-mobile-hermes-export` runs in `acceptance-hosted`. Under the heavy gate, on pull requests out of
+  # draft only, and only when the planner's `run` is true.
   acceptance:
     name: Acceptance (${{ matrix.name }})
     needs: planner
@@ -775,25 +774,20 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-  # The two acceptance files the arm64 fleet cannot run, in one job and one vitest invocation, so one runner set-up and
-  # one globalSetup serve both. `run-website-visual`: its scaffolds' `vrt:check` runs the amd64 `vrt-runner` image, as
-  # the website CI's visual job does. `run-mobile-hermes-export` (gco-devkit#1311): `expo export` compiles with the
-  # `hermesc` react-native's `hermes-compiler` ships, whose only Linux build is x86-64, and products make bytecode on
-  # x86-64 too. The job runs the files the planner's `visual` and `hermes` select.
+  # The acceptance file the arm64 fleet cannot run: `run-mobile-hermes-export` (gco-devkit#1311). `expo export` compiles
+  # with the `hermesc` react-native's `hermes-compiler` ships, whose only Linux build is x86-64, and products make
+  # bytecode on x86-64 too. The job runs when the planner's `hermes` is true.
   acceptance-hosted:
     name: Acceptance (hosted x86)
     # Billed by the minute, so it waits for the fleet's checks and spends nothing on a run they already failed.
     needs: [planner, setup, test]
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}
     # runner-class: architecture-bound
-    #   The visual file runs the `vrt-runner` image pinned to amd64: Playwright names a snapshot by OS, not architecture,
-    #   so one baseline set fits one architecture, and an arm64 host means QEMU at 5-20x. The Hermes file asserts an
-    #   x86-64 host. A hosted amd64 runner is the x86-64 host CI has.
+    #   The Hermes file asserts an x86-64 host. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run (§13). No run history as one job, so the bound is the sum of the two separate jobs' longest
-    # executions, each with its own set-up, in both workflows, started 2026-11-17 to 18 (UTC): visual n=31, 879 s;
-    # Hermes n=26, 654 s. The derived worst case is 1,533 s, 25.6 min, doubled and rounded up to 5, so 55.
-    timeout-minutes: 55
+    # Stops a hung run (§13): twice the longest run of this file, rounded up to 5. Its executions in both workflows
+    # started 2026-11-17 to 18 (UTC): n=26. The longest is 654 s, 21.8 min doubled, so 25.
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: read
@@ -831,28 +825,9 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version, which a
-      # hosted image does not carry. Only the visual file needs it.
-      - name: Install the scaffolds' Playwright Chromium
-        if: ${{ needs.planner.outputs.visual == 'true' }}
-        uses: ./.github/actions/setup-scaffold-browsers
-
-      # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image. It is linked to this repository, so the built-in token reads it under the
-      # job's `packages: read`, as it reads the npm packages.
-      - name: Log in to ghcr.io
-        if: ${{ needs.planner.outputs.visual == 'true' }}
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # A stock hosted runner has 6-9 GB free. The visual file refuses its image build under 10 GB free
-      # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`), and the Hermes file used 5.7 GiB of / at its peak (a
-      # measurement run of 2026-11-17). Deleting the preinstalled .NET, Android and GHC SDKs, which no step here uses,
-      # took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17). The two files' peak in one run is
-      # read from the `Peak disk, hosted` table below.
+      # A stock hosted runner has 6-9 GB free, and the Hermes file used 5.7 GiB of / at its peak (a measurement run of
+      # 2026-11-17). Deleting the preinstalled .NET, Android and GHC SDKs, which no step here uses, took / from 9.0 GB to
+      # 30 GB free in 46 s (a proof run of 2026-11-17).
       - name: Free the hosted disk
         run: |
           df -h /
@@ -870,32 +845,13 @@ jobs:
           nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
           echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
 
-      # `hosted` names the job's one ledger and its times. The ledger holds an entry per file, which the ledger job's
-      # check and record read. With no file selected the step fails: no path argument would run the whole lane.
-      - name: Run the selected hosted files
+      # `hosted` names the job's one ledger and its times, which the ledger job's check and record read.
+      - name: Run the hosted file
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_VITEST_SHARD: hosted
           GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
-          VISUAL: ${{ needs.planner.outputs.visual }}
-          HERMES: ${{ needs.planner.outputs.hermes }}
-        run: |
-          files=()
-          if [ "$VISUAL" = true ]; then files+=(acceptance/tests/run-website-visual.acceptance.test.ts); fi
-          if [ "$HERMES" = true ]; then files+=(acceptance/tests/run-mobile-hermes-export.acceptance.test.ts); fi
-          if [ "${#files[@]}" -eq 0 ]; then echo "::error title=Hosted acceptance::no file selected"; exit 1; fi
-          pnpm -C tools/create-gco-app test:acceptance:shared "${files[@]}"
-
-      # A path argument is a filter: a selected file that matches nothing drops out while the other keeps vitest green.
-      # This fails the job unless the run's report shows each selected file passed, and names the file that did not.
-      - name: Require a pass from each selected file
-        if: ${{ !cancelled() }}
-        env:
-          REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
-          VISUAL: ${{ needs.planner.outputs.visual }}
-          HERMES: ${{ needs.planner.outputs.hermes }}
-        run: |
-          node tools/create-gco-app/scripts/acceptance-hosted-check.mjs "$REPORT" "$VISUAL" "$HERMES"
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-mobile-hermes-export.acceptance.test.ts
 
       - name: Report the peak disk use
         if: ${{ always() && env.DF_SAMPLES != '' }}
@@ -934,12 +890,12 @@ jobs:
   # `run-ci-execution` file requires none), or a discovered one in none. The record then says what the run covered: it is
   # uploaded as `acceptance-full-<tree>` when every file a full run holds has a ledger entry, else as
   # `acceptance-partial-<tree>`: the names the nightly's job uploads too, whose lookup counts only its own runs.
-  # It runs whenever any suite job was due (the heavy gate and `run`, `visual` or `hermes`), a red entry included, so a
+  # It runs whenever any suite job was due (the heavy gate and `run` or `hermes`), a red entry included, so a
   # ledger missing from a red run is named too.
   acceptance-ledger:
     name: Acceptance ledger
     needs: [planner, acceptance, acceptance-hosted]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true') && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the
@@ -1096,9 +1052,9 @@ jobs:
   # `parity` is false. The heavy jobs may be skipped only where the heavy gate is `false` (HEAVY, the same expression
   # their `if:` reads), never on any other value: the test shards then except on create-gco-app's release PR, which
   # must run cli.e2e; `acceptance` and the ledger job also on a draft or when the planner's `run` is false (the ledger
-  # job: when `run`, `visual` and `hermes` all are); `acceptance-hosted` also on a draft or when `visual` and `hermes`
-  # are both false. Any other result fails, a skip with a flag the planner never wrote included. Under the gate, a
-  # draft whose planner set `run`, `visual` or `hermes` fails and names `gh pr ready`: its green check would stand on
+  # job: when `run` and `hermes` both are); `acceptance-hosted` also on a draft or when `hermes` is false.
+  # Any other result fails, a skip with a flag the planner never wrote included. Under the gate, a
+  # draft whose planner set `run` or `hermes` fails and names `gh pr ready`: its green check would stand on
   # the head until the ready run's Build & Test reports, so a merge could land without acceptance.
   ci:
     name: Build & Test
@@ -1123,14 +1079,13 @@ jobs:
           PARITY_RESULT: ${{ needs.acceptance-parity.result }}
           PLANNER_RESULT: ${{ needs.planner.result }}
           RUN: ${{ needs.planner.outputs.run }}
-          VISUAL: ${{ needs.planner.outputs.visual }}
           HERMES: ${{ needs.planner.outputs.hermes }}
           PARITY: ${{ needs.planner.outputs.parity }}
           ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
           HOSTED_RESULT: ${{ needs.acceptance-hosted.result }}
           LEDGER_RESULT: ${{ needs.acceptance-ledger.result }}
         run: |
-          echo "heavy: ${HEAVY}; head: ${HEAD_REF}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"
+          echo "heavy: ${HEAVY}; head: ${HEAD_REF}; draft: ${DRAFT}; run: ${RUN}; hermes: ${HERMES}; parity: ${PARITY}"
           echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; headless components: ${HEADLESS_RESULT}; UI checks: ${UI_CHECKS_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"
           problems=()
           [ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")
@@ -1157,7 +1112,7 @@ jobs:
           esac
           exempt=false
           if [ "$HEAVY" = false ] || [ "$DRAFT" = true ]; then exempt=true; fi
-          if [ "$HEAVY" != false ] && [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance; when it is ready to merge: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi
+          if [ "$HEAVY" != false ] && [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance; when it is ready to merge: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi
           case "$ACCEPTANCE_RESULT" in
             success) ;;
             skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;
@@ -1165,12 +1120,12 @@ jobs:
           esac
           case "$HOSTED_RESULT" in
             success) ;;
-            skipped) [ "$exempt" = true ] || { [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("acceptance-hosted is skipped with visual=${VISUAL}, hermes=${HERMES}") ;;
+            skipped) [ "$exempt" = true ] || [ "$HERMES" = false ] || problems+=("acceptance-hosted is skipped with hermes=${HERMES}") ;;
             *) problems+=("acceptance-hosted is ${HOSTED_RESULT}") ;;
           esac
           case "$LEDGER_RESULT" in
             success) ;;
-            skipped) [ "$exempt" = true ] || { [ "$RUN" = false ] && [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("the acceptance ledger is skipped with run=${RUN}, visual=${VISUAL}, hermes=${HERMES}") ;;
+            skipped) [ "$exempt" = true ] || { [ "$RUN" = false ] && [ "$HERMES" = false ]; } || problems+=("the acceptance ledger is skipped with run=${RUN}, hermes=${HERMES}") ;;
             *) problems+=("the acceptance ledger is ${LEDGER_RESULT}") ;;
           esac
           if [ "${#problems[@]}" -gt 0 ]; then

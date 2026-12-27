@@ -28,21 +28,18 @@ const rule = exported;
 // The real template. Not a synthetic file: the copy that ships today.
 // ---------------------------------------------------------------------------
 
-const WEBSITE_SRC = path.resolve(
-  import.meta.dirname,
-  '../templates/components/website/src',
-);
+const COMPONENTS = path.resolve(import.meta.dirname, '../templates/components');
 
 /**
- * Every `.astro` file the website template ships with visible text: the page, the layout every page renders
- * inside, and the header's language picker and suggestion line. `[locale]` is a dynamic route: `getStaticPaths`
+ * Every `.astro` file a website shows text from: the page, the layout every page renders inside, and the UI library's
+ * language picker and offer. `[locale]` is a dynamic route: `getStaticPaths`
  * serves one page per declared locale from one source.
  */
 const SHIPPED_ASTRO = [
-  'pages/[locale]/index.astro',
-  'layouts/BaseLayout.astro',
-  'components/LanguagePicker.astro',
-  'components/LanguageOffer.astro',
+  'website/src/pages/[locale]/index.astro',
+  'website/src/layouts/BaseLayout.astro',
+  'ui-library/src/components/language-picker/LanguagePicker.astro',
+  'ui-library/src/components/language-offer/LanguageOffer.astro',
 ] as const;
 
 /**
@@ -51,7 +48,7 @@ const SHIPPED_ASTRO = [
  * with no render step to mirror.
  */
 function readShipped(file: (typeof SHIPPED_ASTRO)[number]): Promise<string> {
-  return readFile(path.join(WEBSITE_SRC, file), 'utf-8');
+  return readFile(path.join(COMPONENTS, file), 'utf-8');
 }
 
 /** Lint an `.astro` source and return its reports, in order. */
@@ -91,7 +88,7 @@ function reportedTextOf(message: { messageId?: string | undefined; message: stri
 
 describe('no-hardcoded-user-string against the shipped website template', () => {
   it('reports nothing on the home page: every visible string is an expression', async () => {
-    const page = await readShipped('pages/[locale]/index.astro');
+    const page = await readShipped('website/src/pages/[locale]/index.astro');
 
     // Sanity, and the reason this test can be trusted: the page really does
     // still carry the two visible strings, and it carries them as EXPRESSIONS.
@@ -109,20 +106,20 @@ describe('no-hardcoded-user-string against the shipped website template', () => 
   });
 
   it('reports nothing on the language picker: its label, search, empty status and every name are expressions', async () => {
-    const picker = await readShipped('components/LanguagePicker.astro');
+    const picker = await readShipped('ui-library/src/components/language-picker/LanguagePicker.astro');
 
-    expect(picker).toContain("t('web.picker.label')");
-    expect(picker).toContain("t('web.picker.search')");
-    expect(picker).toContain("{t('web.picker.empty')}");
-    expect(picker).toContain('{row.own}');
-    expect(picker).toContain('{row.name}');
+    expect(picker).toContain('{label}');
+    expect(picker).toContain('label={searchLabel}');
+    expect(picker).toContain('{emptyText}');
+    expect(picker).toContain('{own}');
+    expect(picker).toContain('{name}');
     expect(picker).not.toContain('eslint-disable');
 
     expect(lintAstro(picker, 'LanguagePicker.astro').map(reportedTextOf)).toEqual([]);
   });
 
   it('reports nothing on the suggestion line: it ships empty, and the script fills it from the offer file', async () => {
-    const offer = await readShipped('components/LanguageOffer.astro');
+    const offer = await readShipped('ui-library/src/components/language-offer/LanguageOffer.astro');
 
     expect(offer).toContain('data-lang-offer-line');
     expect(offer).not.toContain('eslint-disable');
@@ -130,11 +127,13 @@ describe('no-hardcoded-user-string against the shipped website template', () => 
     expect(lintAstro(offer, 'LanguageOffer.astro').map(reportedTextOf)).toEqual([]);
   });
 
-  it('reports nothing on the layout: the machine-translation notice is an expression, and no languages page is linked', async () => {
-    const layout = await readShipped('layouts/BaseLayout.astro');
+  it('reports nothing on the layout: the texts of the notice and the picker are expressions, and no languages page is linked', async () => {
+    const layout = await readShipped('website/src/layouts/BaseLayout.astro');
 
     expect(layout).toContain("{t('web.notice.machineTranslation')}");
-    expect(layout).toContain('<LanguagePicker ');
+    expect(layout).toContain("label={t('web.picker.label')}");
+    expect(layout).toContain("searchLabel={t('web.picker.search')}");
+    expect(layout).toContain("emptyText={t('web.picker.empty')}");
     expect(layout).not.toContain('/languages/');
     expect(layout).not.toContain('eslint-disable');
 
@@ -156,13 +155,11 @@ describe('no-hardcoded-user-string against the shipped website template', () => 
   });
 
   /**
-   * The template ships no Svelte or React island since the website moved to sync's locale modules (the
-   * counter module and `markup-message.react.tsx` were removed with it). Those dialects stay covered by the
-   * `.svelte` and `.tsx` RuleTester suites of `packages/eslint-rules`; no fixture is invented here for a file that
-   * ships nowhere.
+   * The template ships no Svelte island. That dialect stays covered by the `.svelte` RuleTester suite of
+   * `packages/eslint-rules`; no fixture is invented here for a file that ships nowhere.
    */
   it('rejects a literal seed and preserves the expression boundary in the real Astro page', async () => {
-    const page = await readShipped('pages/[locale]/index.astro');
+    const page = await readShipped('website/src/pages/[locale]/index.astro');
 
     expect(lintAstro(page.replace("{t('web.home.tagline')}", 'New Astro copy'))).toEqual(
       expect.arrayContaining([expect.objectContaining({ ruleId: 'local/no-hardcoded-user-string' })]),

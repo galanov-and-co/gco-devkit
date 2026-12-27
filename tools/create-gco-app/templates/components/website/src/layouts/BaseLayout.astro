@@ -1,21 +1,27 @@
 ---
 import { stripIsolates, type T } from '@galanov-and-co/i18n';
-import { getLanguage } from '@galanov-and-co/i18n/registry';
+import { getLanguage, pickerRows } from '@galanov-and-co/i18n/registry';
+import '@packages/ui-library/base.css';
+import '@packages/ui-library/fonts.css';
+import '@packages/ui-library/tokens.css';
+import Fonts from '@packages/ui-library/fonts';
+import LanguageOffer from '@packages/ui-library/language-offer';
+import LanguagePicker from '@packages/ui-library/language-picker';
+import LayerOrder from '@packages/ui-library/layer-order';
+import Notice from '@packages/ui-library/notice';
 import { SEO } from 'astro-seo';
 
 import pkg from '#pkg';
-import LanguageOffer from '@/components/LanguageOffer.astro';
-import LanguagePicker from '@/components/LanguagePicker.astro';
-import { localeScript, openGraphLocale, textDirection } from '@/i18n/document-locale.ts';
-import { fontStack } from '@/i18n/fonts.ts';
-import { SELF_HOSTED_FONT_CSS } from '@/i18n/self-hosted-fonts.ts';
+import { openGraphLocale, textDirection } from '@/i18n/document-locale.ts';
 import { isIndexable } from '@/i18n/indexing.ts';
 import { basePrefixFromLocalizedPath, stripLocalePrefix } from '@/i18n/locale-path.ts';
 import { INDEXED_LOCALES, LOCALES, type Locale } from '@/i18n/locales.ts';
+import { pickerHref } from '@/i18n/picker-href.ts';
+import { MATCH_TABLE } from '@/i18n/picker-table.ts';
+import { serverOffer } from '@/i18n/server-t.ts';
 import type { PageMeta } from '@/utils/og-image-options.ts';
 import { createWebPageSchema, formatTitle, getOGImagePath } from '@/utils/seo.ts';
 import { siteName } from '@/utils/site.ts';
-import '../styles/global.css';
 
 export interface Props {
   /** The language this page is in: its `[locale]` route parameter, checked by the page. */
@@ -66,9 +72,15 @@ const canonicalURL = new URL(
 const ogImage = new URL(getOGImagePath(servingBasePrefix), Astro.site).href;
 const siteUrl = pkg.config.PROD_SITE_URL;
 
-const direction = textDirection(locale);
-const scriptFonts = fontStack(locale);
-const scriptFontCss = SELF_HOSTED_FONT_CSS[localeScript(locale) ?? ''];
+const languages = pickerRows({
+  page: locale,
+  shipped: LOCALES,
+  t,
+  hrefFor: (tag) => pickerHref(servingBasePath, tag, route),
+});
+
+// A server knows the visitor's languages and writes the offer into the page; on a static page the browser decides.
+const offer = await serverOffer(Astro.request, locale);
 
 // A Tier 3 language's translations are machine-made and no person reviews them: every page says so.
 const machineTranslated = getLanguage(locale)?.tier === 3;
@@ -86,13 +98,14 @@ const structuredDataJSON =
 ---
 
 <!doctype html>
-<html lang={locale} dir={direction} style={scriptFonts && `--font-script: ${scriptFonts}`}>
+<html lang={locale} dir={textDirection(locale)}>
   <!--suppress HtmlRequiredTitleElement -->
   <head>
+    <LayerOrder />
+    <Fonts lang={locale} />
     <link rel="icon" type="image/png" href={`${servingBasePath}favicon-96x96.png`} sizes="96x96" />
     <link rel="icon" type="image/svg+xml" href={`${servingBasePath}favicon.svg`} />
     <link rel="shortcut icon" href={`${servingBasePath}favicon.ico`} />
-    {scriptFontCss && <link rel="stylesheet" href={scriptFontCss} />}
     <link rel="apple-touch-icon" sizes="180x180" href={`${servingBasePath}apple-touch-icon.png`} />
     <meta name="apple-mobile-web-app-title" content={siteName} />
     <link rel="manifest" href={`${servingBasePath}site.webmanifest`} />
@@ -137,18 +150,48 @@ const structuredDataJSON =
     )}
   </head>
   <body>
-    <header class="mx-auto flex max-w-4xl justify-end p-4">
-      <LanguagePicker locale={locale} t={t} servingBasePath={servingBasePath} route={route} />
+    <header>
+      <LanguagePicker
+        rows={languages}
+        matchTable={MATCH_TABLE}
+        label={t('web.picker.label')}
+        searchLabel={t('web.picker.search')}
+        emptyText={t('web.picker.empty')}
+      />
     </header>
-    <LanguageOffer locale={locale} servingBasePath={servingBasePath} route={route} />
-    {machineTranslated && (
-      <p class="mx-auto max-w-4xl px-4 text-sm opacity-70" role="note">
-        {t('web.notice.machineTranslation')}
-      </p>
-    )}
+    {machineTranslated && <Notice>{t('web.notice.machineTranslation')}</Notice>}
     <slot />
-    <script>
-      import '../scripts/language-picker.ts';
-    </script>
+    {offer === 'browser' && <LanguageOffer offersPath={`${servingBasePath}_i18n/offer`} />}
+    {offer && offer !== 'browser' && (
+      <LanguageOffer
+        offer={{
+          lang: offer.tag,
+          dir: textDirection(offer.tag),
+          line: offer.line,
+          link: offer.link,
+          href: pickerHref(servingBasePath, offer.tag, route),
+          close: offer.close,
+        }}
+      />
+    )}
   </body>
 </html>
+
+<style>
+  @layer pages {
+    body {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-m);
+      max-inline-size: var(--size-page);
+      min-block-size: 100dvh;
+      margin-inline: auto;
+      padding: var(--space-m);
+    }
+
+    header {
+      display: flex;
+      justify-content: end;
+    }
+  }
+</style>

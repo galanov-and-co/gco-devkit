@@ -80,8 +80,6 @@ describe('isProtectedPath — what the contract guards', () => {
     // Committed codegen the suite regenerates in place.
     ['mobile/app/src/generated/client.ts', 'openapi:codegen'],
     ['server/api/pkg/api/types.gen.go', 'make openapi-codegen'],
-    // Playwright VRT baselines, bootstrapped by vrt:update.
-    ['website/web/tests/vrt/home.vrt.test.ts-snapshots/home.png', 'vrt:update'],
   ])('excludes %s (%s)', (rel) => {
     expect(isProtectedPath(rel)).toBe(false);
   });

@@ -14,11 +14,8 @@ import {
   playwrightFailures,
   playwrightTestFailed,
   playwrightTests,
-  rowGate,
   runRowKeys,
-  VISUAL_ROW_KEYS,
   HERMES_EXPORT_ROW_KEYS,
-  type RowRegistrar,
 } from './run.js';
 
 function result(output: string): CommandResult {
@@ -498,25 +495,6 @@ describe('commandFailureMessage — a failed command says why', () => {
   it('carries the head and tail of the output of a command that exited', () => {
     expect(commandFailureMessage('main hydration', failed('exited early', false), 12 * 60_000)).toBe(
       'main hydration failed:\nexited early',
-    );
-  });
-});
-
-describe('VISUAL_ROW_KEYS — the website rows run-website-visual registers', () => {
-  const testApi: RowRegistrar = { skipIf: () => () => undefined };
-
-  it('names only rows RUN_ROWS.website declares, each once', () => {
-    const website = runRowKeys()
-      .filter((row) => row.startsWith('website/'))
-      .map((row) => row.slice('website/'.length).split(' ')[0]);
-    expect(VISUAL_ROW_KEYS.length).toBeGreaterThan(0);
-    expect(new Set(VISUAL_ROW_KEYS).size).toBe(VISUAL_ROW_KEYS.length);
-    for (const key of VISUAL_ROW_KEYS) expect(website, key).toContain(key);
-  });
-
-  it.each([['only'], ['except']] as const)('an unknown key in %s throws at collection', (kind) => {
-    expect(() => rowGate('website', testApi, { battery: 'full', [kind]: [...VISUAL_ROW_KEYS, 'vrt:check:renamed'] })).toThrow(
-      'the website row scope names vrt:check:renamed, which RUN_ROWS.website does not declare',
     );
   });
 });

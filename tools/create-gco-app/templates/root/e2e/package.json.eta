@@ -16,7 +16,6 @@
     "quality:local": "pnpm format:check && pnpm lint:all"
   },
   "devDependencies": {
-    "@axe-core/playwright": "catalog:",
     "@eslint/js": "catalog:",
     "@faker-js/faker": "catalog:",
     "@galanov-and-co/config-eslint": "catalog:",

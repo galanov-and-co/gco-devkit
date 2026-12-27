@@ -85,9 +85,7 @@ export function createWebsiteTestConfig(options: WebsiteTestConfigOptions): Vite
         include: options.coverageInclude ?? ['src/**/*'],
         exclude: [
           'src/**/*.test.ts',
-          'src/**/*.test.tsx',
           'src/**/*.spec.ts',
-          'src/**/*.spec.tsx',
           'src/**/*.d.ts',
           // Astro components compile via the Astro compiler, not as plain JS —
           // the istanbul instrumenter cannot parse `.astro` frontmatter

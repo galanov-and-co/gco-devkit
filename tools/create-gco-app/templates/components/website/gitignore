@@ -17,16 +17,12 @@ public/_i18n/
 src/i18n/intl/
 
 # Reports
-.a11y/
 .performance/
 .psi-reports/
 .seo
 .e2e
 .lighthouseci/
 
-# Caches
-.stylelintcache
-
 # Test artifacts
 .integration-tests/
-.vrt/
+.visual/

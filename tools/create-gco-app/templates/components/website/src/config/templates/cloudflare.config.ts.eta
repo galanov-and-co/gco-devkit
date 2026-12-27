@@ -12,7 +12,7 @@
 //
 // `astro build --mode <mode>` reads the case of its mode and writes the Build Output to `.cloudflare/output/v1/`;
 // `cf deploy --prebuilt --no-provision` deploys it. `development` is the local build (`astro dev`, `pnpm preview`)
-// and has no routes. Each deploy's route guard compares a deploy mode's routes with Cloudflare's live routes, and a
+// and `visual` the one the checks in `visual/` read; neither has routes. Each deploy's route guard compares a deploy mode's routes with Cloudflare's live routes, and a
 // production change needs a dispatch with `route-change: true` (configure-new-project.md).
 // See: https://developers.cloudflare.com/workers/configuration/compatibility-dates/
 import { bindings, defineConfig, triggers } from 'cf/config';
@@ -50,6 +50,7 @@ const worker = {
 export default defineConfig(({ mode }) => {
   switch (mode) {
     case 'development':
+    case 'visual':
       return {
         worker: {
           ...worker,

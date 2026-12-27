@@ -44,7 +44,7 @@
  * GLOB MATCHER CHOICE. lefthook compiles globs with github.com/gobwas/glob via
  * `glob.Compile(pattern)` — NO separator argument. With no separators, gobwas
  * `*` / `?` match ANY character INCLUDING `/`, so `website/main/src/*.{css}`
- * matches `website/main/src/styles/global.css` at any depth. A plain
+ * matches a stylesheet of `website/main/src` at any depth. A plain
  * `minimatch`/`picomatch` matcher (whose `*` stops at `/`) would WRONGLY report
  * that css glob as matching zero files. We therefore use a purpose-built
  * gobwas-faithful matcher (`harness/glob.ts`) that translates the gobwas
@@ -563,8 +563,8 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
 
 describe('structure — lefthook glob sanity (create + add) [structure]', () => {
   // Full-stack: website `main` (7 hooks) + the shared UI library (4) + worker `api` (4) + go `server`
-  // pre-push (1) + the project-wide `openapi-codegen-check` (1) +
-  // `main-page-weight` (1) = 18 glob-bearing, plus the glob-less three.
+  // pre-push (1) + the project-wide `openapi-codegen-check` (1) = 17 glob-bearing,
+  // plus the glob-less three.
   registerLefthookScenario({
     slug: 'full-stack',
     minGlobHooks: 10,
@@ -587,7 +587,6 @@ describe('structure — lefthook glob sanity (create + add) [structure]', () => 
       'api-test-unit',
       'openapi-codegen-check',
       'server-quality',
-      'main-page-weight',
       'secret-scan',
       'gco-doctor',
       'commitlint',

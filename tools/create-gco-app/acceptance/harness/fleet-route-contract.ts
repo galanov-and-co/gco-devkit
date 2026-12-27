@@ -34,7 +34,6 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["gco-website-ci.yml#unit_tests", "FLEET"],
   ["gco-website-ci.yml#integration_tests", "FLEET"],
   ["gco-website-ci.yml#lint_checks", "FLEET"],
-  ["gco-website-ci.yml#accessibility_tests", "FLEET"],
   ["gco-website-ci.yml#seo_validation", "FLEET"],
   ["gco-website-ci.yml#page_weight_budgets", "FLEET"],
   ["gco-website-ci.yml#deploy_dry_run", "FLEET"],

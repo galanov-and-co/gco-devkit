@@ -1,0 +1,25 @@
+@layer components {
+  .offer {
+    position: sticky;
+    inset-block-end: var(--space-m);
+    align-items: center;
+    gap: var(--space-m);
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    margin-block-start: auto; /* down to the end of a page that is shorter than the screen */
+    margin-inline: auto;
+    padding: var(--space-s) var(--space-m);
+    border: var(--border-line) solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-background);
+    box-shadow: var(--shadow-panel);
+
+    &:not([hidden]) {
+      display: flex;
+    }
+  }
+
+  .text {
+    flex: 1;
+  }
+}

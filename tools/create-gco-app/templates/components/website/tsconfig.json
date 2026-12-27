@@ -3,14 +3,13 @@
   "include": [".astro/types.d.ts", "**/*"],
   "exclude": [
     "dist",
+    ".visual",
     ".cloudflare",
     "src/config/modes/ssr-workers.ts",
     "src/config/templates",
     "src/i18n/intl"
   ],
   "compilerOptions": {
-    "jsx": "react-jsx",
-    "jsxImportSource": "react",
     "paths": {
       "@/*": ["./src/*"],
       "#pkg": ["./package.json"]

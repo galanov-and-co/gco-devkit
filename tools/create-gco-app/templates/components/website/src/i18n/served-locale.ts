@@ -3,8 +3,7 @@ import { SERVED_LOCALES } from './server-t.ts';
 
 /**
  * The language a `[locale]` route parameter names, or `undefined` when this build does not serve it: the page
- * answers 404. A static build serves every language it builds; an SSR build only the user-facing ones, since
- * `sync`'s `.assetsignore` keeps the pseudo-locale catalogs out of the assets.
+ * answers 404. A static build serves every language it builds; a production SSR build only the user-facing ones.
  */
 export function servedLocale(param: string | undefined): Locale | undefined {
   return SERVED_LOCALES.includes(param ?? '') ? (param as Locale) : undefined;

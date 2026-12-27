@@ -91,8 +91,7 @@ jobs:
           # package's dependencies in pnpm-lock.yaml releases that package and is not red on `Release deps
           # current`. It reads this checkout alone, on node, and installs nothing.
           RENOVATE_ALLOWED_COMMANDS: '["^node scripts/release-deps\\.mjs$"]'
-          # Registry read for the `@galanov-and-co/*` packages on npm.pkg.github.com and the
-          # shared preset's `ghcr.io/galanov-and-co/vrt-runner` pin. The App token cannot
+          # Registry read for the `@galanov-and-co/*` packages and images. The App token cannot
           # read GitHub Packages at all, so without these rules every
           # first-party lookup fails and the project is never offered a first-party update.
           RENOVATE_HOST_RULES: |

@@ -29,16 +29,15 @@
  */
 -%>
 <% const site = it.websiteHost(it.componentName); -%>
-import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import svelte from '@astrojs/svelte';
-import tailwindcss from '@tailwindcss/vite';
+import { assertFonts } from '@packages/ui-library/assert-fonts';
+import { namedBreakpoints } from '@packages/ui-library/vite';
 import { defineConfig } from 'astro/config';
 import browserslist from 'browserslist';
 import { browserslistToTargets } from 'lightningcss';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { visualizer } from 'rollup-plugin-visualizer';
 import { mergeConfig } from 'vite';
 
 import pkg from './package.json';
@@ -50,7 +49,6 @@ import { stagingNoindexHeaders } from './src/config/staging-headers.ts';
 <% } -%>
 import { assetsIgnoreAtAssetsRoot } from './src/i18n/assets-ignore.ts';
 import { i18n } from './src/i18n/astro-i18n.ts';
-import { assertFontStacks } from './src/i18n/fonts.ts';
 import { isIndexable, pageOf, sitemapEntryLimit } from './src/i18n/indexing.ts';
 import {
   DEFAULT_LOCALE,
@@ -59,6 +57,7 @@ import {
   USER_FACING_LOCALES,
 } from './src/i18n/locales.ts';
 import { noI18nFallback } from './src/i18n/no-fallback.ts';
+import { builtLocales, pseudoAssetsOutsideProduction } from './src/i18n/pseudo-assets.ts';
 
 // Site URL configuration from package.json
 function resolveSiteUrl(): string {
@@ -76,15 +75,15 @@ function resolveSiteUrl(): string {
 
 const siteUrl = resolveSiteUrl();
 
-// Every language's script has a font stack (`src/i18n/fonts.ts`), or the build stops naming the script.
-assertFontStacks(LOCALES);
+// Every language has a font, or the build stops.
+assertFonts(LOCALES);
 
 // The serving prefix `base` below names, with its trailing slash: where the sitemap reads a page's language.
 const BASE_PATH = '<%= site.base %>';
 
-// The pages rendered on request, which the sitemap cannot see: one URL per language SSR mode serves, the user-facing
-// ones (`src/i18n/server-t/ssr-workers.ts`), listed by `scripts/server-pages.ts`.
-const serverPages = serverRenderedPages(USER_FACING_LOCALES);
+// The pages rendered on request, which the sitemap cannot see: one URL per user-facing language, listed by
+// `scripts/server-pages.ts`.
+const serverPages = serverRenderedPages(USER_FACING_LOCALES, builtLocales);
 
 // https://astro.build/config
 export default defineConfig({
@@ -115,8 +114,8 @@ export default defineConfig({
     noI18nFallback(),
     // A static build under `dist/<name>/` moves its `.assetsignore` to the root of `dist/`, where wrangler reads it.
     assetsIgnoreAtAssetsRoot(),
+    pseudoAssetsOutsideProduction(),
     svelte(),
-    react(),
     // Before `sitemap()`: it fills `serverPages.urls` when the build starts.
     serverPages.integration,
     sitemap({
@@ -174,23 +173,14 @@ export default defineConfig({
         // `src/config/modes/ssr-workers.ts` only; that file says why.
         //
         // `@galanov-and-co/i18n/picker` and `/routing` are what
-        // `src/scripts/language-picker.ts`, the client `<script>` of
-        // `src/layouts/BaseLayout.astro`, imports. Astro before 7.3 leaves
+        // the scripts of the language picker and the language offer, in
+        // `packages/ui-library`, import. Astro before 7.3 leaves
         // `.astro` files out of the client scan, so a cold dev server discovered
         // the entry on the first page visit (measured on Astro 7.2.8; 7.3.5 scans
         // the script and finds it).
         include: ['astro-seo', '@galanov-and-co/i18n/picker', '@galanov-and-co/i18n/routing'],
       },
-      plugins: [
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- Tailwind Vite plugin is untyped but safe to invoke
-        tailwindcss(),
-        visualizer({
-          filename: '.performance/bundle-analysis.html',
-          open: false,
-          gzipSize: true,
-          brotliSize: true,
-        }),
-      ],
+      plugins: [namedBreakpoints()],
     },
     modeConfig.vite,
   ),
