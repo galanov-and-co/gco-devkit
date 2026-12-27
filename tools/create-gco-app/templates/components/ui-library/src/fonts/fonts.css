@@ -1,0 +1,174 @@
+/* Which fonts each writing system gets: the ones in Apple's, Microsoft's and other systems, in this order. A language
+   that isn't here gets `system-ui`. A brand font goes before all of them, in `--font-body`. */
+@layer tokens {
+  :root:lang(ar),
+  :root:lang(fa),
+  :root:lang(ps),
+  :root:lang(ur),
+  :root:lang(sd),
+  :root:lang(ug),
+  :root:lang(azb),
+  :root:lang(ckb),
+  :root:lang(ks),
+  :root:lang(skr) {
+    --system-fonts: 'Geeza Pro', 'Segoe UI', 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Tahoma';
+  }
+
+  :root:lang(hi),
+  :root:lang(mr),
+  :root:lang(ne),
+  :root:lang(bho),
+  :root:lang(mai),
+  :root:lang(kok),
+  :root:lang(new) {
+    --system-fonts: 'Kohinoor Devanagari', 'Nirmala UI', 'Noto Sans Devanagari';
+  }
+
+  :root:lang(ja) {
+    --system-fonts: 'Hiragino Sans', 'Yu Gothic', 'Meiryo', 'Noto Sans CJK JP', 'Noto Sans JP';
+  }
+
+  :root:lang(ko) {
+    --system-fonts: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR';
+  }
+
+  :root:lang(th) {
+    --system-fonts: 'Thonburi', 'Leelawadee UI', 'Noto Sans Thai';
+  }
+
+  :root:lang(zh-Hans) {
+    --system-fonts: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC';
+  }
+
+  :root:lang(zh-Hant),
+  :root:lang(yue-Hant) {
+    --system-fonts: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', 'Noto Sans TC';
+  }
+
+  :root:lang(am),
+  :root:lang(ti) {
+    --system-fonts: 'Kefa', 'Ebrima', 'Nyala', 'Noto Sans Ethiopic';
+  }
+
+  :root:lang(bn),
+  :root:lang(as) {
+    --system-fonts: 'Kohinoor Bangla', 'Nirmala UI', 'Noto Sans Bengali';
+  }
+
+  :root:lang(gu) {
+    --system-fonts: 'Gujarati Sangam MN', 'Nirmala UI', 'Noto Sans Gujarati';
+  }
+
+  :root:lang(he),
+  :root:lang(yi) {
+    --system-fonts: 'Arial Hebrew', 'Segoe UI', 'Noto Sans Hebrew';
+  }
+
+  :root:lang(hy) {
+    --system-fonts: 'Mshtakan', 'Segoe UI', 'Noto Sans Armenian';
+  }
+
+  :root:lang(ka) {
+    --system-fonts: 'Helvetica Neue', 'Segoe UI', 'Noto Sans Georgian';
+  }
+
+  :root:lang(km) {
+    --system-fonts: 'Khmer Sangam MN', 'Leelawadee UI', 'Noto Sans Khmer';
+  }
+
+  :root:lang(kn),
+  :root:lang(tcy) {
+    --system-fonts: 'Kannada Sangam MN', 'Nirmala UI', 'Noto Sans Kannada';
+  }
+
+  :root:lang(lo) {
+    --system-fonts: 'Lao Sangam MN', 'Leelawadee UI', 'Noto Sans Lao';
+  }
+
+  :root:lang(ml) {
+    --system-fonts: 'Malayalam Sangam MN', 'Nirmala UI', 'Noto Sans Malayalam';
+  }
+
+  :root:lang(my),
+  :root:lang(shn) {
+    --system-fonts: 'Myanmar Sangam MN', 'Myanmar Text', 'Noto Sans Myanmar';
+  }
+
+  :root:lang(or) {
+    --system-fonts: 'Oriya Sangam MN', 'Nirmala UI', 'Noto Sans Oriya';
+  }
+
+  :root:lang(pa) {
+    --system-fonts: 'Gurmukhi MN', 'Nirmala UI', 'Noto Sans Gurmukhi';
+  }
+
+  :root:lang(si) {
+    --system-fonts: 'Sinhala Sangam MN', 'Nirmala UI', 'Noto Sans Sinhala';
+  }
+
+  :root:lang(ta) {
+    --system-fonts: 'Tamil Sangam MN', 'Nirmala UI', 'Noto Sans Tamil';
+  }
+
+  :root:lang(te) {
+    --system-fonts: 'Telugu Sangam MN', 'Nirmala UI', 'Noto Sans Telugu';
+  }
+
+  :root:lang(sat) {
+    --system-fonts: 'Noto Sans Ol Chiki';
+  }
+
+  :root:lang(bo),
+  :root:lang(dz) {
+    --system-fonts: 'Kailasa', 'Microsoft Himalaya', 'Noto Serif Tibetan';
+  }
+
+  :root:lang(dv) {
+    --system-fonts: 'Noto Sans Thaana', 'MV Boli';
+  }
+
+  :root:lang(iu) {
+    --system-fonts: 'Euphemia UCAS', 'Gadugi', 'Noto Sans Canadian Aboriginal';
+  }
+
+  :root:lang(mni-Mtei) {
+    --system-fonts: 'Noto Sans Meetei Mayek';
+  }
+
+  :root:lang(nqo) {
+    --system-fonts: 'Noto Sans NKo';
+  }
+
+  :root:lang(zgh) {
+    --system-fonts: 'Noto Sans Tifinagh';
+  }
+}
+
+/* No system has these four. `Fonts.astro` loads the one a page needs. `optional`: a text never changes its font while
+   somebody reads. */
+@font-face {
+  font-family: 'Noto Sans Meetei Mayek';
+  src: url('@fontsource/noto-sans-meetei-mayek/files/noto-sans-meetei-mayek-meetei-mayek-400-normal.woff2')
+    format('woff2');
+  font-display: optional;
+}
+
+@font-face {
+  font-family: 'Noto Sans NKo';
+  src: url('@fontsource/noto-sans-nko/files/noto-sans-nko-nko-400-normal.woff2') format('woff2');
+  font-display: optional;
+}
+
+@font-face {
+  font-family: 'Noto Sans Ol Chiki';
+  src: url('@fontsource/noto-sans-ol-chiki/files/noto-sans-ol-chiki-ol-chiki-400-normal.woff2')
+    format('woff2');
+  font-display: optional;
+}
+
+@font-face {
+  font-family: 'Noto Sans Tifinagh';
+  src: url('@fontsource/noto-sans-tifinagh/files/noto-sans-tifinagh-tifinagh-400-normal.woff2')
+    format('woff2');
+  font-display: optional;
+}

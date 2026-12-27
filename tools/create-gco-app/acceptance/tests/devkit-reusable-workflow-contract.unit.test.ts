@@ -112,7 +112,7 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       ).toBe(false);
     }
 
-    // The tripwire. 16 is what the derivation currently yields; a shrunk set
+    // The tripwire. 17 is what the derivation currently yields; a shrunk set
     // means a reusable was deleted, stopped being emitted, or stopped
     // installing, and a grown one means a new installer needs the declaration
     // above. Either way the list must be re-derived deliberately, not silently.
@@ -130,11 +130,13 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     //
     // 15 -> 16: `gco-postgres-ci.yml` joined. A Postgres database package's caller runs it, and it
     // installs the package to run `postgres-migrate generate --check`.
+    //
+    // 16 -> 17: `gco-ui-library-ci.yml` joined, which installs the project to check its UI library.
     expect(
       installing,
       'the set of scaffold-reachable INSTALLING reusables changed — re-derive it, ' +
         'do not adjust the count',
-    ).toHaveLength(16);
+    ).toHaveLength(17);
 
     // the derivation must be doing real work in BOTH directions, or the
     // count above is a tautology wearing a function call.

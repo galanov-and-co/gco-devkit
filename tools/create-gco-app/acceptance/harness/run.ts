@@ -2041,6 +2041,13 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
       });
     }
   }
+  // The shared UI library comes with the first website, once for all of them.
+  if (scenario.components.some((c) => c.type === 'website')) {
+    for (const suffix of ['format', 'lint-code', 'lint-css', 'lint-types']) {
+      const hook = `ui-library-${suffix}`;
+      checks.push({ id: `lefthook:${hook}`, family: 'lefthook', check: hook });
+    }
+  }
   if (hasWorkerOrGo) {
     checks.push({
       id: 'lefthook:openapi-codegen-check',

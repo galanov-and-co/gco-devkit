@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { MOBILE_ONLY_CATALOGS, UI_LIBRARY_CATALOG } from './dependencies/named-catalogs.js';
 import { overridesFor } from './dependencies/sources.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import {
@@ -95,6 +96,7 @@ import {
 import { planClassModules, writesClassModule } from './scaffold/project-files/host-classes.js';
 import { ensureLanguageUiParagraph } from './scaffold/project-files/readme-languages.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
+import { bringsUiLibrary, uiLibraryCatalogNames, writeUiLibrary } from './scaffold/project-files/ui-library.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { TEMPLATES_DIR } from './scaffold/templates-dir.js';
 import {
@@ -132,6 +134,7 @@ type AfterAddKind = 'component' | 'database' | 'schema';
 interface AfterAddComponentPayload {
   component: Component;
   hadWorkerOrGoBefore: boolean;
+  bringsLibrary: boolean;
   hasComponentType: { website: boolean; worker: boolean; go: boolean };
   context: TemplateContext;
   skipWorkflowRender: boolean;
@@ -172,6 +175,7 @@ async function afterAddComponent(
   await updateRootPackageJson(projectRoot, payload.component);
   await updateLefthook(projectRoot, payload.component, {
     hadWorkerOrGoBefore: payload.hadWorkerOrGoBefore,
+    bringsLibrary: payload.bringsLibrary,
     hasComponentType: payload.hasComponentType,
   });
   const workflowFiles = payload.skipWorkflowRender
@@ -714,15 +718,21 @@ export async function addComponent(
     allComponentsAfterAdd,
     manifest.spec.databases,
   );
-  if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context);
+  const bringsLibrary = bringsUiLibrary(projectRoot, component, manifest.spec.components);
+  if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context, bringsLibrary);
 
   // The catalog entries the files below name, and the product's languages as they stand, both before the first write:
   // the files below add a component and change no existing one's i18n rows, so a row of the project as it stands that
   // refuses would refuse after them too.
-  await assertNamedCatalogsComplete(projectRoot, component);
+  const namedCatalogs = [
+    ...(component.type === 'mobile' ? MOBILE_ONLY_CATALOGS : []),
+    ...(bringsLibrary ? [UI_LIBRARY_CATALOG] : []),
+  ];
+  await assertNamedCatalogsComplete(projectRoot, namedCatalogs);
   const catalogPlan = await checkedCatalogPlan(projectRoot, [
     ...(await componentCatalogNames(component, context)),
     ...(await rootCatalogNames(projectRoot, component, context)),
+    ...(bringsLibrary ? await uiLibraryCatalogNames() : []),
     ...(gooseVersionDatabases.length > 0 ? [POSTGRES_MIGRATE] : []),
   ]);
   const syncs = component.type !== 'go' && !(options.skipI18nSync ?? false);
@@ -782,10 +792,11 @@ export async function addComponent(
 
     // 6. Update config files
     await updateWorkspace(projectRoot, component);
-    // A mobile component arriving after `create` brings its named catalogs with
-    // it; the notifier's caller is re-rendered from the same updated component
+    if (bringsLibrary) componentFiles.push(...(await writeUiLibrary(projectRoot)));
+    // What arrives after `create` brings its named catalogs with it. For a mobile
+    // component, the notifier's caller is re-rendered from the same updated component
     // list a few lines below, and H1 reads the two together.
-    await ensureNamedCatalogs(projectRoot, component);
+    await ensureNamedCatalogs(projectRoot, namedCatalogs);
     // The first component of a root-only project brings the dependency floors
     // `create` would have rendered for it (gco-devkit#593); a no-op once present.
     await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
@@ -806,6 +817,7 @@ export async function addComponent(
     const { workflowFiles, releaseLabelWarning } = await afterAdd(projectRoot, 'component', {
       component,
       hadWorkerOrGoBefore,
+      bringsLibrary,
       hasComponentType,
       context,
       skipWorkflowRender: options.skipWorkflowRender ?? false,

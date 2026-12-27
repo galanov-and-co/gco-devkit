@@ -32,6 +32,7 @@ describe('findTemplateFormatWorkspaces', () => {
     // if another one was added in the same change.
     expect(workspaces.map((w) => w.dir)).toEqual([
       'components/mobile',
+      'components/ui-library',
       'components/website',
       'components/worker/base',
       'root/e2e',

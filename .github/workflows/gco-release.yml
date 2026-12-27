@@ -33,6 +33,15 @@ on:
         required: false
         type: boolean
         default: false
+      auto-merge:
+        description: >-
+          `true` turns on GitHub's auto-merge (squash) for each release PR this run opened or updated, and off again
+          for one labelled `needs-human`. Before a caller sets it, EVERY check must be required on `main` and the
+          repository must allow auto-merge: GitHub waits for the required checks alone, and with none required the
+          release PR merges at once. `false` (default) leaves the merge to others.
+        required: false
+        type: boolean
+        default: false
     secrets:
       # The GCO App's key, from which the job mints release-please's token. Every caller passes
       # `secrets: inherit`, so it arrives from the bound environment or the organization.
@@ -131,3 +140,26 @@ jobs:
           config-file: ${{ inputs.config-file }}
           manifest-file: ${{ inputs.manifest-file }}
           skip-github-pull-request: ${{ inputs.skip-github-pull-request }}
+
+      # The labels come from GitHub: release-please's output names only the ones it sets itself. A failure warns and
+      # stays green, since a red job would skip the caller's publish jobs for the releases cut above.
+      - name: Set auto-merge on the release pull requests
+        id: auto-merge
+        if: inputs.auto-merge && steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PULL_REQUESTS: ${{ steps.release.outputs.prs }}
+        run: |
+          for number in $(jq '.[].number' <<<"$PULL_REQUESTS"); do
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$number"
+            if ! state="$(gh pr view "$url" --json labels,autoMergeRequest \
+              --jq '"held=\(any(.labels[]; .name == "needs-human")) on=\(.autoMergeRequest != null)"')"; then
+              echo "::warning title=Auto-merge not set::Could not read $url"
+              continue
+            fi
+            case "$state" in
+              'held=false on=false') gh pr merge "$url" --auto --squash ;;
+              'held=true on=true') gh pr merge "$url" --disable-auto ;;
+            esac || { echo "::warning title=Auto-merge not set::GitHub refused the change on $url ($state)"; continue; }
+            echo "Auto-merge set on $url (before: $state)"
+          done

@@ -22,12 +22,32 @@ import { NEEDED_FLOORS } from './needed-floors.js';
  * goes red on a routine peer change and turns green only by copying unpublished peers into a published release's row.
  */
 const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Record<string, string>> }>> = {
+  '@galanov-and-co/config-eslint': {
+    version: '4.1.1',
+    peers: {
+      '@eslint/js': '^9.39.0 || ^10.0.0',
+      eslint: '^9.39.0 || ^10.0.0',
+      'eslint-config-prettier': '^10.1.0',
+      'eslint-plugin-import-x': '^4.17.1',
+      'eslint-plugin-promise': '^7.2.0',
+      globals: '^17.3.0',
+      'typescript-eslint': '^8.54.0',
+    },
+  },
+  '@galanov-and-co/config-stylelint': {
+    version: '1.2.1',
+    peers: {
+      'postcss-html': '^1.0.0 || ^2.0.0',
+      stylelint: '^17.10.0 || ^18.0.0',
+      'stylelint-config-standard': '^40.0.0 || ^41.0.0',
+    },
+  },
   '@galanov-and-co/d1-migrate': { version: '2.1.0', peers: {} },
   '@galanov-and-co/do-scheduler': { version: '2.0.0', peers: {} },
   '@galanov-and-co/eslint-rules': { version: '5.0.0', peers: { eslint: '^9.39.0 || ^10.0.0' } },
   '@galanov-and-co/gco-doctor': { version: '7.1.0', peers: {} },
   '@galanov-and-co/i18n': {
-    version: '4.2.0',
+    version: '4.4.0',
     peers: {
       '@formatjs/intl-datetimeformat': '^8.2.0',
       '@formatjs/intl-getcanonicallocales': '^3.0.0 || ^4.0.0',
@@ -50,6 +70,10 @@ const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Re
   },
   '@galanov-and-co/openapi-toolkit': { version: '2.2.0', peers: {} },
   '@galanov-and-co/postgres-migrate': { version: '3.2.0', peers: {} },
+  '@galanov-and-co/ui-checks': {
+    version: '0.2.0',
+    peers: { '@axe-core/playwright': '^4.10.0', '@playwright/test': '^1.60.0' },
+  },
 };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

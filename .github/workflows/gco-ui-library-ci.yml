@@ -1,0 +1,87 @@
+name: UI Library - CI
+
+# The checks of a project's shared UI library (`packages/ui-library`): format, lint, types and unused code, then the
+# browser checks on its stories.
+
+on:
+  workflow_call:
+    inputs:
+      library-path:
+        description: 'Path to the UI library (e.g., packages/ui-library)'
+        required: true
+        type: string
+      node-version:
+        required: false
+        type: string
+        default: '26.5.0'
+    secrets:
+      GH__CI__PACKAGES_R_TOKEN:
+        description: 'Reads the private `@galanov-and-co` packages at install.'
+        required: false
+
+permissions:
+  contents: read
+
+# Read by setup-node-pnpm, which can't read `secrets` itself.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+concurrency:
+  group: ui-library-${{ inputs.library-path }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality Gates
+    # runner-class: fleet — the job owns its route; callers pass no runner argument.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # No CI history yet. The budget of a website's Lint job, which runs the same tools on more files.
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: ${{ inputs.library-path }}
+    steps:
+      - name: Record runner identity
+        # Before the checkout, so the job's folder doesn't exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: CSS lint
+        run: pnpm run lint:css
+
+      - name: Code lint
+        run: pnpm run lint:code
+
+      - name: Type check
+        run: pnpm run lint:types
+
+      - name: Unused code
+        run: pnpm run lint:unused
+
+  # On drafts this workflow skips its own jobs.
+  ui-checks:
+    name: UI Checks
+    needs: quality
+    uses: ./.github/workflows/gco-ui-checks.yml
+    with:
+      path: ${{ inputs.library-path }}
+      node-version: ${{ inputs.node-version }}
+    secrets:
+      GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}

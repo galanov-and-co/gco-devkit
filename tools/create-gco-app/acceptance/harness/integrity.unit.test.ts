@@ -369,6 +369,8 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
     //    `native-strings` are NOT shipped either: `gco-i18n sync` builds them
     //    from the committed `i18n/` in every script that runs it first. They
     //    would show up as `added`.
+    //  - `ui-library/generated` is NOT shipped: `types:css` writes the types of
+    //    the library's class names there. It would show up as `added`.
     const hitsFor = async (tail: string): Promise<string[]> => {
       const hits: string[] = [];
       async function walk(dir: string): Promise<void> {
@@ -394,6 +396,7 @@ describe('exclusion list ↔ template gitignores (drift gate)', () => {
       'src/generated',
       'pkg/api',
       ...builtBySync,
+      'ui-library/generated',
     ]);
     expect(
       await hitsFor('pkg/api'),

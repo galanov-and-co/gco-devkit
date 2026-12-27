@@ -562,9 +562,9 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
 }
 
 describe('structure — lefthook glob sanity (create + add) [structure]', () => {
-  // Full-stack: website `main` (7 hooks) + worker `api` (4) + go `server`
+  // Full-stack: website `main` (7 hooks) + the shared UI library (4) + worker `api` (4) + go `server`
   // pre-push (1) + the project-wide `openapi-codegen-check` (1) +
-  // `main-page-weight` (1) = 14 glob-bearing, plus the glob-less three.
+  // `main-page-weight` (1) = 18 glob-bearing, plus the glob-less three.
   registerLefthookScenario({
     slug: 'full-stack',
     minGlobHooks: 10,
@@ -577,6 +577,10 @@ describe('structure — lefthook glob sanity (create + add) [structure]', () => 
       'main-lint-astro',
       'main-lint-svelte',
       'main-test-unit',
+      'ui-library-format',
+      'ui-library-lint-code',
+      'ui-library-lint-css',
+      'ui-library-lint-types',
       'api-format',
       'api-lint-code',
       'api-lint-tsc',

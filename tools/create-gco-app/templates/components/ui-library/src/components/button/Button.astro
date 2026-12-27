@@ -1,0 +1,14 @@
+---
+/**
+ * Does something on this page. To go to another page, use a link. With only an icon inside, it needs an `aria-label`
+ * that says what it does.
+ */
+import type { NativeOptions } from '../options.ts';
+import styles from './button.module.css';
+
+type Props = NativeOptions<'button'>;
+---
+
+<button type="button" {...Astro.props} class={styles.button}>
+  <slot />
+</button>
