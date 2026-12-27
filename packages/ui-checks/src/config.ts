@@ -32,6 +32,8 @@ export function checksConfig(checks: Checks): PlaywrightTestConfig {
     outputDir: resolve(OUTPUT, 'run'),
     reporter: [['list'], [fileURLToPath(new URL('./report.js', import.meta.url))]],
     globalSetup: fileURLToPath(new URL('./own-build.js', import.meta.url)),
+    // Chromium otherwise repaints only part of a picture after a late change, and rounded corners come out in two ways.
+    use: { launchOptions: { args: ['--disable-partial-raster'] } },
     metadata: { served },
     webServer: served.map(({ side, port }) => ({
       command: serve,
