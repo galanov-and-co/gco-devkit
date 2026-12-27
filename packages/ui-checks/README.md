@@ -1,0 +1,193 @@
+# @galanov-and-co/ui-checks
+
+Checks for a website or a UI library, as ordinary Playwright tests in the project:
+
+- **Page check:** opens every page on a small phone, a phone, a tablet and a laptop, in the languages and themes that
+  break layouts, and names every problem with its element.
+- **Comparison with `main`:** photographs `main` and this branch with the same browser, and fails on a difference that
+  nobody declared.
+- **Review shots:** a picture of every page for somebody to look at.
+
+## Set up
+
+```bash
+pnpm add -D @galanov-and-co/ui-checks @playwright/test @axe-core/playwright
+pnpm exec playwright install chromium
+```
+
+Add these files. The settings are a website's; [a UI library](#a-ui-library) has its own.
+
+```ts
+// visual/checks.ts: import only types here, and no other file of the project, because `build-main` reads it too
+import type { Checks } from '@galanov-and-co/ui-checks';
+
+export const checks: Checks = {
+  screens: 'pages',
+  languages: ['en', 'de', 'th'], // the site's own, without en-XA and ar-XB
+  build: 'dist', // the folder visual:build writes
+  // Serves the folder in $BUILD at the port in $PORT, with the site's 404 page.
+  serve: 'astro preview --outDir $BUILD --port $PORT --host 127.0.0.1 --ignore-lock',
+};
+```
+
+```ts
+// visual/playwright.config.ts
+import { checksConfig } from '@galanov-and-co/ui-checks';
+import { checks } from './checks.ts';
+
+export default checksConfig(checks);
+```
+
+```ts
+// visual/page-check.e2e.test.ts
+import { pageCheck } from '@galanov-and-co/ui-checks';
+import { checks } from './checks.ts';
+
+pageCheck(checks);
+```
+
+The checks serve two builds at once. Without `--ignore-lock` (since Astro 7.3), `astro preview` allows one per project.
+A script of your own works too: `node visual/serve.ts $BUILD $PORT`. The checks refuse a command without `$BUILD`, and
+before the tests they read a file they write into each build, `ui-checks-build.txt`, from its server, to be sure that
+each serves its own. The site has to be served from `/`: one with a base path isn't supported.
+
+`visual/compare.vrt.test.ts` calls `compareWithMain(checks)` and `visual/review-shots.e2e.test.ts` calls
+`reviewShots(checks)` in the same way. Keep the names of the test files: CI builds once and then runs
+`playwright test page-check` and `playwright test compare` itself, because the project's scripts build again.
+
+```yaml
+# visual/screens.yaml
+home: { path: / }
+sign-in:
+  path: /sign-in
+  states:
+    - default # the page as it is
+    - wrong-code # opens /sign-in?state=wrong-code
+    - expired: token=old # opens /sign-in?token=old
+terms: { path: /terms, languages: [en] } # exists in English only
+not-found: { path: /nowhere, status: 404 } # answers with an error on purpose
+```
+
+```jsonc
+// package.json, whose "type" is "module"
+"scripts": {
+  // The site with sample data: the same content in every build. A page that shows the time gets a fixed one there.
+  "visual:build": "astro build",
+  "visual:check": "pnpm visual:build && playwright test page-check -c visual/playwright.config.ts",
+  "visual:compare": "pnpm visual:build && ui-checks build-main && playwright test compare -c visual/playwright.config.ts",
+  "visual:shots": "pnpm visual:build && playwright test review-shots -c visual/playwright.config.ts"
+}
+```
+
+Add `.visual` to `.gitignore`: everything the checks write goes there.
+
+The checks open `/en/sign-in` for the path `/sign-in`, so the site needs its language at the start of every address, and
+the test languages `en-XA` (longer English) and `ar-XB` (right-to-left English) in the sample build.
+
+## Page check
+
+| View        | Size     | Theme  | Languages                                                                   |
+| ----------- | -------- | ------ | --------------------------------------------------------------------------- |
+| Small phone | 320x640  | main   | `en-XA`, and `ta` or else `de`, and `my` or else `th`, if the site has them |
+| Phone       | 375x812  | second | `ar-XB`, and `ja` if the site has it                                        |
+| Tablet      | 768x1024 | main   | `en`                                                                        |
+| Laptop      | 1280x800 | main   | `en`                                                                        |
+
+A page that has none of a view's languages opens there in the first language it lists.
+
+It reports what moves while the page loads, data loaded without `aria-busy`, sideways scrolling, text cut off, touch
+targets under 44 px (24 px on the laptop; a link within a sentence may be smaller), accessibility problems, contrast it
+can't measure, missing files, fonts the project never ships, and script errors. It looks at a page as it is once its
+animations have ended. It also fails for a page in `src/pages` (`.astro`, `.md`, `.mdx`, `.html`) that `screens.yaml`
+doesn't list, and finds no page anywhere else. The language belongs in the first folder, `src/pages/[locale]/` or
+`src/pages/[lang]/`. A listed address counts only for the page that answers it, so list one also for `[slug].astro`.
+Leave `src/pages/500.astro` out: it stands for a failing server and has no address with a language, so the check
+skips it. If the styles name a font on purpose that visitors have, list it in `systemFonts`.
+
+**Before a launch,** open every page in every language: `UI_CHECKS_LANGUAGES=all pnpm visual:check`.
+
+## Comparison with `main`
+
+`ui-checks build-main` builds `main` in a temporary folder with that commit's own `visual:build`: the commit where this
+branch left `origin/main`, or on a GitHub pull request the first parent of its merge commit, the current `main`. If
+`main` has no `visual:build` yet, every page counts as new. The comparison then photographs each page on a phone and a
+desktop, in English, `en-XA` and `ar-XB`, and the home page also in one language per further writing system.
+
+Declare a change you meant to make in a new file, whose name `main` doesn't have yet:
+
+```yaml
+# visual/changes/blue-button.yaml
+- screens: [sign-in/wrong-code, terms/*] # one state, or every state of a page; '*' is every page
+  change: The main button is blue
+  why: The new brand colour
+```
+
+The check fails on a difference that no new file declares, a page that doesn't open, and a declared page that doesn't
+exist. `.visual/report/summary.md` lists every change with its pictures (`main`, this branch, the changed pixels in
+red), the biggest first, and what `main` has and the branch dropped: pages, languages and themes. Look at the declared
+and new ones too: a declaration also covers what you didn't mean to change. "Not compared" lists the pages that didn't
+open, and errors outside the pages, such as a server that didn't start.
+
+## A UI library
+
+The checks open the stories of a built Storybook instead of pages:
+
+```ts
+export const checks: Checks = {
+  screens: 'stories',
+  themes: ['light', 'dark'], // the main one first
+  build: 'storybook-static',
+  serve: 'vite preview --outDir $BUILD --port $PORT --host 127.0.0.1 --strictPort',
+};
+```
+
+`visual:build` is `storybook build`, and there is no `screens.yaml`; in change files a story is `component-menu/open`,
+from its id `component-menu--open`. The Storybook needs two toolbar settings: `theme` with the values above, and `text`
+with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A library with one entry in `themes` needs no `theme` setting.
+Any other Storybook without them, or whose toolbar lists other values, fails. The page check also fails for a component
+in `src/components` without a story, and for a story that crashes or shows nothing. A link outside a sentence may be
+small if it has words and no background, border or padding, because a story often shows it without its sentence.
+
+## Class names as types
+
+`ui-checks class-types` writes the types of all `src/**/*.module.css` to `generated/class-types`, so that a misspelt
+class is a type error. Ignore `generated` in Git, and run the command before the type check. `astro check` doesn't read
+`.svelte` files, so a site with Svelte components needs `svelte-check` too:
+
+```jsonc
+// package.json
+"scripts": {
+  "type-check": "ui-checks class-types && astro check && svelte-check --tsconfig ./tsconfig.json"
+}
+```
+
+```jsonc
+// tsconfig.json: "include" has to cover the generated folder
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist"],
+  "compilerOptions": { "rootDirs": [".", "./generated/class-types"] },
+}
+```
+
+`astro check` needs the package `@astrojs/check`, and `svelte-check` the package of that name.
+
+## In CI
+
+- Check the pull request out with `fetch-depth: 2` and without a `ref`: `build-main` needs the merge commit GitHub makes,
+  with its parents, and stops on anything else.
+- Install Playwright's browser with `--with-deps`, and the package `fonts-noto-core` for Burmese and other letters the
+  machine lacks. Without them the check measures empty boxes.
+- To split a comparison, run each part with `--shard=1/3 --reporter=blob`, then join the parts with
+  `playwright merge-reports -c visual/playwright.config.ts <folder>`, which writes the same report.
+
+## Develop
+
+```bash
+pnpm test           # lists, languages, change files, pictures, class types
+pnpm test:e2e       # every planted mistake, on pages and in a Storybook, and the comparison of two builds
+pnpm quality:local  # everything
+```
+
+A new check needs a page with its mistake in `tests/planted.ts`.

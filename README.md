@@ -36,6 +36,7 @@ The repository-structure reference and all shared knowledge now live in the cent
 | `@galanov-and-co/ui`                     | `packages/ui/`                   | The products' shared UI library: today the look as CSS source (tokens, theme, font, base styles, component classes) |
 | `@galanov-and-co/mail`                   | `packages/mail/`                 | Hands a mail to gco-mail's queues from any Worker: `mailer`, `fromCustomer`, and `fakeMailer` for tests |
 | `@galanov-and-co/failed-queue`           | `packages/failed-queue/`         | Shows a project's failed Cloudflare queues, looks at their messages, and sends them all again |
+| `@galanov-and-co/ui-checks`              | `packages/ui-checks/`            | Checks of a website or UI library as Playwright tests: a page check, a screenshot comparison with `main`, and screenshots to review |
 | `@galanov-and-co/headless-components`    | `packages/headless-components/`  | UI components that only behave, without a look: a nested menu for keyboard, touch and right-to-left |
 | `@galanov-and-co/create-gco-app`         | `tools/create-gco-app/`          | Scaffold generator CLI                                     |
 | `@galanov-and-co/start-stack`            | `tools/start-stack/`             | Docker Compose stack orchestration                         |

@@ -79,6 +79,8 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-i18n-engines.yml#registry-engines",
   // The same browsers, for the tests of `packages/headless-components`.
   "devkit-ci.yml#headless-components",
+  // `packages/ui-checks` tests Burmese letters, whose font the job installs.
+  "devkit-ci.yml#ui-checks",
   // The visual and Hermes acceptance files, in one job: the visual file's `vrt:check` runs the amd64 `vrt-runner`
   // image, which an arm64 fleet box runs under QEMU, and the Hermes file asserts an x86-64 host (gco-devkit#1311).
   // `# runner-class: architecture-bound` at the job.
@@ -417,7 +419,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 70 -> 65: `devkit-renovate.yml#renovate`, `devkit-deferred-updates.yml#weekly`, `devkit-merge-updates.yml#merge`
     // and `devkit-release-age-exceptions.yml`'s `#weekly` and `#cleanup` left; these jobs run from gco-portfolio.
     // 65 -> 66: `devkit-ci.yml#headless-components` joined, hosted for its Firefox and WebKit.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(66);
+    // 66 -> 67: `devkit-ci.yml#ui-checks` joined, hosted for the font it installs.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(67);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(

@@ -22,6 +22,7 @@
       "packages/mail",
       "packages/openapi-toolkit",
       "packages/ui",
+      "packages/ui-checks",
       "packages/vitest-no-skips",
       "packages/workers-logging",
       "tools/capture-animation",
