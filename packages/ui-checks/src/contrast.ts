@@ -34,8 +34,12 @@ interface Text {
  */
 const STRAY = 0.01;
 
+/** Black and white letters that differ by less, of 255, aren't there: Chromium can draw a texture slightly differently. */
+const NO_LETTER = 8;
+
 /**
- * Measures the texts whose contrast axe can't tell in a picture of the page, and lists the ones that are too pale. It paints the letters of the whole page anew, so call it last.
+ * Measures the texts whose contrast axe can't tell in a picture of the page, and lists the ones that are too pale. It
+ * paints the letters of the whole page anew, so call it last.
  */
 export async function findPaleInPicture(page: Page, selectors: string[]): Promise<string[]> {
   if (!selectors.length) return [];
@@ -96,23 +100,25 @@ const overlap = (one: Text, other: Text) =>
     ),
   );
 
-function judge(
+export function judge(
   { selector, colour, alpha, needs, lines }: Text,
   { behind, black, white }: Record<'behind' | 'black' | 'white', Part>,
 ): string[] {
   const pixels = lines.flatMap((line) => pixelsIn(line, behind));
-  const inked = pixels.map((i) => white.data[i]! - black.data[i]!);
+  // How strong the letter is in red, green and blue. On Linux its edges are coloured: each part has its own strength.
+  const inks = pixels.map((i) => [0, 1, 2].map((c) => white.data[i + c]! - black.data[i + c]!));
+  const most = inks.flat().reduce((a, b) => Math.max(a, b), 0);
   // The faint edges of a letter don't count.
-  const most = inked.reduce((a, b) => Math.max(a, b), 0);
+  const weakest = inks.map((ink) => Math.min(...ink));
+  const enough = Math.max(NO_LETTER, weakest.reduce((a, b) => Math.max(a, b), 0) / 2);
   const contrasts = pixels
     .flatMap((i, n) => {
-      if (!most || inked[n]! <= most / 2) return [];
+      if (weakest[n]! <= enough) return [];
       const back = [...behind.data.subarray(i, i + 3)] as Colour;
-      const share = inked[n]! / most;
       const letter = back.map((part, c) => {
         // What a letter in its own colour adds, between what a black and a white one do, as if it filled the pixel.
-        const [dark, light] = [black.data[i + c]! - part, white.data[i + c]! - part];
-        const added = (dark + ((light - dark) * colour[c]!) / 255) / share;
+        const dark = black.data[i + c]! - part;
+        const added = ((dark + (inks[n]![c]! * colour[c]!) / 255) * most) / inks[n]![c]!;
         return Math.min(255, Math.max(0, part + added * alpha));
       }) as Colour;
       const [low, high] = [luminance(letter), luminance(back)].sort((x, y) => x - y);
