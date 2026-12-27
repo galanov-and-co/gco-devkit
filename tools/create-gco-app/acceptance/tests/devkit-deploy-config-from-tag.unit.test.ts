@@ -11,6 +11,8 @@
  *   the tag that job resolved, and that job refuses a tag that does not exist (run
  *   against a real git remote);
  * - each deploy job declares `environment:`;
+ * - the production reusable runs `gco-doctor` for production on that release before the scan, and a failure of either
+ *   stops the upload;
  * - `route-change` reaches `deploy-workers` from both production paths;
  * - no composite reference other than `@v1` exists, which catches the proof-run pin
  *   commit if it is not reverted;
@@ -36,9 +38,15 @@ interface Step {
   name?: string;
   uses?: string;
   run?: string;
+  if?: string;
+  env?: Record<string, unknown>;
+  'continue-on-error'?: unknown;
   with?: Record<string, unknown>;
 }
 interface Job {
+  needs?: string[];
+  if?: string;
+  'continue-on-error'?: unknown;
   environment?: unknown;
   steps?: Step[];
 }
@@ -91,6 +99,40 @@ describe('config from the tag', () => {
       }
     }
     expect(count).toBeGreaterThan(0);
+  });
+});
+
+describe('the checks before the production upload', () => {
+  const { jobs } = workflow(PRODUCTION);
+  const checks = jobs['pseudo-scan']!;
+  const steps = checks.steps ?? [];
+  const doctor = steps.findIndex((step) => step.run?.includes('gco-doctor'));
+
+  it('run the doctor on the installed release, for production, before the scan', () => {
+    expect(steps[doctor]).toMatchObject({
+      run: 'pnpm exec gco-doctor --rule seo',
+      env: { GCO_DOCTOR_PRODUCTION: 'true' },
+    });
+    expect(doctor).toBeGreaterThan(steps.findIndex((step) => step.run?.startsWith('pnpm install')));
+    expect(doctor).toBeLessThan(steps.findIndex((step) => step.uses?.includes('/actions/pseudo-scan@')));
+  });
+
+  it('stop the upload when one fails', () => {
+    expect(steps[doctor]).not.toHaveProperty('if');
+    expect(steps[doctor]).not.toHaveProperty('continue-on-error');
+    expect(checks).not.toHaveProperty('continue-on-error');
+    const upload = jobs['deploy-website-production']!;
+    expect(deployWorkersStep(upload)).toBeDefined();
+    expect(upload.needs).toContain('pseudo-scan');
+    expect(upload.if?.replace(/\s+/g, ' ').trim()).toBe(
+      "!cancelled() && needs.check-release-exists.outputs.release-exists == 'true' && " +
+        "(needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')",
+    );
+  });
+
+  it('are switched on in a new website', () => {
+    const caller = 'tools/create-gco-app/templates/.github/workflows/website/deploy-production.yml.eta';
+    expect(readFileSync(path.join(DEVKIT_ROOT, caller), 'utf-8')).toMatch(/^ +enable-pseudo-scan: true$/m);
   });
 });
 
