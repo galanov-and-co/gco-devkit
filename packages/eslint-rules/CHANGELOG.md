@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v5.0.0...eslint-rules-v5.1.0) (2026-12-27)
+
+
+### Features
+
+* lint rules for plain CSS websites and UI libraries ([#2196](https://github.com/galanov-and-co/gco-devkit/issues/2196)) ([f2399fa](https://github.com/galanov-and-co/gco-devkit/commit/f2399fa2fc8286acfed45b38e356681bcd5a3265))
+
 ## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/eslint-rules-v4.2.2...eslint-rules-v5.0.0) (2026-12-24)
 
 
