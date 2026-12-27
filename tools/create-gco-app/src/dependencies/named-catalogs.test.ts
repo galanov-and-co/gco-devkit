@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Component } from '../engine/template.js';
 import {
   MOBILE_ONLY_CATALOGS,
+  UI_LIBRARY_CATALOG,
   hasMobileComponent,
   namedCatalogsFor,
 } from './named-catalogs.js';
@@ -48,7 +49,13 @@ describe('named catalogs — the condition the Expo catalog shares with its noti
     ).toEqual(CATALOGS);
   });
 
-  it('never gates a catalog that is not mobile-only', () => {
+  it("drops the UI library's catalog when no website is present", () => {
+    const withLibrary = { [UI_LIBRARY_CATALOG]: { stylelint: '18.2.0' } };
+    expect(namedCatalogsFor(withLibrary, [component('worker'), component('mobile')])).toEqual({});
+    expect(namedCatalogsFor(withLibrary, [component('website')])).toEqual(withLibrary);
+  });
+
+  it('never gates a catalog that no component type owns', () => {
     // The filter is an explicit list, not "everything except the default", so a
     // future named catalog reaches non-mobile projects untouched.
     const withOther = { ...CATALOGS, tooling: { eslint: '10.0.0' } };

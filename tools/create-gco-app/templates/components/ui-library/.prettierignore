@@ -1,0 +1,5 @@
+.astro/
+.visual/
+generated/
+storybook-static/
+test-results/

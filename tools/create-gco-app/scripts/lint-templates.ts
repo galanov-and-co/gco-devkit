@@ -76,7 +76,7 @@ export const SHAPES: readonly Shape[] = [
     databases: { d1: ['main', 'audit'] },
     bindings: { api: ['main', 'audit'], jobs: ['main'] },
     durableObjects: ['tenant'],
-    workspaces: ['e2e', 'edge/workers/api', 'edge/workers/edge', 'edge/workers/jobs', 'edge/workers/tenant', 'mobile/app', 'website/main'],
+    workspaces: ['e2e', 'edge/workers/api', 'edge/workers/edge', 'edge/workers/jobs', 'edge/workers/tenant', 'mobile/app', 'packages/ui-library', 'website/main'],
   },
   {
     name: 'mobile-only',
@@ -141,7 +141,9 @@ export async function uncoveredCells(templatesDir: string, shapes: readonly Shap
   for (const config of await eslintConfigs(templatesDir)) {
     const component = /^components\/([^/]+)\//.exec(config)?.[1];
     if (component !== undefined) {
-      const rendered = shapes.some((s) => has(s, component as keyof CreateOptions['components']));
+      // The shared UI library comes with a project's first website.
+      const type = component === 'ui-library' ? 'website' : component;
+      const rendered = shapes.some((s) => has(s, type as keyof CreateOptions['components']));
       if (!rendered) problems.push(`${config}: no shape renders ${component}`);
     } else if (!config.startsWith('root/e2e/') || shapes.length === 0) {
       problems.push(`${config}: no shape renders it`);

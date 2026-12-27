@@ -1,0 +1,4 @@
+/* A docs page cuts a story at the edges of its box: leave room for the focus ring. */
+.sb-story {
+  padding: var(--space-s);
+}

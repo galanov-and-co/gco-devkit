@@ -1,0 +1,36 @@
+---
+/** Shows every file in `src/icons`, so that a new one appears by itself. */
+import type { SvgComponent } from 'astro/types';
+
+const files = import.meta.glob<SvgComponent>('../../src/icons/*.svg', {
+  eager: true,
+  import: 'default',
+});
+const icons = Object.entries(files).map(([path, Icon]) => ({ name: path.split('/').at(-1), Icon }));
+---
+
+<ul>
+  {icons.map(({ name, Icon }) => (
+    <li>
+      <Icon aria-hidden="true" />
+      <code>{name}</code>
+    </li>
+  ))}
+</ul>
+
+<style>
+  @layer components {
+    ul {
+      display: grid;
+      gap: var(--space-m);
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: var(--space-m);
+    }
+  }
+</style>

@@ -146,6 +146,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
     await workspace(root, 'edge/workers/jobs');
     await workspace(root, 'edge/workers/tenant');
     await workspace(root, 'mobile/app', 'eslint.config.mjs');
+    await workspace(root, 'packages/ui-library');
     await workspace(root, 'e2e');
     // No ESLint config: not a lint workspace.
     await writeJson(path.join(root, 'edge/d1/main/public/package.json'), { name: 'public' });
@@ -163,6 +164,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
       'edge/workers/jobs',
       'edge/workers/tenant',
       'mobile/app',
+      'packages/ui-library',
       'website/main',
     ]);
   });
@@ -231,6 +233,7 @@ describe('T3: lintTemplates', () => {
           if (`${path.basename(root)}/${rel}` !== options.omit) await workspace(root, rel, config);
         };
         for (const name of create.components.website ?? []) await write(`website/${name}`);
+        if (create.components.website?.length) await write('packages/ui-library');
         for (const name of [...workers, ...(create.durableObjects ?? [])]) await write(`edge/workers/${name}`);
         for (const name of create.components.mobile ?? []) await write(`mobile/${name}`, 'eslint.config.mjs');
         await write('e2e');
@@ -338,6 +341,7 @@ describe('T3: lintTemplates', () => {
       `workers/edge/workers/jobs: ${lint}`,
       `workers/edge/workers/tenant: ${lint}`,
       `workers/mobile/app: ${lint}`,
+      `workers/packages/ui-library: ${lint}`,
       `workers/website/main: ${lint}`,
       'mobile-only: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
       'mobile-only: pnpm install --frozen-lockfile --reporter=append-only',
@@ -420,7 +424,7 @@ describe('T3: lintTemplates', () => {
     const base = await tempDir();
     const { calls, deps } = harness({ base, fail: 'pnpm run lint:code@e2e' });
     expect(await lintTemplates(deps)).toBe(1);
-    // The first scaffold's seven lints all ran; the second scaffold did not start.
-    expect(calls.filter((c) => c.args.join(' ') === 'run lint:code')).toHaveLength(7);
+    // The first scaffold's eight lints all ran; the second scaffold did not start.
+    expect(calls.filter((c) => c.args.join(' ') === 'run lint:code')).toHaveLength(8);
   });
 });

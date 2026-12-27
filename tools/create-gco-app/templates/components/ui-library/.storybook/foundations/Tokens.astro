@@ -1,0 +1,59 @@
+---
+/** Shows the tokens whose name starts with `family`, read from `tokens.css`, so that a new one appears by itself. */
+import tokens from '../../src/styles/tokens.css?raw';
+
+interface Props {
+  family: '--color-' | '--font-size-' | '--space-';
+}
+
+const { family } = Astro.props;
+const names = [...tokens.matchAll(/^\s*(--[\w-]+):/gm)]
+  .map(([, name = '']) => name)
+  .filter((name) => name.startsWith(family));
+---
+
+<ul data-family={family}>
+  {names.map((name) => (
+    <li style={`--token: var(${name})`}>
+      <span class="sample">{family === '--font-size-' && 'Sample'}</span>
+      <code>{name}</code>
+    </li>
+  ))}
+</ul>
+
+<style>
+  @layer components {
+    ul {
+      display: grid;
+      gap: var(--space-m);
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      --token: 0;
+
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-m);
+    }
+
+    [data-family='--color-'] .sample {
+      inline-size: 3rem;
+      block-size: 3rem;
+      border: var(--border-line) solid var(--color-border);
+      background: var(--token);
+    }
+
+    [data-family='--font-size-'] .sample {
+      font-size: var(--token);
+    }
+
+    [data-family='--space-'] .sample {
+      inline-size: var(--token);
+      block-size: 1rem;
+      background: var(--color-text);
+    }
+  }
+</style>

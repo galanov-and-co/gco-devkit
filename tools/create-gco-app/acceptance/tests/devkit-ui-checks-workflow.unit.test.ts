@@ -18,6 +18,7 @@ interface Step {
   name: string;
   if?: string;
   run?: string;
+  env?: Record<string, string>;
   with?: Record<string, unknown>;
 }
 interface Workflow {
@@ -56,7 +57,12 @@ function runStep(job: 'checks' | 'report', name: string, env: Record<string, str
     encoding: 'utf8',
   });
   expect(stderr).toBe('');
-  return { status, stdout: stdout.trim(), page: readFileSync(page, 'utf8'), output: readFileSync(output, 'utf8') };
+  return {
+    status,
+    stdout: stdout.trim(),
+    page: readFileSync(page, 'utf8'),
+    output: readFileSync(output, 'utf8'),
+  };
 }
 
 const pnpmArguments = (...args: Parameters<typeof runStep>): string => runStep(...args).stdout;
@@ -73,7 +79,9 @@ describe('gco-ui-checks.yml', () => {
   });
 
   it("checks out a pull request with its parent, and a run by hand with main's history", () => {
-    expect(step('checks', 'Checkout').with?.['fetch-depth']).toBe("${{ github.event_name == 'pull_request' && 2 || 0 }}");
+    expect(step('checks', 'Checkout').with?.['fetch-depth']).toBe(
+      "${{ github.event_name == 'pull_request' && 2 || 0 }}",
+    );
   });
 
   it('keeps two calls in one run apart', () => {
@@ -86,42 +94,64 @@ describe('gco-ui-checks.yml', () => {
   });
 
   it('gives n machines the parts 1 to n', () => {
-    const lists = /^\$\{\{ fromJSON\('(.+)'\)\[inputs\.shards\] \}\}$/.exec(workflow.jobs.checks.strategy!.matrix.shard);
+    const lists = /^\$\{\{ fromJSON\('(.+)'\)\[inputs\.shards\] \}\}$/.exec(
+      workflow.jobs.checks.strategy!.matrix.shard,
+    );
     expect(JSON.parse(lists![1]!)).toEqual([[], [1], [1, 2], [1, 2, 3], [1, 2, 3, 4]]);
   });
 
-  it('compares with the project’s own reporter on one machine, and in joinable parts on several', () => {
-    const compare = 'exec playwright test compare -c visual/playwright.config.ts --shard=';
-    expect(pnpmArguments('checks', 'Compare with main', { SHARD: '1/1', REPORTER: '' })).toBe(`${compare}1/1`);
-    expect(pnpmArguments('checks', 'Compare with main', { SHARD: '2/3', REPORTER: 'blob' })).toBe(
-      `${compare}2/3 --reporter=blob`,
-    );
-    expect(pnpmArguments('checks', 'Page check', { SHARD: '2/3' })).toBe(
-      'exec playwright test page-check -c visual/playwright.config.ts --shard=2/3 --reporter=list,github',
-    );
+  it('reports with the project’s own reporters on one machine, and in joinable parts on several', () => {
+    for (const [name, check] of [
+      ['Page check', 'page-check'],
+      ['Compare with main', 'compare'],
+    ] as const) {
+      const test = `exec playwright test ${check} -c visual/playwright.config.ts --shard=`;
+      expect(pnpmArguments('checks', name, { SHARD: '1/1', REPORTER: '' })).toBe(`${test}1/1`);
+      expect(pnpmArguments('checks', name, { SHARD: '2/3', REPORTER: 'list,blob' })).toBe(
+        `${test}2/3 --reporter=list,blob`,
+      );
+      expect(step('checks', name).env?.['PLAYWRIGHT_BLOB_OUTPUT_FILE']).toBe(
+        `.visual/blob/${check}-\${{ matrix.shard }}.zip`,
+      );
+    }
     expect(pnpmArguments('report', 'Join the parts')).toBe(
       'exec playwright merge-reports -c visual/playwright.config.ts .visual/blob',
     );
   });
 
-  it('names a machine whose part is missing on the page, and ends red', () => {
-    mkdirSync(path.join(folder, '.visual/blob'), { recursive: true });
-    for (const n of [1, 3]) writeFileSync(path.join(folder, `.visual/blob/part-${n}.zip`), '');
-    const gap = runStep('report', 'Name the missing parts', { SHARDS: '3' });
-    expect(gap.page).toContain("these didn't compare their pages: 2**");
-    expect(gap.output).toBe('missing= 2\n');
+  it.each(['checks', 'report'] as const)('shows the reports that exist on the page of the run: %s', (job) => {
+    const show = () => runStep(job, "Show the report on the run's page");
+    expect(show()).toMatchObject({ status: 0, page: '' });
+    mkdirSync(path.join(folder, '.visual/report'), { recursive: true });
+    writeFileSync(path.join(folder, '.visual/report/summary.md'), '# Visual changes\n');
+    expect(show()).toMatchObject({ status: 0, page: '# Visual changes\n' });
+    writeFileSync(path.join(folder, '.visual/report/page-check.md'), '# Page check\n');
+    expect(show()).toMatchObject({ status: 0, page: '# Page check\n# Visual changes\n' });
+  });
 
-    writeFileSync(path.join(folder, '.visual/blob/part-2.zip'), '');
-    const whole = runStep('report', 'Name the missing parts', { SHARDS: '3' });
+  it('names a part that is missing on the page, and ends red', () => {
+    mkdirSync(path.join(folder, '.visual/blob'), { recursive: true });
+    const add = (part: string) => writeFileSync(path.join(folder, `.visual/blob/${part}.zip`), '');
+    ['page-check-1', 'page-check-2', 'compare-2'].forEach(add);
+    const missing = (CHECKS: string) => runStep('report', 'Name the missing parts', { SHARDS: '2', CHECKS });
+    const gap = missing('page-check compare');
+    expect(gap.page).toContain('are missing: compare-1**');
+    expect(gap.output).toBe('missing= compare-1\n');
+
+    // On `main` nothing is compared.
+    expect(missing('page-check').page).toBe('');
+    add('compare-1');
+    const whole = missing('page-check compare');
     expect([whole.page, whole.output]).toEqual(['', 'missing=\n']);
 
     // Without a finished download nobody knows what is missing.
     expect(step('report', 'Name the missing parts').if).toBeUndefined();
 
-    const end = (RESULT: string, MISSING: string) => runStep('report', 'Every machine passed', { RESULT, MISSING }).status;
+    const end = (RESULT: string, MISSING: string) =>
+      runStep('report', 'Every machine passed', { RESULT, MISSING }).status;
     expect(end('success', '')).toBe(0);
     expect(end('failure', '')).toBe(1);
-    expect(end('success', ' 2')).toBe(1);
+    expect(end('success', ' compare-2')).toBe(1);
     expect(step('report', 'Every machine passed').if).toBe('${{ !cancelled() }}');
   });
 

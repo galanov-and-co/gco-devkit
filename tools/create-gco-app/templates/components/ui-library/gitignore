@@ -1,0 +1,11 @@
+# Dependencies
+node_modules/
+
+# Generated: Astro's types, and the types of the class names (`pnpm types:css`)
+.astro/
+generated/
+
+# The built Storybook, and what the checks write
+storybook-static/
+.visual/
+test-results/

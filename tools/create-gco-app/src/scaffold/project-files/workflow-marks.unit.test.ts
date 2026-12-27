@@ -109,7 +109,9 @@ describe('the mark texts', () => {
 });
 
 describe('renderWorkflows marks', () => {
-  it('reaches every workflow template with one manifest', async () => {
+  it('reaches every workflow template with one manifest and the shared UI library', async () => {
+    await mkdir(path.join(root, 'packages/ui-library/visual'), { recursive: true });
+    await writeFile(path.join(root, 'packages/ui-library/visual/playwright.config.ts'), '');
     const written = [...(await render(EVERY_TYPE)).keys()];
     const unreached = (await templateFiles()).filter(
       (template) => !written.some((file) => renderedFrom(file, template)),

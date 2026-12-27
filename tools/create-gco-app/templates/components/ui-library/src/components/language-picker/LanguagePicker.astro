@@ -1,0 +1,67 @@
+---
+/**
+ * Opens a list of the languages a page exists in, each a link to that page. Without its script it still opens and every
+ * link works; the script adds the search, puts likely languages first and remembers the choice. One per page.
+ */
+import type { PickerRow } from '@galanov-and-co/i18n/registry';
+
+import Globe from '../../icons/globe.svg';
+import Button from '../button/Button.astro';
+import Field from '../field/Field.astro';
+import styles from './language-picker.module.css';
+
+interface Props {
+  /** The languages, from `pickerRows`, each with its `href`. */
+  rows: readonly PickerRow[];
+  /** What `gco-i18n sync` writes for matching the browser's languages. */
+  matchTable: string;
+  /** The word for "Language". */
+  label: string;
+  /** The label of the search, such as "Search languages". */
+  searchLabel: string;
+  /** Shown when the search finds nothing. */
+  emptyText: string;
+}
+
+const { rows, matchTable, label, searchLabel, emptyText } = Astro.props;
+---
+
+<Button popovertarget="lang-picker">
+  <Globe aria-hidden="true" />
+  {label}
+</Button>
+<div
+  id="lang-picker"
+  popover
+  role="dialog"
+  aria-label={label}
+  data-lang-picker
+  data-match-table={matchTable}
+  class={styles.panel}
+>
+  <Field label={searchLabel} type="search" autocomplete="off" data-lang-search />
+  <p role="status" hidden data-lang-empty>
+    {emptyText}
+  </p>
+  <ul data-lang-list class={styles.list}>
+    {rows.map(({ tag, own, name, nameLang, dir, href, current }) => (
+      <li>
+        <a
+          href={href}
+          hreflang={tag}
+          aria-current={current ? 'true' : undefined}
+          class={styles.language}
+        >
+          <span lang={tag} dir={dir}>
+            {own}
+          </span>{' '}
+          {name !== own && <span lang={nameLang}>{name}</span>}
+        </a>
+      </li>
+    ))}
+  </ul>
+</div>
+
+<script>
+  import './language-picker.ts';
+</script>

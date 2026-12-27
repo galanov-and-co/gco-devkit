@@ -127,6 +127,9 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   '.seo',
   'test-results',
   'playwright-report',
+  // The UI library's built Storybook (`visual:build`), and what its page check, comparison and shots write.
+  'storybook-static',
+  '.visual',
 ]);
 
 /**
@@ -152,6 +155,8 @@ export const EXCLUDED_DIR_TAILS: readonly string[] = [
   //  - the mobile app's compiled catalogs and OS strings.
   'src/utils/i18n/catalogs',
   'native-strings',
+  // The types of the UI library's class names (`types:css`, which its type check and Storybook run first).
+  'ui-library/generated',
 ];
 
 /**

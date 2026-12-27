@@ -1,0 +1,25 @@
+---
+/** Loads the font files of a page's language early, so that its first text already has them. It goes in `<head>`. */
+import meeteiMayek from '@fontsource/noto-sans-meetei-mayek/files/noto-sans-meetei-mayek-meetei-mayek-400-normal.woff2?url';
+import nko from '@fontsource/noto-sans-nko/files/noto-sans-nko-nko-400-normal.woff2?url';
+import olChiki from '@fontsource/noto-sans-ol-chiki/files/noto-sans-ol-chiki-ol-chiki-400-normal.woff2?url';
+import tifinagh from '@fontsource/noto-sans-tifinagh/files/noto-sans-tifinagh-tifinagh-400-normal.woff2?url';
+
+interface Props {
+  /** The page's language, such as `en` or `nqo`. */
+  lang: string;
+}
+
+const { lang } = Astro.props;
+
+/** Every other language uses fonts that come with the system. */
+const files: Record<string, string> = {
+  'mni-Mtei': meeteiMayek,
+  nqo: nko,
+  sat: olChiki,
+  zgh: tifinagh,
+};
+const file = files[lang];
+---
+
+{file && <link rel="preload" as="font" type="font/woff2" href={file} crossorigin />}

@@ -1,0 +1,6 @@
+---
+/** The order of the style layers. It goes first in `<head>`, or the component that loads first decides which style wins. */
+import order from './layers.css?raw';
+---
+
+<style is:inline set:html={order}></style>
