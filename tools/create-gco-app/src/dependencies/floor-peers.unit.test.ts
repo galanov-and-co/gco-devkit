@@ -23,36 +23,23 @@ import { NEEDED_FLOORS } from './needed-floors.js';
  */
 const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Record<string, string>> }>> = {
   '@galanov-and-co/config-eslint': {
-    version: '4.1.0',
+    version: '4.1.1',
     peers: {
-      '@eslint-community/eslint-plugin-eslint-comments': '^4.5.0',
       '@eslint/js': '^9.39.0 || ^10.0.0',
       eslint: '^9.39.0 || ^10.0.0',
       'eslint-config-prettier': '^10.1.0',
-      'eslint-plugin-astro': '^3.0.0',
       'eslint-plugin-import-x': '^4.17.1',
-      'eslint-plugin-jsx-a11y': '^6.10.2',
       'eslint-plugin-promise': '^7.2.0',
-      'eslint-plugin-svelte': '^3.0.0',
       globals: '^17.3.0',
       'typescript-eslint': '^8.54.0',
     },
   },
   '@galanov-and-co/config-stylelint': {
-    version: '1.2.0',
+    version: '1.2.1',
     peers: {
-      'browserslist-config-baseline': '^0.5.0',
       'postcss-html': '^1.0.0 || ^2.0.0',
       stylelint: '^17.10.0 || ^18.0.0',
-      'stylelint-config-html': '^1.1.0 || ^2.0.0',
       'stylelint-config-standard': '^40.0.0 || ^41.0.0',
-      'stylelint-declaration-strict-value': '^1.11.1',
-      'stylelint-high-performance-animation': '^2.0.0',
-      'stylelint-no-unsupported-browser-features': '^8.1.1',
-      'stylelint-order': '^8.1.1 || ^9.0.0',
-      'stylelint-plugin-defensive-css': '^2.10.0',
-      'stylelint-plugin-use-baseline': '^1.5.0',
-      'stylelint-use-logical': '^2.1.3',
     },
   },
   '@galanov-and-co/d1-migrate': { version: '2.1.0', peers: {} },
@@ -83,6 +70,10 @@ const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Re
   },
   '@galanov-and-co/openapi-toolkit': { version: '2.2.0', peers: {} },
   '@galanov-and-co/postgres-migrate': { version: '3.2.0', peers: {} },
+  '@galanov-and-co/ui-checks': {
+    version: '0.2.0',
+    peers: { '@axe-core/playwright': '^4.10.0', '@playwright/test': '^1.60.0' },
+  },
 };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

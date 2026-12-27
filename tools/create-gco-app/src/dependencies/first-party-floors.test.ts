@@ -16,15 +16,21 @@ import { NEEDED_FLOORS } from './needed-floors.js';
 const REQUIRED: readonly { name: string; floor: string; because: string; source: string }[] = [
   {
     name: '@galanov-and-co/config-eslint',
-    floor: '4.1.0',
-    because: "the UI library's `eslint.config.js` imports `@galanov-and-co/config-eslint/ui`, from 4.1.0",
+    floor: '4.1.1',
+    because: "the UI library's lint settings are in `@galanov-and-co/config-eslint/ui`, which installs from 4.1.1",
     source: 'configs/eslint/package.json',
   },
   {
     name: '@galanov-and-co/config-stylelint',
-    floor: '1.2.0',
-    because: "the UI library's `stylelint.config.js` imports `@galanov-and-co/config-stylelint/ui-library`, from 1.2.0",
+    floor: '1.2.1',
+    because: "the UI library's rules are in `@galanov-and-co/config-stylelint/ui-library`, which installs from 1.2.1",
     source: 'configs/stylelint/package.json',
+  },
+  {
+    name: '@galanov-and-co/ui-checks',
+    floor: '0.2.0',
+    because: "the UI library's Storybook preview imports `@galanov-and-co/ui-checks/storybook`, from 0.2.0",
+    source: 'packages/ui-checks/package.json',
   },
   {
     name: '@galanov-and-co/i18n-cli',
