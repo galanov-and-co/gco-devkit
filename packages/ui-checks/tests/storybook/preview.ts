@@ -1,10 +1,13 @@
 import type { Preview } from '@storybook/html-vite';
 
+// A test sets it to have a Storybook without a theme switch.
+const oneTheme = 'oneTheme' in window;
+
 const preview: Preview = {
-  initialGlobals: { theme: 'light', text: 'en' },
-  globalTypes: {
-    theme: { toolbar: { items: ['light', { value: 'dark', title: 'Dark' }] } },
-  },
+  initialGlobals: { text: 'en', ...(!oneTheme && { theme: 'light' }) },
+  globalTypes: oneTheme
+    ? {}
+    : { theme: { toolbar: { items: ['light', { value: 'dark', title: 'Dark' }] } } },
   decorators: [
     (story, { globals }) => {
       document.documentElement.dataset['theme'] = String(globals['theme']);

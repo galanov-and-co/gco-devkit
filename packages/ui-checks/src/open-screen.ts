@@ -16,12 +16,17 @@ const NO_MOVEMENT = `*, ::before, ::after { animation-delay: 0s !important; anim
 export interface Opening {
   url: string;
   story: boolean;
+  /** The Storybook has only one theme, so it may lack the setting for it. */
+  oneTheme?: boolean | undefined;
   /** What the page answers, if not 200. */
   status?: number | undefined;
 }
 
 /** Opens a screen and waits until it is complete: its data is drawn, its fonts and images are there. Throws if it doesn't open. */
-export async function openScreen(page: Page, { url, story, status = 200 }: Opening): Promise<void> {
+export async function openScreen(
+  page: Page,
+  { url, story, oneTheme = false, status = 200 }: Opening,
+): Promise<void> {
   await page.addInitScript(
     (css) => {
       const sheet = new CSSStyleSheet();
@@ -35,7 +40,7 @@ export async function openScreen(page: Page, { url, story, status = 200 }: Openi
   const { pathname, search } = new URL(url);
   if (response?.status() !== status)
     throw new Error(`${pathname}${search} answers ${response?.status()}, not ${status}`);
-  if (story) await waitForStory(page, url);
+  if (story) await waitForStory(page, url, oneTheme);
   // Neither wait is enough alone: a page can go quiet before it draws its data, and a script can mark the page late.
   await page.waitForLoadState('networkidle', { timeout: PATIENCE_MS }).catch(() => undefined);
   await page
@@ -51,7 +56,7 @@ export async function openScreen(page: Page, { url, story, status = 200 }: Openi
 }
 
 /** A story that crashed or draws nothing leaves an empty page, which every later check would pass. */
-async function waitForStory(page: Page, url: string): Promise<void> {
+async function waitForStory(page: Page, url: string, oneTheme: boolean): Promise<void> {
   await page.waitForFunction(
     () => {
       const preview = (window as { __STORYBOOK_PREVIEW__?: { currentRender?: { phase?: string } } })
@@ -78,6 +83,7 @@ async function waitForStory(page: Page, url: string): Promise<void> {
   await checkSettings(
     page,
     settings.map((setting) => setting.split(':') as [string, string]),
+    oneTheme,
   );
 }
 
@@ -93,7 +99,11 @@ interface StorybookWindow {
 }
 
 /** Storybook ignores a setting it doesn't know, and every story would be checked in the same theme and text. */
-async function checkSettings(page: Page, settings: [name: string, value: string][]): Promise<void> {
+async function checkSettings(
+  page: Page,
+  settings: [name: string, value: string][],
+  oneTheme: boolean,
+): Promise<void> {
   const { taken, offered } = await page.evaluate(() => {
     const store = (window as StorybookWindow).__STORYBOOK_PREVIEW__?.storyStoreValue;
     const types = Object.entries(store?.projectAnnotations.globalTypes ?? {});
@@ -108,6 +118,7 @@ async function checkSettings(page: Page, settings: [name: string, value: string]
     };
   });
   for (const [name, value] of settings) {
+    if (name === 'theme' && oneTheme && !(name in taken)) continue;
     if (taken[name] !== value)
       throw new Error(
         `the Storybook has no toolbar setting ${name} with ${value}, only ${Object.keys(taken).join(', ')}`,

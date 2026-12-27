@@ -143,9 +143,10 @@ export const checks: Checks = {
 
 `visual:build` is `storybook build`, and there is no `screens.yaml`; in change files a story is `component-menu/open`,
 from its id `component-menu--open`. The Storybook needs two toolbar settings: `theme` with the values above, and `text`
-with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A Storybook without them, or whose toolbar lists other
-values, fails. The page check also fails for a component in `src/components` without a story, and for a story that
-crashes or shows nothing. A link laid out as text may be small, because a story shows it without its sentence.
+with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A library with one entry in `themes` needs no `theme` setting.
+Any other Storybook without them, or whose toolbar lists other values, fails. The page check also fails for a component
+in `src/components` without a story, and for a story that crashes or shows nothing. A link laid out as text may be
+small, because a story shows it without its sentence.
 
 ## Class names as types
 

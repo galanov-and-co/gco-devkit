@@ -7,7 +7,7 @@ import { difference } from './picture.ts';
 import { COMPARED, DECLARATIONS, RESULT, type Compared, type Result } from './report.ts';
 import { readScreens, type Screen } from './screens.ts';
 import { BRANCH_PORT, MAIN_PORT } from './servers.ts';
-import { branchSide, mainSide, type Checks, type Side } from './settings.ts';
+import { branchSide, hasOneTheme, mainSide, type Checks, type Side } from './settings.ts';
 import { dropped, shots } from './views.ts';
 
 /** A page that still changes after this many pictures never stands still. */
@@ -18,6 +18,7 @@ export interface Picture {
   language: string;
   status: number | undefined;
   story: boolean;
+  oneTheme: boolean;
 }
 
 /**
@@ -96,6 +97,7 @@ export function pictures(screen: Screen, { checks }: Side, port: number): Map<st
         language,
         status: screen.status,
         story: checks.screens === 'stories',
+        oneTheme: hasOneTheme(checks),
       },
     ]),
   );
@@ -148,12 +150,12 @@ async function compare(
 export async function openForPicture(
   browser: Browser,
   device: DeviceName,
-  { url, language, status, story }: Picture,
+  { url, language, status, story, oneTheme }: Picture,
 ): Promise<Page> {
   const context = await browser.newContext({ ...DEVICES[device], locale: language });
   const page = await context.newPage();
   await page.route((address) => address.protocol.startsWith('http'), waitForFonts);
-  await openScreen(page, { url, status, story });
+  await openScreen(page, { url, status, story, oneTheme });
   return page;
 }
 

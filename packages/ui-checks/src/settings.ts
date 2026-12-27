@@ -20,12 +20,15 @@ export type Checks = Settings &
         languages: string[];
       }
     | {
-        /** The stories of a built Storybook, whose toolbar has the settings `theme` and `text`. */
+        /** The stories of a built Storybook, whose toolbar has the settings `text` and, for more than one theme, `theme`. */
         screens: 'stories';
         /** The values of `theme`, the main one first. */
         themes: [string, ...string[]];
       }
   );
+
+export const hasOneTheme = (checks: Checks) =>
+  checks.screens === 'stories' && checks.themes.length === 1;
 
 /** One build to open, with the list of screens that belongs to it. */
 export interface Side {

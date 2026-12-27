@@ -373,3 +373,36 @@ test('stories are compared in every theme', () => {
   expect(report['Removed']).toContain('samples/fading');
   expect(report['Not compared']).toContain('the story crashed: no such option');
 });
+
+test('a Storybook with one theme needs no theme switch, one with two does', () => {
+  const stories = join(PACKAGE, 'tests/.stories');
+  const project = new Project(`screens: 'stories', themes: ['light']`, {
+    'src/components/Good.svelte': '',
+  });
+  cpSync(stories, join(project.folder, 'site'), { recursive: true });
+  const { v, entries } = JSON.parse(readFileSync(join(stories, 'index.json'), 'utf8')) as {
+    v: number;
+    entries: Record<string, object>;
+  };
+  const good = { ...entries['samples--good'], componentPath: './src/components/Good.svelte' };
+  project.write({
+    'site/index.json': JSON.stringify({ v, entries: { 'samples--good': good } }),
+    'site/iframe.html': readFileSync(join(stories, 'iframe.html'), 'utf8').replace(
+      '<head>',
+      '<head><script>window.oneTheme = true</script>',
+    ),
+  });
+  project.commit('stories');
+  project.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  project.buildBoth();
+  for (const check of ['page-check', 'compare']) {
+    const { output, failed } = project.playwright('test', check);
+    expect(failed, output).toBe(false);
+  }
+
+  project.write({
+    'visual/checks.ts': settingsFile(`screens: 'stories', themes: ['light', 'dark']`),
+  });
+  const { output } = project.playwright('test', 'page-check');
+  expect(output).toContain('the Storybook has no toolbar setting theme with dark');
+});

@@ -4,7 +4,7 @@ import { findUnchecked } from './completeness.ts';
 import { findProblems } from './find-problems.ts';
 import { readScreens } from './screens.ts';
 import { BRANCH_PORT } from './servers.ts';
-import { branchSide, type Checks } from './settings.ts';
+import { branchSide, hasOneTheme, type Checks } from './settings.ts';
 import { VIEWS, visits, wantsEveryLanguage } from './views.ts';
 
 /** Defines one test per screen, view and language, which lists everything wrong with the page. */
@@ -29,6 +29,7 @@ export function pageCheck(checks: Checks): void {
           url: `http://127.0.0.1:${BRANCH_PORT}${address}`,
           status: screen.status,
           story: checks.screens === 'stories',
+          oneTheme: hasOneTheme(checks),
         };
         const problems = await findProblems(await context.newPage(), opening, {
           target,
