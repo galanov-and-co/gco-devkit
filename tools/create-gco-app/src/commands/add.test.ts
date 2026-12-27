@@ -18,6 +18,7 @@ import { ADD_RELEASE_DEPS_PENDING_NOTICE, registerAdd } from './add.js';
 
 vi.mock('../add.js', async (importOriginal) => ({
   assertAddress: (await importOriginal<typeof import('../add.js')>()).assertAddress,
+  SMOKE_TEST: (await importOriginal<typeof import('../add.js')>()).SMOKE_TEST,
   ADD_BINDING_USAGE: 'add binding <usage>',
   addBinding: vi.fn(),
   addComponent: vi.fn(),
@@ -173,6 +174,13 @@ describe('add — the codegen notice on stderr', () => {
     expect(await warnedBy('worker', 'api', { keptDevProxies })).toBe(
       "\nLeft as they are, since you had edited them: add the new API's prefix to each by hand.\n" +
         `  ${keptDevProxies[0]}\n`,
+    );
+  });
+
+  it('a starter smoke test that was edited: named as left alone, with what to do', async () => {
+    expect(await warnedBy('website', 'main', { smokeTest: 'kept' })).toBe(
+      '\nLeft as it is, since you had edited it: bring it up to date with the new website by hand.\n' +
+        '  e2e/smoke.e2e.test.ts\n',
     );
   });
 
@@ -398,15 +406,15 @@ describe('add website --domain', () => {
       openapiConfigChanged: false,
       removedBuildOutput: [],
       removedFiles: [],
-      staleAfterRebase: ['e2e/smoke.e2e.test.ts'],
+      staleAfterRebase: ['e2e/helpers/websites.ts'],
       workerRoutesToAdd: [],
       catalogChanges: [],
     } as unknown as AddComponentResult);
     const r = await runAdd('website', 'account', '--domain', 'account.example.org');
     expect(r.exitCode).toBe(0);
     expect(addComponent).toHaveBeenCalledExactlyOnceWith('website', 'account', { domain: 'account.example.org' });
-    // Named with no re-render: the second website moved the first one's host in the stack.
-    expect(console.warn).toHaveBeenCalledWith('  e2e/smoke.e2e.test.ts');
+    // Named with no re-render: the helper reads no domain.
+    expect(console.warn).toHaveBeenCalledWith('  e2e/helpers/websites.ts');
   });
 
   it('names the Worker routes the website’s own host still lacks', async () => {

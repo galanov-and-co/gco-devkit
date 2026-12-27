@@ -23,6 +23,7 @@ import {
   addI18nNotice,
   addSchema,
   ensureDockerIgnoreEntries,
+  SMOKE_TEST,
   workerRoutesNotice,
 } from './add.js';
 import { createProject } from './create.js';
@@ -421,33 +422,78 @@ describe('addComponent — a second website rebases the first', () => {
     expect(result.rebasedFiles).toContain('website/main/astro.config.ts');
   });
 
-  it('names the user-owned e2e smoke test as stale instead of rewriting it', async () => {
-    // `e2e/smoke.e2e.test.ts` navigates to the website's base and is rendered
-    // once at create time, so the transition invalidates it — but it is a
-    // starter test the user extends, not a generated config. Reverting it to
-    // template state would be a worse failure than a stale path.
+  it('updates the starter smoke test for each component it covers, and keeps an edited one', async () => {
+    const projectRoot = path.join(tmpDir, 'app');
     await createProject({
       projectName: 'test-project',
       org: 'test-org',
       domain: 'test.example.com',
-      targetDir: path.join(tmpDir, 'app'),
-      components: { website: ['main'] },
+      targetDir: projectRoot,
+      components: {},
       databases: {},
       install: false,
       git: false,
       seedWiki: false,
     });
+    const smokePath = path.join(projectRoot, SMOKE_TEST);
+    const empty = await readText(smokePath);
+    expect(empty).toContain('test.skip(');
+
+    expect((await addComponent('go', 'server', { projectRoot, skipGoModTidy: true })).smokeTest).toBe('updated');
+    expect(await readText(smokePath)).toContain("request.get('/server/health')");
+
+    // A project whose Go service came while `add` left this file alone.
+    await writeFile(smokePath, empty, 'utf-8');
+    expect((await addComponent('website', 'main', { projectRoot })).smokeTest).toBe('updated');
+    const updated = await readText(smokePath);
+    expect(updated).toContain("page.goto('/en/')");
+    expect(updated).toContain("request.get('/server/health')");
+    expect(updated).not.toContain('test.skip(');
+
+    // The second website moves the first one's address.
+    const edited = `${updated}// ours\n`;
+    await writeFile(smokePath, edited, 'utf-8');
+    expect((await addComponent('website', 'admin', { projectRoot })).smokeTest).toBe('kept');
+    expect(await readText(smokePath)).toBe(edited);
+    // A third changes nothing there.
+    expect((await addComponent('website', 'docs', { projectRoot })).smokeTest).toBeUndefined();
+  }, 120_000);
+
+  it('brings back only the peer allowance a website needs, with its comment, and keeps one the project has', async () => {
     const projectRoot = path.join(tmpDir, 'app');
-    const smokePath = path.join(projectRoot, 'e2e', 'smoke.e2e.test.ts');
+    await createProject({
+      projectName: 'test-project',
+      org: 'test-org',
+      domain: 'test.example.com',
+      targetDir: projectRoot,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+    const rendered = await readText(wsPath);
+    const block = /^peerDependencyRules:\n(?: .*\n)+/m.exec(rendered)![0];
+    // What the weekly job leaves of a project with no website.
+    const without = rendered.replace(block, '');
+    const allowances = async (): Promise<unknown> =>
+      (parseYaml(await readText(wsPath)) as { peerDependencyRules?: { allowedVersions: unknown } }).peerDependencyRules
+        ?.allowedVersions;
 
-    expect(await readText(smokePath)).toContain("page.goto('/en/')");
+    await writeFile(wsPath, without, 'utf-8');
+    await addComponent('go', 'server', { projectRoot, skipGoModTidy: true });
+    expect(await allowances()).toBeUndefined();
 
-    const result = await addComponent('website', 'admin', { projectRoot });
+    await addComponent('website', 'main', { projectRoot });
+    expect(await allowances()).toEqual({ 'eslint-plugin-jsx-a11y>eslint': '10' });
+    const restored = /^peerDependencyRules:\n(?: .*\n)+/m.exec(await readText(wsPath))![0];
+    expect(restored).toContain('RETIRE: ');
+    expect(block.startsWith(restored)).toBe(true);
 
-    expect(result.staleAfterRebase).toEqual(['e2e/smoke.e2e.test.ts']);
-    // Named, not rewritten.
-    expect(result.rebasedFiles).not.toContain('e2e/smoke.e2e.test.ts');
-    expect(await readText(smokePath)).toContain("page.goto('/en/')");
+    await writeFile(wsPath, (await readText(wsPath)).replace(restored, restored.replace("'10'", "'10 || 11'")), 'utf-8');
+    await addComponent('website', 'admin', { projectRoot });
+    expect(await allowances()).toEqual({ 'eslint-plugin-jsx-a11y>eslint': '10 || 11' });
   }, 120_000);
 
   it('gives an added worker its own smoke test, and touches no e2e file the project has', async () => {
@@ -730,8 +776,9 @@ describe('addComponent — a website with a domain of its own', () => {
     expect(await basePair(projectRoot, 'account')).toEqual({ base: '/', outDir: 'dist/' });
     expect(result.rebasedFiles).toEqual([]);
     expect(result.removedFiles).toEqual([]);
+    expect(result.staleAfterRebase).toEqual([]);
     // The stack now serves each website on `<name>.localhost`, so the smoke test's `/` no longer reaches `main`.
-    expect(result.staleAfterRebase).toEqual(['e2e/smoke.e2e.test.ts']);
+    expect(result.smokeTest).toBe('updated');
 
     const spec = (await readJson(path.join(projectRoot, '.gco.spec.json'))) as {
       components: Record<string, unknown>[];
@@ -5125,6 +5172,15 @@ describe('add website refuses before its first write, keeping the first website\
         await writeFile(wsPath, stringifyYaml({ ...workspace, overrides: ['not-a-map'] }), 'utf-8');
       },
       refusal: /`overrides` is not a mapping/,
+    },
+    {
+      check: 'the peer allowances',
+      trigger: async () => {
+        const wsPath = path.join(tmpDir, 'pnpm-workspace.yaml');
+        const workspace = parseYaml(await readText(wsPath)) as Record<string, unknown>;
+        await writeFile(wsPath, stringifyYaml({ ...workspace, peerDependencyRules: ['not-a-map'] }), 'utf-8');
+      },
+      refusal: /`peerDependencyRules` is not a mapping/,
     },
     {
       check: 'the workflow files',

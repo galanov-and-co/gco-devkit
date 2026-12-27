@@ -1491,7 +1491,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     );
 
     expect((error as Error).message).toBe(
-      `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+      `${wsPath}: \`overrides\` is not a mapping, so the scaffold's entries cannot be added to it.`,
     );
     expect(await fileExists(path.join(targetDir, 'edge'))).toBe(false);
     expect(await readText(wsPath)).toBe(wsBefore);
@@ -1538,7 +1538,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
           expect(parsed.overrides).toEqual(ESLINT_FLOORS);
         } else {
           expect((result as Error).message).toBe(
-            `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+            `${wsPath}: \`overrides\` is not a mapping, so the scaffold's entries cannot be added to it.`,
           );
           expect(parsed.overrides).toBe('not-a-mapping');
         }
@@ -1609,7 +1609,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     }).catch((err: unknown) => err);
 
     expect((error as Error).message).toBe(
-      `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+      `${wsPath}: \`overrides\` is not a mapping, so the scaffold's entries cannot be added to it.`,
     );
     expect(await fileExists(path.join(targetDir, 'website'))).toBe(false);
     expect(await readText(wsPath)).toBe(wsBefore);
