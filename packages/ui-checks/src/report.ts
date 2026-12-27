@@ -108,13 +108,18 @@ export default class ComparisonReport implements Reporter {
     let text = '';
     const biggestFirst = rows.toSorted((a, b) => (b.pixels ?? 0) - (a.pixels ?? 0));
     for (const [screen, views] of Map.groupBy(biggestFirst, (row) => row.screen)) {
+      const repeated: string[] = [];
       const lines = views.flatMap(({ view, pictures }) => {
         const files = pictures
           .filter(({ key }) => !seen.has(key) && seen.add(key))
           .map(({ image }, i) => this.save(`${screen} ${view}${i ? ` ${i + 1}` : ''}`, image));
-        return files.length ? `  - ${view}: ${files.join(', ')}\n` : [];
+        if (files.length) return `  - ${view}: ${files.join(', ')}\n`;
+        repeated.push(view);
+        return [];
       });
       const { pixels, change } = views[0]!;
+      if (lines.length && repeated.length)
+        lines.push(`  - only changes already listed: ${repeated.join(', ')}\n`);
       if (lines.length)
         text += `- ${screen}${pixels ? `, up to ${pixels} pixels` : ''}${change ? `, "${change}"` : ''}\n${lines.join('')}`;
       else again.push(screen);

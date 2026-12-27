@@ -14,10 +14,14 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 
-/** Serves a build: the pages in its `site.json`, in every language, or else its files, as a built Storybook has them. */
+/**
+ * Serves a build: the pages in its `site.json`, in every language, or else its files, as a built Storybook has them. Like
+ * `astro preview`, it answers only below the base path.
+ */
 export async function startServer(
   build: string,
   port = 0,
+  base = '/',
 ): Promise<{ url: string } & AsyncDisposable> {
   const site = join(build, 'site.json');
   const pages = existsSync(site)
@@ -25,7 +29,13 @@ export async function startServer(
     : undefined;
   const server = createServer((request, response) => {
     void (async () => {
-      const { pathname } = new URL(request.url!, 'http://localhost');
+      const { pathname: requested } = new URL(request.url!, 'http://localhost');
+      const root = base.replace(/\/$/, '');
+      if (!requested.startsWith(`${root}/`)) {
+        response.writeHead(404).end();
+        return;
+      }
+      const pathname = requested.slice(root.length);
       const [, language, path] = /^\/([^/]+)(\/.*)$/.exec(pathname) ?? [];
       if (pathname.startsWith('/moved/')) {
         // As many servers do, with a short page for people.
@@ -62,6 +72,7 @@ export async function startServer(
 }
 
 if (import.meta.main) {
-  const [build, port] = process.argv.slice(2);
-  await startServer(build!, Number(port));
+  const [build, port, base] = process.argv.slice(2);
+  if (!base) throw new Error('There is no $BASE');
+  await startServer(build!, Number(port), base);
 }

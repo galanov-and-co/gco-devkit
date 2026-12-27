@@ -44,6 +44,20 @@ The repository-structure reference and all shared knowledge now live in the cent
 | `@galanov-and-co/capture-animation`      | `tools/capture-animation/`       | Browser animation capture utility                          |
 | `@galanov-and-co/gco-doctor`             | `tools/gco-doctor/`              | Project compliance and production-readiness checker        |
 
+## Installing a Package
+
+The packages are on GitHub Packages, not on the public npm registry. Add the registry to the project's `.npmrc`:
+
+```ini
+@galanov-and-co:registry=https://npm.pkg.github.com
+```
+
+and a classic GitHub token with the scope `read:packages` to your own `~/.npmrc`:
+
+```ini
+//npm.pkg.github.com/:_authToken=<token>
+```
+
 ## Publishing Initial Versions
 
 The release workflow (Release Please) handles subsequent releases automatically. For the **initial publish** of each

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 
-import type { Side } from './settings.ts';
+import { basePath, type Checks, type Side } from './settings.ts';
 
 /** One thing to open: a page in one state, or one story. */
 export interface Screen {
@@ -44,6 +44,8 @@ export function readPages(file: string): Screen[] {
     if (unknown.length)
       throw new Error(`${file}: ${name} has the unknown setting ${unknown.join(', ')}`);
     if (!path?.startsWith('/')) throw new Error(`${file}: ${name} needs a path that starts with /`);
+    // `account` in a change file covers `account/default`, so it would cover a page `account/security` too.
+    if (name.includes('/')) throw new Error(`${file}: ${name} can't have a / in its name`);
     return states.map((entry) => {
       const [state, query] =
         typeof entry === 'string'
@@ -81,8 +83,9 @@ function readStories(build: string): Screen[] {
     .map(({ id }) => ({ id: id.replace('--', '/'), path: `/iframe.html?id=${id}&viewMode=story` }));
 }
 
-/** The address of a page in one language: `/sign-in` in German is `/de/sign-in`. */
-export const pageAddress = ({ path }: Screen, language: string): string => `/${language}${path}`;
+/** The address of a page in one language: `/sign-in` in German is `/de/sign-in`, below the base path of the site. */
+export const pageAddress = ({ path }: Screen, language: string, checks: Checks): string =>
+  `${basePath(checks)}/${language}${path}`;
 
 /** The address of a story, with its text and theme. */
 export const storyAddress = ({ path }: Screen, text: string, theme: string): string =>
