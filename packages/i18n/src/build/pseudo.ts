@@ -15,30 +15,18 @@
  */
 import { parse } from '@formatjs/icu-messageformat-parser';
 
+import { ACCENTED, MIRRORED, bracketAndPad, forceRightToLeft, markRightToLeft } from '../pseudo/transform.js';
+import type { PseudoTag } from '../pseudo/transform.js';
 import { rewriteLiterals } from './literals.js';
 import type { Located, Span } from './literals.js';
 
-/** Two U+2063 INVISIBLE SEPARATOR characters: invisible, so layout tests are unaffected. */
-export const PSEUDO_SENTINEL = '\u2063\u2063';
-
-export type PseudoTag = 'en-XA' | 'ar-XB';
+export { PSEUDO_SENTINEL } from '../pseudo/transform.js';
+export type { PseudoTag } from '../pseudo/transform.js';
 
 export interface PseudoOptions {
   /** Terms left as they are (the spec's `keep`). */
   readonly keep?: readonly string[];
 }
-
-const ACCENTED: Readonly<Record<string, string>> = Object.fromEntries(
-  [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((ch, i) => [
-    ch,
-    [...'åƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ'][i]!,
-  ]),
-);
-const MIRRORED: Readonly<Record<string, string>> = { '(': ')', ')': '(', '[': ']', ']': '[' };
-const PADDING = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen'.split(' ');
-const RLM = '\u200F';
-const RLO = '\u202E';
-const PDF = '\u202C';
 
 const PLURAL = 6;
 
@@ -94,8 +82,8 @@ export function pseudoLocalize(message: string, tag: PseudoTag, options: PseudoO
   const keep = options.keep ?? [];
   if (tag === 'ar-XB') {
     const selected = without(message, unselectedSpans(message, parse(message, { captureLocation: true }), tag));
-    const body = rewriteLiterals(selected, (text) => (text.trim() === '' ? text : `${RLO}${mapText(text, (ch) => MIRRORED[ch] ?? ch, keep)}${PDF}`));
-    return `${PSEUDO_SENTINEL}${RLM}${body}${RLM}`;
+    const body = rewriteLiterals(selected, (text) => (text.trim() === '' ? text : forceRightToLeft(mapText(text, (ch) => MIRRORED[ch] ?? ch, keep))));
+    return markRightToLeft(body);
   }
   let letters = 0;
   const body = rewriteLiterals(message, (text) =>
@@ -110,11 +98,5 @@ export function pseudoLocalize(message: string, tag: PseudoTag, options: PseudoO
       keep,
     ),
   );
-  const words: string[] = [];
-  for (let length = 0, i = 0; length < Math.ceil(letters * 0.3); i += 1) {
-    const word = PADDING[i % PADDING.length]!;
-    words.push(word);
-    length += word.length + 1;
-  }
-  return `${PSEUDO_SENTINEL}[${body}${words.length === 0 ? '' : ` ${words.join(' ')}`}]`;
+  return bracketAndPad(body, letters);
 }
