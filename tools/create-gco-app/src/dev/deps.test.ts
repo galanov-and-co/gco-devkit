@@ -362,6 +362,75 @@ describe('useLocalDeps — writes to pnpm-workspace.yaml (gco-devkit#483)', () =
   });
 });
 
+describe('useLocalDeps — a gco-ui-library checkout beside the project', () => {
+  const UI_LIBRARY = '@galanov-and-co/gco-ui-library';
+
+  it('links the library after the devkit packages, and use-published-deps removes it again', async () => {
+    const consumerRoot = await createConsumerProject();
+    const devkitRoot = await createFixtureDevkit();
+    const dir = await createUiLibrary(path.join(path.dirname(consumerRoot), 'gco-ui-library'));
+
+    const result = await useLocalDeps({ consumerRoot, devkitRoot });
+
+    expect(result.uiLibrary).toEqual({ name: UI_LIBRARY, dir });
+    expect(result.linked).toHaveLength(3);
+    const overrides = await readWorkspaceOverrides(consumerRoot);
+    expect(Object.keys(overrides)).toHaveLength(4);
+    expect(overrides[UI_LIBRARY]).toBe('link:../gco-ui-library/packages/ui-library');
+
+    expect((await usePublishedDeps({ consumerRoot })).removed).toContain(UI_LIBRARY);
+    expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toBe(COMMENTED_WORKSPACE);
+  });
+
+  it('reports the library and writes nothing under --dry-run', async () => {
+    const consumerRoot = await createConsumerProject();
+    const devkitRoot = await createFixtureDevkit();
+    await createUiLibrary(path.join(path.dirname(consumerRoot), 'gco-ui-library'));
+
+    const result = await useLocalDeps({ consumerRoot, devkitRoot, dryRun: true });
+
+    expect(result.uiLibrary?.name).toBe(UI_LIBRARY);
+    expect(await readText(consumerRoot, 'pnpm-workspace.yaml')).toBe(COMMENTED_WORKSPACE);
+  });
+
+  it.each([
+    ['no checkout', undefined],
+    ['a checkout without the library', null],
+    ['a package of another name there', '@packages/ui-library'],
+  ])('links the devkit packages alone with %s', async (_label, name) => {
+    const consumerRoot = await createConsumerProject();
+    const devkitRoot = await createFixtureDevkit();
+    const checkout = path.join(path.dirname(consumerRoot), 'gco-ui-library');
+    if (name === null) await mkdir(checkout);
+    if (typeof name === 'string') await createUiLibrary(checkout, name);
+
+    const result = await useLocalDeps({ consumerRoot, devkitRoot });
+
+    expect(result.uiLibrary).toBeUndefined();
+    expect(Object.keys(await readWorkspaceOverrides(consumerRoot))).toEqual([
+      '@galanov-and-co/config-typescript',
+      '@galanov-and-co/create-gco-app',
+      '@galanov-and-co/workers-logging',
+    ]);
+  });
+
+  it.each(['gco-ui-library', 'gco-ui-library-worktree-feat-menu'])(
+    'never links the library into its own repository, run from %s',
+    async (folder) => {
+      const parent = await createTempDir();
+      const devkitRoot = await createFixtureDevkit();
+      await createUiLibrary(path.join(parent, 'gco-ui-library'));
+      const consumerRoot = path.join(parent, folder);
+      if (folder !== 'gco-ui-library') await createUiLibrary(consumerRoot);
+
+      const result = await useLocalDeps({ consumerRoot, devkitRoot });
+
+      expect(result.uiLibrary).toBeUndefined();
+      expect(Object.keys(await readWorkspaceOverrides(consumerRoot))).not.toContain(UI_LIBRARY);
+    },
+  );
+});
+
 describe('usePublishedDeps — cleans both locations (gco-devkit#483)', () => {
   it('removes only @galanov-and-co overrides from the workspace file', async () => {
     const consumerRoot = await createConsumerProject({
@@ -536,6 +605,17 @@ async function createFixtureDevkit(): Promise<string> {
   });
 
   return devkitRoot;
+}
+
+/** A `gco-ui-library` checkout at `root`; returns the library's own folder. */
+async function createUiLibrary(
+  root: string,
+  name = '@galanov-and-co/gco-ui-library',
+): Promise<string> {
+  const dir = path.join(root, 'packages', 'ui-library');
+  await mkdir(dir, { recursive: true });
+  await writeJson(path.join(dir, 'package.json'), { name });
+  return dir;
 }
 
 interface ConsumerFixture {

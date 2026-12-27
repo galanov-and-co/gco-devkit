@@ -134,6 +134,30 @@ describe('dev use-local-deps — CLI', () => {
     expect(result.exitCode).toBe(0);
   });
 
+  it.each([true, false])('names the UI library it links only when its checkout is beside the project (%s)', async (present) => {
+    const parent = await realpath(await createTempDir());
+    const root = path.join(parent, 'project');
+    await mkdir(root);
+    await writeFile(path.join(root, '.gco.spec.json'), '{"name":"r"}', 'utf-8');
+    await writeFile(path.join(root, 'package.json'), '{"name":"r"}', 'utf-8');
+    await writeFile(path.join(root, 'pnpm-workspace.yaml'), 'packages: []\n', 'utf-8');
+    const library = path.join(parent, 'gco-ui-library', 'packages', 'ui-library');
+    if (present) {
+      await mkdir(library, { recursive: true });
+      await writeFile(path.join(library, 'package.json'), '{"name":"@galanov-and-co/gco-ui-library"}', 'utf-8');
+    }
+
+    const result = await runCli(['dev', 'use-local-deps', '--devkit-path', DEVKIT_ROOT, '--dry-run'], root);
+
+    expect(result.exitCode).toBe(0);
+    const [linked, ...rest] = result.stdout.trimEnd().split('\n');
+    expect(linked).toMatch(/^Would link \d+ @galanov-and-co\/\* packages to /);
+    expect(rest).toEqual([
+      ...(present ? [`Would link @galanov-and-co/gco-ui-library to ${library}.`] : []),
+      'Run `pnpm install` to materialize the symlinks.',
+    ]);
+  });
+
   it.each([
     ['components only', JSON.stringify({ ...identity, components: [worker] }), 'binds through "databases"'],
     ['databases only', JSON.stringify({ ...identity, databases: [{ type: 'd1', name: 'main', path: 'gone', schemas: [] }] }), 'records path "gone"'],

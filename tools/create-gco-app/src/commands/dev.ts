@@ -69,6 +69,9 @@ export function registerDev(program: Command): void {
         console.log(
           `${verb} ${result.linked.length} @galanov-and-co/* packages to ${result.devkitRoot}.`,
         );
+        if (result.uiLibrary) {
+          console.log(`${verb} ${result.uiLibrary.name} to ${result.uiLibrary.dir}.`);
+        }
         console.log('Run `pnpm install` to materialize the symlinks.');
       } catch (err) {
         console.error(err instanceof Error ? err.message : String(err));
