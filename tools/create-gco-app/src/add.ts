@@ -71,6 +71,8 @@ import {
   assertNamedCatalogsComplete,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
+  ensureWebsitePeerAllowances,
+  assertPeerAllowancesWritable,
 } from './scaffold/project-files/workspace.js';
 import {
   updateCompose,
@@ -217,8 +219,8 @@ async function writePackagesReadme(projectRoot: string): Promise<void> {
 }
 
 /**
- * Write `e2e/<worker>.smoke.e2e.test.ts`, the health check of a public worker `add` brings: `e2e/smoke.e2e.test.ts` is
- * the user's, rendered once at `create`. Returns the files written: none for a worker with no public address, for a
+ * Write `e2e/<worker>.smoke.e2e.test.ts`, the health check of a public worker `add` brings: `e2e/smoke.e2e.test.ts`
+ * covers one worker only, the one `create` had. Returns the files written: none for a worker with no public address, for a
  * project without `e2e/`, and for one that already has the file.
  */
 async function writeWorkerSmokeTest(projectRoot: string, component: Component, context: TemplateContext): Promise<string[]> {
@@ -229,6 +231,39 @@ async function writeWorkerSmokeTest(projectRoot: string, component: Component, c
   const template = path.join(TEMPLATES_DIR, 'components', 'worker', 'smoke.e2e.test.ts.eta');
   await writeFile(dest, await renderTemplate(template, context), 'utf-8');
   return [rel];
+}
+
+/** The starter smoke test: the first website, Go service and worker of the project. */
+export const SMOKE_TEST = 'e2e/smoke.e2e.test.ts';
+
+/**
+ * Render the starter smoke test again when the added component changes it. It is the user's to extend, so one that is
+ * not what the scaffold wrote is kept. That may be for fewer components than the project has: an `add` before this one
+ * left the file alone. A worker with a smoke test of its own is not in it. Returns undefined when there is nothing to
+ * change.
+ */
+async function updateSmokeTest(
+  projectRoot: string,
+  componentsBefore: readonly Component[],
+  context: TemplateContext,
+): Promise<'updated' | 'kept' | undefined> {
+  const dest = path.join(projectRoot, SMOKE_TEST);
+  const current = await readTextOrNull(dest);
+  if (current === null) return undefined;
+  const template = path.join(TEMPLATES_DIR, 'root', `${SMOKE_TEST}.eta`);
+  const render = (components: readonly Component[]): Promise<string> =>
+    renderTemplate(template, {
+      ...context,
+      components: components.filter((c) => !existsSync(path.join(projectRoot, 'e2e', `${c.name}.smoke.e2e.test.ts`))),
+    });
+  const next = await render(context.components);
+  if (current === next || next === (await render(componentsBefore))) return undefined;
+  for (let count = componentsBefore.length; count >= 0; count -= 1) {
+    if (current !== (await render(componentsBefore.slice(0, count)))) continue;
+    await writeFile(dest, next, 'utf-8');
+    return 'updated';
+  }
+  return 'kept';
 }
 
 /** The `openapi-codegen-check` hook's manifest, relative to the project root. */
@@ -432,7 +467,7 @@ export interface AddComponentOptions {
   skipProjectCheck?: boolean;
   /** Skip `gco-i18n sync` (used by createProject(), which syncs once at the end) */
   skipI18nSync?: boolean;
-  /** Skip the worker's own smoke test (createProject() renders `e2e/smoke.e2e.test.ts` from the whole component list) */
+  /** Write no smoke test (createProject() renders `e2e/smoke.e2e.test.ts` from the whole component list) */
   skipSmokeTest?: boolean;
   /** Skip `go mod tidy` for a go component (createProject() passes its `goModTidy: false`) */
   skipGoModTidy?: boolean;
@@ -496,6 +531,11 @@ export interface AddComponentResult {
   rewiredFiles: string[];
   /** The dev proxies this add left as they are, since they were edited: the new API is not in them. */
   keptDevProxies: string[];
+  /**
+   * What this add did to the starter smoke test, which it changes: `updated` it, or `kept` it since it was edited.
+   * Undefined when the added component changes nothing there, or the project has no such file.
+   */
+  smokeTest?: 'updated' | 'kept';
   /**
    * `packages/openapi/config.yaml` differs after this add from before it, created included. It is the
    * `openapi-codegen-check` hook's glob, and `add` runs neither install nor codegen, so the `add` CLI says to run both.
@@ -718,6 +758,7 @@ export async function addComponent(
     allComponentsAfterAdd,
     manifest.spec.databases,
   );
+  if (component.type === 'website') await assertPeerAllowancesWritable(projectRoot);
   const bringsLibrary = bringsUiLibrary(projectRoot, component, manifest.spec.components);
   if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context, bringsLibrary);
 
@@ -758,8 +799,10 @@ export async function addComponent(
       componentFiles.push(...[...modules.keys()].map((rel) => path.join(componentPath, rel)));
     }
 
+    let smokeTest: AddComponentResult['smokeTest'];
     if (!(options.skipSmokeTest ?? false)) {
       componentFiles.push(...(await writeWorkerSmokeTest(projectRoot, component, context)));
+      smokeTest = await updateSmokeTest(projectRoot, manifest.spec.components, context);
     }
 
     // 5a. A second website takes the project off the root base, so the websites
@@ -797,6 +840,7 @@ export async function addComponent(
     // The first component of a root-only project brings the dependency floors
     // `create` would have rendered for it (gco-devkit#593); a no-op once present.
     await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
+    if (component.type === 'website') await ensureWebsitePeerAllowances(projectRoot);
     await applyCatalogPlan(projectRoot, catalogPlan);
     const { keptRouterRules } = await updateCompose(
       projectRoot,
@@ -829,6 +873,7 @@ export async function addComponent(
     return {
       componentFiles,
       keptSpec,
+      smokeTest,
       rebasedFiles,
       removedBuildOutput,
       removedFiles,
@@ -843,6 +888,7 @@ export async function addComponent(
   const {
     componentFiles,
     keptSpec,
+    smokeTest,
     rebasedFiles,
     removedBuildOutput,
     removedFiles,
@@ -865,6 +911,7 @@ export async function addComponent(
     component,
     scaffoldedFiles: componentFiles,
     ...(keptSpec === undefined ? {} : { keptSpec }),
+    ...(smokeTest === undefined ? {} : { smokeTest }),
     workflowFiles,
     rebasedFiles,
     rewiredFiles,
@@ -874,7 +921,7 @@ export async function addComponent(
     removedBuildOutput,
     removedFiles,
     staleAfterRebase: [
-      ...staleAfterRebase(projectRoot, component, manifest.spec.components, rebasedFiles),
+      ...staleAfterRebase(projectRoot, manifest.spec.components, rebasedFiles),
       ...(await staleWebsitesHelper(projectRoot, component)),
       // An edited router rule of the first website still matches the root its base has left.
       ...(keptRouterRules.length > 0 ? ['compose.yaml'] : []),
@@ -964,33 +1011,10 @@ async function workerRoutesToAdd(
 }
 
 /**
- * Files the base transition invalidates that the scaffolder deliberately does
- * NOT rewrite, so the caller can name them instead of leaving them wrong.
- *
- * `e2e/smoke.e2e.test.ts` navigates to the website's base and is rendered once,
- * at `create`, from the root context — `add` never re-renders `e2e/`. When the
- * project goes from one website to two, its `page.goto('/')` stops resolving.
- *
- * It is not on the rewrite list because it is a **starter test the user owns**
- * and is expected to extend; the files in `WEBSITE_BASE_DEPENDENT_ETA` are
- * generated configs. Silently reverting someone's E2E suite to template state is
- * a worse failure than a stale path they were told about.
- *
- * Project-relative RENDERED paths, each derived from `<path>.eta` under
- * `templates/root/`. Unlike `WEBSITE_BASE_DEPENDENT_ETA` these are reported and
- * never re-rendered, so nothing at runtime would notice a renamed template —
- * `website-base.test.ts` is what holds the mapping, by asserting every entry
- * still resolves to a base-dependent root template.
- */
-export const WEBSITE_BASE_STALE_AFTER_REBASE: readonly string[] = [
-  'e2e/smoke.e2e.test.ts',
-];
-
-/**
  * Per-website generated files that become stale when a sole website moves
- * from `/` to `/<name>/`. Unlike the root-level list above, these paths are
- * relative to each existing website because every component owns its own
- * `wrangler.toml` (static mode) or `cloudflare.config.ts` (SSR mode). `public/_headers` is listed only while it survives the
+ * from `/` to `/<name>/`, relative to the website: `wrangler.toml` (static mode)
+ * or `cloudflare.config.ts` (SSR mode). They are the user's, so `add` names them
+ * and rewrites none. `public/_headers` is listed only while it survives the
  * transition, that is when it was edited by hand: an unedited one is deleted
  * (`removeUnchangedSoleWebsiteFiles`), since with several websites the build
  * writes the staging rule and the old file would be served as a public asset.
@@ -1002,38 +1026,18 @@ export const WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
 ];
 
 /**
- * The subset of `WEBSITE_BASE_STALE_AFTER_REBASE` this project actually has, and of
- * `WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE` in each website `rebasedFiles` moved off the root.
- *
- * The root list follows the project's second website, whatever its host: from then on the stack serves each website
- * on `<name>.localhost` (`compose.yaml`), so the smoke test's `/` stops reaching the first one.
- *
- * The user owns these files and may legitimately have deleted or renamed them,
- * so a missing one is dropped rather than reported — and never thrown on:
- * failing `gco add` because someone deleted a starter test would be worse than
- * the silence. The devkit-side failure this guards against (someone renames the
- * TEMPLATE) is caught by `website-base.test.ts`, not here.
+ * The files of `WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE` that exist in each website `rebasedFiles` moved off the
+ * root. The user owns them, so a missing one is dropped, never an error.
  */
 function staleAfterRebase(
   projectRoot: string,
-  added: Component,
   componentsBefore: readonly Component[],
   rebasedFiles: readonly string[],
 ): string[] {
-  const secondWebsite =
-    added.type === 'website' && componentsBefore.filter((c) => c.type === 'website').length === 1;
-  const rootStale = secondWebsite
-    ? WEBSITE_BASE_STALE_AFTER_REBASE.filter((relPath) => existsSync(path.join(projectRoot, relPath)))
-    : [];
-  const rebasedWebsites = componentsBefore.filter(
-    (c) => c.type === 'website' && rebasedFiles.some((file) => file.startsWith(`${c.path}/`)),
-  );
-  const websiteStale = rebasedWebsites.flatMap((website) =>
-    WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE.map((relPath) => path.join(website.path, relPath)).filter((relPath) =>
-      existsSync(path.join(projectRoot, relPath)),
-    ),
-  );
-  return [...rootStale, ...websiteStale];
+  return componentsBefore
+    .filter((c) => c.type === 'website' && rebasedFiles.some((file) => file.startsWith(`${c.path}/`)))
+    .flatMap((website) => WEBSITE_COMPONENT_BASE_STALE_AFTER_REBASE.map((relPath) => path.join(website.path, relPath)))
+    .filter((relPath) => existsSync(path.join(projectRoot, relPath)));
 }
 
 /**

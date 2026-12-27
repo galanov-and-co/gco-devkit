@@ -14,6 +14,8 @@ export default {
   },
   exclude: ['catalogReferences'], // the catalogs are in the project's `pnpm-workspace.yaml`, which it doesn't read here
   ignoreExportsUsedInFile: true,
+  // Written by `pnpm openapi:codegen`, whether a page uses it yet or not.
+  ignore: ['src/generated/**'],
   // The files of the mode this website isn't in, and what `gco-i18n sync` writes.
   ignoreFiles: ['src/config/{modes,templates}/*.ts', 'src/i18n/{catalog,server-t/*}.ts'],
   // No file here names them: another package loads them.
