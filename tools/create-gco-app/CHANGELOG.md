@@ -1,5 +1,25 @@
 # Changelog
 
+## [13.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.0.0...create-gco-app-v13.1.0) (2026-12-27)
+
+
+### Features
+
+* **create-gco-app:** give the website a "not found" page ([#2236](https://github.com/galanov-and-co/gco-devkit/issues/2236)) ([294f9ee](https://github.com/galanov-and-co/gco-devkit/commit/294f9ee08be0c035580f2da88b7fbd2297fc898f))
+* **create-gco-app:** link a local gco-ui-library checkout ([#2237](https://github.com/galanov-and-co/gco-devkit/issues/2237)) ([d91a564](https://github.com/galanov-and-co/gco-devkit/commit/d91a564cd7b149655be9a46d3ec0a71d347f7867))
+* **i18n-cli:** copy and transform texts without a model ([#2244](https://github.com/galanov-and-co/gco-devkit/issues/2244)) ([d49e8f2](https://github.com/galanov-and-co/gco-devkit/commit/d49e8f2b35c3dc3457092edd4df0032858eeb048))
+
+
+### Bug Fixes
+
+* **create-gco-app:** name, notices and checks of an added website ([#2243](https://github.com/galanov-and-co/gco-devkit/issues/2243)) ([54f4514](https://github.com/galanov-and-co/gco-devkit/commit/54f45146a63ca86dd8dbd4fccbf318710d773e25))
+* **create-gco-app:** smoke test, peers and knip of an added website ([#2234](https://github.com/galanov-and-co/gco-devkit/issues/2234)) ([0c0447f](https://github.com/galanov-and-co/gco-devkit/commit/0c0447fd2e4bec12cc9e516b65a1622fac09be86))
+
+
+### Dependencies
+
+* **create-gco-app:** Update first-party pins ([#2228](https://github.com/galanov-and-co/gco-devkit/issues/2228)) ([789b010](https://github.com/galanov-and-co/gco-devkit/commit/789b0108850d7ab82b7519bb3454cc3c360b7a39))
+
 ## [13.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v12.1.0...create-gco-app-v13.0.0) (2026-12-27)
 
 
