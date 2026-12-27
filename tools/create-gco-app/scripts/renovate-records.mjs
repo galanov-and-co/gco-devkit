@@ -104,7 +104,6 @@ export const RECORDS_MAP = Object.freeze([
   { source: `${CGA}/dependencies/go/go.mod`, generated: ['go.mod', '.golangci.yml'] },
   // The preset's regex managers: the scanner images in the root scripts.
   { source: `${CGA}/templates/root/package.json.eta`, generated: ['package.json'] },
-  { source: `${CGA}/templates/components/website/package.json.eta`, generated: ['package.json'] },
   // The npm manager: a plain `package.json`, whose entries are all `catalog:`.
   { source: `${CGA}/templates/components/ui-library/package.json`, generated: ['package.json'] },
   // The preset's corepack manager; the Node `Dockerfile.eta` templates read `corepackVersion`.
