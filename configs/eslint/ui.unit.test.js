@@ -331,6 +331,22 @@ const mistakes = [
     `<!-- eslint-disable-next-line ${NATIVE} -->\n<button>Save</button>\n`,
     'Give the reason',
   ],
+  [
+    'box that only a mouse can click, page',
+    'svelte/valid-compile',
+    'page',
+    'a.svelte',
+    '<div role="button" tabindex="0" onclick={() => {}}>Hi</div>\n',
+    'a11y_click_events_have_key_events',
+  ],
+  [
+    'box that only a mouse can click, library',
+    'svelte/valid-compile',
+    'library',
+    'a.svelte',
+    '<div role="button" tabindex="0" onclick={() => {}}>Hi</div>\n',
+    'a11y_click_events_have_key_events',
+  ],
 ];
 
 describe('planted mistakes', () => {
@@ -391,7 +407,7 @@ describe('good files', () => {
       'Svelte component',
       'library',
       'button/Button.svelte',
-      script("import { onMount } from 'svelte';\nonMount(() => {});"),
+      `${script("import { onMount } from 'svelte';\nonMount(() => {});")}\n<!-- svelte-ignore a11y_autofocus -- the search box is the page -->\n<input autofocus />\n`,
     ],
     ['story', 'library', 'button/button.stories.ts', "import '@storybook/svelte-vite';\n"],
   ]) {
