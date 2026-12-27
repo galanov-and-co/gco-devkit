@@ -32,10 +32,19 @@ import { locales, textIn } from '../../locales.ts';
 
 export const getStaticPaths = () => locales.map((locale) => ({ params: { locale } }));
 const { locale } = Astro.params;
+const title = textIn(locale, { en: 'Sign in', de: 'Anmelden' });
 ---
 
+<!doctype html>
 <html lang={locale} dir={locale === 'ar-XB' ? 'rtl' : 'ltr'}>
-  <h1>{textIn(locale, { en: 'Sign in', de: 'Anmelden' })}</h1>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{title}</title>
+  </head>
+  <body style="font-family: system-ui">
+    <main><h1>{title}</h1></main>
+  </body>
 </html>
 ```
 
@@ -43,7 +52,7 @@ The packages are on GitHub Packages, which
 [needs a token](https://github.com/galanov-and-co/gco-devkit#installing-a-package).
 
 ```bash
-pnpm add -D @galanov-and-co/ui-checks @playwright/test @axe-core/playwright
+pnpm add -D @galanov-and-co/ui-checks @galanov-and-co/i18n @playwright/test @axe-core/playwright
 pnpm exec playwright install chromium
 ```
 
@@ -55,7 +64,7 @@ import type { Checks } from '@galanov-and-co/ui-checks';
 
 export const checks: Checks = {
   screens: 'pages',
-  languages: ['en', 'de', 'th'], // the site's own, without en-XA and ar-XB
+  languages: ['en', 'de'], // the site's own, without en-XA and ar-XB
   build: 'dist', // the folder visual:build writes
   // Serves the folder in $BUILD at the port in $PORT, with the site's 404 page.
   serve: 'astro preview --outDir $BUILD --port $PORT --host 127.0.0.1 --ignore-lock',
@@ -96,7 +105,13 @@ served from its old path. If `base` differs from the one in `astro.config.ts`, t
 
 ```yaml
 # visual/screens.yaml
-home: { path: / } # opens /en/, /en-XA/ and so on
+sign-in: { path: /sign-in } # opens /en/sign-in, /en-XA/sign-in and so on
+```
+
+The list can say more about a page:
+
+```yaml
+home: { path: / } # opens /en/
 sign-in:
   path: /sign-in
   states:
@@ -187,8 +202,10 @@ the test languages, from this package:
 // .storybook/preview.ts
 import { pseudoText } from '@galanov-and-co/i18n/pseudo';
 import { storySettings } from '@galanov-and-co/ui-checks/storybook';
+import { definePreview } from '@storybook/svelte-vite'; // or your framework's
 
 export default definePreview({
+  addons: [],
   ...storySettings({ themes: ['light', 'dark'], pseudoText }),
 });
 ```
