@@ -38,8 +38,10 @@ export async function findProblems(
   };
   page.on('response', (response) => {
     const type = response.request().resourceType();
-    if (response.status() >= 400) missing(response.request(), response.status());
+    const status = response.status();
+    if (status >= 400) missing(response.request(), status);
     else if (
+      status < 300 && // a redirect may come with a page, and the file follows
       NEVER_A_PAGE.includes(type) &&
       response.headers()['content-type']?.startsWith('text/html')
     )
@@ -283,10 +285,34 @@ function measure({
     ['inline', 'contents'].includes(getComputedStyle(element).display) && element.parentElement
       ? blockOf(element.parentElement)
       : element;
+  /** A story shows a link without its sentence, so only its looks tell that it belongs in one. */
+  const looksLikeText = (link: Element) => {
+    const parts = [link, ...link.querySelectorAll('*')];
+    const hasWords = parts.some((part) => {
+      const { width, height } = part.getBoundingClientRect();
+      const own = [...part.childNodes].filter(({ nodeType }) => nodeType === Node.TEXT_NODE);
+      return width > 1 && height > 1 && own.some((text) => /[\p{L}\p{N}]/u.test(text.textContent!));
+    });
+    return (
+      hasWords &&
+      parts.every((part) => {
+        const style = getComputedStyle(part);
+        const edges = ['top', 'right', 'bottom', 'left'].flatMap((side) => [
+          style.getPropertyValue(`padding-${side}`),
+          style.getPropertyValue(`border-${side}-width`),
+        ]);
+        return (
+          style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          style.backgroundImage === 'none' &&
+          edges.every((edge) => parseFloat(edge) === 0)
+        );
+      })
+    );
+  };
   /** Words around the link in the same block. Other links and signs between them don't make a sentence. */
   const isInSentence = (link: Element) => {
     if (!link.matches('a') || getComputedStyle(link).display !== 'inline') return false;
-    if (story) return true; // a story shows the link without its sentence
+    if (story) return looksLikeText(link);
     const block = blockOf(link);
     const words = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     for (let node = words.nextNode(); node; node = words.nextNode()) {

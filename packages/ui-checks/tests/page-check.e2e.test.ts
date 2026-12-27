@@ -116,6 +116,8 @@ test.describe('stories', () => {
     ['crashed', /^doesn't open: the story crashed: no such option/],
     ['small-button', /^small target: 28x28 <button\.tiny>/],
     ['button-link', /^small target: \d+x\d+ <a\.tiny>/],
+    ['inline-button-link', /^small target: \d+x\d+ <a\.tiny>/],
+    ['icon-link', /^small target: \d+x\d+ <a\.tiny>/],
   ] as const)
     test(`finds: ${story} story`, async ({ browser }) => {
       expect(await checkStory(browser, story)).toEqual(

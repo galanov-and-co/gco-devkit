@@ -28,3 +28,10 @@ export const TextLink: StoryObj = { render: () => '<a href="#more">Read more</a>
 export const ButtonLink: StoryObj = {
   render: () => '<a href="#more" class="tiny" style="display: inline-block">Read more</a>',
 };
+export const InlineButtonLink: StoryObj = {
+  render: () => '<a href="#buy" class="tiny" style="background: #ddd; padding: 2px 6px">Buy</a>',
+};
+export const IconLink: StoryObj = {
+  render: () =>
+    '<a href="#buy" class="tiny" aria-label="Buy"><svg width="20" height="20"><circle cx="10" cy="10" r="8" /></svg></a>',
+};

@@ -61,6 +61,10 @@ export default class ComparisonReport implements Reporter {
 
   /** What belongs to no test, such as a server that doesn't start. Without it, a part that compared nothing would go unnoticed. */
   onError({ message, value }: TestError): void {
+    // The page check has no part in this report. Without a server, only the command tells which check it is.
+    const names = (file: string) =>
+      process.argv.slice(2).some((argument) => argument.includes(file));
+    if (names('page-check') && !names('compare')) return;
     this.failures.push(`- ${plain(message ?? value)}\n`);
   }
 

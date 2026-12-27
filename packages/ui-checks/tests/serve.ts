@@ -27,7 +27,12 @@ export async function startServer(
     void (async () => {
       const { pathname } = new URL(request.url!, 'http://localhost');
       const [, language, path] = /^\/([^/]+)(\/.*)$/.exec(pathname) ?? [];
-      if (pathname === '/data') {
+      if (pathname.startsWith('/moved/')) {
+        // As many servers do, with a short page for people.
+        response
+          .writeHead(302, { location: pathname.slice(6), 'content-type': 'text/html' })
+          .end('Moved');
+      } else if (pathname === '/data') {
         await delay(Math.random() * 400);
         response.setHeader('content-type', 'application/json').end('{}');
       } else if (pages && language && path) {
