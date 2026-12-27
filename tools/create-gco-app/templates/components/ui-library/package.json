@@ -26,7 +26,7 @@
     "lint:all": "pnpm lint:css && pnpm lint:code && pnpm lint:types && pnpm lint:unused",
     "lint:css": "stylelint \"src/**/*.{css,astro,svelte}\" --max-warnings 0",
     "lint:code": "eslint . --max-warnings 0",
-    "lint:types": "pnpm types:css && astro check && svelte-check --tsconfig ./tsconfig.json",
+    "lint:types": "pnpm types:css && astro check && svelte-check --tsconfig ./tsconfig.json --threshold error",
     "lint:unused": "knip",
     "test:components": "playwright test",
     "visual:build": "pnpm types:css && storybook build --quiet",
