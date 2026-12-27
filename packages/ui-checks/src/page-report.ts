@@ -2,7 +2,15 @@ import type { Reporter, TestCase, TestError, TestResult } from '@playwright/test
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { firstLine, githubError, PAGE_REPORT, read, REPORTS, type Compared } from './report.ts';
+import {
+  firstLine,
+  githubError,
+  PAGE_REPORT,
+  read,
+  REPORTS,
+  shorten,
+  type Compared,
+} from './report.ts';
 
 /** On every test of the page check, and what it found. Annotations also reach the joined report of several machines. */
 export const CHECKED = 'ui-checks: checked';
@@ -15,8 +23,6 @@ interface Cause {
   pages: Map<string, string[]>;
 }
 
-/** Pages and views to name before "and 3 more". */
-const MOST_NAMES = 5;
 /** GitHub shows ten per step. One is left for the comparison. */
 const MOST_ANNOTATIONS = 9;
 
@@ -75,17 +81,15 @@ export default class PageReport implements Reporter {
   }
 }
 
-/** The kind of problem and its element. The measure and the quoted text differ by page and language. */
+/** The kind of problem and its element. The measures and the quoted text differ by page, device and language. */
 const causeOf = (problem: string) =>
-  problem.replaceAll(/ "[^"]*"/g, '').replaceAll(/ \d+(\.\d+|px|x\d+)(?=\s|$)/g, '');
+  problem
+    .replace(/, needs [\d.x]+$/, '')
+    .replaceAll(/ "[^"]*"/g, '')
+    .replaceAll(/ \d+(\.\d+|px|x\d+)(?=\s|$)/g, '');
 
 const views = ({ pages }: Cause) => [...pages.values()].flat().length;
 const count = ({ size }: Cause['pages']) => `${size} page${size === 1 ? '' : 's'}`;
-
-const shorten = (lines: string[]) =>
-  lines.length > MOST_NAMES
-    ? [...lines.slice(0, MOST_NAMES), `and ${lines.length - MOST_NAMES} more`]
-    : lines;
 
 function entry({ problem, pages }: Cause): string {
   const lines = [...pages].map(([page, seen]) =>

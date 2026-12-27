@@ -138,6 +138,11 @@ const recoloured = (colour: string): SamplePage => ({
   css: `.y{color:${colour}}`,
   main: '<p class="y">{name}</p>',
 });
+const outlined = (colour: string): SamplePage => ({
+  css: `.y:focus{outline:2px solid ${colour}}`,
+  main: '<button type="button" class="y">{save}</button>',
+  after: '<script>document.querySelector(".y").focus()</script>',
+});
 const moved = (space: number): SamplePage => ({ css: `button{margin-inline-start:${space}px}` });
 
 test.describe('pages', () => {
@@ -162,11 +167,12 @@ test.describe('pages', () => {
   test('every kind of change is reported once, joined from two machines', () => {
     const listed = (names: string[]) =>
       names.map((id) => `${id}: { path: /${id}, languages: [en] }\n`).join('');
-    const same = ['moved', 'recoloured', 'layers', 'broken', 'declared', 'excused'];
+    const same = ['moved', 'recoloured', 'outlined', 'layers', 'broken', 'declared', 'excused'];
     const project = new Project(`screens: 'pages', languages: ['en', 'de']`, {
       ...site({
         '/moved': moved(0),
         '/recoloured': recoloured('#111'),
+        '/outlined': outlined('#111'),
         '/layers': layers('base, page'),
         '/broken': {},
         '/declared': {},
@@ -181,6 +187,7 @@ test.describe('pages', () => {
       ...site({
         '/moved': moved(1),
         '/recoloured': recoloured('#112'),
+        '/outlined': outlined('#112'),
         '/layers': layers('page, base'),
         '/declared': { main: '<p>{name}</p>' },
         '/excused': { css: 'h1{color:green}' },
@@ -237,6 +244,7 @@ test.describe('pages', () => {
       'excused',
       'layers',
       'moved',
+      'outlined',
       'recoloured',
     ]);
     const sizes = undeclared.map(([, , pixels]) => Number(pixels));

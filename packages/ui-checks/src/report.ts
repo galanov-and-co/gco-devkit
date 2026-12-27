@@ -109,8 +109,15 @@ export default class ComparisonReport implements Reporter {
     );
     console.log(`Report: ${join(this.folder, 'summary.md')}`);
     const wrong = found.filter(([title]) => /^(Not compared|Changed, not declared)$/.test(title));
+    const screens = new Set(biggestFirst(of('undeclared')).map(({ screen }) => screen));
+    const where = screens.size
+      ? `, in ${shorten([...screens]).join(', ')}. Declare what you meant to change in visual/changes/`
+      : '';
     if (wrong.length)
-      githubError('Visual changes', wrong.map(([title, count]) => `${title}: ${count}`).join(', '));
+      githubError(
+        'Visual changes',
+        wrong.map(([title, count]) => `${title}: ${count}`).join(', ') + where,
+      );
   }
 
   /** Each screen with the changed places of each view. A place an earlier one already shows, such as in the header, isn't repeated. */
@@ -118,8 +125,7 @@ export default class ComparisonReport implements Reporter {
     const seen = new Set<string>();
     const again: string[] = [];
     let text = '';
-    const biggestFirst = rows.toSorted((a, b) => (b.pixels ?? 0) - (a.pixels ?? 0));
-    for (const [screen, views] of Map.groupBy(biggestFirst, (row) => row.screen)) {
+    for (const [screen, views] of Map.groupBy(biggestFirst(rows), (row) => row.screen)) {
       const repeated: string[] = [];
       const lines = views.flatMap(({ view, pictures }) => {
         const files = pictures
@@ -146,7 +152,17 @@ export default class ComparisonReport implements Reporter {
   }
 }
 
+const biggestFirst = (rows: Row[]) => rows.toSorted((a, b) => (b.pixels ?? 0) - (a.pixels ?? 0));
+
 const bullets = (lines: string[]) => lines.map((line) => `- ${line}\n`).join('');
+
+/** Names to give before "and 3 more". */
+const MOST_NAMES = 5;
+
+export const shorten = (names: string[]) =>
+  names.length > MOST_NAMES
+    ? [...names.slice(0, MOST_NAMES), `and ${names.length - MOST_NAMES} more`]
+    : names;
 
 /** The first line of an error, without its colours. */
 export const firstLine = (message = 'stopped') =>

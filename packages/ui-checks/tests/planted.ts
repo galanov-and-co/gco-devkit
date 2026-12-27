@@ -18,6 +18,49 @@ const GREY_ON_PICTURE = '.x{background-image:linear-gradient(#fff,#fff)} .x p{co
 const STARS =
   ".x{background:#000 url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10'%3E%3Crect width='1' height='1' fill='white'/%3E%3C/svg%3E\")} .x p{color:#fff}";
 
+/**
+ * A text on a picture, and an open popover of the given paper over it whose own letters lie in the same place. axe takes
+ * the text for uncovered: it doesn't know that a popover lies above everything else.
+ */
+const underPopover = (text: string, picture: string, paper: string): SamplePage => ({
+  css: `.x,.y{position:fixed;inset:auto 0 0;inline-size:auto;margin:0;padding:0;border:0} .x p,.y p{margin:0} .x{color:${text};background-image:linear-gradient(${picture},${picture})} .y{color:#000;background:linear-gradient(${paper},${paper})}`,
+  main: '<div class="y" popover="manual"><p>{sentence}</p></div><div class="x"><p>{sentence}</p></div>',
+  after: '<script>document.querySelector(".y").showPopover()</script>',
+});
+
+/** Texts of the given colour on white, whose contrast axe can't tell for the reason that names them. */
+const overlapped = (colour: string) => ({
+  // axe takes a picture behind the text for one that covers it.
+  bgOverlap: {
+    css: `.x{position:relative;isolation:isolate;color:${colour}} .y{position:absolute;inset:0;z-index:-1;background:linear-gradient(#fff,#fff)}`,
+    main: '<div class="x"><div class="y"></div><p>{sentence}</p></div>',
+  },
+  elmPartiallyObscured: {
+    css: `.x{inline-size:max-content;background:#fff} .x p{margin:0;margin-inline-end:-16px;color:${colour}}`,
+    main: '<div class="x"><p>{name}</p></div>',
+  },
+  elmPartiallyObscuring: {
+    css: `.x{position:relative;inline-size:12ch;background:#fff} .y{position:absolute;inset:24px 0 auto;block-size:24px;background:#fff} .x p{position:relative;margin:0;color:${colour}}`,
+    main: '<div class="x"><div class="y"></div><p>{sentence}</p></div>',
+  },
+});
+
+/** A dialog with the given styles over a page, and a grey text on a picture: in the dialog or in the page. */
+const besideDialog = (style: string, page: string, inside: string): SamplePage => ({
+  css: `${GREY_ON_PICTURE} .y{position:fixed;inset:0;background:#fff;${style}}`,
+  main: `${page}<div class="y" role="dialog" aria-modal="true" aria-label="{name}">${inside}<button type="button">{save}</button></div>`,
+});
+/** A popover with the given backdrop over a page, and a grey text on a picture: in the popover or in the page. */
+const besidePopover = (backdrop: string, page: string, inside: string): SamplePage => ({
+  css: `${GREY_ON_PICTURE} .y{inset:auto 0 0 auto;margin:0;border:0} .y::backdrop{background:${backdrop}}`,
+  main: `${page}<div class="y" popover="manual">${inside}<p>{name}</p></div>`,
+  after: '<script>document.querySelector(".y").showPopover()</script>',
+});
+const ON_PICTURE = '<div class="x"><p>{sentence}</p></div>';
+
+const PALE = overlapped('#999');
+const READABLE = overlapped('#111');
+
 /** One mistake per page. */
 export const PLANTED: Record<string, PlantedPage> = {
   'missing file': {
@@ -25,12 +68,12 @@ export const PLANTED: Record<string, PlantedPage> = {
     head: '<link rel="stylesheet" href="/gone.css">',
   },
   'pale on the small phone': {
-    finds: /^accessibility: color-contrast at .*\.x/,
+    finds: /^accessibility: color-contrast \d\.\d\d at .*\.x, needs 4\.5$/,
     css: '@media (max-width:340px){.x{color:#bbb}}',
     main: '<p class="x">{name}</p>',
   },
   'pale in the second theme': {
-    finds: /^accessibility: color-contrast at .*\.x/,
+    finds: /^accessibility: color-contrast \d\.\d\d at .*\.x, needs 4\.5$/,
     css: '@media (prefers-color-scheme:dark){.x{color:#444}}',
     main: '<p class="x">{name}</p>',
   },
@@ -43,6 +86,43 @@ export const PLANTED: Record<string, PlantedPage> = {
     finds: /^contrast 3\.54 at div > p, needs 4\.5$/,
     css: GREY_ON_PICTURE,
     main: '<div class="x"><p>{sentence}</p></div>',
+  },
+  'text that shows through a half-transparent popover': {
+    finds: /^contrast 2\.\d\d at .*\.x > p, needs 4\.5$/,
+    ...underPopover('#000', '#fff', '#ffffffb3'),
+  },
+  'pale text in front of a picture that axe takes for a cover': {
+    finds: /^contrast 2\.8\d at .*, needs 4\.5$/,
+    ...PALE.bgOverlap,
+  },
+  'pale text that sticks out of its box': {
+    finds: /^contrast 2\.8\d at .*, needs 4\.5$/,
+    ...PALE.elmPartiallyObscured,
+  },
+  'pale text with a box behind one of its lines': {
+    finds: /^contrast 2\.8\d at .*, needs 4\.5$/,
+    ...PALE.elmPartiallyObscuring,
+  },
+  'pale text in an open dialog': {
+    finds: /^contrast 3\.54 at .*, needs 4\.5$/,
+    ...besideDialog('', '', ON_PICTURE),
+  },
+  'pale text beside a closed dialog': {
+    finds: /^contrast 3\.54 at .*, needs 4\.5$/,
+    ...besideDialog('visibility:hidden', ON_PICTURE, ''),
+  },
+  'pale text beside an open popover without a backdrop': {
+    finds: /^contrast 3\.54 at .*, needs 4\.5$/,
+    ...besidePopover('transparent', ON_PICTURE, ''),
+  },
+  'pale text beside a closed popover': {
+    finds: /^contrast 3\.54 at .*, needs 4\.5$/,
+    ...besidePopover('#000000b3', ON_PICTURE, ''),
+    after: '',
+  },
+  'pale text in an open popover': {
+    finds: /^contrast 3\.54 at .*, needs 4\.5$/,
+    ...besidePopover('#000000b3', '', ON_PICTURE),
   },
   'text as pale as its background': {
     finds: /^contrast unclear: equalRatio at /,
@@ -79,7 +159,7 @@ export const PLANTED: Record<string, PlantedPage> = {
     main: '<div class="x">{sentence}</div>',
   },
   'label cut off by its box': {
-    finds: /^text cut off: \d+px by <div\.x>/,
+    finds: /^text cut off: \d+px by <div\.x> "[^"]*"$/,
     css: '.x{inline-size:12ch;overflow:hidden;white-space:nowrap}',
     main: '<div class="x">{sentence}</div>',
   },
@@ -122,7 +202,7 @@ export const PLANTED: Record<string, PlantedPage> = {
     main: '<p class="x">{sentence}</p>',
   },
   'pale once its animation ends': {
-    finds: /^accessibility: color-contrast at .*\.x/,
+    finds: /^accessibility: color-contrast \d\.\d\d at .*\.x, needs 4\.5$/,
     css: '@keyframes f{to{opacity:.2}} .x{animation:f .3s 60s forwards}',
     main: '<p class="x">{name}</p>',
   },
@@ -149,7 +229,7 @@ export const PLANTED: Record<string, PlantedPage> = {
       '<script>setTimeout(()=>{const s=document.querySelector("section");s.innerHTML=\'<button type="button" class="x" aria-label="{save}">x</button>\';s.removeAttribute("aria-busy")},2000)</script>',
   },
   'small button': {
-    finds: /^small target: 28x28 <button\.x>/,
+    finds: /^small target: 28x28 <button\.x> "[^"]*", needs 44x44$/,
     css: '.x{min-block-size:28px;min-inline-size:28px;inline-size:28px;padding:0}',
     main: '<button type="button" class="x" aria-label="{save}">x</button>',
   },
@@ -183,6 +263,19 @@ export const GOOD: Record<string, SamplePage> = {
     css: `${GREY_ON_PICTURE} .x p{font-size:24px}`,
     main: '<div class="x"><p>{name}</p></div>',
   },
+  'text under a popover with a text of its own': underPopover('#fff', '#000', '#fff'),
+  'text in front of a picture that axe takes for a cover': READABLE.bgOverlap,
+  'text that sticks out of its box': READABLE.elmPartiallyObscured,
+  'text with a box behind one of its lines': READABLE.elmPartiallyObscuring,
+  'text half under a dark bar that sticks to the top': {
+    css: '.y{position:sticky;inset-block-start:0;z-index:1;block-size:14px;margin-block-end:-14px;background:#222} .x{margin:0}',
+    main: '<div class="y"></div><p class="x">{sentence}</p>',
+  },
+  'text on a picture behind an open dialog': {
+    css: '.x{color:#fff;background-image:linear-gradient(#000,#000)} .y{position:fixed;inset:0;background:#000000b3}',
+    main: '<div class="x"><p>{sentence}</p></div><div class="y" role="dialog" aria-modal="true" aria-label="{name}"><button type="button">{save}</button></div>',
+  },
+  'text on a picture behind the backdrop of a popover': besidePopover('#000000b3', ON_PICTURE, ''),
   'text over a few bright pixels': {
     css: STARS,
     main: '<div class="x"><p>{sentence}</p></div>',
