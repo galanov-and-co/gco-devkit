@@ -792,7 +792,8 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     // allowlisted like the gate: a later rule anywhere that sets it (a broad "majors open without approval" rule, one
     // matched by manager alone, a hold narrowed by file) fails here. The other `true` entries each defer one blocked
     // update, named by package, until its blocking issue closes; the preset's first holds every major for review
-    // (gco-portfolio#236), and devkit's first-party pins turn it off for the pins a release waits on.
+    // (gco-portfolio#236), the UI libraries rule turns it off for our UI packages, and devkit's first-party pins for
+    // the pins a release waits on.
     // `masterIssueApproval` is its old name, which Renovate migrates to `dependencyDashboardApproval`.
     const renovateMajor = {
       matchManagers: ['custom.regex'],
@@ -801,6 +802,12 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
     };
     expect(findKeys(['dependencyDashboardApproval', 'masterIssueApproval'])).toEqual([
       { file: PRESET, key: 'dependencyDashboardApproval', value: true, matchers: { matchUpdateTypes: ['major'] } },
+      {
+        file: PRESET,
+        key: 'dependencyDashboardApproval',
+        value: false,
+        matchers: { matchPackageNames: ['@galanov-and-co/gco-ui-library', '@galanov-and-co/headless-components'] },
+      },
       {
         file: PRESET,
         key: 'dependencyDashboardApproval',

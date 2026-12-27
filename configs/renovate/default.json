@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Galanov & Co default Renovate preset. ONE WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). Branches open and refresh on Mondays and Tuesdays, UTC, only (`schedule`). TUESDAY IS FOR THE LATE CRON: a repository's Renovate cron is Monday 08:00 UTC, and GitHub starts it 12 to 20 hours late, so on 2026-12-15 every run began on Tuesday and a Monday-only window would have opened nothing for a week. One cron run a week still means one batch; `updateNotScheduled: false` keeps every other run off an open branch, so a PR runs CI once a week plus the runs a merge or rebase asks for. Security fixes (`vulnerabilityAlerts`, which ignores `schedule`) and the rules below that set `schedule: [\"at any time\"]` open at once. Every minor, patch, pin and digest shares one group, which merges itself once EVERY check has passed, not only the required ones: gco-portfolio's `merge-updates.yml` merges it daily, since GitHub's auto-merge (`platformAutomerge`) waits for the required checks alone; every major waits for approval on the Dependency Dashboard. NO PILE-UP: `rebaseWhen: conflicted` never rebases a bot branch because main moved, `prConcurrentLimit: 3` caps the open bot PRs per repository (security fixes come on top, uncapped), and Renovate's default hourly limit stays. A red group stays as it is until the next week's run and costs no CI while it waits; the deps session fixes it. Expected volume: one light-checked PR a week per repository, merged the same day. `gitIgnoredAuthors` names the GCO App's bot: under an App token GitHub writes the App as the author of Renovate's commits, whatever RENOVATE_GIT_AUTHOR says, and without this entry Renovate takes its own branch for one somebody else edited and never rebuilds it on a conflict.",
+  "description": "Galanov & Co default Renovate preset. ONE WEEKLY BATCH (owner 2026-12-14, gco-portfolio#236: cut CI run volume, not update speed). Branches open and refresh on Mondays and Tuesdays, UTC, only (`schedule`). TUESDAY IS FOR THE LATE CRON: a repository's Renovate cron is Monday 08:00 UTC, and GitHub starts it 12 to 20 hours late, so on 2026-12-15 every run began on Tuesday and a Monday-only window would have opened nothing for a week. One cron run a week still means one batch; `updateNotScheduled: false` keeps every other run off an open branch, so a PR runs CI once a week plus the runs a merge or rebase asks for. Security fixes (`vulnerabilityAlerts`, which ignores `schedule`) and the rules below that set `schedule: [\"at any time\"]` open at once. Every minor, patch, pin and digest shares one group, which merges itself once EVERY check has passed, not only the required ones: gco-portfolio's `merge-updates.yml` merges it daily, since GitHub's auto-merge (`platformAutomerge`) waits for the required checks alone; every major waits for approval on the Dependency Dashboard, except our UI packages', which the `UI libraries` rule merges by itself. NO PILE-UP: `rebaseWhen: conflicted` never rebases a bot branch because main moved, `prConcurrentLimit: 3` caps the open bot PRs per repository (security fixes come on top, uncapped), and Renovate's default hourly limit stays. A red group stays as it is until the next week's run and costs no CI while it waits; the deps session fixes it. Expected volume: one light-checked PR a week per repository, merged the same day. `gitIgnoredAuthors` names the GCO App's bot: under an App token GitHub writes the App as the author of Renovate's commits, whatever RENOVATE_GIT_AUTHOR says, and without this entry Renovate takes its own branch for one somebody else edited and never rebuilds it on a conflict.",
   "extends": ["config:recommended", ":dependencyDashboard", "group:monorepos"],
   "schedule": ["* * * * 1,2"],
   "updateNotScheduled": false,
@@ -36,7 +36,7 @@
       "minimumReleaseAge": "8 days"
     },
     {
-      "description": "One non-major PR a week per repository: every manager's minor, patch, pin and digest moves together, and it merges itself once every check has passed. A later rule that sets its own group takes a package out of it, and sets `automerge: false`, since this rule's `automerge` would otherwise carry over to it: only this group merges itself.",
+      "description": "One non-major PR a week per repository: every manager's minor, patch, pin and digest moves together, and it merges itself once every check has passed. A later rule that sets its own group takes a package out of it, and sets `automerge: false`, since this rule's `automerge` would otherwise carry over to it: only this group and the UI packages' own merge themselves.",
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "groupName": "non-major dependencies",
       "groupSlug": "non-major",
@@ -63,6 +63,21 @@
       "groupSlug": "check-stale-overrides",
       "automerge": false,
       "schedule": ["at any time"]
+    },
+    {
+      "description": "Our UI packages reach every project that uses them as soon as they release: one pull request for both, a major included, on any run, and it merges itself once every check has passed. The project's checks decide, so no major waits for approval. `prConcurrentLimit: 0` and `prHourlyLimit: 0` keep other open bot PRs from holding it back. `separateMajorMinor: false` keeps a major in the same PR. It lifts only Renovate's schedule: gco-portfolio's `library-updates.yml` starts the run after a release. This rule must sit after the non-major group and major approval rules: later packageRules win.",
+      "matchPackageNames": [
+        "@galanov-and-co/gco-ui-library",
+        "@galanov-and-co/headless-components"
+      ],
+      "groupName": "UI libraries",
+      "groupSlug": "ui-libraries",
+      "automerge": true,
+      "schedule": ["at any time"],
+      "separateMajorMinor": false,
+      "dependencyDashboardApproval": false,
+      "prConcurrentLimit": 0,
+      "prHourlyLimit": 0
     },
     {
       "description": "Move the `@formatjs/intl-*` majors with `@galanov-and-co/i18n` and `@galanov-and-co/i18n-cli` in one PR. i18n-cli 7 depends on i18n `^3`, so a product that took the FormatJS majors with i18n 4 but i18n-cli 7 would write its format data through i18n 3, and the 16 languages whose data those majors dropped would fail. The group holds nothing back: the caps below decide which FormatJS majors it can carry (gco-devkit#1513).",

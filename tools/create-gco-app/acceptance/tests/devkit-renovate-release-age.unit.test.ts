@@ -129,6 +129,7 @@ const CGA_BRANCH = 'create-gco-app-';
 const SHIPPED_PREFIX = 'deps:';
 const SHIPPED_BRANCH = 'shipped-';
 const FIRST_PARTY = '@galanov-and-co/**';
+const UI_LIBRARIES = ['@galanov-and-co/gco-ui-library', '@galanov-and-co/headless-components'];
 const SHIPPED_TYPES = ['dependencies', 'optionalDependencies'];
 
 /** Renovate's `matchFileNames` matcher: minimatch with `dot: true`, so `.github/` path segments match. */
@@ -898,6 +899,32 @@ describe('Renovate schedule: first-party pins on any run, third-party once a wee
     expect(later.map((r) => r.groupName ?? '(rule)')).toEqual([]);
   });
 
+  it('the preset moves the UI libraries together on any run, a major included, with no approval wait, and merges them itself', () => {
+    const i = only(PRESET_RULES, (r) => r.groupName === 'UI libraries', 'the UI libraries rule');
+    const { description, ...shape } = PRESET_RULES[i]!;
+    expect(typeof description).toBe('string');
+    expect(shape).toStrictEqual({
+      matchPackageNames: UI_LIBRARIES,
+      groupName: 'UI libraries',
+      groupSlug: 'ui-libraries',
+      automerge: true,
+      schedule: ['at any time'],
+      separateMajorMinor: false,
+      dependencyDashboardApproval: false,
+      prConcurrentLimit: 0,
+      prHourlyLimit: 0,
+    });
+    const major = only(
+      PRESET_RULES,
+      (r) =>
+        r.dependencyDashboardApproval === true &&
+        r.matchPackageNames === undefined &&
+        r.matchManagers === undefined,
+      'the major approval rule',
+    );
+    expect(i, 'after the major approval rule').toBeGreaterThan(major);
+  });
+
   it("devkit's window holds one daily run, and it sets no draft or rebase key of its own", () => {
     expect(devkit.schedule).toEqual(['* 8-23 * * 1', '* 0-7 * * 2']);
     for (const key of [
@@ -945,11 +972,12 @@ describe('Renovate schedule: first-party pins on any run, third-party once a wee
       'extends: ["config:recommended",":dependencyDashboard","group:monorepos"]',
       'schedule: ["* * * * 1,2"]',
       'schedule: ["at any time"]',
+      'schedule: ["at any time"]',
       'timezone: "UTC"',
     ]);
     expect(
       PRESET_RULES.filter((r) => r.schedule !== undefined).map((r) => r.matchPackageNames),
-    ).toEqual([['@galanov-and-co/check-stale-overrides']]);
+    ).toEqual([['@galanov-and-co/check-stale-overrides'], UI_LIBRARIES]);
     expect(windowKeys('tools/create-gco-app/templates/root/renovate.json')).toEqual([
       'extends: ["local>galanov-and-co/gco-devkit//configs/renovate/default"]',
     ]);
@@ -972,7 +1000,7 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
     expect(preset.platformAutomerge).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
     expect(preset.prConcurrentLimit).toBe(3);
-    // Renovate's default hourly limit stays: no file sets it outside the first-party pins rule.
+    // Renovate's default hourly limit stays: no file sets it outside the UI libraries and first-party pins rules.
     for (const config of [preset, devkit, template]) {
       expect(config.prHourlyLimit).toBeUndefined();
       expect(JSON.stringify(config)).not.toContain(':disableRateLimiting');
@@ -988,12 +1016,13 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
     }
   });
 
-  it("only the preset's non-major group and the first-party pins automerge; every other group sets automerge: false", () => {
+  it("only the preset's non-major group, the UI libraries and the first-party pins automerge; every other group sets automerge: false", () => {
     // A rule's `automerge` carries over to a later rule that regroups the same update, so each
     // group after the non-major one turns it off itself.
     const groups = rules.filter((r) => r.groupName);
     expect(groups.filter((r) => r.automerge === true).map((r) => r.groupName)).toEqual([
       'non-major dependencies',
+      'UI libraries',
       'first-party pins',
     ]);
     expect(groups.filter((r) => typeof r.automerge !== 'boolean').map((r) => r.groupName)).toEqual(
