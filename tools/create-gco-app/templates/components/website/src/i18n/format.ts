@@ -14,4 +14,3 @@ export {
   formatNumber,
   formatRelativeTime,
 } from '@galanov-and-co/i18n';
-export type { CurrencyFormatOptions, MinorUnitMoney, RelativeTime } from '@galanov-and-co/i18n';

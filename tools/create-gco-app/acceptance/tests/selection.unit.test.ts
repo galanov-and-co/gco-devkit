@@ -34,7 +34,7 @@ import {
   SELECTION_RULES,
   type SelectionRule,
 } from '../selection.js';
-import { groups, HERMES_FILE, HOSTED_FILES, suiteFiles, VISUAL_FILE } from '../../scripts/acceptance-shards.mjs';
+import { groups, HERMES_FILE, suiteFiles } from '../../scripts/acceptance-shards.mjs';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const suite = suiteFiles(PACKAGE_ROOT);
@@ -129,8 +129,8 @@ const GOLDENS: Record<string, { path: string; files: string[] }> = {
       'run-i18n-live-count-island',
       'run-i18n-ssr-format',
       'run-i18n-website-runtime',
+      'run-ui-checks',
       'run-website-checks',
-      'run-website-visual',
     ],
   },
   go: {
@@ -250,12 +250,7 @@ describe('golden diffs per family', () => {
       'run-worker-checks',
       'run-worker-checks-openapi-contract',
     ]);
-    expect(selection.files.some((f) => HOSTED_FILES.includes(f))).toBe(false);
-  });
-
-  it('a website path selects the visual file; a worker path does not', () => {
-    expect(select([GOLDENS['website']!.path]).files).toContain(acceptanceFile('run-website-visual'));
-    expect(select([GOLDENS['worker']!.path]).files).not.toContain(acceptanceFile('run-website-visual'));
+    expect(selection.files).not.toContain(HERMES_FILE);
   });
 
   it("the website manifest selects the website set and the mobile catalog gate, nothing more", () => {
@@ -434,7 +429,6 @@ describe('the root templates select by what they emit', () => {
     const selection = withLists([ROOT_TEMPLATE, LIST], leafChange);
     expect(selection.all).toBe(false);
     expect(selection.files).toEqual(CROSS_CUTTING_FILES);
-    expect(selection.files).not.toContain(VISUAL_FILE);
     expect(selection.files).not.toContain(HERMES_FILE);
   });
 

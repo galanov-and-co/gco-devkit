@@ -100,7 +100,7 @@ describe('serverRenderedPages', () => {
   /** Runs the integration's hooks through a build of `output`, in a fresh project directory. */
   async function build(output: 'server' | 'static') {
     root = mkdtempSync(path.join(tmpdir(), 'server-pages-'));
-    const { urls, integration } = serverRenderedPages(['en', 'fr']);
+    const { urls, integration } = serverRenderedPages(['en', 'fr'], () => ['en', 'fr', 'en-XA']);
     const hooks = integration.hooks as Record<string, (options: unknown) => unknown>;
     const config = {
       ...CONFIG,
@@ -131,9 +131,12 @@ describe('serverRenderedPages', () => {
     expect(warn.mock.calls[0]![0]).toContain('/[locale]/p/[id]');
   });
 
-  it("writes the list into the build's output directory, which a CI job that gets only dist/ reads", async () => {
+  it("writes the built languages' pages into the output directory, which a CI job that gets only dist/ reads", async () => {
     const { list } = await build('server');
-    expect(JSON.parse(readFileSync(list, 'utf8'))).toEqual(EXPECTED);
+    expect(JSON.parse(readFileSync(list, 'utf8'))).toEqual([
+      ...EXPECTED,
+      'https://example.com/en-XA/',
+    ]);
   });
 
   it('writes no list in static output, so a static dist/ is unchanged', async () => {

@@ -16,9 +16,9 @@
  * which stay green while another reader is silently dropped. What the
  * denominators catch is the rule going blind ENTIRELY — pointed at the wrong
  * tree, or matching nothing. A single missed reader is invisible here and is
- * caught only by the ordering failure it eventually causes. `seo:check` and
- * `a11y` are such readers today (through `seo-validation.ts` and
- * `server-manager.ts`); `dist-consumers.unit.test.ts` pins that.
+ * caught only by the ordering failure it eventually causes. `seo:check` is such
+ * a reader today (through `seo-validation.ts`); `dist-consumers.unit.test.ts`
+ * pins that.
  *
  * The same holds for a path a module builds by interpolation from the START:
  * a template literal is collected whole, so `` `dist/${locale}` `` matches and

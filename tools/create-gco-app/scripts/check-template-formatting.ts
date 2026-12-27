@@ -8,8 +8,7 @@
  * that is copied VERBATIM into every generated project survived `tsc`, eslint,
  * the whole unit suite and a full structure tier, and surfaced only when the run tier rendered a
  * project and ran the generated `format:check` — a ~16-minute gate for a
- * two-second answer. (`ffba0d9`: `scripts/a11y/accessibility-tester.ts` and
- * `tests/unit/seo.unit.test.ts`, both plain `.ts`.)
+ * two-second answer. (`ffba0d9`: two plain `.ts` files.)
  *
  * ── What this checks, and how faithfully ─────────────────────────────────────
  * Each template workspace ships the `prettier.config.cjs` and `.prettierignore`

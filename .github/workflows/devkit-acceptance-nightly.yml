@@ -1,7 +1,7 @@
 name: Acceptance nightly
 
 # The full run, nightly on `main` and on dispatch: the workspace test shards, the acceptance suite's fleet shards, the
-# visual and Hermes files on one hosted runner and the ledger check over their union. A scheduled run reads the
+# Hermes file on a hosted runner and the ledger check over their union. A scheduled run reads the
 # repository's visibility from the API first and runs nothing unless it is public (cicd.md §13: a heavy workflow costs a
 # private repository nothing unasked); a dispatch runs on any repository and any branch: `gh workflow run
 # devkit-acceptance-nightly.yml --repo galanov-and-co/gco-devkit --ref <branch>`. Either runs unless a green run already
@@ -49,7 +49,6 @@ jobs:
       actions: read
     outputs:
       run: ${{ steps.changes.outputs.run }}
-      visual: ${{ steps.changes.outputs.visual }}
       hermes: ${{ steps.changes.outputs.hermes }}
       selected: ${{ steps.changes.outputs.selected }}
       matrix: ${{ steps.pack.outputs.matrix }}
@@ -447,24 +446,19 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-  # The two acceptance files the arm64 fleet cannot run, in one job and one vitest invocation, so one runner set-up and
-  # one globalSetup serve both. `run-website-visual`: its scaffolds' `vrt:check` runs the amd64 `vrt-runner` image, as
-  # the website CI's visual job does. `run-mobile-hermes-export` (gco-devkit#1311): `expo export` compiles with the
-  # `hermesc` react-native's `hermes-compiler` ships, whose only Linux build is x86-64, and products make bytecode on
-  # x86-64 too. The job runs the files the planner's `visual` and `hermes` select.
+  # The acceptance file the arm64 fleet cannot run: `run-mobile-hermes-export` (gco-devkit#1311). `expo export` compiles
+  # with the `hermesc` react-native's `hermes-compiler` ships, whose only Linux build is x86-64, and products make
+  # bytecode on x86-64 too. The job runs when the planner's `hermes` is true.
   acceptance-hosted:
     name: Acceptance (hosted x86)
     needs: planner
-    if: ${{ needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true' }}
+    if: ${{ needs.planner.outputs.hermes == 'true' }}
     # runner-class: architecture-bound
-    #   The visual file runs the `vrt-runner` image pinned to amd64: Playwright names a snapshot by OS, not architecture,
-    #   so one baseline set fits one architecture, and an arm64 host means QEMU at 5-20x. The Hermes file asserts an
-    #   x86-64 host. A hosted amd64 runner is the x86-64 host CI has.
+    #   The Hermes file asserts an x86-64 host. A hosted amd64 runner is the x86-64 host CI has.
     runs-on: ubuntu-latest
-    # Stops a hung run (§13). No run history as one job, so the bound is the sum of the two separate jobs' longest
-    # executions, each with its own set-up, in both workflows, started 2026-11-17 to 18 (UTC): visual n=31, 879 s;
-    # Hermes n=26, 654 s. The derived worst case is 1,533 s, 25.6 min, doubled and rounded up to 5, so 55.
-    timeout-minutes: 55
+    # Stops a hung run (§13): twice the longest run of this file, rounded up to 5. Its executions in both workflows
+    # started 2026-11-17 to 18 (UTC): n=26. The longest is 654 s, 21.8 min doubled, so 25.
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: read
@@ -502,28 +496,9 @@ jobs:
       - name: Install dependencies
         run: node ci-install.mjs --frozen-lockfile
 
-      # `browsers` is declared below, and its probe reads the Chromium of the scaffolds' own Playwright version, which a
-      # hosted image does not carry. Only the visual file needs it.
-      - name: Install the scaffolds' Playwright Chromium
-        if: ${{ needs.planner.outputs.visual == 'true' }}
-        uses: ./.github/actions/setup-scaffold-browsers
-
-      # The scaffolds' `vrt:check` runs the private ghcr.io/galanov-and-co/vrt-runner
-      # image. It is linked to this repository, so the built-in token reads it under the
-      # job's `packages: read`, as it reads the npm packages.
-      - name: Log in to ghcr.io
-        if: ${{ needs.planner.outputs.visual == 'true' }}
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # A stock hosted runner has 6-9 GB free. The visual file refuses its image build under 10 GB free
-      # (`reserveImageFile({ needGb: VRT_IMAGE_FILE_NEED_GB })`), and the Hermes file used 5.7 GiB of / at its peak (a
-      # measurement run of 2026-11-17). Deleting the preinstalled .NET, Android and GHC SDKs, which no step here uses,
-      # took / from 9.0 GB to 30 GB free in 46 s (a visual proof run of 2026-11-17). The two files' peak in one run is
-      # read from the `Peak disk, hosted` table below.
+      # A stock hosted runner has 6-9 GB free, and the Hermes file used 5.7 GiB of / at its peak (a measurement run of
+      # 2026-11-17). Deleting the preinstalled .NET, Android and GHC SDKs, which no step here uses, took / from 9.0 GB to
+      # 30 GB free in 46 s (a proof run of 2026-11-17).
       - name: Free the hosted disk
         run: |
           df -h /
@@ -541,32 +516,13 @@ jobs:
           nohup bash -c 'while :; do df -Pk "$1" "$2" | tail -n +2 >> "$3"; sleep 10; done' sampler "$tmp" "$GITHUB_WORKSPACE" "$log" > /dev/null 2>&1 &
           echo "DF_SAMPLES=${log}" >> "$GITHUB_ENV"
 
-      # `hosted` names the job's one ledger and its times. The ledger holds an entry per file, which the ledger job's
-      # check and record read. With no file selected the step fails: no path argument would run the whole lane.
-      - name: Run the selected hosted files
+      # `hosted` names the job's one ledger and its times, which the ledger job's check and record read.
+      - name: Run the hosted file
         env:
           GCO_ACCEPTANCE_CAPS: node,pnpm,go,docker,docker-dind,browsers
           GCO_VITEST_SHARD: hosted
           GCO_ACCEPTANCE_JSON_REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
-          VISUAL: ${{ needs.planner.outputs.visual }}
-          HERMES: ${{ needs.planner.outputs.hermes }}
-        run: |
-          files=()
-          if [ "$VISUAL" = true ]; then files+=(acceptance/tests/run-website-visual.acceptance.test.ts); fi
-          if [ "$HERMES" = true ]; then files+=(acceptance/tests/run-mobile-hermes-export.acceptance.test.ts); fi
-          if [ "${#files[@]}" -eq 0 ]; then echo "::error title=Hosted acceptance::no file selected"; exit 1; fi
-          pnpm -C tools/create-gco-app test:acceptance:shared "${files[@]}"
-
-      # A path argument is a filter: a selected file that matches nothing drops out while the other keeps vitest green.
-      # This fails the job unless the run's report shows each selected file passed, and names the file that did not.
-      - name: Require a pass from each selected file
-        if: ${{ !cancelled() }}
-        env:
-          REPORT: ${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json
-          VISUAL: ${{ needs.planner.outputs.visual }}
-          HERMES: ${{ needs.planner.outputs.hermes }}
-        run: |
-          node tools/create-gco-app/scripts/acceptance-hosted-check.mjs "$REPORT" "$VISUAL" "$HERMES"
+        run: pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-mobile-hermes-export.acceptance.test.ts
 
       - name: Report the peak disk use
         if: ${{ always() && env.DF_SAMPLES != '' }}
@@ -602,7 +558,7 @@ jobs:
   acceptance-ledger:
     name: Acceptance ledger
     needs: [planner, acceptance, acceptance-hosted]
-    if: ${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}
+    if: ${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.hermes == 'true') }}
     # runner-class: fleet — the job owns its route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Stops a hung check: twice the longest run measured, rounded up to 5 (§13). Every ledger job, which runs the

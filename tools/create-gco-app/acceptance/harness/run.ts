@@ -1250,134 +1250,12 @@ export async function readNewestPageWeightReport(
   return JSON.parse(await readFile(newest, 'utf-8')) as PageWeightReport;
 }
 
-/**
- * Every page path the build emitted for one route, across all locales, sorted.
- *
- * Read from `<websitePath>/dist/`, never from the scenario's declared locales:
- * Astro also builds the pseudo-locale twin (`/<fe>/en-XA/<route>`) of a
- * default-locale page, and a per-page budget keyed only on the default-locale
- * path leaves that twin on the `/*` default (gco-devkit#529). Enumerating what
- * was built means a locale added later is keyed too, not silently skipped.
- *
- * A page matches when its URL path's final segment is exactly `route`. For a
- * non-root page, paths are formed like the page-weight checker's
- * `htmlFileToPagePath`: relative to `dist/`, `/index.html` or `.html` dropped.
- * It is not a full re-implementation (the root page, `EXCLUDED_FILES` and
- * extension case differ). A caller that cross-checks every path against the
- * checker's report fails closed on any divergence.
- *
- * @param websitePath - absolute path of the website component directory
- * @param route - the page's final URL segment, e.g. `react-probe`
- * @throws when `dist/` is missing — no build means nothing to enumerate, which
- *   every caller wants as a loud failure rather than an empty list.
- */
-export async function builtPagePaths(
-  websitePath: string,
-  route: string,
-): Promise<string[]> {
-  const distRoot = path.join(websitePath, 'dist');
-  if (!(await isDir(distRoot))) {
-    throw new Error(
-      `No dist/ under ${websitePath} — the website was not built, so there ` +
-        `are no pages to enumerate.`,
-    );
-  }
-  const found: string[] = [];
-  const walk = async (dir: string): Promise<void> => {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const abs = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(abs);
-        continue;
-      }
-      if (!entry.name.endsWith('.html')) continue;
-      const rel = path.relative(distRoot, abs).split(path.sep).join('/');
-      const pagePath =
-        '/' +
-        (rel.endsWith('/index.html')
-          ? rel.slice(0, -'/index.html'.length)
-          : rel.slice(0, -'.html'.length));
-      if (pagePath.split('/').at(-1) === route) found.push(pagePath);
-    }
-  };
-  await walk(distRoot);
-  return found.sort();
-}
-
 /** The report entry for one page path, or `undefined` when it was not analyzed. */
 export function pageWeightPage(
   report: PageWeightReport,
   pagePath: string,
 ): PageWeightPage | undefined {
   return report.pages.find((page) => page.pagePath === pagePath);
-}
-
-// ─── no-op proof: a11y ───────────────────────────────────────────────────────
-
-/**
- * The JSON report the `a11y` check writes under `.a11y/`.
- *
- * A STRUCTURAL SUBSET, on the same terms as {@link PageWeightReport}: only the
- * fields an acceptance proof reads are declared.
- */
-export interface A11yReport {
-  readonly summary: {
-    readonly totalPages: number;
-    readonly totalViolations: number;
-    readonly passed: boolean;
-  };
-  readonly scannedPages: readonly { readonly url: string; readonly httpStatus: number }[];
-  /** One entry per violated axe rule, across every scanned page. */
-  readonly violations: readonly { readonly id: string }[];
-}
-
-/**
- * Read the newest `.a11y/accessibility-report-*.json` under a website directory.
- *
- * Exit 0 is not evidence that this check did anything: for its whole life it
- * shelled out to `pnpm run preview -- --port …`, and once Astro 7 started
- * daemonizing `preview` under an agentic environment the harness misreported a
- * healthy server as `failed to start (exit code: 0)`. The mirror-image failure —
- * a run that starts nothing, scans nothing and reports success — is what the
- * caller's `totalPages > 0` assertion is against, and it can only be made from
- * the report.
- *
- * Newest by MTIME, for the same one-second-filename-resolution reason as
- * {@link readNewestPageWeightReport}.
- *
- * @param websitePath - absolute path of the website component directory
- * @throws when no report exists — a missing report means the check never ran.
- */
-export async function readNewestA11yReport(websitePath: string): Promise<A11yReport> {
-  const reportDir = path.join(websitePath, '.a11y');
-  let names: string[];
-  try {
-    names = await readdir(reportDir);
-  } catch {
-    names = [];
-  }
-  const candidates = names.filter(
-    (n) => n.startsWith('accessibility-report-') && n.endsWith('.json'),
-  );
-  if (candidates.length === 0) {
-    throw new Error(
-      `No .a11y/accessibility-report-*.json under ${websitePath} — ` +
-        `a11y did not write a report, so any assertion about what it scanned ` +
-        `would be vacuous.`,
-    );
-  }
-
-  let newest = '';
-  let newestMs = -1;
-  for (const name of candidates) {
-    const abs = path.join(reportDir, name);
-    const mtimeMs = (await stat(abs)).mtimeMs;
-    if (mtimeMs > newestMs) {
-      newestMs = mtimeMs;
-      newest = abs;
-    }
-  }
-  return JSON.parse(await readFile(newest, 'utf-8')) as A11yReport;
 }
 
 // ─── Per-instance batteries ──────────────────────────────────────────────────
@@ -1480,25 +1358,10 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     // compiled catalog. The script and the catalogs it reads render the same for
     // every website.
     { key: 'build:assert:negative', check: 'build', laterInstances: false },
-    // The Tailwind scan boundary (gco-devkit#217). Both rows read the CSS the
-    // build EMITS, so they run the `build` check. `laterInstances: false` on
-    // both: `src/styles/global.css` ships verbatim to every website and the
-    // glob it declares is relative to that file, so a second instance scans the
-    // same shape against the same stylesheet.
-    { key: 'tailwind-scan:positive', check: 'build', laterInstances: false },
-    { key: 'tailwind-scan:negative', check: 'build', laterInstances: false },
     { key: 'format:check:positive', check: 'format:check', laterInstances: false },
     { key: 'format:check:negative', check: 'format:check', laterInstances: false },
     { key: 'lint:css:positive', check: 'lint:css', laterInstances: false },
     { key: 'lint:css:negative', check: 'lint:css', laterInstances: false },
-    // The shared config's px font-size rule and its disable-comment grading
-    // (`@galanov-and-co/config-stylelint`, gco-devkit#1251). `.stylelintrc.json`
-    // and `global.css` ship verbatim to every website, so a later instance
-    // lints the same sources under the same config.
-    { key: 'lint:css:px-font-size-astro:negative', check: 'lint:css', laterInstances: false },
-    { key: 'lint:css:px-text-token:negative', check: 'lint:css', laterInstances: false },
-    { key: 'lint:css:descriptionless-disable:negative', check: 'lint:css', laterInstances: false },
-    { key: 'lint:css:reasoned-px-token:positive', check: 'lint:css', laterInstances: false },
     { key: 'lint:code:positive', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:negative', check: 'lint:code', laterInstances: false },
     { key: 'lint:astro:positive', check: 'lint:astro', laterInstances: true },
@@ -1516,28 +1379,14 @@ const RUN_ROWS: Record<PerInstanceFamily, readonly RunRow[]> = {
     { key: 'test:unit:coverage-drop:negative', check: 'test:unit', laterInstances: false },
     { key: 'test:integration:positive', check: 'test:integration', laterInstances: false },
     { key: 'test:integration:negative', check: 'test:integration', laterInstances: false },
-    { key: 'a11y:positive', check: 'a11y', laterInstances: false },
-    { key: 'a11y:negative', check: 'a11y', laterInstances: false },
-    // foundation.md §9's 44px touch-target floor, carried by `.axe.json`'s
-    // `checks` block. `laterInstances: false`: `.axe.json` renders the same
-    // `checks` for every website, and the tester is copied verbatim.
-    { key: 'a11y:target-size:negative', check: 'a11y', laterInstances: false },
     { key: 'seo:check:positive', check: 'seo:check', laterInstances: false },
     { key: 'seo:check:negative', check: 'seo:check', laterInstances: false },
     { key: 'performance:page-weight:positive', check: 'performance:page-weight', laterInstances: false },
     { key: 'performance:page-weight:document:negative', check: 'performance:page-weight', laterInstances: false },
     { key: 'performance:page-weight:island-graph:negative', check: 'performance:page-weight', laterInstances: false },
-    // The per-page budget KEY is the instance-derived page path — the one
-    // page-weight row a later website keeps.
-    { key: 'performance:page-weight:react-island', check: 'performance:page-weight', laterInstances: true },
-    // The built pages' own tests (`tests/build/*.build.test.ts`). They and the
-    // two sources the negatives break (`BaseLayout.astro`,
-    // `LanguagePicker.astro`) ship verbatim to every website.
+    // The built pages' own tests (`tests/build/*.build.test.ts`) ship verbatim to every website.
     { key: 'test:build:positive', check: 'test:build', laterInstances: false },
-    { key: 'test:build:head:negative', check: 'test:build', laterInstances: false },
-    { key: 'test:build:picker:negative', check: 'test:build', laterInstances: false },
-    { key: 'vrt:check:positive', check: 'vrt:check', laterInstances: false },
-    { key: 'vrt:check:negative', check: 'vrt:check', laterInstances: false },
+    { key: 'test:build:negative', check: 'test:build', laterInstances: false },
     { key: 'performance:lighthouse:positive', check: 'performance:lighthouse', laterInstances: false },
   ],
   worker: [
@@ -1657,14 +1506,6 @@ export interface RowGate {
   /** Throw unless every declared row of the family was queried exactly once. */
   assertComplete(): void;
 }
-
-/**
- * The `vrt:check` rows of {@link RUN_ROWS}.website. `run-website-visual`
- * registers them (`{ only: VISUAL_ROW_KEYS }`) and `run-website-checks` the
- * rest (`{ except: VISUAL_ROW_KEYS }`), so the slow Docker-run rows time, and
- * run, on their own while the family stays one table.
- */
-export const VISUAL_ROW_KEYS: readonly string[] = ['vrt:check:positive', 'vrt:check:negative'];
 
 /**
  * The {@link RUN_ROWS}.mobile rows that compile Hermes bytecode with `expo

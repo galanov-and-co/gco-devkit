@@ -112,7 +112,6 @@ describe('template importers of openapi-toolkit declare orval', () => {
     // Denominator, by name: a reader that finds nothing would pass the check below over zero files.
     expect(importers.map((file) => path.relative(TEMPLATES, file))).toEqual([
       'components/mobile/package.json.eta',
-      'components/website/package.json.eta',
       'components/worker/base/package.json.eta',
       'root/package.json.eta',
       'root/packages/openapi/package.json.eta',

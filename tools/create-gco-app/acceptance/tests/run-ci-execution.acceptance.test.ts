@@ -125,7 +125,7 @@ const SKIP_CHECKS = new Set<string>([
   // ci-command-mapping pairing together give full coverage without the
   // duplicate execution.
   'lint:svelte',
-  // The UI library's own two, covered by run-ui-library-checks.
+  // Covered by run-ui-checks.
   'lint:types',
   'lint:unused',
   'build',
@@ -133,7 +133,6 @@ const SKIP_CHECKS = new Set<string>([
   'bundle-size:check',
   'performance:page-weight',
   'seo:check',
-  'a11y',
   // Covered by run-root-checks' `scan:semgrep` positive: the same root script
   // over `.`, after the same root `openapi:codegen`, under the same
   // `.semgrepignore`. It asserts `paths.scanned` includes the four generated
@@ -141,13 +140,9 @@ const SKIP_CHECKS = new Set<string>([
   // step is discovered at `.` alone, so this entry drops only that step.
   'scan:semgrep',
   // Intrinsically environment-bound (documented in the dedicated files):
-  //  - vrt:check / vrt:update need the pinned Playwright image + a committed
-  //    baseline set a fresh scaffold lacks.
   //  - performance:lighthouse / :psi are threshold / public-URL bound.
   //  - stack:up does `docker compose build`, which cannot resolve a
   //    useLocalDeps-linked scaffold's host `link:` deps (see run-e2e-checks).
-  'vrt:check',
-  'vrt:update',
   'performance:lighthouse',
   'performance:psi',
   'stack:up',

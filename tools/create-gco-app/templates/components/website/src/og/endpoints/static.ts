@@ -1,7 +1,7 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ReactNode } from 'react';
+import type satoriType from 'satori';
 
 import { assertEveryAstroPageHasMeta } from '@/og/shared/assert-page-meta.ts';
 import { OG_HEIGHT, OG_IMAGE_ROUTE, OG_WIDTH } from '@/og/shared/og-config.ts';
@@ -39,8 +39,10 @@ export const GET: APIRoute = async () => {
     import('satori-html'),
   ]);
 
-  // Cast required: satori-html returns VNode; satori's type expects ReactNode.
-  const markup = html(buildOGImageHTML(loadLogoDataUrl())) as unknown as ReactNode;
+  // Cast required: satori-html has a type of its own for what satori takes.
+  const markup = html(buildOGImageHTML(loadLogoDataUrl())) as unknown as Parameters<
+    typeof satoriType
+  >[0];
 
   // No fonts: the image carries no text.
   const svg = await satori(markup, { width: OG_WIDTH, height: OG_HEIGHT, fonts: [] });

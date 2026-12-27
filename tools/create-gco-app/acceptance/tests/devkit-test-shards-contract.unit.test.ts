@@ -33,9 +33,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -73,7 +71,6 @@ const GATE_ENV: Readonly<Record<string, string>> = {
   PARITY_RESULT: '${{ needs.acceptance-parity.result }}',
   PLANNER_RESULT: '${{ needs.planner.result }}',
   RUN: '${{ needs.planner.outputs.run }}',
-  VISUAL: '${{ needs.planner.outputs.visual }}',
   HERMES: '${{ needs.planner.outputs.hermes }}',
   PARITY: '${{ needs.planner.outputs.parity }}',
   ACCEPTANCE_RESULT: '${{ needs.acceptance.result }}',
@@ -98,7 +95,7 @@ const GATE_NEEDS = [
  * allows is held by behaviour as well as by text.
  */
 const GATE_RUN = [
-  'echo "heavy: ${HEAVY}; head: ${HEAD_REF}; draft: ${DRAFT}; run: ${RUN}; visual: ${VISUAL}; hermes: ${HERMES}; parity: ${PARITY}"',
+  'echo "heavy: ${HEAVY}; head: ${HEAD_REF}; draft: ${DRAFT}; run: ${RUN}; hermes: ${HERMES}; parity: ${PARITY}"',
   'echo "setup: ${SETUP_RESULT}; test shards: ${TEST_RESULT}; headless components: ${HEADLESS_RESULT}; UI checks: ${UI_CHECKS_RESULT}; acceptance parity: ${PARITY_RESULT}; planner: ${PLANNER_RESULT}; acceptance: ${ACCEPTANCE_RESULT}; acceptance-hosted: ${HOSTED_RESULT}; acceptance ledger: ${LEDGER_RESULT}"',
   'problems=()',
   '[ "$SETUP_RESULT" = success ] || problems+=("setup is ${SETUP_RESULT}")',
@@ -125,7 +122,7 @@ const GATE_RUN = [
   'esac',
   'exempt=false',
   'if [ "$HEAVY" = false ] || [ "$DRAFT" = true ]; then exempt=true; fi',
-  'if [ "$HEAVY" != false ] && [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$VISUAL" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance; when it is ready to merge: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi',
+  'if [ "$HEAVY" != false ] && [ "$DRAFT" = true ] && { [ "$RUN" = true ] || [ "$HERMES" = true ]; }; then problems+=("a draft runs no acceptance; when it is ready to merge: gh pr ready ${PR_NUMBER} --repo ${GITHUB_REPOSITORY}"); fi',
   'case "$ACCEPTANCE_RESULT" in',
   '  success) ;;',
   '  skipped) [ "$exempt" = true ] || [ "$RUN" = false ] || problems+=("acceptance is skipped with run=${RUN}") ;;',
@@ -133,12 +130,12 @@ const GATE_RUN = [
   'esac',
   'case "$HOSTED_RESULT" in',
   '  success) ;;',
-  '  skipped) [ "$exempt" = true ] || { [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("acceptance-hosted is skipped with visual=${VISUAL}, hermes=${HERMES}") ;;',
+  '  skipped) [ "$exempt" = true ] || [ "$HERMES" = false ] || problems+=("acceptance-hosted is skipped with hermes=${HERMES}") ;;',
   '  *) problems+=("acceptance-hosted is ${HOSTED_RESULT}") ;;',
   'esac',
   'case "$LEDGER_RESULT" in',
   '  success) ;;',
-  '  skipped) [ "$exempt" = true ] || { [ "$RUN" = false ] && [ "$VISUAL" = false ] && [ "$HERMES" = false ]; } || problems+=("the acceptance ledger is skipped with run=${RUN}, visual=${VISUAL}, hermes=${HERMES}") ;;',
+  '  skipped) [ "$exempt" = true ] || { [ "$RUN" = false ] && [ "$HERMES" = false ]; } || problems+=("the acceptance ledger is skipped with run=${RUN}, hermes=${HERMES}") ;;',
   '  *) problems+=("the acceptance ledger is ${LEDGER_RESULT}") ;;',
   'esac',
   'if [ "${#problems[@]}" -gt 0 ]; then',
@@ -494,7 +491,7 @@ function shardWiringProblems(doc: unknown, shardKeys: string[]): string[] {
 const LEDGER_NEEDS = ['planner', 'acceptance', 'acceptance-hosted'];
 /** `!cancelled()`: a red entry still has its ledgers checked, so a ledger missing from a red run is named. */
 const LEDGER_IF =
-  `\${{ !cancelled() && (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}`;
+  `\${{ !cancelled() && (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.run == 'true' || needs.planner.outputs.hermes == 'true') }}`;
 /** The lane ledgers alone (`ledger-<lane>-<shard>.json`): the parity entries' `ledger-parity-*` stay out. */
 const LEDGER_GLOB =
   'ledgers=("${RUNNER_TEMP}"/acceptance-run/ledger-shared-*.json "${RUNNER_TEMP}"/acceptance-run/ledger-private-*.json)';
@@ -566,7 +563,6 @@ function ledgerJobProblems(job: Job | undefined): string[] {
 const PLANNER_PERMISSIONS = { contents: 'read', actions: 'read' };
 const PLANNER_OUTPUTS = {
   run: '${{ steps.changes.outputs.run }}',
-  visual: '${{ steps.changes.outputs.visual }}',
   hermes: '${{ steps.changes.outputs.hermes }}',
   parity: '${{ steps.changes.outputs.parity }}',
   selected: '${{ steps.changes.outputs.selected }}',
@@ -649,69 +645,29 @@ const CHANGES_ENV = {
 /** Each acceptance job's condition: under the heavy gate, a pull request out of draft whose planner set the job's flag. */
 const ACCEPTANCE_IFS: Readonly<Record<string, string>> = {
   acceptance: `\${{ (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.run == 'true' }}`,
-  'acceptance-hosted': `\${{ (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}`,
+  'acceptance-hosted': `\${{ (${HEAVY}) && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}`,
 };
 const ACCEPTANCE_MATRIX = '${{ fromJSON(needs.planner.outputs.matrix) }}';
 /** The GitHub-hosted, billed suite jobs: they wait for the fleet's `setup` and `test`, so a red fleet costs them nothing. */
 const HOSTED_ACCEPTANCE_JOBS: readonly string[] = ['acceptance-hosted'];
-const HOSTED_RUN_STEP = 'Run the selected hosted files';
-const HOSTED_CHECK_STEP = 'Require a pass from each selected file';
-const HOSTED_REPORT = '${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json';
-/** One vitest invocation over the selected files, pinned whole: no selection must never widen to the whole lane. */
-const HOSTED_RUN = [
-  'files=()',
-  'if [ "$VISUAL" = true ]; then files+=(acceptance/tests/run-website-visual.acceptance.test.ts); fi',
-  'if [ "$HERMES" = true ]; then files+=(acceptance/tests/run-mobile-hermes-export.acceptance.test.ts); fi',
-  'if [ "${#files[@]}" -eq 0 ]; then echo "::error title=Hosted acceptance::no file selected"; exit 1; fi',
-  'pnpm -C tools/create-gco-app test:acceptance:shared "${files[@]}"',
-  '',
-].join('\n');
-const HOSTED_RUN_ENV = {
-  GCO_ACCEPTANCE_CAPS: 'node,pnpm,go,docker,docker-dind,browsers',
-  GCO_VITEST_SHARD: 'hosted',
-  GCO_ACCEPTANCE_JSON_REPORT: HOSTED_REPORT,
-  VISUAL: '${{ needs.planner.outputs.visual }}',
-  HERMES: '${{ needs.planner.outputs.hermes }}',
-};
-const HOSTED_CHECK = {
-  name: HOSTED_CHECK_STEP,
-  if: '${{ !cancelled() }}',
+/** The hosted job's one vitest invocation, pinned whole: without its path argument it would run the whole lane. */
+const HOSTED_RUN = {
+  name: 'Run the hosted file',
   env: {
-    REPORT: HOSTED_REPORT,
-    VISUAL: '${{ needs.planner.outputs.visual }}',
-    HERMES: '${{ needs.planner.outputs.hermes }}',
+    GCO_ACCEPTANCE_CAPS: 'node,pnpm,go,docker,docker-dind,browsers',
+    GCO_VITEST_SHARD: 'hosted',
+    GCO_ACCEPTANCE_JSON_REPORT: '${{ github.workspace }}/tools/create-gco-app/acceptance/.out/times-hosted.json',
   },
-  run: 'node tools/create-gco-app/scripts/acceptance-hosted-check.mjs "$REPORT" "$VISUAL" "$HERMES"\n',
+  run: 'pnpm -C tools/create-gco-app test:acceptance:shared acceptance/tests/run-mobile-hermes-export.acceptance.test.ts',
 };
-/** Steps only the visual file needs: a Hermes-only run neither installs a browser nor receives the registry login. */
-const HOSTED_VISUAL_ONLY_STEPS = ["Install the scaffolds' Playwright Chromium", 'Log in to ghcr.io'];
-const HOSTED_VISUAL_IF = "${{ needs.planner.outputs.visual == 'true' }}";
 
-/** Every way the merged job's run, per-file check or visual-only steps depart from their pins. */
+/** Whether the hosted job's run step departs from its pin. */
 function hostedJobProblems(job: Job | undefined): string[] {
   if (job === undefined) return [];
-  const problems: string[] = [];
-  const steps = job.steps ?? [];
-  const names = steps.map((s) => String(s.name));
-  const runs = steps.filter((s) => s.name === HOSTED_RUN_STEP);
-  if (runs.length !== 1) problems.push(`acceptance-hosted runs "${HOSTED_RUN_STEP}" ${String(runs.length)} times`);
-  else {
-    if (runs[0]!.run !== HOSTED_RUN) problems.push('acceptance-hosted does not run its pinned command');
-    if (canonical(runs[0]!.env) !== canonical(HOSTED_RUN_ENV))
-      problems.push('acceptance-hosted does not set its pinned run env');
-    if (Object.keys(runs[0]!).some((k) => !['name', 'env', 'run'].includes(k)))
-      problems.push('the hosted run step carries more than its name, env and run');
-  }
-  const checks = steps.filter((s) => s.name === HOSTED_CHECK_STEP);
-  if (checks.length !== 1 || canonical(checks[0]) !== canonical(HOSTED_CHECK))
-    problems.push(`acceptance-hosted step "${HOSTED_CHECK_STEP}" departs from its pin`);
-  else if (names.indexOf(HOSTED_CHECK_STEP) < names.indexOf(HOSTED_RUN_STEP))
-    problems.push('acceptance-hosted checks the files before it runs them');
-  for (const name of HOSTED_VISUAL_ONLY_STEPS) {
-    if (steps.find((s) => s.name === name)?.if !== HOSTED_VISUAL_IF)
-      problems.push(`acceptance-hosted step "${name}" does not run on the visual flag`);
-  }
-  return problems;
+  const runs = (job.steps ?? []).filter((s) => s.name === HOSTED_RUN.name);
+  return runs.length === 1 && canonical(runs[0]) === canonical(HOSTED_RUN)
+    ? []
+    : [`acceptance-hosted step "${HOSTED_RUN.name}" departs from its pin`];
 }
 const HOSTED_ACCEPTANCE_NEEDS = ['planner', 'setup', 'test'];
 
@@ -1062,11 +1018,11 @@ describe('Build & Test — shards, map and aggregate agree (gco-devkit#1149)', (
     runJobAllow.jobs['acceptance']!.env = { [ALLOW_SKIPS_ENV]: '1' };
     expect(shardWiringProblems(runJobAllow, keys)).toEqual([`acceptance sets ${ALLOW_SKIPS_ENV}`]);
     const hostedStepAllow = doc();
-    const hostedRun = hostedStepAllow.jobs['acceptance-hosted']!.steps!.find((s) => s.name === HOSTED_RUN_STEP)!;
+    const hostedRun = hostedStepAllow.jobs['acceptance-hosted']!.steps!.find((s) => s.name === HOSTED_RUN.name)!;
     hostedRun.env = { ...hostedRun.env, [ALLOW_SKIPS_ENV]: '1' };
     expect(shardWiringProblems(hostedStepAllow, keys)).toEqual([
-      `acceptance-hosted step "${HOSTED_RUN_STEP}" sets ${ALLOW_SKIPS_ENV}`,
-      'acceptance-hosted does not set its pinned run env',
+      `acceptance-hosted step "${HOSTED_RUN.name}" sets ${ALLOW_SKIPS_ENV}`,
+      `acceptance-hosted step "${HOSTED_RUN.name}" departs from its pin`,
     ]);
     const shardUndeclared = doc();
     const shardRun = shardUndeclared.jobs['acceptance']!.steps!.find(
@@ -1285,7 +1241,6 @@ const ALL_GREEN: Readonly<Record<string, string>> = {
   PARITY_RESULT: 'success',
   PLANNER_RESULT: 'success',
   RUN: 'true',
-  VISUAL: 'true',
   HERMES: 'true',
   PARITY: 'true',
   ACCEPTANCE_RESULT: 'success',
@@ -1318,32 +1273,27 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       { HEAVY: 'false', HEAD_REF: RELEASE_BRANCH, ...skipped },
     ],
     [
-      'a draft that selects no acceptance: run, visual and hermes false',
-      { DRAFT: 'true', RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
+      'a draft that selects no acceptance: run and hermes false',
+      { DRAFT: 'true', RUN: 'false', HERMES: 'false', ...skipped },
     ],
     [
-      'a ready pull request with run and visual false',
-      { RUN: 'false', VISUAL: 'false', HERMES: 'false', ...skipped },
+      'a ready pull request with run and hermes false',
+      { RUN: 'false', HERMES: 'false', ...skipped },
     ],
     [
-      'acceptance skipped with run and hermes false, the hosted job and the ledger green',
-      { RUN: 'false', HERMES: 'false', ACCEPTANCE_RESULT: 'skipped' },
+      'acceptance skipped with run false, the hosted job and the ledger green',
+      { RUN: 'false', ACCEPTANCE_RESULT: 'skipped' },
     ],
     [
-      'a selection without the Hermes file: acceptance and the hosted job green',
-      { HERMES: 'false' },
+      'the hosted job skipped with hermes false, acceptance green',
+      { HERMES: 'false', HOSTED_RESULT: 'skipped' },
     ],
     [
-      'the hosted job skipped with visual and hermes false, acceptance green',
-      { VISUAL: 'false', HERMES: 'false', HOSTED_RESULT: 'skipped' },
-    ],
-    [
-      'a skip-set pull request: parity, run and visual false, all four jobs skipped',
+      'a skip-set pull request: parity, run and hermes false, all four jobs skipped',
       {
         PARITY: 'false',
         PARITY_RESULT: 'skipped',
         RUN: 'false',
-        VISUAL: 'false',
         HERMES: 'false',
         ...skipped,
       },
@@ -1361,13 +1311,8 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'a draft runs no acceptance; when it is ready to merge: gh pr ready 42 --repo galanov-and-co/gco-devkit',
     ],
     [
-      'a draft whose planner selected the visual file alone',
-      { DRAFT: 'true', RUN: 'false', VISUAL: 'true', HERMES: 'false', ...skipped },
-      'a draft runs no acceptance; when it is ready to merge: gh pr ready 42 --repo galanov-and-co/gco-devkit',
-    ],
-    [
       'a draft whose planner selected the Hermes file alone',
-      { DRAFT: 'true', RUN: 'false', VISUAL: 'false', HERMES: 'true', ...skipped },
+      { DRAFT: 'true', RUN: 'false', HERMES: 'true', ...skipped },
       'a draft runs no acceptance; when it is ready to merge: gh pr ready 42 --repo galanov-and-co/gco-devkit',
     ],
     [
@@ -1376,40 +1321,30 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'acceptance is skipped with run=true',
     ],
     [
-      'a skipped acceptance-hosted with only visual true on a ready pull request',
-      { HERMES: 'false', HOSTED_RESULT: 'skipped' },
-      'acceptance-hosted is skipped with visual=true, hermes=false',
-    ],
-    [
       'a skipped acceptance whose planner wrote no flag',
       { RUN: '', ACCEPTANCE_RESULT: 'skipped' },
       'acceptance is skipped with run=',
     ],
     [
       'a failed planner',
-      { PLANNER_RESULT: 'failure', RUN: '', VISUAL: '', HERMES: '', ...skipped },
+      { PLANNER_RESULT: 'failure', RUN: '', HERMES: '', ...skipped },
       'the planner is failure',
     ],
     ['a failed acceptance entry', { ACCEPTANCE_RESULT: 'failure' }, 'acceptance is failure'],
     [
       'a skipped ledger with run true on a ready pull request',
       { LEDGER_RESULT: 'skipped' },
-      'the acceptance ledger is skipped with run=true, visual=true, hermes=true',
+      'the acceptance ledger is skipped with run=true, hermes=true',
     ],
     [
       'a skipped ledger whose planner wrote no flag',
       { RUN: '', ACCEPTANCE_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
-      'the acceptance ledger is skipped with run=, visual=true, hermes=true',
+      'the acceptance ledger is skipped with run=, hermes=true',
     ],
     [
-      'a skipped ledger with only visual true: the hosted job ran, so its ledger is checked',
-      {
-        RUN: 'false',
-        HERMES: 'false',
-        ACCEPTANCE_RESULT: 'skipped',
-        LEDGER_RESULT: 'skipped',
-      },
-      'the acceptance ledger is skipped with run=false, visual=true, hermes=false',
+      'a skipped ledger with only hermes true: the hosted job ran, so its ledger is checked',
+      { RUN: 'false', ACCEPTANCE_RESULT: 'skipped', LEDGER_RESULT: 'skipped' },
+      'the acceptance ledger is skipped with run=false, hermes=true',
     ],
     ['a failed ledger check', { LEDGER_RESULT: 'failure' }, 'the acceptance ledger is failure'],
     [
@@ -1418,14 +1353,14 @@ describe('Build & Test — the gate script decides as the Design allows', () => 
       'the acceptance ledger is failure',
     ],
     [
-      'a skipped acceptance-hosted with only hermes true on a ready pull request',
-      { VISUAL: 'false', HOSTED_RESULT: 'skipped' },
-      'acceptance-hosted is skipped with visual=false, hermes=true',
+      'a skipped acceptance-hosted with hermes true on a ready pull request',
+      { HOSTED_RESULT: 'skipped' },
+      'acceptance-hosted is skipped with hermes=true',
     ],
     [
       'a skipped acceptance-hosted whose planner wrote no hermes flag',
-      { VISUAL: 'false', HERMES: '', HOSTED_RESULT: 'skipped' },
-      'acceptance-hosted is skipped with visual=false, hermes=',
+      { HERMES: '', HOSTED_RESULT: 'skipped' },
+      'acceptance-hosted is skipped with hermes=',
     ],
     [
       'a failed acceptance-hosted on a draft',
@@ -1664,51 +1599,25 @@ describe('Build & Test — the planner and the jobs it drives', () => {
       'the planner does not output its flags and matrices from its steps',
     ]);
 
-    // The hosted job runs when either flag is set, out of draft.
+    // The hosted job runs when its flag is set, out of draft.
     for (const condition of [
       "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}",
-      "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.visual == 'true' }}",
-      "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.planner.outputs.hermes == 'true' }}",
-      "${{ needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true' }}",
+      "${{ needs.planner.outputs.hermes == 'true' }}",
     ]) {
       const wrongIf = doc();
       wrongIf.jobs['acceptance-hosted']!.if = condition;
       expect(shardWiringProblems(wrongIf, keys)).toEqual(['acceptance-hosted does not run on its pinned condition']);
     }
 
-    // Each break of the one invocation or of the per-file check is named.
-    const hostedStep = (d: { jobs: Record<string, Job> }, name: string) =>
-      d.jobs['acceptance-hosted']!.steps!.find((s) => s.name === name)!;
-    const droppedHermes = doc();
-    hostedStep(droppedHermes, HOSTED_RUN_STEP).run = HOSTED_RUN.replace(/^.*run-mobile-hermes-export.*\n/m, '');
-    expect(shardWiringProblems(droppedHermes, keys)).toEqual(['acceptance-hosted does not run its pinned command']);
-    const swallowed = doc();
-    (hostedStep(swallowed, HOSTED_RUN_STEP) as Record<string, unknown>)['continue-on-error'] = true;
-    expect(shardWiringProblems(swallowed, keys)).toEqual([
-      'the hosted run step carries more than its name, env and run',
-    ]);
-    const noCheck = doc();
-    noCheck.jobs['acceptance-hosted']!.steps = noCheck.jobs['acceptance-hosted']!.steps!.filter(
-      (s) => s.name !== HOSTED_CHECK_STEP,
-    );
-    expect(shardWiringProblems(noCheck, keys)).toEqual([
-      `acceptance-hosted step "${HOSTED_CHECK_STEP}" departs from its pin`,
-    ]);
-    const softCheck = doc();
-    hostedStep(softCheck, HOSTED_CHECK_STEP).run = `${HOSTED_CHECK.run.trim()} || true\n`;
-    expect(shardWiringProblems(softCheck, keys)).toEqual([
-      `acceptance-hosted step "${HOSTED_CHECK_STEP}" departs from its pin`,
-    ]);
-    const checkFirst = doc();
-    const hostedSteps = checkFirst.jobs['acceptance-hosted']!.steps!;
-    const [check] = hostedSteps.splice(hostedSteps.findIndex((s) => s.name === HOSTED_CHECK_STEP), 1);
-    hostedSteps.splice(hostedSteps.findIndex((s) => s.name === HOSTED_RUN_STEP), 0, check!);
-    expect(shardWiringProblems(checkFirst, keys)).toEqual(['acceptance-hosted checks the files before it runs them']);
-    for (const name of HOSTED_VISUAL_ONLY_STEPS) {
-      const unconditional = doc();
-      delete hostedStep(unconditional, name).if;
-      expect(shardWiringProblems(unconditional, keys)).toEqual([
-        `acceptance-hosted step "${name}" does not run on the visual flag`,
+    // The hosted run without its path argument would run the whole lane; one that may fail proves nothing.
+    for (const change of [
+      { run: 'pnpm -C tools/create-gco-app test:acceptance:shared' },
+      { 'continue-on-error': true },
+    ]) {
+      const broken = doc();
+      Object.assign(broken.jobs['acceptance-hosted']!.steps!.find((s) => s.name === HOSTED_RUN.name)!, change);
+      expect(shardWiringProblems(broken, keys)).toEqual([
+        `acceptance-hosted step "${HOSTED_RUN.name}" departs from its pin`,
       ]);
     }
 
@@ -1732,11 +1641,11 @@ describe('Build & Test — the planner and the jobs it drives', () => {
 
     // Its run step declares every capability, as each suite run does.
     const hostedCaps = doc();
-    hostedCaps.jobs['acceptance-hosted']!.steps!.find((s) => s.name === HOSTED_RUN_STEP)!.env![CAPABILITIES_ENV] =
+    hostedCaps.jobs['acceptance-hosted']!.steps!.find((s) => s.name === HOSTED_RUN.name)!.env![CAPABILITIES_ENV] =
       'node,pnpm';
     expect(shardWiringProblems(hostedCaps, keys)).toEqual([
-      `acceptance-hosted step "${HOSTED_RUN_STEP}" does not declare every capability`,
-      'acceptance-hosted does not set its pinned run env',
+      `acceptance-hosted step "${HOSTED_RUN.name}" does not declare every capability`,
+      `acceptance-hosted step "${HOSTED_RUN.name}" departs from its pin`,
     ]);
     const drafts = doc();
     drafts.jobs['acceptance']!.if = "${{ needs.planner.outputs.run == 'true' }}";
@@ -1756,9 +1665,9 @@ describe('Build & Test — the planner and the jobs it drives', () => {
 
     // The ledger job: its needs, its condition and its pinned steps.
     const ledgerOf = (d: { jobs: Record<string, Job> }) => d.jobs['acceptance-ledger']!;
-    const noVisualNeed = doc();
-    ledgerOf(noVisualNeed).needs = ['planner', 'acceptance'];
-    expect(shardWiringProblems(noVisualNeed, keys)).toEqual([
+    const noHostedNeed = doc();
+    ledgerOf(noHostedNeed).needs = ['planner', 'acceptance'];
+    expect(shardWiringProblems(noHostedNeed, keys)).toEqual([
       'acceptance-ledger does not need the planner and the three acceptance jobs',
     ]);
     const greenOnly = doc();
@@ -1805,15 +1714,14 @@ const NIGHTLY = '.github/workflows/devkit-acceptance-nightly.yml';
 const NIGHTLY_IFS: Readonly<Record<string, string>> = {
   test: "${{ needs.planner.outputs.run == 'true' }}",
   acceptance: "${{ needs.planner.outputs.run == 'true' }}",
-  'acceptance-hosted': "${{ needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true' }}",
+  'acceptance-hosted': "${{ needs.planner.outputs.hermes == 'true' }}",
   'acceptance-ledger':
-    "${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.visual == 'true' || needs.planner.outputs.hermes == 'true') }}",
+    "${{ !cancelled() && (needs.planner.outputs.run == 'true' || needs.planner.outputs.hermes == 'true') }}",
 };
 /** The nightly jobs whose `needs` departs from devkit-ci.yml's: each needs the nightly's planner alone. */
 const NIGHTLY_PLANNER_ONLY = ['test', 'acceptance-hosted'];
 const NIGHTLY_PLANNER_OUTPUTS = {
   run: '${{ steps.changes.outputs.run }}',
-  visual: '${{ steps.changes.outputs.visual }}',
   hermes: '${{ steps.changes.outputs.hermes }}',
   selected: '${{ steps.changes.outputs.selected }}',
   matrix: '${{ steps.pack.outputs.matrix }}',
@@ -1855,7 +1763,7 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   if (canonical(planner?.permissions) !== canonical(PLANNER_PERMISSIONS))
     problems.push("the nightly's planner does not hold exactly contents: read and actions: read");
   if (canonical(planner?.outputs) !== canonical(NIGHTLY_PLANNER_OUTPUTS))
-    problems.push("the nightly's planner does not output run, visual, hermes, selected and matrix from its steps");
+    problems.push("the nightly's planner does not output run, hermes, selected and matrix from its steps");
   if (planner !== undefined) problems.push(...plannerJobProblems(planner, NIGHTLY_PLANNER));
   for (const key of Object.keys((nightly as { env?: object }).env ?? {}))
     if (!WORKFLOW_ENV_KEYS.includes(key)) problems.push(`the nightly's workflow env sets ${key}`);
@@ -1896,49 +1804,6 @@ function nightlyProblems(nightly: unknown, ci: unknown): string[] {
   }
   return problems;
 }
-
-describe('the hosted job runs the files its flags select', () => {
-  const VISUAL_PATH = 'acceptance/tests/run-website-visual.acceptance.test.ts';
-  const HERMES_PATH = 'acceptance/tests/run-mobile-hermes-export.acceptance.test.ts';
-
-  /** Runs the pinned step under bash -e, as Actions does, with a `pnpm` that prints its arguments and exits `pnpmExit`. */
-  function runStep(visual: string, hermes: string, pnpmExit = 0) {
-    const bin = mkdtempSync(path.join(tmpdir(), 'hosted-run-'));
-    try {
-      writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "pnpm $*"\nexit ${String(pnpmExit)}\n`, { mode: 0o755 });
-      const result = spawnSync('bash', ['-e', '-c', HOSTED_RUN], {
-        encoding: 'utf8',
-        env: { PATH: `${bin}:${process.env['PATH'] ?? ''}`, VISUAL: visual, HERMES: hermes },
-      });
-      return { status: result.status, stdout: result.stdout };
-    } finally {
-      rmSync(bin, { recursive: true, force: true });
-    }
-  }
-  const command = (...files: string[]) =>
-    `pnpm -C tools/create-gco-app test:acceptance:shared ${files.join(' ')}\n`;
-
-  it.each([
-    ['both flags', 'true', 'true', [VISUAL_PATH, HERMES_PATH]],
-    ['visual alone', 'true', 'false', [VISUAL_PATH]],
-    ['hermes alone', 'false', 'true', [HERMES_PATH]],
-  ])('%s: one invocation over exactly those files', (_name, visual, hermes, files) => {
-    expect(runStep(visual, hermes)).toEqual({ status: 0, stdout: command(...files) });
-  });
-
-  it.each([
-    ['both flags false', 'false', 'false'],
-    ['flags the planner never wrote', '', ''],
-  ])('%s: fails without running the whole lane', (_name, visual, hermes) => {
-    const { status, stdout } = runStep(visual, hermes);
-    expect(status).toBe(1);
-    expect(stdout).not.toContain('pnpm -C');
-  });
-
-  it("keeps vitest's failure", () => {
-    expect(runStep('true', 'true', 7).status).toBe(7);
-  });
-});
 
 describe('the acceptance nightly', () => {
   it("runs on one cron and on dispatch, with its planner and devkit-ci.yml's suite jobs", async () => {

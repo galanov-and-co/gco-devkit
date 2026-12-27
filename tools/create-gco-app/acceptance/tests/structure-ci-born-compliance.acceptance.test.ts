@@ -24,16 +24,11 @@
  *      the transport (d) assigns — an explicit map or `inherit`), the reusable
  *      declares it and maps it at workflow-level `env:` as `GH_PACKAGES_TOKEN`,
  *      and `setup-node-pnpm` reads that from the job env (a composite cannot read
- *      the `secrets` context). Three sub-properties:
+ *      the `secrets` context). Two sub-properties:
  *        (b1) npm install — a caller whose reachable reusable declares
  *             `GH__CI__PACKAGES_R_TOKEN` MUST deliver it, and that reusable MUST map
  *             it at workflow-level `env:`.
- *        (b2) private GHCR pull — a `docker/login-action` against ghcr.io that
- *             pulls a `galanov-and-co/*` image (the vrt-runner) MUST authenticate
- *             with `secrets.GH__CI__PACKAGES_R_TOKEN`, never `secrets.GITHUB_TOKEN`:
- *             that image is unlinked too, so it is the same failure in the other
- *             registry.
- *        (b3) `packages: read` is now a FAILURE almost everywhere. Exactly one
+ *        (b2) `packages: read` is now a FAILURE almost everywhere. Exactly one
  *             legitimate case survives: a job that reads a REPO-LINKED ghcr.io
  *             image the calling repo itself published (a deploy reusable in
  *             `REPO_LINKED_GHCR_REUSABLES`), where the built-in token really does work.
@@ -67,11 +62,10 @@
  * zero workflows would fail here rather than pass vacuously.
  *
  * SCOPE — this file is the SCAFFOLD-facing half only: every assertion runs
- * against the workflows a GENERATED repo emits. The devkit-facing half — (b2)'s
- * ghcr.io logins in devkit's own reusables, and the pure negatives that prove
- * each predicate rejects the violation it claims to catch — reads `DEVKIT_ROOT`
- * and inlined fixtures, never a scaffold, and lives in
- * `devkit-ci-secrets.unit.test.ts` so the default `pnpm test` gates it. The
+ * against the workflows a GENERATED repo emits. The devkit-facing half — the
+ * pure negatives that prove each predicate rejects the violation it claims to
+ * catch — reads `DEVKIT_ROOT` and inlined fixtures, never a scaffold, and lives
+ * in `devkit-ci-secrets.unit.test.ts` so the default `pnpm test` gates it. The
  * predicates themselves live once, in `harness/ci-secrets.ts`.
  */
 
@@ -510,7 +504,7 @@ describe('structure — scaffolded CI is born compliant with the secrets convent
       ).toBe(true);
     });
 
-    it(`${slug} — (b3) 'packages: read' survives ONLY on the repo-linked GHCR inspect`, () => {
+    it(`${slug} — (b2) 'packages: read' survives ONLY on the repo-linked GHCR inspect`, () => {
       // The built-in token cannot read an unlinked package at ANY scope, so a
       // `packages: read` declaration now authorizes nothing — except on a deploy
       // reusable, which reads an image THIS repo published (repo-linked).

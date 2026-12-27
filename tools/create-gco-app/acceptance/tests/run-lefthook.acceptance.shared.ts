@@ -141,7 +141,6 @@ import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  buildBudgetBreachingMarkup,
   cleanupDir,
   cleanupGitScaffold,
   copyScaffold,
@@ -239,20 +238,6 @@ interface HookSpec {
     readonly violatingContent: string;
     readonly nonMatching: string;
     readonly nonMatchingContent: string;
-    /**
-     * Optional companion files written next to `matching` on the write-paths
-     * that stage the probe (FIRES + BLOCKS), keyed by worktree-relative path →
-     * file content. Needed when the hook validates the WHOLE project rather
-     * than only the staged file: `main-page-weight` runs `pnpm run
-     * build`, whose astro OG endpoint enforces a build-time invariant
-     * (`assertEveryAstroPageHasMeta`, `src/og/shared/assert-page-meta.ts`) that
-     * THROWS for any `src/pages/*.astro` page lacking a co-located
-     * `_<page>.meta.ts` sibling. Without the sibling the build short-circuits
-     * at the OG-meta gate and the page-weight assertion never runs. The
-     * companion files are written to the worktree (the astro build globs the
-     * filesystem via `import.meta.glob`), not staged.
-     */
-    readonly siblings?: Readonly<Record<string, string>>;
   };
   /** Whether `stage_fixed: true` re-stages an auto-fixed payload. */
   readonly stageFixed?: boolean;
@@ -387,21 +372,11 @@ const UNUSED_VAR_TS = [
 /** Worker variant (same shape — the same eslint config flags it). */
 const UNUSED_VAR_WORKER_TS = UNUSED_VAR_TS;
 
-/** A stylelint violation — uppercase property (case-insensitive but flagged). */
-const BAD_CSS =
-  '/* T3 stylelint negative — duplicate / wrong-case property */\n' +
-  '.t3-css-probe { color: #FFF; COLOR: red; }\n';
+/** A raw colour, where the website's stylelint wants a token. */
+const BAD_CSS = '@layer pages {\n  .t3-css-probe {\n    color: #fff;\n  }\n}\n';
 
-/**
- * A clean CSS file. Uses `currentcolor` — a keyword in the explicit
- * `ignoreValues` list of `stylelint-declaration-strict-value` (the
- * `scale-unlimited/declaration-strict-value` rule in the shared config,
- * gco-devkit `configs/stylelint/index.js`) — so the strict-value rule passes
- * without depending on `var(--...)` resolution. The payload deliberately
- * avoids `var(...)` so it doesn't tickle `custom-property-pattern` at
- * all, keeping the fixture decoupled from token-name conventions.
- */
-const CLEAN_CSS = '.t3-css-probe { color: currentcolor; }\n';
+/** Clean for the website's stylelint: a page's rules sit in a layer and only arrange. */
+const CLEAN_CSS = '@layer pages {\n  .t3-css-probe {\n    display: grid;\n  }\n}\n';
 
 /**
  * Tsc error — pure type mismatch (TS2322) with no `as` escape hatches.
@@ -453,7 +428,7 @@ const CLEAN_ASTRO_PAGE = [
  * assigned a string literal). `svelte-check` runs tsc against `.svelte`
  * script blocks, so this is the svelte analogue of `BAD_ASTRO_PAGE` — a pure
  * TS2322 that blocks. Svelte 5 runes only (matches the scaffold's
- * `Counter.svelte` convention — no legacy `export let` / `$:`).
+ * convention — no legacy `export let` / `$:`).
  */
 const BAD_SVELTE_COMPONENT = [
   '<script lang="ts">',
@@ -469,13 +444,10 @@ const BAD_SVELTE_COMPONENT = [
 const CLEAN_SVELTE_COMPONENT = [
   '<script lang="ts">',
   '  // T3 lefthook svelte probe — runes only, no type errors.',
-  '  let count = $state(0);',
-  '  function increment(): void {',
-  '    count += 1;',
-  '  }',
+  '  const { count = 0 }: { count?: number } = $props();',
   '</script>',
   '',
-  '<button type="button" onclick={increment}>{count}</button>',
+  '<p>{count}</p>',
   '',
 ].join('\n');
 
@@ -659,60 +631,6 @@ components:
 `;
 
 /**
- * Oversized Astro page that breaches the page-weight budget (rendered HTML
- * document size). Shares `buildBudgetBreachingMarkup` with
- * `mutateWebsitePerfBudget` so both negatives are sized the same way: against
- * the live `/*` total budget, in the gzip -9 unit the gate actually compares,
- * with the generator measuring its own output. See `perf-budget-breach.ts` for
- * why a repeated paragraph — what this used to emit — breached nothing once the
- * checker moved to transfer size.
- */
-function buildPerfBudgetBreachingPage(): string {
-  const bloat = buildBudgetBreachingMarkup();
-  return [
-    '---',
-    'const t3PerfProbe = "bloat";',
-    '---',
-    '<html>',
-    '  <head><title>T3 perf probe</title></head>',
-    '  <body>',
-    '    <main>',
-    `      ${bloat}`,
-    '    </main>',
-    '  </body>',
-    '</html>',
-    '',
-  ].join('\n');
-}
-
-/**
- * The co-located OG-metadata sibling for the `t3-perf-probe.astro` page.
- *
- * Mirrors the scaffold template `templates/components/website/src/pages/
- * [locale]/_index.meta.ts` (an `import type { PageMeta }` then `export const
- * meta = { ... } satisfies PageMeta`), with a title as well and fixed strings
- * where the template resolves messages. `assertEveryAstroPageHasMeta` only checks the
- * sibling EXISTS (not its content), but the module is type-checked/built
- * alongside the page, so it satisfies the `PageMeta` shape (each field a
- * `(t) => string`). Written
- * next to the probe page on the FIRES + BLOCKS write-paths (via
- * `fixture.siblings`) so the build's OG-meta gate clears and the
- * page-weight assertion actually runs.
- */
-const PERF_PROBE_META_TS = [
-  "import type { PageMeta } from '@/utils/og-image-options.ts';",
-  '',
-  'export const meta = {',
-  "  title: () => 'T3 perf probe',",
-  '  description: () =>',
-  "    'T3 lefthook page-weight probe page — co-located OG metadata " +
-    'sibling so the astro build OG-meta gate clears and the budget assertion ' +
-    "runs.',",
-  '} satisfies PageMeta;',
-  '',
-].join('\n');
-
-/**
  * The hook table — one entry PER hook the full-stack scaffold's
  * `lefthook.yml` emits (per `src/scaffold/project-files/lefthook.ts`).
  *
@@ -800,8 +718,8 @@ const HOOKS: readonly HookSpec[] = [
     description: 'website svelte-check',
     fixture: {
       // Glob is `website/main/src/*.svelte` (gobwas — `*` crosses `/`), so a
-      // probe co-located with the scaffold's `Counter.svelte` under
-      // `modules/counter/components/` matches. svelte-check scans the whole
+      // probe under `modules/counter/components/`
+      // matches. svelte-check scans the whole
       // component, so a clean probe passes and a TS2322 probe blocks.
       matching: 'website/main/src/modules/counter/components/T3SvelteProbe.svelte',
       cleanContent: CLEAN_SVELTE_COMPONENT,
@@ -992,27 +910,6 @@ const HOOKS: readonly HookSpec[] = [
     // gofmt/golangci-lint violation from `make: command not found` or a
     // missing Makefile target.
     blocksOutputAssert: { mustContain: ['make: ***'] },
-  },
-  // ── website pre-push: page weight budgets ────────────────────────────────
-  {
-    name: 'main-page-weight',
-    kind: 'pre-push',
-    description: 'website page weight budgets',
-    fixture: {
-      matching: 'website/main/src/pages/t3-perf-probe.astro',
-      cleanContent: CLEAN_ASTRO_PAGE,
-      violatingContent: buildPerfBudgetBreachingPage(),
-      nonMatching: 'docs/t3-perf-noop.md',
-      nonMatchingContent: '# t3 perf no-op\n',
-      // The hook runs `pnpm run build`; the astro OG endpoint's build-time
-      // `assertEveryAstroPageHasMeta` invariant throws for any `src/pages`
-      // `.astro` page without a co-located `_<page>.meta.ts` sibling. Ship the
-      // sibling so the build clears the OG-meta gate and reaches the
-      // `pnpm performance:page-weight` assertion this hook exists to test.
-      siblings: {
-        'website/main/src/pages/_t3-perf-probe.meta.ts': PERF_PROBE_META_TS,
-      },
-    },
   },
   // ── branch guards (unconditional, from the static skeleton) ───────────────
   {
@@ -1503,13 +1400,9 @@ export function hookProtocol(mode: GenerationMode): void {
     // itself. The table is a single module-level constant, so asserting its
     // shape once per file is all the guard is worth.
     //
-    // The floors are PINNED TO THE MEASURED TABLE — 21 hooks / 67 dimensions
-    // since the two related-tests legs joined the two `-test-unit` hooks
-    // (gco-devkit#240; 63 before them, 59 before the language gates), read off the
-    // table, not off the merge (57 until the two pre-push NO-OP-SAFE controls
-    // joined, gco-devkit#557). `origin/main` carried
-    // `>= 16` / `>= 44` against the same 19/57 table, and `dimensionsFor`
-    // returns 2 per branch-guard spec, so deleting BOTH branch guards gave
+    // The floors are PINNED TO THE MEASURED TABLE, 24 hooks / 76 dimensions,
+    // read off the table. They were once `>= 16` / `>= 44` against a 19/57
+    // table, and `dimensionsFor` returns 2 per branch-guard spec, so deleting BOTH branch guards gave
     // 17/53 and stayed green: the floors could not detect the loss they exist
     // for. Raised rather than deleted because the failure they DO catch — a
     // hook or a dimension quietly dropped from the table — has no other cover:
@@ -1528,8 +1421,8 @@ export function hookProtocol(mode: GenerationMode): void {
           // assertions. We re-state the count here so a careless table edit
           // (removing a hook, forgetting `stageFixed`) shows up as a test-name
           // diff, not a silently-shrunk suite.
-          expect(HOOKS.length).toBeGreaterThanOrEqual(21);
-          expect(totalDimensions).toBeGreaterThanOrEqual(67);
+          expect(HOOKS.length).toBeGreaterThanOrEqual(24);
+          expect(totalDimensions).toBeGreaterThanOrEqual(76);
         },
       );
     }
@@ -1537,24 +1430,6 @@ export function hookProtocol(mode: GenerationMode): void {
 }
 
 // ─── Dimension test registrars ───────────────────────────────────────────────
-
-/**
- * Write a fixture's optional companion files (`fixture.siblings`) to the
- * worktree. Used on the write-paths that stage the probe (FIRES + BLOCKS) so a
- * hook whose command validates the WHOLE project — not just the staged file —
- * sees the extra files it needs. The lone consumer today is
- * `main-page-weight`, whose `pnpm run build` fails the astro OG-meta
- * invariant unless the probe page ships its `_<page>.meta.ts` sibling. A no-op
- * for every fixture that declares no siblings.
- */
-async function writeFixtureSiblings(
-  worktree: string,
-  fixture: NonNullable<HookSpec['fixture']>,
-): Promise<void> {
-  for (const [relPath, content] of Object.entries(fixture.siblings ?? {})) {
-    await writeWorktreeFile(worktree, relPath, content);
-  }
-}
 
 /** The head and tail of lefthook's output, for a NO-OP-SAFE failure message. */
 function noOpOutputExcerpt(output: string): string {
@@ -1624,9 +1499,6 @@ function registerGlobbedHookTests(
         content = fixture.cleanContent;
       }
       await writeWorktreeFile(worktree, fixture.matching, content);
-      // Some hooks (e.g. `main-page-weight`) build the whole project;
-      // ship any declared companion files so the build's OG-meta gate clears.
-      await writeFixtureSiblings(worktree, fixture);
       await gitStage(worktree, [fixture.matching]);
 
       // `--force` lets pre-push hooks run without a "files being pushed" diff
@@ -1671,9 +1543,6 @@ function registerGlobbedHookTests(
         // commentary): the worker's generated code has something to drift against.
         const content = fixture.violatingContent;
         await writeWorktreeFile(worktree, fixture.matching, content);
-        // Same companion-file concern as FIRES: for whole-project hooks the
-        // build must clear its OG-meta gate to reach the real violation.
-        await writeFixtureSiblings(worktree, fixture);
         await gitStage(worktree, [fixture.matching]);
 
         const result = await lefthookRunForced(worktree, spec.kind, spec.name, 14 * 60_000);
@@ -1750,14 +1619,9 @@ function registerGlobbedHookTests(
       'NO-OP-SAFE control — an unpushed commit touching a matching file runs the job',
       async () => {
         const worktree = getWorktree();
-        // Siblings ride the same commit: `main-page-weight` builds the whole
-        // project, and its OG-meta gate needs the probe page's meta file.
         const result = await withUnpushedCommit(
           worktree,
-          {
-            ...(fixture.siblings ?? {}),
-            [fixture.matching]: fixture.cleanContent,
-          },
+          { [fixture.matching]: fixture.cleanContent },
           () => lefthookRunCommand(worktree, spec.kind, spec.name, 12 * 60_000),
         );
         expect(

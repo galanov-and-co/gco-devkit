@@ -51,7 +51,7 @@ COMMANDS
     Run from anywhere inside the project tree.
     Forms:
       add website <name> [--domain <host>]
-                                          Astro/React website at website/<name>/; --domain serves it at the root
+                                          Astro website at website/<name>/; --domain serves it at the root
                                           of a host of its own
       add worker   <name> --area <area> | --internal [--i18n]
                                           Cloudflare Worker at edge/workers/<name>/, serving /api/<area>, or with no

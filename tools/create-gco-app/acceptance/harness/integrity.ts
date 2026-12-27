@@ -22,9 +22,7 @@
  *     `templates/root` and `templates/components`: `dist`, `node_modules`,
  *     `.astro`, `.wrangler`, the report dirs, and the `semgrep.json` /
  *     `gitleaks.json` scan reports.
- *  2. Codegen output the suite legitimately regenerates in place, plus the
- *     Playwright VRT baselines (any directory ending `-snapshots`), which
- *     `vrt:update` bootstraps against the shared scaffold by design. The two
+ *  2. Codegen output the suite legitimately regenerates in place. The two
  *     codegen tails differ in strength, and the difference matters:
  *       - `pkg/api` shelters a tree the Go template genuinely SHIPS
  *         (`api.gen.go`, `spec.go`, `spec.gen.yaml`, gitignored nowhere), so it
@@ -115,8 +113,6 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   '.unit-tests',
   '.integration-tests',
   '.e2e',
-  '.vrt',
-  '.a11y',
   '.performance',
   '.psi-reports',
   '.lighthouseci',
@@ -127,7 +123,7 @@ export const EXCLUDED_DIR_NAMES: ReadonlySet<string> = new Set([
   '.seo',
   'test-results',
   'playwright-report',
-  // The UI library's built Storybook (`visual:build`), and what its page check, comparison and shots write.
+  // The UI library's built Storybook (`visual:build`), and what the visual checks of the library and a website write.
   'storybook-static',
   '.visual',
 ]);
@@ -158,13 +154,6 @@ export const EXCLUDED_DIR_TAILS: readonly string[] = [
   // The types of the UI library's class names (`types:css`, which its type check and Storybook run first).
   'ui-library/generated',
 ];
-
-/**
- * Playwright writes VRT baselines to `<spec>.ts-snapshots/`. They are committed
- * in a real project, but the suite bootstraps them against the shared scaffold
- * with `vrt:update`.
- */
-const SNAPSHOT_DIR_SUFFIX = '-snapshots';
 
 /** File names pruned wherever they occur — all gitignored report artifacts. */
 const EXCLUDED_FILE_NAMES: ReadonlySet<string> = new Set([
@@ -200,7 +189,6 @@ export const EXCLUDED_FILE_TAILS: readonly string[] = [
 export function isExcludedDir(relPath: string): boolean {
   const name = relPath.slice(relPath.lastIndexOf('/') + 1);
   if (EXCLUDED_DIR_NAMES.has(name)) return true;
-  if (name.endsWith(SNAPSHOT_DIR_SUFFIX)) return true;
   return EXCLUDED_DIR_TAILS.some(
     (tail) => relPath === tail || relPath.endsWith(`/${tail}`),
   );

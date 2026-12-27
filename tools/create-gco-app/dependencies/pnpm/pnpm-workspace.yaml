@@ -10,7 +10,6 @@ catalog:
   # moves, so `cf`'s copies can lag the plugin's; `cf deploy --prebuilt --dry-run` in website CI and before a release
   # upload fails on a Build Output that `cf` cannot read.
   '@astrojs/cloudflare': 15.0.0
-  '@astrojs/react': 7.1.10
   '@astrojs/sitemap': 3.7.8
   '@astrojs/svelte': 9.1.7
   '@axe-core/playwright': 4.14.1
@@ -57,7 +56,7 @@ catalog:
   '@galanov-and-co/openapi-toolkit': 4.0.4
   '@galanov-and-co/postgres-migrate': 3.2.9
   '@galanov-and-co/start-stack': 2.1.3
-  '@galanov-and-co/ui-checks': 0.3.0
+  '@galanov-and-co/ui-checks': 0.3.1
   '@galanov-and-co/workers-logging': 2.0.2
   '@gluestack-ui/core': 5.0.18
   '@gluestack-ui/utils': 5.0.6
@@ -76,13 +75,10 @@ catalog:
   '@storybook/addon-docs': 11.0.7
   '@storybook/builder-vite': 11.0.7
   '@storybook/svelte': 11.0.7
-  '@tailwindcss/vite': 4.3.5
   '@tanstack/react-query': 5.108.7
   # HELD at 7: 8.0.0, published 2026-11-19, is inside the 7-day gate until 2026-11-26.
   '@testing-library/jest-dom': 8.0.0
-  '@testing-library/react': 16.3.3
   '@testing-library/svelte': 5.4.2
-  '@testing-library/user-event': 14.6.15
   '@types/jsdom': 30.0.0
   '@types/node': 26.6.12
   '@types/react': 19.3.3
@@ -94,7 +90,6 @@ catalog:
   # Validates and deploys an SSR website's Build Output (`cf deploy --prebuilt --no-provision`); moves with
   # `@astrojs/cloudflare`, above.
   cf: 1.2.0
-  daisyui: 5.8.3
   dotenv: 18.0.10
   dotenv-cli: 11.1.0
   drizzle-kit: 0.31.11
@@ -106,12 +101,11 @@ catalog:
   eslint-plugin-import-x: 4.20.1
   eslint-plugin-jsx-a11y: 6.10.2
   eslint-plugin-promise: 7.3.0
-  eslint-plugin-react: 7.37.5
-  eslint-plugin-react-hooks: 7.1.1
   eslint-plugin-svelte: 3.24.1
   execa: 10.2.1
   globals: 17.15.0
   hono: 5.0.3
+  html-validate: 11.29.0
   jsdom: 31.3.0
   knip: 6.57.0
   lefthook: 2.3.2
@@ -122,35 +116,22 @@ catalog:
   orval: 8.52.0
   # Moves with `@playwright/test`, above.
   playwright-core: 1.66.0
+  postcss-html: 2.0.1
   prettier: 3.10.2
   prettier-plugin-astro: 1.1.2
   prettier-plugin-svelte: 4.2.0
-  react: 19.3.1
   react-aria: 3.54.0
-  react-dom: 19.3.1
   react-stately: 3.52.0
-  rollup-plugin-visualizer: 7.3.0
   satori: 0.65.0
   satori-html: 0.3.2
-  # HELD at 17: `@galanov-and-co/config-stylelint` 1.0.2 peers `stylelint` ^17.10.0 and `stylelint-use-logical`
-  # ^2.1.3, and `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` ">= 11 < 18". Stylelint 18
-  # needs a `stylelint-use-logical` release that admits it, then a config-stylelint release that takes that one.
-  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
   storybook: 11.0.7
   storybook-addon-pseudo-states: 11.0.7
-  stylelint: 17.16.0
-  stylelint-config-html: 2.0.0
-  # HELD at 40: 41 peers `stylelint` ^18.0.0, held above.
-  # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
-  stylelint-config-standard: 40.0.0
-  stylelint-declaration-strict-value: 1.13.0
-  stylelint-high-performance-animation: 2.1.0
-  stylelint-no-unsupported-browser-features: 8.1.2
-  stylelint-order: 9.0.0
-  stylelint-use-logical: 2.1.3
+  stylelint: 18.2.0
+  stylelint-config-standard: 41.1.0
+  stylelint-plugin-defensive-css: 2.10.1
+  stylelint-plugin-use-baseline: 1.5.0
   svelte: 5.61.0
   svelte-check: 4.8.0
-  svelte-eslint-parser: 1.13.0
   tailwindcss: 4.3.5
   tsx: 4.23.15
   # HELD at 6: TypeScript 7 is held by `typescript-eslint`, which peers `typescript` <6.1.0, and by
@@ -189,15 +170,6 @@ catalog:
 # DOT in a catalog name is forbidden outright (Renovate's write-back does
 # `depType.split('.').at(-1)`, so `mobile.expo` silently writes nothing).
 catalogs:
-  # The shared UI library's lint (`packages/ui-library`), on Stylelint 18; the websites' own lint runs on the
-  # default catalog's 17.
-  ui-library:
-    postcss-html: '2.0.1'
-    stylelint: '18.2.0'
-    stylelint-config-standard: '41.1.0'
-    stylelint-plugin-defensive-css: '2.10.1'
-    stylelint-plugin-use-baseline: '1.5.0'
-
   # ── catalog:expo — the pinned SDK owns every one of these ─────────────────
   #
   # DERIVED, NEVER CHOSEN. Every value below is transcribed verbatim from the

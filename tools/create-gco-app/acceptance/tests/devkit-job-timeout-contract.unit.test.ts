@@ -24,10 +24,9 @@ import {
 
 const WORKFLOWS = path.join(DEVKIT_ROOT, ".github", "workflows");
 
-/** The six jobs gco-devkit#328 found without a budget, the two website ones under their current names. */
+/** The jobs gco-devkit#328 found without a budget that are still here, the website one under its current name. */
 const ONCE_UNTIMED = [
   "gco-website-psi.yml#psi_analysis",
-  "gco-website-vrt-baselines.yml#generate_baselines",
   "gco-osv-scan.yml#osv-scan",
   "gco-publish-npm.yml#publish",
   "gco-secret-scan.yml#secret-scan",

@@ -61,7 +61,7 @@ export interface GoRequire {
  * fact whose change makes the entry unnecessary. An entry can still be
  * load-bearing while its recorded expiry has already come true.
  *
- * `mobileOnly` RECORDS which allowance the mobile component adds; it does NOT
+ * `mobileOnly` RECORDS which allowances the mobile component adds; it does NOT
  * gate emission, and it cannot. `pnpm-workspace.yaml` is rendered by
  * `writeInitialConfigs` with `components: []` — deliberately, so the `add` path
  * amends one file rather than re-rendering it — so no component signal exists at
@@ -106,7 +106,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
   {
     selector: 'eslint-plugin-react>eslint',
     allowed: '10',
-    mobileOnly: false,
+    mobileOnly: true,
     reason: 'same ESLint 10 lead; eslint-plugin-react@7.37.5 is the newest published.',
     expiry: 'retire when eslint-plugin-react publishes a release peering eslint 10.',
   },
@@ -127,7 +127,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
       'uniwind pulls react-native-css-interop@0.2.6 transitively, and that release peers ' +
       'tailwindcss ~3 against a Tailwind 4 workspace. 0.2.6 is the NEWEST published, so ' +
       'the stale range cannot be cleared by upgrading — the constraint is stuck upstream. ' +
-      'It is the only allowance the mobile component adds, and it has nothing to do with Expo.',
+      'It has nothing to do with Expo.',
     expiry:
       'retire when react-native-css-interop publishes a release whose tailwindcss peer ' +
       'admits 4, or when uniwind stops depending on it.',
@@ -310,7 +310,7 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     appliesTo: (components) => components.some((c) => c.type === 'website'),
   },
   {
-    // A website's stylelint-config-html, through postcss-html 2.
+    // The postcss-html 2 of the websites and the UI library.
     selector: 'htmlparser2@9>domutils',
     floor: '^4.1.2',
     reason:

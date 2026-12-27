@@ -15,13 +15,10 @@ import { fileURLToPath } from 'node:url';
  * A page with another parameter (`[locale]/blog/[slug]`) cannot be listed from its route: give its URLs to the
  * sitemap's `customPages` yourself. The build names each one it leaves out.
  *
- * An SSR build also writes the list, every language's page before the sitemap's filter, to {@link SERVER_PAGES_FILE}
+ * An SSR build also writes the list, with every language the build serves, to {@link SERVER_PAGES_FILE}
  * in its output directory: `scripts/served-pages.ts` fetches those pages from the built Worker for the checks that
  * read pages. It is in the build output because a CI job that checks pages gets only `dist/`. A static build writes
  * no list, so its `dist/` is what it was.
- *
- * It is build tooling, so it lives outside `src/`: Tailwind scans `src/` for class names (`src/styles/global.css`),
- * and a word in this file's comments would ship as a rule in every page's stylesheet.
  */
 
 /**
@@ -83,9 +80,13 @@ export function serverPageUrls(
 /**
  * `urls`, which the sitemap is given as `customPages`, filled with {@link serverPageUrls} when the build starts, and
  * the integration that fills it. It must come before `sitemap()` in `integrations`: the sitemap reads `customPages`
- * when the build is done. In server output it writes `urls` to {@link SERVER_PAGES_FILE} when the build is done.
+ * when the build is done. In server output it then writes the pages in every language of `built`, called with the
+ * project's root, to {@link SERVER_PAGES_FILE}.
  */
-export function serverRenderedPages(locales: readonly string[]): {
+export function serverRenderedPages(
+  locales: readonly string[],
+  built: (root: string) => readonly string[],
+): {
   urls: string[];
   integration: AstroIntegration;
 } {
@@ -117,8 +118,12 @@ export function serverRenderedPages(locales: readonly string[]): {
         'astro:build:done': () => {
           if (config?.output !== 'server') return;
           const outDir = fileURLToPath(config.outDir);
+          const pages = serverPageUrls(routes, built(fileURLToPath(config.root)), config).urls;
           mkdirSync(outDir, { recursive: true });
-          writeFileSync(path.join(outDir, SERVER_PAGES_FILE), `${JSON.stringify(urls, null, 2)}\n`);
+          writeFileSync(
+            path.join(outDir, SERVER_PAGES_FILE),
+            `${JSON.stringify(pages, null, 2)}\n`,
+          );
         },
       },
     },

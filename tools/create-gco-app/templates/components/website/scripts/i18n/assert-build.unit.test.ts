@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { SSR_ASSETS } from '../../src/config/build-output.ts';
 import {
   assetsIgnoreProblems,
   assetsRoot,
-  SSR_ASSETS,
   catalogProblems,
   engineProblems,
   listFiles,

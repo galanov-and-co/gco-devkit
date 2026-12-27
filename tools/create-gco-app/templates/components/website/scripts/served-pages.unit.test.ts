@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { BUILD_OUTPUT } from '../src/config/build-output.ts';
 import { COMPONENT_ROOT } from '../src/i18n/component-root.ts';
-import { BUILD_OUTPUT } from './build-release.ts';
 import { FRONTEND_MODE_FILE } from './frontend-mode.ts';
 import {
   buildKey,

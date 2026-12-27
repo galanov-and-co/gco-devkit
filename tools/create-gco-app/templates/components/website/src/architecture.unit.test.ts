@@ -1,26 +1,9 @@
 /**
- * Architecture fitness tests.
+ * Rules between the domain modules that ESLint's `local/module-boundary` doesn't check:
+ * - no circular dependencies between modules;
+ * - `src/shared/` does not import from `src/modules/`.
  *
- * Validates structural rules across website domain modules:
- * - Dependency direction: no circular dependencies between domain modules
- * - Barrel-only imports: cross-module imports use barrel path, not deep paths
- * - Shared infrastructure isolation: src/shared/ does not import from src/modules/
- *
- * These tests ship with the scaffold and run as part of `test:unit` from day
- * one — the ESLint `local/module-boundary` rule enforces barrel-only imports
- * but does NO cycle detection, so this is the only automated gate for
- * circular dependencies and shared→modules isolation. They gracefully handle a
- * fresh scaffold: they pass with the shipped `src/modules/counter` example (and
- * with zero modules), and tighten automatically as domain modules and shared
- * infrastructure are added.
- *
- * The scanner covers `.ts`, `.tsx`, and `.svelte` — island components are
- * `.svelte` by default (`.tsx` only under the React-fallback criteria), and
- * their `@/modules/` imports live in the `<script>` block, so a `.svelte`-blind
- * scan would leave every island's cross-module dependency unchecked.
- *
- * Uses node:fs/node:path directly — the website vitest runs in jsdom/Node.js
- * context where these are available (unlike the backend Workers pool).
+ * Both hold while the website has no module yet.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -40,14 +23,14 @@ const MODULE_IMPORT_RE = /(?:import|from)\s+['"](@\/modules\/[^'"]+)['"]/g;
 interface SourceFile {
   /** Absolute path to the file. */
   absolutePath: string;
-  /** Path relative to src/ (e.g., "modules/orders/components/OrderList.svelte"). */
+  /** Path relative to src/ (e.g., "modules/orders/components/OrderList.astro"). */
   relativePath: string;
   /** File content. */
   content: string;
 }
 
 /**
- * Recursively discovers .ts, .tsx, and .svelte source files under `dir`,
+ * Recursively discovers .astro, .svelte and .ts source files under `dir`,
  * excluding unit test files (*.unit.test.*).
  * Returns empty array if `dir` does not exist.
  */
@@ -66,7 +49,7 @@ function scanSourceFiles(dir: string): SourceFile[] {
         walk(fullPath);
       } else if (
         entry.isFile() &&
-        /\.(ts|tsx|svelte)$/.test(entry.name) &&
+        /\.(astro|svelte|ts)$/.test(entry.name) &&
         !entry.name.includes('.unit.test.')
       ) {
         results.push({
@@ -105,19 +88,6 @@ function extractTargetModule(importPath: string): string {
   const afterModules = importPath.slice('@/modules/'.length);
   const slashIndex = afterModules.indexOf('/');
   return slashIndex === -1 ? afterModules : afterModules.slice(0, slashIndex);
-}
-
-/**
- * Returns true if the import path is a "deep" import into a module
- * (i.e., it has path segments beyond the module name).
- *
- * "@/modules/orders" -> false (barrel)
- * "@/modules/orders/index" -> true (explicit index — treated as deep)
- * "@/modules/orders/components/OrderList" -> true (deep)
- */
-function isDeepImport(importPath: string): boolean {
-  const afterModules = importPath.slice('@/modules/'.length);
-  return afterModules.includes('/');
 }
 
 /**
@@ -192,32 +162,14 @@ function extractModuleImports(content: string): string[] {
 // Test data: scan once, share across test suites
 // ---------------------------------------------------------------------------
 
-const modulesExist = fs.existsSync(MODULES_DIR);
-const sharedExists = fs.existsSync(SHARED_DIR);
-
-const moduleFiles = modulesExist ? scanSourceFiles(MODULES_DIR) : [];
-const sharedFiles = sharedExists ? scanSourceFiles(SHARED_DIR) : [];
-
-/** Discovered module directory names (e.g., ["orders", "users"]). */
-const discoveredModules = modulesExist
-  ? fs
-      .readdirSync(MODULES_DIR, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name)
-  : [];
+const moduleFiles = scanSourceFiles(MODULES_DIR);
+const sharedFiles = scanSourceFiles(SHARED_DIR);
 
 // ---------------------------------------------------------------------------
 // 1. Dependency direction — no cycles between domain modules
 // ---------------------------------------------------------------------------
 
 describe('architectural fitness: dependency direction (no cycles)', () => {
-  it('should have zero or more module directories (activates when modules are added)', () => {
-    // A fresh scaffold ships the removable `counter` example — this test passes
-    // with it (and with 0 modules). Once modules are added to src/modules/,
-    // this verifies they were discovered.
-    expect(discoveredModules.length).toBeGreaterThanOrEqual(0);
-  });
-
   it('should have no circular dependencies between domain modules', () => {
     if (moduleFiles.length === 0) {
       // No modules yet — skip cycle detection
@@ -286,50 +238,7 @@ describe('architectural fitness: dependency direction (no cycles)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. Barrel-only imports — no deep cross-module imports from within modules
-// ---------------------------------------------------------------------------
-
-describe('architectural fitness: no deep cross-module imports', () => {
-  /*
-   * Scope: only files inside src/modules/ are checked here.
-   *
-   * Files outside modules (pages, layouts, utils) are enforced by the
-   * ESLint `local/module-boundary` rule. This test provides a static
-   * analysis complement, catching any ESLint-disable overrides or config gaps.
-   */
-  it('should not have deep imports into other modules', () => {
-    if (moduleFiles.length === 0) {
-      // No modules yet — skip barrel-import checks
-      return;
-    }
-
-    const violations: string[] = [];
-
-    for (const file of moduleFiles) {
-      const sourceModule = extractModuleName(file.relativePath);
-      if (!sourceModule) continue;
-
-      const imports = extractModuleImports(file.content);
-      for (const importPath of imports) {
-        const targetModule = extractTargetModule(importPath);
-        // Cross-module deep import
-        if (targetModule !== sourceModule && isDeepImport(importPath)) {
-          violations.push(`  ${file.relativePath} imports ${importPath}`);
-        }
-      }
-    }
-
-    if (violations.length > 0) {
-      expect.fail(
-        `Deep cross-module imports detected:\n${violations.join('\n')}\n` +
-          'Use barrel imports (@/modules/{module}) instead.',
-      );
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 3. Shared infrastructure isolation — shared/ must not import from modules/
+// 2. Shared infrastructure isolation — shared/ must not import from modules/
 // ---------------------------------------------------------------------------
 
 describe('architectural fitness: shared infrastructure isolation', () => {

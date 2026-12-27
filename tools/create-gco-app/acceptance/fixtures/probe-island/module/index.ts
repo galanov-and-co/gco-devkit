@@ -3,5 +3,4 @@
  * is a `.svelte` island (svelte-check, the island unit test, the `.svelte` lint gates, island page weight) install
  * this module into their mutated copy as `src/modules/counter/`, never into a shared scaffold.
  */
-export { default as Counter } from './components/Counter.svelte';
 export type { CounterProps } from './types';

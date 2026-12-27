@@ -21,11 +21,9 @@ import {
   readDurations,
   suiteFiles,
   HERMES_FILE,
-  HOSTED_FILES,
   LOCAL_FILES,
   localFiles,
   localRunCommands,
-  VISUAL_FILE,
   weigh,
 } from './acceptance-shards.mjs';
 
@@ -103,7 +101,6 @@ describe('groups and matrix', () => {
     t('structure-b'),
     t('run-root-checks'),
     t('build-root'),
-    VISUAL_FILE,
     HERMES_FILE,
     PRIVATE_A,
     PRIVATE_B,
@@ -222,12 +219,11 @@ describe('groups and matrix', () => {
     expect(() => parseArgs(['run', '--bound'])).toThrow(/usage/);
   });
 
-  it('a full run holds the run files and the hosted files, never a structure file', () => {
+  it('a full run holds the run files and the hosted file, never a structure file', () => {
     expect(fullRunFiles(files)).toEqual(
       [
         t('run-root-checks'),
         t('build-root'),
-        VISUAL_FILE,
         HERMES_FILE,
         PRIVATE_A,
         PRIVATE_B,
@@ -239,12 +235,12 @@ describe('groups and matrix', () => {
     expect(() => groups('nightly', files)).toThrow(/unknown mode/);
   });
 
-  it('places every file of the real suite in exactly one entry of one mode, the hosted files in none', () => {
+  it('places every file of the real suite in exactly one entry of one mode, the hosted file in none', () => {
     const real = suiteFiles();
     const all = [...filesOf(matrix('run', 600, real, {})), ...filesOf(matrix('structure', 175, real, {}))];
     expect(all.length).toBe(new Set(all).size);
-    expect(all.sort()).toEqual(real.filter((f) => !HOSTED_FILES.includes(f) && !LOCAL_FILES.includes(f)).sort());
-    for (const hosted of HOSTED_FILES) expect(real).toContain(hosted);
+    expect(all.sort()).toEqual(real.filter((f) => f !== HERMES_FILE && !LOCAL_FILES.includes(f)).sort());
+    expect(real).toContain(HERMES_FILE);
   });
 });
 
@@ -269,7 +265,7 @@ describe('the local files', () => {
   });
 
   it('picks the local files out of a selection, in its order', () => {
-    expect(localFiles([t('run-root-checks'), t('run-e2e-checks'), VISUAL_FILE, t('run-d1-schema-from-source')])).toEqual([
+    expect(localFiles([t('run-root-checks'), t('run-e2e-checks'), HERMES_FILE, t('run-d1-schema-from-source')])).toEqual([
       t('run-e2e-checks'),
       t('run-d1-schema-from-source'),
     ]);
@@ -333,7 +329,7 @@ describe('a selection', () => {
   it('a selection of everything packs every fleet file, and its ledgers record a full run', () => {
     const m = matrix('run', 1200, parseSelection(suite.join(' '), suite), durations);
     expect(filesOf(m).sort()).toEqual(fleetFiles(suite));
-    const ran = [...filesOf(m), ...HOSTED_FILES];
+    const ran = [...filesOf(m), HERMES_FILE];
     const ledger = Object.fromEntries(ran.map((f) => [f, { ciStepsDiscovered: [], ciStepsExecuted: [], copies: 0, copyMs: 0, copiesByTest: {}, testsPassed: 1 }]));
     expect(runRecord([ledger], fullRunFiles(suite), 'a'.repeat(40))).toEqual({ full: true, tree: 'a'.repeat(40), missing: [] });
   });

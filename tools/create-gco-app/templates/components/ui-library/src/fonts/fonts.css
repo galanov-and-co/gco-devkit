@@ -145,18 +145,20 @@
 }
 
 /* No system has these four. `Fonts.astro` loads the one a page needs. `optional`: a text never changes its font while
-   somebody reads. */
+   somebody reads. `unicode-range`: the page-weight check counts a font only on pages with its letters. */
 @font-face {
   font-family: 'Noto Sans Meetei Mayek';
   src: url('@fontsource/noto-sans-meetei-mayek/files/noto-sans-meetei-mayek-meetei-mayek-400-normal.woff2')
     format('woff2');
   font-display: optional;
+  unicode-range: U+AAE0-AAF6, U+ABC0-ABFF;
 }
 
 @font-face {
   font-family: 'Noto Sans NKo';
   src: url('@fontsource/noto-sans-nko/files/noto-sans-nko-nko-400-normal.woff2') format('woff2');
   font-display: optional;
+  unicode-range: U+07C0-07FF;
 }
 
 @font-face {
@@ -164,6 +166,7 @@
   src: url('@fontsource/noto-sans-ol-chiki/files/noto-sans-ol-chiki-ol-chiki-400-normal.woff2')
     format('woff2');
   font-display: optional;
+  unicode-range: U+1C50-1C7F;
 }
 
 @font-face {
@@ -171,4 +174,5 @@
   src: url('@fontsource/noto-sans-tifinagh/files/noto-sans-tifinagh-tifinagh-400-normal.woff2')
     format('woff2');
   font-display: optional;
+  unicode-range: U+2D30-2D7F;
 }

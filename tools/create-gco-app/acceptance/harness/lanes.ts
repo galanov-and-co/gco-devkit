@@ -44,7 +44,7 @@ export const PRIVATE_LANE_FILES: readonly string[] = [
   'acceptance/tests/run-lefthook-mobile.acceptance.test.ts',
   'acceptance/tests/run-postgres-database.acceptance.test.ts',
   'acceptance/tests/run-scenario-matrix.acceptance.test.ts',
-  'acceptance/tests/run-ui-library-checks.acceptance.test.ts',
+  'acceptance/tests/run-ui-checks.acceptance.test.ts',
 ];
 
 /**

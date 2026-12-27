@@ -346,7 +346,7 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateWorkflow).toContain('RENOVATE_FORCE={"schedule": null}');
     expect(renovateWorkflow).toContain('RENOVATE_REPORT_TYPE: logging');
     // Registry read for first-party packages (gco-devkit#1042): without both host rules
-    // Renovate finds no versions of `@galanov-and-co/*` or the vrt-runner image. Parsed and
+    // Renovate finds no versions of `@galanov-and-co/*` or our images. Parsed and
     // compared whole, so a rule that is malformed JSON or missing a field fails here.
     const renovateSteps = (
       parseYaml(renovateWorkflow) as {
@@ -464,7 +464,6 @@ describe('createProject — full create (all component types)', () => {
       'website-main-ci.yml',
       'website-main-deploy-staging.yml',
       'website-main-deploy-production.yml',
-      'website-main-generate-vrt-baselines.yml',
       'website-main-psi.yml',
       'worker-api-ci.yml',
       'worker-deploy.yml',
@@ -986,10 +985,9 @@ describe('createProject — website ported parity files', () => {
     );
 
     // Finding #23 — config dotfiles
-    expect(await fileExists(path.join(feRoot, '.stylelintrc.json'))).toBe(true);
+    expect(await fileExists(path.join(feRoot, 'stylelint.config.js'))).toBe(true);
     expect(await fileExists(path.join(feRoot, '.lighthouserc.cjs'))).toBe(true);
     expect(await readText(path.join(feRoot, '.lighthouserc.cjs'))).toContain("upload: { target: 'filesystem'");
-    expect(await fileExists(path.join(feRoot, '.axe.json'))).toBe(true);
 
     // Finding #35 — .env.example documentation
     const envExample = await readText(path.join(feRoot, '.env.example'));
@@ -1005,15 +1003,13 @@ describe('createProject — website ported parity files', () => {
       'dist/',
       'node_modules/',
       '.astro/',
-      '.a11y/',
       '.performance/',
       '.psi-reports/',
       '.seo',
       '.e2e',
       '.lighthouseci/',
-      '.stylelintcache',
       '.integration-tests/',
-      '.vrt/',
+      '.visual/',
     ]) {
       expect(gitignore, `missing entry: ${entry}`).toContain(entry);
     }
@@ -2872,7 +2868,7 @@ interface LefthookDoc {
 
 describe('createProject — project-wide lefthook hooks', () => {
   it(
-    'website + worker: openapi-codegen-check appears exactly once; main-page-weight present',
+    'website + worker: openapi-codegen-check appears exactly once',
     async () => {
       const targetDir = makeTargetDir();
       tempDirs.push(targetDir);
@@ -2899,15 +2895,6 @@ describe('createProject — project-wide lefthook hooks', () => {
         run: 'pnpm openapi:codegen:check',
       });
 
-      // Exactly one main-page-weight under pre-push.commands
-      const perfOccurrences = content.match(/main-page-weight:/g) ?? [];
-      expect(perfOccurrences).toHaveLength(1);
-      expect(parsed['pre-push'].commands['main-page-weight']).toEqual({
-        root: 'website/main',
-        glob: 'website/main/src/*',
-        run: 'pnpm run build && pnpm performance:page-weight',
-      });
-
       // gco-doctor still present
       expect(parsed['pre-push'].commands['gco-doctor']).toBeDefined();
     },
@@ -2915,7 +2902,7 @@ describe('createProject — project-wide lefthook hooks', () => {
   );
 
   it(
-    'website-only: no openapi-codegen-check, but page-weight present',
+    'website-only: no openapi-codegen-check',
     async () => {
       const targetDir = makeTargetDir();
       tempDirs.push(targetDir);
@@ -2934,13 +2921,12 @@ describe('createProject — project-wide lefthook hooks', () => {
       const parsed = parseYaml(await readText(path.join(targetDir, 'lefthook.yml'))) as LefthookDoc;
 
       expect(parsed['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
-      expect(parsed['pre-push'].commands['main-page-weight']).toBeDefined();
     },
     FULL_CREATE_TIMEOUT_MS,
   );
 
   it(
-    'go-only: openapi-codegen-check present, no page-weight',
+    'go-only: openapi-codegen-check present',
     async () => {
       const targetDir = makeTargetDir();
       tempDirs.push(targetDir);
@@ -2960,7 +2946,6 @@ describe('createProject — project-wide lefthook hooks', () => {
       const parsed = parseYaml(content) as LefthookDoc;
 
       expect(parsed['pre-commit'].commands['openapi-codegen-check']).toBeDefined();
-      expect(content).not.toMatch(/-page-weight:/);
     },
     FULL_CREATE_TIMEOUT_MS,
   );
@@ -2985,7 +2970,7 @@ describe('createProject — project-wide lefthook hooks', () => {
     expect(occurrences).toHaveLength(1);
   });
 
-  it('root-only (no components): no openapi-codegen-check and no page-weight', async () => {
+  it('root-only (no components): no openapi-codegen-check', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -3002,7 +2987,6 @@ describe('createProject — project-wide lefthook hooks', () => {
 
     const content = await readText(path.join(targetDir, 'lefthook.yml'));
     expect(content).not.toContain('openapi-codegen-check');
-    expect(content).not.toMatch(/-page-weight:/);
     // gco-doctor present from template
     expect(content).toContain('gco-doctor');
   });

@@ -148,12 +148,9 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
     // while `src/middleware.ts` imports the same one), one imported for its types alone, and one imported in the
     // client `<script>` of an `.astro` file.
     const src = path.join(WEBSITE_TEMPLATE_DIR, 'src');
-    // `src/scripts/` holds client modules: only an `.astro` file's `<script>` loads them, never the server script, and
-    // the client include's test below walks them.
     const kept = readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true }).filter(
       (entry) =>
         entry.isFile() &&
-        path.relative(src, entry.parentPath).split(path.sep)[0] !== 'scripts' &&
         !/\.test\.tsx?(\.eta)?$/.test(entry.name) &&
         !(entry.name === 'static.ts' && readdirSync(entry.parentPath).includes('ssr-workers.ts')),
     );
@@ -189,11 +186,12 @@ describe('website template: ssr.optimizeDeps lives in the SSR Workers fragment o
     // admits; 7.3.5 scans the script). The walk reads each script's own imports, not what a local module it imports
     // goes on to import, and errs toward red: a type-only import counts. A script that imports a local module (a
     // relative path) is read together with that module, one level deep, as the template's scripts import their
-    // packages there.
-    const src = path.join(WEBSITE_TEMPLATE_DIR, 'src');
+    // packages there. The website's own pages hold no script today, so the walk also reads the UI library's components.
+    const roots = [WEBSITE_TEMPLATE_DIR, path.join(WEBSITE_TEMPLATE_DIR, '../ui-library')].map((dir) => path.join(dir, 'src'));
     const specifiers = (code: string): string[] =>
       [...code.matchAll(/\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((match) => match[1] ?? '');
-    const scripts = readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true })
+    const scripts = roots
+      .flatMap((src) => readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true }))
       .filter((entry) => entry.isFile() && /\.astro(\.eta)?$/.test(entry.name))
       .flatMap((entry) =>
         [...readFileSync(path.join(entry.parentPath, entry.name), 'utf-8').matchAll(/<script(?![^>]*\bis:inline\b)[^>]*>([\s\S]*?)<\/script>/g)].flatMap((match) => {
