@@ -39,3 +39,9 @@ export const LinkInSentence: StoryObj = {
   render: () =>
     '<p>See <a href="#terms" style="text-decoration: none; border-block-end: 1px solid">the terms</a> first.</p>',
 };
+
+// One element for good, so that a change of language finds the text it converted before.
+const texts = document.createElement('div');
+texts.innerHTML =
+  '<p> Hello </p><img alt="A cat" id="cat"><code>npm run</code><p translate="no">Ada</p>';
+export const Texts: StoryObj = { render: () => texts };

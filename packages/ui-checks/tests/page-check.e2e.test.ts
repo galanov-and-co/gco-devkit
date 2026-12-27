@@ -95,6 +95,41 @@ test.describe('stories', () => {
     expect(await checkStory(browser, 'link-in-sentence')).toEqual([]);
   });
 
+  test('a story shows its text as chosen, also text that comes later, and the original again', async ({
+    page,
+  }) => {
+    await using server = await startServer(join(import.meta.dirname, '.stories'));
+    await page.goto(
+      `${server.url}/iframe.html?id=samples--texts&viewMode=story&globals=text:ar-XB`,
+    );
+    const story = page.locator('#storybook-root > div');
+    const html = page.locator('html');
+    await expect(story).toHaveText('ar-XB[Hello] npm runAda');
+    await expect(story.locator('img')).toHaveAttribute('alt', 'ar-XB[A cat]');
+    await expect(html).toHaveAttribute('dir', 'rtl');
+
+    const late = await story.evaluate(async (element) => {
+      element.append(' Later');
+      element.querySelector('img')!.alt = 'A dog';
+      // The next frame is the first one that somebody could see.
+      await new Promise(requestAnimationFrame);
+      return [element.lastChild!.nodeValue, element.querySelector('img')!.alt];
+    });
+    expect(late).toEqual([' ar-XB[Later]', 'ar-XB[A dog]']);
+
+    await page.evaluate(() => {
+      const { channel } = (
+        window as unknown as {
+          __STORYBOOK_PREVIEW__: { channel: { emit: (name: string, change: object) => void } };
+        }
+      ).__STORYBOOK_PREVIEW__;
+      channel.emit('updateGlobals', { globals: { text: 'en' } });
+    });
+    await expect(story).toHaveText('Hello npm runAda Later');
+    await expect(story.locator('img')).toHaveAttribute('alt', 'A dog');
+    await expect(html).toHaveAttribute('dir', 'ltr');
+  });
+
   test('finds a setting the Storybook does not have, and one that does nothing', async ({
     browser,
   }) => {

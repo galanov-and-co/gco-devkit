@@ -87,7 +87,8 @@ sometimes draws the same page in two ways.
 
 A site below a base path needs `base: '/admin'` and `build: 'dist/admin'`, the same as `base` and `outDir` in
 `astro.config.ts`, and `--base $BASE` in `serve`: then a build of `main` from before the site moved there is still
-served from its old path. `screens.yaml` leaves the base path out.
+served from its old path. If `base` differs from the one in `astro.config.ts`, the page check fails with missing files.
+`screens.yaml` leaves the base path out.
 
 `visual/compare.vrt.test.ts` calls `compareWithMain(checks)` and `visual/review-shots.e2e.test.ts` calls
 `reviewShots(checks)` in the same way. Keep the names of the test files: CI builds once and then runs
@@ -179,11 +180,26 @@ export const checks: Checks = {
 ```
 
 `visual:build` is `storybook build`, and there is no `screens.yaml`; in change files a story is `component-menu/open`,
-from its id `component-menu--open`. The Storybook needs two toolbar settings: `theme` with the values above, and `text`
-with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A library with one entry in `themes` needs no `theme` setting.
-Any other Storybook without them, or whose toolbar lists other values, fails. The page check also fails for a component
-in `src/components` without a story, and for a story that crashes or shows nothing. A link outside a sentence may be
-small if it has words and no background, border or padding, because a story often shows it without its sentence.
+from its id `component-menu--open`. The preview file takes the toolbar settings that the checks use, and the texts in
+the test languages, from this package:
+
+```ts
+// .storybook/preview.ts
+import { pseudoText } from '@galanov-and-co/i18n/pseudo';
+import { storySettings } from '@galanov-and-co/ui-checks/storybook';
+
+export default definePreview({
+  ...storySettings({ themes: ['light', 'dark'], pseudoText }),
+});
+```
+
+It brings `globalTypes`, `initialGlobals` and `decorators`; to add your own, merge them. `themes` is the list from
+`visual/checks.ts`. For more than one, a decorator or addon of yours applies the chosen theme, `globals.theme`. Text in
+`code` or below `translate="no"` stays English.
+
+A Storybook without these settings, or whose toolbar lists other values, fails. The page check also fails for a
+component in `src/components` without a story, and for a story that crashes or shows nothing. A link outside a sentence
+may be small if it has words and no background, border or padding, because a story often shows it without its sentence.
 
 ## Class names as types
 
