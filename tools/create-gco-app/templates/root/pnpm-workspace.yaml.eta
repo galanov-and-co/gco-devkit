@@ -71,13 +71,10 @@ strictPeerDependencies: true
 # the React Native native builds unconditionally — so an allowance for a package
 # this project never resolves (the mobile-only one in a project with no mobile
 # app) changes no install.
-# It is NOT safe from the weekly job, though: the checker grades an allowance
-# nothing resolves as stale, `--apply` strips it, and `add` never re-inserts an
-# allowance, so a later `add` of that component then fails to install. Keep such
-# entries when the weekly PR proposes removing them while you may still add the
-# component that needs them. The `overrides` have the same exposure and are
-# handled differently: each floor appears with the first component or database
-# that resolves its vulnerable copy — rendered by `create`, inserted by `add`.
+# The weekly job removes the ones this project does not need. `add website` puts
+# back the one a website needs. For any other component, put back by hand the ones
+# it needs. An override appears with the first component or database that resolves
+# its vulnerable copy — rendered by `create`, inserted by `add`.
 #
 # `overrides` holds two kinds of entry. The `catalog:` ones keep one release of a
 # package across the tree and suppress nothing: `deps:overrides:check` lists each

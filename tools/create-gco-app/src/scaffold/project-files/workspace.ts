@@ -5,7 +5,7 @@ import * as yaml from 'yaml';
 import semver from 'semver';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
-import { getDependencySources, overridesFor } from '../../dependencies/sources.js';
+import { getDependencySources, overridesFor, PEER_ALLOWANCES } from '../../dependencies/sources.js';
 import { isExactVersion } from '../../dependencies/catalog-shape.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
 import { UPGRADE_HOWTO_URL } from '../../dependencies/upgrade-howto.js';
@@ -162,18 +162,26 @@ export async function ensureNamedCatalogs(
 }
 
 /**
- * The workspace's `overrides` mapping, or a new empty one when the key is
- * absent or has nothing under it. Anything else — a scalar, a sequence — throws,
- * because floors cannot be added to it and pnpm would refuse it anyway.
+ * A mapping of the workspace, such as `overrides`, or a new empty one when the
+ * key is absent or has nothing under it. Anything else — a scalar, a sequence —
+ * throws, because entries cannot be added to it and pnpm would refuse it anyway.
  */
-function overridesMapOf(wsPath: string, current: unknown): yaml.YAMLMap {
+function mapOf(wsPath: string, key: string, current: unknown): yaml.YAMLMap {
   if (current instanceof yaml.YAMLMap) return current;
   if (current === undefined || (yaml.isScalar(current) && current.value === null)) {
     return new yaml.YAMLMap();
   }
   throw new Error(
-    `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+    `${wsPath}: \`${key}\` is not a mapping, so the scaffold's entries cannot be added to it.`,
   );
+}
+
+/** The entry of an override or a peer allowance, with its reason and RETIRE condition as the comment above it. */
+function commentedEntry(selector: string, value: yaml.Scalar, reason: string, expiry: string): yaml.Pair {
+  const key = new yaml.Scalar(selector);
+  key.type = yaml.Scalar.QUOTE_SINGLE;
+  key.commentBefore = ` ${reason}\n RETIRE: ${expiry}`;
+  return new yaml.Pair(key, value);
 }
 
 /**
@@ -190,7 +198,7 @@ export async function assertDependencyOverridesWritable(
   if (overridesFor(components, databases).length === 0) return;
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
-  overridesMapOf(wsPath, doc.get('overrides', true));
+  mapOf(wsPath, 'overrides', doc.get('overrides', true));
 }
 
 /**
@@ -217,20 +225,54 @@ export async function ensureDependencyOverrides(
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const current = doc.get('overrides', true);
-  const map = overridesMapOf(wsPath, current);
+  const map = mapOf(wsPath, 'overrides', current);
 
   let changed = false;
   for (const override of overrides) {
     if (map.has(override.selector)) continue;
-    const key = new yaml.Scalar(override.selector);
-    key.type = yaml.Scalar.QUOTE_SINGLE;
-    key.commentBefore = ` ${override.reason}\n RETIRE: ${override.expiry}`;
-    map.items.push(new yaml.Pair(key, new yaml.Scalar(override.floor)));
+    map.items.push(
+      commentedEntry(override.selector, new yaml.Scalar(override.floor), override.reason, override.expiry),
+    );
     changed = true;
   }
 
   if (!changed) return;
   if (map !== current) doc.set('overrides', map);
+  await writeFile(wsPath, doc.toString(), 'utf-8');
+}
+
+const PEER_ALLOWANCES_PATH = ['peerDependencyRules', 'allowedVersions'] as const;
+
+/** The workspace's `peerDependencyRules.allowedVersions`, or a new empty mapping; see `mapOf`. */
+function peerAllowancesOf(wsPath: string, doc: yaml.Document): yaml.YAMLMap {
+  mapOf(wsPath, PEER_ALLOWANCES_PATH[0], doc.get(PEER_ALLOWANCES_PATH[0], true));
+  return mapOf(wsPath, PEER_ALLOWANCES_PATH.join('.'), doc.getIn(PEER_ALLOWANCES_PATH, true));
+}
+
+/** Refuse, before anything is written, an `add` whose later `ensureWebsitePeerAllowances` would throw. */
+export async function assertPeerAllowancesWritable(projectRoot: string): Promise<void> {
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  peerAllowancesOf(wsPath, await readOrCreateWorkspaceDoc(wsPath));
+}
+
+/**
+ * Insert the `PEER_ALLOWANCES` a website needs and the workspace lacks, as `create` renders them. The weekly
+ * `check-overrides.yml` job removes them from a project without a website. An entry the project has is left as it is.
+ */
+export async function ensureWebsitePeerAllowances(projectRoot: string): Promise<void> {
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  const map = peerAllowancesOf(wsPath, doc);
+  const missing = PEER_ALLOWANCES.filter(({ selector, website }) => website && !map.has(selector));
+  if (missing.length === 0) return;
+  for (const { selector, allowed, reason, expiry } of missing) {
+    const value = new yaml.Scalar(allowed);
+    value.type = yaml.Scalar.QUOTE_SINGLE;
+    map.items.push(commentedEntry(selector, value, reason, expiry));
+  }
+  map.flow = false;
+  if (!yaml.isMap(doc.get(PEER_ALLOWANCES_PATH[0], true))) doc.set(PEER_ALLOWANCES_PATH[0], new yaml.YAMLMap());
+  doc.setIn(PEER_ALLOWANCES_PATH, map);
   await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 

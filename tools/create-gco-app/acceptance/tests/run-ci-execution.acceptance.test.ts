@@ -63,6 +63,7 @@ import {
   analyzeScaffoldCi,
   cleanupDir,
   copyScaffold,
+  countFilesUnder,
   loadSharedScaffolds,
   readPackageScripts,
   releasePackagePaths,
@@ -71,6 +72,7 @@ import {
   runCommand,
   scaffoldHas,
   Tier,
+  websiteDir,
   workspacePackageDirs,
   goEnv,
   installGoTools,
@@ -125,7 +127,7 @@ const SKIP_CHECKS = new Set<string>([
   // ci-command-mapping pairing together give full coverage without the
   // duplicate execution.
   'lint:svelte',
-  // Covered by run-ui-checks.
+  // Covered by run-ui-checks. `lint:unused` with a generated client, which that file's scaffold lacks, has a row below.
   'lint:types',
   'lint:unused',
   'build',
@@ -563,6 +565,17 @@ describe('run — CI command execution (full-multi-stack) [run]', () => {
       );
     },
   );
+
+  // It prints nothing when it passes, so it has no slot below: `run-ui-checks` shows that it reads the files.
+  it.skipIf(gate.skip)('lint:unused passes on a website whose generated client no page uses', async () => {
+    const website = path.join(scaffold.projectDir, websiteDir('main'));
+    expect(
+      await countFilesUnder(path.join(website, 'src', 'generated', 'clients')),
+      'the root openapi:codegen wrote the website no client',
+    ).toBeGreaterThan(0);
+    const result = await runCommand('pnpm', ['run', 'lint:unused'], { cwd: website, timeout: 5 * 60_000 });
+    expect(result.exitCode, result.output.slice(-3000)).toBe(0);
+  }, 6 * 60_000);
 
   // One `it` per distinct CI step — each EXECUTES the step CI runs and asserts
   // exit 0 and its proof of work (`harness/ci-step-proofs.ts`). Generated

@@ -48,6 +48,7 @@ import {
   commandFailureMessage,
   isTestRunnerEnv,
   mutations,
+  readPage,
   requireTier,
   runCommand,
   runVitestJson,
@@ -565,6 +566,11 @@ describe("run — two-website i18n build artifacts [run]", () => {
       );
       expect(booted.response?.headers["cache-control"]).toBe("no-store");
       expect(booted.response?.headers["vary"]).toBe("Accept-Language, Cookie");
+
+      // The assets answer an address with no page behind it, each language with its own page.
+      const nowhere = await bootWorker({ cwd, requestPath: "/main/de/nowhere/" });
+      expect(nowhere.response?.status, nowhere.output.slice(-3000)).toBe(404);
+      expect(readPage(nowhere.response?.body ?? "").lang).toBe("de");
 
       // The negative phase. Put a named non-handler export back on the
       // entry module and the SAME boot must fail, with workerd's own words.

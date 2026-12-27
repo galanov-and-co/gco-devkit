@@ -45,9 +45,19 @@ describe('SSR root negotiation', () => {
     line.mockRestore();
   });
 
-  it('passes a prerendered page through', async () => {
+  it('redirects the root of a static website under `astro dev`', async () => {
+    vi.stubEnv('DEV', true);
+    const response = (await run(true, {}).result) as Response;
+    vi.unstubAllEnvs();
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toBe('https://example.test/en/');
+  });
+
+  it('passes a prerendered page through in a build', async () => {
+    vi.stubEnv('DEV', false);
     const { result, next } = run(true, {});
     expect(await ((await result) as Response).text()).toBe('page');
+    vi.unstubAllEnvs();
     expect(next).toHaveBeenCalledOnce();
   });
 });

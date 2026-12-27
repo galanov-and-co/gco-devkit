@@ -20,11 +20,8 @@
  * on the exact combination that 404s every page.
  *
  * The same derivation runs over `templates/root/`, for the base-dependent files
- * `addComponent` REPORTS instead of re-rendering
- * (`WEBSITE_BASE_STALE_AFTER_REBASE`). Those have no runtime guard at all: the
- * production path only asks whether the rendered file is present in the user's
- * project, so a renamed or split TEMPLATE turns the warning into silence with
- * every gate green. This file is where that mapping is held.
+ * `addComponent` updates for the project (`SMOKE_TEST`), so that a new one
+ * cannot go stale in silence.
  */
 
 import path from 'node:path';
@@ -33,9 +30,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { renderTemplate } from '../engine/template.js';
 import type { Component, TemplateContext } from '../engine/template.js';
-import { WEBSITE_BASE_STALE_AFTER_REBASE } from '../add.js';
+import { SMOKE_TEST } from '../add.js';
 import { WEBSITE_BASE_DEPENDENT_ETA } from './component.js';
-import { templateDestPath } from './template-path.js';
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const WEBSITE_TEMPLATE_DIR = path.join(
@@ -101,7 +97,7 @@ function topLevelExportNames(source: string): string[] {
  * Adding a root template that lists components means adding it here. Do that
  * only after answering the question this list exists to force: does the new
  * template follow the base? If it does, it belongs in
- * `WEBSITE_BASE_STALE_AFTER_REBASE` (reported) or in a rewrite list, not here.
+ * a list `addComponent` updates, not here.
  *
  * Known blind spot: an entry here that LATER grows a base-dependent branch
  * stays green, because it already differs for its own reason. Nothing derives
@@ -197,40 +193,11 @@ describe('website base — the re-render list is derived from the templates', ()
   });
 });
 
-/**
- * The reported-not-rewritten half of the same transition.
- *
- * `staleAfterRebase` asks only `existsSync(projectRoot/<path>)`, so it cannot
- * tell "the user deleted their smoke test" from "the template that emits it was
- * renamed" — and must not, because the first is legitimate and throwing on it
- * would crash `gco add` over a file the user owns. The devkit-side half of that
- * question is answered here instead, where a rename reddens the unit suite.
- */
-describe('website base — the reported-not-rewritten list is derived from the templates', () => {
-  it('every base-dependent root template is either reported or a known graph enumerator', async () => {
+describe('website base — the root templates that follow it', () => {
+  it('are the starter smoke test and the known graph enumerators', async () => {
     const differing = await templatesThatDependOnWebsiteCount(ROOT_TEMPLATE_DIR);
 
-    // Denominator: an empty diff satisfies set equality against an empty
-    // expectation, and an empty diff is what a broken renderer produces.
-    expect(differing.length).toBeGreaterThan(0);
-
-    const reportedSources = WEBSITE_BASE_STALE_AFTER_REBASE.map((p) => `${p}.eta`);
-    expect(differing).toEqual(
-      [...reportedSources, ...ROOT_ETA_GRAPH_ENUMERATORS].sort(),
-    );
-  });
-
-  it('every reported path is the rendered name of a root template that exists', async () => {
-    const rendered = (await collectEtaTemplates(ROOT_TEMPLATE_DIR)).map(templateDestPath);
-
-    expect(WEBSITE_BASE_STALE_AFTER_REBASE.length).toBeGreaterThan(0);
-    for (const relPath of WEBSITE_BASE_STALE_AFTER_REBASE) {
-      expect(
-        rendered,
-        `${relPath} is reported as stale after a rebase, but no root template emits it — ` +
-          `renaming or splitting the template turns the warning into silence`,
-      ).toContain(relPath);
-    }
+    expect(differing).toEqual([`${SMOKE_TEST}.eta`, ...ROOT_ETA_GRAPH_ENUMERATORS].sort());
   });
 });
 

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { basePrefixFromLocalizedPath, isLocaleSegment, stripLocalePrefix } from './locale-path.ts';
+import { isLocaleSegment, stripLocalePrefix } from './locale-path.ts';
 
 const LOCALES = ['en', 'de', 'pt-BR'];
 
@@ -63,28 +63,5 @@ describe('stripLocalePrefix', () => {
 
   it('strips nothing when no locales are declared', () => {
     expect(stripLocalePrefix('/de/about/', [])).toBe('/de/about/');
-  });
-});
-
-describe('basePrefixFromLocalizedPath', () => {
-  it('derives the root base from a root-localized path', () => {
-    expect(basePrefixFromLocalizedPath('/en/', '/en/', LOCALES)).toBe('');
-    expect(basePrefixFromLocalizedPath('/de/about/', '/de/about/', LOCALES)).toBe('');
-  });
-
-  it('derives a nested serving base before the locale segment', () => {
-    expect(basePrefixFromLocalizedPath('/main/en/', '/en/', LOCALES)).toBe('main/');
-    expect(basePrefixFromLocalizedPath('/apps/main/pt-BR/about/', '/pt-BR/about/', LOCALES)).toBe(
-      'apps/main/',
-    );
-  });
-
-  it('does not mistake a locale-named component for the locale segment', () => {
-    expect(basePrefixFromLocalizedPath('/en/de/', '/de/', LOCALES)).toBe('en/');
-    expect(basePrefixFromLocalizedPath('/en/en/about/', '/en/about/', LOCALES)).toBe('en/');
-  });
-
-  it('returns undefined instead of guessing on an unlocalized path', () => {
-    expect(basePrefixFromLocalizedPath('/main/about/', '/about/', LOCALES)).toBeUndefined();
   });
 });
