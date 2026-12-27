@@ -5,7 +5,6 @@
   "exports": {
     "./button": "./src/components/button/Button.astro",
     "./field": "./src/components/field/Field.astro",
-    "./header-bar": "./src/components/header-bar/HeaderBar.astro",
     "./language-picker": "./src/components/language-picker/LanguagePicker.astro",
     "./notice": "./src/components/notice/Notice.astro",
     "./assert-fonts": "./src/fonts/assert-fonts.js",
