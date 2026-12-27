@@ -162,6 +162,7 @@ import {
   loadSharedScaffolds,
   mutations,
   pageWeightPage,
+  type PageWeightIsland,
   readLighthouseRuns,
   fleetTbtVerdict,
   readNewestPageWeightReport,
@@ -289,6 +290,10 @@ async function playwrightChromium(
   }
   return result.stdout.trim();
 }
+
+/** The probe island in a page-weight report, by the chunk it hydrates from. */
+const isCounter = (island: PageWeightIsland): boolean =>
+  island.entries.some((file) => /\/Counter\.[^/]+\.js$/.test(file));
 
 /**
  * Run the website check matrix against ONE website instance.
@@ -1249,23 +1254,13 @@ function websiteChecks(
             `island discovery has regressed: it no longer follows the island's runtime import`,
         ).toBeGreaterThan(0);
 
-        // (2) …and ATTRIBUTED to the island that pulls it in. Chunk FILENAMES
-        // are deliberately not asserted: the island's entry chunk is emitted as
-        // `index.<hash>.js` (the island is re-exported through the module
-        // barrel), so a `Counter.*.js` filename match would never hold. The
-        // island's identity in the report is its `component-export`.
-        const counter = page!.hydration.islands.find(
-          (island) => island.componentExport === 'Counter',
-        );
+        // (2) …and ATTRIBUTED to the island that pulls it in.
+        const counter = page!.hydration.islands.find(isCounter);
         expect(
           counter,
-          `no island attributed to the Counter export — islands: ` +
-            JSON.stringify(page!.hydration.islands.map((i) => i.componentExport)),
+          `no island hydrates from Counter's chunk — islands: ` +
+            JSON.stringify(page!.hydration.islands.map((i) => i.entries)),
         ).toBeDefined();
-        expect(
-          counter!.entries.length,
-          'the Counter island resolved no entry chunk',
-        ).toBeGreaterThan(0);
         expect(
           counter!.transferSize,
           'the Counter island was found but sized at 0 B',
@@ -1432,11 +1427,8 @@ function websiteChecks(
             `payload was inlined into an entry chunk or referenced from markup, ` +
             `and the walk is no longer under test`,
         ).toBe('import-dynamic');
-        const counter = page!.hydration.islands.find(
-          (island) => island.componentExport === 'Counter',
-        );
         expect(
-          counter?.dynamicTransferSize ?? 0,
+          page!.hydration.islands.find(isCounter)?.dynamicTransferSize ?? 0,
           `the bloat must be ATTRIBUTED to the Counter island's deferred ` +
             `payload — otherwise it reached the budget by some route other ` +
             `than this island's graph`,

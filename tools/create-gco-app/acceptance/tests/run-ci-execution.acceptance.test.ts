@@ -129,6 +129,8 @@ const SKIP_CHECKS = new Set<string>([
   'lint:types',
   'lint:unused',
   'build',
+  // Covered by run-frontend-modes, which serves that build and finds no pseudo-locale in it.
+  'build:production',
   'openapi:codegen:check',
   'bundle-size:check',
   'performance:page-weight',

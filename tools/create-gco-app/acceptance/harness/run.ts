@@ -1793,8 +1793,6 @@ const LEFTHOOK_COMPONENT_HOOKS: Record<PerInstanceFamily, readonly string[]> = {
     'lint-tsc',
     'lint-astro',
     'lint-svelte',
-    // pre-push
-    'page-weight',
   ],
   worker: ['format', 'lint-code', 'test-unit', 'lint-tsc'],
   go: ['quality'],
