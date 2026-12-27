@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.2.0...ui-checks-v0.3.0) (2026-12-27)
+
+
+### Features
+
+* **ui-checks:** report each cause of a failed page check once ([#2213](https://github.com/galanov-and-co/gco-devkit/issues/2213)) ([95602cb](https://github.com/galanov-and-co/gco-devkit/commit/95602cb1fffc5b2790fe6178030f985eb71dce31))
+
 ## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.1.0...ui-checks-v0.2.0) (2026-12-27)
 
 
