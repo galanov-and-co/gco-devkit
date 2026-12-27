@@ -121,7 +121,7 @@ const mistakes = [
     PAGE_IMPORT,
     'page',
     'a.ts',
-    "import '../../stylelint/index.js';\n",
+    "import '../../stylelint/website.js';\n",
     'by its package name',
   ],
   [
