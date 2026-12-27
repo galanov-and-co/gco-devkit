@@ -36,7 +36,9 @@ Both check that:
 - there is no `!important`, high specificity, left or right, or hidden focus outline, and `:hover` is inside
   `@media (hover: hover)`
 - screen widths are named breakpoints, defined in `breakpoints.css`
-- all supported browsers know the CSS, apart from a few extras that do no harm where they are missing
+- all supported browsers know the CSS, apart from a few extras that do no harm where they are missing; anything newer
+  goes in an `@supports` with exactly the same property and value
+- class names in a `.module.css` file are camelCase, for `styles.primaryLink`; elsewhere they are kebab-case
 
 | Only in | Also checked |
 | ------- | ------------ |

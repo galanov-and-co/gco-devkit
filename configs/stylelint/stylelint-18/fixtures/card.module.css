@@ -44,7 +44,13 @@
     }
   }
 
-  .bar {
+  .field {
+    @supports (field-sizing: content) {
+      field-sizing: content;
+    }
+  }
+
+  .progressBar {
     --icon-size: 20px;
 
     inline-size: var(--progress);
@@ -56,7 +62,7 @@
     columns: 12rem;
   }
 
-  .map :global(.popup) {
+  .map :global(.map-popup) {
     column-width: 12rem;
     color: var(--color-ink);
   }

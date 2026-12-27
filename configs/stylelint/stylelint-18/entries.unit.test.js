@@ -232,6 +232,28 @@ const mistakes = [
     'all supported browsers',
   ],
   [
+    'new CSS in an @supports for another value',
+    'plugin/use-baseline',
+    component('@supports (field-sizing: fixed) {\n      field-sizing: content;\n    }'),
+    'the same property and value',
+  ],
+  [
+    'hyphens in a class name of a CSS Module',
+    'selector-disallowed-list',
+    '@layer components {\n  .primary-link {\n    gap: 0;\n  }\n}\n',
+    'camelCase',
+    'library',
+    'sample.module.css',
+  ],
+  [
+    'hyphens in a class name of a CSS Module beside :global',
+    'selector-disallowed-list',
+    '@layer components {\n  :global(.map-popup) .primary-link {\n    gap: 0;\n  }\n}\n',
+    'camelCase',
+    'library',
+    'sample.module.css',
+  ],
+  [
     'margin on a component',
     'declaration-property-value-allowed-list',
     component('margin-block: var(--space-1);'),
@@ -306,16 +328,21 @@ describe('planted mistakes', () => {
       assert.ok(warnings[0].text.includes(words), warnings[0].text);
       assert.doesNotMatch(warnings[0].text, /%[sd]/);
 
-      const without = { ...config, rules: { ...config.rules, [rule]: null } };
+      const off = (part) => ({ ...part, rules: { ...part.rules, [rule]: null } });
+      const without = { ...off(config), overrides: config.overrides.map(off) };
       assert.deepEqual(list(await lint(without, code, file)), []);
     });
   }
 
   test('every rule with our own message has a planted mistake', () => {
     const planted = new Set(mistakes.map(([, rule]) => rule));
-    const ours = Object.values(entries).flatMap(({ rules }) =>
-      Object.keys(rules).filter((rule) => rules[rule]?.[1]?.message || rule.startsWith('gco-ui/')),
-    );
+    const ours = Object.values(entries)
+      .flatMap((config) => [config, ...config.overrides])
+      .flatMap(({ rules }) =>
+        Object.keys(rules).filter(
+          (rule) => rules[rule]?.[1]?.message || rule.startsWith('gco-ui/'),
+        ),
+      );
     assert.deepEqual(
       [...new Set(ours)].filter((rule) => !planted.has(rule)),
       [],
@@ -349,6 +376,7 @@ describe('good files', () => {
     ['library', 'card.module.css'],
     ['page', 'index.astro'],
     ['page', 'Settings.svelte'],
+    ['page', 'Theme.astro'],
   ]) {
     test(file, async () => {
       const code = readFileSync(join(import.meta.dirname, 'fixtures', file), 'utf8');

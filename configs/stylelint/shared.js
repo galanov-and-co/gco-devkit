@@ -21,6 +21,10 @@ const ALONE = '^([^()]|\\(([^()]|\\(([^()]|\\([^()]*\\))*\\))*\\))*(?<![\\w-])';
 /** Such a name may hold any length, so on its own it is no way to set spacing, corners or text sizes. */
 const LOCAL_WIDTH_ALONE = `${ALONE}var\\(\\s*(--(?!(${FAMILIES})-)[\\w-]*${WIDTH_NAME})\\s*[,)]`;
 
+/** A class name that isn't camelCase, outside `:global()`, which holds the names of others. */
+const NOT_CAMEL_CASE =
+  '/^(?:(?!:global\\()[^]|:global\\([^)]*\\))*\\.(?=[a-zA-Z_-])(?![a-z][a-zA-Z0-9]*(?![\\w-]))/';
+
 const TOKEN_FALLBACK = new RegExp(`var\\(\\s*--(${FAMILIES})-[\\w-]+\\s*,`);
 const TOKEN_NAME = new RegExp(`^--(${FAMILIES})-`);
 
@@ -223,7 +227,7 @@ export function shared(tokens) {
           ignoreProperties: HARMLESS_EXTRAS,
           ignoreAtRules: ['custom-media'],
           message:
-            'Use CSS that all supported browsers know, or put this in @supports with a fallback before it.',
+            'Use CSS that all supported browsers know, or put this after a fallback, in an @supports with exactly the same property and value.',
         },
       ],
     },
@@ -236,6 +240,21 @@ export function shared(tokens) {
         files: ['**/breakpoints.css'],
         rules: { 'media-feature-name-disallowed-list': null, 'at-rule-disallowed-list': null },
       },
+      {
+        files: ['**/*.module.css'],
+        rules: {
+          'selector-class-pattern': null,
+          'selector-disallowed-list': [
+            [NOT_CAMEL_CASE],
+            {
+              message:
+                'Write the class names in "%s" in camelCase, such as .primaryLink, so that a component can use styles.primaryLink.',
+            },
+          ],
+        },
+      },
+      // `<style set:html={…}>` is empty until the page is built.
+      { files: ['**/*.astro'], rules: { 'no-empty-source': null } },
       {
         files: ['**/*.{astro,svelte}'],
         customSyntax: 'postcss-html',
