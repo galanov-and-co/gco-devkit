@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 
 import { openScreen, STORY_ROOT, type Opening } from './open-screen.ts';
 
@@ -13,6 +13,9 @@ export interface Expectations {
 /** How long a page may still move after it has loaded. */
 const SETTLE_MS = 500;
 
+/** A failed data request is a state the page has to show, so only files count. */
+const NO_FILE = ['document', 'fetch', 'xhr', 'eventsource', 'websocket', 'ping'];
+
 /** Reasons why axe can't tell the contrast that a person has to look at. The others mean covered, off-screen or too short. */
 const LOOK_AT = ['bgImage', 'bgGradient', 'imgNode', 'equalRatio'];
 
@@ -24,13 +27,19 @@ export async function findProblems(
 ): Promise<string[]> {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(`script error: ${error.message}`));
+  const missing = (request: Request, reason: string | number) => {
+    const { origin, pathname } = new URL(request.url());
+    const host = origin === new URL(opening.url).origin ? '' : origin;
+    if (!NO_FILE.includes(request.resourceType()))
+      problems.push(`missing file: ${reason} ${host}${pathname}`);
+  };
   page.on('response', (response) => {
-    // A failed data request is a state the page has to show, so only files count.
-    if (
-      response.status() >= 400 &&
-      !['document', 'fetch', 'xhr'].includes(response.request().resourceType())
-    )
-      problems.push(`missing file: ${response.status()} ${new URL(response.url()).pathname}`);
+    if (response.status() >= 400) missing(response.request(), response.status());
+  });
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'failed';
+    // The page itself no longer wanted it.
+    if (reason !== 'net::ERR_ABORTED') missing(request, reason);
   });
   await page.addInitScript(watchLoading);
   try {
@@ -39,6 +48,7 @@ export async function findProblems(
     return [`doesn't open: ${(error as Error).message}`, ...problems];
   }
   await page.waitForTimeout(SETTLE_MS);
+  await page.evaluate(endAnimations);
 
   const root = opening.story ? STORY_ROOT : 'body';
   problems.push(
@@ -78,6 +88,24 @@ async function checkAccessibility(page: Page, story: boolean): Promise<string[]>
       .filter(({ reason }) => LOOK_AT.includes(reason))
       .map(({ node, reason }) => `contrast unclear: ${reason} at ${node.target.join(' ')}`),
   ];
+}
+
+/** Runs in the page: brings what fades or slides in to its end, as a visitor sees it from then on. An end can start the next one. */
+async function endAnimations(): Promise<void> {
+  for (let i = 0; i < 10; i++) {
+    const running = document
+      .getAnimations()
+      .filter(
+        ({ playState, playbackRate, timeline, effect }) =>
+          playState === 'running' &&
+          playbackRate !== 0 &&
+          timeline instanceof DocumentTimeline &&
+          effect?.getComputedTiming().endTime !== Infinity,
+      );
+    if (!running.length) return;
+    for (const animation of running) animation.finish();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }
 }
 
 interface LayoutShift extends PerformanceEntry {
@@ -171,54 +199,86 @@ function measure({
   const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   const canvas = document.createElement('canvas').getContext('2d')!;
+  const hides = (overflow: string) => /hidden|clip/.test(overflow);
+  // Unless <html> has its own, what <body> does with overflow counts for the whole screen instead.
+  const { overflowX, overflowY } = getComputedStyle(screen);
+  const bodyIsBox = overflowX !== 'visible' || overflowY !== 'visible';
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const parent = node.parentElement!;
     if (!node.textContent!.trim() || !isSeen(parent)) continue;
     range.selectNodeContents(node);
-    const text = range.getBoundingClientRect();
-    if (text.width <= 1 || text.height <= 1) continue;
-    let [left, right, top, bottom] = [0, screen.clientWidth, -Infinity, Infinity];
-    let cutBy = 'the screen';
-    for (let box: Element | null = parent; box && box !== screen; box = box.parentElement) {
-      const { overflowX, overflowY, textOverflow } = getComputedStyle(box);
-      const edge = box.getBoundingClientRect();
-      const onlyReadAloud = edge.width <= 1 || edge.height <= 1;
-      if (
-        onlyReadAloud ||
-        /auto|scroll/.test(overflowX + overflowY) ||
-        textOverflow === 'ellipsis'
-      ) {
-        [left, right] = [-Infinity, Infinity];
-        break;
-      }
-      if (/hidden|clip/.test(overflowX))
-        [left, right, cutBy] = [Math.max(left, edge.left), Math.min(right, edge.right), name(box)];
-      if (/hidden|clip/.test(overflowY))
-        [top, bottom, cutBy] = [Math.max(top, edge.top), Math.min(bottom, edge.bottom), name(box)];
-    }
+    const { width, height, left, right, top, bottom } = range.getBoundingClientRect();
+    if (width <= 1 || height <= 1) continue;
     // The box the browser reports for a line has one height for every script; the letters themselves differ.
     const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(parent);
     canvas.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
     const ink = canvas.measureText(node.textContent!);
     const above = ink.actualBoundingBoxAscent - ink.fontBoundingBoxAscent;
     const below = ink.actualBoundingBoxDescent - ink.fontBoundingBoxDescent;
-    const over = Math.max(
-      left - text.left,
-      text.right - right,
-      top - text.top + above,
-      text.bottom + below - bottom,
-    );
-    if (over > 1) problems.push(`text cut off: ${over.toFixed(0)}px by ${cutBy}: ${name(parent)}`);
+    const x = { from: left, to: right, over: 0, by: '', scrolls: false };
+    const y = { from: top - above, to: bottom + below, over: 0, by: '', scrolls: false };
+    const cut = (axis: typeof x, [from, to]: [number, number], by: string) => {
+      const over = Math.max(from - axis.from, axis.to - to);
+      if (!axis.scrolls && over > axis.over) Object.assign(axis, { over, by });
+    };
+    let onlyReadAloud = false;
+    for (let box: Element | null = parent; box && box !== screen; box = box.parentElement) {
+      if (box === document.body && !bodyIsBox) break;
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (
+        (edge.width <= 1 || edge.height <= 1) &&
+        (hides(style.overflowX) || hides(style.overflowY))
+      ) {
+        onlyReadAloud = true;
+        break;
+      }
+      // Text that ends in "…" says that it is cut, so only what is left of it counts further out.
+      if (hides(style.overflowX) && style.textOverflow === 'ellipsis')
+        [x.from, x.to] = [Math.max(x.from, edge.left), Math.min(x.to, edge.right)];
+      if (hides(style.overflowY) && style.webkitLineClamp !== 'none')
+        [y.from, y.to] = [Math.max(y.from, edge.top), Math.min(y.to, edge.bottom)];
+      if (hides(style.overflowX)) cut(x, [edge.left, edge.right], name(box));
+      if (hides(style.overflowY)) cut(y, [edge.top, edge.bottom], name(box));
+      // A visitor can scroll to what lies outside, so nothing further out cuts it off.
+      x.scrolls ||= /auto|scroll/.test(style.overflowX);
+      y.scrolls ||= /auto|scroll/.test(style.overflowY);
+    }
+    if (onlyReadAloud) continue;
+    cut(x, [0, screen.clientWidth], 'the screen');
+    const { over, by } = x.over > y.over ? x : y;
+    if (over > 1) problems.push(`text cut off: ${over.toFixed(0)}px by ${by}: ${name(parent)}`);
   }
 
   // A small element still passes when the area around it reacts too, through its label or a pseudo-element.
   const controls =
     'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=tab],[role=switch],[role=checkbox]';
+  const blockOf = (element: Element): Element =>
+    ['inline', 'contents'].includes(getComputedStyle(element).display) && element.parentElement
+      ? blockOf(element.parentElement)
+      : element;
+  /** Words around the link in the same block. Other links and signs between them don't make a sentence. */
+  const isInSentence = (link: Element) => {
+    if (!link.matches('a') || getComputedStyle(link).display !== 'inline') return false;
+    const block = blockOf(link);
+    const words = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    for (let node = words.nextNode(); node; node = words.nextNode()) {
+      const parent = node.parentElement!;
+      if (
+        /[\p{L}\p{N}]/u.test(node.textContent!) &&
+        !parent.closest(controls) &&
+        isSeen(parent) &&
+        blockOf(parent) === block
+      )
+        return true;
+    }
+    return false;
+  };
   for (const element of root.querySelectorAll<HTMLElement>(controls)) {
     if (!isSeen(element)) continue;
     const { width, height } = element.getBoundingClientRect();
     if (width <= 1 || height <= 1 || (width > target - 0.5 && height > target - 0.5)) continue;
-    if (element.matches('a') && getComputedStyle(element).display === 'inline') continue; // a link inside a sentence
+    if (isInSentence(element)) continue;
     element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const at = element.getBoundingClientRect();
     const [x, y, reach] = [at.left + at.width / 2, at.top + at.height / 2, target / 2 - 1];

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -18,16 +18,45 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 /**
+ * The commit of `main` to compare with. For a pull request GitHub checks out a merge with the current `main`, its first
+ * parent. Elsewhere it is where this branch left `main`.
+ */
+export function mainCommit(project: string): string {
+  const event = process.env['GITHUB_EVENT_NAME'];
+  if (event === 'pull_request') {
+    const { pull_request } = JSON.parse(
+      readFileSync(process.env['GITHUB_EVENT_PATH']!, 'utf8'),
+    ) as { pull_request: { head: { sha: string } } };
+    // A second parent alone proves nothing: a branch that just merged `main` has one too.
+    if (find(project, 'rev-parse', '--verify', 'HEAD^2') !== pull_request.head.sha)
+      throw new Error(
+        'This is not the merge commit of the pull request: check it out with actions/checkout, without a "ref" and with "fetch-depth: 2"',
+      );
+    return git(project, 'rev-parse', 'HEAD^1');
+  }
+  const commit = find(project, 'merge-base', 'origin/main', 'HEAD');
+  if (!commit)
+    throw new Error(
+      'There is no commit that this branch and origin/main share: run `git fetch origin main`, with the whole history',
+    );
+  // On a laptop the work may not be committed yet.
+  if (event && commit === git(project, 'rev-parse', 'HEAD'))
+    throw new Error(`${commit} is on main itself, so there is nothing to compare`);
+  return commit;
+}
+
+/** What git answers, or nothing if it doesn't find it. */
+function find(project: string, ...args: string[]): string | undefined {
+  const { status, stdout } = spawnSync('git', args, { cwd: project, encoding: 'utf8' });
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/**
  * Prepares the "before" site in `.visual/main`: builds `main` in a temporary folder with the project's own
  * `visual:build`. Does nothing if that commit is already there.
  */
 export async function buildMain(project: string): Promise<string> {
-  // For a pull request GitHub checks out a merge with the current `main`, its first parent. Elsewhere, `main` is where
-  // this branch left it.
-  const commit =
-    process.env['GITHUB_EVENT_NAME'] === 'pull_request'
-      ? git(project, 'rev-parse', 'HEAD^1')
-      : git(project, 'merge-base', 'origin/main', 'HEAD');
+  const commit = mainCommit(project);
   const target = join(project, MAIN);
   const done = join(target, 'commit');
   if (existsSync(done) && readFileSync(done, 'utf8') === commit)

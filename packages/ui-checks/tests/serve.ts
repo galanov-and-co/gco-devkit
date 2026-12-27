@@ -37,7 +37,7 @@ export async function startServer(
           .end(sampleHtml(page ?? {}, language));
       } else {
         const file = join(build, pathname);
-        const found = !pages && !!extname(file) && existsSync(file);
+        const found = !!extname(file) && existsSync(file);
         response
           .writeHead(found ? 200 : 404, {
             'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
@@ -56,4 +56,7 @@ export async function startServer(
   };
 }
 
-if (import.meta.main) await startServer(process.env['BUILD']!, Number(process.env['PORT']));
+if (import.meta.main) {
+  const [build, port] = process.argv.slice(2);
+  await startServer(build!, Number(port));
+}

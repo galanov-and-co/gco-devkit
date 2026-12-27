@@ -25,7 +25,8 @@ export const checks: Checks = {
   screens: 'pages',
   languages: ['en', 'de', 'th'], // the site's own, without en-XA and ar-XB
   build: 'dist', // the folder visual:build writes
-  serve: 'node scripts/serve.ts', // serves the folder in $BUILD at the port in $PORT, with the site's 404 page
+  // Serves the folder in $BUILD at the port in $PORT, with the site's 404 page.
+  serve: 'astro preview --outDir $BUILD --port $PORT --host 127.0.0.1 --ignore-lock',
 };
 ```
 
@@ -45,8 +46,14 @@ import { checks } from './checks.ts';
 pageCheck(checks);
 ```
 
+The checks serve two builds at once. Without `--ignore-lock` (since Astro 7.3), `astro preview` allows one per project.
+A script of your own works too: `node visual/serve.ts $BUILD $PORT`. The checks refuse a command without `$BUILD`, and
+before the tests they read a file they write into each build, `ui-checks-build.txt`, from its server, to be sure that
+each serves its own.
+
 `visual/compare.vrt.test.ts` calls `compareWithMain(checks)` and `visual/review-shots.e2e.test.ts` calls
-`reviewShots(checks)` in the same way.
+`reviewShots(checks)` in the same way. Keep the names of the test files: CI builds once and then runs
+`playwright test page-check` and `playwright test compare` itself, because the project's scripts build again.
 
 ```yaml
 # visual/screens.yaml
@@ -64,7 +71,7 @@ not-found: { path: /nowhere, status: 404 } # answers with an error on purpose
 ```jsonc
 // package.json, whose "type" is "module"
 "scripts": {
-  // The site with sample data: the same content in every build.
+  // The site with sample data: the same content in every build. A page that shows the time gets a fixed one there.
   "visual:build": "astro build",
   "visual:check": "pnpm visual:build && playwright test page-check -c visual/playwright.config.ts",
   "visual:compare": "pnpm visual:build && ui-checks build-main && playwright test compare -c visual/playwright.config.ts",
@@ -89,18 +96,21 @@ the test languages `en-XA` (longer English) and `ar-XB` (right-to-left English) 
 A page that has none of a view's languages opens there in the first language it lists.
 
 It reports what moves while the page loads, data loaded without `aria-busy`, sideways scrolling, text cut off, touch
-targets under 44 px (24 px on the laptop), accessibility problems, contrast it can't measure, missing files, fonts the
-project never ships, and script errors. It also fails for a page in `src/pages` that `screens.yaml` doesn't list. If the
-styles name a font on purpose that visitors have, list it in `systemFonts`.
+targets under 44 px (24 px on the laptop; a link within a sentence may be smaller), accessibility problems, contrast it
+can't measure, missing files, fonts the project never ships, and script errors. It looks at a page as it is once its
+animations have ended. It also fails for a page in `src/pages` (`.astro`, `.md`, `.mdx`, `.html`) that `screens.yaml`
+doesn't list, and finds no page anywhere else. The language belongs in the first folder, `src/pages/[locale]/` or
+`src/pages/[lang]/`. A listed address counts only for the page that answers it, so list one also for `[slug].astro`. If
+the styles name a font on purpose that visitors have, list it in `systemFonts`.
 
 **Before a launch,** open every page in every language: `UI_CHECKS_LANGUAGES=all pnpm visual:check`.
 
 ## Comparison with `main`
 
 `ui-checks build-main` builds `main` in a temporary folder with that commit's own `visual:build`: the commit where this
-branch left `origin/main`, or on a GitHub pull request the current `main`. If `main` has no `visual:build` yet, every
-page counts as new. The comparison then photographs each page on a phone and a desktop, in English, `en-XA` and `ar-XB`,
-and the home page also in one language per further writing system.
+branch left `origin/main`, or on a GitHub pull request the first parent of its merge commit, the current `main`. If
+`main` has no `visual:build` yet, every page counts as new. The comparison then photographs each page on a phone and a
+desktop, in English, `en-XA` and `ar-XB`, and the home page also in one language per further writing system.
 
 Declare a change you meant to make in a new file, whose name `main` doesn't have yet:
 
@@ -113,8 +123,8 @@ Declare a change you meant to make in a new file, whose name `main` doesn't have
 
 The check fails on a difference that no new file declares, a page that doesn't open, and a declared page that doesn't
 exist. `.visual/report/summary.md` lists every change with its pictures (`main`, this branch, the changed pixels in
-red), the biggest first. Look at the declared and new ones too: a declaration also covers what you didn't mean to
-change.
+red), the biggest first, and what `main` has and the branch dropped: pages, languages and themes. Look at the declared
+and new ones too: a declaration also covers what you didn't mean to change.
 
 ## A UI library
 
@@ -131,21 +141,39 @@ export const checks: Checks = {
 
 `visual:build` is `storybook build`, and there is no `screens.yaml`; in change files a story is `component-menu/open`,
 from its id `component-menu--open`. The Storybook needs two toolbar settings: `theme` with the values above, and `text`
-with `en`, `en-XA` and `ar-XB`. The page check also fails for a component in `src/components` without a story, and for a
+with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A Storybook without them, or with other names, fails. The page
+check also fails for a component in `src/components` without a story, and for a
 story that crashes or shows nothing.
 
 ## Class names as types
 
 `ui-checks class-types` writes the types of all `src/**/*.module.css` to `generated/class-types`, so that a misspelt
-class is a type error. Run it before the type check, ignore `generated` in Git, and add to `tsconfig.json`:
+class is a type error. Ignore `generated` in Git, and run the command before the type check. `astro check` doesn't read
+`.svelte` files, so a site with Svelte components needs `svelte-check` too:
 
-```json
-{ "compilerOptions": { "rootDirs": [".", "./generated/class-types"] } }
+```jsonc
+// package.json
+"scripts": {
+  "type-check": "ui-checks class-types && astro check && svelte-check --tsconfig ./tsconfig.json"
+}
 ```
+
+```jsonc
+// tsconfig.json: "include" has to cover the generated folder
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist"],
+  "compilerOptions": { "rootDirs": [".", "./generated/class-types"] },
+}
+```
+
+`astro check` needs the package `@astrojs/check`, and `svelte-check` the package of that name.
 
 ## In CI
 
-- Check the pull request out with `fetch-depth: 2`: `build-main` needs the merge commit's first parent.
+- Check the pull request out with `fetch-depth: 2` and without a `ref`: `build-main` needs the merge commit GitHub makes,
+  with its parents, and stops on anything else.
 - Install Playwright's browser with `--with-deps`, and the package `fonts-noto-core` for Burmese and other letters the
   machine lacks. Without them the check measures empty boxes.
 - To split a comparison, run each part with `--shard=1/3 --reporter=blob`, then join the parts with

@@ -24,6 +24,9 @@ const BIN = join(PACKAGE, 'bin/ui-checks.js');
 
 type Files = Record<string, string>;
 
+const settingsFile = (settings: string) =>
+  `import type { Checks } from '${name}';\nexport const checks: Checks = { build: 'dist', serve: 'node ${PACKAGE}/tests/serve.ts $BUILD $PORT', ${settings} };`;
+
 /** A project in a repository of its own, set up as the README says, with `main` as the branch it is compared with. */
 class Project {
   readonly folder = realpathSync(mkdtempSync(join(tmpdir(), 'ui-checks-project-')));
@@ -39,7 +42,7 @@ class Project {
       }),
       'pnpm-lock.yaml': `lockfileVersion: '9.0'\nimporters:\n  .: {}\n`,
       'build.mjs': `import { cpSync } from 'node:fs'; cpSync('site', 'dist', { recursive: true });`,
-      'visual/checks.ts': `import type { Checks } from '${name}';\nexport const checks: Checks = { build: 'dist', serve: 'node ${PACKAGE}/tests/serve.ts', ${settings} };`,
+      'visual/checks.ts': settingsFile(settings),
       'visual/playwright.config.ts': `import { checksConfig } from '${name}';\nimport { checks } from './checks.ts';\nexport default checksConfig(checks);`,
       'visual/page-check.e2e.test.ts': `import { pageCheck } from '${name}';\nimport { checks } from './checks.ts';\npageCheck(checks);`,
       'visual/compare.vrt.test.ts': `import { compareWithMain } from '${name}';\nimport { checks } from './checks.ts';\ncompareWithMain(checks);`,
@@ -65,10 +68,15 @@ class Project {
     }
   }
 
-  git(...args: string[]): void {
-    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
-      cwd: this.folder,
-    });
+  git(...args: string[]): string {
+    return execFileSync(
+      'git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args],
+      {
+        cwd: this.folder,
+        encoding: 'utf8',
+      },
+    ).trim();
   }
 
   commit(message: string): void {
@@ -155,7 +163,7 @@ test.describe('pages', () => {
     const listed = (names: string[]) =>
       names.map((id) => `${id}: { path: /${id}, languages: [en] }\n`).join('');
     const same = ['moved', 'recoloured', 'layers', 'broken', 'declared', 'excused'];
-    const project = new Project(`screens: 'pages', languages: ['en']`, {
+    const project = new Project(`screens: 'pages', languages: ['en', 'de']`, {
       ...site({
         '/moved': moved(0),
         '/recoloured': recoloured('#111'),
@@ -178,6 +186,7 @@ test.describe('pages', () => {
         '/excused': { css: 'h1{color:green}' },
         '/new': {},
       }),
+      'visual/checks.ts': settingsFile(`screens: 'pages', languages: ['en']`),
       'visual/screens.yaml': listed([...same, 'new']),
       'visual/changes/new.yaml': `
 - { screens: [declared/*], change: A second sentence, why: Asked for }
@@ -237,6 +246,7 @@ test.describe('pages', () => {
     );
     expect(report['New: look at each']).toContain('- new/default');
     expect(report['Removed']).toContain('- removed/default');
+    expect(report['Removed']).toContain('- language de');
     expect(report['Declared, but nothing changed']).toContain('new.yaml: Nothing to see');
     expect(existsSync(join(project.folder, '.visual/report/moved-default-phone-en.png'))).toBe(
       true,
@@ -270,21 +280,37 @@ test('on GitHub, main is the first parent of the merge, and a main without check
   const project = new Project(`screens: 'pages', languages: ['en']`, {
     'package.json': '{ "name": "sample", "type": "module" }',
   });
-  const before = execFileSync('git', ['rev-parse', 'HEAD'], {
-    cwd: project.folder,
-    encoding: 'utf8',
-  }).trim();
+  const before = project.git('rev-parse', 'HEAD');
+  project.git('switch', '--quiet', '-c', 'work');
   project.write({
     ...site({ '/': {} }),
     'visual/screens.yaml': 'home: { path: /, languages: [en] }',
   });
-  project.commit('merge');
-  const github = { GITHUB_EVENT_NAME: 'pull_request' };
+  project.commit('work');
+  const sha = project.git('rev-parse', 'HEAD');
+  project.git('switch', '--quiet', 'main');
+  project.git('merge', '--quiet', '--no-ff', '-m', 'merge', 'work');
+  project.write({ '.visual/event.json': JSON.stringify({ pull_request: { head: { sha } } }) });
+  const github = {
+    GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_EVENT_PATH: join(project.folder, '.visual/event.json'),
+  };
   expect(project.buildBoth(github)).toContain(`${before} has no visual:build yet`);
   expect(project.buildBoth(github)).toContain(`${before} is already built`);
   const { output, failed } = project.playwright('test', 'compare');
   expect(failed, output).toBe(false);
   expect(project.report()['New: look at each']).toContain('- home/default');
+});
+
+test('refuses a server that serves another build than its own', () => {
+  const project = new Project(
+    `screens: 'pages', languages: ['en'], serve: 'node ${PACKAGE}/tests/serve.ts dist $PORT # not $BUILD'`,
+    { ...site({ '/': {} }), 'visual/screens.yaml': 'home: { path: /, languages: [en] }' },
+  );
+  project.buildBoth();
+  const { output, failed } = project.playwright('test', 'compare');
+  expect(failed).toBe(true);
+  expect(output).toMatch(/The server for the build of main serves the build of this branch/);
 });
 
 test('stories are compared in every theme', () => {

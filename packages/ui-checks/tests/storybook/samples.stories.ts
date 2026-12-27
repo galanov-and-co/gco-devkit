@@ -8,6 +8,12 @@ export const Fading: StoryObj = {
   render: () =>
     '<style>@keyframes appear { from { opacity: 0 } }</style><p class="box" style="animation: appear 3s">Appears slowly</p>',
 };
+export const LeftToRight: StoryObj = {
+  render: () => {
+    document.documentElement.dir = 'ltr';
+    return '<p class="box">Never mirrored</p>';
+  },
+};
 export const Empty: StoryObj = { render: () => '<div></div>' };
 export const Crashed: StoryObj = {
   render: () => {

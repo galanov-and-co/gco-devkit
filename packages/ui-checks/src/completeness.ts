@@ -13,36 +13,52 @@ export function findUnchecked(side: Side): string[] {
 
 /** Compares Astro's page files with the listed addresses. `[locale]` is the part of the address the checks add. */
 function unlistedPages(screens: Screen[]): string[] {
-  const files = globSync('**/*.astro', { cwd: 'src/pages' }).filter(
+  const files = globSync('**/*.{astro,md,mdx,html}', { cwd: 'src/pages' }).filter(
     (file) => !/(^|\/)_/.test(file),
   );
   if (!files.length) throw new Error('There is no page in src/pages');
-  const paths = screens.map(({ path }) => path.split('?')[0]!.replace(/(?<=.)\/$/, ''));
+  const routes = files.map((file) => {
+    const route = `/${file}`
+      .replace(/\.\w+$/, '')
+      .replace(/\/index$/, '')
+      .replace(/^\/\[(?:locale|lang)\]/, '');
+    return { file, route, pattern: new RegExp(`^${routePattern(route)}$`), order: order(route) };
+  });
+  const listed = new Set<string>();
+  for (const { path, status } of screens) {
+    const address = path.split('?')[0]!.replace(/\/$/, '');
+    const own = routes.filter(({ route }) => route === `/${status}`);
+    const answering = own.length ? own : routes.filter(({ pattern }) => pattern.test(address));
+    // As in Astro, the most specific page answers. Two are the same with and without `[locale]`.
+    const first = answering.map((route) => route.order).sort()[0];
+    for (const { file } of answering.filter((route) => route.order === first)) listed.add(file);
+  }
   return files
-    .filter((file) => {
-      const route =
-        `/${file}`
-          .replace(/\.astro$/, '')
-          .replace(/\/index$/, '')
-          .replace(/^\/\[(?:locale|lang)\]/, '') || '/';
-      const pattern = new RegExp(
-        `^${route
-          .split(/(\[[^\]]+\])/)
-          .map(routePart)
-          .join('')}$`,
-      );
-      return (
-        !paths.some((path) => pattern.test(path)) &&
-        !screens.some(({ status }) => route === `/${status}`)
-      );
-    })
+    .filter((file) => !listed.has(file))
+    .sort()
     .map((file) => `src/pages/${file} is not in visual/screens.yaml`);
 }
 
-function routePart(part: string): string {
-  if (part.startsWith('[...')) return '.*';
-  return part.startsWith('[') ? '[^/]+' : RegExp.escape(part);
-}
+const routePattern = (route: string) =>
+  route
+    .split(/(\/\[\.{3}[^\]]+\]|\[[^\]]+\])/)
+    .map((part) => {
+      if (part.startsWith('/[...')) return '(?:/.*)?';
+      if (part.startsWith('[...')) return '.*';
+      return part.startsWith('[') ? '[^/]+' : RegExp.escape(part);
+    })
+    .join('');
+
+/** One digit per part of the address, the most specific first when sorted: a fixed text, `a-[b]`, `[b]`, `[...b]`. */
+const order = (route: string) =>
+  route
+    .split('/')
+    .map((part) => {
+      if (!part.includes('[')) return 0;
+      if (part.includes('[...')) return 3;
+      return /^\[[^\]]+\]$/.test(part) ? 2 : 1;
+    })
+    .join('');
 
 function componentsWithoutStory(build: string): string[] {
   const files = globSync('src/components/**/*.{astro,svelte}');

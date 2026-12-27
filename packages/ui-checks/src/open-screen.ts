@@ -35,7 +35,7 @@ export async function openScreen(page: Page, { url, story, status = 200 }: Openi
   const { pathname, search } = new URL(url);
   if (response?.status() !== status)
     throw new Error(`${pathname}${search} answers ${response?.status()}, not ${status}`);
-  if (story) await waitForStory(page);
+  if (story) await waitForStory(page, url);
   // Neither wait is enough alone: a page can go quiet before it draws its data, and a script can mark the page late.
   await page.waitForLoadState('networkidle', { timeout: PATIENCE_MS }).catch(() => undefined);
   await page
@@ -51,7 +51,7 @@ export async function openScreen(page: Page, { url, story, status = 200 }: Openi
 }
 
 /** A story that crashed or draws nothing leaves an empty page, which every later check would pass. */
-async function waitForStory(page: Page): Promise<void> {
+async function waitForStory(page: Page, url: string): Promise<void> {
   await page.waitForFunction(
     () => {
       const preview = (window as { __STORYBOOK_PREVIEW__?: { currentRender?: { phase?: string } } })
@@ -74,4 +74,34 @@ async function waitForStory(page: Page): Promise<void> {
     }),
   );
   if (!drawn) throw new Error('the story shows nothing');
+  const settings = (new URL(url).searchParams.get('globals') ?? '').split(';').filter(Boolean);
+  await checkSettings(
+    page,
+    settings.map((setting) => setting.split(':') as [string, string]),
+  );
+}
+
+/** Storybook ignores a setting it doesn't know, and every story would be checked in the same theme and text. */
+async function checkSettings(page: Page, settings: [name: string, value: string][]): Promise<void> {
+  const taken = await page.evaluate(
+    () =>
+      (
+        window as {
+          __STORYBOOK_PREVIEW__?: {
+            storyStoreValue?: { userGlobals: { get: () => Record<string, unknown> } };
+          };
+        }
+      ).__STORYBOOK_PREVIEW__?.storyStoreValue?.userGlobals.get() ?? {},
+  );
+  const missing = settings.find(([name, value]) => taken[name] !== value);
+  if (missing)
+    throw new Error(
+      `the Storybook has no toolbar setting ${missing[0]} with ${missing[1]}, only ${Object.keys(taken).join(', ')}`,
+    );
+  const mirrored = settings.some(([name, value]) => name === 'text' && value === 'ar-XB');
+  if (
+    mirrored &&
+    (await page.locator(STORY_ROOT).evaluate((root) => getComputedStyle(root).direction)) !== 'rtl'
+  )
+    throw new Error("the setting text:ar-XB doesn't turn the story right-to-left");
 }

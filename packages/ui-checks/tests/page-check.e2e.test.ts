@@ -28,6 +28,8 @@ async function check(
     const { pathname } = new URL(route.request().url());
     if (pathname === '/')
       return route.fulfill({ contentType: 'text/html', body: sampleHtml(page, language) });
+    if (pathname.startsWith('/unreachable')) return route.abort('connectionrefused');
+    if (pathname === '/hanging.png') return;
     return pathname === '/data' ? route.fulfill({ json: {} }) : route.fulfill({ status: 404 });
   });
   const problems = await findProblems(
@@ -72,11 +74,11 @@ test('finds: Burmese letters cut off where Latin letters fit', async ({ browser 
 });
 
 test.describe('stories', () => {
-  const checkStory = async (browser: Browser, story: string) => {
+  const checkStory = async (browser: Browser, story: string, globals = 'text:en;theme:light') => {
     await using server = await startServer(join(import.meta.dirname, '.stories'));
     const context = await browser.newContext({ viewport: VIEWS['small phone'] });
     const page = await context.newPage();
-    const url = `${server.url}/iframe.html?id=samples--${story}&viewMode=story&globals=text:en;theme:light`;
+    const url = `${server.url}/iframe.html?id=samples--${story}&viewMode=story&globals=${globals}`;
     const problems = await findProblems(page, { url, story: true }, { target: 44 });
     await context.close();
     return problems;
@@ -85,6 +87,18 @@ test.describe('stories', () => {
   test('accepts a good story, without landmarks and with a slow animation', async ({ browser }) => {
     expect(await checkStory(browser, 'good')).toEqual([]);
     expect(await checkStory(browser, 'fading')).toEqual([]);
+  });
+
+  test('finds a setting the Storybook does not have, and one that does nothing', async ({
+    browser,
+  }) => {
+    expect(await checkStory(browser, 'good', 'text:en;look:dark')).toEqual([
+      expect.stringMatching(/^doesn't open: the Storybook has no toolbar setting look with dark/),
+    ]);
+    expect(await checkStory(browser, 'good', 'text:ar-XB;theme:light')).toEqual([]);
+    expect(await checkStory(browser, 'left-to-right', 'text:ar-XB;theme:light')).toEqual([
+      expect.stringMatching(/^doesn't open: the setting text:ar-XB doesn't turn the story/),
+    ]);
   });
 
   for (const [story, problem] of [

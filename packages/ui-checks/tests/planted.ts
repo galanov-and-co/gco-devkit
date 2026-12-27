@@ -62,6 +62,35 @@ export const PLANTED: Record<string, PlantedPage> = {
     css: '.x{inline-size:12ch;overflow:hidden;white-space:nowrap}',
     main: '<div class="x">{sentence}</div>',
   },
+  'label cut off sideways only': {
+    finds: /^text cut off: \d+px by <div\.x>/,
+    css: '.x{inline-size:12ch;overflow-x:hidden;white-space:nowrap}',
+    main: '<div class="x">{sentence}</div>',
+  },
+  'label cut off inside a scroller': {
+    finds: /^text cut off: \d+px by <div\.x>/,
+    css: '.y{overflow:auto} .x{inline-size:12ch;overflow:hidden;white-space:nowrap}',
+    main: '<div class="y"><div class="x">{sentence}</div></div>',
+  },
+  'text cut off in height only': {
+    finds: /^text cut off: \d+px by <div\.x>/,
+    css: '.x{inline-size:12ch;block-size:24px;overflow-y:hidden}',
+    main: '<div class="x">{sentence}</div>',
+  },
+  'text cut off by a page that hides it': {
+    finds: /^text cut off: \d+px by .*: <p\.x>/,
+    css: 'html,body{overflow-x:hidden} .x{white-space:nowrap;font-size:32px}',
+    main: '<p class="x">{sentence}</p>',
+  },
+  'file that never answers': {
+    finds: /^missing file: net::ERR_CONNECTION_REFUSED \/unreachable\.png/,
+    main: '<img src="/unreachable.png" alt="">',
+  },
+  'pale once its animation ends': {
+    finds: /^accessibility: color-contrast at .*\.x/,
+    css: '@keyframes f{to{opacity:.2}} .x{animation:f .3s 1.2s forwards}',
+    main: '<p class="x">{name}</p>',
+  },
   'script error': {
     finds: /^script error: undefinedThing/,
     after: '<script>undefinedThing()</script>',
@@ -94,6 +123,14 @@ export const PLANTED: Record<string, PlantedPage> = {
     css: '@media (min-width:1024px){.x{min-block-size:18px;min-inline-size:18px;inline-size:18px;padding:0}}',
     main: '<button type="button" class="x" aria-label="{save}">x</button>',
   },
+  'link alone in a list item': {
+    finds: /^small target: \d+x\d+ <a>/,
+    main: '<ul><li><a href="/">{save}</a></li></ul>',
+  },
+  'links beside each other': {
+    finds: /^small target: \d+x\d+ <a>/,
+    main: '<p><a href="/">{save}</a> · <a href="/">{name}</a></p>',
+  },
   'narrow with a short word': {
     finds: /^small target: \d\dx44 <button\.x>/,
     css: '.x{min-inline-size:0;padding-inline:0}',
@@ -116,6 +153,26 @@ export const GOOD: Record<string, SamplePage> = {
   'text that says it is cut': {
     css: '.x{inline-size:12ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
     main: '<p class="x">{sentence}</p>',
+  },
+  'text shortened after two lines': {
+    css: '.x{inline-size:8ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    main: '<p class="x">{sentence}</p>',
+  },
+  'text in a box that scrolls': {
+    css: '.x{overflow-x:auto;white-space:nowrap}',
+    main: '<p class="x" tabindex="0">{sentence}</p>',
+  },
+  'link inside a sentence': {
+    main: '<p>{sentence} <a href="/">{save}</a></p>',
+  },
+  'text that fades in late, beside something that never stands still': {
+    css: '@keyframes f{from{opacity:.1}} .x{animation:f .6s 1.2s both} @keyframes s{to{rotate:1turn}} .y{animation:s 1s infinite linear;inline-size:20px;block-size:20px}',
+    main: '<p class="x">{sentence}</p><div class="y"></div>',
+  },
+  'data that never answers, and a picture nobody waits for': {
+    main: '<section aria-busy="true"></section>',
+    after:
+      '<script>const i=new Image();i.src="/hanging.png";setTimeout(()=>{i.src="";fetch("/unreachable").catch(()=>document.querySelector("section").removeAttribute("aria-busy"))},100)</script>',
   },
   'text only read aloud': {
     css: '.x{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;white-space:nowrap}',

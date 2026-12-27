@@ -8,7 +8,7 @@ import { COMPARED, DECLARATIONS, RESULT, type Compared, type Result } from './re
 import { readScreens, type Screen } from './screens.ts';
 import { BRANCH_PORT, MAIN_PORT } from './servers.ts';
 import { branchSide, mainSide, type Checks, type Side } from './settings.ts';
-import { shots } from './views.ts';
+import { dropped, shots } from './views.ts';
 
 /** A page that still changes after this many pictures never stands still. */
 const MOST_PICTURES = 10;
@@ -27,7 +27,8 @@ export interface Picture {
 export function compareWithMain(checks: Checks): void {
   const branch = branchSide(checks);
   const main = mainSide();
-  const before = new Map(main && readScreens(main).map((screen) => [screen.id, screen]));
+  const mainScreens = main ? readScreens(main) : [];
+  const before = new Map(mainScreens.map((screen) => [screen.id, screen]));
   const after = readScreens(branch);
   const { changes, problems } = readChanges(branch.visual, main?.visual, [
     ...before.keys(),
@@ -66,11 +67,17 @@ export function compareWithMain(checks: Checks): void {
       }
   }
 
-  const removed = [...before.keys()].filter((id) => !after.some((screen) => screen.id === id));
-  for (const id of removed)
+  const removed: Compared[] = [...before.keys()]
+    .filter((id) => !after.some((screen) => screen.id === id))
+    .map((id) => ({ screen: id, view: '' }));
+  if (main)
+    removed.push(
+      ...dropped({ checks: main.checks, screens: mainScreens }, { checks, screens: after }),
+    );
+  for (const compared of removed)
     test(
-      `${id}: removed`,
-      { annotation: note(COMPARED, { screen: id, view: '' } satisfies Compared) },
+      `${compared.screen}: ${compared.view} removed`,
+      { annotation: note(COMPARED, compared) },
       () => {
         test.info().annotations.push(note(RESULT, { kind: 'removed' } satisfies Result));
       },

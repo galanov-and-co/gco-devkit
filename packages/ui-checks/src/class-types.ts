@@ -9,11 +9,11 @@ export function writeClassTypes(project: string): number {
   // Written anew, so a deleted CSS file leaves no types behind.
   rmSync(join(project, CLASS_TYPES), { recursive: true, force: true });
   const files = globSync('src/**/*.module.css', { cwd: project });
+  if (!files.length) throw new Error('There is no *.module.css in src');
   for (const file of files) {
-    const code = readFileSync(join(project, file));
     const { exports } = transform({
       filename: file,
-      code,
+      code: Buffer.from(emptyGlobalBlocks(readFileSync(join(project, file), 'utf8'))),
       cssModules: true,
       drafts: { customMedia: true },
     });
@@ -24,4 +24,18 @@ export function writeClassTypes(project: string): number {
     writeFileSync(types, `declare const styles: {\n${lines}};\nexport default styles;\n`);
   }
   return files.length;
+}
+
+/** Class names in a `:global { … }` block belong to nobody's module, and Lightning CSS refuses the block. Braces in texts and comments don't count. */
+function emptyGlobalBlocks(css: string): string {
+  let result = '';
+  let depth = 0;
+  for (const [token] of css.matchAll(
+    /\/\*[^]*?\*\/|"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'|:global\s*\{|[^]/g,
+  )) {
+    if (depth) depth += token.endsWith('{') ? 1 : token === '}' ? -1 : 0;
+    else if (token.startsWith(':global')) [result, depth] = [`${result}:global(*) {}`, 1];
+    else result += token;
+  }
+  return result;
 }

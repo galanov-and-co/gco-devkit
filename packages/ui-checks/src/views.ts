@@ -103,3 +103,26 @@ export function shots(
     languages.map((language) => [language, { address: pageAddress(screen, language), language }]),
   );
 }
+
+interface Opened {
+  checks: Checks;
+  screens: Screen[];
+}
+
+/** What `main` compares and the branch no longer does, although the screen is still there: a language, a theme, or one language of a page. */
+export function dropped(main: Opened, branch: Opened): { screen: string; view: string }[] {
+  const setting = main.checks.screens === 'pages' ? 'language' : 'theme';
+  const values = ({ checks }: Opened) =>
+    checks.screens === 'pages' ? checks.languages : checks.themes;
+  const gone = values(main).filter((value) => !values(branch).includes(value));
+  return [
+    ...gone.map((value) => ({ screen: `${setting} ${value}`, view: '' })),
+    ...branch.screens.flatMap((screen) => {
+      const old = main.screens.find(({ id }) => id === screen.id);
+      const kept = shots(screen, branch.checks);
+      return [...(old ? shots(old, main.checks).keys() : [])]
+        .filter((shot) => !kept.has(shot) && !gone.includes(shot))
+        .map((shot) => ({ screen: screen.id, view: shot }));
+    }),
+  ];
+}

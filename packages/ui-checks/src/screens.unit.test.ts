@@ -7,7 +7,7 @@ import { findChange, readChanges } from './changes.ts';
 import { findUnchecked } from './completeness.ts';
 import { readPages, readScreens } from './screens.ts';
 import type { Checks } from './settings.ts';
-import { languagesByView, shots, visits, wantsEveryLanguage } from './views.ts';
+import { dropped, languagesByView, shots, visits, wantsEveryLanguage } from './views.ts';
 
 const pages = {
   screens: 'pages',
@@ -173,6 +173,29 @@ describe('languages', () => {
   });
 });
 
+describe('what main opens and the branch no longer does', () => {
+  const home = { id: 'home/default', path: '/' };
+
+  it('names a language or theme once, not for every screen', () => {
+    const fewer = { ...pages, languages: ['en', 'de', 'ja', 'ar'] };
+    expect(dropped({ checks: pages, screens: [home] }, { checks: fewer, screens: [home] })).toEqual(
+      [{ screen: 'language th', view: '' }],
+    );
+    const light = { ...stories, themes: ['light'] } satisfies Checks;
+    expect(
+      dropped({ checks: stories, screens: [home] }, { checks: light, screens: [home] }),
+    ).toEqual([{ screen: 'theme dark', view: '' }]);
+  });
+
+  it('names a language that one page lost', () => {
+    const [before, after] = [['en', 'de'], ['en']].map((languages) => ({
+      checks: pages,
+      screens: [{ ...home, languages }],
+    }));
+    expect(dropped(before!, after!)).toEqual([{ screen: 'home/default', view: 'de' }]);
+  });
+});
+
 describe('visual/changes', () => {
   const entry = "- { screens: ['sign-in/*'], change: The button is blue, why: New brand }\n";
   const ids = ['sign-in/default', 'home/default'];
@@ -233,6 +256,28 @@ describe('completeness', () => {
     expect(unlisted(listed, files)).toEqual([
       'src/pages/[locale]/terms/index.astro is not in visual/screens.yaml',
     ]);
+  });
+
+  it('counts an address only for the page that answers it', () => {
+    const files = [
+      '[locale]/terms.astro',
+      '[locale]/[slug].astro',
+      '[locale]/[...rest].astro',
+      '[locale]/blog/[...post].astro',
+    ];
+    expect(unlisted('terms: { path: /terms }\nblog: { path: /blog }', files)).toEqual([
+      'src/pages/[locale]/[...rest].astro is not in visual/screens.yaml',
+      'src/pages/[locale]/[slug].astro is not in visual/screens.yaml',
+    ]);
+  });
+
+  it('finds pages that are Markdown or HTML', () => {
+    const files = ['[locale]/index.astro', '[locale]/a.md', '[locale]/b.mdx', '[locale]/c.html'];
+    expect(unlisted('home: { path: / }', files)).toEqual(
+      ['a.md', 'b.mdx', 'c.html'].map(
+        (file) => `src/pages/[locale]/${file} is not in visual/screens.yaml`,
+      ),
+    );
   });
 
   it('refuses a project without pages, which would always pass', () => {

@@ -73,7 +73,11 @@ export default class ComparisonReport implements Reporter {
       ['Changed, not declared', of('undeclared').length, this.list(of('undeclared'))],
       ['Changed as declared: look at each', of('declared').length, this.list(of('declared'))],
       ['New: look at each', of('new').length, this.list(of('new'))],
-      ['Removed', of('removed').length, bullets(of('removed').map(({ screen }) => screen))],
+      [
+        'Removed',
+        of('removed').length,
+        bullets(of('removed').map(({ screen, view }) => `${screen} ${view}`.trim())),
+      ],
       ['Declared, but nothing changed', unused.length, bullets(unused)],
     ];
     const found = sections.filter(([, count]) => count > 0);
@@ -91,7 +95,7 @@ export default class ComparisonReport implements Reporter {
     console.log(`Report: ${join(this.folder, 'summary.md')}`);
   }
 
-  /** Each screen with the biggest place of each view. A change an earlier screen already shows, such as in the header, isn't repeated. */
+  /** Each screen with the changed places of each view. A place an earlier one already shows, such as in the header, isn't repeated. */
   private list(rows: Row[]): string {
     const seen = new Set<string>();
     const again: string[] = [];
@@ -99,10 +103,10 @@ export default class ComparisonReport implements Reporter {
     const biggestFirst = rows.toSorted((a, b) => (b.pixels ?? 0) - (a.pixels ?? 0));
     for (const [screen, views] of Map.groupBy(biggestFirst, (row) => row.screen)) {
       const lines = views.flatMap(({ view, pictures }) => {
-        const [biggest, ...others] = pictures.filter(({ key }) => !seen.has(key) && seen.add(key));
-        if (!biggest) return [];
-        const more = others.length ? `, and ${others.length} more` : '';
-        return `  - ${view}: ${this.save(`${screen} ${view}`, biggest.image)}${more}\n`;
+        const files = pictures
+          .filter(({ key }) => !seen.has(key) && seen.add(key))
+          .map(({ image }, i) => this.save(`${screen} ${view}${i ? ` ${i + 1}` : ''}`, image));
+        return files.length ? `  - ${view}: ${files.join(', ')}\n` : [];
       });
       const { pixels, change } = views[0]!;
       if (lines.length)
