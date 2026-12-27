@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.1.0...i18n-cli-v8.2.0) (2026-12-27)
+
+
+### Features
+
+* **i18n-cli:** copy and transform texts without a model ([#2244](https://github.com/galanov-and-co/gco-devkit/issues/2244)) ([d49e8f2](https://github.com/galanov-and-co/gco-devkit/commit/d49e8f2b35c3dc3457092edd4df0032858eeb048))
+
 ## [8.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v8.0.3...i18n-cli-v8.1.0) (2026-12-19)
 
 
