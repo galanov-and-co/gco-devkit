@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.2.1...config-stylelint-v2.0.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config-stylelint:** `@galanov-and-co/config-stylelint` has no main entry any more. A website on Tailwind stays on 1.x.
+
+### Features
+
+* **config-stylelint:** drop the Tailwind configuration and the shared UI package ([#2226](https://github.com/galanov-and-co/gco-devkit/issues/2226)) ([7987134](https://github.com/galanov-and-co/gco-devkit/commit/798713401aff256e49d5c8c9427ae06d7e13c518))
+
 ## [1.2.1](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.2.0...config-stylelint-v1.2.1) (2026-12-27)
 
 
