@@ -148,7 +148,7 @@ errors, accessibility among them; `<!-- svelte-ignore <code> -- <reason> -->` al
 `gco-ui/…`, so a project's own `no-restricted-imports` and `no-restricted-syntax` stay as they are.
 
 Needs ESLint 10 and, next to the packages above, `eslint-plugin-astro`, `eslint-plugin-svelte`,
-`eslint-plugin-jsx-a11y` and `@eslint-community/eslint-plugin-eslint-comments`. A project that doesn't import
+`eslint-plugin-jsx-a11y`, `@eslint-community/eslint-plugin-eslint-comments` and `svelte`. A project that doesn't import
 `config-eslint/ui` needs none of them, so they are not peer dependencies: the lint names one that is missing. Turn on
 [`directComponents`](../../packages/eslint-rules/README.md#module-boundary-rule) of `module-boundary` too.
 

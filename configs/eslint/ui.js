@@ -13,20 +13,23 @@ import { uiPlugin } from './ui-plugin.js';
 const { resolve } = createRequire(import.meta.url);
 
 /** Loads a plugin that the project installs. It is no peer dependency, as most projects don't use this entry. */
-async function fromProject(name) {
+async function fromProject(name, paths = [process.cwd(), import.meta.dirname]) {
   let manifest;
   try {
-    manifest = resolve(`${name}/package.json`, { paths: [process.cwd(), import.meta.dirname] });
+    manifest = resolve(`${name}/package.json`, { paths });
   } catch (cause) {
-    throw new Error(`Install "${name}" in this project: config-eslint/ui needs it.`, { cause });
+    throw new Error(
+      `config-eslint/ui needs "${name}": install it in this project, or run ESLint in the package's folder.`,
+      { cause },
+    );
   }
   const { main } = JSON.parse(readFileSync(manifest, 'utf8'));
   return (await import(pathToFileURL(path.join(path.dirname(manifest), main)).href)).default;
 }
 
 const comments = await fromProject('@eslint-community/eslint-plugin-eslint-comments');
-// The Astro plugin takes its accessibility rules from this one.
-await fromProject('eslint-plugin-jsx-a11y');
+// The Astro plugin takes its accessibility rules from this one, and looks for it only from the working folder.
+await fromProject('eslint-plugin-jsx-a11y', [process.cwd()]);
 const astro = await fromProject('eslint-plugin-astro');
 const svelte = await fromProject('eslint-plugin-svelte');
 
