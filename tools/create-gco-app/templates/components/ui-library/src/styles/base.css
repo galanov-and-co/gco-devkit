@@ -23,6 +23,7 @@
   h2,
   h3 {
     font-weight: var(--font-weight-strong);
+    line-height: normal; /* as tall as the font's own letters need, in every script */
     text-wrap: balance;
   }
 

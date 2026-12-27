@@ -15,6 +15,18 @@ import { NEEDED_FLOORS } from './needed-floors.js';
  */
 const REQUIRED: readonly { name: string; floor: string; because: string; source: string }[] = [
   {
+    name: '@galanov-and-co/config-eslint',
+    floor: '4.1.0',
+    because: "the UI library's `eslint.config.js` imports `@galanov-and-co/config-eslint/ui`, from 4.1.0",
+    source: 'configs/eslint/package.json',
+  },
+  {
+    name: '@galanov-and-co/config-stylelint',
+    floor: '1.2.0',
+    because: "the UI library's `stylelint.config.js` imports `@galanov-and-co/config-stylelint/ui-library`, from 1.2.0",
+    source: 'configs/stylelint/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '4.2.0',
     because: '`gco-i18n sync` writes `src/i18n/catalog.ts` from 4.2.0, the module the Worker imports `catalogFor` from',

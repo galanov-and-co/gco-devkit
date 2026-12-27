@@ -6,6 +6,8 @@
  * constant: `add` holds it to the scaffold pin's release line alone.
  */
 export const NEEDED_FLOORS: Readonly<Record<string, string>> = {
+  '@galanov-and-co/config-eslint': '4.1.0',
+  '@galanov-and-co/config-stylelint': '1.2.0',
   '@galanov-and-co/d1-migrate': '2.1.0',
   '@galanov-and-co/do-scheduler': '2.0.0',
   '@galanov-and-co/eslint-rules': '5.0.0',

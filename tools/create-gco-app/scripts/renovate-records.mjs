@@ -105,6 +105,8 @@ export const RECORDS_MAP = Object.freeze([
   // The preset's regex managers: the scanner images in the root scripts, `vrt-runner` in the website's.
   { source: `${CGA}/templates/root/package.json.eta`, generated: ['package.json'] },
   { source: `${CGA}/templates/components/website/package.json.eta`, generated: ['package.json'] },
+  // The npm manager: a plain `package.json`, whose entries are all `catalog:`.
+  { source: `${CGA}/templates/components/ui-library/package.json`, generated: ['package.json'] },
   // The preset's corepack manager; the Node `Dockerfile.eta` templates read `corepackVersion`.
   { source: `${CGA}/src/dependencies/toolchain.ts`, generated: ['Dockerfile'] },
   // The dockerfile manager: its default pattern matches `Dockerfile.eta`.

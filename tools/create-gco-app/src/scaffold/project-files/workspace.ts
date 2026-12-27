@@ -6,7 +6,6 @@ import semver from 'semver';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
 import { getDependencySources, overridesFor } from '../../dependencies/sources.js';
-import { MOBILE_ONLY_CATALOGS } from '../../dependencies/named-catalogs.js';
 import { isExactVersion } from '../../dependencies/catalog-shape.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
 import { UPGRADE_HOWTO_URL } from '../../dependencies/upgrade-howto.js';
@@ -80,17 +79,17 @@ export async function updateWorkspace(
 }
 
 /**
- * Refuse, before anything is written, an `add mobile` on a project whose `expo` or `mobile` catalog lacks a name the
- * app takes from it: `ensureNamedCatalogs` leaves a catalog the project has as it is, so the install would fail on the
+ * Refuse, before anything is written, an `add` on a project where one of the named `catalogs` it brings lacks a name
+ * the new files take from it: `ensureNamedCatalogs` leaves a catalog the project has as it is, so the install would fail on the
  * missing entry. Refused rather than completed, since the entries move together: the missing one at this release's
  * version can disagree with the older `react-native` beside it.
  */
-export async function assertNamedCatalogsComplete(projectRoot: string, component: Component): Promise<void> {
-  if (component.type !== 'mobile') return;
+export async function assertNamedCatalogsComplete(projectRoot: string, names: readonly string[]): Promise<void> {
+  if (names.length === 0) return;
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const { catalogs } = await getDependencySources();
-  const missing = MOBILE_ONLY_CATALOGS.flatMap((catalog) =>
+  const missing = names.flatMap((catalog) =>
     doc.getIn(['catalogs', catalog]) === undefined
       ? []
       : Object.keys(catalogs[catalog] ?? {})
@@ -108,8 +107,8 @@ export async function assertNamedCatalogsComplete(projectRoot: string, component
 }
 
 /**
- * Add the mobile-only named catalogs (`expo`, `mobile`) to an existing
- * workspace when a mobile component arrives via `add`.
+ * Add the named catalogs an `add` brings to an existing workspace: `expo` and
+ * `mobile` with a mobile component, `ui-library` with the first website.
  *
  * WHY THIS EXISTS AT ALL. `create` renders `pnpm-workspace.yaml` once, deriving
  * the named catalogs from the components it was asked for, and `add` never
@@ -142,16 +141,16 @@ export async function assertNamedCatalogsComplete(projectRoot: string, component
  */
 export async function ensureNamedCatalogs(
   projectRoot: string,
-  component: Component,
+  names: readonly string[],
 ): Promise<void> {
-  if (component.type !== 'mobile') return;
+  if (names.length === 0) return;
 
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const { catalogs } = await getDependencySources();
 
   let changed = false;
-  for (const name of MOBILE_ONLY_CATALOGS) {
+  for (const name of names) {
     const entries = catalogs[name];
     if (!entries || Object.keys(entries).length === 0) continue;
     if (doc.getIn(['catalogs', name]) !== undefined) continue;

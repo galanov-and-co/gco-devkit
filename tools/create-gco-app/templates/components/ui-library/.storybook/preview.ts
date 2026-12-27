@@ -10,6 +10,7 @@ import '../src/styles/layers.css';
 import '../src/styles/tokens.css';
 import '../src/fonts/fonts.css';
 import '../src/styles/base.css';
+import './docs.css';
 
 // The build also loads this file in Node, which has no page: neither of these can load there.
 const inBrowser = typeof document !== 'undefined';

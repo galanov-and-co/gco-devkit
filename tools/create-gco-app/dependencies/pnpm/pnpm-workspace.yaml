@@ -41,15 +41,15 @@ catalog:
   '@galanov-and-co/agent-codex': 1.1.3
   '@galanov-and-co/capture-animation': 2.0.2
   '@galanov-and-co/check-stale-overrides': 3.1.4
-  '@galanov-and-co/config-eslint': 4.0.1
+  '@galanov-and-co/config-eslint': 4.1.0
   '@galanov-and-co/config-playwright': 2.0.1
   '@galanov-and-co/config-prettier': 2.0.1
-  '@galanov-and-co/config-stylelint': 1.1.0
+  '@galanov-and-co/config-stylelint': 1.2.0
   '@galanov-and-co/config-typescript': 2.0.1
   '@galanov-and-co/create-worktree': 2.1.1
   '@galanov-and-co/d1-migrate': 2.1.3
   '@galanov-and-co/do-scheduler': 2.0.1
-  '@galanov-and-co/eslint-rules': 5.0.0
+  '@galanov-and-co/eslint-rules': 5.1.0
   '@galanov-and-co/i18n': 4.3.0
   '@galanov-and-co/i18n-cli': 8.1.0
   '@galanov-and-co/issues': 3.2.3
@@ -70,6 +70,11 @@ catalog:
   '@redocly/cli': 2.87.0
   '@resvg/resvg-js': 2.6.2
   '@sveltejs/vite-plugin-svelte': 7.3.3
+  '@storybook-astro/framework': 2.0.0
+  '@storybook/addon-a11y': 11.0.7
+  '@storybook/addon-docs': 11.0.7
+  '@storybook/builder-vite': 11.0.7
+  '@storybook/svelte': 11.0.7
   '@tailwindcss/vite': 4.3.5
   '@tanstack/react-query': 5.108.7
   # HELD at 7: 8.0.0, published 2026-11-19, is inside the 7-day gate until 2026-11-26.
@@ -129,6 +134,8 @@ catalog:
   # ^2.1.3, and `stylelint-use-logical` 2.1.3, its newest release, peers `stylelint` ">= 11 < 18". Stylelint 18
   # needs a `stylelint-use-logical` release that admits it, then a config-stylelint release that takes that one.
   # The `allowedVersions` cap in `configs/renovate/default.json` holds it and carries the retirement condition.
+  storybook: 11.0.7
+  storybook-addon-pseudo-states: 11.0.7
   stylelint: 17.16.0
   stylelint-config-html: 2.0.0
   # HELD at 40: 41 peers `stylelint` ^18.0.0, held above.
@@ -180,6 +187,15 @@ catalog:
 # DOT in a catalog name is forbidden outright (Renovate's write-back does
 # `depType.split('.').at(-1)`, so `mobile.expo` silently writes nothing).
 catalogs:
+  # The shared UI library's lint (`packages/ui-library`), on Stylelint 18; the websites' own lint runs on the
+  # default catalog's 17.
+  ui-library:
+    postcss-html: '2.0.1'
+    stylelint: '18.2.0'
+    stylelint-config-standard: '41.1.0'
+    stylelint-plugin-defensive-css: '2.10.1'
+    stylelint-plugin-use-baseline: '1.5.0'
+
   # ── catalog:expo — the pinned SDK owns every one of these ─────────────────
   #
   # DERIVED, NEVER CHOSEN. Every value below is transcribed verbatim from the

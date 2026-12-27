@@ -74,6 +74,36 @@ function buildWebsiteHooks(component: Component): Record<string, unknown> {
   };
 }
 
+/** The pre-commit hook commands for the shared UI library. */
+function buildUiLibraryHooks(): Record<string, unknown> {
+  const p = 'packages/ui-library';
+
+  return {
+    'ui-library-format': {
+      root: p,
+      glob: `${p}/*.{js,ts,astro,svelte,css,json}`,
+      stage_fixed: true,
+      run: 'pnpm prettier --write {staged_files}',
+    },
+    'ui-library-lint-code': {
+      root: p,
+      glob: `${p}/*.{js,ts,astro,svelte}`,
+      stage_fixed: true,
+      run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
+    },
+    'ui-library-lint-css': {
+      root: p,
+      glob: `${p}/src/*.{css,astro,svelte}`,
+      run: 'pnpm stylelint {staged_files} --max-warnings 0',
+    },
+    'ui-library-lint-types': {
+      root: p,
+      glob: `${p}/*.{ts,astro,svelte,css}`,
+      run: 'pnpm lint:types',
+    },
+  };
+}
+
 /**
  * Build the pre-commit hook commands for a worker component.
  */
@@ -252,6 +282,8 @@ const OPENAPI_GLOB_WITHOUT_AREAS = 'packages/openapi/{config,server,edge,common}
 export interface UpdateLefthookOptions {
   /** Did any worker OR go component exist in the project BEFORE this add call? */
   hadWorkerOrGoBefore: boolean;
+  /** Does this add call bring `packages/ui-library`? */
+  bringsLibrary: boolean;
   /** hasComponentType flags AFTER this add call (includes the component being added). */
   hasComponentType: {
     website: boolean;
@@ -266,7 +298,8 @@ export interface UpdateLefthookOptions {
  * `updateLefthook` is the SOLE source of truth for every CONDITIONAL hook — one
  * that exists only because of what the project contains. That is every
  * per-component hook, plus the project-wide `openapi-codegen-check`, which
- * appears only once a worker or go service does.
+ * appears only once a worker or go service does, and the `ui-library-*` hooks,
+ * which come with `packages/ui-library`.
  *
  * The distinction is conditional vs UNCONDITIONAL, not per-component vs
  * project-wide. `lefthook.yml.eta` is the static skeleton and owns the
@@ -292,6 +325,8 @@ export interface UpdateLefthookOptions {
  *
  * 3. Project-wide hooks that fire on the call that *introduces* the qualifying state:
  *      - `openapi-codegen-check` (pre-commit) — when this is the first worker or go
+ *      - `ui-library-format`, `ui-library-lint-code`, `ui-library-lint-css` and `ui-library-lint-types` (pre-commit) —
+ *        when the call brings `packages/ui-library`
  *
  * The skeleton's `prevent-commit-to-main`, `secret-scan` and `i18n-check`
  * (pre-commit), `prevent-push-to-main` and `gco-doctor` (pre-push), and
@@ -339,6 +374,8 @@ export async function updateLefthook(
   } else if (component.type === 'mobile') {
     appendHooks(preCommitCommands, buildMobileHooks(component));
   }
+
+  if (options.bringsLibrary) appendHooks(preCommitCommands, buildUiLibraryHooks());
 
   // Project-wide pre-commit hook: openapi-codegen-check (introduce-on-add)
   const introducingFirstWorkerOrGo =
