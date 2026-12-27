@@ -1,9 +1,11 @@
 {
   "extends": ["astro/tsconfigs/strict", "@galanov-and-co/config-typescript/base.json"],
-  "include": [".astro/types.d.ts", "**/*", ".storybook/**/*"],
+  "include": ["**/*", ".storybook/**/*"],
   "exclude": ["storybook-static"],
   "compilerOptions": {
     "lib": ["es2023", "dom", "dom.iterable"],
+    // Lets TypeScript files import `.astro` files.
+    "types": ["astro/client"],
     // The types of the class names: they stand as if next to each CSS file.
     "rootDirs": [".", "./generated/class-types"]
   }

@@ -47,7 +47,7 @@ const CLASSIFIED = Object.keys(HEAVY_CI_JOBS);
 const GATED = CLASSIFIED.filter((file) => HEAVY_CI_JOBS[file]!.heavy.length > 0);
 
 /** Reusables with no heavy job, which required checks call: never behind the gate. */
-const UNGATED = ["gco-openapi-ci.yml", "gco-d1-ci.yml", "gco-postgres-ci.yml", "gco-doctor.yml"];
+const UNGATED = ["gco-ui-library-ci.yml", "gco-openapi-ci.yml", "gco-d1-ci.yml", "gco-postgres-ci.yml", "gco-doctor.yml"];
 
 /** The generated thin callers of the reusables that hold a heavy job. */
 const CALLER_TEMPLATES = [

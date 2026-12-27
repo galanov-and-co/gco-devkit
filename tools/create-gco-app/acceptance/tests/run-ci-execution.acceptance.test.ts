@@ -125,6 +125,9 @@ const SKIP_CHECKS = new Set<string>([
   // ci-command-mapping pairing together give full coverage without the
   // duplicate execution.
   'lint:svelte',
+  // The UI library's own two, covered by run-ui-library-checks.
+  'lint:types',
+  'lint:unused',
   'build',
   'openapi:codegen:check',
   'bundle-size:check',

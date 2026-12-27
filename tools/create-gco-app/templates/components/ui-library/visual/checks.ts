@@ -6,5 +6,6 @@ export const checks: Checks = {
   themes: ['light'],
   build: 'storybook-static',
   systemFonts: ['Geeza Pro'], // `fonts.css` names it first for Arabic, and `ar-XB` counts as Arabic
-  serve: 'vite preview --outDir $BUILD --port $PORT --host 127.0.0.1 --strictPort',
+  // The checks serve two builds at once, and Vite allows one preview per project without `--bypass-lock`.
+  serve: 'vite preview --outDir $BUILD --port $PORT --host 127.0.0.1 --strictPort --bypass-lock',
 };

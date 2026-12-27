@@ -862,10 +862,9 @@ const HOOKS: readonly HookSpec[] = [
     kind: 'pre-commit',
     description: 'UI library stylelint',
     fixture: {
-      // The library's class names are camelCase, so that TypeScript can read them.
       matching: 'packages/ui-library/src/t3-css-probe.module.css',
-      cleanContent: CLEAN_CSS.replace('t3-css-probe', 't3CssProbe'),
-      violatingContent: BAD_CSS.replace('t3-css-probe', 't3CssProbe'),
+      cleanContent: '@layer components {\n  .probe {\n    color: currentcolor;\n  }\n}\n',
+      violatingContent: '@layer components {\n  .probe {\n    color: red;\n  }\n}\n',
       nonMatching: 'docs/t3-ui-library-lint-css-noop.md',
       nonMatchingContent: '# t3 ui-library-lint-css no-op\n',
     },

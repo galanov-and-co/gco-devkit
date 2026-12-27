@@ -25,6 +25,11 @@ export function bringsUiLibrary(projectRoot: string, component: Component, befor
   );
 }
 
+/** Whether the project has the library, told by the config its CI workflow runs: another library there has none. */
+export function hasUiLibrary(projectRoot: string): boolean {
+  return existsSync(path.join(projectRoot, UI_LIBRARY_DIR, 'visual', 'playwright.config.ts'));
+}
+
 /** The default-catalog names the library's `package.json` holds. */
 export async function uiLibraryCatalogNames(): Promise<string[]> {
   return writtenCatalogNames(await readFile(path.join(TEMPLATE_DIR, 'package.json'), 'utf-8'));

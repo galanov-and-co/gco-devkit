@@ -718,12 +718,12 @@ export async function addComponent(
     allComponentsAfterAdd,
     manifest.spec.databases,
   );
-  if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context);
+  const bringsLibrary = bringsUiLibrary(projectRoot, component, manifest.spec.components);
+  if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context, bringsLibrary);
 
   // The catalog entries the files below name, and the product's languages as they stand, both before the first write:
   // the files below add a component and change no existing one's i18n rows, so a row of the project as it stands that
   // refuses would refuse after them too.
-  const bringsLibrary = bringsUiLibrary(projectRoot, component, manifest.spec.components);
   const namedCatalogs = [
     ...(component.type === 'mobile' ? MOBILE_ONLY_CATALOGS : []),
     ...(bringsLibrary ? [UI_LIBRARY_CATALOG] : []),
