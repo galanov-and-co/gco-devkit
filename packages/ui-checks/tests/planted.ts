@@ -102,7 +102,7 @@ export const PLANTED: Record<string, PlantedPage> = {
   },
   'pale once its animation ends': {
     finds: /^accessibility: color-contrast at .*\.x/,
-    css: '@keyframes f{to{opacity:.2}} .x{animation:f .3s 1.2s forwards}',
+    css: '@keyframes f{to{opacity:.2}} .x{animation:f .3s 60s forwards}',
     main: '<p class="x">{name}</p>',
   },
   'script error': {
@@ -174,11 +174,11 @@ export const GOOD: Record<string, SamplePage> = {
   },
   'text in a box that scrolls': {
     css: '.x{overflow-x:auto;white-space:nowrap}',
-    main: '<p class="x" tabindex="0">{sentence}</p>',
+    main: '<p class="x" tabindex="0">{sentence} {sentence}</p>',
   },
   'text in a box that scrolls, in a main part that scrolls': {
     css: 'main{block-size:300px;overflow-y:auto} .x{overflow-x:auto;white-space:nowrap}',
-    main: '<p class="x" tabindex="0">{sentence}</p>',
+    main: '<p class="x" tabindex="0">{sentence} {sentence}</p>',
   },
   'link inside a sentence': {
     main: '<p>{sentence} <a href="/">{save}</a></p>',
