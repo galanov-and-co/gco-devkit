@@ -14,7 +14,8 @@
  *  | static | `astro dev`, twice             | 200, `lang`, `<h1>` per locale; |
  *  |        |                                | the page's `og:image` URL is a  |
  *  |        |                                | PNG; no dependency optimized or |
- *  |        |                                | reload                          |
+ *  |        |                                | reload; an address with no page |
+ *  |        |                                | behind it, 404 in its language  |
  *  | static | `astro build`, `astro preview` | exit 0; 200, `lang`, `<h1>`;    |
  *  |        |                                | the `og:image` PNG              |
  *  | ssr    | `pnpm run mode:ssr`            | exit 0; the SSR fragment is in  |
@@ -33,7 +34,8 @@
  *  |        | preview`                       | `og:image` PNG; asked in German,|
  *  |        |                                | the suggestion line in the HTML,|
  *  |        |                                | none after a dismissal or a     |
- *  |        |                                | stored choice                   |
+ *  |        |                                | stored choice; an address with  |
+ *  |        |                                | no page, 404 in its language    |
  *  | ssr    | `mode:ssr`'s install           | the website declares no         |
  *  |        |                                | `@cloudflare/vite-plugin`       |
  *  | ssr    | `test:build`,                  | exit 0; each read the built     |
@@ -114,6 +116,7 @@ import {
   loadSharedScaffolds,
   optimizedDependencies,
   readNewestPageWeightReport,
+  readPage,
   readSeoReport,
   RELOAD_MARKERS,
   requireTier,
@@ -219,6 +222,32 @@ function expectOgImage(label: string, served: ServeResult): void {
   console.log(`[frontend-modes] ${label}: ${JSON.stringify(answers)}`);
 }
 
+/** Addresses with no page behind them, one in a language written from right to left. */
+const NOT_FOUND_PROBES: readonly Probe[] = ['de', 'ar'].map((locale) => ({
+  path: `/${WEBSITE}/${locale}/nowhere/`,
+  headers: {},
+}));
+
+/** Each address with no page behind it answered 404 with the website's own page, in the language of the address. */
+function expectNotFound(label: string, probed: readonly ProbeAnswer[]): void {
+  expect(
+    probed.map(({ path: address, status, body }) => ({
+      address,
+      status,
+      lang: readPage(body).lang,
+      titled: Boolean(readPage(body).h1),
+    })),
+    `${label}: addresses with no page behind them`,
+  ).toEqual(
+    NOT_FOUND_PROBES.map(({ path: address }) => ({
+      address,
+      status: 404,
+      lang: address.split('/')[2],
+      titled: true,
+    })),
+  );
+}
+
 function reloadLines(output: string): string[] {
   return output.split('\n').filter((line) => RELOAD_MARKERS.test(line));
 }
@@ -265,6 +294,7 @@ async function devTwice(
       args: astroDev,
       paths: routesFor(locales),
       followUp: ogPaths,
+      probes: NOT_FOUND_PROBES,
     });
     const label = `${mode} astro dev (${start})`;
     // The package first: an empty page is what a mid-request discovery serves.
@@ -277,6 +307,7 @@ async function devTwice(
     );
     expectEveryRoute(label, served, locales);
     expectOgImage(label, served);
+    expectNotFound(label, served.probed);
   }
 }
 
@@ -702,11 +733,15 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
             args: astroPreview,
             paths: routesFor(locales),
             followUp: ogPaths,
-            probes: SUGGESTION_PROBES,
+            probes: [...SUGGESTION_PROBES, ...NOT_FOUND_PROBES],
           });
           expectEveryRoute('ssr astro preview (built Worker)', worker, locales);
           expectOgImage('ssr astro preview (built Worker)', worker);
-          await expectServerSuggestion(cwd, worker.probed);
+          await expectServerSuggestion(cwd, worker.probed.slice(0, SUGGESTION_PROBES.length));
+          expectNotFound(
+            'ssr astro preview (built Worker)',
+            worker.probed.slice(SUGGESTION_PROBES.length),
+          );
           await expectWorkerServedConfigs(cwd);
           // The CI jobs that run these checks get only the build's `dist/` (gco-website-ci.yml).
           await rm(path.join(cwd, '.astro'), { recursive: true, force: true });

@@ -174,32 +174,11 @@ export function createOrganizationSchema(data: {
 }
 
 /**
- * The Astro `base`, guaranteed to end in a slash.
- *
- * `import.meta.env.BASE_URL` is NOT normalized: `base: '/main'` in
- * `astro.config.ts` reaches the app as `/main`, so every
- * `` `${import.meta.env.BASE_URL}favicon.svg` `` in the codebase emits
- * `/mainfavicon.svg`. That is a 404 on every asset of every website that
- * shares a domain — and it is invisible to a project with a single website,
- * where the base is `/` and the concatenation happens to be right.
- *
- * Always build base-relative URLs through this. Measured on Astro 7.1.3.
- */
-export function basePath(): string {
-  const base: string = import.meta.env.BASE_URL;
-  return base.endsWith('/') ? base : `${base}/`;
-}
-
-/**
  * The path of the site's one Open Graph image, `<base>og/site.png`. The image carries no text
  * (`src/og/shared/og-template.ts`), so every page in every language shares it.
- *
- * @param basePrefix - the serving prefix the layout derives from the request path (`''` at the root, `main/`
- *   under a base). Omitted, `basePath()` is used.
  */
-export function getOGImagePath(basePrefix?: string): string {
-  const base = basePrefix === undefined ? basePath() : `/${basePrefix}`;
-  return `${base}og/${OG_IMAGE_ROUTE}.png`;
+export function getOGImagePath(componentRoot: string): string {
+  return `${componentRoot}og/${OG_IMAGE_ROUTE}.png`;
 }
 
 /**

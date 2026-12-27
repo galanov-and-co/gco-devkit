@@ -30,7 +30,7 @@
  *  | test:integration          | tests > 0                    | failing test      |
  *  | seo:check                 | REPORT from this run:        | break a <title>   |
  *  |                           | totalFiles = built pages + 1 |                   |
- *  |                           | (the sitemap)                |                   |
+ *  |                           | (the sitemap), less 404.html |                   |
  *  | test:build                | every build test FILE        | isolation marks in|
  *  |                           | collected (file-attributed)  | the head; a picker|
  *  |                           |                              | row's own name w/o|
@@ -1094,9 +1094,12 @@ function websiteChecks(
         `website ${name} seo:check failed:\n` + result.output.slice(-2500),
       ).toBe(0);
       // Proof of work: the report it saves only after validating pages, from
-      // this run, counting every built page plus the sitemap result. With no
-      // page to read the check warns and exits 0 without writing it.
-      const pages = await builtHtmlPages(path.join(fe, 'dist'));
+      // this run, counting every built page but the "not found" ones, plus the
+      // sitemap result. With no page to read the check warns and exits 0
+      // without writing it.
+      const pages = (await builtHtmlPages(path.join(fe, 'dist'))).filter(
+        (page) => path.basename(page) !== '404.html',
+      );
       expect(pages.length, `website ${name} dist/ holds no HTML page`).toBeGreaterThan(0);
       const report = await readSeoReport(fe);
       expect(

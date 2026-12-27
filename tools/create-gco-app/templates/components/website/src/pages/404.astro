@@ -1,0 +1,30 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { COMPONENT_ROOT } from '@/i18n/component-root.ts';
+import { DEFAULT_LOCALE } from '@/i18n/locales.ts';
+import { servedLocale } from '@/i18n/served-locale.ts';
+import { serverT } from '@/i18n/server-t.ts';
+import { siteName } from '@/utils/site.ts';
+import { meta } from './_404.meta.ts';
+
+const locale = servedLocale(Astro.originPathname.split('/')[1]) ?? DEFAULT_LOCALE;
+const t = await serverT(locale);
+---
+
+<BaseLayout locale={locale} t={t} meta={meta} notFound>
+  <main>
+    <h1>{t('error.not_found')}</h1>
+    <p>
+      <a href={`${COMPONENT_ROOT}${locale}/`}>{siteName}</a>
+    </p>
+  </main>
+</BaseLayout>
+
+<style>
+  @layer pages {
+    main {
+      display: grid;
+      gap: var(--space-s);
+    }
+  }
+</style>

@@ -357,7 +357,7 @@ export async function validateHTMLFile(
 }
 
 /**
- * Recursively find all HTML files in a directory
+ * Recursively find all HTML files in a directory, less `404.html`, which has no address and is never indexed
  */
 async function findHTMLFiles(dir: string): Promise<string[]> {
   const htmlFiles: string[] = [];
@@ -375,7 +375,7 @@ async function findHTMLFiles(dir: string): Promise<string[]> {
           const subFiles = await findHTMLFiles(fullPath);
           htmlFiles.push(...subFiles);
         }
-      } else if (stats.isFile() && extname(item) === '.html') {
+      } else if (stats.isFile() && extname(item) === '.html' && item !== '404.html') {
         htmlFiles.push(fullPath);
       }
     });

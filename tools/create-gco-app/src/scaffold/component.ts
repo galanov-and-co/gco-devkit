@@ -262,6 +262,7 @@ export const WEBSITE_I18N_CLOSURE: readonly string[] = [
   'src/i18n/indexing.ts',
   'src/i18n/locale-path.ts',
   'src/i18n/no-fallback.ts',
+  'src/i18n/not-found-pages.ts',
   'src/i18n/offer.ts',
   'src/i18n/picker-href.ts',
   'src/i18n/pseudo-assets.ts',

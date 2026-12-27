@@ -13,7 +13,8 @@ const componentRoot = import.meta.env.BASE_URL.endsWith('/')
 
 /**
  * Root negotiation in SSR mode, the same function the static Worker entry (`src/locale-router.ts`) runs. A
- * prerendered page has no request to negotiate, so static mode passes through.
+ * prerendered page has no request to negotiate, so a static build passes through. `astro dev` runs no Worker: there
+ * the root of a static website redirects too, always to the default language, for Astro withholds the headers.
  */
 export const onRequest = defineMiddleware(async (context, next) => {
   const response = await resolve(context, next);
@@ -24,8 +25,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 });
 
 async function resolve(context: APIContext, next: MiddlewareNext): Promise<Response> {
-  if (!context.isPrerendered) {
-    logDeployCheck(context.request);
+  if (!context.isPrerendered) logDeployCheck(context.request);
+  if (!context.isPrerendered || import.meta.env.DEV) {
     const redirect = localeRedirect(context.request, {
       locales: USER_FACING_LOCALES,
       componentRoot,
