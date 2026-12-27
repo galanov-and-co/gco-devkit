@@ -325,7 +325,7 @@ describe('website component templates', () => {
 
     // The document root reads both values from the page's `locale` prop, never a literal.
     expect(output).toMatch(/<html lang=\{locale\} dir=\{textDirection\(locale\)\}[ >]/);
-    expect(output).toContain('const { locale, t, meta,');
+    expect(output).toMatch(/const \{\s*locale,[^}]*\} = Astro\.props;/);
     expect(output).toContain('locale: openGraphLocale(locale),');
 
     // The constants this replaced. Each is a revert that renders an identical

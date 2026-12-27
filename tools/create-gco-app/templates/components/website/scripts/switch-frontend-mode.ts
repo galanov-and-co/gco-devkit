@@ -20,7 +20,8 @@
  *  2. Remove old dependencies, then run `pnpm peers check`, on every switch,
  *     with or without a change: the install exits 0 on an unmet peer, and the
  *     check fails the switch on it
- *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports
+ *  3. Swap the frontend-mode.ts and src/i18n/server-t.ts re-exports, and the status visual/screens.yaml expects of the
+ *     "not found" page (`./not-found-screen.ts`)
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
  *  5. Write the config file rendered in the preflight and delete the other mode's (`./config-switch.ts`)
  *  6. Drop the previous build's mode artifacts, the SSR Build Output among them
@@ -48,6 +49,7 @@ import {
 import { deployScripts, withBuildMode } from './deploy-scripts.ts';
 import { buildFrontendModeContent } from './frontend-mode.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
+import { withNotFoundStatus } from './not-found-screen.ts';
 import { buildOgEndpointFileContent, OG_ENDPOINT_FILENAME } from './og-endpoint.ts';
 import {
   modeTemplateFilename,
@@ -183,9 +185,11 @@ async function switchDependencies(mode: Mode): Promise<void> {
   await installDependencyChange(install, remove, runPnpm);
 }
 
-/** Step 3: Write frontend-mode.ts and src/i18n/server-t.ts with the mode's re-exports. */
+/** Step 3: Write frontend-mode.ts, src/i18n/server-t.ts and the status in visual/screens.yaml for the mode. */
 async function switchFrontendMode(mode: Mode): Promise<void> {
-  console.log('[3/7] Updating src/config/frontend-mode.ts and src/i18n/server-t.ts');
+  console.log(
+    '[3/7] Updating src/config/frontend-mode.ts, src/i18n/server-t.ts and visual/screens.yaml',
+  );
   await fs.writeFile(
     path.join(WEBSITE_ROOT, 'src/config/frontend-mode.ts'),
     buildFrontendModeContent(mode),
@@ -196,6 +200,8 @@ async function switchFrontendMode(mode: Mode): Promise<void> {
     buildServerTContent(mode),
     'utf8',
   );
+  const screens = path.join(WEBSITE_ROOT, 'visual/screens.yaml');
+  await fs.writeFile(screens, withNotFoundStatus(await fs.readFile(screens, 'utf8'), mode), 'utf8');
 }
 
 /** Step 4: Generate OG route wrapper in pages/og/ with generated-file header. */

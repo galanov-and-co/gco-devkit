@@ -65,16 +65,15 @@ export interface GoRequire {
  * gate emission, and it cannot. `pnpm-workspace.yaml` is rendered by
  * `writeInitialConfigs` with `components: []` — deliberately, so the `add` path
  * amends one file rather than re-rendering it — so no component signal exists at
- * that point and none arrives later, because `updateWorkspace` edits the YAML
- * document instead of re-running this template. The file's `allowBuilds` block
+ * that point. The file's `allowBuilds` block
  * already resolves the same problem the same way, listing the React Native
  * native builds unconditionally and saying they are harmless without a mobile
  * app. So every allowance ships into every project, mobile or not: emitting
  * the mobile one everywhere is inert (`allowedVersions` matches on
  * `<consumer>><peer>`, and `react-native-css-interop` is absent from a project
- * with no mobile app), while emitting it conditionally would put the same data
- * behind two writers — this template and the `add` path's YAML amender — and a
- * missed amendment fails OPEN, as an install that cannot resolve.
+ * with no mobile app). The weekly stale-override job removes the ones a project
+ * does not need. `add website` inserts the ones marked `website` again
+ * (`ensureWebsitePeerAllowances`): the install after it fails without them.
  */
 export interface PeerAllowance {
   /** The `<consumer>><peer>` selector pnpm matches. */
@@ -83,6 +82,8 @@ export interface PeerAllowance {
   allowed: string;
   /** Only emitted when the project declares a mobile component. */
   mobileOnly: boolean;
+  /** A website's install fails without it, so `add website` inserts it when it is missing. */
+  website?: true;
   /** Why the conflict exists and cannot be resolved by upgrading. */
   reason: string;
   /** The external fact whose change retires this entry. */
@@ -98,6 +99,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
     selector: 'eslint-plugin-jsx-a11y>eslint',
     allowed: '10',
     mobileOnly: false,
+    website: true,
     reason:
       'the default catalog sits on ESLint 10 ahead of its plugin ecosystem; ' +
       'eslint-plugin-jsx-a11y@6.10.2 is the newest published and still peers ESLint 9.',

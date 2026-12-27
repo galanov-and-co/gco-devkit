@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { APP_SCREENS, isIndexable } from '../../src/i18n/indexing.ts';
 import { INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
-import { builtPage, builtPages } from './built-pages.ts';
+import { builtPage, builtPages, SSR } from './built-pages.ts';
 
 const pkg = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, '../../package.json'), 'utf8'),
@@ -34,7 +34,37 @@ function pageOf(page: string): { locale: string; route: string } {
   };
 }
 
-const pages = builtPages().filter((page) => LOCALES.includes(pageOf(page).locale as never));
+const inALanguage = builtPages().filter((page) => LOCALES.includes(pageOf(page).locale as never));
+const isNotFound = (page: string): boolean => path.basename(page) === '404.html';
+const pages = inALanguage.filter((page) => !isNotFound(page));
+
+// A server writes no such files: it renders the page in the language of the address.
+describe.skipIf(SSR)('the "not found" page', () => {
+  const notFound = inALanguage.filter(isNotFound);
+
+  it('is built in every language', () => {
+    expect(notFound.map((page) => builtPage(page).documentElement.lang)).toEqual(
+      notFound.map((page) => pageOf(page).locale),
+    );
+    expect(new Set(notFound)).toEqual(new Set(LOCALES.map((tag) => path.join(tag, '404.html'))));
+  });
+
+  it('is kept from search engines, and its picker leads to the home pages', () => {
+    for (const page of notFound) {
+      const { head, body } = builtPage(page);
+      expect(head.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content).toContain(
+        'noindex',
+      );
+      expect(head.querySelector('link[rel="canonical"]')).toBeNull();
+      const links = [...body.querySelectorAll('[data-lang-list] > * a[hreflang]')];
+      expect(
+        links.filter(
+          (link) => !link.getAttribute('href')!.endsWith(`/${link.getAttribute('hreflang')}/`),
+        ),
+      ).toEqual([]);
+    }
+  });
+});
 
 describe('the head of every built page', () => {
   it('builds a page per shipped language', () => {

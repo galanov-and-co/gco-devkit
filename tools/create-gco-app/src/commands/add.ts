@@ -11,6 +11,7 @@ import {
   assertAddress,
   ensureDockerIgnoreEntries,
   formatUnboundNotice,
+  SMOKE_TEST,
   workerRoutesNotice,
 } from '../add.js';
 import type { ComponentType } from '../add.js';
@@ -266,6 +267,15 @@ export function registerAdd(program: Command): void {
             console.log(`  README.md: added the paragraph on the ${verb}'s language UI, under "Languages"`);
           }
 
+          if (result.smokeTest === 'updated') {
+            console.log(`  ${SMOKE_TEST}: updated for the new ${verb}`);
+          }
+          if (result.smokeTest === 'kept') {
+            console.warn(
+              `\nLeft as it is, since you had edited it: bring it up to date with the new ${verb} by hand.\n  ${SMOKE_TEST}`,
+            );
+          }
+
           if (result.keptSpec !== undefined) console.warn(`\n${keptSpecNotice(result.component, result.keptSpec)}`);
 
           // The websites and mobile apps list the project's public APIs, and this
@@ -339,9 +349,8 @@ export function registerAdd(program: Command): void {
             }
           }
 
-          // A second website moves the first one's URL, by its base or by the
-          // stack's host for it, and a website on a host of its own serves at
-          // its root, so this can be due without a re-render.
+          // A website on a host of its own serves at its root, so this can be
+          // due without a re-render.
           if (result.staleAfterRebase.length > 0) {
             console.warn(
               `\nUpdate by hand — these are yours to own, so they were left ` +
