@@ -1,0 +1,32 @@
+/* What every page starts from, before any component. */
+@layer reset {
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  * {
+    margin: 0;
+  }
+
+  body {
+    background: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: var(--font-size-body);
+    line-height: 1.5;
+    overflow-wrap: break-word; /* a long word or address stays inside its box in every language */
+  }
+
+  button,
+  input {
+    color: inherit;
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: var(--border-focus) solid var(--color-focus);
+    outline-offset: var(--border-focus);
+  }
+}

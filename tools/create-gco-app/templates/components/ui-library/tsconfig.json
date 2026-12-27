@@ -1,0 +1,10 @@
+{
+  "extends": ["astro/tsconfigs/strict", "@galanov-and-co/config-typescript/base.json"],
+  "include": [".astro/types.d.ts", "**/*", ".storybook/**/*"],
+  "exclude": ["storybook-static"],
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    // The types of the class names: they stand as if next to each CSS file.
+    "rootDirs": [".", "./generated/class-types"]
+  }
+}

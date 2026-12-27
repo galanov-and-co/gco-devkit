@@ -1,0 +1,2 @@
+/* Screen widths by name. A style sheet that uses one imports this file. */
+@custom-media --tablet (width >= 48rem);

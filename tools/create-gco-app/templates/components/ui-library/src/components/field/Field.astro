@@ -1,0 +1,16 @@
+---
+/** One line of text that somebody types, with its label. Every option of an HTML `input` works. */
+import type { NativeOptions } from '../native.ts';
+import styles from './field.module.css';
+
+interface Props extends NativeOptions<'input'> {
+  label: string;
+}
+
+const { label, ...options } = Astro.props;
+---
+
+<label class={styles.field}>
+  {label}
+  <input {...options} class={styles.input} />
+</label>

@@ -1,0 +1,46 @@
+/* Every value of the look, named by what it is for. A component uses these and never a value of its own. */
+@layer tokens {
+  :root {
+    color-scheme: light;
+
+    /* Colours */
+    --color-background: oklch(99% 0.005 260deg);
+    --color-text: oklch(25% 0.01 260deg);
+    --color-text-muted: oklch(45% 0.01 260deg);
+    --color-link: oklch(45% 0.2 260deg);
+    --color-focus: oklch(45% 0.2 260deg);
+    --color-border: oklch(60% 0.01 260deg);
+    --color-hover: oklch(95% 0.008 260deg);
+    --color-selected: oklch(91% 0.012 260deg);
+    --color-backdrop: oklch(25% 0.01 260deg / 40%);
+
+    /* Text. `fonts.css` sets the system fonts of each writing system. */
+    --system-fonts: system-ui;
+    --font-body: var(--system-fonts), system-ui, sans-serif;
+    --font-size-small: 0.875rem;
+    --font-size-body: 1rem;
+    --font-size-title: clamp(2rem, 1.5rem + 3vw, 3rem);
+    --font-weight-strong: 600;
+
+    /* Space between and inside things */
+    --space-xs: 0.25rem;
+    --space-s: 0.5rem;
+    --space-m: 1rem;
+    --space-l: 1.5rem;
+
+    /* Widths and heights that several components share */
+    --size-page: 56rem;
+    --size-target: 2.75rem; /* the smallest thing a finger can hit */
+
+    /* Lines, corners and shadows */
+    --border-line: 1px;
+    --border-focus: 2px;
+    --radius-control: 0.5rem;
+    --radius-panel: 1rem;
+    --shadow-panel: 0 8px 24px oklch(25% 0.01 260deg / 20%);
+
+    /* Movement */
+    --time-quick: 150ms;
+    --ease-change: ease-out;
+  }
+}
