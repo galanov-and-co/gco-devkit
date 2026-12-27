@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.3.0...i18n-v4.4.0) (2026-12-27)
+
+
+### Features
+
+* **i18n:** add an entry that shows plain text as a pseudo-locale ([#2199](https://github.com/galanov-and-co/gco-devkit/issues/2199)) ([9b37718](https://github.com/galanov-and-co/gco-devkit/commit/9b3771895971345e057d32a4bcabb81e47ce734f))
+
 ## [4.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v4.2.1...i18n-v4.3.0) (2026-12-19)
 
 
