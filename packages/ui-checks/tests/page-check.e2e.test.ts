@@ -81,6 +81,9 @@ test.describe('stories', () => {
     const page = await context.newPage();
     const url = `${server.url}/iframe.html?id=samples--${story}&viewMode=story&globals=${globals}`;
     const problems = await findProblems(page, { url, story: true }, { target: 44 });
+    expect(decodeURIComponent(page.url()), "the add-on's own scan is off").toContain(
+      'a11y.manual:!true',
+    );
     await context.close();
     return problems;
   };

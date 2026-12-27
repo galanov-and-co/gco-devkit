@@ -36,7 +36,8 @@ export async function openScreen(
     HIDE_DEV_TOOLS + (story ? NO_MOVEMENT : ''),
   );
 
-  const response = await page.goto(url);
+  // Storybook's accessibility add-on would scan the story too, and only one scan can run at a time.
+  const response = await page.goto(story ? `${url};a11y.manual:!true` : url);
   const { pathname, search } = new URL(url);
   if (response?.status() !== status)
     throw new Error(`${pathname}${search} answers ${response?.status()}, not ${status}`);
