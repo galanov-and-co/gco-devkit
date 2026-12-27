@@ -327,8 +327,9 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, the deferred-updates check on a Renovate config PR.
     // 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, the release-age check on a PR that changes it.
     // 50 -> 49: that job left; the check runs inside `gco-secret-scan.yml` on every repository's pull requests.
-    // 49 -> 50: `gco-ui-library-ci.yml#quality` joined, the light checks of a project's shared UI library.
-    expect(fleet).toHaveLength(50);
+    // 49 -> 51: `gco-ui-checks.yml`'s two jobs joined, the browser checks and their joined report.
+    // 51 -> 52: `gco-ui-library-ci.yml#quality` joined, the light checks of a project's shared UI library.
+    expect(fleet).toHaveLength(52);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -349,13 +350,14 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 50 -> 51 and 48 -> 49: `devkit-deferred-updates.yml#pull-request` joined, a local fleet job holding no secret.
   // 51 -> 52 and 49 -> 50: `devkit-release-age-exceptions.yml#pull-request` joined, a local fleet job holding no secret.
   // 52 -> 51 and 50 -> 49: it left; `gco-secret-scan.yml` runs the check.
-  // 51 -> 52 and 49 -> 50: `gco-ui-library-ci.yml#quality` joined, a local fleet job.
-  it("pins the complete 52-job fleet map and re-derives all 50 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(52);
+  // 51 -> 53 and 49 -> 51: `gco-ui-checks.yml#checks` and `#report` joined, local fleet jobs.
+  // 53 -> 54 and 51 -> 52: `gco-ui-library-ci.yml#quality` joined, a local fleet job.
+  it("pins the complete 54-job fleet map and re-derives all 52 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(54);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(50);
+    expect(expectedLocal.size).toBe(52);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -513,10 +515,10 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 35 -> 30: the five frontend reusables deleted once no repository called them.
   // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra.
   // 31 -> 30: `gco-issues-schema-verify.yml` deleted; the schema check runs from gco-portfolio.
-  // 30 -> 31: `gco-ui-library-ci.yml` joined, the CI of a project's shared UI library.
-  it("all 31 reusables expose no runner-selection input", async () => {
+  // 30 -> 32: `gco-ui-checks.yml` joined, the browser checks, and `gco-ui-library-ci.yml`, a UI library's CI.
+  it("all 32 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(31);
+    expect(files).toHaveLength(32);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

@@ -9,9 +9,16 @@
 export const HEAVY_CI_GATE =
   "github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public' || vars.GCO_HEAVY_CI == 'true'";
 
+export interface JobClasses {
+  readonly heavy: readonly string[];
+  readonly light: readonly string[];
+  readonly ungated?: readonly string[];
+}
+
 /**
  * Every job of each `gco-*` reusable that runs, or once ran, heavy work, by class. A heavy job opens its `if:` with the
- * gate; a light job never does, and runs on every pull request. A job missing from its reusable's lists fails the
+ * gate; a light job never does, and runs on every pull request. An ungated job opens a browser on every pull request that
+ * is no draft, on purpose, because a layout mistake is cheapest before the merge: it never carries the gate. A job missing from its reusable's lists fails the
  * contract test, so a new job is classified when it is added.
  *
  * Heavy, as CI/CD Rules §13 classes it: E2E, VRT, Lighthouse, a browser, a container, an emulator, an image built only
@@ -19,7 +26,7 @@ export const HEAVY_CI_GATE =
  * pseudo-locale scan, the built-output tests), i18n checks, unit and integration suites with no browser or container,
  * and size budgets read off that build.
  */
-export const HEAVY_CI_JOBS: Readonly<Record<string, { readonly heavy: readonly string[]; readonly light: readonly string[] }>> = {
+export const HEAVY_CI_JOBS: Readonly<Record<string, JobClasses>> = {
   'gco-website-ci.yml': {
     heavy: ['performance_checks', 'accessibility_tests', 'visual_regression_tests'],
     light: [
@@ -52,6 +59,11 @@ export const HEAVY_CI_JOBS: Readonly<Record<string, { readonly heavy: readonly s
   'gco-go-ci.yml': {
     heavy: ['docker-build'],
     light: ['quality'],
+  },
+  'gco-ui-checks.yml': {
+    heavy: [],
+    light: [],
+    ungated: ['checks', 'report'],
   },
 };
 

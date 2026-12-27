@@ -5,7 +5,8 @@
  * `vars.GCO_HEAVY_CI` to 'true'; light jobs (lint, typecheck, a plain build, unit tests) run on every pull request.
  * HEAVY_CI_JOBS classifies every job of each reusable that holds, or held, heavy work: a heavy job opens its `if:` with
  * that exact condition, alone or as `(<gate>) && (<the job's own condition>)`; a light job is never limited to dispatch
- * and never needs a heavy job; a job in neither list fails, so a new job is classified when it is added. Every other
+ * and never needs a heavy job; an ungated job opens a browser on every pull request on purpose, so it carries no gate and
+ * skips drafts; a job in no list fails, so a new job is classified when it is added. Every other
  * `gco-*-ci.yml` is listed as ungated, so a new CI reusable is classified when it is added. An ungated heavy job runs on every private PR
  * again, the cost the gate exists to remove; a gated light job takes lint and build off private PRs.
  *
@@ -28,6 +29,7 @@ import {
   HEAVY_CI_GATE as GATE,
   HEAVY_CI_JOBS,
   splitHeavyCiGate,
+  type JobClasses,
 } from "../harness/heavy-ci-gate.js";
 
 const WORKFLOWS = path.join(DEVKIT_ROOT, ".github", "workflows");
@@ -106,13 +108,13 @@ function scheduledGated(workflows: { file: string; text: string }[]): string[] {
 
 /**
  * `<file>#<job>: <problem>` for every job of `doc` that breaks its class in `classes`: a heavy job whose `if` does not
- * open with the gate, a light job limited to dispatch or needing a heavy job (it would skip with it), a job in neither
- * list, or a listed job the file lacks.
+ * open with the gate, a light job limited to dispatch or needing a heavy job (it would skip with it), an ungated job
+ * limited to dispatch or running on drafts, a job in no list, or a listed job the file lacks.
  */
 function misclassifiedJobs(
   file: string,
   doc: unknown,
-  classes: { readonly heavy: readonly string[]; readonly light: readonly string[] } = HEAVY_CI_JOBS[file]!,
+  classes: JobClasses = HEAVY_CI_JOBS[file]!,
 ): string[] {
   const jobs = (doc as { jobs?: Record<string, unknown> } | null)?.jobs ?? {};
   const problems: string[] = [];
@@ -126,11 +128,14 @@ function misclassifiedJobs(
       for (const need of typeof needs === "string" ? [needs] : Array.isArray(needs) ? needs : []) {
         if (classes.heavy.includes(need as string)) problems.push(`${file}#${id}: light, needs heavy ${need}`);
       }
+    } else if (classes.ungated?.includes(id)) {
+      if (expr !== undefined && DISPATCH_ONLY.test(expr)) problems.push(`${file}#${id}: ungated, gated`);
+      if (!expr?.includes("!github.event.pull_request.draft")) problems.push(`${file}#${id}: ungated, runs on drafts`);
     } else {
       problems.push(`${file}#${id}: unclassified`);
     }
   }
-  for (const id of [...classes.heavy, ...classes.light]) {
+  for (const id of [...classes.heavy, ...classes.light, ...(classes.ungated ?? [])]) {
     if (!(id in jobs)) problems.push(`${file}#${id}: listed, missing`);
   }
   return problems;
@@ -224,6 +229,19 @@ describe("heavy-CI gate", () => {
     expect(misclassifiedJobs(file, added)).toEqual([`${file}#new-job: unclassified`]);
     const withoutQuality = Object.fromEntries(Object.entries(doc.jobs).filter(([id]) => id !== "quality"));
     expect(misclassifiedJobs(file, { ...doc, jobs: withoutQuality })).toEqual([`${file}#quality: listed, missing`]);
+  });
+
+  it("T7: a browser job kept on every pull request is caught when it gets the gate or runs on drafts", async () => {
+    const file = "gco-ui-checks.yml";
+    const text = await read(file);
+    const own = "    if: github.event_name != 'pull_request' || !github.event.pull_request.draft\n";
+    const gated = text.replace(own, `    if: ${GATE}\n`);
+    expect(gated).not.toBe(text);
+    expect(misclassifiedJobs(file, parseYaml(gated))).toEqual([
+      `${file}#checks: ungated, gated`,
+      `${file}#checks: ungated, runs on drafts`,
+    ]);
+    expect(misclassifiedJobs(file, parseYaml(text.replace(own, "")))).toEqual([`${file}#checks: ungated, runs on drafts`]);
   });
 
   it("T6: no workflow with a gated job, or calling a gated reusable, declares a schedule", async () => {
