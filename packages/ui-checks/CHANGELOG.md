@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.1.0...ui-checks-v0.2.0) (2026-12-27)
+
+
+### Features
+
+* **ui-checks:** check a site that is served below a base path ([#2209](https://github.com/galanov-and-co/gco-devkit/issues/2209)) ([252b6c0](https://github.com/galanov-and-co/gco-devkit/commit/252b6c0723ba9cf8d46a60aff7658d9167cf5aa8))
+
 ## 0.1.0 (2026-12-27)
 
 
