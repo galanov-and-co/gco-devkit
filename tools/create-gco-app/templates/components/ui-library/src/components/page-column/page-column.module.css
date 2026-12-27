@@ -1,7 +1,0 @@
-@layer components {
-  .column {
-    max-inline-size: var(--size-page);
-    margin-inline: auto;
-    padding-inline: var(--space-m);
-  }
-}

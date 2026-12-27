@@ -8,7 +8,6 @@
     "./header-bar": "./src/components/header-bar/HeaderBar.astro",
     "./language-picker": "./src/components/language-picker/LanguagePicker.astro",
     "./notice": "./src/components/notice/Notice.astro",
-    "./page-column": "./src/components/page-column/PageColumn.astro",
     "./assert-fonts": "./src/fonts/assert-fonts.js",
     "./fonts": "./src/fonts/Fonts.astro",
     "./layer-order": "./src/styles/LayerOrder.astro",

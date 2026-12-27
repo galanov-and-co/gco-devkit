@@ -105,7 +105,7 @@ const BROWSER_MISTAKES: readonly Mistake[] = [
   {
     title: 'layers in the wrong order',
     script: 'visual:compare',
-    only: 'components-page-column',
+    only: 'components-language-picker/open',
     file: 'src/styles/layers.css',
     right: '@layer reset, tokens, vendor, components, pages;',
     wrong: '@layer tokens, vendor, components, pages, reset;',
