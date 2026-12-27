@@ -1,19 +1,24 @@
+import type { FullConfig } from '@playwright/test';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BRANCH_PORT, MAIN_PORT } from './servers.ts';
-import { MAIN } from './settings.ts';
+import { basePath, SETTINGS_FILE, type Side } from './settings.ts';
 
 /** A file in each build that says whose it is. Two servers of the same build would compare it with itself. */
 const MARKER = 'ui-checks-build.txt';
 
-export const MAIN_BUILD = join(MAIN, 'build');
+/** A build and the server that has to serve it. */
+export interface Served {
+  owner: 'main' | 'this branch';
+  side: Side;
+  port: number;
+}
 
 /**
  * Writes the marker into the build and, where that holds more than the files of the site, into the first folders below it
  * that have some: a build for Cloudflare Workers keeps them in a folder of its own.
  */
-export function markBuild(build: string, owner: 'main' | 'this branch'): void {
+export function markBuild(build: string, owner: Served['owner']): void {
   if (!existsSync(build)) return;
   const mark = (folder: string) => {
     writeFileSync(join(folder, MARKER), owner);
@@ -25,18 +30,26 @@ export function markBuild(build: string, owner: 'main' | 'this branch'): void {
 }
 
 /** Playwright runs this before the tests, once the servers are up. */
-export default async function proveOwnBuilds(): Promise<void> {
-  await proveOwnBuild(BRANCH_PORT, 'this branch');
-  if (existsSync(MAIN_BUILD)) await proveOwnBuild(MAIN_PORT, 'main');
+export default async function proveOwnBuilds({
+  metadata,
+}: Pick<FullConfig, 'metadata'>): Promise<void> {
+  for (const served of metadata['served'] as Served[]) await proveOwnBuild(served);
 }
 
-async function proveOwnBuild(port: number, owner: string): Promise<void> {
-  const response = await fetch(`http://127.0.0.1:${port}/${MARKER}`);
+async function proveOwnBuild({ owner, side, port }: Served): Promise<void> {
+  const base = `${basePath(side.checks)}/`;
+  const response = await fetch(`http://127.0.0.1:${port}${base}${MARKER}`);
   const served = response.ok ? (await response.text()).trim() : '';
   if (served === owner) return;
+  if (['main', 'this branch'].includes(served))
+    throw new Error(
+      `The server for the build of ${owner} serves the build of ${served}: "serve" has to serve the folder in $BUILD`,
+    );
+  const advice =
+    owner === 'main'
+      ? `main has to be served from ${base}, its own base path: add --base $BASE to "serve" in ${SETTINGS_FILE}`
+      : `it has to serve it from "base" in ${SETTINGS_FILE}, now ${base}, which the command gets as $BASE`;
   throw new Error(
-    ['main', 'this branch'].includes(served)
-      ? `The server for the build of ${owner} serves the build of ${served}: "serve" has to serve the folder in $BUILD`
-      : `The server for the build of ${owner} doesn't serve the file ${MARKER} in it, so nothing shows that it serves the folder in $BUILD. It has to serve it from /, without a base path`,
+    `The server for the build of ${owner} doesn't serve the file ${MARKER} in it, so nothing shows that it serves the folder in $BUILD: ${advice}`,
   );
 }

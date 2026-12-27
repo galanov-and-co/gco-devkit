@@ -64,6 +64,11 @@ not-found: { path: /nowhere, status: 404 }`),
   it.each([
     ['a misspelt setting', 'home: { path: /, state: [long] }', 'unknown setting state'],
     ['a missing path', 'home: { states: [long] }', 'needs a path'],
+    [
+      'a name that reads like a state',
+      'account/security: { path: /a }',
+      "can't have a / in its name",
+    ],
   ])('refuses %s', (_, text, message) => {
     expect(() => read(text)).toThrow(message);
   });
@@ -213,6 +218,17 @@ describe('visual/changes', () => {
       file: 'new.yaml',
     });
     expect(findChange(changes, 'home/default')).toBeUndefined();
+  });
+
+  it('takes the name of a page for all its states', () => {
+    const { changes, problems } = readChanges(
+      folder({ 'changes/a.yaml': '- { screens: [sign-in], change: a, why: b }' }),
+      undefined,
+      [...ids, 'sign-in-help/default'],
+    );
+    expect(problems).toEqual([]);
+    expect(findChange(changes, 'sign-in/default')).toBeDefined();
+    expect(findChange(changes, 'sign-in-help/default')).toBeUndefined();
   });
 
   it.each([

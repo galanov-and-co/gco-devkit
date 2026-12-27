@@ -52,14 +52,9 @@ export function readChanges(
   return { changes, problems };
 }
 
-/** `account/*` covers every state of a page, `*` every page. */
-function covers(pattern: string, id: string): boolean {
-  return (
-    pattern === id ||
-    pattern === '*' ||
-    (pattern.endsWith('/*') && id.startsWith(pattern.slice(0, -1)))
-  );
-}
+/** `account` and `account/*` cover every state of a page, `*` every page. */
+const covers = (pattern: string, id: string): boolean =>
+  pattern === id || pattern === '*' || id.startsWith(`${pattern.replace(/\/\*$/, '')}/`);
 
 export const findChange = (changes: Change[], id: string): Change | undefined =>
   changes.find(({ screens }) => screens.some((pattern) => covers(pattern, id)));

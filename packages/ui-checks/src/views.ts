@@ -61,7 +61,7 @@ export function visits(screen: Screen, checks: Checks, every = false): Visit[] {
     return (opened.length ? opened : languages!.slice(0, 1)).map((language) => ({
       view,
       language,
-      address: pageAddress(screen, language),
+      address: pageAddress(screen, language, checks),
     }));
   });
 }
@@ -100,7 +100,10 @@ export function shots(
     ...(screen.path === '/' ? perScript.values() : []),
   ];
   return new Map(
-    languages.map((language) => [language, { address: pageAddress(screen, language), language }]),
+    languages.map((language) => [
+      language,
+      { address: pageAddress(screen, language, checks), language },
+    ]),
   );
 }
 
