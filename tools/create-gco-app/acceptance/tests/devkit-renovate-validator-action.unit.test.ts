@@ -808,12 +808,6 @@ describe('validate-renovate-config: a Renovate major reaches no repository befor
         value: false,
         matchers: { matchPackageNames: ['@galanov-and-co/gco-ui-library', '@galanov-and-co/headless-components'] },
       },
-      {
-        file: PRESET,
-        key: 'dependencyDashboardApproval',
-        value: true,
-        matchers: { matchPackageNames: ['stylelint-use-logical'], matchUpdateTypes: ['major'] },
-      },
       { file: PRESET, key: 'dependencyDashboardApproval', value: true, matchers: renovateMajor },
       {
         file: 'renovate.json',

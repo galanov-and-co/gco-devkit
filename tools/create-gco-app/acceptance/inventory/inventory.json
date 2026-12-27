@@ -5680,8 +5680,6 @@
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > caps @formatjs/intl-numberformat at <11 in exactly one rule",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > caps @formatjs/intl-pluralrules at <8 in exactly one rule",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > caps @formatjs/intl-relativetimeformat at <14 in exactly one rule",
-      "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > caps stylelint at <18 in exactly one rule",
-      "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > caps stylelint-config-standard at <41 in exactly one rule",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > caps typescript at <7 in exactly one rule",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > holds the TypeScript matcher exactly",
       "scaffolder|src/toolchain-alignment.test.ts > scanner image pins — Renovate reachability > holds the blocked majors (gco-devkit#1513) > moves the FormatJS majors, i18n and i18n-cli in one group",

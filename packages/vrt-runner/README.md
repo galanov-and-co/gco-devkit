@@ -1,8 +1,8 @@
 # vrt-runner
 
-Shared Docker image used by `create-gco-app`-scaffolded projects to run
-visual regression tests (VRT) deterministically across developer machines
-and CI.
+Docker image in which projects scaffolded before create-gco-app's websites
+checked their UI with `@galanov-and-co/ui-checks` run their visual regression
+tests (VRT), the same on developer machines and in CI. New projects don't use it.
 
 ## Image
 
@@ -30,8 +30,8 @@ won't have populated.
 
 Each release publishes two tags:
 
-- `vX.Y.Z` — immutable; what the create-gco-app template and every scaffolded
-  project reference, and what Renovate moves
+- `vX.Y.Z` — immutable; what those projects reference, and what Renovate
+  moves
 - `vX` — floating major tag, for manual use. `docker run` never re-pulls a tag
   it already holds, so a floating tag stays at whatever release a machine first
   pulled; the scripts name the exact tag instead
@@ -66,18 +66,9 @@ Two mechanisms, in this repository's `renovate.json` and `configs/renovate/defau
    repository root's. `tools/create-gco-app/src/package-manager-alignment.test.ts`
    fails when the image's pnpm and the scaffold's differ.
 
-2. **`ghcr.io/galanov-and-co/vrt-runner:vX.Y.Z` references** in both
-   `tools/create-gco-app/templates/components/website/package.json.eta`
-   (Renovate ignores `.eta` files by default) and the `package.json`
-   emitted by scaffolded projects. A custom regex manager with the `docker`
-   datasource tracks new tags on the image and opens the bump after each
-   release. `tools/create-gco-app/src/vrt-runner-alignment.test.ts` fails if
-   the manager stops capturing the template's tag.
-
-A template change that needs a new image names the release it needs before that
-release exists, so **the vrt-runner release PR merges before the create-gco-app
-one**. If the order is reversed, a new scaffold's `vrt:check` fails at once with
-`manifest unknown` for the missing tag; it never runs against an older image.
+2. **`ghcr.io/galanov-and-co/vrt-runner:vX.Y.Z` references** in a project's
+   `package.json`. A custom regex manager with the `docker` datasource opens the
+   bump after each release.
 
 When this image bumps the pinned Playwright version, both the FROM line
 here and the `@playwright/test` catalog entry in
@@ -86,10 +77,10 @@ together — Renovate's `dockerfile` manager handles the FROM line; the
 catalog entry is handled by Renovate's `npm` manager. They land in
 separate PRs but are typically merged together.
 
-## How scaffolded projects use the image
+## How projects use the image
 
-The `vrt:check` and `vrt:update` scripts in a scaffolded website's
-`package.json` shell out to:
+The `vrt:check` and `vrt:update` scripts in a website's `package.json` shell
+out to:
 
 ```sh
 docker run --rm --platform=linux/amd64 --ipc=host \
@@ -104,10 +95,6 @@ docker run --rm --platform=linux/amd64 --ipc=host \
 
 The scripts name an exact release tag, so a machine pulls the release the
 project pins on first use and never runs an older image it happens to hold.
-create-gco-app's acceptance suite builds this directory under that exact name
-before its VRT rows (the scripts pass no `--pull`, so `docker run` uses the local
-build), so a pull request tests the image it ships, not the last release. Its
-teardown puts the tag back as it found it, or removes it.
 
 The mount is the workspace root (two directories up from a `website/<name>`
 component) so pnpm's workspace symlinks (`@playwright/test`,

@@ -43,9 +43,13 @@ menu(document.querySelector('[popovertarget="actions"]')!);
 - Set `dir="rtl"` on the page (the `html` element), and the menu opens and moves the other way.
 - To choose a value, use a `select` instead. For a list of links, use a `nav`.
 
-The position styles are in the cascade layer `headless`. Your unlayered styles win over them; if yours are in layers,
-declare `headless` first. A browser without CSS anchor positioning (Firefox before 147) doesn't place the menu beside
-its button; everything else works.
+In a UI library that `create-gco-app` made, import the styles in its style sheet with
+`@import '@galanov-and-co/headless-components/menu.css' layer(vendor);`, so that your own always win. Anywhere else: the
+position styles are in the cascade layer `headless`. Your unlayered styles win over them; if yours are in layers,
+declare `headless` first.
+
+A browser without CSS anchor positioning (Firefox before 147) doesn't place the menu beside its button; everything else
+works.
 
 ## Develop
 
