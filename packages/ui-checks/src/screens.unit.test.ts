@@ -152,7 +152,7 @@ describe('languages', () => {
     expect(phone).toEqual({
       view: 'phone',
       language: 'ar-XB',
-      address: '/iframe.html?id=a--b&globals=text:ar-XB;theme:dark',
+      address: '/iframe.html?id=a--b&globals=a11y.manual:!true;text:ar-XB;theme:dark',
     });
   });
 

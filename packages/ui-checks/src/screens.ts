@@ -87,6 +87,6 @@ function readStories(build: string): Screen[] {
 export const pageAddress = ({ path }: Screen, language: string, checks: Checks): string =>
   `${basePath(checks)}/${language}${path}`;
 
-/** The address of a story, with its text and theme. */
+/** The address of a story, with its text and theme, and without the accessibility add-on's own scan: only one can run. */
 export const storyAddress = ({ path }: Screen, text: string, theme: string): string =>
-  `${path}&globals=text:${text};theme:${theme}`;
+  `${path}&globals=a11y.manual:!true;text:${text};theme:${theme}`;
