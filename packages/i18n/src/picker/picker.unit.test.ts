@@ -554,9 +554,11 @@ describe('the offer', () => {
   it('fetches the strings for a matched language other than the page’s, fills the line and shows it', async () => {
     setLanguages(['de-AT', 'en']);
     load();
+    const offer = q('[data-lang-offer]');
+    expect(offer.getAttribute('aria-busy')).toBe('true');
     await settle();
     expect(fetched).toEqual(['/i18n/offer/de.json']);
-    const offer = q('[data-lang-offer]');
+    expect(offer.hasAttribute('aria-busy')).toBe(false);
     expect(offer.hidden).toBe(false);
     expect(q('[data-lang-offer-line]').textContent).toBe(OFFER_STRINGS.line);
     const offerLink = q<HTMLAnchorElement>('[data-lang-offer-link]');
@@ -630,6 +632,7 @@ describe('the offer', () => {
     await settle();
     expect(fetched).toHaveLength(1);
     expect(q('[data-lang-offer]').hidden).toBe(true);
+    expect(q('[data-lang-offer]').hasAttribute('aria-busy')).toBe(false);
   });
 
   it('is optional: a page without the offer binds the picker and fetches nothing', async () => {

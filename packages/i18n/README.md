@@ -618,11 +618,11 @@ Importing the entry touches no browser global; only `initLanguagePicker` does. R
 The module writes `hidden` on rows, the empty element and the offer; the order of rows, by moving them in the DOM;
 `data-lang-suggested` on the rows it moves up, the chosen row among them; `aria-expanded` on triggers; focus; the
 search field's value, emptied at load, on close and as the picker opens; the offer's slot text, its link's `href` and
-`hreflang`, its `lang` and `dir`, and the close button's `aria-label`; and the `locale` and `lang-offer` cookies.
-Everything else is the product's markup. Without JavaScript the rows are links and the popover is native, so the
-picker opens and every link works; search, ordering and the offer need the module. The module hides with the `hidden`
-attribute, so a product style that sets `display` on rows, the empty element or the offer must leave `[hidden]`
-hidden.
+`hreflang`, its `lang` and `dir`, `aria-busy` while it fetches, and the close button's `aria-label`; and the `locale`
+and `lang-offer` cookies. Everything else is the product's markup. Without JavaScript the rows are links and the popover
+is native, so the picker opens and every link works; search, ordering and the offer need the module. The module hides
+with the `hidden` attribute, so a product style that sets `display` on rows, the empty element or the offer must leave
+`[hidden]` hidden.
 
 ### Behaviour
 
