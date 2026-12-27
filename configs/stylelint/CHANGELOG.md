@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.2.0...config-stylelint-v1.2.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **configs:** lint packages list as peers only what every project needs ([#2210](https://github.com/galanov-and-co/gco-devkit/issues/2210)) ([14cbbac](https://github.com/galanov-and-co/gco-devkit/commit/14cbbac2f402b6aaf500ea1f99bde70f7255edb9))
+
 ## [1.2.0](https://github.com/galanov-and-co/gco-devkit/compare/config-stylelint-v1.1.0...config-stylelint-v1.2.0) (2026-12-27)
 
 
