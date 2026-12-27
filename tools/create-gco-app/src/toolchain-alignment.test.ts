@@ -825,8 +825,6 @@ describe('scanner image pins — Renovate reachability', () => {
       '@formatjs/intl-pluralrules': '<8',
       '@formatjs/intl-relativetimeformat': '<14',
       typescript: '<7',
-      stylelint: '<18',
-      'stylelint-config-standard': '<41',
     };
 
     interface CapRule {
