@@ -3,7 +3,8 @@
  * gco-i18n <command> [--root <dir>]
  *
  *   sync [--component <name>]…
- *                            write every locale surface; a second run writes nothing. --component scopes the run to
+ *                            write every locale surface and the copies of the "translate": false texts; a second run
+ *                            writes nothing. --component scopes the run to
  *                            the named components and the product-level files (an image's build context)
  *   check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
  *                            every check class (scope shrink only with --base), or one; never calls a model
@@ -12,6 +13,7 @@
  *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed]
  *             [--keys <key,…> [--note <text>]] [--category <row>] [--issues-dry-run]
  *                            fill every shipped language by model under one owner go-ahead's caps (cli/translate.ts)
+ *   translate --max-calls 0  the same without a model: what a transform or a copy writes; exit 1 when a text needs one
  *   bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
  *                            what a Worker script was built from, and its gzip size (cli/gates.ts)
  *   pseudo-scan [--wrangler-log <f> [--no-assets]] [--upload-form <f>] [--dir <dir>]…

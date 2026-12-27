@@ -12,6 +12,7 @@ import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import { messageOf } from '../lock/hash.js';
 import { featureOf } from './batch.js';
 import type { Item } from './client.js';
+import { isCopied } from './copies.js';
 import type { Unit } from './plan.js';
 
 /** What a brief is built from. */
@@ -140,8 +141,10 @@ export function briefFor(context: BriefContext, language: string, batch: { keys:
     const message = messageOf(value);
     if (!asked.has(key) && Object.hasOwn(context.en, key) && message.trim() !== '') catalog[key] = message;
   }
+  // A copy of the English shows no term and no form of address, so a catalog of copies alone is one not translated yet.
+  const translated = Object.keys(catalog).some((key) => !isCopied(context.en[key]));
   const siblings = Object.entries(context.en)
     .filter(([key]) => !asked.has(key) && batch.features.includes(featureOf(key)))
     .map(([key, entry]) => ({ key, english: entry.message, context: entry.context }));
-  return { language, product: context.product, keep: context.keep, catalog, siblings };
+  return { language, product: context.product, keep: context.keep, catalog: translated ? catalog : {}, siblings };
 }

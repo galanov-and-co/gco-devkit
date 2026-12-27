@@ -161,7 +161,7 @@ describe('plan: the named keys (--keys)', () => {
     const en = readJson<Parameters<typeof keyProblems>[0]>(copyFixture('web-only'), 'i18n/en.json');
     expect(lines(keyProblems(en, ['home.title', 'nope.key', 'brand.name']))).toEqual([
       'i18n/en.json nope.key: --keys names it, and English has no such key. | name keys of i18n/en.json.',
-      'i18n/en.json brand.name: --keys names it, and it is `translate: false`: every language holds a copy of the English. | leave it out of --keys.',
+      'i18n/en.json brand.name: --keys names it, and it is `translate: false`: every language holds a copy of the English. | leave it out of --keys; gco-i18n sync writes its copies.',
     ]);
     expect(keyProblems(en, ['home.title'])).toEqual([]);
     expect(keyProblems(en)).toEqual([]);

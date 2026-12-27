@@ -337,7 +337,7 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
       if (catalog !== 'kept') rmSync(path.join(root, file));
       ship(root, true);
       if (catalog === 'restored') write(root, file, text);
-      expect(read(root, file)).toBe(catalog === 'gone' ? '{}\n' : text);
+      expect(read(root, file)).toBe(catalog === 'gone' ? '{\n  "brand.name": "Nightale"\n}\n' : text);
       expect(failedKeys(root)).toEqual(KEYS);
       expect(threshold(root)).toHaveLength(1);
       return root;
@@ -371,7 +371,7 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
       const root = await shippedAgain('gone');
       const stopped = await unread(root, { spend });
       expect([stopped.aborted, stopped.languages['gn']?.translated, stopped.languages['gn']?.lid]).toEqual([expect.stringMatching(/2 of 2 calls/), 1, []]);
-      expect(Object.keys(lockOf(root).entries['gn'] ?? {})).toEqual(['home.title']);
+      expect(Object.keys(lockOf(root).entries['gn'] ?? {})).toEqual(['brand.name', 'home.title']);
       expect(failedKeys(root)).toEqual([]);
       expect(threshold(root)).toEqual([]);
       const resumed = await unread(root);

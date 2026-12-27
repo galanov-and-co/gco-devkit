@@ -3,7 +3,7 @@
  * writes nothing: each file is written only when its bytes differ, and the lock only when a hash changed.
  */
 import { SYNCED_CATALOG_FOR, compileTranslation, generateTypes, writeFormatData } from '@galanov-and-co/i18n/build';
-import type { CompiledMessage } from '@galanov-and-co/i18n/build';
+import type { CompiledMessage, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { PSEUDO_LOCALES, getLanguage, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,12 +13,13 @@ import { replaceFile, writerOf } from '../atomic.js';
 import { formatJsFrom, resolveFrom } from '../formatjs.js';
 import { canonical } from '../lock/format.js';
 import type { Lock } from '../lock/format.js';
-import { catalogPath, textHash } from '../lock/hash.js';
+import { catalogPath, recordCatalog, textHash } from '../lock/hash.js';
 import { HoldTimeout, isAlive } from '../lock/hold.js';
 import { updateLock } from '../lock/shared.js';
 import type { Ready } from '../preflight/index.js';
 import { LOCK_FILE, SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
+import { dueCopies, writeCopies } from '../translate/copies.js';
 import { recomputed } from '../translate/qualify.js';
 import { NATIVE, mobileOutputs } from './mobile.js';
 import { HEADER, catalogForModule, localesModule } from './output.js';
@@ -225,10 +226,64 @@ export interface SyncResult {
   readonly fromTool: readonly string[];
 }
 
+type Catalog = Record<string, TranslationCatalog[string]>;
+
+/** `catalog` in English key order, as translate writes it; a key English dropped stays, last. */
+function inOrder(en: Ready['en'], catalog: Catalog): Catalog {
+  const keys = new Set([...Object.keys(en).filter((key) => Object.hasOwn(catalog, key)), ...Object.keys(catalog)]);
+  return Object.fromEntries([...keys].map((key) => [key, catalog[key]!]));
+}
+
 /**
- * Writes what `generate` returns where it differs, prunes the built directories, and records the hashes. `components`
- * scopes the run to the named components and the product-level files: every other component's files are neither
- * written nor pruned, and the lock keeps their recorded hashes.
+ * The shipped languages' catalogs that lack a current copy of a `translate: false` text, each with the copies in it:
+ * what the built catalogs are compiled from. A catalog not on disk yet starts empty.
+ */
+function copiedCatalogs(product: Product, ready: Ready): Map<string, Catalog> {
+  const copied = new Map<string, Catalog>();
+  for (const tag of ready.languages) {
+    if (tag === 'en') continue;
+    const held = product.catalogs.get(tag);
+    const catalog: Catalog = typeof held === 'object' ? { ...held } : {};
+    const due = dueCopies(ready.en, catalog, ready.lock.entries[tag]);
+    if (due.length === 0) continue;
+    writeCopies(ready.en, due, { catalog, entries: {} });
+    copied.set(tag, catalog);
+  }
+  return copied;
+}
+
+/**
+ * Writes the copies `tags` lack into their catalogs and `lock`, under the lock's hold. Each catalog is read again
+ * first: a translate run may have written it since. The catalogs go before the lock, so a run killed between them
+ * leaves a value that is the English with no entry, which the Owned row lets through and the next sync records. A
+ * catalog the lock does not list stays unlisted: its other values are not yet translate's (owned.ts `ownedFiles`).
+ * Returns the catalogs written.
+ */
+function copyInto(lock: Lock, input: { root: string; en: Ready['en']; tags: Iterable<string> }): string[] {
+  const { root, en, tags } = input;
+  const written: string[] = [];
+  for (const tag of tags) {
+    const name = catalogPath(tag);
+    const file = path.join(root, name);
+    const catalog = JSON.parse(readFileSync(file, 'utf8')) as Catalog;
+    const entries = (lock.entries[tag] ??= {});
+    const due = dueCopies(en, catalog, entries);
+    if (due.length === 0) continue;
+    // Only a key the catalog gains puts it in order: a changed copy leaves every other line where it is.
+    const gains = due.some((key) => !Object.hasOwn(catalog, key));
+    writeCopies(en, due, { catalog, entries });
+    const ordered = gains ? inOrder(en, catalog) : catalog;
+    if (replaceFile(file, json(ordered))) written.push(name);
+    if (Object.hasOwn(lock.files, name)) recordCatalog(lock, tag, ordered);
+  }
+  return written;
+}
+
+/**
+ * Writes what `generate` returns where it differs, copies each `translate: false` text into every shipped language's
+ * catalog, prunes the built directories, and records the hashes. `components` scopes the run to the named components
+ * and the product-level files, the catalogs among them: every other component's files are neither written nor pruned,
+ * and the lock keeps their recorded hashes.
  *
  * Scoped runs go concurrently (lefthook's parallel hooks, `pnpm -r`), so every file is written by rename, pruning
  * leaves a live writer's temporary alone, and the lock is re-read under its hold and given this run's changes alone
@@ -239,7 +294,8 @@ export interface SyncResult {
 export function sync(product: Product, ready: Ready, options: { readonly components?: readonly string[] } = {}): SyncResult {
   const scope = scoped(product, options.components);
   const fromTool: string[] = [];
-  const outputs = generate(scope, ready, { built: true, fromTool });
+  const copied = copiedCatalogs(product, ready);
+  const outputs = generate({ ...scope, catalogs: new Map([...product.catalogs, ...copied]) }, ready, { built: true, fromTool });
   const written: string[] = [];
   const removed: string[] = [];
   for (const output of outputs) {
@@ -267,7 +323,7 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
   const owns = (file: string): boolean => options.components === undefined || inScope.has(ownerOf(product.components, file) ?? '');
   const record = (lock: Lock): void => {
     for (const file of Object.keys(lock.files)) {
-      // Catalog hashes are translate's; every other hash is sync's, and goes with the surface.
+      // A catalog's hash is recorded with its values; every other hash is sync's, and goes with the surface.
       if (!file.startsWith('i18n/') || file === SETS_FILE) {
         if (!committed.has(file) && owns(file)) delete lock.files[file];
         continue;
@@ -289,6 +345,7 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
       delete lock.languages[tag];
       dropped.add(tag);
     }
+    for (const file of copyInto(lock, { root: product.root, en: ready.en, tags: copied.keys() })) if (!written.includes(file)) written.push(file);
     pruneEntries(lock, product, ready);
   };
   const dropped = new Set<string>();

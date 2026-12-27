@@ -18,7 +18,9 @@ import { serializeLock } from '../lock/format.js';
 import type { Entry, Lock } from '../lock/format.js';
 import { sourceHash, valueHash } from '../lock/hash.js';
 import { takeHold } from '../lock/hold.js';
+import { omit } from '../omit.js';
 import { preflight } from '../preflight/index.js';
+import type { Ready } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
 import { LOCK_FILE, readProduct } from '../product.js';
 import type { Product } from '../product.js';
@@ -45,9 +47,13 @@ import { validate } from './validate.js';
 import { ordered, recover, writeLanguage, writeLockFile } from './write.js';
 
 export interface RunOptions {
-  readonly client: ModelClient;
-  /** The translator's and the reviewer's cells on the default row (route.ts). */
-  readonly cells: Cells;
+  /**
+   * The model client. Absent, the run calls no model (`--max-calls 0`): it writes the copies, the manual records and
+   * the languages a transform writes, and names the texts it left for a model in `needsModel`.
+   */
+  readonly client?: ModelClient;
+  /** The translator's and the reviewer's cells on the default row (route.ts); given with `client`. */
+  readonly cells?: Cells;
   /** The retry row's cells; absent, there is no retry (`--category`). */
   readonly retry?: Cells;
   /** The go-ahead's caps; absent, no ledger is kept (tests). */
@@ -144,6 +150,8 @@ export interface RunResult {
   readonly unforced?: readonly string[];
   /** Why the run stopped before a call: the go-ahead's caps were reached (budget.ts). */
   readonly aborted?: string;
+  /** Per language, the keys a run without a model left for one; absent when it left none, and on a run with a client. */
+  readonly needsModel?: Readonly<Record<string, readonly string[]>>;
 }
 
 const ORDER: Readonly<Record<Mode, number>> = { model: 0, transliterated: 1, pseudo: 2 };
@@ -184,6 +192,13 @@ interface Session {
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
 function writeLock(session: Session): void {
   if (writeLockFile(session.root, session)) session.written.add(LOCK_FILE);
+}
+
+/** The client and the default cells of a run that calls a model; one without them plans no model work, so it never asks. */
+function modelOf(session: Session): { client: ModelClient; cells: Cells } {
+  const { client, cells } = session.options;
+  if (client === undefined || cells === undefined) throw new Error('this run calls no model, and a text reached one');
+  return { client, cells };
 }
 
 /** One model call: recorded in the ledger (and the lock written) before it is made, settled after. */
@@ -235,7 +250,7 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
     prompt,
     items,
   };
-  const reply = await call(session, request, () => session.options.client.review(request));
+  const reply = await call(session, request, () => modelOf(session).client.review(request));
   const answer = parseReview(reply.text);
   const verdict: Judged = { ...answer.verdict, cell: request.cell };
   return {
@@ -259,7 +274,7 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   const items: Item[] = batch.units.map((u) => itemOf(u, batch.notes?.get(u.key)));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
   const request = { kind: 'translate' as const, language: tag, cell: batch.cells.translator, prompt: translatePrompt(input, items), items };
-  const reply = await call(session, request, () => session.options.client.translate(request));
+  const reply = await call(session, request, () => modelOf(session).client.translate(request));
   const answer = parseTranslate(reply.text);
   let verdict: Judged = { ...answer.verdict, cell: request.cell };
   const byKey = new Map(answer.items.map((item) => [item.key, item.message]));
@@ -486,7 +501,7 @@ interface Tally {
 const newTally = (): Tally => ({ translated: 0, unchanged: [], disputed: [], failed: [], manual: [], lid: [], retried: [] });
 
 /** Whether a review of this run may run on its translator's provider. */
-const singleProvider = (session: Session): boolean => session.options.cells.singleProvider === true || session.options.retry?.singleProvider === true;
+const singleProvider = (session: Session): boolean => session.options.cells?.singleProvider === true || session.options.retry?.singleProvider === true;
 
 /** One language's result from its tally, with its threshold reading from the lock. */
 function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
@@ -556,7 +571,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     const run: BatchRun = {
       ...batch,
       catalog,
-      cells: session.options.cells,
+      cells: modelOf(session).cells,
     };
     const labelledDone = await languageId(session, tag, { batch: run, done: await runBatch(session, tag, run) });
     const finished = await retryRow(session, tag, { batch: run, done: labelledDone });
@@ -612,6 +627,20 @@ export function labelledNeeds(root: string, options: PlanOptions = {}): string[]
  */
 export const RUN_FILE = 'i18n/translate.run';
 
+/**
+ * `plans` as a run without a model carries them out, and the keys it leaves for one, by language. A model language keeps
+ * its copies, manual records and dropped keys. It judges nothing, so no verdict of its own is recorded (`whole`).
+ */
+function withoutModel(plans: readonly LanguagePlan[]): { plans: LanguagePlan[]; needsModel: Record<string, string[]> } {
+  const needsModel: Record<string, string[]> = {};
+  const kept = plans.map((language): LanguagePlan => {
+    if (language.mode !== 'model' || language.needed.length === 0) return language;
+    needsModel[language.tag] = language.needed.map((unit) => unit.key);
+    return { ...omit(language, 'whole'), needed: [] };
+  });
+  return { plans: kept, needsModel };
+}
+
 /** Runs `translate` on the product at `root`. */
 export async function translate(root: string, options: RunOptions): Promise<RunResult> {
   if (!existsSync(path.join(root, 'i18n'))) return translateAlone(root, options);
@@ -621,6 +650,17 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
   } finally {
     hold.release();
   }
+}
+
+/**
+ * A transliterated language's plan from the values its source holds now. A run without a model leaves out each key its
+ * source still needs one for: the value there is for an earlier English, and the run that replaces it derives this one.
+ */
+function derivedPlan(session: Session, ready: Ready, { tag, from }: LanguagePlan): LanguagePlan {
+  const language = languagePlan(tag, { catalogs: session.catalogs, ready });
+  if (session.options.client !== undefined || from === undefined) return language;
+  const waiting = new Set(languagePlan(from, { catalogs: session.catalogs, ready }).needed.map((unit) => unit.key));
+  return { ...language, needed: language.needed.filter((unit) => !waiting.has(unit.key)) };
 }
 
 async function translateAlone(root: string, options: RunOptions): Promise<RunResult> {
@@ -649,7 +689,8 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     folded: new Map(),
   };
   const languages: Record<string, LanguageResult> = {};
-  const plans = plan(product, ready, planOptions(options));
+  const every = plan(product, ready, planOptions(options));
+  const { plans, needsModel } = options.client === undefined ? withoutModel(every) : { plans: every, needsModel: {} };
   const unlabelled = options.lid === undefined ? plans.filter((p) => p.mode === 'model' && p.needed.length > 0 && labelled(p.tag)) : [];
   if (unlabelled.length > 0) {
     const refused = unlabelled.map((p) => ({
@@ -665,7 +706,7 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
   try {
     // Model languages first; then, planned again from what the run wrote, those derived from them; the pseudo-locales last.
     for (const planned of [...plans].sort((a, b) => ORDER[a.mode] - ORDER[b.mode])) {
-      const language = planned.mode === 'transliterated' ? languagePlan(planned.tag, { catalogs: session.catalogs, ready }) : planned;
+      const language = planned.mode === 'transliterated' ? derivedPlan(session, ready, planned) : planned;
       if (language.needed.length === 0 && !unsettled(language)) continue;
       const tally = newTally();
       tallies.set(language.tag, tally);
@@ -691,6 +732,7 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     ...(unretried.length > 0 ? { unretried } : {}),
     ...(Object.keys(kept).length > 0 ? { kept } : {}),
     ...(named && plans.every((p) => p.mode !== 'model') ? { unforced: plans.map((p) => p.tag) } : {}),
+    ...(Object.keys(needsModel).length > 0 ? { needsModel } : {}),
   };
   return aborted === undefined ? result : { ...result, aborted };
 }

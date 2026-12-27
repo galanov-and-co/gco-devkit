@@ -196,12 +196,12 @@ describe('sync surfaces', () => {
     );
   });
 
-  it('creates an empty catalog for a new language and never rewrites an existing one', () => {
+  it('creates a catalog of the copies alone for a new language and never rewrites one that holds them', () => {
     const root = copyFixture('manual-entry');
     const fr = read(root, 'i18n/fr.json');
     runSync(root);
-    expect(read(root, 'i18n/ru.json')).toBe('{}\n');
-    expect(read(root, 'i18n/en-XA.json')).toBe('{}\n');
+    expect(read(root, 'i18n/ru.json')).toBe('{\n  "brand.name": "Nightale"\n}\n');
+    expect(read(root, 'i18n/en-XA.json')).toBe('{\n  "brand.name": "Nightale"\n}\n');
     expect(read(root, 'i18n/fr.json')).toBe(fr);
   });
 

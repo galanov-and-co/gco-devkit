@@ -132,7 +132,7 @@ describe('translate: transliterated locales', () => {
     // sr's value rewritten with no run after it: a hand edit recorded in the lock, or a run a cap stopped before sr-Latn.
     translateWrite(root, 'sr', 'home.title', 'Добро дошли назад у Nightale');
     expect(ofDerived()).toEqual([
-      'i18n/sr-Latn.json home.title: stale: its value in i18n/sr.json or the transliteration table changed since it was derived. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.',
+      'i18n/sr-Latn.json home.title: stale: its value in i18n/sr.json or the transliteration table changed since it was derived. | run gco-i18n translate --max-calls 0.',
     ]);
     const client = fakeClient({ keep: KEEP });
     await translate(root, { client, cells: CELLS, only: ['sr-Latn'] });
@@ -222,6 +222,8 @@ describe('translate: transliterated locales', () => {
     const KEY = 'home.greeting';
     const MINE = { message: 'Zdravo ručno, {name}!', manual: true };
     const STALE = 'stale: the English, its context or its limits changed. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.';
+    /** The same where no model writes the source first: the run named spends nothing. */
+    const UNPAID = 'stale: the English, its context or its limits changed. | run gco-i18n translate --max-calls 0.';
     const both = { cells: CELLS, only: ['sr', 'sr-Latn'] };
     const state = (root: string) => ({
       value: readJson(root, 'i18n/sr-Latn.json')[KEY],
@@ -314,7 +316,7 @@ describe('translate: transliterated locales', () => {
         const client = fakeClient({ keep: KEEP });
         const left = await translate(root, { client, ...alone });
         expect([client.requests, left.languages, left.written]).toEqual([[], {}, []]);
-        expect(ofKey()).toEqual({ value: MINE, kind: 'manual', source: undefined, check: [...unrecorded, `i18n/sr-Latn.json ${KEY}: ${STALE}`] });
+        expect(ofKey()).toEqual({ value: MINE, kind: 'manual', source: undefined, check: [...unrecorded, `i18n/sr-Latn.json ${KEY}: ${kind === 'model' ? STALE : UNPAID}`] });
 
         const covering = fakeClient({ keep: KEEP });
         await translate(root, { client: covering, ...both });
@@ -324,7 +326,7 @@ describe('translate: transliterated locales', () => {
         expect(held()).toEqual(written);
         if (unrecorded === BLANK) {
           // Recorded for the current English, and nothing to derive from: this run and a later one leave the person's value.
-          const stays = { value: MINE, kind: 'manual', source: 'manual', check: [...BLANK, `i18n/sr-Latn.json ${KEY}: ${STALE}`] };
+          const stays = { value: MINE, kind: 'manual', source: 'manual', check: [...BLANK, `i18n/sr-Latn.json ${KEY}: ${UNPAID}`] };
           expect(ofKey()).toEqual(stays);
           const later = fakeClient({ keep: KEEP });
           const again = await translate(root, { client: later, ...both });

@@ -182,6 +182,15 @@ function toolProblems(i18nDir: string, lock: Lock, out: ReadonlySet<string>): re
     const { problems, ready } = preflight(product, 'sync');
     if (ready === undefined) return problems;
     sync(product, ready);
+    // `sync` repairs a copy that is not the English, so the translated languages are judged as the template holds them.
+    const lockFile = path.join(scratch, `i18n/${LOCK}`);
+    const synced = parseLock(readFileSync(lockFile, 'utf8'), `i18n/${LOCK}`);
+    for (const tag of held) {
+      cpSync(path.join(i18nDir, `${tag}.json`), path.join(scratch, catalogPath(tag)));
+      if (lock.entries[tag] !== undefined) synced.entries[tag] = lock.entries[tag];
+      else delete synced.entries[tag];
+    }
+    writeFileSync(lockFile, serializeLock(synced));
     return check(readProduct(scratch));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -310,6 +319,8 @@ export async function buildTemplateI18n(i18nDir: string): Promise<{ files: Recor
     const lock = parseLock(files['translate.lock']!, 'translate.lock');
     const catalogs = PSEUDO_LOCALES.map((tag) => `i18n/${tag}.json`);
     for (const file of Object.keys(lock.files)) if (!catalogs.includes(file)) delete lock.files[file];
+    // `sync` records its copies of the `translate: false` texts for every language the scratch product ships.
+    for (const tag of Object.keys(lock.entries)) if (!isPseudo(tag)) delete lock.entries[tag];
     // Carry over the translated languages lock import merged in, and nothing else: no other file's hash, no ledger.
     for (const [tag, entries] of Object.entries(committed.entries)) if (!isPseudo(tag)) lock.entries[tag] = entries;
     for (const [tag, record] of Object.entries(committed.languages)) if (!isPseudo(tag)) lock.languages[tag] = record;
