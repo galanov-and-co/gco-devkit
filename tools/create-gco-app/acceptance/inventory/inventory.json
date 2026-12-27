@@ -3474,7 +3474,6 @@
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/components/go/Dockerfile.eta",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/components/ui-library/package.json",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/components/website/Dockerfile.eta",
-      "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/components/website/package.json.eta",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/components/worker/base/Dockerfile.eta",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/databases/d1/Dockerfile.eta",
       "scaffolder|scripts/renovate-records.unit.test.ts > check: what may be pushed > approves the mapped change of tools/create-gco-app/templates/databases/postgres/Dockerfile.eta",
