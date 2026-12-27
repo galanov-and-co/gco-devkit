@@ -14,7 +14,8 @@ export function findUnchecked(side: Side): string[] {
 /** Compares Astro's page files with the listed addresses. `[locale]` is the part of the address the checks add. */
 function unlistedPages(screens: Screen[]): string[] {
   const files = globSync('**/*.{astro,md,mdx,html}', { cwd: 'src/pages' }).filter(
-    (file) => !/(^|\/)_/.test(file),
+    // 500.astro stands for a failing server and has no address with a language, so the checks can't open it.
+    (file) => !/(^|\/)_|^500\.\w+$/.test(file),
   );
   if (!files.length) throw new Error('There is no page in src/pages');
   const routes = files.map((file) => {

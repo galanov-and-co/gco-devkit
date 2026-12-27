@@ -81,23 +81,44 @@ async function waitForStory(page: Page, url: string): Promise<void> {
   );
 }
 
+interface StorybookWindow {
+  __STORYBOOK_PREVIEW__?: {
+    storyStoreValue?: {
+      userGlobals: { get: () => Record<string, unknown> };
+      projectAnnotations: {
+        globalTypes?: Record<string, { toolbar?: { items?: (string | { value?: string })[] } }>;
+      };
+    };
+  };
+}
+
 /** Storybook ignores a setting it doesn't know, and every story would be checked in the same theme and text. */
 async function checkSettings(page: Page, settings: [name: string, value: string][]): Promise<void> {
-  const taken = await page.evaluate(
-    () =>
-      (
-        window as {
-          __STORYBOOK_PREVIEW__?: {
-            storyStoreValue?: { userGlobals: { get: () => Record<string, unknown> } };
-          };
-        }
-      ).__STORYBOOK_PREVIEW__?.storyStoreValue?.userGlobals.get() ?? {},
-  );
-  const missing = settings.find(([name, value]) => taken[name] !== value);
-  if (missing)
-    throw new Error(
-      `the Storybook has no toolbar setting ${missing[0]} with ${missing[1]}, only ${Object.keys(taken).join(', ')}`,
-    );
+  const { taken, offered } = await page.evaluate(() => {
+    const store = (window as StorybookWindow).__STORYBOOK_PREVIEW__?.storyStoreValue;
+    const types = Object.entries(store?.projectAnnotations.globalTypes ?? {});
+    return {
+      taken: store?.userGlobals.get() ?? {},
+      offered: Object.fromEntries(
+        types.map(([name, { toolbar }]) => [
+          name,
+          toolbar?.items?.map((item) => (typeof item === 'string' ? item : item.value)),
+        ]),
+      ),
+    };
+  });
+  for (const [name, value] of settings) {
+    if (taken[name] !== value)
+      throw new Error(
+        `the Storybook has no toolbar setting ${name} with ${value}, only ${Object.keys(taken).join(', ')}`,
+      );
+    // Storybook takes any value for a setting it knows. An addon's setting may have no list.
+    const values = offered[name];
+    if (values && !values.includes(value))
+      throw new Error(
+        `the toolbar setting ${name} has no ${value}, only ${values.filter(Boolean).join(', ')}`,
+      );
+  }
   const mirrored = settings.some(([name, value]) => name === 'text' && value === 'ar-XB');
   if (
     mirrored &&

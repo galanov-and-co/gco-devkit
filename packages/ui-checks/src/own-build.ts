@@ -37,6 +37,6 @@ async function proveOwnBuild(port: number, owner: string): Promise<void> {
   throw new Error(
     ['main', 'this branch'].includes(served)
       ? `The server for the build of ${owner} serves the build of ${served}: "serve" has to serve the folder in $BUILD`
-      : `The server for the build of ${owner} doesn't serve the file ${MARKER} in it, so nothing shows that it serves the folder in $BUILD`,
+      : `The server for the build of ${owner} doesn't serve the file ${MARKER} in it, so nothing shows that it serves the folder in $BUILD. It has to serve it from /, without a base path`,
   );
 }

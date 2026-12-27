@@ -16,6 +16,9 @@ const SETTLE_MS = 500;
 /** A failed data request is a state the page has to show, so only files count. */
 const NO_FILE = ['document', 'fetch', 'xhr', 'eventsource', 'websocket', 'ping'];
 
+/** `vite preview` answers an address it doesn't know with a page and 200, which none of these can be. */
+const NEVER_A_PAGE = ['image', 'font', 'stylesheet', 'script'];
+
 /** Reasons why axe can't tell the contrast that a person has to look at. The others mean covered, off-screen or too short. */
 const LOOK_AT = ['bgImage', 'bgGradient', 'imgNode', 'equalRatio'];
 
@@ -34,7 +37,13 @@ export async function findProblems(
       problems.push(`missing file: ${reason} ${host}${pathname}`);
   };
   page.on('response', (response) => {
+    const type = response.request().resourceType();
     if (response.status() >= 400) missing(response.request(), response.status());
+    else if (
+      NEVER_A_PAGE.includes(type) &&
+      response.headers()['content-type']?.startsWith('text/html')
+    )
+      missing(response.request(), `a page instead of the ${type}`);
   });
   page.on('requestfailed', (request) => {
     const reason = request.failure()?.errorText ?? 'failed';
@@ -185,24 +194,41 @@ function measure({
     problems.push(`moves while loading: ${moved.toFixed(4)}${what ? ` ${name(what)}` : ''}`);
   }
 
-  if (screen.scrollWidth > screen.clientWidth) {
-    const widest = [...root.querySelectorAll('*')].filter(isSeen).find((element) => {
-      const { left, right } = element.getBoundingClientRect();
-      return left < -1 || right > screen.clientWidth + 1;
-    });
-    problems.push(
-      `scrolls sideways: ${screen.scrollWidth - screen.clientWidth}px${widest ? ` ${name(widest)}` : ''}`,
+  // Unless <html> has its own, what <body> does with overflow counts for the whole screen instead.
+  const { overflowX, overflowY } = getComputedStyle(screen);
+  const bodyIsBox = overflowX !== 'visible' || overflowY !== 'visible';
+
+  // In some layouts <main>, or a box around it, scrolls instead of the screen. Any other box may scroll sideways.
+  const range = document.createRange();
+  const scrollers: Element[] = [screen];
+  for (let box = root.querySelector('main'); box && box !== screen; box = box.parentElement)
+    if ((box !== document.body || bodyIsBox) && /auto|scroll/.test(getComputedStyle(box).overflowX))
+      scrollers.push(box);
+  for (const scroller of scrollers) {
+    const over = scroller.scrollWidth - scroller.clientWidth;
+    if (over <= 0) continue;
+    const from = scroller === screen ? 0 : scroller.getBoundingClientRect().left;
+    const isOutside = (part: Element | Range) => {
+      const { left, right } = part.getBoundingClientRect();
+      return left < from - 1 || right > from + scroller.clientWidth + 1;
+    };
+    const elements = [...(scroller === screen ? root : scroller).querySelectorAll('*')].filter(
+      isSeen,
     );
+    // A line that doesn't break runs out of its box, which itself is not too wide.
+    const widest =
+      elements.find(isOutside) ??
+      elements.findLast((element) => {
+        range.selectNodeContents(element);
+        return isOutside(range);
+      });
+    problems.push(`scrolls sideways: ${over}px${widest ? ` ${name(widest)}` : ''}`);
   }
 
   // Text cut off by the screen edge or by a box that hides what doesn't fit.
   const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const range = document.createRange();
   const canvas = document.createElement('canvas').getContext('2d')!;
   const hides = (overflow: string) => /hidden|clip/.test(overflow);
-  // Unless <html> has its own, what <body> does with overflow counts for the whole screen instead.
-  const { overflowX, overflowY } = getComputedStyle(screen);
-  const bodyIsBox = overflowX !== 'visible' || overflowY !== 'visible';
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const parent = node.parentElement!;
     if (!node.textContent!.trim() || !isSeen(parent)) continue;

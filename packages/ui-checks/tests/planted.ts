@@ -86,6 +86,20 @@ export const PLANTED: Record<string, PlantedPage> = {
     finds: /^missing file: net::ERR_CONNECTION_REFUSED \/unreachable\.png/,
     main: '<img src="/unreachable.png" alt="">',
   },
+  'missing picture answered with a page': {
+    finds: /^missing file: a page instead of the image \/page\.png/,
+    main: '<img src="/page.png" alt="">',
+  },
+  'missing font answered with a page': {
+    finds: /^missing file: a page instead of the font \/page\.woff2/,
+    css: '@font-face{font-family:Gone;src:url(/page.woff2)} .x{font-family:Gone}',
+    main: '<p class="x">{name}</p>',
+  },
+  'too wide for a main part that scrolls': {
+    finds: /^scrolls sideways: \d+px <p\.x>/,
+    css: 'main{block-size:300px;overflow-y:auto} .x{white-space:nowrap;font-size:32px}',
+    main: '<p class="x">{sentence}</p>',
+  },
   'pale once its animation ends': {
     finds: /^accessibility: color-contrast at .*\.x/,
     css: '@keyframes f{to{opacity:.2}} .x{animation:f .3s 1.2s forwards}',
@@ -160,6 +174,10 @@ export const GOOD: Record<string, SamplePage> = {
   },
   'text in a box that scrolls': {
     css: '.x{overflow-x:auto;white-space:nowrap}',
+    main: '<p class="x" tabindex="0">{sentence}</p>',
+  },
+  'text in a box that scrolls, in a main part that scrolls': {
+    css: 'main{block-size:300px;overflow-y:auto} .x{overflow-x:auto;white-space:nowrap}',
     main: '<p class="x" tabindex="0">{sentence}</p>',
   },
   'link inside a sentence': {

@@ -280,6 +280,10 @@ describe('completeness', () => {
     );
   });
 
+  it('leaves out the page for a broken server, which the checks cannot open', () => {
+    expect(unlisted('home: { path: / }', ['[locale]/index.astro', '500.astro'])).toEqual([]);
+  });
+
   it('refuses a project without pages, which would always pass', () => {
     expect(() => unlisted('home: { path: / }', [])).toThrow('no page');
   });

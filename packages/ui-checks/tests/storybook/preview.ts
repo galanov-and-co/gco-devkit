@@ -2,6 +2,9 @@ import type { Preview } from '@storybook/html-vite';
 
 const preview: Preview = {
   initialGlobals: { theme: 'light', text: 'en' },
+  globalTypes: {
+    theme: { toolbar: { items: ['light', { value: 'dark', title: 'Dark' }] } },
+  },
   decorators: [
     (story, { globals }) => {
       document.documentElement.dataset['theme'] = String(globals['theme']);

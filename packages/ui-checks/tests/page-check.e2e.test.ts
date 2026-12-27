@@ -26,7 +26,8 @@ async function check(
   const tab = await context.newPage();
   await tab.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === '/')
+    // As `vite preview` answers every address it doesn't know.
+    if (pathname === '/' || pathname.startsWith('/page.'))
       return route.fulfill({ contentType: 'text/html', body: sampleHtml(page, language) });
     if (pathname.startsWith('/unreachable')) return route.abort('connectionrefused');
     if (pathname === '/hanging.png') return;
@@ -94,6 +95,11 @@ test.describe('stories', () => {
   }) => {
     expect(await checkStory(browser, 'good', 'text:en;look:dark')).toEqual([
       expect.stringMatching(/^doesn't open: the Storybook has no toolbar setting look with dark/),
+    ]);
+    expect(await checkStory(browser, 'good', 'text:en;theme:drak')).toEqual([
+      expect.stringMatching(
+        /^doesn't open: the toolbar setting theme has no drak, only light, dark/,
+      ),
     ]);
     expect(await checkStory(browser, 'good', 'text:ar-XB;theme:light')).toEqual([]);
     expect(await checkStory(browser, 'left-to-right', 'text:ar-XB;theme:light')).toEqual([

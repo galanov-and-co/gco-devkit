@@ -49,7 +49,7 @@ pageCheck(checks);
 The checks serve two builds at once. Without `--ignore-lock` (since Astro 7.3), `astro preview` allows one per project.
 A script of your own works too: `node visual/serve.ts $BUILD $PORT`. The checks refuse a command without `$BUILD`, and
 before the tests they read a file they write into each build, `ui-checks-build.txt`, from its server, to be sure that
-each serves its own.
+each serves its own. The site has to be served from `/`: one with a base path isn't supported.
 
 `visual/compare.vrt.test.ts` calls `compareWithMain(checks)` and `visual/review-shots.e2e.test.ts` calls
 `reviewShots(checks)` in the same way. Keep the names of the test files: CI builds once and then runs
@@ -100,8 +100,9 @@ targets under 44 px (24 px on the laptop; a link within a sentence may be smalle
 can't measure, missing files, fonts the project never ships, and script errors. It looks at a page as it is once its
 animations have ended. It also fails for a page in `src/pages` (`.astro`, `.md`, `.mdx`, `.html`) that `screens.yaml`
 doesn't list, and finds no page anywhere else. The language belongs in the first folder, `src/pages/[locale]/` or
-`src/pages/[lang]/`. A listed address counts only for the page that answers it, so list one also for `[slug].astro`. If
-the styles name a font on purpose that visitors have, list it in `systemFonts`.
+`src/pages/[lang]/`. A listed address counts only for the page that answers it, so list one also for `[slug].astro`.
+Leave `src/pages/500.astro` out: it stands for a failing server and has no address with a language, so the check
+skips it. If the styles name a font on purpose that visitors have, list it in `systemFonts`.
 
 **Before a launch,** open every page in every language: `UI_CHECKS_LANGUAGES=all pnpm visual:check`.
 
@@ -141,9 +142,9 @@ export const checks: Checks = {
 
 `visual:build` is `storybook build`, and there is no `screens.yaml`; in change files a story is `component-menu/open`,
 from its id `component-menu--open`. The Storybook needs two toolbar settings: `theme` with the values above, and `text`
-with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A Storybook without them, or with other names, fails. The page
-check also fails for a component in `src/components` without a story, and for a
-story that crashes or shows nothing.
+with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A Storybook without them, or whose toolbar lists other
+values, fails. The page check also fails for a component in `src/components` without a story, and for a story that
+crashes or shows nothing.
 
 ## Class names as types
 
