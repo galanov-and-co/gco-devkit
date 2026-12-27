@@ -705,6 +705,8 @@ describe('createProject — full create (all component types)', () => {
       'renovate-config.yml': false,
       // The lockfile and the released packages' release-deps.txt: no job reads a catalog.
       'release-deps.yml': false,
+      // The shared components hold no text of the product.
+      'ui-library-ci.yml': false,
       'worker-api-ci.yml': true,
     });
   });

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { componentTypesPresent, renderTemplate, roleContext } from '../../engine/template.js';
 import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
+import { hasUiLibrary } from './ui-library.js';
 import { resolveBoundDatabases, typedBindings } from '../../manifest/bindings.js';
 import { hasMobileComponent } from '../../dependencies/named-catalogs.js';
 import type { DatabaseResource } from '../../manifest/read.js';
@@ -116,7 +117,8 @@ interface PlannedWorkflow {
 }
 
 /**
- * Every workflow file create-gco-app writes for `context`'s components and databases, in write order.
+ * Every workflow file create-gco-app writes for `context`'s components and databases, in write order, with the shared
+ * UI library's when the project has one.
  *
  * Layout conventions:
  * - `common/` renders once (e2e/release/renovate/etc.), with a small feature
@@ -124,8 +126,9 @@ interface PlannedWorkflow {
  * - `{website,worker,go}/ci-like.yml.eta` renders once per component.
  * - `{worker,go}/deploy.yml.eta` renders once per component type.
  * - `{d1,postgres}/ci.yml.eta` renders once per database resource of its type.
+ * - `ui-library/ci.yml.eta` renders once, for `packages/ui-library`.
  */
-async function planWorkflows(context: TemplateContext): Promise<PlannedWorkflow[]> {
+async function planWorkflows(context: TemplateContext, withUiLibrary: boolean): Promise<PlannedWorkflow[]> {
   const components = context.components ?? [];
   const databases = context.databases ?? [];
   const workflowContext = buildWorkflowContext(context, components);
@@ -214,16 +217,26 @@ async function planWorkflows(context: TemplateContext): Promise<PlannedWorkflow[
     }
   }
 
+  if (withUiLibrary) {
+    const name = 'ui-library-ci.yml';
+    planned.push({
+      name,
+      templatePath: path.join(workflowsTemplateDir, 'ui-library', 'ci.yml.eta'),
+      context: { ...workflowContext, workflowFileName: name },
+    });
+  }
+
   return planned;
 }
 
 /**
  * The name, under `.github/workflows/`, of every workflow file create-gco-app writes for these
- * components and databases. A file under any other name is the product's own.
+ * components and databases, and for the shared UI library when `withUiLibrary`. A file under any other name is the product's own.
  */
 export async function plannedWorkflowNames(
   components: Component[],
   databases: DatabaseResource[],
+  withUiLibrary: boolean,
 ): Promise<string[]> {
   const context: TemplateContext = {
     projectName: 'plan',
@@ -233,7 +246,7 @@ export async function plannedWorkflowNames(
     components,
     databases,
   };
-  return (await planWorkflows(context)).map((workflow) => workflow.name);
+  return (await planWorkflows(context, withUiLibrary)).map((workflow) => workflow.name);
 }
 
 async function readIfExists(file: string): Promise<string | undefined> {
@@ -248,13 +261,14 @@ async function readIfExists(file: string): Promise<string | undefined> {
 /**
  * Refuse, naming it, the first existing workflow file `context` would write that lacks its marks
  * (`src/generated/workflow.ts`). Writes nothing: `add` calls it before its first write, so a refused
- * command leaves the project as it found it.
+ * command leaves the project as it found it. `bringsLibrary`: that `add` also writes the shared UI library.
  */
 export async function assertWorkflowsWritable(
   projectRoot: string,
   context: TemplateContext,
+  bringsLibrary = false,
 ): Promise<void> {
-  for (const { name } of await planWorkflows(context)) {
+  for (const { name } of await planWorkflows(context, bringsLibrary || hasUiLibrary(projectRoot))) {
     const rel = path.posix.join('.github', 'workflows', name);
     const existing = await readIfExists(path.join(projectRoot, rel));
     if (existing === undefined) continue;
@@ -278,7 +292,7 @@ export async function renderWorkflows(
 ): Promise<string[]> {
   const workflowsDestDir = path.join(projectRoot, '.github', 'workflows');
   const files: { rel: string; dest: string; text: string }[] = [];
-  for (const workflow of await planWorkflows(context)) {
+  for (const workflow of await planWorkflows(context, hasUiLibrary(projectRoot))) {
     const rel = path.posix.join('.github', 'workflows', workflow.name);
     const dest = path.join(workflowsDestDir, workflow.name);
     const rendered = await renderTemplate(workflow.templatePath, workflow.context);

@@ -96,6 +96,7 @@ describe('packaging — the published tarball', () => {
         'templates/components/website/gitignore',
         'templates/components/go/gitignore',
         'templates/components/mobile/gitignore',
+        'templates/components/ui-library/gitignore',
         'templates/components/worker/base/gitignore',
         'templates/root/e2e/gitignore',
         'templates/root/gitignore',

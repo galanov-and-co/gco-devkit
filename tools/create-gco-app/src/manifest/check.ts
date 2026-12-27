@@ -6,6 +6,7 @@ import { websiteDomainProblem } from '../engine/website-host.js';
 import { BINDINGS_BEGIN_MARK, BINDINGS_END_MARK, GENERATED_TS_MARK } from '../generated/marks.js';
 import { regionState } from '../generated/region.js';
 import { workflowMarkProblem } from '../generated/workflow.js';
+import { hasUiLibrary } from '../scaffold/project-files/ui-library.js';
 import { plannedWorkflowNames } from '../scaffold/project-files/workflows.js';
 import {
   BINDING_KIND_NAMES,
@@ -527,7 +528,7 @@ async function workerGeneratedParts(root: string, components: Component[], rende
  */
 async function workflowMarks(root: string, components: Component[], databases: DatabaseResource[]): Promise<Mismatch[]> {
   const found: Mismatch[] = [];
-  for (const name of await plannedWorkflowNames(components, databases)) {
+  for (const name of await plannedWorkflowNames(components, databases, hasUiLibrary(root))) {
     const rel = path.posix.join('.github', 'workflows', name);
     const text = await readIfExists(path.join(root, rel));
     if (text === undefined) continue;

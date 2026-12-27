@@ -40,6 +40,12 @@ import type { Component } from '../engine/template.js';
 export const MOBILE_ONLY_CATALOGS: readonly string[] = ['expo', 'mobile'];
 
 /**
+ * The catalog of the shared UI library (`packages/ui-library`), which comes with a project's first website: the
+ * releases its lint needs where the default catalog holds another one.
+ */
+export const UI_LIBRARY_CATALOG = 'ui-library';
+
+/**
  * The single condition the Expo catalog and the notifier's caller both hang off.
  * Call this rather than re-deriving `type === 'mobile'` at either site.
  */
@@ -49,17 +55,17 @@ export function hasMobileComponent(components: readonly Component[]): boolean {
 
 /**
  * The named catalogs this project's `pnpm-workspace.yaml` carries. Mobile-only
- * catalogs are dropped when no mobile component is present; every other named
- * catalog passes through untouched, so adding one is not silently gated by this.
+ * catalogs are dropped when no mobile component is present, and the UI library's
+ * when no website is; every other named catalog passes through untouched, so
+ * adding one is not silently gated by this.
  */
 export function namedCatalogsFor(
   catalogs: Record<string, Record<string, string>>,
   components: readonly Component[],
 ): Record<string, Record<string, string>> {
-  if (hasMobileComponent(components)) return catalogs;
-  return Object.fromEntries(
-    Object.entries(catalogs).filter(
-      ([name]) => !MOBILE_ONLY_CATALOGS.includes(name),
-    ),
-  );
+  const unused = [
+    ...(hasMobileComponent(components) ? [] : MOBILE_ONLY_CATALOGS),
+    ...(components.some((component) => component.type === 'website') ? [] : [UI_LIBRARY_CATALOG]),
+  ];
+  return Object.fromEntries(Object.entries(catalogs).filter(([name]) => !unused.includes(name)));
 }

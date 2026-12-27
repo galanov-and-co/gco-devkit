@@ -829,6 +829,58 @@ const HOOKS: readonly HookSpec[] = [
     // failing to spawn).
     blocksOutputAssert: { mustContain: ['FAIL'] },
   },
+  // ── shared UI library pre-commit ───────────────────────────────────────────
+  {
+    name: 'ui-library-format',
+    kind: 'pre-commit',
+    description: 'UI library prettier --write (stage_fixed)',
+    stageFixed: true,
+    stageFixedSubstring: 'export const probe',
+    blocks: false,
+    fixture: {
+      matching: 'packages/ui-library/src/t3-format-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: MISFORMATTED_TS,
+      nonMatching: 'docs/t3-ui-library-format-noop.md',
+      nonMatchingContent: '# t3 ui-library-format no-op\n',
+    },
+  },
+  {
+    name: 'ui-library-lint-code',
+    kind: 'pre-commit',
+    description: 'UI library eslint',
+    fixture: {
+      matching: 'packages/ui-library/src/t3-lint-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: UNUSED_VAR_TS,
+      nonMatching: 'docs/t3-ui-library-lint-code-noop.md',
+      nonMatchingContent: '# t3 ui-library-lint-code no-op\n',
+    },
+  },
+  {
+    name: 'ui-library-lint-css',
+    kind: 'pre-commit',
+    description: 'UI library stylelint',
+    fixture: {
+      matching: 'packages/ui-library/src/t3-css-probe.module.css',
+      cleanContent: '@layer components {\n  .probe {\n    color: currentcolor;\n  }\n}\n',
+      violatingContent: '@layer components {\n  .probe {\n    color: red;\n  }\n}\n',
+      nonMatching: 'docs/t3-ui-library-lint-css-noop.md',
+      nonMatchingContent: '# t3 ui-library-lint-css no-op\n',
+    },
+  },
+  {
+    name: 'ui-library-lint-types',
+    kind: 'pre-commit',
+    description: 'UI library astro check and svelte-check',
+    fixture: {
+      matching: 'packages/ui-library/src/t3-types-probe.ts',
+      cleanContent: CLEAN_TS,
+      violatingContent: BAD_TSC_TS_PURE,
+      nonMatching: 'docs/t3-ui-library-lint-types-noop.md',
+      nonMatchingContent: '# t3 ui-library-lint-types no-op\n',
+    },
+  },
   // ── worker `api` pre-commit ────────────────────────────────────────────────
   {
     name: 'api-format',

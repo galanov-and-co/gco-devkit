@@ -173,6 +173,8 @@ const WEBSITE = [
   'run-website-visual',
 ] as const;
 
+const UI_LIBRARY = [...WEBSITE, 'run-ui-library-checks'] as const;
+
 const GO = ['build-install-and-typecheck-go', 'run-go-checks'] as const;
 
 const MOBILE = [
@@ -533,12 +535,17 @@ export const SELECTION_RULES: readonly SelectionRule[] = [
     reason: 'the worker binding fragments: rendered into every worker that binds another worker as a service',
   },
   ...familyRules('website', ['components/website', '.github/workflows/website'], WEBSITE),
+  ...familyRules('ui-library', ['components/ui-library', '.github/workflows/ui-library'], UI_LIBRARY),
   ...familyRules('go', ['components/go', '.github/workflows/go'], GO),
   ...familyRules('mobile', ['components/mobile', '.github/workflows/mobile'], MOBILE),
   ...familyRules('d1', ['databases/d1', 'databases/d1-schema', '.github/workflows/d1'], D1),
   ...familyRules('postgres', ['databases/postgres', 'databases/postgres-schema', '.github/workflows/postgres'], POSTGRES),
   manifestRule('worker', 'components/worker/base', WORKER),
   manifestRule('website', 'components/website', WEBSITE),
+  {
+    ...manifestRule('ui-library', 'components/ui-library', UI_LIBRARY),
+    match: pkg('templates/components/ui-library/package.json'),
+  },
   manifestRule('d1', 'databases/d1', D1),
   manifestRule('postgres', 'databases/postgres', POSTGRES),
 

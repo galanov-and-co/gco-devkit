@@ -44,6 +44,7 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["gco-e2e-ci.yml#e2e_report", "FLEET"],
   ["gco-ui-checks.yml#checks", "FLEET"],
   ["gco-ui-checks.yml#report", "FLEET"],
+  ["gco-ui-library-ci.yml#quality", "FLEET"],
   ["gco-go-ci.yml#quality", "FLEET"],
   ["gco-go-ci.yml#docker-build", "FLEET"],
   ["devkit-ci.yml#setup", "FLEET"],

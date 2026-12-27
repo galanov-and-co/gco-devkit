@@ -1,0 +1,22 @@
+@layer components {
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-s);
+    min-inline-size: var(--size-target);
+    min-block-size: var(--size-target);
+    padding: var(--space-xs) var(--space-s);
+    border: var(--border-line) solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-background);
+    cursor: pointer;
+    transition: background-color var(--time-quick) var(--ease-change);
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--color-hover);
+      }
+    }
+  }
+}

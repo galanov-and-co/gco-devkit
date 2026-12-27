@@ -59,6 +59,7 @@ async function unitHookRun(component: Component): Promise<string> {
   roots.push(root);
   await updateLefthook(root, component, {
     hadWorkerOrGoBefore: false,
+    bringsLibrary: false,
     hasComponentType: { website: component.type === 'website', worker: component.type === 'worker', go: false },
   });
   const doc = yaml.parse(await readFile(path.join(root, 'lefthook.yml'), 'utf-8')) as {

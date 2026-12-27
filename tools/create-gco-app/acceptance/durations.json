@@ -32,6 +32,7 @@
     "acceptance/tests/run-postgres-database.acceptance.test.ts": 586.5,
     "acceptance/tests/run-root-checks.acceptance.test.ts": 1457.6,
     "acceptance/tests/run-scenario-matrix.acceptance.test.ts": 33.2,
+    "acceptance/tests/run-ui-library-checks.acceptance.test.ts": 462.0,
     "acceptance/tests/run-website-checks.acceptance.test.ts": 3930.7,
     "acceptance/tests/run-website-visual.acceptance.test.ts": 417.7,
     "acceptance/tests/run-worker-checks-openapi-contract.acceptance.test.ts": 681.1,
@@ -57,6 +58,7 @@
     "acceptance/tests/structure-workspace-maturity-gate.acceptance.test.ts": 3.5
   },
   "unmeasured": {
-    "acceptance/tests/run-durable-object-checks.acceptance.test.ts": "measured locally with the fleet's copy method (GCO_COPY_METHOD=copy) until packed CI runs re-weigh it"
+    "acceptance/tests/run-durable-object-checks.acceptance.test.ts": "measured locally with the fleet's copy method (GCO_COPY_METHOD=copy) until packed CI runs re-weigh it",
+    "acceptance/tests/run-ui-library-checks.acceptance.test.ts": "measured locally with the fleet's copy method (GCO_COPY_METHOD=copy) until packed CI runs re-weigh it"
   }
 }
