@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.6.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.5.0...gco-doctor-v7.6.0) (2026-12-27)
+
+
+### Features
+
+* **gco-doctor:** warn about a copied description until the production deploy ([#2235](https://github.com/galanov-and-co/gco-devkit/issues/2235)) ([469b0a2](https://github.com/galanov-and-co/gco-devkit/commit/469b0a2cde87a095450e7694e10da7de4699959d))
+
 ## [7.5.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v7.4.0...gco-doctor-v7.5.0) (2026-12-24)
 
 

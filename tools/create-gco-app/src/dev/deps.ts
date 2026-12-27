@@ -22,6 +22,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isMap, isScalar, parseDocument, Document, YAMLMap } from 'yaml';
 import { SPEC_FILENAME } from '../manifest/find.js';
+import { UI_LIBRARY_DIR } from '../scaffold/project-files/ui-library.js';
 import {
   type DevkitPackage,
   discoverDevkitPackages,
@@ -65,6 +66,8 @@ export interface UseLocalDepsResult {
   consumerRoot: string;
   devkitRoot: string;
   linked: DevkitPackage[];
+  /** The shared UI library, when its checkout is beside the project. */
+  uiLibrary?: DevkitPackage;
 }
 
 export interface UsePublishedDepsResult {
@@ -114,6 +117,28 @@ export async function resolveConsumerRoot(
   throw new Error('Could not find a consumer package.json from the current directory.');
 }
 
+const UI_LIBRARY_REPO = 'gco-ui-library';
+const UI_LIBRARY_PACKAGE = `${INTERNAL_SCOPE}${UI_LIBRARY_REPO}`;
+
+/**
+ * The shared UI library in a `gco-ui-library` checkout beside the project, or undefined. Undefined too when the
+ * project is that repository or a worktree of it: its own copy is the one to work on.
+ */
+async function findUiLibrary(consumerRoot: string): Promise<DevkitPackage | undefined> {
+  if (await holdsUiLibrary(consumerRoot)) return undefined;
+  const checkout = path.join(path.dirname(consumerRoot), UI_LIBRARY_REPO);
+  if (!(await holdsUiLibrary(checkout))) return undefined;
+  return { name: UI_LIBRARY_PACKAGE, dir: path.join(checkout, UI_LIBRARY_DIR) };
+}
+
+async function holdsUiLibrary(root: string): Promise<boolean> {
+  const packageJson = path.join(root, UI_LIBRARY_DIR, 'package.json');
+  return (
+    (await pathExists(packageJson)) &&
+    (await readJsonObject(packageJson))['name'] === UI_LIBRARY_PACKAGE
+  );
+}
+
 export async function useLocalDeps({
   consumerRoot,
   devkitRoot,
@@ -124,6 +149,7 @@ export async function useLocalDeps({
   const resolvedConsumerRoot = path.resolve(consumerRoot);
   const resolvedDevkitRoot = path.resolve(devkitRoot);
   const packages = await discoverDevkitPackages(resolvedDevkitRoot);
+  const uiLibrary = await findUiLibrary(resolvedConsumerRoot);
 
   const workspacePath = path.join(resolvedConsumerRoot, WORKSPACE_FILENAME);
   if (
@@ -158,7 +184,7 @@ export async function useLocalDeps({
     overrides.delete(name);
   }
 
-  for (const pkg of packages) {
+  for (const pkg of uiLibrary ? [...packages, uiLibrary] : packages) {
     overrides.set(
       pkg.name,
       `link:${toPosixPath(path.relative(resolvedConsumerRoot, pkg.dir))}`,
@@ -173,6 +199,7 @@ export async function useLocalDeps({
     consumerRoot: resolvedConsumerRoot,
     devkitRoot: resolvedDevkitRoot,
     linked: packages,
+    ...(uiLibrary && { uiLibrary }),
   };
 }
 

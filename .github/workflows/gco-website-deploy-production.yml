@@ -17,9 +17,9 @@ on:
         type: string
       enable-pseudo-scan:
         description: >-
-          Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
-          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-cli,
-          so the caller maps GH__CI__PACKAGES_R_TOKEN.
+          Before the deploy, run `gco-doctor --rule seo` for production and scan a production-env wrangler dry run of the
+          release artifact for a pseudo-locale (gco-i18n pseudo-scan), and deploy only if both are clean. The product installs
+          @galanov-and-co/gco-doctor and @galanov-and-co/i18n-cli, so the caller maps GH__CI__PACKAGES_R_TOKEN.
         required: false
         type: boolean
         default: false
@@ -60,7 +60,7 @@ on:
       CLOUDFLARE__CI__WORKERS_RW_TOKEN:
         required: false
       GH__CI__PACKAGES_R_TOKEN:
-        description: 'Organization secret (classic PAT, read:packages) for the pseudo scan to install private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
+        description: 'Organization secret (classic PAT, read:packages) for the checks before the upload to install private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
         required: false
   workflow_dispatch:
     inputs:
@@ -75,8 +75,9 @@ on:
         type: string
       enable-pseudo-scan:
         description: >-
-          Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
-          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-cli.
+          Before the deploy, run `gco-doctor --rule seo` for production and scan a production-env wrangler dry run of the
+          release artifact for a pseudo-locale (gco-i18n pseudo-scan), and deploy only if both are clean. The product installs
+          @galanov-and-co/gco-doctor and @galanov-and-co/i18n-cli.
         required: false
         type: boolean
         default: false
@@ -333,7 +334,7 @@ jobs:
           fi
 
   pseudo-scan:
-    name: Pseudo-locale Scan
+    name: Checks Before Upload
     needs: [validate-inputs, check-release-exists]
     if: inputs.enable-pseudo-scan && needs.check-release-exists.outputs.release-exists == 'true'
     # runner-class: credential-bearing (write-capable organisation secret)
@@ -392,6 +393,13 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # What the doctor only warns about while a site is being built stops the upload here. An older doctor ignores the
+      # variable and reports the same as an error everywhere.
+      - name: Check the release is ready for visitors
+        run: pnpm exec gco-doctor --rule seo
+        env:
+          GCO_DOCTOR_PRODUCTION: 'true'
 
       - name: Pseudo-locale scan of the production upload
         uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1
