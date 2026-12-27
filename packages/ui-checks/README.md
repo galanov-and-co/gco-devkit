@@ -155,6 +155,8 @@ doesn't list, and finds no page anywhere else. The language belongs in the first
 Leave `src/pages/500.astro` out: it stands for a failing server and has no address with a language, so the check
 skips it. If the styles name a font on purpose that visitors have, list it in `systemFonts`.
 
+`.visual/report/page-check.md` lists each problem once, with the pages and views that have it.
+
 **Before a launch,** open every page in every language: `UI_CHECKS_LANGUAGES=all pnpm visual:check`.
 
 ## Comparison with `main`
@@ -249,8 +251,9 @@ class is a type error. Ignore `generated` in Git, and run the command before the
   with its parents, and stops on anything else.
 - Install Playwright's browser with `--with-deps`, and the package `fonts-noto-core` for Burmese and other letters the
   machine lacks. Without them the check measures empty boxes.
-- To split a comparison, run each part with `--shard=1/3 --reporter=blob`, then join the parts with
-  `playwright merge-reports -c visual/playwright.config.ts <folder>`, which writes the same report.
+- To split a check over several machines, run each part with `--shard=1/3 --reporter=blob` and a file of its own in
+  `PLAYWRIGHT_BLOB_OUTPUT_FILE`. Then `playwright merge-reports -c visual/playwright.config.ts <folder>` writes the
+  same reports from all parts.
 
 ## Develop
 

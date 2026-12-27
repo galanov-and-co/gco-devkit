@@ -291,6 +291,10 @@ test.describe('pages', () => {
     const { output, failed } = project.playwright('test', 'compare', 'page-check');
     expect(failed, output).toBe(false);
     expect(output).toContain('The same: 2');
+    // The comparison ends last and leaves the other report alone.
+    expect(readFileSync(join(project.folder, '.visual/report/page-check.md'), 'utf8')).toContain(
+      'Checks: 5, failed: 0',
+    );
   });
 });
 
