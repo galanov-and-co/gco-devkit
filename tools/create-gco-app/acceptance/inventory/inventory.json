@@ -2865,6 +2865,8 @@
       "scaffolder|acceptance/tests/devkit-ui-checks-workflow.unit.test.ts > gco-ui-checks.yml > compares with the project’s own reporter on one machine, and in joinable parts on several",
       "scaffolder|acceptance/tests/devkit-ui-checks-workflow.unit.test.ts > gco-ui-checks.yml > gives n machines the parts 1 to n",
       "scaffolder|acceptance/tests/devkit-ui-checks-workflow.unit.test.ts > gco-ui-checks.yml > keeps two calls in one run apart",
+      "scaffolder|acceptance/tests/devkit-ui-checks-workflow.unit.test.ts > gco-ui-checks.yml > names a machine whose part is missing on the page, and ends red",
+      "scaffolder|acceptance/tests/devkit-ui-checks-workflow.unit.test.ts > gco-ui-checks.yml > runs component tests where the project has them, and says so where it has none",
       "scaffolder|acceptance/tests/devkit-ui-checks-workflow.unit.test.ts > gco-ui-checks.yml > runs every check after a red one, but none without its build",
       "scaffolder|acceptance/tests/devkit-upload-hidden-files.unit.test.ts > devkit .github — an upload of a hidden path includes hidden files > every upload-artifact step under a hidden segment sets include-hidden-files: true",
       "scaffolder|acceptance/tests/devkit-upload-hidden-files.unit.test.ts > devkit .github — an upload of a hidden path includes hidden files > negative control: the acceptance upload without the key is named",

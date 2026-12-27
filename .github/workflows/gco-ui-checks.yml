@@ -2,6 +2,14 @@ name: UI Checks
 
 # The browser checks of @galanov-and-co/ui-checks for one website or UI library: page check, comparison with `main`,
 # and the project's component browser tests. Its README says which files and scripts the project needs.
+#
+# Drafts skip the checks, and GitHub counts a skipped job as passed. So every caller has to list `ready_for_review`,
+# which isn't a default type; without it, marking a draft ready starts no run and the pull request merges unchecked:
+#
+#   on:
+#     pull_request:
+#       types: [opened, synchronize, reopened, ready_for_review]
+#     workflow_dispatch:
 
 on:
   workflow_call:
@@ -94,27 +102,39 @@ jobs:
         run: pnpm visual:build
 
       # From here on, a red step doesn't stop the next one.
+      # `github` puts the first ten failures and the names of all on the run's page. The option replaces the reporters
+      # of the project's config, whose own report is only for the comparison.
       - name: Page check
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pnpm exec playwright test page-check -c visual/playwright.config.ts --shard="$SHARD"
+        run: pnpm exec playwright test page-check -c visual/playwright.config.ts --shard="$SHARD" --reporter=list,github
+
+      - name: Say that main has nothing to compare
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        run: echo "Not compared - this run is on main itself." | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Built on every run: the Actions cache is for GitHub-hosted runners only.
       - name: Build main
         id: build-main
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref != 'refs/heads/main' }}
         run: pnpm exec ui-checks build-main
 
       - name: Compare with main
+        id: compare
         if: ${{ !cancelled() && steps.build-main.outcome == 'success' }}
         env:
           REPORTER: ${{ inputs.shards > 1 && 'blob' || '' }}
           PLAYWRIGHT_BLOB_OUTPUT_DIR: .visual/blob
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: part-${{ matrix.shard }}.zip
         run: pnpm exec playwright test compare -c visual/playwright.config.ts --shard="$SHARD" ${REPORTER:+--reporter="$REPORTER"}
 
-      # The project's `test:components` script, if it has one.
       - name: Component browser tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.shard == 1 }}
-        run: pnpm run --if-present test:components
+        run: |
+          if jq -e '.scripts["test:components"]' package.json > /dev/null; then
+            pnpm test:components
+          else
+            echo "No component browser tests: package.json has no script test:components."
+          fi
 
       - name: Derive artifact suffix
         id: artifact
@@ -138,12 +158,13 @@ jobs:
           retention-days: 14
 
       - name: Upload this machine's part of the report
-        if: ${{ !cancelled() && inputs.shards > 1 }}
+        if: ${{ !cancelled() && inputs.shards > 1 && steps.compare.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
-          name: ui-checks-part-${{ steps.artifact.outputs.suffix }}-${{ matrix.shard }}
+          # The folder comes last: `website/web` must not fetch the parts of `website/web-admin`.
+          name: ui-checks-part-${{ matrix.shard }}-of-${{ steps.artifact.outputs.suffix }}
           path: ${{ inputs.path }}/.visual/blob/
-          if-no-files-found: warn
+          if-no-files-found: error
           include-hidden-files: true
           retention-days: 1
 
@@ -151,7 +172,7 @@ jobs:
     name: UI Checks, joined report
     needs: checks
     if: >-
-      !cancelled() && inputs.shards > 1 &&
+      !cancelled() && inputs.shards > 1 && github.ref != 'refs/heads/main' &&
       (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # No CI history yet. The E2E suite's report job does the same work (checkout, install, join the parts) in 2m16s and
@@ -188,9 +209,25 @@ jobs:
       - name: Download the parts
         uses: actions/download-artifact@v8
         with:
-          pattern: ui-checks-part-${{ steps.artifact.outputs.suffix }}-*
+          pattern: ui-checks-part-?-of-${{ steps.artifact.outputs.suffix }}
           path: ${{ inputs.path }}/.visual/blob
           merge-multiple: true
+
+      # The joined report itself doesn't show that a part is missing.
+      - name: Name the missing parts
+        id: parts
+        if: ${{ !cancelled() }}
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          missing=""
+          for n in $(seq 1 "$SHARDS"); do
+            [ -f ".visual/blob/part-$n.zip" ] || missing="$missing $n"
+          done
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          if [ -n "$missing" ]; then
+            echo "**Incomplete: of $SHARDS machines, these didn't compare their pages:$missing**" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Join the parts
         run: pnpm exec playwright merge-reports -c visual/playwright.config.ts .visual/blob
@@ -206,3 +243,12 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 14
+
+      - name: Every machine passed
+        if: ${{ !cancelled() }}
+        env:
+          RESULT: ${{ needs.checks.result }}
+          MISSING: ${{ steps.parts.outputs.missing }}
+        run: |
+          echo "Machines: $RESULT. Missing parts:${MISSING:- none}"
+          [ "$RESULT" = success ] && [ -z "$MISSING" ]
