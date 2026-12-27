@@ -6,6 +6,8 @@
  *   gco-doctor [--root <path>]              default root: current working directory
  *   gco-doctor --rule <name>                run a single named rule
  *   gco-doctor --list                       list available rules
+ *
+ * GCO_DOCTOR_PRODUCTION=true makes an error of what only warns while a site is being built (`seo`).
  */
 import path from 'node:path';
 

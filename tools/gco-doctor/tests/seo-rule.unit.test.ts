@@ -1,18 +1,23 @@
 /**
  * The `seo` rule's meta-description checks: the placeholder is reported where a product keeps it (as the message of a
  * key in the English source catalog at the product root, and in a website's own sources), and a written description
- * still flagged `"translate": false` is reported, since it would reach every language in English.
+ * still flagged `"translate": false` is reported, since it would reach every language in English: a warning, and an
+ * error before a production deploy.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readManifest } from '../src/manifest.js';
 import { seoRule } from '../src/rules/seo.js';
 
 const roots: string[] = [];
+beforeEach(() => {
+  vi.stubEnv('GCO_DOCTOR_PRODUCTION', undefined);
+});
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -60,22 +65,30 @@ describe('seo rule: placeholder meta description', () => {
     expect(found[0]?.action).toBe(`Replace ${TOKEN} with your site description and remove "translate": false from that key, then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>`);
   });
 
-  it('reports nothing once the description is written and the flag is gone', async () => {
+  it.each([undefined, 'true'])('reports nothing once the description is translated, with GCO_DOCTOR_PRODUCTION=%s', async (production) => {
+    vi.stubEnv('GCO_DOCTOR_PRODUCTION', production);
     expect(await run(product('website', 'Recipes for a small kitchen.', false))).toEqual([]);
   });
 
-  it('reports a written description that still carries "translate": false, as an error', async () => {
+  it('warns about a written description that still carries "translate": false, and says what it will stop', async () => {
     const found = await run(product('website', 'Recipes for a small kitchen.'));
     expect(found).toEqual([
       {
         resource: 'project',
         file: 'i18n/en.json',
         line: 7,
-        message: COPIED,
+        severity: 'warn',
+        message: `${COPIED}: this will stop the production deploy`,
         action: 'Remove "translate": false from seo.home.description in i18n/en.json, then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>',
       },
     ]);
-    expect(found[0]?.severity ?? 'error').toBe('error');
+  });
+
+  it('reports the same description as an error before a production deploy', async () => {
+    vi.stubEnv('GCO_DOCTOR_PRODUCTION', 'true');
+    const found = await run(product('website', 'Recipes for a small kitchen.'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ severity: 'error', message: COPIED, line: 7 });
   });
 
   it('does not report the flag while the message is the placeholder: that is the scaffolded state', async () => {

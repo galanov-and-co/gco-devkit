@@ -106,10 +106,11 @@ product's English source catalog, `i18n/en.json`, on that line, and tells the
 developer to replace it and to remove `"translate": false` from the key in the
 same edit; a `seo.home.description` there whose message is written and which
 still carries `"translate": false`, since every language would then show the
-English; the placeholder in any `.astro`, `.ts`, `.tsx` or `.html` file under a
-website's `src/`; and the placeholder theme color in a website's
-`public/site.webmanifest`. A missing or malformed `i18n/en.json` reports nothing
-under `seo`.
+English: a warning, and an error with `GCO_DOCTOR_PRODUCTION=true`, which the
+production deploy sets (`gco-website-deploy-production.yml`); the placeholder in
+any `.astro`, `.ts`, `.tsx` or `.html` file under a website's `src/`; and the
+placeholder theme color in a website's `public/site.webmanifest`. A missing or
+malformed `i18n/en.json` reports nothing under `seo`.
 
 `i18n`: the `.gco.spec.json` `i18n` block belongs to `@galanov-and-co/i18n-cli`.
 The rule runs the project's installed `gco-i18n preflight --json` and reports its

@@ -130,8 +130,9 @@ function lineOf(content: string, key: string, field: string): number {
 
 /**
  * The meta description in the English source catalog at the product root: the placeholder as the message of a key,
- * and a written description still flagged `"translate": false`. A missing or malformed catalog reports nothing
- * here: the `i18n` rule reports it, through `gco-i18n preflight`.
+ * and a written description still flagged `"translate": false`. The second only warns while the site is being built, and
+ * is an error where `GCO_DOCTOR_PRODUCTION` is `true`, as in the production deploy. A missing or malformed catalog
+ * reports nothing here: the `i18n` rule reports it, through `gco-i18n preflight`.
  */
 async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
   const content = await readFile(path.join(projectRoot, SOURCE_CATALOG), 'utf-8').catch(() => '');
@@ -142,6 +143,7 @@ async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
     return [];
   }
   if (typeof catalog !== 'object' || catalog === null || Array.isArray(catalog)) return [];
+  const production = process.env['GCO_DOCTOR_PRODUCTION'] === 'true';
   const results: RuleResult[] = [];
   for (const [key, entry] of Object.entries(catalog as Record<string, unknown>)) {
     if (typeof entry !== 'object' || entry === null) continue;
@@ -160,7 +162,8 @@ async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
         resource: 'project',
         file: SOURCE_CATALOG,
         line: lineOf(content, key, 'translate'),
-        message: 'Meta description is copied into every language instead of translated',
+        severity: production ? 'error' : 'warn',
+        message: `Meta description is copied into every language instead of translated${production ? '' : ': this will stop the production deploy'}`,
         action: `Remove "translate": false from ${DESCRIPTION_KEY} in ${SOURCE_CATALOG}, then run ${TRANSLATE}`,
       });
     }
