@@ -1,6 +1,5 @@
 packages:
   - "configs/*"
-  - "configs/stylelint/stylelint-18"
   - "packages/*"
   - "tools/*"
 
@@ -47,10 +46,9 @@ overrides:
   "ws@8": "^8.23.0"
   # domutils: GHSA-67qx-9g9r-35qr, GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, GHSA-pvqx-4ghw-x6gp,
   # GHSA-5pwf-qwq7-cwxj and GHSA-f3vc-4w2g-4762 (CPU or stack exhaustion on nested documents, up
-  # to 4.0.2; fixed in 4.1.0). htmlparser2 8 and 9 (under config-stylelint's postcss-html 1 and 2)
-  # declare domutils ^3 and only re-export it and call its `getFeed`, which 4 keeps. RETIRE each line
-  # when no htmlparser2 of its major remains in the tree (`pnpm why -r htmlparser2`).
-  "htmlparser2@8>domutils": "^4.1.2"
+  # to 4.0.2; fixed in 4.1.0). htmlparser2 9 (under config-stylelint's postcss-html 2)
+  # declares domutils ^3 and only re-exports it and calls its `getFeed`, which 4 keeps. RETIRE when
+  # no htmlparser2 9 remains in the tree (`pnpm why -r htmlparser2`).
   "htmlparser2@9>domutils": "^4.1.2"
 
 allowBuilds:
@@ -66,9 +64,6 @@ allowBuilds:
   # eslint-plugin-import-x (config-eslint 3's import ordering) resolves through
   # this native resolver; its postinstall checks for the platform binding.
   unrs-resolver: true
-  # The Tailwind CLI's file watcher (packages/ui builds its test fixtures with the CLI, never in
-  # watch mode). Its install script only builds from source when no prebuilt binding installed.
-  "@parcel/watcher": false
   # Both arrive under @earendil-works/pi-ai (packages/agent-pi, the Pi harness), for its
   # Google provider, which packages/agent-pi never loads: their install scripts stay
   # unrun.
@@ -76,9 +71,7 @@ allowBuilds:
   protobufjs: false
 
 catalog:
-  # `packages/ui` resolves this for its screenshot tests, which run inside the vrt-runner image:
-  # the image named in its `vrt:*` scripts must bake the same Playwright version.
-  # `packages/headless-components` and `packages/ui-checks` resolve it too, for their browser tests.
+  # `packages/headless-components` and `packages/ui-checks` resolve this for their browser tests.
   # `configs/playwright`'s peer range and `tools/capture-animation`'s `playwright-core`
   # devDependency do not route through here.
   # Exact rather than caret so that an install cannot pick up whatever npm serves

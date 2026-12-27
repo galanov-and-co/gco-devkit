@@ -1,8 +1,6 @@
 /** The rules that UI libraries and the pages using them share. Needs Stylelint 18. */
 import { fileURLToPath } from 'node:url';
 
-import { FOUR_VALUE_MIRROR_UNSAFE } from './mirror-unsafe.js';
-
 /** Token names start with one of these; any other custom property belongs to the component that defines it. */
 const FAMILIES = 'border|color|ease|font|palette|radius|shadow|size|space|time|z';
 const LOCAL = `/^--(?!(${FAMILIES})-)/`;
@@ -15,6 +13,14 @@ const RAW_VALUE =
 /** Widths and grid sizes are free, also when a component names one: `--column-width: 12rem`. */
 const WIDTH_NAME = '(width|height|size|columns?|rows?)';
 const LOCAL_NOT_WIDTH = `/^--(?!(${FAMILIES})-)(?!.*${WIDTH_NAME}$)/`;
+
+/**
+ * Physical inline-axis value: a four-value `margin`, `padding` or `inset` whose fourth part (left) differs from
+ * its second (right). A part is a run of non-space characters, or a function call whose parentheses may hold
+ * spaces, nested three deep.
+ */
+const FOUR_VALUE_MIRROR_UNSAFE =
+  '/^\\s*((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s+((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s+((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s+(?!\\2\\s*$)((?:[^\\s()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))+)\\s*$/';
 
 /** The start of a value up to a part that stands alone, outside any function such as `calc()`. */
 const ALONE = '^([^()]|\\(([^()]|\\(([^()]|\\([^()]*\\))*\\))*\\))*(?<![\\w-])';
