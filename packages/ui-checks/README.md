@@ -10,6 +10,38 @@ Checks for a website or a UI library, as ordinary Playwright tests in the projec
 
 ## Set up
 
+Every page needs its language at the start of its address, `/en/sign-in`, and the site the checks open has two more:
+`en-XA` (longer English) and `ar-XB` (right-to-left English). `@galanov-and-co/i18n` from 4.4.0 makes their texts:
+
+```ts
+// src/locales.ts
+import { pseudoText } from '@galanov-and-co/i18n/pseudo';
+
+// Only `astro build --mode visual`, the build for the checks, has the last two.
+const extra = import.meta.env.MODE === 'visual' ? ['en-XA', 'ar-XB'] : [];
+export const locales = ['en', 'de', ...extra];
+
+export const textIn = (locale: string, texts: { en: string; [locale: string]: string }) =>
+  locale === 'en-XA' || locale === 'ar-XB' ? pseudoText(texts.en, locale) : texts[locale];
+```
+
+```astro
+---
+// src/pages/[locale]/sign-in.astro
+import { locales, textIn } from '../../locales.ts';
+
+export const getStaticPaths = () => locales.map((locale) => ({ params: { locale } }));
+const { locale } = Astro.params;
+---
+
+<html lang={locale} dir={locale === 'ar-XB' ? 'rtl' : 'ltr'}>
+  <h1>{textIn(locale, { en: 'Sign in', de: 'Anmelden' })}</h1>
+</html>
+```
+
+The packages are on GitHub Packages, which
+[needs a token](https://github.com/galanov-and-co/gco-devkit#installing-a-package).
+
 ```bash
 pnpm add -D @galanov-and-co/ui-checks @playwright/test @axe-core/playwright
 pnpm exec playwright install chromium
@@ -47,14 +79,15 @@ pageCheck(checks);
 ```
 
 The checks serve two builds at once. Without `--ignore-lock` (since Astro 7.3), `astro preview` allows one per project,
-and so does `vite preview` without `--bypass-lock` (since Vite 8.4; an older one refuses the flag).
-A script of your own works too: `node visual/serve.ts $BUILD $PORT`. The checks refuse a command without `$BUILD`, and
-before the tests they read a file they write into each build, `ui-checks-build.txt`, from its server, to be sure that
-each serves its own.
+and so does `vite preview` without `--bypass-lock` (since Vite 8.4; an older one refuses the flag). A script of your own
+works too: `node visual/serve.ts $BUILD $PORT`. The checks refuse a command without `$BUILD`, and before the tests they
+read a file they write into each build, `ui-checks-build.txt`, from its server, to be sure that each serves its own. If
+you add `launchOptions` to the Playwright config, keep the `args` that `checksConfig` sets: without them Chromium
+sometimes draws the same page in two ways.
 
 A site below a base path needs `base: '/admin'` and `build: 'dist/admin'`, the same as `base` and `outDir` in
-`astro.config.ts`, and `--base $BASE` in `serve`: then a build of `main` from before the site moved there is still served
-from its old path. `screens.yaml` leaves the base path out.
+`astro.config.ts`, and `--base $BASE` in `serve`: then a build of `main` from before the site moved there is still
+served from its old path. `screens.yaml` leaves the base path out.
 
 `visual/compare.vrt.test.ts` calls `compareWithMain(checks)` and `visual/review-shots.e2e.test.ts` calls
 `reviewShots(checks)` in the same way. Keep the names of the test files: CI builds once and then runs
@@ -62,7 +95,7 @@ from its old path. `screens.yaml` leaves the base path out.
 
 ```yaml
 # visual/screens.yaml
-home: { path: / }
+home: { path: / } # opens /en/, /en-XA/ and so on
 sign-in:
   path: /sign-in
   states:
@@ -77,7 +110,7 @@ not-found: { path: /nowhere, status: 404 } # answers with an error on purpose
 // package.json, whose "type" is "module"
 "scripts": {
   // The site with sample data: the same content in every build. A page that shows the time gets a fixed one there.
-  "visual:build": "astro build",
+  "visual:build": "astro build --mode visual",
   "visual:check": "pnpm visual:build && playwright test page-check -c visual/playwright.config.ts",
   "visual:compare": "pnpm visual:build && ui-checks build-main && playwright test compare -c visual/playwright.config.ts",
   "visual:shots": "pnpm visual:build && playwright test review-shots -c visual/playwright.config.ts"
@@ -85,9 +118,6 @@ not-found: { path: /nowhere, status: 404 } # answers with an error on purpose
 ```
 
 Add `.visual` to `.gitignore`: everything the checks write goes there.
-
-The checks open `/en/sign-in` for the path `/sign-in`, so the site needs its language at the start of every address, and
-the test languages `en-XA` (longer English) and `ar-XB` (right-to-left English) in the sample build.
 
 ## Page check
 
@@ -114,7 +144,8 @@ skips it. If the styles name a font on purpose that visitors have, list it in `s
 ## Comparison with `main`
 
 `ui-checks build-main` builds `main` in a temporary folder with that commit's own `visual:build`: the commit where this
-branch left `origin/main`, or on a GitHub pull request the first parent of its merge commit, the current `main`. If
+branch left `origin/main`, so the repository needs a remote, or on a GitHub pull request the first parent of its merge
+commit, the current `main`. If
 `main` has no `visual:build` yet, every page counts as new. The comparison then photographs each page on a phone and a
 desktop, in English, `en-XA` and `ar-XB`, and the home page also in one language per further writing system.
 
@@ -122,16 +153,17 @@ Declare a change you meant to make in a new file, whose name `main` doesn't have
 
 ```yaml
 # visual/changes/blue-button.yaml
-- screens: [sign-in/wrong-code, terms/*] # one state, or every state of a page; '*' is every page
+- screens: [sign-in/wrong-code, terms] # one state, or a page with all its states; '*' is every page
   change: The main button is blue
   why: The new brand colour
 ```
 
 The check fails on a difference that no new file declares, a page that doesn't open, and a declared page that doesn't
-exist. `.visual/report/summary.md` lists every change with its pictures (`main`, this branch, the changed pixels in
-red), the biggest first, and what `main` has and the branch dropped: pages, languages and themes. Look at the declared
-and new ones too: a declaration also covers what you didn't mean to change. "Not compared" lists the pages that didn't
-open, and errors outside the pages, such as a server that didn't start.
+exist. `.visual/report/summary.md` shows each different change once, as a picture (`main`, this branch, the changed
+pixels in red), the biggest first, and names the other views and pages that have only changes already listed. It also
+lists what `main` has and the branch dropped: pages, languages and themes. Look at the declared and new ones too: a
+declaration also covers what you didn't mean to change. "Not compared" lists the pages that didn't open, and errors
+outside the pages, such as a server that didn't start.
 
 ## A UI library
 

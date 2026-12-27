@@ -14,12 +14,13 @@ it('shows every place once, and skips only a place it already showed', () => {
   onTestFinished(() => log.mockRestore());
 
   const report = new ComparisonReport();
-  const compared = (screen: string, places: string[], pixels: number) =>
+  const compared = (title: string, places: string[], pixels: number) => {
+    const [screen, view] = title.split(': ');
     report.onTestEnd(
-      { title: `${screen}: phone en` } as TestCase,
+      { title } as TestCase,
       {
         annotations: [
-          { type: COMPARED, description: JSON.stringify({ screen, view: 'phone en' }) },
+          { type: COMPARED, description: JSON.stringify({ screen, view }) },
           { type: RESULT, description: JSON.stringify({ kind: 'undeclared', pixels, places }) },
         ],
         attachments: places.map((key) => ({
@@ -29,15 +30,19 @@ it('shows every place once, and skips only a place it already showed', () => {
         })),
       } as unknown as TestResult,
     );
-  compared('home/default', ['button', 'footer'], 900);
-  compared('terms/default', ['footer'], 100);
-  compared('help/default', ['title', 'footer'], 50);
+  };
+  compared('home/default: phone en', ['button', 'footer'], 900);
+  compared('home/default: phone en-XA', ['button'], 800);
+  compared('home/default: desktop en-XA', ['footer'], 700);
+  compared('terms/default: phone en', ['footer'], 100);
+  compared('help/default: phone en', ['title', 'footer'], 50);
   report.onEnd();
 
   const folder = '.visual/report';
   expect(readFileSync(join(folder, 'summary.md'), 'utf8')).toContain(
     `- home/default, up to 900 pixels
   - phone en: home-default-phone-en.png, home-default-phone-en-2.png
+  - only changes already listed: phone en-XA, desktop en-XA
 - help/default, up to 50 pixels
   - phone en: help-default-phone-en.png
 - only changes already listed: terms/default

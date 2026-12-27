@@ -215,6 +215,17 @@ describe('visual/changes', () => {
     expect(findChange(changes, 'home/default')).toBeUndefined();
   });
 
+  it('takes the name of a page for all its states', () => {
+    const { changes, problems } = readChanges(
+      folder({ 'changes/a.yaml': '- { screens: [sign-in], change: a, why: b }' }),
+      undefined,
+      [...ids, 'sign-in-help/default'],
+    );
+    expect(problems).toEqual([]);
+    expect(findChange(changes, 'sign-in/default')).toBeDefined();
+    expect(findChange(changes, 'sign-in-help/default')).toBeUndefined();
+  });
+
   it.each([
     [
       'a screen that does not exist',
