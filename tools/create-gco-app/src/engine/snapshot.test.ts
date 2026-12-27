@@ -198,6 +198,16 @@ describe('website component templates', () => {
     expect(output).toContain('test.dev');
   });
 
+  // The heading, the page title and the installed app's name: what a visitor reads is the project, not its folder.
+  it("names the website after the project, not the component's folder", async () => {
+    const website = path.join(TEMPLATES_DIR, 'components/website');
+    const read = async (file: string): Promise<unknown> =>
+      JSON.parse(await renderTemplate(path.join(website, file), fixtureContext));
+
+    expect(await read('package.json.eta')).toMatchObject({ config: { PROJECT_NAME: 'test-project' } });
+    expect(await read('public/site.webmanifest.eta')).toMatchObject({ name: 'test-project', short_name: 'test-project' });
+  });
+
   it('renders @galanov-and-co/i18n as a catalog dependency', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/website/package.json.eta');
     const output = await renderTemplate(tplPath, fixtureContext);

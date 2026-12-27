@@ -10,6 +10,7 @@ import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales
 import { SEO_LENGTH_LANGUAGE } from '../../src/i18n/seo-thresholds.ts';
 import { validateSEOData } from '../../src/utils/seo.ts';
 import { servedPages } from '../served-pages.ts';
+import { findingLines } from './seo-findings.ts';
 import { loadConfig, type SeoValidationConfig } from './seo-validation.config.ts';
 import {
   parseSitemap,
@@ -223,6 +224,11 @@ function servedPath(file: string, distDir: string): string {
   return dir === '.' ? '' : `${dir}/`;
 }
 
+/** The address of a file under `dist/`: `/en/about/` for `en/about/index.html`. */
+function servedAddress(file: string, distDir: string): string {
+  return `/${relative(distDir, file).split(sep).join('/')}`.replace(/\/index\.html$/, '/');
+}
+
 /**
  * Check if text matches any placeholder patterns
  */
@@ -420,6 +426,7 @@ export function colorize(text: string, color: keyof typeof colors, useColors: bo
 function formatResults(
   results: SEOValidationResult[],
   config: SeoValidationConfig,
+  distDir: string,
 ): ValidationSummary {
   const startTime = Date.now();
   const useColors = config.reporting.coloredOutput;
@@ -436,57 +443,27 @@ function formatResults(
     const hasIssues = result.issues.length > 0;
     const hasWarnings = result.warnings.length > 0;
 
-    if (hasIssues || hasWarnings) {
-      console.log(colorize(`📄 ${result.file}`, 'cyan', useColors));
-
-      if (result.title) {
-        console.log(`   Title: "${result.title}"`);
-      }
-
-      if (result.description) {
-        const truncatedDesc =
-          result.description.length > 80
-            ? `${result.description.substring(0, 80)}...`
-            : result.description;
-        console.log(`   Description: "${truncatedDesc}"`);
-      }
-
-      if (hasIssues) {
-        filesWithIssues++;
-        result.issues.forEach((issue) => {
-          console.log(colorize(`   ❌ ${issue}`, 'red', useColors));
-          totalIssues++;
-        });
-      }
-
-      if (hasWarnings) {
-        filesWithWarnings++;
-        result.warnings.forEach((warning) => {
-          console.log(colorize(`   ⚠️  ${warning}`, 'yellow', useColors));
-          totalWarnings++;
-        });
-      }
-
-      // Additional info
-      if (result.totalImages !== undefined) {
-        const altStatus =
-          result.imagesWithoutAlt === 0
-            ? colorize('✅ All images have alt attributes', 'green', useColors)
-            : colorize(
-                `⚠️  ${result.imagesWithoutAlt}/${result.totalImages} images missing alt`,
-                'yellow',
-                useColors,
-              );
-        console.log(`   Images: ${altStatus}`);
-      }
-
-      if (result.structuredData) {
-        console.log(colorize('   ✅ Structured data found', 'green', useColors));
-      }
-
-      console.log('');
-    }
+    if (hasIssues) filesWithIssues++;
+    if (hasWarnings) filesWithWarnings++;
+    totalIssues += result.issues.length;
+    totalWarnings += result.warnings.length;
   }
+
+  // A mistake every language repeats is one line; the JSON report lists it for each page.
+  const pages = results.map((result) => ({
+    ...result,
+    address: servedAddress(result.file, distDir),
+  }));
+  for (const line of findingLines(pages, { root: COMPONENT_ROOT, locales: LOCALES })) {
+    console.log(
+      line.kind === 'issue'
+        ? colorize(`❌ ${line.text}`, 'red', useColors)
+        : colorize(`⚠️  ${line.text}`, 'yellow', useColors),
+    );
+    console.log(`   ${line.pages}`);
+    if (line.about !== undefined) console.log(`   ${line.about}`);
+  }
+  console.log('');
 
   // Summary
   console.log(colorize('━'.repeat(60), 'blue', useColors));
@@ -649,7 +626,7 @@ export async function runSEOValidation(): Promise<ValidationSummary> {
   results.push(sitemap);
 
   // Display results and get summary
-  const summary = formatResults(results, config);
+  const summary = formatResults(results, config, distDir);
 
   // Save results to files
   await saveResults(results, summary, config);

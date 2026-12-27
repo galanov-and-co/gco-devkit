@@ -4,7 +4,7 @@
   "type": "module",
   "version": "0.0.0",
   "config": {
-    "PROJECT_NAME": "<%= it.componentName %>",
+    "PROJECT_NAME": "<%= it.projectName %>",
     "PROD_SITE_URL": "https://<%= it.websiteHost(it.componentName).host %>",
     "STAGING_SITE_URL": "https://<%= it.websiteHost(it.componentName).stagingHost %>"
   },

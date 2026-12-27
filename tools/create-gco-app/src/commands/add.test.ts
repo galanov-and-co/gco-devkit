@@ -126,7 +126,7 @@ const CODEGEN_NOTICE =
 async function warnedBy(verb: string, name: string, result: Partial<AddComponentResult>): Promise<string> {
   vi.mocked(addComponent).mockResolvedValueOnce({
     projectRoot: '/p',
-    component: { type: verb, name, path: name },
+    component: { type: verb, name, path: `${verb}/${name}` },
     scaffoldedFiles: [],
     workflowFiles: [],
     rebasedFiles: [],
@@ -180,7 +180,7 @@ describe('add — the codegen notice on stderr', () => {
   it('a starter smoke test that was edited: named as left alone, with what to do', async () => {
     expect(await warnedBy('website', 'main', { smokeTest: 'kept' })).toBe(
       '\nLeft as it is, since you had edited it: bring it up to date with the new website by hand.\n' +
-        '  e2e/smoke.e2e.test.ts\n',
+        `  e2e/smoke.e2e.test.ts\n\n${brandingNotice('main')}\n`,
     );
   });
 
@@ -197,11 +197,30 @@ describe('add — the codegen notice on stderr', () => {
   });
 
   it('a website in a project with a Go service: codegen, for the new caller', async () => {
-    expect(await warnedBy('website', 'admin', { openapiConfigChanged: true })).toBe(`\n${CODEGEN_NOTICE}\n`);
+    expect(await warnedBy('website', 'admin', { openapiConfigChanged: true })).toBe(
+      `\n${CODEGEN_NOTICE}\n\n${brandingNotice('admin')}\n`,
+    );
   });
 
-  it('a website in a project with no Go service or Worker: nothing', async () => {
-    expect(await warnedBy('website', 'admin', {})).toBe('');
+  it('a mobile app in a project with no Go service or Worker: nothing', async () => {
+    expect(await warnedBy('mobile', 'app', {})).toBe('');
+  });
+});
+
+/** The notice every new website brings: `gco-doctor` refuses the first push until these are replaced. */
+const brandingNotice = (name: string): string =>
+  `Replace before the first push, or gco-doctor refuses it:\n` +
+  `  website/${name}/public/: the logos (logo.svg, logo.png) and the favicons\n` +
+  `  website/${name}/public/site.webmanifest: the colour, __PLACEHOLDER_THEME_COLOR__\n` +
+  `  i18n/en.json: the description, seo.home.description, if it is still the placeholder`;
+
+describe('add — what a new website must replace, on stderr', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('a website: the logos, the colour and the description, one line each', async () => {
+    expect(await warnedBy('website', 'main', {})).toBe(`\n${brandingNotice('main')}\n`);
   });
 });
 
