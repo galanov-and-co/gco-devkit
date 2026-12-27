@@ -15,4 +15,5 @@ runs:
           exit 0
         fi
         version="$(cd tools/create-gco-app && node -e 'const y=require("yaml");const f=require("node:fs");process.stdout.write(y.parse(f.readFileSync(process.argv[1],"utf8")).catalog["@playwright/test"])' dependencies/pnpm/pnpm-workspace.yaml)"
-        npx --yes "playwright@${version}" install --with-deps chromium
+        # Outside the checkout: npx takes a hoisted copy of the same version for installed, and finds no command there.
+        (cd "${RUNNER_TEMP}" && npx --yes "playwright@${version}" install --with-deps chromium)
