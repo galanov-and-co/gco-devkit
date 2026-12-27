@@ -102,6 +102,57 @@ createTsConfig(globals.node, import.meta.dirname, {}, {plugin: localRules, platf
 Creates the test file config with the custom plugin; `local/no-physical-direction-class` is off in it, even over
 a source block for the same files.
 
+## Plain CSS Websites and UI Libraries
+
+`@galanov-and-co/config-eslint/ui` adds the component rules to a project's existing ESLint configuration. Spread one of
+these in before `prettierConfig`:
+
+```javascript
+import {createUiLibraryConfig, createWebsiteUiConfig} from '@galanov-and-co/config-eslint/ui';
+
+// website/web/eslint.config.js
+...createWebsiteUiConfig({
+  uiLibrary: '@packages/ui-library',
+  approvedPackages: ['cally'],
+  nonUiPackages: ['astro-seo'],
+}),
+
+// packages/ui-library/eslint.config.js
+...createUiLibraryConfig({approvedPackages: ['cally']}),
+```
+
+`approvedPackages` is the same list in both: the open source packages the UI library may use, none by default. The
+website needs it to recognise them. `@galanov-and-co/headless-components` is always on it.
+
+`nonUiPackages` lists what `.astro` and `.svelte` files may import besides the UI library and the framework: packages that
+aren't UI, such as translations or search tags. None by default. Plain `.ts` files may import other packages, but not
+their style sheets. Type imports are free.
+
+| Reported | In | Use instead |
+| -------- | -- | ----------- |
+| an import of an approved or headless package | website | the component from the UI library |
+| an import of a package on neither list, in `.astro` and `.svelte`; its style sheet in any file | website | the component from the UI library; `nonUiPackages` if it isn't UI |
+| an import of the whole UI library, or its component exported again | website | the component's own file: `@packages/ui-library/button` |
+| a relative path that leaves the package | website | the package's name |
+| an import of a plain `.css` file that isn't the UI library's | website | the page's own `<style>` or a `.module.css` file |
+| `<button>`, `<input>` (not hidden), `<select>`, `<textarea>`, `<dialog>` | website | the component from the UI library |
+| `<style is:global>` | website | a change of the component |
+| `<style is:inline>`, except for the order of the layers | website | a normal `<style>` |
+| `style="…"`, `style={…}` and `style:…` that set more than custom properties | both | the CSS |
+| an import from outside the library, or of a package that is not approved | UI library | a property; an approved package |
+| `.astro` markup that is not accessible | both | see the rule's message |
+| an exception without a reason, or no longer needed | both | `-- <reason>` after the rule's name, or no exception |
+
+Stories, tests and settings of a UI library may import dev tools. Accessibility of Svelte markup is checked by Svelte's own
+compiler. The component rules are named `gco-ui/…`, so a project's own `no-restricted-imports` and `no-restricted-syntax`
+stay as they are.
+
+Needs ESLint 10 and, next to the packages above, `eslint-plugin-astro`, `eslint-plugin-svelte`,
+`eslint-plugin-jsx-a11y` and `@eslint-community/eslint-plugin-eslint-comments`. A project that doesn't import
+`config-eslint/ui` needs none of them. The install warns that `eslint-plugin-jsx-a11y` doesn't list ESLint 10 yet; it
+works all the same. Turn on [`directComponents`](../../packages/eslint-rules/README.md#module-boundary-rule)
+of `module-boundary` too.
+
 ## eslint-plugin-import-x 4.18: parent imports before siblings
 
 The configs keep `alphabetize` on the shared `['parent', 'sibling', 'index']` group. From eslint-plugin-import-x 4.18.0

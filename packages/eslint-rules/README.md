@@ -226,6 +226,7 @@ Covers `ImportDeclaration`, `ExportNamedDeclaration` (re-exports), and `ExportAl
 | --------------------- | ---------- | ----------- | ----------------------------------------------------------------------------- |
 | `modulesDir`          | `string`   | `"modules"` | Directory name under `src/` containing modules                                |
 | `allowedInfraModules` | `string[]` | `[]`        | Infrastructure modules that others may depend on (barrel-only still enforced) |
+| `directComponents`    | `boolean`  | `false`     | `.astro` and `.svelte` files: import directly, never list in an index file    |
 
 **Examples:**
 
@@ -238,6 +239,17 @@ import { OrderSummary } from "@/modules/orders/components/OrderSummary"; // Erro
 
 // valid: intra-module relative import
 import { formatDate } from "../utils/date";
+```
+
+For websites, turn on `directComponents`: an index file loads the CSS of every component it lists. A component then comes
+from its own file, and any index file inside a module that lists one is an error.
+
+```typescript
+// valid: a component from its own file
+import OrderCard from "@/modules/orders/components/OrderCard.astro";
+
+// invalid in src/modules/orders/index.ts
+export { default as OrderCard } from "./components/OrderCard.astro"; // Error
 ```
 
 **Configuration:**

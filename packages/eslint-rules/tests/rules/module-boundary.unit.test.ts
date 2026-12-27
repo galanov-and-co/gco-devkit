@@ -2,6 +2,7 @@
  * Tests for module-boundary rule
  */
 
+import * as tsParser from "@typescript-eslint/parser";
 import { RuleTester } from "eslint";
 
 import rule from "../../dist/plugin/rules/module-boundary.js";
@@ -356,6 +357,76 @@ defaultsRuleTester.run("module-boundary with defaults", rule, {
           },
         },
       ],
+    },
+  ],
+});
+
+const direct = [{ directComponents: true }];
+const component = "@/modules/billing/components/Plan.astro";
+const useComponent = (path: string) => `import Plan from '${path}';`;
+
+ruleTester.run("module-boundary with directComponents", rule, {
+  valid: [
+    {
+      code: useComponent(component),
+      filename: "/project/src/pages/index.astro",
+      options: direct,
+    },
+    {
+      code: useComponent("@/modules/billing/components/Plan.svelte"),
+      filename: "/project/src/modules/orders/Order.svelte",
+      options: direct,
+    },
+    // An index file still lists everything else
+    {
+      code: reExport("./lib/plans"),
+      filename: "/project/src/modules/billing/index.ts",
+      options: direct,
+    },
+    // A type loads no CSS
+    {
+      code: "export type { Props } from './components/Plan.astro';",
+      filename: "/project/src/modules/billing/index.ts",
+      languageOptions: { parser: tsParser },
+      options: direct,
+    },
+    // Without the option, an index file may list a component
+    {
+      code: "export { default as Plan } from './components/Plan.astro';",
+      filename: "/project/src/modules/billing/index.ts",
+    },
+  ],
+  invalid: [
+    // A component listed in an index file, so also one imported through it
+    ...[
+      "export { default as Plan } from './components/Plan.astro';",
+      "export * from './components/Plan.svelte';",
+      "import Plan from './components/Plan.astro'; export { Plan };",
+    ].map((code) => ({
+      code,
+      filename: "/project/src/modules/billing/index.ts",
+      options: direct,
+      errors: [{ messageId: "componentInIndex" }],
+    })),
+    // An index file deeper in the module
+    {
+      code: "export { default as Plan } from './Plan.astro';",
+      filename: "/project/src/modules/billing/components/index.ts",
+      options: direct,
+      errors: [{ messageId: "componentInIndex" }],
+    },
+    // Everything that is not a component still goes through the index file
+    {
+      code: imp("@/modules/billing/lib/plans"),
+      filename: "/project/src/pages/index.astro",
+      options: direct,
+      errors: [{ messageId: "deepImport" }],
+    },
+    // Without the option, a component goes through the index file too
+    {
+      code: useComponent(component),
+      filename: "/project/src/pages/index.astro",
+      errors: [{ messageId: "deepImport" }],
     },
   ],
 });
