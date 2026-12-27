@@ -1,6 +1,6 @@
 /**
  * Each rule of the `website` and `ui-library` entries reports its planted mistake, goes quiet once it is switched
- * off, and leaves the good examples alone. Runs on Stylelint 18, which this folder installs beside the parent's 17.
+ * off, and leaves the good examples alone.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,16 +8,16 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import stylelint from 'stylelint';
 
-import uiLibrary from '../ui-library.js';
-import website from '../website.js';
+import uiLibrary from './ui-library.js';
+import website from './website.js';
 
-const options = { tokens: 'fixtures/tokens.css' };
+const options = { tokens: 'test-fixtures/tokens.css' };
 const entries = { library: uiLibrary(options), page: website(options) };
 
 async function lint(config, code, name = 'sample.css') {
   const { results } = await stylelint.lint({
     code,
-    codeFilename: join(import.meta.dirname, 'fixtures', name),
+    codeFilename: join(import.meta.dirname, 'test-fixtures', name),
     config,
     configBasedir: import.meta.dirname,
   });
@@ -379,7 +379,7 @@ describe('good files', () => {
     ['page', 'Theme.astro'],
   ]) {
     test(file, async () => {
-      const code = readFileSync(join(import.meta.dirname, 'fixtures', file), 'utf8');
+      const code = readFileSync(join(import.meta.dirname, 'test-fixtures', file), 'utf8');
       assert.deepEqual(list(await lint(entries[entry], code, file)), []);
     });
   }
