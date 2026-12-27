@@ -82,7 +82,7 @@ describe('the shared UI library', () => {
     expect(await wiring()).toEqual(WIRED);
   });
 
-  it('stays out of a project whose websites came before it', async () => {
+  it('stays out of a project that has taken it out', async () => {
     await create({ website: ['main'] });
     await rm(library(''), { recursive: true });
     await rm(path.join(root, CI));
