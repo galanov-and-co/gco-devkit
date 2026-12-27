@@ -5,7 +5,7 @@ interface Settings {
   /** The folder `visual:build` writes. */
   build: string;
   /**
-   * A command that serves the folder in `$BUILD` at the port in `$PORT`, such as `vite preview --outDir $BUILD --port $PORT`.
+   * A command that serves the folder in `$BUILD` at the port in `$PORT`, such as `node visual/serve.ts $BUILD $PORT`.
    * `$BASE` is the base path of that build, or `/`.
    */
   serve: string;

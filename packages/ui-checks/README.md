@@ -46,7 +46,8 @@ import { checks } from './checks.ts';
 pageCheck(checks);
 ```
 
-The checks serve two builds at once. Without `--ignore-lock` (since Astro 7.3), `astro preview` allows one per project.
+The checks serve two builds at once. Without `--ignore-lock` (since Astro 7.3), `astro preview` allows one per project,
+and so does `vite preview` without `--bypass-lock` (since Vite 8.4; an older one refuses the flag).
 A script of your own works too: `node visual/serve.ts $BUILD $PORT`. The checks refuse a command without `$BUILD`, and
 before the tests they read a file they write into each build, `ui-checks-build.txt`, from its server, to be sure that
 each serves its own.
@@ -141,7 +142,7 @@ export const checks: Checks = {
   screens: 'stories',
   themes: ['light', 'dark'], // the main one first
   build: 'storybook-static',
-  serve: 'vite preview --outDir $BUILD --port $PORT --host 127.0.0.1 --strictPort',
+  serve: 'vite preview --outDir $BUILD --port $PORT --host 127.0.0.1 --strictPort --bypass-lock',
 };
 ```
 
