@@ -25,6 +25,7 @@ export async function initOffer(table: string, root: ParentNode): Promise<void> 
   if (row === null) return;
   const slot = <E extends HTMLElement>(name: string): E =>
     offer.querySelector<E>(`[data-lang-offer-${name}]`)!;
+  offer.setAttribute('aria-busy', 'true');
   try {
     const response = await fetch(`${offer.dataset['langOffer']}/${tag}.json`);
     if (!response.ok) return;
@@ -47,5 +48,7 @@ export async function initOffer(table: string, root: ParentNode): Promise<void> 
     offer.hidden = false;
   } catch {
     // Offline, blocked or not JSON: no offer.
+  } finally {
+    offer.removeAttribute('aria-busy');
   }
 }
