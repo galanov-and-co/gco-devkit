@@ -64,6 +64,11 @@ not-found: { path: /nowhere, status: 404 }`),
   it.each([
     ['a misspelt setting', 'home: { path: /, state: [long] }', 'unknown setting state'],
     ['a missing path', 'home: { states: [long] }', 'needs a path'],
+    [
+      'a name that reads like a state',
+      'account/security: { path: /a }',
+      "can't have a / in its name",
+    ],
   ])('refuses %s', (_, text, message) => {
     expect(() => read(text)).toThrow(message);
   });

@@ -44,6 +44,8 @@ export function readPages(file: string): Screen[] {
     if (unknown.length)
       throw new Error(`${file}: ${name} has the unknown setting ${unknown.join(', ')}`);
     if (!path?.startsWith('/')) throw new Error(`${file}: ${name} needs a path that starts with /`);
+    // `account` in a change file covers `account/default`, so it would cover a page `account/security` too.
+    if (name.includes('/')) throw new Error(`${file}: ${name} can't have a / in its name`);
     return states.map((entry) => {
       const [state, query] =
         typeof entry === 'string'
