@@ -53,6 +53,10 @@
       "types": "./dist/picker/index.d.ts",
       "default": "./dist/picker/index.js"
     },
+    "./pseudo": {
+      "types": "./dist/pseudo/index.d.ts",
+      "default": "./dist/pseudo/index.js"
+    },
     "./formatjs-data/*": "./vendor/formatjs-data/*"
   },
   "files": [
