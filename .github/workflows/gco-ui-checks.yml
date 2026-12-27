@@ -1,0 +1,208 @@
+name: UI Checks
+
+# The browser checks of @galanov-and-co/ui-checks for one website or UI library: page check, comparison with `main`,
+# and the project's component browser tests. Its README says which files and scripts the project needs.
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: 'Folder of the website or UI library, e.g. `website/web`. One call per folder.'
+        required: true
+        type: string
+      shards:
+        description: 'How many machines share the pages, 1 to 4. Above 1, a last job joins their reports.'
+        required: false
+        type: number
+        default: 1
+      node-version:
+        required: false
+        type: string
+        default: '26.5.0'
+    secrets:
+      GH__CI__PACKAGES_R_TOKEN:
+        description: 'Reads the private `@galanov-and-co` packages at install.'
+        required: false
+
+permissions:
+  contents: read
+
+# Read by setup-node-pnpm, which can't read `secrets` itself.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
+
+# Keyed on the folder too, so the calls of one run don't cancel each other.
+concurrency:
+  group: ui-checks-${{ inputs.path }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # No heavy-CI gate, on purpose: a layout mistake nobody sees before the merge costs more than the run. Drafts skip it.
+  # HEAVY_CI_JOBS (acceptance/harness/heavy-ci-gate.ts) lists both jobs as `ungated`.
+  checks:
+    name: UI Checks
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # No CI history yet. Measured on two cores of a laptop: page check 292s, comparison 311s, twice that when every page
+    # differs. With setup, two builds and CI cores up to half as fast: at most 23 minutes, doubled and rounded up to 5.
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        # Any other number has no list, and GitHub refuses the empty matrix.
+        shard: ${{ fromJSON('[[],[1],[1,2],[1,2,3],[1,2,3,4]]')[inputs.shards] }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.path }}
+    env:
+      SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+    steps:
+      - name: Record runner identity
+        # Before the checkout, so the job's folder doesn't exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # A pull request is compared with its merge commit's first parent. A run started by hand is compared with the
+          # commit where its branch left `main`, which needs the history.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup browser
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
+        with:
+          working-directory: ${{ inputs.path }}
+
+      # Without these fonts Burmese and other letters are empty boxes, and the checks measure the boxes.
+      - name: Install fonts
+        run: sudo apt-get install --yes --no-install-recommends fonts-noto-core
+
+      - name: Build
+        id: build
+        run: pnpm visual:build
+
+      # From here on, a red step doesn't stop the next one.
+      - name: Page check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm exec playwright test page-check -c visual/playwright.config.ts --shard="$SHARD"
+
+      # Built on every run: the Actions cache is for GitHub-hosted runners only.
+      - name: Build main
+        id: build-main
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm exec ui-checks build-main
+
+      - name: Compare with main
+        if: ${{ !cancelled() && steps.build-main.outcome == 'success' }}
+        env:
+          REPORTER: ${{ inputs.shards > 1 && 'blob' || '' }}
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: .visual/blob
+        run: pnpm exec playwright test compare -c visual/playwright.config.ts --shard="$SHARD" ${REPORTER:+--reporter="$REPORTER"}
+
+      # The project's `test:components` script, if it has one.
+      - name: Component browser tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.shard == 1 }}
+        run: pnpm run --if-present test:components
+
+      - name: Derive artifact suffix
+        id: artifact
+        if: ${{ !cancelled() }}
+        env:
+          FOLDER: ${{ inputs.path }}
+        run: echo "suffix=$(printf '%s' "$FOLDER" | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Show the report on the run's page
+        if: ${{ !cancelled() && inputs.shards == 1 }}
+        run: if [ -f .visual/report/summary.md ]; then cat .visual/report/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload the report
+        if: ${{ !cancelled() && inputs.shards == 1 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-checks-report-${{ steps.artifact.outputs.suffix }}
+          path: ${{ inputs.path }}/.visual/report/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14
+
+      - name: Upload this machine's part of the report
+        if: ${{ !cancelled() && inputs.shards > 1 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-checks-part-${{ steps.artifact.outputs.suffix }}-${{ matrix.shard }}
+          path: ${{ inputs.path }}/.visual/blob/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 1
+
+  report:
+    name: UI Checks, joined report
+    needs: checks
+    if: >-
+      !cancelled() && inputs.shards > 1 &&
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # No CI history yet. The E2E suite's report job does the same work (checkout, install, join the parts) in 2m16s and
+    # has this budget.
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.path }}
+    steps:
+      - name: Record runner identity
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node & pnpm
+        uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Derive artifact suffix
+        id: artifact
+        env:
+          FOLDER: ${{ inputs.path }}
+        run: echo "suffix=$(printf '%s' "$FOLDER" | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Download the parts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ui-checks-part-${{ steps.artifact.outputs.suffix }}-*
+          path: ${{ inputs.path }}/.visual/blob
+          merge-multiple: true
+
+      - name: Join the parts
+        run: pnpm exec playwright merge-reports -c visual/playwright.config.ts .visual/blob
+
+      - name: Show the report on the run's page
+        run: cat .visual/report/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-checks-report-${{ steps.artifact.outputs.suffix }}
+          path: ${{ inputs.path }}/.visual/report/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
