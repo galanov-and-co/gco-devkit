@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 
-import type { Side } from './settings.ts';
+import { basePath, type Checks, type Side } from './settings.ts';
 
 /** One thing to open: a page in one state, or one story. */
 export interface Screen {
@@ -81,8 +81,9 @@ function readStories(build: string): Screen[] {
     .map(({ id }) => ({ id: id.replace('--', '/'), path: `/iframe.html?id=${id}&viewMode=story` }));
 }
 
-/** The address of a page in one language: `/sign-in` in German is `/de/sign-in`. */
-export const pageAddress = ({ path }: Screen, language: string): string => `/${language}${path}`;
+/** The address of a page in one language: `/sign-in` in German is `/de/sign-in`, below the base path of the site. */
+export const pageAddress = ({ path }: Screen, language: string, checks: Checks): string =>
+  `${basePath(checks)}/${language}${path}`;
 
 /** The address of a story, with its text and theme. */
 export const storyAddress = ({ path }: Screen, text: string, theme: string): string =>

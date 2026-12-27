@@ -49,7 +49,11 @@ pageCheck(checks);
 The checks serve two builds at once. Without `--ignore-lock` (since Astro 7.3), `astro preview` allows one per project.
 A script of your own works too: `node visual/serve.ts $BUILD $PORT`. The checks refuse a command without `$BUILD`, and
 before the tests they read a file they write into each build, `ui-checks-build.txt`, from its server, to be sure that
-each serves its own. The site has to be served from `/`: one with a base path isn't supported.
+each serves its own.
+
+A site below a base path needs `base: '/admin'` and `build: 'dist/admin'`, the same as `base` and `outDir` in
+`astro.config.ts`, and `--base $BASE` in `serve`: then a build of `main` from before the site moved there is still served
+from its old path. `screens.yaml` leaves the base path out.
 
 `visual/compare.vrt.test.ts` calls `compareWithMain(checks)` and `visual/review-shots.e2e.test.ts` calls
 `reviewShots(checks)` in the same way. Keep the names of the test files: CI builds once and then runs

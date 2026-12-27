@@ -25,7 +25,7 @@ const BIN = join(PACKAGE, 'bin/ui-checks.js');
 type Files = Record<string, string>;
 
 const settingsFile = (settings: string) =>
-  `import type { Checks } from '${name}';\nexport const checks: Checks = { build: 'dist', serve: 'node ${PACKAGE}/tests/serve.ts $BUILD $PORT', ${settings} };`;
+  `import type { Checks } from '${name}';\nexport const checks: Checks = { build: 'dist', serve: 'node ${PACKAGE}/tests/serve.ts $BUILD $PORT $BASE', ${settings} };`;
 
 /** A project in a repository of its own, set up as the README says, with `main` as the branch it is compared with. */
 class Project {
@@ -275,6 +275,23 @@ test.describe('pages', () => {
     );
     expect(list.output).toContain('home/default: small phone fr');
   });
+
+  test('a site that moves from the root to a base path is checked there and compared with the old one', () => {
+    const project = new Project(`screens: 'pages', languages: ['en']`, {
+      ...site({ '/': {} }),
+      'src/pages/[locale]/index.astro': '',
+      'visual/screens.yaml': 'home: { path: /, languages: [en] }',
+    });
+    project.git('switch', '--quiet', '-c', 'work');
+    project.write({
+      'visual/checks.ts': settingsFile(`screens: 'pages', languages: ['en'], base: '/main'`),
+    });
+    project.commit('work');
+    project.buildBoth();
+    const { output, failed } = project.playwright('test', 'compare', 'page-check');
+    expect(failed, output).toBe(false);
+    expect(output).toContain('The same: 2');
+  });
 });
 
 test('on GitHub, main is the first parent of the merge, and a main without checks makes every screen new', () => {
@@ -305,7 +322,7 @@ test('on GitHub, main is the first parent of the merge, and a main without check
 
 test('refuses a server that serves another build than its own', () => {
   const project = new Project(
-    `screens: 'pages', languages: ['en'], serve: 'node ${PACKAGE}/tests/serve.ts dist $PORT # not $BUILD'`,
+    `screens: 'pages', languages: ['en'], serve: 'node ${PACKAGE}/tests/serve.ts dist $PORT $BASE # not $BUILD'`,
     { ...site({ '/': {} }), 'visual/screens.yaml': 'home: { path: /, languages: [en] }' },
   );
   project.buildBoth();
@@ -316,7 +333,7 @@ test('refuses a server that serves another build than its own', () => {
 
 test('the report names a server that does not start, on one machine and in the joined report', () => {
   const project = new Project(
-    `screens: 'pages', languages: ['en'], serve: 'test -z "$BROKEN" && node ${PACKAGE}/tests/serve.ts $BUILD $PORT'`,
+    `screens: 'pages', languages: ['en'], serve: 'test -z "$BROKEN" && node ${PACKAGE}/tests/serve.ts $BUILD $PORT $BASE'`,
     { ...site({ '/': {} }), 'visual/screens.yaml': 'home: { path: / }' },
   );
   project.buildBoth();

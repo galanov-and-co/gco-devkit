@@ -4,7 +4,10 @@ import { join } from 'node:path';
 interface Settings {
   /** The folder `visual:build` writes. */
   build: string;
-  /** A command that serves the folder in `$BUILD` at the port in `$PORT`, such as `vite preview --outDir $BUILD --port $PORT`. */
+  /**
+   * A command that serves the folder in `$BUILD` at the port in `$PORT`, such as `vite preview --outDir $BUILD --port $PORT`.
+   * `$BASE` is the base path of that build, or `/`.
+   */
   serve: string;
   /** Fonts the styles name on purpose although the project doesn't ship them, because visitors have them. */
   systemFonts?: string[];
@@ -18,6 +21,8 @@ export type Checks = Settings &
         screens: 'pages';
         /** The languages of the site, without `en-XA` and `ar-XB`. */
         languages: string[];
+        /** The path the whole site is below, such as `/admin`, if it isn't served from `/`. */
+        base?: string;
       }
     | {
         /** The stories of a built Storybook, whose toolbar has the settings `text` and, for more than one theme, `theme`. */
@@ -26,6 +31,14 @@ export type Checks = Settings &
         themes: [string, ...string[]];
       }
   );
+
+/** What goes in front of every address: `/admin`, or nothing for a site served from `/`. */
+export function basePath(checks: Checks): string {
+  const base = (checks.screens === 'pages' && checks.base) || '/';
+  if (!base.startsWith('/'))
+    throw new Error(`"base" in ${SETTINGS_FILE} has to start with /: "${base}"`);
+  return base.replace(/\/$/, '');
+}
 
 export const hasOneTheme = (checks: Checks) =>
   checks.screens === 'stories' && checks.themes.length === 1;
