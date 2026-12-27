@@ -115,6 +115,9 @@ describe('gco-ui-checks.yml', () => {
     const whole = runStep('report', 'Name the missing parts', { SHARDS: '3' });
     expect([whole.page, whole.output]).toEqual(['', 'missing=\n']);
 
+    // Without a finished download nobody knows what is missing.
+    expect(step('report', 'Name the missing parts').if).toBeUndefined();
+
     const end = (RESULT: string, MISSING: string) => runStep('report', 'Every machine passed', { RESULT, MISSING }).status;
     expect(end('success', '')).toBe(0);
     expect(end('failure', '')).toBe(1);

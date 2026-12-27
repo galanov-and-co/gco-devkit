@@ -213,10 +213,10 @@ jobs:
           path: ${{ inputs.path }}/.visual/blob
           merge-multiple: true
 
-      # The joined report itself doesn't show that a part is missing.
+      # The joined report itself doesn't show that a part is missing. Only after a finished download: before it, every
+      # part would count as missing.
       - name: Name the missing parts
         id: parts
-        if: ${{ !cancelled() }}
         env:
           SHARDS: ${{ inputs.shards }}
         run: |
@@ -250,5 +250,5 @@ jobs:
           RESULT: ${{ needs.checks.result }}
           MISSING: ${{ steps.parts.outputs.missing }}
         run: |
-          echo "Machines: $RESULT. Missing parts:${MISSING:- none}"
+          echo "Machines: $RESULT.${MISSING:+ Missing parts:$MISSING}"
           [ "$RESULT" = success ] && [ -z "$MISSING" ]
