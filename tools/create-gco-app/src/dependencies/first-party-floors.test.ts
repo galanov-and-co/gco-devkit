@@ -100,6 +100,12 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '4.4.0',
+    because: "the UI library's Storybook imports `@galanov-and-co/i18n/pseudo`, from 4.4.0",
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:

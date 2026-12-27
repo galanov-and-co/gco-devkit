@@ -36,7 +36,7 @@
 
     @media (hover: hover) {
       &:hover {
-        text-decoration: none;
+        color: inherit; /* the underline stays: colour alone doesn't mark a link */
       }
     }
   }
