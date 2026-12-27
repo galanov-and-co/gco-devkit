@@ -9,7 +9,7 @@
   "packages/eslint-rules": "5.0.0",
   "packages/failed-queue": "0.1.0",
   "packages/headless-components": "0.1.0",
-  "packages/i18n": "4.3.0",
+  "packages/i18n": "4.4.0",
   "packages/openapi-toolkit": "4.0.4",
   "packages/issues": "3.2.3",
   "packages/llm": "0.3.4",
