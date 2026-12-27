@@ -40,6 +40,9 @@ const { rows, matchTable, label, searchLabel, emptyText } = Astro.props;
   class={styles.panel}
 >
   <Field label={searchLabel} type="search" autocomplete="off" data-lang-search />
+  <p role="status" hidden data-lang-empty>
+    {emptyText}
+  </p>
   <ul data-lang-list class={styles.list}>
     {rows.map(({ tag, own, name, nameLang, dir, href, current }) => (
       <li>
@@ -57,9 +60,6 @@ const { rows, matchTable, label, searchLabel, emptyText } = Astro.props;
       </li>
     ))}
   </ul>
-  <p role="status" hidden data-lang-empty>
-    {emptyText}
-  </p>
 </div>
 
 <script>
