@@ -98,8 +98,6 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'imports `jsdom`, and its subject imports `es-module-lexer`',
   'templates/components/website/src/i18n/format.unit.test.ts':
     'imports `@galanov-and-co/i18n`, which is a generated website runtime dependency and is intentionally not installed in devkit',
-  'templates/components/website/scripts/a11y/config-manager.unit.test.ts':
-    'its subject `config-manager.ts` imports `zod`, a generated website runtime dependency',
   'templates/components/worker/http/tests/middleware/error-handler.unit.test.ts':
     'imports `tests/helpers/test-env.ts`, which imports `cloudflare:test` and `cloudflare:workers` (the ' +
     '@cloudflare/vitest-plugin runtime), and `hono`, a generated Worker runtime dependency',
@@ -127,8 +125,6 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/worker/i18n/http/tests/i18n/request.unit.test.ts':
     'imports `cloudflare:workers` (the @cloudflare/vitest-plugin runtime) and `src/i18n/locales.ts`, which ' +
     '`gco-i18n sync` writes in the generated project',
-  'templates/components/website/scripts/a11y/check-accessibility.unit.test.ts':
-    'keeps the real `ConfigLoadError` from `config-manager.ts`, which imports `zod`, a generated website runtime dependency',
   'templates/components/website/src/locale-router.unit.test.ts':
     'imports `src/i18n/component-root.ts`, which the scaffolder renders from its `.eta`, and ' +
     '`src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
@@ -136,16 +132,13 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     'its subject `src/middleware.ts` imports the `astro:middleware` virtual module, which only Astro resolves',
   'templates/components/website/scripts/i18n/assert-build.unit.test.ts':
     'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
-  'templates/components/website/src/i18n/fonts.unit.test.ts':
-    'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
-  'templates/components/website/src/i18n/self-hosted-fonts.unit.test.ts':
-    'its subject imports `@fontsource/*` CSS through Vite `?url`, and the packages are generated website ' +
-    'dependencies',
   'templates/components/website/src/i18n/seo-thresholds.unit.test.ts':
     "reads the product's `i18n/en.json`, which exists only at a generated project's root",
   'templates/components/website/src/i18n/offer.unit.test.ts':
     'imports `src/i18n/locales.ts` and `src/i18n/picker-table.ts`, which `gco-i18n sync` writes in the generated ' +
     'project, and `@galanov-and-co/i18n`, a generated website runtime dependency',
+  'templates/components/website/src/i18n/pseudo-assets.unit.test.ts':
+    'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
   'templates/components/website/src/i18n/served-locale.unit.test.ts':
     'its subject imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
   'templates/components/website/scripts/served-pages.unit.test.ts':

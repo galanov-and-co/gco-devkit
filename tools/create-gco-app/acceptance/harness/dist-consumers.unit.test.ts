@@ -204,7 +204,6 @@ describe('the website template, read rather than described', () => {
     // chain such as `build` runs no module and is not.
     expect(scan.examined).toEqual([
       'worker:bundle',
-      'a11y',
       'performance:page-weight',
       'performance:psi',
       'seo:check',
@@ -215,15 +214,13 @@ describe('the website template, read rather than described', () => {
   });
 
   // LIMITATION, asserted as what it is (the rule reads the module a script names,
-  // and only that module). `seo:check` and `a11y` both read `dist/` — through
-  // `seo-validation.ts`, which reaches it through `served-pages.ts`, and
-  // `server-manager.ts`, which their CLIs import — and the rule calls neither a
-  // reader. Neither sits in the `quality:local` chain the caller orders, so the
-  // gap reddens nothing today; this row says so.
-  it('does NOT recognise seo:check or a11y, whose dist literal sits in an imported helper', async () => {
+  // and only that module). `seo:check` reads `dist/` through `seo-validation.ts`,
+  // which reaches it through `served-pages.ts`, and the rule does not call it a
+  // reader. It is not in the `quality:local` chain the caller orders, so the gap
+  // reddens nothing today; this row says so.
+  it('does NOT recognise seo:check, whose dist literal sits in an imported helper', async () => {
     for (const chain of [
       ['scripts/seo/seo-validation-cli.ts', 'scripts/seo/seo-validation.ts', 'scripts/served-pages.ts'],
-      ['scripts/a11y/check-accessibility.ts', 'scripts/a11y/server-manager.ts'],
     ] as const) {
       const reader = chain[chain.length - 1]!;
       for (const [importer, imported] of chain.slice(0, -1).map((file, i) => [file, chain[i + 1]!] as const)) {

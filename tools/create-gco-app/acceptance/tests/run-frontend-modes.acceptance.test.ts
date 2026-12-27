@@ -40,9 +40,9 @@
  *  |        | `performance:page-weight`,     | Worker's page of every served   |
  *  |        | `seo:check`, with `.astro/`    | language; `test:build` ran >0   |
  *  |        | removed (CI gets only `dist/`) | tests                           |
- *  | ssr    | `.lighthouserc.cjs`,           | both start `astro preview` on   |
- *  |        | `playwright.vrt.config.ts`     | the port they read; no          |
- *  |        | (loaded, no server started)    | `staticDistDir`                 |
+ *  | ssr    | `.lighthouserc.cjs` (loaded,   | starts `astro preview` on the   |
+ *  |        | no server started)             | port it reads; no               |
+ *  |        |                                | `staticDistDir`                 |
  *  | ssr    | `pnpm run deploy:staging       | exit 0; `cf` reached its dry-run|
  *  |        | --dry-run`                     | exit; the Build Output it read  |
  *  |        |                                | is the `staging` build, its     |
@@ -50,6 +50,8 @@
  *  |        |                                | routes; the assets root         |
  *  |        |                                | `_headers` holds the staging    |
  *  |        |                                | noindex rule                    |
+ *  | ssr    | `build:production`, `astro     | 200 per user-facing language;   |
+ *  |        | preview`                       | 404 for the pseudo-locales      |
  *
  * The static rows also hold the staging noindex rule at the assets root,
  * `dist/_headers`: `fullMultiStack` has several websites, so the build writes
@@ -94,7 +96,6 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   astroCheckSummary,
@@ -234,6 +235,16 @@ const astroDev = (port: number) => [
   String(port),
 ];
 
+const astroPreview = (port: number) => [
+  'astro',
+  'preview',
+  '--ignore-lock',
+  '--host',
+  '127.0.0.1',
+  '--port',
+  String(port),
+];
+
 /**
  * `astro dev` started twice, the first time on a cold dependency cache. Each
  * start serves every route whole and optimizes no dependency after it is up:
@@ -245,7 +256,6 @@ async function devTwice(
   cwd: string,
   mode: string,
   locales: readonly string[],
-  unserved: readonly string[] = [],
 ): Promise<void> {
   await runOrThrow(cwd, ['run', 'i18n:sync'], `${mode} i18n:sync`);
   await rm(path.join(cwd, 'node_modules/.vite'), { recursive: true, force: true });
@@ -253,7 +263,7 @@ async function devTwice(
     const served = await serveAndFetch({
       cwd,
       args: astroDev,
-      paths: routesFor([...locales, ...unserved]),
+      paths: routesFor(locales),
       followUp: ogPaths,
     });
     const label = `${mode} astro dev (${start})`;
@@ -265,7 +275,7 @@ async function devTwice(
     expect(reloadLines(served.output), `${label} reloaded:\n${served.output.slice(-4000)}`).toEqual(
       [],
     );
-    expectEveryRoute(label, served, locales, unserved);
+    expectEveryRoute(label, served, locales);
     expectOgImage(label, served);
   }
 }
@@ -385,11 +395,11 @@ async function expectServedPageChecks(cwd: string, locales: readonly string[]): 
 const ASTRO_PREVIEW = /\bastro preview\b.*--port (\S+)/;
 
 /**
- * Lighthouse and VRT, in SSR mode, start `astro preview` on the last build, not a static server on `dist/`. Each
- * config is loaded as its tool loads it; neither server is started.
+ * Lighthouse, in SSR mode, starts `astro preview` on the last build, not a static server on `dist/`. The config is
+ * loaded as Lighthouse loads it; no server is started.
  */
 async function expectWorkerServedConfigs(cwd: string): Promise<void> {
-  // Loaded from the parent directory, as the acceptance Lighthouse row requires the config: each must find its
+  // Loaded from the parent directory, as the acceptance Lighthouse row requires the config: it must find its
   // website's files beside itself, not in the current directory.
   const load = async (label: string, cmd: string, script: string): Promise<unknown> => {
     const result = await runCommand(cmd, ['-e', script], {
@@ -405,12 +415,6 @@ async function expectWorkerServedConfigs(cwd: string): Promise<void> {
     process.execPath,
     `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(cwd, '.lighthouserc.cjs'))}).ci.collect) + '\\n')`,
   )) as { staticDistDir?: string; startServerCommand?: string; url: string[] };
-  const vrt = (await load(
-    'playwright.vrt.config.ts',
-    path.join(cwd, 'node_modules/.bin/tsx'),
-    `import(${JSON.stringify(pathToFileURL(path.join(cwd, 'playwright.vrt.config.ts')).href)})` +
-      ".then((m) => process.stdout.write(JSON.stringify(m.default.webServer) + '\\n'))",
-  )) as { command: string; port: number };
   expect(lighthouse.staticDistDir, 'ssr Lighthouse still reads a static dist/').toBeUndefined();
   const lighthousePort = ASTRO_PREVIEW.exec(lighthouse.startServerCommand ?? '')?.[1];
   expect(
@@ -419,13 +423,9 @@ async function expectWorkerServedConfigs(cwd: string): Promise<void> {
   ).toBeDefined();
   for (const url of lighthouse.url)
     expect(new URL(url).port, `ssr Lighthouse URL ${url}`).toBe(lighthousePort);
-  expect(ASTRO_PREVIEW.exec(vrt.command)?.[1], `ssr VRT webServer.command: ${vrt.command}`).toBe(
-    String(vrt.port),
-  );
-  // Under a detected agent, Astro backgrounds a preview started without it, and Playwright reads that as an early exit.
-  expect(vrt.command, 'ssr VRT webServer.command').toContain('--ignore-lock');
+  // Under a detected agent, Astro backgrounds a preview started without it.
   expect(lighthouse.startServerCommand, 'ssr Lighthouse startServerCommand').toContain('--ignore-lock');
-  console.log(`[frontend-modes] ssr Lighthouse and VRT serve the build with astro preview`);
+  console.log(`[frontend-modes] ssr Lighthouse serves the build with astro preview`);
 }
 
 /**
@@ -648,15 +648,7 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           );
           const preview = await serveAndFetch({
             cwd,
-            args: (port) => [
-              'astro',
-              'preview',
-              '--ignore-lock',
-              '--host',
-              '127.0.0.1',
-              '--port',
-              String(port),
-            ],
+            args: astroPreview,
             paths: routesFor(locales),
             followUp: ogPaths,
           });
@@ -685,15 +677,9 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           );
           await expectNoFindingsOnSwitchedPackages(copy, cwd, before);
           await expectWebsiteGates(cwd);
-          // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
-          // routes answer 404.
-          const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');
-          const unserved = (await declaredLocales(cwd)).filter(
-            (locale) => !locales.includes(locale),
-          );
-          expect(unserved, 'no pseudo-locale to prove SSR mode leaves unserved').not.toEqual([]);
+          const locales = await declaredLocales(cwd);
           await expectAdapterVitePlugin(cwd);
-          await devTwice(cwd, 'ssr', locales, unserved);
+          await devTwice(cwd, 'ssr', locales);
           await build(cwd, 'ssr');
           // The Worker renders the pages: the build emits its Build Output, in the `development` mode the plain
           // build names, and no HTML document for any locale route, so a 200 below cannot be a prerendered asset.
@@ -713,20 +699,12 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           ).toContain('de');
           const worker = await serveAndFetch({
             cwd,
-            args: (port) => [
-              'astro',
-              'preview',
-              '--ignore-lock',
-              '--host',
-              '127.0.0.1',
-              '--port',
-              String(port),
-            ],
-            paths: routesFor([...locales, ...unserved]),
+            args: astroPreview,
+            paths: routesFor(locales),
             followUp: ogPaths,
             probes: SUGGESTION_PROBES,
           });
-          expectEveryRoute('ssr astro preview (built Worker)', worker, locales, unserved);
+          expectEveryRoute('ssr astro preview (built Worker)', worker, locales);
           expectOgImage('ssr astro preview (built Worker)', worker);
           await expectServerSuggestion(cwd, worker.probed);
           await expectWorkerServedConfigs(cwd);
@@ -775,6 +753,18 @@ describe('run — each website mode serves every locale route [gco-devkit#552]',
           );
           expect(headers, 'the assets root _headers').toContain(await stagingRule(cwd));
           expect(headers, "the adapter's own rules are kept").toContain('Cache-Control');
+
+          // Production leaves out the pseudo-locales, whose catalogs it does not upload.
+          await runOrThrow(cwd, ['run', 'build:production'], 'ssr build:production');
+          const userFacing = await declaredLocales(cwd, 'USER_FACING_LOCALES');
+          const pseudo = locales.filter((locale) => !userFacing.includes(locale));
+          expect(pseudo, 'the scaffold declares no pseudo-locale').not.toEqual([]);
+          const production = await serveAndFetch({
+            cwd,
+            args: astroPreview,
+            paths: routesFor([...userFacing, ...pseudo]),
+          });
+          expectEveryRoute('ssr production build', production, userFacing, pseudo);
         },
         { label: 'frontend-modes-ssr' },
       );

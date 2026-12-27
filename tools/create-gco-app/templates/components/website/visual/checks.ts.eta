@@ -1,0 +1,21 @@
+<% const site = it.websiteHost(it.componentName); -%>
+import type { Checks } from '@galanov-and-co/ui-checks';
+import { readFileSync } from 'node:fs';
+
+import { USER_FACING_LOCALES } from '../src/i18n/locales.ts';
+
+const fonts = readFileSync(new URL(import.meta.resolve('@packages/ui-library/fonts.css')), 'utf8');
+
+/** The build of `main` reads this file in a plain Node: import nothing here that needs the build. */
+export const checks: Checks = {
+  screens: 'pages',
+  languages: [...USER_FACING_LOCALES],
+  build: '.visual/branch/build', // as deep as the build of `main`: `serve` finds the config from both
+<% if (!site.atRoot) { -%>
+  base: '/<%= it.componentName %>',
+<% } -%>
+  // The font that `fonts.css` names first for each writing system: visitors have it, so nobody ships it.
+  systemFonts: [...fonts.matchAll(/--system-fonts: '([^']+)'/g)].map(([, name]) => name!),
+  serve:
+    'astro preview --root $BUILD --config ../../../astro.config.ts --outDir . --base $BASE --port $PORT --host 127.0.0.1 --ignore-lock',
+};

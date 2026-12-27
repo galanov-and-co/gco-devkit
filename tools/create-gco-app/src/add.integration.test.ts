@@ -657,24 +657,6 @@ describe('addComponent — a second website rebases the first', () => {
     expect(await readText(path.join(mainDir, 'public', 'robots.txt'))).toContain(
       '/main/sitemap-index.xml',
     );
-    const axe = (await readJson(path.join(mainDir, '.axe.json'))) as {
-      urls: { path: string }[];
-      axe: unknown;
-    };
-    expect(axe.urls.map((u) => u.path)).toEqual(['/main/en/']);
-    // The rebase rewrites `.axe.json` wholesale, so the 44px `checks` block
-    // has to come back with it — an owner edit to `rules`/`checks` does not.
-    expect(axe.axe).toEqual({
-      timeout: 15000,
-      loadDelay: 3000,
-      concurrency: 3,
-      tags: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice', 'ACT'],
-      checks: {
-        'target-size': { options: { minSize: 44 } },
-        'target-offset': { enabled: false },
-      },
-      exclude: ['.sr-only', '[data-test-ignore-a11y]', "[aria-hidden='true']"],
-    });
     expect(await readText(path.join(mainDir, '.lighthouserc.cjs'))).toContain(
       "url: ['http://localhost/main/en/']",
     );
@@ -682,9 +664,7 @@ describe('addComponent — a second website rebases the first', () => {
       urls: { url: string }[];
     };
     expect(psi.urls[0]!.url.endsWith('/main/en/')).toBe(true);
-    expect(
-      await readText(path.join(mainDir, 'tests', 'vrt', 'home.vrt.test.ts')),
-    ).toContain("page.goto('/main/en/')");
+    expect(await readText(path.join(mainDir, 'visual', 'checks.ts'))).toContain("base: '/main'");
   });
 
   it('leaves the existing websites alone when a THIRD website arrives', async () => {
@@ -3953,7 +3933,6 @@ describe('addComponent — project-wide lefthook hooks', () => {
 
     const doc = await readLefthook(dir);
     expect(doc['pre-commit'].commands['openapi-codegen-check']).toBeUndefined();
-    expect(doc['pre-push'].commands['main-page-weight']).toBeDefined();
   });
 
   it('only introduces openapi-codegen-check on the first add (staged introduction)', async () => {
@@ -4010,9 +3989,6 @@ describe('addComponent — project-wide lefthook hooks', () => {
 
     // openapi-codegen-check introduced on the first worker
     expect(preCommit['openapi-codegen-check']).toBeDefined();
-
-    // pre-push.main-page-weight still there from create
-    expect(after['pre-push'].commands['main-page-weight']).toBeDefined();
   });
 });
 

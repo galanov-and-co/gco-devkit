@@ -11,8 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { BUILD_OUTPUT } from '../src/config/build-output.ts';
 import {
-  BUILD_OUTPUT,
   BUILD_RELEASE_COMMAND,
   BUILD_RELEASE_SCRIPT,
   buildRelease,

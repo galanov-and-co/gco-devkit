@@ -13,6 +13,7 @@
   }
 </script>
 
-<button type="button" class="btn btn-primary" onclick={increment}>
+<!-- eslint-disable-next-line gco-ui/no-native-controls -- the UI library has no Svelte button -->
+<button type="button" onclick={increment}>
   {label}: {count}
 </button>

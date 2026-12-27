@@ -5,7 +5,7 @@ import { createWebsiteTestConfig } from './tests/helpers/vitest-helpers.ts';
 // noinspection JSUnusedGlobalSymbols
 export default defineConfig(
   createWebsiteTestConfig({
-    include: ['**/*.unit.test.{ts,tsx,js,jsx}'],
+    include: ['**/*.unit.test.{ts,js}'],
     setupFiles: ['./vitest.unit.setup.ts'],
     reportsDirectory: './.unit-tests',
     coverageThresholds: { branches: 90, functions: 90, lines: 90, statements: 90 },
@@ -30,7 +30,6 @@ export default defineConfig(
       'src/i18n/server-t.ts',
       'src/i18n/server-t/**/*',
       'src/**/*.test.ts',
-      'src/**/*.test.tsx',
     ],
   }),
 );

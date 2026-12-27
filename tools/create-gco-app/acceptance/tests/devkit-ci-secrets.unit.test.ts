@@ -27,13 +27,11 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 import {
-  BUILTIN_TOKEN,
   PACKAGES_ENV_VAR,
   PACKAGES_SECRET,
   REPO_LINKED_GHCR_REUSABLES,
   SECRET_VALUE_PATTERNS,
   declaresPackagesSecret,
-  ghcrLoginPassword,
   grantsPackagesRead,
   installsPrivateNpmPackages,
   mapsPackagesEnv,
@@ -43,7 +41,6 @@ import {
   readsCallerSecrets,
   reusableReadsPackages,
   secretRefs,
-  DEVKIT_OWN_PACKAGE_READERS,
   devkitOwnCiPackageReadProblems,
   devkitOwnCiReadsWithBuiltinToken,
   selectsPackagesTokenWithFallback,
@@ -52,47 +49,6 @@ import {
 import { resolveReusable } from '../harness/workflows.js';
 
 describe('devkit CI — the secrets convention holds in devkit’s own .github/**', () => {
-  // ── (b2) the private GHCR pull rides the SAME organization secret ──────────
-
-  it('(b2) every ghcr.io login that pulls a private galanov-and-co image uses the right credential', async () => {
-    // `ghcr.io/galanov-and-co/vrt-runner` is a PRIVATE container package linked to
-    // gco-devkit. A reusable runs in its CALLER's repository, whose built-in token
-    // cannot read it, so a reusable's login presents GH__CI__PACKAGES_R_TOKEN; a
-    // regression to `secrets.GITHUB_TOKEN` there would 403 frontend VRT in every
-    // repo. gco-devkit's own workflows read it with their built-in token.
-    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
-    const files = (await readdir(wfDir)).filter((f) => f.endsWith('.yml'));
-
-    const logins: { file: string; password: string | undefined }[] = [];
-    for (const f of files) {
-      const text = await readFile(path.join(wfDir, f), 'utf-8');
-      if (!pullsPrivateGhcrImage(text)) continue;
-      logins.push({ file: f, password: ghcrLoginPassword(text) });
-    }
-
-    // No-op guard: the two website reusables really do log in to ghcr.io, and so do
-    // devkit's own CI and its acceptance nightly, whose `acceptance-hosted` jobs run the scaffolds' `vrt:check`.
-    expect(
-      logins.map((l) => l.file).sort(),
-      'no devkit reusable logs in to ghcr.io — (b2) would be vacuous',
-    ).toEqual([
-      'devkit-acceptance-nightly.yml',
-      'devkit-ci.yml',
-      'gco-website-ci.yml',
-      'gco-website-vrt-baselines.yml',
-    ]);
-
-    const own = new Set<string>(DEVKIT_OWN_PACKAGE_READERS);
-    const offenders = logins
-      .filter((l) => l.password !== (own.has(l.file) ? BUILTIN_TOKEN : PACKAGES_SECRET))
-      .map((l) => `${l.file}: password ← secrets.${l.password ?? '<none>'}`);
-    expect(
-      offenders,
-      `a reusable's private ghcr.io pull must present ${PACKAGES_SECRET}, and gco-devkit's own ` +
-        `workflows' must present ${BUILTIN_TOKEN}: ${offenders.join('; ')}`,
-    ).toEqual([]);
-  });
-
   // ── devkit's OWN Build & Test is the only real consumer ───────────────────
 
   it("devkit's own CI reads its packages with the built-in token, where the e2e's nested install reads it", async () => {
@@ -169,9 +125,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       'galanov-and-co/gco-devkit/.github/workflows/gco-workers-ci.yml@v1',
       'galanov-and-co/gco-devkit/.github/workflows/gco-mobile-ci.yml@v1',
       'galanov-and-co/gco-devkit/.github/workflows/gco-doctor.yml@v1',
-      // Installs only THROUGH the build-website composite — no direct
-      // setup-node-pnpm call site. The one the transitive walk exists to catch.
-      'galanov-and-co/gco-devkit/.github/workflows/gco-website-vrt-baselines.yml@v1',
+      'galanov-and-co/gco-devkit/.github/workflows/gco-website-ci.yml@v1',
     ];
     for (const ref of installing) {
       expect(
@@ -205,7 +159,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
   });
 
   it('negative — the predicates reject the violations they guard against', () => {
-    // (b3) permission-scope extraction is real.
+    // (b2) permission-scope extraction is real.
     expect(grantsPackagesRead({ contents: 'read' })).toBe(false);
     expect(grantsPackagesRead({ contents: 'read', packages: 'read' })).toBe(true);
     expect(grantsPackagesRead({ packages: 'write' })).toBe(true);
@@ -220,7 +174,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     expect(installsPrivateNpmPackages('      - run: go build ./...')).toBe(false);
     expect(pullsPrivateGhcrImage('      - run: pnpm install')).toBe(false);
 
-    // (b2) A COMMENT IS NOT A COMMAND, and the predicate used to think it was.
+    // A COMMENT IS NOT A COMMAND, and the predicate used to think it was.
     // It was a bare `text.includes('pnpm install')` over the whole file, so the
     // adoptable-SDK notifier — whose reusable and composite action each carry the
     // sentence "This job runs no `pnpm install`, so it needs no registry
@@ -265,20 +219,6 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       'a PUBLISHER pushes with the built-in token — a read:packages PAT cannot push, so ' +
         'the read and write credentials must not be conflated',
     ).toBe(false);
-
-    // (b2) a ghcr.io login on the BUILT-IN token must be rejected — that is the
-    // shape that 403s once the last Actions-access grant is removed.
-    const ghcrLogin = (secret: string) =>
-      [
-        '      - uses: docker/login-action@v3',
-        '        with:',
-        '          registry: ghcr.io',
-        '          username: ${{ github.actor }}',
-        `          password: \${{ secrets.${secret} }}`,
-      ].join('\n');
-    expect(ghcrLoginPassword(ghcrLogin('GITHUB_TOKEN'))).toBe(BUILTIN_TOKEN);
-    expect(ghcrLoginPassword(ghcrLogin(PACKAGES_SECRET))).toBe(PACKAGES_SECRET);
-    expect(ghcrLoginPassword('      - run: pnpm install')).toBeUndefined();
 
     // (b1) THE CALLEE HALVES. A reusable that installs but declares no secret —
     // or declares it and never maps it — leaves the composite with an empty

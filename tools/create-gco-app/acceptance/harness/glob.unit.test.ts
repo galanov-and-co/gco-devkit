@@ -31,7 +31,7 @@ describe('gobwas matcher faithfulness (matcher choice proof)', () => {
     expect(
       gobwasMatch(
         'website/main/src/*.{css,astro,html,mdx}',
-        'website/main/src/styles/global.css',
+        'website/main/src/layouts/print.css',
       ),
     ).toBe(true);
     // …and against a direct child.

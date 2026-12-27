@@ -112,13 +112,13 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       ).toBe(false);
     }
 
-    // The tripwire. 17 is what the derivation currently yields; a shrunk set
+    // The tripwire. 16 is what the derivation currently yields; a shrunk set
     // means a reusable was deleted, stopped being emitted, or stopped
     // installing, and a grown one means a new installer needs the declaration
     // above. Either way the list must be re-derived deliberately, not silently.
     //
     // 13 -> 14: `gco-workers-deploy.yml` joined, through the same transitive
-    // branch as `gco-website-vrt-baselines.yml` below. `apply-d1-migrations`
+    // branch as below. `apply-d1-migrations`
     // gained a `pnpm install`, because without one wrangler is absent, and
     // wrangler-action then falls back to `npm i wrangler@4` — which cannot parse
     // the workspace's `catalog:` specifiers and took the whole staging deploy
@@ -132,11 +132,13 @@ describe('devkit reusable workflows — the published caller↔callee contract',
     // installs the package to run `postgres-migrate generate --check`.
     //
     // 16 -> 17: `gco-ui-library-ci.yml` joined, which installs the project to check its UI library.
+    //
+    // 17 -> 16: the website's screenshot baselines, and the workflow that wrote them, are gone.
     expect(
       installing,
       'the set of scaffold-reachable INSTALLING reusables changed — re-derive it, ' +
         'do not adjust the count',
-    ).toHaveLength(17);
+    ).toHaveLength(16);
 
     // the derivation must be doing real work in BOTH directions, or the
     // count above is a tautology wearing a function call.
@@ -146,10 +148,6 @@ describe('devkit reusable workflows — the published caller↔callee contract',
       'no gco-*.yml ref was found in the workflow templates — the scan is reading ' +
         'the wrong directory and everything below it is vacuous',
     ).toBeGreaterThan(installing.length);
-    // The transitive branch: this one installs only THROUGH the build-website
-    // composite, so a derivation that read the reusable's own body alone would
-    // miss it and the loop would never check it.
-    expect(installing).toContain('gco-website-vrt-baselines.yml');
     // The excluded set, as an assertion rather than a paragraph. The three
     // scanners delegate to a project `pnpm scan:*` script running a pinned
     // public image, so no dependency tree is ever resolved.

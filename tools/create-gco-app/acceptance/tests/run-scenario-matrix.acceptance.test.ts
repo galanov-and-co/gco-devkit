@@ -140,7 +140,6 @@ const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
  */
 const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
   website: [
-    'a11y',
     'build',
     'format:check',
     'lint:astro',
@@ -153,7 +152,6 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
     'test:build',
     'test:integration',
     'test:unit',
-    'vrt:check',
   ],
   worker: [
     'build',
@@ -183,7 +181,7 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
  * lost its last cover, so it must be a deliberate edit in both places.
  */
 const EXPECTED_LATER_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
-  website: ['build', 'lint:astro', 'performance:page-weight'],
+  website: ['build', 'lint:astro'],
   worker: ['bundle-size:check', 'openapi:codegen:check'],
   go: ['openapi-codegen-check'],
   mobile: ['build', 'format:check', 'lint:code'],
@@ -193,16 +191,14 @@ const EXPECTED_LATER_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
  * The same survivor lists at ROW granularity — the granularity the
  * decision was made at, and the one the check-level tables above cannot reach.
  *
- * Six of the nine surviving check groups keep only PART of the group, so two
+ * Most surviving check groups keep only PART of the group, so two
  * rows can collapse to one check name: flip `openapi:codegen:check:positive` off and
  * every check-level assertion here stays green because the negative row still
  * carries the check, while `run-worker-checks` registers one row fewer for
  * `edge`. That was measured, by mutation, not reasoned about.
- *
- * 12 rows: 12 of instance 2's 71 tests are kept.
  */
 const EXPECTED_LATER_INSTANCE_ROWS: Record<PerInstanceFamily, readonly string[]> = {
-  website: ['build:positive', 'lint:astro:positive', 'performance:page-weight:react-island'],
+  website: ['build:positive', 'lint:astro:positive'],
   worker: [
     'bundle-size:check:positive',
     'bundle-size:check:negative',
@@ -424,8 +420,8 @@ describe('run — scenario→check matrix [run]', () => {
     }
     expect(
       total,
-      'the later-instance halving keeps 12 of a later instance set of rows',
-    ).toBe(12);
+      'the later-instance halving keeps 11 of a later instance set of rows',
+    ).toBe(11);
   });
 
   // ── (3b') a Worker without the i18n part skips the localized rows ─────────

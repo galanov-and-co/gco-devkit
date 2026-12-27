@@ -8,7 +8,7 @@
 // `release-deps.txt`, and so releases it.
 //
 // Every section counts, `devDependencies` among them: a released package is bundled, and its bundle takes code from
-// packages declared as devDependencies (Astro, Svelte and React in a website; a validator or an ORM in a Worker; the
+// packages declared as devDependencies (Astro and Svelte in a website; a validator or an ORM in a Worker; the
 // polyfills wrangler injects). An update to a tool that ships nothing releases the package too: Renovate groups its
 // updates weekly, so that costs at most one release of each package a week.
 //

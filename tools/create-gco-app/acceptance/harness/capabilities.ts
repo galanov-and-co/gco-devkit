@@ -280,7 +280,7 @@ interface DindProbeOptions {
 /**
  * `docker-dind`: a file written on this host, under the base every scaffold lives in, is visible to a container
  * the daemon runs with that directory bind-mounted. The run tier's containers mount scaffold directories
- * (`vrt:check`'s `-v "$(cd ../.. && pwd)":/work`, the compose stacks' build contexts), and on the fleet the
+ * (the compose stacks' build contexts), and on the fleet the
  * daemon is a DinD sidecar that sees only the paths bound into it, so a reachable daemon alone does not show it.
  *
  * An absent verdict names the directory it used, the mount that directory lies on in this process (Linux), and what
@@ -350,7 +350,7 @@ export function planInstallLocations(plan: string): string[] {
  * `browsers`: every component of the scaffolds' Playwright Chromium (the browser, its headless shell, ffmpeg) is
  * installed where that Playwright looks for it — `PLAYWRIGHT_BROWSERS_PATH` when set, as on an image that bakes its
  * browsers, its per-user cache otherwise — each with the `INSTALLATION_COMPLETE` marker Playwright writes last.
- * The frontend a11y rows run axe in that host Chromium. No browser is downloaded: `--dry-run` only prints the plan,
+ * The page checks run in that host Chromium. No browser is downloaded: `--dry-run` only prints the plan,
  * so a host without it reads absent. `npx` may still fetch the `playwright` package itself when it is not cached.
  */
 export function browsersInstalled(

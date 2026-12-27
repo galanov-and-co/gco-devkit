@@ -102,7 +102,7 @@ export const RECORDS_MAP = Object.freeze([
   { source: `${CGA}/dependencies/package-manager/package.json`, generated: ['package.json'] },
   // The gomod manager. `go.mod.eta` and `.golangci.yml.eta` both read its `go` line.
   { source: `${CGA}/dependencies/go/go.mod`, generated: ['go.mod', '.golangci.yml'] },
-  // The preset's regex managers: the scanner images in the root scripts, `vrt-runner` in the website's.
+  // The preset's regex managers: the scanner images in the root scripts.
   { source: `${CGA}/templates/root/package.json.eta`, generated: ['package.json'] },
   { source: `${CGA}/templates/components/website/package.json.eta`, generated: ['package.json'] },
   // The npm manager: a plain `package.json`, whose entries are all `catalog:`.

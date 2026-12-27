@@ -21,14 +21,14 @@ export interface JobClasses {
  * is no draft, on purpose, because a layout mistake is cheapest before the merge: it never carries the gate. A job missing from its reusable's lists fails the
  * contract test, so a new job is classified when it is added.
  *
- * Heavy, as CI/CD Rules §13 classes it: E2E, VRT, Lighthouse, a browser, a container, an emulator, an image built only
+ * Heavy, as CI/CD Rules §13 classes it: E2E, Lighthouse, a browser, a container, an emulator, an image built only
  * as a test. Light: lint, format, typecheck, a plain build (a wrangler dry-run bundle, an Expo export for the
  * pseudo-locale scan, the built-output tests), i18n checks, unit and integration suites with no browser or container,
  * and size budgets read off that build.
  */
 export const HEAVY_CI_JOBS: Readonly<Record<string, JobClasses>> = {
   'gco-website-ci.yml': {
-    heavy: ['performance_checks', 'accessibility_tests', 'visual_regression_tests'],
+    heavy: ['performance_checks'],
     light: [
       'setup',
       'build_website',
@@ -39,6 +39,7 @@ export const HEAVY_CI_JOBS: Readonly<Record<string, JobClasses>> = {
       'seo_validation',
       'deploy_dry_run',
     ],
+    ungated: ['ui_checks'],
   },
   'gco-workers-ci.yml': {
     heavy: [],

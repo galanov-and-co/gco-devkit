@@ -4,7 +4,7 @@
  * Per-Page Performance Budget Checker
  *
  * This script checks if individual pages meet performance budgets by analyzing:
- *  - HTML document size
+ *  - HTML document size, without the styles written into it: those count as CSS
  *  - Referenced external assets (JavaScript, CSS, images, etc.)
  *  - Per-page budgets with fallback to defaults
  *
@@ -30,8 +30,8 @@
  *   3. Islands     `<astro-island>` carries `component-url`, and `renderer-url`
  *                  when the renderer declares a client entrypoint.  Astro also
  *                  emits `before-hydration-url` when an integration injects a
- *                  before-hydration script; neither @astrojs/svelte nor
- *                  @astrojs/react does, so its ABSENCE is the normal case.
+ *                  before-hydration script; @astrojs/svelte does not,
+ *                  so its ABSENCE is the normal case.
  *                  Island JS ships via a runtime `import()` off those attributes
  *                  with no `<script src>` and no modulepreload hint, so without
  *                  this step a hydrated page reports `javascript: 0 B`.
@@ -115,12 +115,8 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * ISLAND BUDGET POLICY — island JS is measured, and it counts against `script`.
  *
- * Svelte is the default island framework and React is a rare, rule-sanctioned
- * fallback.  A React island page ships several times the client JS of a Svelte
- * one (framework runtime, ~5x gzipped on an equivalent counter), so the `script`
- * budget is sized for Svelte on purpose: a page that reaches for the React
- * fallback breaches it and needs an explicit per-page budget entry.  That keeps
- * the exception legitimate but visible in a diff, instead of silently unmeasured.
+ * The `script` budget is sized for Svelte islands: a page that needs more takes an explicit per-page budget entry, so
+ * the exception is visible in a diff.
  *
  * Per-page overrides are keyed on the real page path — with a configured `base`
  * that is `/<base>/...`, not `/...`, or the override falls through to the `/*`
@@ -265,9 +261,9 @@ const FALLBACK_TRANSFER_ESTIMATES = {
  *
  * `component-url` is always emitted. `renderer-url` only when the renderer
  * declares a client entrypoint, and `before-hydration-url` only when an
- * integration injects a before-hydration-stage script — neither @astrojs/svelte
- * nor @astrojs/react does, so an absent attribute is the NORMAL case, never an
- * error. The remaining attributes (`uid`, `component-export`, `props`, `ssr`,
+ * integration injects a before-hydration-stage script. @astrojs/svelte injects
+ * none, so an absent attribute is the NORMAL case, never an error. The
+ * remaining attributes (`uid`, `component-export`, `props`, `ssr`,
  * `client`, `opts`, `await-children`) carry no fetchable URL.
  */
 const ISLAND_ENTRY_ATTRIBUTES = ['component-url', 'renderer-url', 'before-hydration-url'] as const;
@@ -631,7 +627,7 @@ export function formatBytes(bytes: number): string {
  * Get all HTML files in dist directory (excluding development/build tools)
  *
  * Recursively scans the dist directory to find all .html files while excluding
- * development and build tool outputs like stats.html, bundle-report.html, etc.
+ * development and build tool outputs like bundle-report.html, etc.
  *
  * @returns Array of absolute paths to HTML files found in the dist directory
  */
@@ -640,7 +636,6 @@ function getHtmlFiles(): string[] {
 
   // Files to exclude from performance budget analysis
   const EXCLUDED_FILES = [
-    'stats.html', // rollup-plugin-visualizer output
     'bundle-report.html', // webpack-bundle-analyzer output
     'lighthouse-report.html', // lighthouse reports
     'coverage.html', // test coverage reports
@@ -1220,8 +1215,8 @@ function createUrlValidator(urls: Set<string>) {
  * Read every `<astro-island>` on the page and the entry URLs it hydrates from
  *
  * Only `component-url` is always present. A missing `renderer-url` or
- * `before-hydration-url` is the normal case for @astrojs/svelte and
- * @astrojs/react — the attribute is simply omitted from the island's entry list.
+ * `before-hydration-url` is the normal case for @astrojs/svelte: the
+ * attribute is simply omitted from the island's entry list.
  *
  * @param document - The page's parsed document
  * @returns One descriptor per island, in document order
@@ -1946,6 +1941,19 @@ export async function extractExternalAssets(
   };
 }
 
+/** A page's markup without the text of its `<style>` elements, and that text. */
+export function withoutInlineStyles(html: string): { markup: string; css: string } {
+  let css = '';
+  const markup = html.replace(
+    /(<style\b[^>]*>)([^]*?)(<\/style>)/gi,
+    (_element, open: string, text: string, close: string) => {
+      css += text;
+      return open + close;
+    },
+  );
+  return { markup, css };
+}
+
 /**
  * Categorize external assets by type
  *
@@ -2120,19 +2128,26 @@ export function computeViolations(assets: PageAssets, budget: PageBudgetConfig):
  */
 async function analyzePage(htmlFile: string): Promise<PageAnalysis> {
   const pagePath = htmlFileToPagePath(htmlFile);
-  // Read once as bytes — the sizing compresses them, the parser decodes them.
-  const htmlBuffer = readFileSync(htmlFile);
-  const html = measureCompressible(htmlBuffer);
+  const source = readFileSync(htmlFile, 'utf-8');
+  const { markup, css } = withoutInlineStyles(source);
+  const html = measureCompressible(Buffer.from(markup));
 
   // Resolved before sizing, because the clamp below needs it.
   const budget = getPageBudget(pagePath);
 
   // Discover everything the page fetches: markup, CSS url() chains, island
   // entries, and the transitive import graph of every JS entry.
-  const { assets: discoveredAssets, hydration } = await extractExternalAssets(
-    htmlBuffer.toString('utf-8'),
-    htmlFile,
-  );
+  const { assets: discoveredAssets, hydration } = await extractExternalAssets(source, htmlFile);
+  if (css !== '') {
+    discoveredAssets.push({
+      path: '<style>',
+      type: '.css',
+      ...measureCompressible(Buffer.from(css)),
+      estimated: false,
+      external: false,
+      discoveredVia: 'html',
+    });
+  }
   // Cap fallback estimates here, before anything is summed, so the table, the
   // JSON report and the violations all report the same number.
   const categorizedAssets = clampEstimatesToBudget(categorizeAssets(discoveredAssets), budget);
@@ -2212,7 +2227,7 @@ interface PerformanceBudgetReport {
 function toReportedAsset(asset: AssetInfo): ReportedAsset {
   const { path: assetPath, ...rest } = asset;
   return {
-    file: asset.external ? assetPath : toDistRelative(assetPath),
+    file: asset.external || !path.isAbsolute(assetPath) ? assetPath : toDistRelative(assetPath),
     ...rest,
   };
 }

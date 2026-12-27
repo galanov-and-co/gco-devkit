@@ -171,8 +171,7 @@
  *    `expo prebuild --no-install` — which only writes the native projects —
  *    runs in the `eas-build-pre-install` rows; only the NATIVE compile/submit
  *    steps are exempt)
- *    a macOS host + a device emulator, with no pinned-container path (unlike
- *    the website VRT Playwright image). Proven in the generated project's own
+ *    a macOS host + a device emulator, with no pinned-container path. Proven in the generated project's own
  *    nightly E2E job + deploy workflow, and exercised by hand (account-gated).
  *    They are deliberately out of this suite's scope.
  * ─────────────────────────────────────────────────────────────────────────────
@@ -210,8 +209,7 @@ import {
 // Gate on the ACTUAL prerequisites, not the full run capability set. The
 // mobile execution checks (`format:check`/`lint:code`/`test:unit`) are
 // pure-Node: prettier, eslint, and jest-expo. They need NO Docker / DinD /
-// browsers (unlike the website a11y/vrt tier, which runs in the pinned
-// Playwright image). Gating on `node`+`pnpm` — the real prerequisites plus the
+// browsers. Gating on `node`+`pnpm` — the real prerequisites plus the
 // globalSetup-built shared scaffold — lets them run (non-vacuously) on any host
 // with the toolchain, instead of silently skipping wherever Docker is absent.
 const gate = requireCapabilities('node', 'pnpm');

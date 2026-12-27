@@ -1,0 +1,2 @@
+# Every page the site answers with, below its language: the page check fails on one that is missing here.
+home: { path: / }

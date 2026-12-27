@@ -36,29 +36,29 @@ function buildWebsiteHooks(component: Component): Record<string, unknown> {
   return {
     [`${n}-format`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,svelte,css,html,mdx,json,yaml,yml}`,
+      glob: `${p}/src/*.{js,ts,astro,svelte,css,json}`,
       stage_fixed: true,
       run: 'pnpm prettier --write {staged_files}',
     },
     [`${n}-lint-code`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,svelte}`,
+      glob: `${p}/src/*.{js,ts,astro,svelte}`,
       stage_fixed: true,
       run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
     },
     [`${n}-lint-css`]: {
       root: p,
-      glob: `${p}/src/*.{css,astro,svelte,html,mdx}`,
-      run: 'pnpm stylelint {staged_files} --cache --max-warnings 0',
+      glob: `${p}/src/*.{css,astro,svelte}`,
+      run: 'pnpm stylelint {staged_files} --max-warnings 0',
     },
     [`${n}-test-unit`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,jsx,tsx,astro,svelte}`,
+      glob: `${p}/src/*.{js,ts,astro,svelte}`,
       run: UNIT_RELATED_RUN,
     },
     [`${n}-lint-tsc`]: {
       root: p,
-      glob: `${p}/src/*.{ts,tsx}`,
+      glob: `${p}/src/*.ts`,
       run: 'pnpm lint:tsc',
     },
     [`${n}-lint-astro`]: {
@@ -318,10 +318,8 @@ export interface UpdateLefthookOptions {
  *    `buildWebsiteHooks`, `buildWorkerHooks`, or `buildMobileHooks`. Go / d1
  *    components have no per-component pre-commit hooks.
  *
- * 2. Per-component pre-push hooks:
- *      - `<name>-page-weight` — for every website component
- *      - `<name>-quality` (`make quality`, glob-gated to that component's
- *        `*.go` files) — for every go component
+ * 2. A pre-push hook for every go component: `<name>-quality` (`make quality`,
+ *    glob-gated to that component's `*.go` files).
  *
  * 3. Project-wide hooks that fire on the call that *introduces* the qualifying state:
  *      - `openapi-codegen-check` (pre-commit) — when this is the first worker or go
@@ -393,18 +391,6 @@ export async function updateLefthook(
   // A project from before areas names its two specs: one that still has that very glob takes in every spec.
   const checkGlob = ['openapi-codegen-check', 'glob'];
   if (preCommitCommands.getIn(checkGlob) === OPENAPI_GLOB_WITHOUT_AREAS) preCommitCommands.setIn(checkGlob, OPENAPI_GLOB);
-
-  // Per-website pre-push hook: page-weight budgets
-  if (component.type === 'website') {
-    const prePushCommands = ensureCommandsMap(doc, 'pre-push');
-    appendHooks(prePushCommands, {
-      [`${component.name}-page-weight`]: {
-        root: component.path,
-        glob: `${component.path}/src/*`,
-        run: 'pnpm run build && pnpm performance:page-weight',
-      },
-    });
-  }
 
   // Per-go pre-push hook: make quality (glob-gated to this component's .go files)
   if (component.type === 'go') {

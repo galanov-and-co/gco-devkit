@@ -61,7 +61,7 @@ describe('pageClientAssets', () => {
 <link rel="stylesheet" href="/_astro/page.css">
 <link rel="canonical" href="https://acceptance.local/main/uk/">
 <script type="module" src="/@vite/client"></script>
-<script type="module" src="/src/styles/global.css"></script>
+<script type="module" src="/src/layouts/page.css"></script>
 <script type="module" src="/src/layouts/BaseLayout.astro?astro&amp;type=script&amp;index=0&amp;lang.ts"></script>
 <script type="application/ld+json">{"@context":"https://schema.org"}</script>
 <script src="https://cdn.example/x.js"></script>
@@ -71,7 +71,7 @@ describe('pageClientAssets', () => {
     expect(pageClientAssets(page)).toEqual([
       '/_astro/page.css',
       '/@vite/client',
-      '/src/styles/global.css',
+      '/src/layouts/page.css',
       '/src/layouts/BaseLayout.astro?astro&type=script&index=0&lang.ts',
     ]);
   });

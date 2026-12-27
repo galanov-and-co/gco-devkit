@@ -55,8 +55,6 @@ const WORKFLOW_TEMPLATES = path.join(
  */
 const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-website-ci.yml#performance_checks",
-  "gco-website-ci.yml#visual_regression_tests",
-  "gco-website-vrt-baselines.yml#generate_baselines",
   "gco-mobile-e2e-android.yml#android-e2e",
   "gco-check-overrides.yml#check-overrides",
   // Pinned by the App key it mints the pull request's token from (gco-devkit#1468).
@@ -81,11 +79,10 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-ci.yml#headless-components",
   // `packages/ui-checks` tests Burmese letters, whose font the job installs.
   "devkit-ci.yml#ui-checks",
-  // The visual and Hermes acceptance files, in one job: the visual file's `vrt:check` runs the amd64 `vrt-runner`
-  // image, which an arm64 fleet box runs under QEMU, and the Hermes file asserts an x86-64 host (gco-devkit#1311).
+  // The Hermes acceptance file, which asserts an x86-64 host (gco-devkit#1311).
   // `# runner-class: architecture-bound` at the job.
   "devkit-ci.yml#acceptance-hosted",
-  // The nightly's copy of that job, hosted for the same reasons.
+  // The nightly's copy of that job, hosted for the same reason.
   "devkit-acceptance-nightly.yml#acceptance-hosted",
   // The release gate's decision on create-gco-app's release PR: not credential-bearing (`statuses: write` is no
   // write scope of reusable-workflows.md §10 or cicd.md §7), hosted so a verdict never queues behind a busy fleet
@@ -329,7 +326,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 50 -> 49: that job left; the check runs inside `gco-secret-scan.yml` on every repository's pull requests.
     // 49 -> 51: `gco-ui-checks.yml`'s two jobs joined, the browser checks and their joined report.
     // 51 -> 52: `gco-ui-library-ci.yml#quality` joined, the light checks of a project's shared UI library.
-    expect(fleet).toHaveLength(52);
+    // 52 -> 51: `gco-website-ci.yml#accessibility_tests` left; `gco-ui-checks.yml#checks` checks the pages.
+    expect(fleet).toHaveLength(51);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
@@ -352,12 +350,13 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 52 -> 51 and 50 -> 49: it left; `gco-secret-scan.yml` runs the check.
   // 51 -> 53 and 49 -> 51: `gco-ui-checks.yml#checks` and `#report` joined, local fleet jobs.
   // 53 -> 54 and 51 -> 52: `gco-ui-library-ci.yml#quality` joined, a local fleet job.
-  it("pins the complete 54-job fleet map and re-derives all 52 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(54);
+  // 54 -> 53 and 52 -> 51: `gco-website-ci.yml#accessibility_tests` left.
+  it("pins the complete 53-job fleet map and re-derives all 51 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(53);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(52);
+    expect(expectedLocal.size).toBe(51);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -424,7 +423,8 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // and `devkit-release-age-exceptions.yml`'s `#weekly` and `#cleanup` left; these jobs run from gco-portfolio.
     // 65 -> 66: `devkit-ci.yml#headless-components` joined, hosted for its Firefox and WebKit.
     // 66 -> 67: `devkit-ci.yml#ui-checks` joined, hosted for the font it installs.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(67);
+    // 67 -> 65: the website's screenshot comparison in the pinned image left, and the workflow that wrote its baselines.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(65);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -516,9 +516,10 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 30 -> 31: `gco-secret-verify.yml` joined: a rotation's CI verify, moved from gco-infra.
   // 31 -> 30: `gco-issues-schema-verify.yml` deleted; the schema check runs from gco-portfolio.
   // 30 -> 32: `gco-ui-checks.yml` joined, the browser checks, and `gco-ui-library-ci.yml`, a UI library's CI.
-  it("all 32 reusables expose no runner-selection input", async () => {
+  // 32 -> 31: the workflow that wrote a website's screenshot baselines left.
+  it("all 31 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(32);
+    expect(files).toHaveLength(31);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

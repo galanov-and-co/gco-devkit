@@ -7,11 +7,11 @@ import path from 'node:path';
  */
 export const LANGUAGE_UI_PARAGRAPHS = {
   website: [
-    "Each website's header carries a language picker, `src/components/LanguagePicker.astro`: a row per language the",
-    'website ships, pseudo-locales left out, each in its own name and linking the current page in that language, with a',
-    'search. Choosing a row stores the choice in the `locale` cookie. Under the header, `src/components/LanguageOffer.astro`',
-    "offers the browser's language when the page is in another, until the reader chooses a language or closes it. Both",
-    'follow the attribute contract of `@galanov-and-co/i18n/picker` ("Language picker" in',
+    "Each website's header carries the UI library's language picker, `packages/ui-library/src/components/language-picker/`:",
+    'a row per language the website ships, pseudo-locales left out, each in its own name and linking the current page in',
+    'that language, with a search. Choosing a row stores the choice in the `locale` cookie. At the end of the page the',
+    "library's `language-offer/` offers the browser's language when the page is in another, until the reader chooses a",
+    'language or closes it. Both follow the attribute contract of `@galanov-and-co/i18n/picker` ("Language picker" in',
     '`node_modules/@galanov-and-co/i18n/README.md`): restyle them freely and keep the `data-lang-*` attributes.',
   ].join('\n'),
   mobile: [

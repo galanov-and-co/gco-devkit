@@ -172,7 +172,7 @@ export function registerCreate(program: Command): void {
         const componentTypes = await p.multiselect<string>({
           message: 'Select components to add:',
           options: [
-            { value: 'website', label: 'Website (Astro/React)' },
+            { value: 'website', label: 'Website (Astro)' },
             { value: 'worker', label: 'Worker (Cloudflare Workers/Hono)' },
             { value: 'go', label: 'Go server' },
             { value: 'mobile', label: 'Mobile (Expo/React Native)' },

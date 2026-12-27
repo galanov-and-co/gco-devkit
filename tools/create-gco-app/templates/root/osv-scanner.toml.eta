@@ -165,11 +165,6 @@ name = "parse-cache-control"
 license.override = ["BSD-3-Clause"]
 reason = "BSD-3-Clause per its bundled LICENSE (the hapi/Walmart three-clause text), declared through npm's deprecated `licenses` array as a bare 'BSD' so deps.dev reports UNKNOWN."
 
-[[PackageOverrides]]
-name = "svg-tags"
-license.override = ["MIT"]
-reason = "MIT per its bundled LICENSE, declared through npm's deprecated `licenses` array so deps.dev reports UNKNOWN."
-
 # Copyleft on a build-time binary. ffmpeg-static ships prebuilt GPL-3.0
 # ffmpeg binaries and is a peer of @galanov-and-co/capture-animation, which
 # renders animation captures during development. The binary is invoked as a

@@ -468,6 +468,20 @@ describe('clampEstimatesToBudget()', () => {
     expect(analysis.assets.totals.transferSize).toBe(analysis.assets.html.transferSize + expected);
   });
 
+  it('counts the styles written into the page as CSS, not as HTML', async () => {
+    const css = '.a{color:red}'.repeat(50);
+    const page = (style: string) =>
+      writeFixture('index.html', `<html><head><style>${style}</style></head><body></body></html>`);
+
+    const plain = await analyzePage(page(''));
+    const styled = await analyzePage(page(css));
+
+    expect(plain.assets.externalAssets.css).toEqual([]);
+    expect(styled.assets.html).toEqual(plain.assets.html);
+    expect(styled.assets.externalAssets.css.map(({ rawSize }) => rawSize)).toEqual([css.length]);
+    expect(styled.assets.totals.transferSize).toBeGreaterThan(plain.assets.totals.transferSize);
+  });
+
   /**
    * The property the clamp exists for, stated end-to-end through the gate rather
    * than as a number: an asset the checker could not size cannot fail the page on
@@ -754,7 +768,7 @@ describe('extractIslands()', () => {
   it('treats an absent renderer-url and before-hydration-url as the normal case', () => {
     // Astro emits `renderer-url` only when the renderer declares a client
     // entrypoint and `before-hydration-url` only when an integration injects one.
-    // Neither @astrojs/svelte nor @astrojs/react does, so this shape is what the
+    // @astrojs/svelte does not, so this shape is what the
     // default scaffold actually ships — it must produce an island with one entry,
     // not an error and not a null hiding in the list.
     const islands = extractIslands(
@@ -1004,8 +1018,8 @@ describe('extractExternalAssets() — page discovery', () => {
     // The shipped checker once marked a stylesheet processed
     // BEFORE recursing into it, so the recursion`s first-line guard was always
     // true and no CSS url() reference was ever counted — `fonts` read 0 B on a
-    // project whose CSS loads 19 woff2 files. The default scaffold`s global.css
-    // has no url() at all, which is why this has to be a fixture.
+    // project whose CSS loads 19 woff2 files. That is why this
+    // is a fixture.
     const html = writeDist(
       'index.html',
       '<html><head><link rel="stylesheet" href="/styles/main.css"></head><body></body></html>',

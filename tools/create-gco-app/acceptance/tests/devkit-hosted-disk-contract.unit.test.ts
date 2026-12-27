@@ -123,27 +123,19 @@ describe('hosted acceptance jobs free the disk before a disk-checked file', () =
     const problems = WORKFLOWS.flatMap((w, i) => hostedDiskProblems(w, docs[i], (f) => src.get(f)!));
     expect(problems).toEqual([]);
 
-    // The visual file is found by its own source, not by a list.
-    const visual = 'acceptance/tests/run-website-visual.acceptance.test.ts';
-    expect(callsReserveImageFile(src.get(visual)!)).toBe(true);
-
-    // Negative controls on the real jobs: without its free step, each hosted job is named in each workflow.
+    // Negative controls on the real jobs: without its free step, the hosted job is named in each workflow.
     const hermes = Object.keys(MEASURED)[0]!;
     const id = 'acceptance-hosted';
-    const whats = [`runs ${visual} (it calls reserveImageFile)`, `runs ${hermes} (${MEASURED[hermes]})`];
+    const what = `runs ${hermes} (${MEASURED[hermes]})`;
     WORKFLOWS.forEach((w, i) => {
       const doc = structuredClone(docs[i]) as { jobs: Record<string, Job> };
       const job = doc.jobs[id]!;
       job.steps = job.steps!.filter((s) => s.name !== FREE_STEP);
-      expect(hostedDiskProblems(w, doc, (f) => src.get(f)!).sort()).toEqual(
-        whats.map((what) => `${w}#${id} ${what} with no "${FREE_STEP}" step`).sort(),
-      );
-      // The step kept but switched off. Both files name it.
+      expect(hostedDiskProblems(w, doc, (f) => src.get(f)!)).toEqual([`${w}#${id} ${what} with no "${FREE_STEP}" step`]);
+      // The step kept but switched off.
       const off = structuredClone(docs[i]) as { jobs: Record<string, Job> };
       off.jobs[id]!.steps!.find((s) => s.name === FREE_STEP)!.if = false;
-      expect(hostedDiskProblems(w, off, (f) => src.get(f)!)).toEqual(
-        whats.map(() => `${w}#${id} step "${FREE_STEP}" sets if`),
-      );
+      expect(hostedDiskProblems(w, off, (f) => src.get(f)!)).toEqual([`${w}#${id} step "${FREE_STEP}" sets if`]);
     });
   });
 

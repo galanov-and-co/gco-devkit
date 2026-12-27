@@ -47,11 +47,7 @@ RUN if grep -q 'ffmpeg-static' pnpm-workspace.yaml; then \
 COPY package.json pnpm-lock.yaml ./
 
 # Copy internal package manifests (workspace:* dependencies).
-# Gated: packages/openapi/ is only scaffolded when an HTTP worker or a go component
-# exists; without one, packages/ holds only its README and no workspace package.
-<% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
 COPY packages/ ./packages/
-<% } -%>
 
 # Copy website manifest
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/package.json

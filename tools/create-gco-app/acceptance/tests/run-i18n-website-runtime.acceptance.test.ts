@@ -326,12 +326,6 @@ describe("run — two-website i18n build artifacts [run]", () => {
         await assertSitemapAlternates(root, website);
         await runOrThrow(root, "pnpm", ["run", "seo:check"], `${website} SEO`);
       }
-      await runOrThrow(
-        websitePath(scaffold, "main"),
-        "pnpm",
-        ["run", "a11y"],
-        "two-website accessibility",
-      );
       // Normalize the generated project through its declared static-mode
       // command before taking the baseline. The scaffold starts in static
       // source shape, but mode-owned artifacts such as `wrangler.toml` are

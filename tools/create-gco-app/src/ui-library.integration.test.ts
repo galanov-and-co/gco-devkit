@@ -37,22 +37,20 @@ const create = (components: CreateOptions['components'], areas: Record<string, s
 
 const library = (file: string): string => path.join(root, LIBRARY, file);
 
-/** What the project's own files say of the library: its entry in `packages`, its catalog, its commit hooks and its CI. */
-async function wiring(): Promise<{ listed: number; catalog: unknown; hooks: number; ci: boolean }> {
-  const { packages, catalogs } = parse(await readFile(path.join(root, 'pnpm-workspace.yaml'), 'utf-8')) as {
+/** What the project's own files say of the library: its entry in `packages`, its commit hooks and its CI. */
+async function wiring(): Promise<{ listed: number; hooks: number; ci: boolean }> {
+  const { packages } = parse(await readFile(path.join(root, 'pnpm-workspace.yaml'), 'utf-8')) as {
     packages: string[];
-    catalogs?: Record<string, unknown>;
   };
   const hooks = (await readFile(path.join(root, 'lefthook.yml'), 'utf-8')).match(/^ +ui-library-[a-z-]+:$/gm) ?? [];
   return {
     listed: packages.filter((p) => p === LIBRARY).length,
-    catalog: catalogs?.['ui-library'],
     hooks: hooks.length,
     ci: existsSync(path.join(root, CI)),
   };
 }
 
-const WIRED = { listed: 1, catalog: expect.objectContaining({ stylelint: '18.2.0' }) as unknown, hooks: 4, ci: true };
+const WIRED = { listed: 1, hooks: 4, ci: true };
 
 describe('the shared UI library', () => {
   it('comes once with the websites a project is created with, every file under its own name', async () => {
@@ -68,7 +66,7 @@ describe('the shared UI library', () => {
   it('comes with the first website added later, and a second one leaves it as the project has it', async () => {
     await create({ worker: ['api'] }, { api: 'user' });
     expect(existsSync(library(''))).toBe(false);
-    expect(await wiring()).toEqual({ listed: 0, catalog: undefined, hooks: 0, ci: false });
+    expect(await wiring()).toEqual({ listed: 0, hooks: 0, ci: false });
 
     const { scaffoldedFiles } = await addComponent('website', 'main', { projectRoot: root });
     expect(scaffoldedFiles).toContain(`${LIBRARY}/package.json`);

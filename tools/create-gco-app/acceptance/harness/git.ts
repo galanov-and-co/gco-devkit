@@ -344,8 +344,7 @@ export interface UnpushedCommitFixture {
  * A pre-push job reads the push set, not the index: `git diff HEAD @{push}`.
  * With no upstream, lefthook falls back to every file in HEAD (`git ls-tree -r`),
  * so a glob-filtered pre-push job RUNS whatever is staged — that is how the
- * `api-quality` and `main-page-weight` NO-OP-SAFE rows passed with the job
- * running (gco-devkit#557). This fixture gives the push set a known content.
+ * `api-quality` NO-OP-SAFE row passed with the job running (gco-devkit#557). This fixture gives the push set a known content.
  *
  * Built without running a hook: the bare origin FETCHES the branch from the
  * worktree (a push would run the pre-push hook under test), and the commit is

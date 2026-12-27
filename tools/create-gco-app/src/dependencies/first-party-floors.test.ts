@@ -75,7 +75,7 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     name: '@galanov-and-co/i18n',
     floor: '3.6.1',
     because:
-      "the website's `src/scripts/language-picker.ts` imports `initLanguagePicker` from " +
+      "the UI library's language picker imports `initLanguagePicker` from " +
       '`@galanov-and-co/i18n/picker`, from 3.6.0, and the picker clears its search when it closes from 3.6.1',
     source: 'packages/i18n/package.json',
   },
@@ -92,7 +92,7 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     name: '@galanov-and-co/i18n',
     floor: '4.1.0',
     because:
-      "the website's `src/i18n/offer.ts` imports `offerTag` and `OfferOptions`, and `src/scripts/language-picker.ts` " +
+      "the website's `src/i18n/offer.ts` imports `offerTag` and `OfferOptions`, and the UI library's language offer " +
       'imports `OFFER_DISMISSED_COOKIE`, from `@galanov-and-co/i18n/routing`, all from 4.1.0; below it the site ' +
       'fails `tsc`',
     source: 'packages/i18n/package.json',

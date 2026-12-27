@@ -14,8 +14,7 @@
  * finds.
  *
  * - `run` packs every acceptance file except the `structure-*` files, which `acceptance-parity` runs, the hosted
- *   files (`HOSTED_FILES`): `run-website-visual` and `run-mobile-hermes-export`, which
- *   `acceptance-hosted` runs, and the local files (`LOCAL_FILES`), which no CI job runs. The lanes never share an
+ *   file (`HERMES_FILE`), which `acceptance-hosted` runs, and the local files (`LOCAL_FILES`), which no CI job runs. The lanes never share an
  *   entry: a private-lane entry runs with `GCO_SKIP_SHARED_SCAFFOLDS=1` and so cannot hold a file that reads the
  *   shared scaffolds.
  * - `structure` packs the `structure-*` files, all in the shared lane.
@@ -43,10 +42,8 @@ import { PRIVATE_LANE_FILES } from '../acceptance/harness/lanes.ts';
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TESTS_DIR = 'acceptance/tests';
 export const DURATIONS_FILE = 'acceptance/durations.json';
-export const VISUAL_FILE = `${TESTS_DIR}/run-website-visual.acceptance.test.ts`;
+/** The file the hosted amd64 job runs; the fleet shards leave it out. */
 export const HERMES_FILE = `${TESTS_DIR}/run-mobile-hermes-export.acceptance.test.ts`;
-/** The files the hosted amd64 job runs; the fleet shards leave them out. */
-export const HOSTED_FILES = [VISUAL_FILE, HERMES_FILE];
 /**
  * The files no CI job runs: each builds images that reserve 30 GB or more of free disk (`reserveImageFile`), more than
  * a GitHub-hosted runner has free, so a person runs them locally when a change selects them. The planner names them
@@ -143,7 +140,7 @@ export function groups(mode, files) {
   }
   if (mode === 'run') {
     const runFiles = files.filter(
-      (f) => !f.startsWith(STRUCTURE_PREFIX) && !HOSTED_FILES.includes(f) && !LOCAL_FILES.includes(f),
+      (f) => !f.startsWith(STRUCTURE_PREFIX) && f !== HERMES_FILE && !LOCAL_FILES.includes(f),
     );
     return [
       { lane: 'shared', files: runFiles.filter((f) => !isPrivate(f)) },
@@ -159,7 +156,7 @@ export function groups(mode, files) {
  * CI run holds them.
  */
 export function fullRunFiles(files) {
-  return [...groups('run', files).flatMap((group) => group.files), ...HOSTED_FILES].sort();
+  return [...groups('run', files).flatMap((group) => group.files), HERMES_FILE].sort();
 }
 
 /** The local files (`LOCAL_FILES`) among `files`, in `files`' order: what a person must run for a selection. */

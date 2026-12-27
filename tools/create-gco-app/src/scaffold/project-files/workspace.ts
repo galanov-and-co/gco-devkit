@@ -107,8 +107,8 @@ export async function assertNamedCatalogsComplete(projectRoot: string, names: re
 }
 
 /**
- * Add the named catalogs an `add` brings to an existing workspace: `expo` and
- * `mobile` with a mobile component, `ui-library` with the first website.
+ * Add the named catalogs an `add` brings (`expo` and `mobile`, with a mobile
+ * component) to an existing workspace.
  *
  * WHY THIS EXISTS AT ALL. `create` renders `pnpm-workspace.yaml` once, deriving
  * the named catalogs from the components it was asked for, and `add` never

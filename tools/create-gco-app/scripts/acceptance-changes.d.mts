@@ -29,7 +29,6 @@ export interface FileClass {
 export interface Decision {
   readonly event: string;
   readonly run: boolean;
-  readonly visual: boolean;
   readonly hermes: boolean;
   /** The selected acceptance files, package-relative; empty when the path rule, a release pull request or a green nightly skips the suite. */
   readonly selected: string[];
@@ -82,7 +81,6 @@ export function githubApi(apiPath: string, env?: Readonly<Record<string, string 
 export function decide(root: string, env: Readonly<Record<string, string | undefined>>, deps?: Deps): Decision;
 export function flagsFor(selected: readonly string[]): {
   run: boolean;
-  visual: boolean;
   hermes: boolean;
   selected: string[];
   local: string[];

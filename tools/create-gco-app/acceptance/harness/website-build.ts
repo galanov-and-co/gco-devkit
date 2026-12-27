@@ -1,7 +1,5 @@
 /**
- * A website's scripts and its memoized prerequisite build, for the run files
- * that check one shared-scaffold website: `run-website-checks` and
- * `run-website-visual`.
+ * A website's scripts and its memoized prerequisite build, for `run-website-checks`.
  */
 
 import path from 'node:path';
@@ -32,7 +30,7 @@ export function feScript(
 }
 
 /**
- * Build the website once — many checks (a11y, seo, test:build, vrt) need
+ * Build the website once — many checks (seo, test:build, page weight) need
  * `dist/`. Returns the `ensureBuilt` a file's per-instance `describe` calls;
  * each call of this makes a new memo, so one per instance per file.
  *
