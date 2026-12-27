@@ -296,8 +296,7 @@ describe('Renovate release age: 8 days on npm outside the first-party scope', ()
     expect(DEVKIT_RULES[agent]!.minimumReleaseAge).toBe('8 days');
   });
 
-  const pnpmGroup = (): number =>
-    only(DEVKIT_RULES, (r) => r.groupName === 'pnpm', 'the "pnpm" group');
+  const pnpmGroup = (): number => only(DEVKIT_RULES, (r) => r.groupName === 'pnpm', 'the "pnpm" group');
 
   it('the "pnpm" group holds every pnpm pin 8 days, the regex-managed one included', () => {
     const group = DEVKIT_RULES[pnpmGroup()]!;
@@ -335,7 +334,7 @@ describe('Renovate release age: 8 days on npm outside the first-party scope', ()
     expect([...versions]).toHaveLength(1);
   });
 
-  it('the "pnpm" group\'s PR says what to re-measure on the new pnpm before merging', () => {
+  it("the \"pnpm\" group's PR says what to re-measure on the new pnpm before merging", () => {
     const notes = (DEVKIT_RULES[pnpmGroup()]!.prBodyNotes ?? []).join('\n');
     expect(notes).toContain('ERR_PNPM_NO_MATURE_MATCHING_VERSION');
     expect(notes).toContain('PARSED_PNPM_VERSION');
@@ -996,7 +995,7 @@ describe('Renovate volume: one automerged non-major group, no rebase churn, a ha
   const template = readJson<RenovateConfig>(`${CGA}/templates/root/renovate.json`);
   const rules = [...PRESET_RULES, ...DEVKIT_RULES, ...(template.packageRules ?? [])];
 
-  it("the preset leaves the merge to gco-portfolio's merge-updates.yml, rebases only on a conflict and caps open PRs at 3", () => {
+  it('the preset leaves the merge to gco-portfolio\'s merge-updates.yml, rebases only on a conflict and caps open PRs at 3', () => {
     expect(preset.automerge).toBe(false);
     expect(preset.platformAutomerge).toBe(false);
     expect(preset.rebaseWhen).toBe('conflicted');
@@ -1052,7 +1051,7 @@ describe('Renovate runs: never dispatched by a publish', () => {
 });
 
 describe("The scaffold template's Renovate job", () => {
-  it('allows 30 minutes, with its sample at the declaration', () => {
+  it("allows 30 minutes, with its sample at the declaration", () => {
     const text = readText(`${CGA}/templates/.github/workflows/common/renovate.yml`);
     const jobs = (parseYaml(text) as { jobs: Record<string, Record<string, unknown>> }).jobs;
     expect(jobs['renovate']?.['timeout-minutes']).toBe(30);
