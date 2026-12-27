@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.1](https://github.com/galanov-and-co/gco-devkit/compare/config-eslint-v4.1.0...config-eslint-v4.1.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **configs:** lint packages list as peers only what every project needs ([#2210](https://github.com/galanov-and-co/gco-devkit/issues/2210)) ([14cbbac](https://github.com/galanov-and-co/gco-devkit/commit/14cbbac2f402b6aaf500ea1f99bde70f7255edb9))
+
 ## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/config-eslint-v4.0.1...config-eslint-v4.1.0) (2026-12-27)
 
 

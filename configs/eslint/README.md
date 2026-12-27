@@ -143,15 +143,23 @@ their style sheets. Type imports are free.
 | `.astro` markup that is not accessible | both | see the rule's message |
 | an exception without a reason, or no longer needed | both | `-- <reason>` after the rule's name, or no exception |
 
-Stories, tests and settings of a UI library may import dev tools. Accessibility of Svelte markup is checked by Svelte's own
-compiler. The component rules are named `gco-ui/…`, so a project's own `no-restricted-imports` and `no-restricted-syntax`
-stay as they are.
+Stories, tests and settings of a UI library may import dev tools. Warnings of Svelte's compiler are
+errors, accessibility among them; `<!-- svelte-ignore <code> -- <reason> -->` allows one. The component rules are named
+`gco-ui/…`, so a project's own `no-restricted-imports` and `no-restricted-syntax` stay as they are.
 
 Needs ESLint 10 and, next to the packages above, `eslint-plugin-astro`, `eslint-plugin-svelte`,
-`eslint-plugin-jsx-a11y` and `@eslint-community/eslint-plugin-eslint-comments`. A project that doesn't import
-`config-eslint/ui` needs none of them. The install warns that `eslint-plugin-jsx-a11y` doesn't list ESLint 10 yet; it
-works all the same. Turn on [`directComponents`](../../packages/eslint-rules/README.md#module-boundary-rule)
-of `module-boundary` too.
+`eslint-plugin-jsx-a11y`, `@eslint-community/eslint-plugin-eslint-comments` and `svelte`. A project that doesn't import
+`config-eslint/ui` needs none of them, so they are not peer dependencies: the lint names one that is missing. Turn on
+[`directComponents`](../../packages/eslint-rules/README.md#module-boundary-rule) of `module-boundary` too.
+
+`eslint-plugin-jsx-a11y` works with ESLint 10 but doesn't list it yet. With `strictPeerDependencies`, allow it:
+
+```yaml
+# pnpm-workspace.yaml
+peerDependencyRules:
+  allowedVersions:
+    'eslint-plugin-jsx-a11y>eslint': '10'
+```
 
 ## eslint-plugin-import-x 4.18: parent imports before siblings
 

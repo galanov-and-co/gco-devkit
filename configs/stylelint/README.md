@@ -107,7 +107,8 @@ The config holds rules only. Overrides that name the project's file layout stay 
 }
 ```
 
-**package.json:** the config's tools are peer dependencies; the project installs them.
+**package.json:** the project installs the config's tools. `stylelint`, `stylelint-config-standard` and `postcss-html` are
+peer dependencies; the lint names any other that is missing.
 
 ```json
 {
@@ -127,5 +128,5 @@ The config holds rules only. Overrides that name the project's file layout stay 
 }
 ```
 
-Each line is a peer of this config, at the majors a new project takes. `stylelint-config-html` 2 needs `postcss-html`
+These are the majors a new project takes. `stylelint-config-html` 2 needs `postcss-html`
 2; the config still admits `stylelint-config-html` 1 with `postcss-html` 1, and `stylelint-order` 8.
