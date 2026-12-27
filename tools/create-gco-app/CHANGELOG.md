@@ -1,5 +1,17 @@
 # Changelog
 
+## [13.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v12.1.0...create-gco-app-v13.0.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** a new website needs the project's `packages/ui-library`, and `gco-website-ci.yml` no longer takes `enable-a11y` or `enable-vrt`.
+
+### Features
+
+* **create-gco-app:** build the website from the project's UI library ([#2224](https://github.com/galanov-and-co/gco-devkit/issues/2224)) ([4fb0164](https://github.com/galanov-and-co/gco-devkit/commit/4fb016445d905fc8bb92e71d7da3a0ce110fb4ed))
+* **create-gco-app:** give projects a UI library ([#2201](https://github.com/galanov-and-co/gco-devkit/issues/2201)) ([cbb8432](https://github.com/galanov-and-co/gco-devkit/commit/cbb8432930be4fe25b2cd43fba019c1e3632cdf1))
+
 ## [12.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v12.0.0...create-gco-app-v12.1.0) (2026-12-26)
 
 
