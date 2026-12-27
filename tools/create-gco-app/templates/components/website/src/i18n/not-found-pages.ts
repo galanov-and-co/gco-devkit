@@ -13,8 +13,9 @@ export function notFoundPages(locales: readonly string[]): AstroIntegration {
     hooks: {
       'astro:config:setup': ({ config, injectRoute }) => {
         pages = config.output === 'static' ? locales : [];
-        for (const locale of pages)
-          injectRoute({ pattern: `/${locale}/404`, entrypoint: './src/pages/404.astro' });
+        // From this file, not from Astro's root: the page checks serve a build with its folder as the root.
+        const entrypoint = new URL('../pages/404.astro', import.meta.url);
+        for (const locale of pages) injectRoute({ pattern: `/${locale}/404`, entrypoint });
       },
       // Astro writes `404.html` only for the page at the root, and `<locale>/404/index.html` for these.
       'astro:build:done': async ({ dir }) => {

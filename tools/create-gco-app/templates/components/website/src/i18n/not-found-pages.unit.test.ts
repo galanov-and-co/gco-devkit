@@ -1,8 +1,9 @@
+// @vitest-environment node
 import type { AstroConfig } from 'astro';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { notFoundPages } from './not-found-pages.ts';
@@ -33,6 +34,12 @@ describe('notFoundPages', () => {
     expect(existsSync(path.join(dist, 'en/404.html'))).toBe(true);
     expect(existsSync(path.join(dist, 'de/404.html'))).toBe(true);
     expect(existsSync(path.join(dist, 'de/404'))).toBe(false);
+  });
+
+  it('finds the page whatever the root of the site is', async () => {
+    const [[{ entrypoint }]] = (await build('static')).mock.calls as [[{ entrypoint: URL }]];
+    expect(path.isAbsolute(fileURLToPath(entrypoint))).toBe(true);
+    expect(existsSync(entrypoint)).toBe(true);
   });
 
   it('adds nothing to a server', async () => {

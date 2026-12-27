@@ -1,3 +1,5 @@
 # Every page the site answers with, below its language: the page check fails on one that is missing here.
 home: { path: / }
-not-found: { path: /nowhere/, status: 404 }
+# By its own address: `astro preview` of a static site answers any other in the default language. `pnpm mode:ssr` adds
+# the status 404, which only a server answers here.
+not-found: { path: /404/ }

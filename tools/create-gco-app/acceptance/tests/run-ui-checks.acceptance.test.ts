@@ -136,6 +136,17 @@ const BROWSER_MISTAKES: readonly Mistake[] = [
     finding: /listitem/,
   },
   {
+    // Passes when the check opens the English page whatever language it names.
+    title: 'a list item outside a list, on the "not found" page in one language',
+    in: WEBSITE,
+    script: 'visual:check',
+    only: 'not-found',
+    file: 'src/pages/404.astro',
+    right: '<h1>',
+    wrong: "{locale === 'ta' && <li>Alone</li>}\n    <h1>",
+    finding: /listitem/,
+  },
+  {
     title: 'a page that is not in the list of screens',
     in: WEBSITE,
     script: 'visual:check',
