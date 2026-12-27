@@ -24,6 +24,14 @@ it('finds a build below the base path, and names the setting if it is another on
   await expect(prove('/admin')).resolves.toBeUndefined();
   await expect(prove('/admin/')).resolves.toBeUndefined();
   await expect(prove()).rejects.toThrow('"base" in visual/checks.ts, now /');
+  const main = {
+    owner: 'main',
+    side: { checks: { screens: 'pages', base: '/old' } },
+    port: BRANCH_PORT,
+  };
+  await expect(proveOwnBuilds({ metadata: { served: [main] } })).rejects.toThrow(
+    'main has to be served from /old/, its own base path: add --base $BASE to "serve"',
+  );
   await expect(prove('/shop')).rejects.toThrow('"base" in visual/checks.ts, now /shop');
   expect(() => prove('admin')).toThrow('has to start with /');
 });

@@ -41,9 +41,15 @@ async function proveOwnBuild({ owner, side, port }: Served): Promise<void> {
   const response = await fetch(`http://127.0.0.1:${port}${base}${MARKER}`);
   const served = response.ok ? (await response.text()).trim() : '';
   if (served === owner) return;
+  if (['main', 'this branch'].includes(served))
+    throw new Error(
+      `The server for the build of ${owner} serves the build of ${served}: "serve" has to serve the folder in $BUILD`,
+    );
+  const advice =
+    owner === 'main'
+      ? `main has to be served from ${base}, its own base path: add --base $BASE to "serve" in ${SETTINGS_FILE}`
+      : `it has to serve it from "base" in ${SETTINGS_FILE}, now ${base}, which the command gets as $BASE`;
   throw new Error(
-    ['main', 'this branch'].includes(served)
-      ? `The server for the build of ${owner} serves the build of ${served}: "serve" has to serve the folder in $BUILD`
-      : `The server for the build of ${owner} doesn't serve the file ${MARKER} in it, so nothing shows that it serves the folder in $BUILD. It has to serve it from "base" in ${SETTINGS_FILE}, now ${base}, which the command gets as $BASE`,
+    `The server for the build of ${owner} doesn't serve the file ${MARKER} in it, so nothing shows that it serves the folder in $BUILD: ${advice}`,
   );
 }
