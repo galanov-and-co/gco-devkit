@@ -38,11 +38,15 @@ const annotations = () =>
 
 it('lists each cause once, the one on the most pages first', () => {
   const report = new PageReport();
-  page(report, 'home/default: phone ar-XB', ['small target: 30x30 <button.retry> "[Retry]"']);
-  page(report, 'home/default: phone ja', ['small target: 28x28 <button.retry> "再試行"']);
+  page(report, 'home/default: phone ar-XB', [
+    'small target: 30x30 <button.retry> "[Retry]", needs 44x44',
+  ]);
+  page(report, 'home/default: phone ja', [
+    'small target: 18x18 <button.retry> "再試行", needs 24x24',
+  ]);
   for (const screen of ['a', 'b', 'c', 'd', 'e', 'f'])
     page(report, `${screen}/default: phone en`, ['font never shipped: Arial <span.add> "Add"']);
-  page(report, 'home/default: tablet en', ['small target: 20x20 <a.next> "Next"']);
+  page(report, 'home/default: tablet en', ['small target: 20x20 <a.next> "Next", needs 44x44']);
   page(report, 'help/default: phone en');
   page(report, 'help/default: tablet en', []);
   report.onEnd();
@@ -58,9 +62,9 @@ Checks: 11, failed: 10
   - d/default: phone en
   - e/default: phone en
   - and 1 more
-- \`small target: 30x30 <button.retry> "[Retry]"\`, 1 page
+- \`small target: 30x30 <button.retry> "[Retry]", needs 44x44\`, 1 page
   - home/default: phone ar-XB, phone ja
-- \`small target: 20x20 <a.next> "Next"\`, 1 page
+- \`small target: 20x20 <a.next> "Next", needs 44x44\`, 1 page
   - home/default: tablet en
 - \`Test timeout of 60000ms exceeded.\`, 1 page
   - help/default: phone en
@@ -69,6 +73,17 @@ Checks: 11, failed: 10
   expect(annotations()[0]).toBe(
     '::error title=font never shipped%3A Arial <span.add> "Add"::6 pages: a/default, b/default, c/default, d/default, e/default, and 1 more',
   );
+});
+
+it('lists large and small text of one element as one cause', () => {
+  const report = new PageReport();
+  page(report, 'home/default: phone en', ['contrast 2.10 at .title, needs 4.5']);
+  page(report, 'home/default: tablet en', ['contrast 2.30 at .title, needs 3']);
+  report.onEnd();
+
+  expect(written()).toContain(`- \`contrast 2.10 at .title, needs 4.5\`, 1 page
+  - home/default: phone en, tablet en
+`);
 });
 
 it('says so when nothing is wrong, and keeps that when a later run cannot start', () => {

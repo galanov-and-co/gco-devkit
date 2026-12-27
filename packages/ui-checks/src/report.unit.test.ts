@@ -6,7 +6,8 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 
 import ComparisonReport, { COMPARED, RESULT } from './report.ts';
 
-it('shows every place once, and skips only a place it already showed', () => {
+/** Starts a report in an empty folder. `compared` adds an undeclared change, `printed` gives what the report prints. */
+function start() {
   const before = process.cwd();
   process.chdir(mkdtempSync(join(tmpdir(), 'ui-checks-report-')));
   onTestFinished(() => process.chdir(before));
@@ -31,6 +32,11 @@ it('shows every place once, and skips only a place it already showed', () => {
       } as unknown as TestResult,
     );
   };
+  return { report, compared, printed: () => log.mock.calls.map(([line]) => String(line)) };
+}
+
+it('shows every place once, and skips only a place it already showed', () => {
+  const { report, compared } = start();
   compared('home/default: phone en', ['button', 'footer'], 900);
   compared('home/default: phone en-XA', ['button'], 800);
   compared('home/default: desktop en-XA', ['footer'], 700);
@@ -50,4 +56,19 @@ it('shows every place once, and skips only a place it already showed', () => {
   );
   expect(readdirSync(folder)).toHaveLength(4);
   expect(readFileSync(join(folder, 'home-default-phone-en-2.png'), 'utf8')).toBe('footer');
+});
+
+it('names the changed screens on the page of a GitHub run, and where to declare them', () => {
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const { report, compared, printed } = start();
+  compared('home/default: phone en', ['a'], 10);
+  compared('home/default: desktop en', ['b'], 900);
+  for (const screen of ['terms', 'help', 'account', 'sign-in', 'imprint'])
+    compared(`${screen}/default: phone en`, [screen], 50);
+  report.onEnd();
+
+  expect(printed().filter((line) => line.startsWith('::'))).toEqual([
+    '::error title=Visual changes::Changed, not declared: 7, in home/default, terms/default, help/default, account/default, sign-in/default, and 1 more. Declare what you meant to change in visual/changes/',
+  ]);
 });

@@ -6,6 +6,7 @@ import { openScreen } from './open-screen.ts';
 import { difference } from './picture.ts';
 import { COMPARED, DECLARATIONS, note, RESULT, type Compared, type Result } from './report.ts';
 import { readScreens, type Screen } from './screens.ts';
+import { screenshot } from './screenshot.ts';
 import { BRANCH_PORT, MAIN_PORT } from './servers.ts';
 import { branchSide, hasOneTheme, mainSide, type Checks, type Side } from './settings.ts';
 import { dropped, shots } from './views.ts';
@@ -173,7 +174,7 @@ async function waitForFonts(route: Route): Promise<void> {
 export async function photograph(page: Page, expected?: Buffer): Promise<Buffer> {
   let last: Buffer | undefined;
   for (let i = 0; i < MOST_PICTURES; i++) {
-    const picture = await page.screenshot({ fullPage: true, animations: 'disabled', scale: 'css' });
+    const picture = await screenshot(page);
     if (expected?.equals(picture) || last?.equals(picture)) {
       await page.context().close();
       return picture;

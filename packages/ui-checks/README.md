@@ -122,6 +122,10 @@ terms: { path: /terms, languages: [en] } # exists in English only
 not-found: { path: /nowhere, status: 404 } # answers with an error on purpose
 ```
 
+`astro preview` of a static site answers every address without a page with the one `404.html` at the root, so there
+`/nowhere` checks the default language only: list a "not found" page with one file per language by its own address,
+`{ path: /404/ }`.
+
 ```jsonc
 // package.json, whose "type" is "module"
 "scripts": {
@@ -147,14 +151,17 @@ Add `.visual` to `.gitignore`: everything the checks write goes there.
 A page that has none of a view's languages opens there in the first language it lists.
 
 It reports what moves while the page loads, data loaded without `aria-busy`, sideways scrolling, text cut off, touch
-targets under 44 px (24 px on the laptop; a link within a sentence may be smaller), accessibility problems, text with too
-little contrast, missing files, fonts the project never ships, and script errors. Behind text on a picture or gradient it
-measures the contrast from the pixels and ignores the worst 1% of them. It looks at a page as it is once its animations
+targets under 44 px (24 px on the laptop; a link within a sentence may be smaller), accessibility problems, text with
+too little contrast, missing files, fonts the project never ships, and script errors. Where a picture or gradient lies
+behind a text, or something overlaps it, the check measures the contrast from the pixels and ignores the worst 1% of
+them. Of a text that is partly covered, the letters that show count. It skips a text that is completely covered,
+off-screen or a single character. While a dialog with `aria-modal="true"` or a popover with a painted `::backdrop` is
+open, only the texts in it are measured, because the rest is out of use. It looks at a page as it is once its animations
 have ended. It also fails for a page in `src/pages` (`.astro`, `.md`, `.mdx`, `.html`) that `screens.yaml` doesn't list,
-and finds no page anywhere else. The language belongs in the first folder, `src/pages/[locale]/` or
-`src/pages/[lang]/`. A listed address counts only for the page that answers it, so list one also for `[slug].astro`.
-Leave `src/pages/500.astro` out: it stands for a failing server and has no address with a language, so the check
-skips it. If the styles name a font on purpose that visitors have, list it in `systemFonts`.
+and finds no page anywhere else. The language belongs in the first folder, `src/pages/[locale]/` or `src/pages/[lang]/`.
+A listed address counts only for the page that answers it, so list one also for `[slug].astro`. Leave
+`src/pages/500.astro` out: it stands for a failing server and has no address with a language, so the check skips it. If
+the styles name a font on purpose that visitors have, list it in `systemFonts`.
 
 `.visual/report/page-check.md` lists each problem once, with the pages and views that have it.
 

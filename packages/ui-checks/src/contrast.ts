@@ -1,17 +1,31 @@
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 
+import { takePicture } from './screenshot.ts';
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A picture of a part of the page. */
+interface Part extends Box {
+  data: Buffer;
+}
+
 type Colour = [red: number, green: number, blue: number];
 
 interface Text {
   selector: string;
   colour: Colour;
-  /** From 0 to 1, with the opacity of the boxes around it. */
-  opacity: number;
+  /** Of the colour alone, from 0 to 1. The pictures show how much the boxes around and above it leave. */
+  alpha: number;
   /** The contrast it needs: large text gets by with less (WCAG 2.2, 1.4.3). */
   needs: number;
   /** Its lines, in px from the start of the page. */
-  lines: { x: number; y: number; width: number; height: number }[];
+  lines: Box[];
 }
 
 /**
@@ -20,66 +34,115 @@ interface Text {
  */
 const STRAY = 0.01;
 
-/**
- * Measures the texts in front of a picture or gradient, whose contrast axe can't tell, and lists the ones that are too
- * pale. It paints the letters of the whole page anew, so call it last.
- */
-export async function findPaleOnPicture(page: Page, selectors: string[]): Promise<string[]> {
-  if (!selectors.length) return [];
-  const texts = await page.evaluate(locate, selectors);
-  // The letters are where black and white ones differ. Comparing with the page as it is would miss the ones nobody sees.
-  const black = await photographWith(page, '#000');
-  const white = await photographWith(page, '#fff');
-  const behind = await photographWith(page, 'transparent');
+/** Black and white letters that differ by less, of 255, aren't there: Chromium can draw a texture slightly differently. */
+const NO_LETTER = 8;
 
-  return texts.flatMap(({ selector, colour, opacity, needs, lines }) => {
-    // The letters are filled with a picture, or sit in a part of the page that this can't reach.
-    if (!opacity) return [`contrast unclear at ${selector}`];
-    const pixels = lines.flatMap((line) => pixelsIn(line, behind));
-    const inked = pixels.map((i) => white.data[i]! - black.data[i]!);
-    // The faint edges of a letter don't count.
-    const most = inked.reduce((a, b) => Math.max(a, b), 0);
-    const contrasts = pixels
-      .filter((_, n) => most > 0 && inked[n]! > most / 2)
-      .map((i) => {
-        const [r, g, b] = behind.data.subarray(i, i + 3);
-        const back: Colour = [r!, g!, b!];
-        const letter = back.map((part, n) => part + (colour[n]! - part) * opacity) as Colour;
-        const [dark, light] = [luminance(letter), luminance(back)].sort((x, y) => x - y);
-        return (light! + 0.05) / (dark! + 0.05);
-      })
-      .sort((x, y) => x - y);
-    // Without letters something covers the text, so nobody reads it.
-    const contrast = contrasts[Math.floor(contrasts.length * STRAY)] ?? Infinity;
-    return contrast < needs
-      ? [`contrast ${(Math.floor(contrast * 100) / 100).toFixed(2)} at ${selector}, needs ${needs}`]
-      : [];
+/**
+ * Measures the texts whose contrast axe can't tell in a picture of the page, and lists the ones that are too pale. It
+ * paints the letters of the whole page anew, so call it last.
+ */
+export async function findPaleInPicture(page: Page, selectors: string[]): Promise<string[]> {
+  if (!selectors.length) return [];
+  const located = await page.evaluate(locate, selectors);
+  // The letters are filled with a picture, or sit in a part of the page that this can't reach.
+  const problems = located
+    .filter(({ alpha }) => !alpha)
+    .map(({ selector }) => `contrast unclear at ${selector}`);
+  const texts = located.filter(({ alpha }) => alpha);
+  // Taking a picture of a whole long page is slow.
+  const clip = await page.evaluate(
+    within,
+    texts.flatMap(({ lines }) => lines),
+  );
+  if (!clip) return problems;
+  const sheet = await page.evaluateHandle(() => {
+    const added = new CSSStyleSheet();
+    document.adoptedStyleSheets.push(added);
+    return added;
   });
+  const photograph = async (painted: Text[], letters: string) => {
+    const those = painted.map(({ selector }) => selector).join();
+    await sheet.evaluate(
+      (added, css) => added.replaceSync(css),
+      `* { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important }
+      :is(${those}) { -webkit-text-fill-color: ${letters} !important }`,
+    );
+    const { data } = PNG.sync.read(await takePicture(page, clip));
+    return { ...clip, data };
+  };
+  const behind = await photograph([], 'transparent');
+
+  for (const layer of layersOf(texts)) {
+    // The letters are where black and white ones differ. Comparing with the page as it is would miss the ones nobody sees.
+    const black = await photograph(layer, '#000');
+    const white = await photograph(layer, '#fff');
+    problems.push(...layer.flatMap((text) => judge(text, { behind, black, white })));
+  }
+  return problems;
 }
 
-async function photographWith(page: Page, letters: string): Promise<PNG> {
-  await page.evaluate((colour) => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(
-      `* { -webkit-text-fill-color: ${colour} !important; text-decoration-color: transparent !important }`,
-    );
-    document.adoptedStyleSheets.push(sheet);
-  }, letters);
-  return PNG.sync.read(
-    await page.screenshot({ fullPage: true, animations: 'disabled', scale: 'css' }),
+/** Texts that lie over each other, as in an open menu, go in different layers: else one counts the letters of another. */
+function layersOf(texts: Text[]): Text[][] {
+  const layers: Text[][] = [];
+  for (const text of texts) {
+    const free = layers.find((layer) => !layer.some((other) => overlap(text, other)));
+    if (free) free.push(text);
+    else layers.push([text]);
+  }
+  return layers;
+}
+
+const overlap = (one: Text, other: Text) =>
+  one.lines.some((a) =>
+    other.lines.some(
+      (b) =>
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height,
+    ),
   );
+
+export function judge(
+  { selector, colour, alpha, needs, lines }: Text,
+  { behind, black, white }: Record<'behind' | 'black' | 'white', Part>,
+): string[] {
+  const pixels = lines.flatMap((line) => pixelsIn(line, behind));
+  // How strong the letter is in red, green and blue. On Linux its edges are coloured: each part has its own strength.
+  const inks = pixels.map((i) => [0, 1, 2].map((c) => white.data[i + c]! - black.data[i + c]!));
+  const most = inks.flat().reduce((a, b) => Math.max(a, b), 0);
+  // The faint edges of a letter don't count.
+  const weakest = inks.map((ink) => Math.min(...ink));
+  const enough = Math.max(NO_LETTER, weakest.reduce((a, b) => Math.max(a, b), 0) / 2);
+  const contrasts = pixels
+    .flatMap((i, n) => {
+      if (weakest[n]! <= enough) return [];
+      const back = [...behind.data.subarray(i, i + 3)] as Colour;
+      const letter = back.map((part, c) => {
+        // What a letter in its own colour adds, between what a black and a white one do, as if it filled the pixel.
+        const dark = black.data[i + c]! - part;
+        const added = ((dark + (inks[n]![c]! * colour[c]!) / 255) * most) / inks[n]![c]!;
+        return Math.min(255, Math.max(0, part + added * alpha));
+      }) as Colour;
+      const [low, high] = [luminance(letter), luminance(back)].sort((x, y) => x - y);
+      return [(high! + 0.05) / (low! + 0.05)];
+    })
+    .sort((x, y) => x - y);
+  // Without letters something covers the text, so nobody reads it.
+  const contrast = contrasts[Math.floor(contrasts.length * STRAY)] ?? Infinity;
+  return contrast < needs
+    ? [`contrast ${(Math.floor(contrast * 100) / 100).toFixed(2)} at ${selector}, needs ${needs}`]
+    : [];
 }
 
 /** Where the pixels of a line start in the picture's data. */
-function pixelsIn({ x, y, width, height }: Text['lines'][number], picture: PNG): number[] {
+function pixelsIn({ x, y, width, height }: Box, part: Part): number[] {
   const starts: number[] = [];
-  for (let row = Math.max(0, Math.floor(y)); row < Math.min(picture.height, y + height); row++)
+  const [right, bottom] = [part.x + part.width, part.y + part.height];
+  for (let row = Math.max(part.y, Math.floor(y)); row < Math.min(bottom, y + height); row++)
     for (
-      let column = Math.max(0, Math.floor(x));
-      column < Math.min(picture.width, x + width);
+      let column = Math.max(part.x, Math.floor(x));
+      column < Math.min(right, x + width);
       column++
     )
-      starts.push((row * picture.width + column) * 4);
+      starts.push(((row - part.y) * part.width + column - part.x) * 4);
   return starts;
 }
 
@@ -92,21 +155,46 @@ function luminance(colour: Colour): number {
   return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
 }
 
+/** Runs in the page: the smallest part of it, in whole px, that holds all the lines. Nothing if none is on the page. */
+function within(lines: Box[]): Box | undefined {
+  const { scrollWidth, scrollHeight } = document.documentElement;
+  const x = Math.max(0, Math.floor(Math.min(...lines.map((line) => line.x))));
+  const y = Math.max(0, Math.floor(Math.min(...lines.map((line) => line.y))));
+  const right = Math.min(scrollWidth, Math.ceil(Math.max(...lines.map((l) => l.x + l.width))));
+  const bottom = Math.min(scrollHeight, Math.ceil(Math.max(...lines.map((l) => l.y + l.height))));
+  return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : undefined;
+}
+
 /** Runs in the page: where the texts are and how they are drawn. */
 function locate(selectors: string[]): Text[] {
   const canvas = document.createElement('canvas').getContext('2d')!;
   const range = document.createRange();
-  return selectors.map((selector) => {
-    const element = document.querySelector(selector);
-    if (!element) return { selector, colour: [0, 0, 0], opacity: 0, needs: 4.5, lines: [] };
-    const { webkitTextFillColor, fontSize, fontWeight } = getComputedStyle(element);
+  const paint = (colour: string) => {
     canvas.clearRect(0, 0, 1, 1);
-    canvas.fillStyle = webkitTextFillColor;
+    canvas.fillStyle = colour;
     canvas.fillRect(0, 0, 1, 1);
-    const [red, green, blue, alpha] = canvas.getImageData(0, 0, 1, 1).data;
-    let opacity = alpha! / 255;
-    for (let box: Element | null = element; box; box = box.parentElement)
-      opacity *= Number(getComputedStyle(box).opacity);
+    return canvas.getImageData(0, 0, 1, 1).data;
+  };
+  // What lies behind an open dialog or the painted backdrop of a popover is out of use until that closes. axe knows
+  // it of a <dialog> only.
+  const inFront = [
+    ...[...document.querySelectorAll('[aria-modal="true"]')].filter((dialog) =>
+      dialog.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    ),
+    ...[...document.querySelectorAll(':popover-open')].filter(
+      (popover) => paint(getComputedStyle(popover, '::backdrop').backgroundColor)[3],
+    ),
+  ];
+  const inUse = selectors.filter(
+    (selector) =>
+      !inFront.length ||
+      inFront.some((element) => element.contains(document.querySelector(selector))),
+  );
+  return inUse.map((selector) => {
+    const element = document.querySelector(selector);
+    if (!element) return { selector, colour: [0, 0, 0], alpha: 0, needs: 4.5, lines: [] };
+    const { webkitTextFillColor, fontSize, fontWeight } = getComputedStyle(element);
+    const [red, green, blue, alpha] = paint(webkitTextFillColor);
     const size = parseFloat(fontSize);
     const isLarge = size >= 24 || (size >= 18.66 && Number(fontWeight) >= 700);
     const lines = [...element.childNodes]
@@ -122,7 +210,7 @@ function locate(selectors: string[]): Text[] {
     return {
       selector,
       colour: [red!, green!, blue!],
-      opacity,
+      alpha: alpha! / 255,
       needs: isLarge ? 3 : 4.5,
       lines: boxes,
     };

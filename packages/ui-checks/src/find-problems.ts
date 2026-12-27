@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request } from '@playwright/test';
 
-import { findPaleOnPicture } from './contrast.ts';
+import { findPaleInPicture } from './contrast.ts';
 import { openScreen, STORY_ROOT, type Opening } from './open-screen.ts';
 
 export interface Expectations {
@@ -20,10 +20,20 @@ const NO_FILE = ['document', 'fetch', 'xhr', 'eventsource', 'websocket', 'ping']
 /** `vite preview` answers an address it doesn't know with a page and 200, which none of these can be. */
 const NEVER_A_PAGE = ['image', 'font', 'stylesheet', 'script'];
 
-/** Reasons why axe can't tell the contrast that a measurement can: a picture or gradient lies behind the text. */
-const ON_PICTURE = ['bgImage', 'bgGradient', 'imgNode'];
+/**
+ * Reasons why axe can't tell the contrast that a measurement can: a picture or gradient lies behind the text, or
+ * something else overlaps it. axe can take what lies behind a text for a cover, so the pixels decide what is covered.
+ */
+const MEASURABLE = [
+  'bgImage',
+  'bgGradient',
+  'imgNode',
+  'bgOverlap',
+  'elmPartiallyObscured',
+  'elmPartiallyObscuring',
+];
 
-/** The reasons that a person has to look at. The others mean covered, off-screen or too short. */
+/** The reasons that a person has to look at. The others mean off-screen or too short. */
 const LOOK_AT = ['equalRatio'];
 
 /** Opens a screen and lists what is wrong with it, one line per problem. */
@@ -73,6 +83,13 @@ export async function findProblems(
   return problems;
 }
 
+/** What axe says about a text that is too pale. */
+interface Contrast {
+  contrastRatio: number;
+  /** Such as `4.5:1`. */
+  expectedContrastRatio: string;
+}
+
 async function checkAccessibility(page: Page, story: boolean): Promise<string[]> {
   // A button's visible text has to be part of its spoken label. axe compares word by word, which only works in English:
   // Thai has no spaces between words, and made-up text gets another suffix in each message.
@@ -97,15 +114,20 @@ async function checkAccessibility(page: Page, story: boolean): Promise<string[]>
     }));
   return [
     ...violations.flatMap(({ id, nodes }) =>
-      nodes.map((node) => `accessibility: ${id} at ${node.target.join(' ')}`),
+      nodes.map((node) => {
+        const at = node.target.join(' ');
+        if (id !== 'color-contrast') return `accessibility: ${id} at ${at}`;
+        const { contrastRatio, expectedContrastRatio } = node.any[0]!.data as Contrast;
+        return `accessibility: ${id} ${contrastRatio.toFixed(2)} at ${at}, needs ${parseFloat(expectedContrastRatio)}`;
+      }),
     ),
     ...unclear
       .filter(({ reason }) => LOOK_AT.includes(reason))
       .map(({ node, reason }) => `contrast unclear: ${reason} at ${node.target.join(' ')}`),
-    ...(await findPaleOnPicture(
+    ...(await findPaleInPicture(
       page,
       unclear
-        .filter(({ reason }) => ON_PICTURE.includes(reason))
+        .filter(({ reason }) => MEASURABLE.includes(reason))
         .map(({ node }) => node.target.join(' ')),
     )),
   ];
@@ -285,7 +307,8 @@ function measure({
     if (onlyReadAloud) continue;
     cut(x, [0, screen.clientWidth], 'the screen');
     const { over, by } = x.over > y.over ? x : y;
-    if (over > 1) problems.push(`text cut off: ${over.toFixed(0)}px by ${by}: ${name(parent)}`);
+    const text = name(parent) === by ? '' : `: ${name(parent)}`;
+    if (over > 1) problems.push(`text cut off: ${over.toFixed(0)}px by ${by}${text}`);
   }
 
   // A small element still passes when the area around it reacts too, through its label or a pseudo-element.
@@ -356,7 +379,9 @@ function measure({
       [0, reach],
     ];
     if (!edges.every(reacts))
-      problems.push(`small target: ${width.toFixed(0)}x${height.toFixed(0)} ${name(element)}`);
+      problems.push(
+        `small target: ${width.toFixed(0)}x${height.toFixed(0)} ${name(element)}, needs ${target}x${target}`,
+      );
   }
   window.scrollTo(0, 0);
 
