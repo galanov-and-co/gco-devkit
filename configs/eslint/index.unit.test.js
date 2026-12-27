@@ -10,6 +10,7 @@
 import { ESLint } from 'eslint';
 import { defineConfig } from 'eslint/config';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -377,4 +378,19 @@ test('(l) the plugin parameter shares the project\'s own `local`; a second copy 
     ),
     /Cannot redefine plugin "local"/,
   );
+});
+
+test('every peer dependency is one that all users of the package need', () => {
+  // GitHub Packages drops `peerDependenciesMeta`, so an optional peer would be installed everywhere (gco-devkit#651).
+  const manifest = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.peerDependenciesMeta, undefined);
+  assert.deepEqual(Object.keys(manifest.peerDependencies), [
+    '@eslint/js',
+    'eslint',
+    'eslint-config-prettier',
+    'eslint-plugin-import-x',
+    'eslint-plugin-promise',
+    'globals',
+    'typescript-eslint',
+  ]);
 });

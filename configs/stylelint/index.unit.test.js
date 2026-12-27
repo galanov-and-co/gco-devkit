@@ -128,7 +128,7 @@ test('a project extending the package gets the unit rule and the report flags', 
 });
 
 test('the browser-support check loads its baseline browser list', async () => {
-  // `extends browserslist-config-baseline` is resolved at lint time; a missing peer throws here.
+  // `extends browserslist-config-baseline` is resolved at lint time; a missing package throws here.
   assert.deepEqual(await lint(css('display: grid')), []);
 });
 
@@ -246,4 +246,15 @@ describe('Tailwind v4 directives', () => {
       JSON.stringify(warnings),
     );
   });
+});
+
+test('every peer dependency is one that all users of the package need', () => {
+  // GitHub Packages drops `peerDependenciesMeta`, so an optional peer would be installed everywhere (gco-devkit#651).
+  const manifest = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.peerDependenciesMeta, undefined);
+  assert.deepEqual(Object.keys(manifest.peerDependencies), [
+    'postcss-html',
+    'stylelint',
+    'stylelint-config-standard',
+  ]);
 });
