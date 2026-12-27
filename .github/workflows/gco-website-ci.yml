@@ -846,7 +846,9 @@ jobs:
   # job of its own for that: every other job here installs, and a checkout beside an install
   # resolves packages from it.
   deploy_dry_run:
-    name: Deploy Dry Run (${{ matrix.environment }})
+    # No matrix value here: GitHub adds it, so the checks read `Deploy Dry Run (staging)` and `Deploy Dry Run
+    # (production)`. A run cancelled before the matrix expands shows this text as it is, an expression included.
+    name: Deploy Dry Run
     needs: [build_website, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # The deploy step of a release deploy, without the route guard, read-back and site checks:

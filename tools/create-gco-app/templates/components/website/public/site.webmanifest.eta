@@ -3,8 +3,8 @@
 // source language's: every product's catalog source is `en` (`i18n/en.json`).
 -%>
 {
-  "name": "<%= it.componentName %>",
-  "short_name": "<%= it.componentName %>",
+  "name": "<%= it.projectName %>",
+  "short_name": "<%= it.projectName %>",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",

@@ -34,15 +34,16 @@ function buildWebsiteHooks(component: Component): Record<string, unknown> {
   const n = component.name;
 
   return {
+    // These two cover the whole website, as `format:check` and `lint:code` do in CI. lefthook's `*` crosses `/`.
     [`${n}-format`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,astro,svelte,css,json}`,
+      glob: `${p}/*.{js,ts,astro,svelte,css,json}`,
       stage_fixed: true,
       run: 'pnpm prettier --write {staged_files}',
     },
     [`${n}-lint-code`]: {
       root: p,
-      glob: `${p}/src/*.{js,ts,astro,svelte}`,
+      glob: `${p}/*.{js,ts,astro,svelte}`,
       stage_fixed: true,
       run: 'pnpm eslint --fix --no-warn-ignored {staged_files}',
     },

@@ -39,6 +39,16 @@ export const ADD_RELEASE_DEPS_PENDING_NOTICE =
   'has updated the lockfile, run `node scripts/release-deps.mjs` and commit what it writes with the lockfile, or ' +
   'the `Release deps current` check fails the pull request.';
 
+/** Printed after every `add website`: `gco-doctor` (pre-push) refuses the template's placeholders. */
+function websiteBrandingNotice(websitePath: string): string {
+  return (
+    `Replace before the first push, or gco-doctor refuses it:\n` +
+    `  ${websitePath}/public/: the logos (logo.svg, logo.png) and the favicons\n` +
+    `  ${websitePath}/public/site.webmanifest: the colour, __PLACEHOLDER_THEME_COLOR__\n` +
+    `  i18n/en.json: the description, seo.home.description, if it is still the placeholder`
+  );
+}
+
 /** Each verb's most positional arguments, and its usage line. */
 const USAGE: Readonly<Record<string, { max: number; text: string }>> = {
   binding: { max: 4, text: ADD_BINDING_USAGE },
@@ -379,6 +389,7 @@ export function registerAdd(program: Command): void {
           if (result.releaseLabelWarning) {
             console.warn(`\n${result.releaseLabelWarning}`);
           }
+          if (verb === 'website') console.warn(`\n${websiteBrandingNotice(result.component.path)}`);
           await writeDockerIgnoreEntries(result.projectRoot);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

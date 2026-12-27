@@ -54,7 +54,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-async function unitHookRun(component: Component): Promise<string> {
+async function hooks(component: Component): Promise<Record<string, { glob: string; run: string }>> {
   const root = await mkdtemp(path.join(tmpdir(), 'cga-lefthook-'));
   roots.push(root);
   await updateLefthook(root, component, {
@@ -63,9 +63,13 @@ async function unitHookRun(component: Component): Promise<string> {
     hasComponentType: { website: component.type === 'website', worker: component.type === 'worker', go: false },
   });
   const doc = yaml.parse(await readFile(path.join(root, 'lefthook.yml'), 'utf-8')) as {
-    'pre-commit': { commands: Record<string, { run: string }> };
+    'pre-commit': { commands: Record<string, { glob: string; run: string }> };
   };
-  return doc['pre-commit'].commands[`${component.name}-test-unit`]!.run;
+  return doc['pre-commit'].commands;
+}
+
+async function unitHookRun(component: Component): Promise<string> {
+  return (await hooks(component))[`${component.name}-test-unit`]!.run;
 }
 
 async function scripts(component: Component): Promise<Record<string, string>> {
@@ -105,4 +109,12 @@ describe.each(ROWS)('$component.type -test-unit hook', ({ component, related, ar
     const files = await componentTemplateFiles(component.type);
     expect(files.has(architecture) || files.has(`${architecture}.eta`), `${architecture} is not in the template`).toBe(true);
   });
+});
+
+// `format:check` and `lint:code` read the whole website, so a mistake in `scripts/` or a config file must stop the
+// commit, not only CI. lefthook's `*` crosses `/`, and `/**/` would skip the files at the website's root.
+it("the website's format and code hooks cover all of it, not only src/", async () => {
+  const website = await hooks(ROWS[0]!.component);
+  expect(website['main-format']!.glob).toBe('website/main/*.{js,ts,astro,svelte,css,json}');
+  expect(website['main-lint-code']!.glob).toBe('website/main/*.{js,ts,astro,svelte}');
 });

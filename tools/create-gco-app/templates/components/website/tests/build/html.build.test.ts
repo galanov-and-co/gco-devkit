@@ -13,10 +13,12 @@ const validator = new HtmlValidate({
   elements: ['html5', { style: { inherit: 'style', flow: true } }],
   rules: {
     'attribute-allowed-values': 'error',
+    'close-order': 'error',
     'element-permitted-content': 'error',
     'element-required-attributes': 'error',
     'heading-level': ['error', { minInitialRank: 'any', sectioningRoots: [] }],
     'no-dup-id': 'error',
+    'no-implicit-close': 'error',
     'no-missing-references': 'error',
     'text-content': 'error',
     // A `<search>` needs no submit button, and Baseline has no native element for a region.
@@ -38,8 +40,11 @@ describe('the HTML of the built pages', () => {
       readFileSync(path.join(DIST!, page), 'utf8'),
     );
     const problems = results.flatMap(({ messages }) =>
-      messages.map(({ ruleId, message, line }) => `line ${line}: ${message} (${ruleId})`),
+      messages.map(
+        ({ ruleId, message, line }) =>
+          `${message} (${ruleId}), ${page}, line ${line} of the built page`,
+      ),
     );
-    expect(problems).toEqual([]);
+    expect(problems, problems.join('\n')).toEqual([]);
   });
 });

@@ -51,6 +51,8 @@ interface Step {
 }
 
 interface Job {
+  name?: string;
+  strategy?: { matrix?: Record<string, unknown> };
   env?: Record<string, unknown>;
   steps: Step[];
 }
@@ -66,6 +68,12 @@ function job(): Job {
 const INSTALLS = /\b(pnpm|npm|yarn)\b[^\n]*\s(install|i|ci|add)\b/;
 
 describe('deploy_dry_run', () => {
+  // GitHub appends the matrix value to a name without one, and shows an expression raw on a run cancelled early.
+  it('is named without an expression, over the two environments', () => {
+    expect(job().name).toBe('Deploy Dry Run');
+    expect(job().strategy?.matrix).toEqual({ environment: ['staging', 'production'] });
+  });
+
   it('has no step that installs packages', () => {
     const installing = job().steps.filter(
       (step) => step.uses?.includes('setup-node-pnpm') === true || INSTALLS.test(step.run ?? ''),

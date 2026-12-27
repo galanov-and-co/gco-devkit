@@ -135,7 +135,10 @@ import { dirname, extname, join, relative, resolve } from 'path';
 import * as path from 'path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'zlib';
 
+import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
+import { LOCALES } from '../../src/i18n/locales.ts';
 import { servedPages } from '../served-pages.ts';
+import { formatBytes, overBudgetLines, violationMessage, type OverBudget } from './over-budget.ts';
 import {
   getPageBudget,
   getPageBudgets,
@@ -175,10 +178,7 @@ const STATUS_INDICATORS = {
   NO_BUDGET: '⚠️',
 } as const;
 
-// Byte conversion constants
 const BYTES_PER_KB = 1024;
-const BYTE_UNITS = ['B', 'KB', 'MB', 'GB'] as const;
-const ROUNDING_THRESHOLD = 0.1;
 
 // External asset fetching constants
 const EXTERNAL_ASSET_TIMEOUT_MS = 5000; // 5 second timeout for HTTP requests
@@ -605,22 +605,6 @@ function validateAndClassifyAssetUrl(
  */
 function toDistRelative(absolutePath: string, distRoot: string = DIST_PATH): string {
   return relative(distRoot, absolutePath).split(path.sep).join('/');
-}
-
-/**
- * Format bytes to human-readable string
- */
-export function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const i = Math.floor(Math.log(bytes) / Math.log(BYTES_PER_KB));
-  const value = bytes / Math.pow(BYTES_PER_KB, i);
-
-  // For values >= 1 KB, show whole numbers if they're close to whole numbers
-  if (i >= 1 && Math.abs(value - Math.round(value)) < ROUNDING_THRESHOLD) {
-    return Math.round(value) + ' ' + BYTE_UNITS[i];
-  }
-
-  return parseFloat(value.toFixed(1)) + ' ' + BYTE_UNITS[i];
 }
 
 /**
@@ -2085,33 +2069,33 @@ export function sumAssets(assets: AssetInfo[]): CategoryTotals {
  * @returns One human-readable message per breached budget; empty when compliant
  */
 export function computeViolations(assets: PageAssets, budget: PageBudgetConfig): string[] {
-  const violations: string[] = [];
+  return findOverBudget(assets, budget).map(violationMessage);
+}
 
-  if (budget.totalSize && assets.totals.transferSize > budget.totalSize) {
-    violations.push(
-      `Total transfer size: ${formatBytes(assets.totals.transferSize)} > ${formatBytes(budget.totalSize)}`,
-    );
-  }
+/** Every budget {@link computeViolations} reports, with the files its category holds. */
+export function findOverBudget(assets: PageAssets, budget: PageBudgetConfig): OverBudget[] {
+  const over: OverBudget[] = [];
+  const check = (
+    category: string,
+    transferSize: number,
+    maxSize: number | undefined,
+    files: AssetInfo[],
+  ): void => {
+    if (!maxSize || transferSize <= maxSize) return;
+    over.push({ category, transferSize, maxSize, files: files.map(toReportedAsset) });
+  };
 
-  if (budget.html?.maxSize && assets.html.transferSize > budget.html.maxSize) {
-    violations.push(
-      `html transfer size: ${formatBytes(assets.html.transferSize)} > ${formatBytes(budget.html.maxSize)}`,
-    );
-  }
+  const all = Object.values(assets.externalAssets).flat();
+  check('Total', assets.totals.transferSize, budget.totalSize, all);
+  check('html', assets.html.transferSize, budget.html?.maxSize, []);
 
   // Check category-specific budgets (external assets only)
-  Object.entries(assets.externalAssets).forEach(([category, categoryAssets]) => {
-    const categoryTransfer = sumAssets(categoryAssets).transferSize;
-    const categoryBudget = getBudgetForCategory(budget, category);
-
-    if (categoryBudget?.maxSize && categoryTransfer > categoryBudget.maxSize) {
-      violations.push(
-        `${category} transfer size: ${formatBytes(categoryTransfer)} > ${formatBytes(categoryBudget.maxSize)}`,
-      );
-    }
+  Object.entries(assets.externalAssets).forEach(([category, files]) => {
+    const maxSize = getBudgetForCategory(budget, category)?.maxSize;
+    check(category, sumAssets(files).transferSize, maxSize, files);
   });
 
-  return violations;
+  return over;
 }
 
 /**
@@ -2420,12 +2404,6 @@ function displayPageAnalysis(analysis: PageAnalysis): void {
   displayTableLegend(analysis);
   displayHydrationBreakdown(analysis.hydration);
 
-  // Show violations summary
-  if (analysis.violations.length > 0) {
-    console.log(`❌ ${analysis.violations.length} violation(s):`);
-    analysis.violations.forEach((violation) => console.log(`   ${violation}`));
-  }
-
   console.log('');
 }
 
@@ -2600,6 +2578,14 @@ async function main(): Promise<void> {
   savePerformanceBudgetReport(analyses);
 
   if (totalViolations > 0) {
+    const pages = analyses.map(({ pagePath, assets, budget }) => ({
+      pagePath,
+      overBudget: findOverBudget(assets, budget),
+    }));
+    console.log('\n❌ Over budget:');
+    overBudgetLines(pages, { root: COMPONENT_ROOT, locales: LOCALES }).forEach((line) =>
+      console.log(`   ${line}`),
+    );
     console.log(`\n❌ Performance budget violations found across ${totalViolations} check(s)`);
     console.error(
       '❌ Per-page performance budget check failed: Performance budget violations detected',
