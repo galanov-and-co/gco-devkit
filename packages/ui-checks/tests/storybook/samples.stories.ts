@@ -35,3 +35,7 @@ export const IconLink: StoryObj = {
   render: () =>
     '<a href="#buy" class="tiny" aria-label="Buy"><svg width="20" height="20"><circle cx="10" cy="10" r="8" /></svg></a>',
 };
+export const LinkInSentence: StoryObj = {
+  render: () =>
+    '<p>See <a href="#terms" style="text-decoration: none; border-block-end: 1px solid">the terms</a> first.</p>',
+};

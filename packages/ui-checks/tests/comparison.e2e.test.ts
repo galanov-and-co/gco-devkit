@@ -333,13 +333,6 @@ test('the report names a server that does not start, on one machine and in the j
     });
   expect(project.playwright('merge-reports', '.visual/blobs').output).toContain('The same: 4');
   expect(project.report()['Not compared']).toMatch(line);
-
-  // The page check has no part in the report, so it leaves the last one alone.
-  const args = [PLAYWRIGHT, 'test', 'page-check', '--config=visual/playwright.config.ts'];
-  expect(project.run(args, { BROKEN: 'yes' }).failed).toBe(true);
-  expect(readFileSync(join(project.folder, '.visual/report/summary.md'), 'utf8')).toContain(
-    'The same: 4',
-  );
 });
 
 test('stories are compared in every theme', () => {

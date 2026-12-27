@@ -312,7 +312,7 @@ function measure({
   /** Words around the link in the same block. Other links and signs between them don't make a sentence. */
   const isInSentence = (link: Element) => {
     if (!link.matches('a') || getComputedStyle(link).display !== 'inline') return false;
-    if (story) return looksLikeText(link);
+    if (story && looksLikeText(link)) return true;
     const block = blockOf(link);
     const words = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     for (let node = words.nextNode(); node; node = words.nextNode()) {

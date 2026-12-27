@@ -90,8 +90,9 @@ test.describe('stories', () => {
     expect(await checkStory(browser, 'fading')).toEqual([]);
   });
 
-  test('accepts a text link, which has no sentence around it in a story', async ({ browser }) => {
+  test('accepts a text link, with or without a sentence around it', async ({ browser }) => {
     expect(await checkStory(browser, 'text-link')).toEqual([]);
+    expect(await checkStory(browser, 'link-in-sentence')).toEqual([]);
   });
 
   test('finds a setting the Storybook does not have, and one that does nothing', async ({

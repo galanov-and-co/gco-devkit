@@ -145,8 +145,8 @@ export const checks: Checks = {
 from its id `component-menu--open`. The Storybook needs two toolbar settings: `theme` with the values above, and `text`
 with `en`, `en-XA` and `ar-XB`, which sets `dir="rtl"`. A library with one entry in `themes` needs no `theme` setting.
 Any other Storybook without them, or whose toolbar lists other values, fails. The page check also fails for a component
-in `src/components` without a story, and for a story that crashes or shows nothing. A text link may be small if it has
-no background, border or padding, because a story shows it without its sentence.
+in `src/components` without a story, and for a story that crashes or shows nothing. A link outside a sentence may be
+small if it has words and no background, border or padding, because a story often shows it without its sentence.
 
 ## Class names as types
 
