@@ -7,6 +7,17 @@ export interface PlantedPage extends SamplePage {
 
 const late = (script: string) => `<script>setTimeout(()=>{${script}},150)</script>`;
 
+/** A picture that is black at the top and white at the bottom. */
+const HALF_WHITE =
+  '.x{block-size:400px;background-image:linear-gradient(#000 50%,#fff 50%);display:flex;align-items:end}';
+
+/** Grey on a white picture, a contrast of 3.54: enough for large text only. */
+const GREY_ON_PICTURE = '.x{background-image:linear-gradient(#fff,#fff)} .x p{color:#888}';
+
+/** A black sky with a white star, one pixel, every few letters. */
+const STARS =
+  ".x{background:#000 url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10'%3E%3Crect width='1' height='1' fill='white'/%3E%3C/svg%3E\")} .x p{color:#fff}";
+
 /** One mistake per page. */
 export const PLANTED: Record<string, PlantedPage> = {
   'missing file': {
@@ -23,10 +34,20 @@ export const PLANTED: Record<string, PlantedPage> = {
     css: '@media (prefers-color-scheme:dark){.x{color:#444}}',
     main: '<p class="x">{name}</p>',
   },
-  'text over a picture': {
-    finds: /^contrast unclear: bgGradient at div > p/,
-    css: '.x{background-image:linear-gradient(#fff,#000)} .x p{color:#fff}',
+  'text too pale for the picture behind it': {
+    finds: /^contrast 1\.\d\d at div > p, needs 4\.5$/,
+    css: `${HALF_WHITE} .x p{color:#fff}`,
     main: '<div class="x"><p>{sentence}</p></div>',
+  },
+  'small text that only large text could be': {
+    finds: /^contrast 3\.54 at div > p, needs 4\.5$/,
+    css: GREY_ON_PICTURE,
+    main: '<div class="x"><p>{sentence}</p></div>',
+  },
+  'text as pale as its background': {
+    finds: /^contrast unclear: equalRatio at /,
+    css: '.x{color:#fff;background:#fff}',
+    main: '<p class="x">{sentence}</p>',
   },
   'font never shipped': {
     finds: /^font never shipped: IBM Plex Sans <p\.x>/,
@@ -154,6 +175,22 @@ export const PLANTED: Record<string, PlantedPage> = {
 
 /** What looks like a mistake and is none. */
 export const GOOD: Record<string, SamplePage> = {
+  'text on the dark part of a picture': {
+    css: `${HALF_WHITE} .x{align-items:start} .x p{color:#fff}`,
+    main: '<div class="x"><p>{sentence}</p></div>',
+  },
+  'large text on a picture': {
+    css: `${GREY_ON_PICTURE} .x p{font-size:24px}`,
+    main: '<div class="x"><p>{name}</p></div>',
+  },
+  'text over a few bright pixels': {
+    css: STARS,
+    main: '<div class="x"><p>{sentence}</p></div>',
+  },
+  'font named in lower case': {
+    css: '@font-face{font-family:Plex;src:local(Arial)} .x{font-family:plex,system-ui}',
+    main: '<p class="x">{name}</p>',
+  },
   'data with aria-busy': {
     main: '<section aria-busy="true"><p>{sentence}</p></section>',
     after: late(

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request } from '@playwright/test';
 
+import { findPaleOnPicture } from './contrast.ts';
 import { openScreen, STORY_ROOT, type Opening } from './open-screen.ts';
 
 export interface Expectations {
@@ -19,8 +20,11 @@ const NO_FILE = ['document', 'fetch', 'xhr', 'eventsource', 'websocket', 'ping']
 /** `vite preview` answers an address it doesn't know with a page and 200, which none of these can be. */
 const NEVER_A_PAGE = ['image', 'font', 'stylesheet', 'script'];
 
-/** Reasons why axe can't tell the contrast that a person has to look at. The others mean covered, off-screen or too short. */
-const LOOK_AT = ['bgImage', 'bgGradient', 'imgNode', 'equalRatio'];
+/** Reasons why axe can't tell the contrast that a measurement can: a picture or gradient lies behind the text. */
+const ON_PICTURE = ['bgImage', 'bgGradient', 'imgNode'];
+
+/** The reasons that a person has to look at. The others mean covered, off-screen or too short. */
+const LOOK_AT = ['equalRatio'];
 
 /** Opens a screen and lists what is wrong with it, one line per problem. */
 export async function findProblems(
@@ -98,6 +102,12 @@ async function checkAccessibility(page: Page, story: boolean): Promise<string[]>
     ...unclear
       .filter(({ reason }) => LOOK_AT.includes(reason))
       .map(({ node, reason }) => `contrast unclear: ${reason} at ${node.target.join(' ')}`),
+    ...(await findPaleOnPicture(
+      page,
+      unclear
+        .filter(({ reason }) => ON_PICTURE.includes(reason))
+        .map(({ node }) => node.target.join(' ')),
+    )),
   ];
 }
 
@@ -350,12 +360,13 @@ function measure({
   }
   window.scrollTo(0, 0);
 
-  // A font that is asked for by name but never shipped. The first element that asks for it names it.
+  // A font that is asked for by name but never shipped. The first element that asks for it names it. CSS ignores the
+  // case of a font's name.
   const generic =
     /^(system-ui|sans-serif|serif|monospace|ui-[a-z-]+|-apple-system|BlinkMacSystemFont|inherit)$/;
   const known = new Set([
-    ...systemFonts,
-    ...[...document.fonts].map((font) => font.family.replace(/["']/g, '')),
+    ...systemFonts.map((font) => font.toLowerCase()),
+    ...[...document.fonts].map((font) => font.family.replace(/["']/g, '').toLowerCase()),
   ]);
   const wordless = 'input:is([type=checkbox], [type=radio], [type=range], [type=color])';
   for (const element of root.querySelectorAll('*')) {
@@ -365,8 +376,8 @@ function measure({
     );
     if (!field && !text) continue;
     const font = getComputedStyle(element).fontFamily.split(',')[0]!.trim().replace(/["']/g, '');
-    if (generic.test(font) || known.has(font)) continue;
-    known.add(font);
+    if (generic.test(font) || known.has(font.toLowerCase())) continue;
+    known.add(font.toLowerCase());
     problems.push(`font never shipped: ${font} ${name(element)}`);
   }
   return problems;

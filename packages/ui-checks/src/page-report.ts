@@ -77,7 +77,7 @@ export default class PageReport implements Reporter {
 
 /** The kind of problem and its element. The measure and the quoted text differ by page and language. */
 const causeOf = (problem: string) =>
-  problem.replaceAll(/ "[^"]*"/g, '').replaceAll(/ \d+(\.\d{4}|px|x\d+)(?=\s|$)/g, '');
+  problem.replaceAll(/ "[^"]*"/g, '').replaceAll(/ \d+(\.\d+|px|x\d+)(?=\s|$)/g, '');
 
 const views = ({ pages }: Cause) => [...pages.values()].flat().length;
 const count = ({ size }: Cause['pages']) => `${size} page${size === 1 ? '' : 's'}`;
