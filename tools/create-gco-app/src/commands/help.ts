@@ -72,7 +72,8 @@ COMMANDS
                                           localized error messages, a host's renderer
 
   dev use-local-deps
-    Point @galanov-and-co/* dependencies at a local gco-devkit checkout.
+    Point @galanov-and-co/* dependencies at a local gco-devkit checkout,
+    and at a gco-ui-library checkout beside the project if there is one.
     Options:
       --devkit-path <path>   Path to local gco-devkit checkout
                              (or set GCO_DEVKIT_PATH)
