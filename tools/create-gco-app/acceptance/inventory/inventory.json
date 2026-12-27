@@ -5839,7 +5839,7 @@
       "scaffolder|src/translate-agent.integration.test.ts > the scaffold catalog and gco-i18n translate's model layer > refuses undefined at a workspace version of 1.0.2: \"\" is not an exact version",
       "scaffolder|src/ui-library.integration.test.ts > the shared UI library > comes once with the websites a project is created with, every file under its own name",
       "scaffolder|src/ui-library.integration.test.ts > the shared UI library > comes with the first website added later, and a second one leaves it as the project has it",
-      "scaffolder|src/ui-library.integration.test.ts > the shared UI library > stays out of a project whose websites came before it",
+      "scaffolder|src/ui-library.integration.test.ts > the shared UI library > stays out of a project that has taken it out",
       "scaffolder|src/ui-library.integration.test.ts > the shared UI library > writes nothing when a workflow of the project's own has the name of the library's",
       "scaffolder|src/vrt-runner-alignment.test.ts > VRT runner alignment — Dockerfile, catalog, rendered scripts, release major > keeps every independently authored VRT version reference aligned",
       "scaffolder|src/vrt-runner-alignment.test.ts > VRT runner alignment — Dockerfile, catalog, rendered scripts, release major > rejects a Dockerfile-only Playwright edit (seeded mutation)",
