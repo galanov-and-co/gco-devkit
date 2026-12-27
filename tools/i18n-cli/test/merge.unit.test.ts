@@ -121,7 +121,7 @@ const NAMED: Record<string, string> = {
   MERGE_HEAD: 'HEAD or MERGE_HEAD before.',
 };
 const RESTORE = /run (?:git add -- (.+?) && )?git restore --source=<side> --staged --worktree -- (.+?), then gco-i18n sync and gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, /;
-const DELETE = /^delete (.+) from (\S+), then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>/;
+const DELETE = /^delete (.+) from (\S+), then run gco-i18n (?:sync|translate --max-calls 0|translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>), which writes each from English/;
 const ORPHAN = /^delete (i18n\/[^ ]+\.json), or add \S+ to the product set in \.gco\.spec\.json\.$/;
 
 /**

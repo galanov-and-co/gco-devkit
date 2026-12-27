@@ -12,7 +12,7 @@
  *    (a) every translation taken out (`emptyTranslations`), the state a product is in for a language nobody has
  *        translated yet: red, naming every shipped language whose catalog is empty; the fake fill then turns the
  *        same copy green;
- *    (b) one key removed from `i18n/uk.json`, its lock entry dropped and the file's hash re-recorded the way
+ *    (b) one translated key removed from `i18n/uk.json`, its lock entry dropped and the file's hash re-recorded the way
  *        translate records a catalog it wrote: red with the `missing` class, naming the key and `uk`. Without the
  *        re-record the check reports the hand edit instead, which is a different class;
  *    (c) `i18n/uk.json` deleted: refused, naming the file and the fix, `run gco-i18n sync`.
@@ -137,7 +137,11 @@ describe('run — shipped and pseudo-filled catalogs under gco-i18n check (full-
         async (copy) => {
           const file = path.join(copy, PROBE_CATALOG);
           const filled = JSON.parse(await readFile(file, 'utf-8')) as Parameters<typeof recordCatalog>[2];
-          const removed = Object.keys(filled).sort()[0];
+          const english = JSON.parse(await readFile(path.join(copy, 'i18n', 'en.json'), 'utf-8')) as Record<string, { translate?: boolean }>;
+          // A key a model writes: `sync` writes the copy of a `translate: false` text, so its fix is another one.
+          const removed = Object.keys(filled)
+            .sort()
+            .find((key) => english[key]?.translate !== false);
           if (removed === undefined) throw new Error(`${PROBE_CATALOG} holds no key to remove`);
           const catalog = Object.fromEntries(Object.entries(filled).filter(([k]) => k !== removed));
           await writeFile(file, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');

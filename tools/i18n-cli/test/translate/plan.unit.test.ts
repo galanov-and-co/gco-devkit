@@ -23,14 +23,14 @@ const summary = (plans: readonly LanguagePlan[]): Record<string, unknown> =>
 const ALL = ['home.title', 'home.greeting', 'library.count', 'legal.terms', 'seo.home.title'];
 
 describe('plan', () => {
-  it('a synced product needs every model unit, a copy of each translate:false key, and the pseudo-locales by transform', () => {
+  it('a synced product needs every model unit and the pseudo-locales by transform, and no copy: sync wrote them', () => {
     const root = copyFixture('web-only');
     runSync(root);
     expect(summary(planOf(root))).toEqual({
-      fr: { mode: 'model', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
-      ru: { mode: 'model', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
-      'en-XA': { mode: 'pseudo', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
-      'ar-XB': { mode: 'pseudo', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
+      fr: { mode: 'model', needed: ALL, copies: [], manual: [], orphans: [] },
+      ru: { mode: 'model', needed: ALL, copies: [], manual: [], orphans: [] },
+      'en-XA': { mode: 'pseudo', needed: ALL, copies: [], manual: [], orphans: [] },
+      'ar-XB': { mode: 'pseudo', needed: ALL, copies: [], manual: [], orphans: [] },
     });
   });
 

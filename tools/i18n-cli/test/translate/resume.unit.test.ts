@@ -40,7 +40,7 @@ describe('translate: atomic write and resume', () => {
     const root = synced();
     await killDuring(root, 2);
     expect(runPreflight(root, 'translate')).toEqual([]);
-    expect(Object.keys(readLock(path.join(root, LOCK_FILE)).entries['fr'] ?? {})).toEqual([]);
+    expect(Object.keys(readLock(path.join(root, LOCK_FILE)).entries['fr'] ?? {})).toEqual(['brand.name']);
     const client = fakeClient({ keep: KEEP });
     await translate(root, { client, cells: CELLS });
     expect(client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'review fr', 'translate ru', 'review ru']);

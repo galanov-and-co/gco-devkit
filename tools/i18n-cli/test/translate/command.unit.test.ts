@@ -68,7 +68,7 @@ const disputing = (item: ReviewItem) => ({ key: item.key, result: 'corrected' as
 
 describe('gco-i18n translate', () => {
   it('refuses without a go-ahead id and both caps, or with a malformed one, before any call', async () => {
-    for (const argv of [[], ['--go-ahead', 'a b', '--max-calls', '1', '--max-output-tokens', '1'], ['--go-ahead', 'a', '--max-calls', '0', '--max-output-tokens', '1'], ['--go-ahead', 'a', '--max-calls', '2']]) {
+    for (const argv of [[], ['--go-ahead', 'a b', '--max-calls', '1', '--max-output-tokens', '1'], ['--go-ahead', 'a', '--max-calls=-1', '--max-output-tokens', '1'], ['--go-ahead', 'a', '--max-calls', '1', '--max-output-tokens', '0'], ['--go-ahead', 'a', '--max-calls', '2']]) {
       const { injected, client, err } = deps();
       expect(await translateCommand(argv, injected)).toBe(2);
       expect(err.join('')).toBe(TRANSLATE_USAGE);
@@ -226,7 +226,7 @@ describe('gco-i18n translate', () => {
       [['--keys', 'home.title', '--note', 'too formal', '--note', 'and stiff'], 'gco-i18n: --note is given more than once: give one line for the keys --keys names\n'],
       [['--keys', 'nope.key,home.title,nope.key'], unnameable('nope.key', '--keys names it, and English has no such key.', 'name keys of i18n/en.json.')],
       [['--keys', 'home.title,nope.key'], unnameable('nope.key', '--keys names it, and English has no such key.', 'name keys of i18n/en.json.')],
-      [['--keys', 'brand.name'], unnameable('brand.name', '--keys names it, and it is `translate: false`: every language holds a copy of the English.', 'leave it out of --keys.')],
+      [['--keys', 'brand.name'], unnameable('brand.name', '--keys names it, and it is `translate: false`: every language holds a copy of the English.', 'leave it out of --keys; gco-i18n sync writes its copies.')],
     ];
     for (const [argv, message] of cases) {
       const refused = deps();

@@ -35,7 +35,7 @@ import { CELLS, KEEP } from './translate/prompts.js';
 type Catalog = Record<string, string | { message: string; manual?: boolean }>;
 
 const deleteAdvice = (keys: string[], file = 'i18n/en-XA.json'): string =>
-  `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, which writes each from English.`;
+  `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate --max-calls 0, which writes each from English.`;
 
 const unrecordedAdvice = (keys: string[], file: string): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, which writes each from English; or mark each "manual": true to keep your own value. ${SEE_RECOVERY}`;
@@ -56,6 +56,19 @@ function committed(root: string): string {
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   return root;
+}
+
+/** The keys of English that are `translate: false`, which sync copies into every catalog, and the others. */
+function keysOf(root: string): { copied: string[]; translated: string[] } {
+  const en = readJson<SourceCatalog>(root, 'i18n/en.json');
+  const copied = Object.keys(en).filter((key) => en[key]!['translate'] === false);
+  return { copied, translated: Object.keys(en).filter((key) => !copied.includes(key)) };
+}
+
+/** The catalog sync creates for a language: its copies alone. */
+function createdCatalog(root: string): string {
+  const en = readJson<SourceCatalog>(root, 'i18n/en.json');
+  return `${JSON.stringify(Object.fromEntries(keysOf(root).copied.map((key) => [key, en[key]!.message])), null, 2)}\n`;
 }
 
 function del(root: string, file: string, keys: string[]): void {
@@ -157,7 +170,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(readJson<Catalog>(root, 'i18n/fr.json')['home.title']).not.toBe('Bonjour à la main');
   });
 
-  it('sync stops recording a catalog no component ships, and keeps the hash of one the tree lacks', () => {
+  it('sync stops recording a catalog no component ships, and still lists one the tree lacks, whose translations stay refused as deleted', () => {
     const root = translatedFixture('web-only');
     const lockFile = path.join(root, LOCK_FILE);
     const before = readLock(lockFile).files;
@@ -168,7 +181,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(Object.keys(before)).toEqual(expect.arrayContaining(['i18n/fr.json', 'i18n/ru.json']));
     runSync(root);
     const files = readLock(lockFile).files;
-    expect(files['i18n/fr.json']).toBe(before['i18n/fr.json']);
+    expect(read(root, 'i18n/fr.json')).toBe(createdCatalog(root));
+    expect(files['i18n/fr.json']).toEqual(expect.any(String));
+    expect(lines(runPreflight(root))[0]).toMatch(/^i18n\/fr\.json: deletes home\.greeting, home\.title, legal\.terms, library\.count, seo\.home\.title, which English still has; /);
     expect(Object.keys(files)).not.toContain('i18n/ru.json');
     expect(Object.keys(files)).toEqual(expect.arrayContaining(['i18n/en-XA.json', 'i18n/ar-XB.json']));
   });
@@ -194,14 +209,14 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
 
     const listed = (root: string): string[] => Object.keys(readLock(path.join(root, LOCK_FILE)).files);
 
-    /** `tags` omitted and their catalogs deleted, then shipped again: sync creates each catalog empty, and the lock keeps the entries. */
+    /** `tags` omitted and their catalogs deleted, then shipped again: sync creates each catalog with its copies alone, and the lock keeps the entries. */
     function shippedAgain(tags = ['fr'], translated = translatedFixture('web-only')): string {
       const root = committed(translated);
       omit(root, tags);
       for (const tag of tags) rmSync(path.join(root, `i18n/${tag}.json`));
       omit(root, []);
       for (const tag of tags) {
-        expect(read(root, `i18n/${tag}.json`)).toBe('{}\n');
+        expect(read(root, `i18n/${tag}.json`)).toBe(createdCatalog(root));
         expect(listed(root)).not.toContain(`i18n/${tag}.json`);
         expect(Object.keys(readLock(path.join(root, LOCK_FILE)).entries[tag] ?? {})).toContain('home.title');
       }
@@ -233,10 +248,10 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       expect(listed(root)).not.toContain(file);
     });
 
-    it('takes the empty catalog sync creates as no edit: check names each key missing, and translate fills and lists it', async () => {
+    it('takes the catalog sync creates as no edit: check names each key but the copies missing, and translate fills and lists it', async () => {
       const root = shippedAgain();
       expect(runPreflight(root, 'translate')).toEqual([]);
-      const keys = Object.keys(readJson(root, 'i18n/en.json'));
+      const keys = keysOf(root).translated;
       expect(lines(runCheck(root))).toEqual(keys.map((key) => `${file} ${key}: missing. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`));
       const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
       expect(run.problems).toEqual([]);
@@ -274,7 +289,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       writeLock(path.join(root, LOCK_FILE), lock);
       write(root, file, read(root, 'i18n/ru.json'));
       expect(runPreflight(root)).toEqual([]);
-      expect(lines(runCheck(root))[0]).toMatch(/^i18n\/fr\.json \S+: stale: not recorded in translate\.lock\. \| run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>\.$/);
+      const [copy, translation] = lines(runCheck(root));
+      expect(copy).toBe(`${file} brand.name: stale: not recorded in translate.lock. | run gco-i18n sync.`);
+      expect(translation).toMatch(/^i18n\/fr\.json \S+: stale: not recorded in translate\.lock\. \| run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>\.$/);
       // The merge recovery names the files the row holds, so not this one.
       edit(root, (catalog) => (catalog['home.title'] = 'Добро пожаловать домой'), 'i18n/ru.json');
       expect(lines(runPreflight(root))).toEqual([expect.stringMatching(/^i18n\/ru\.json: edited by hand \(home\.title\)/), recoveryLine(root)]);
@@ -478,13 +495,13 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
 
       /**
        * What such a run leaves of `tag`, though it wrote the lock for its ledger: the entries and the qualification
-       * record of `before`, and the catalog empty and unlisted. Restored from git, the catalog passes with no call.
+       * record of `before`, and the catalog as sync created it and unlisted. Restored from git, the catalog passes with no call.
        */
       async function expectUntouched(root: string, before: ReturnType<typeof lockOf>, tag = 'fr'): Promise<void> {
         const at = `i18n/${tag}.json`;
         const after = lockOf(root);
         expect(after.ledger).not.toEqual(before.ledger);
-        expect(read(root, at)).toBe('{}\n');
+        expect(read(root, at)).toBe(createdCatalog(root));
         expect(listed(root)).not.toContain(at);
         expect(after.entries[tag]).toEqual(before.entries[tag]);
         expect(after.languages[tag]).toEqual(before.languages[tag]);
@@ -547,21 +564,22 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       const refused = 'Bonjour, {nom} !';
 
       /**
-       * What the save of a batch refused whole leaves of a language shipped again: the `{}` listed, no entry, and
+       * What the save of a batch refused whole leaves of a language shipped again: the copies alone listed and recorded, and
        * `check` naming each key missing. The committed catalog put back is then refused as edited by hand, naming its
        * keys; the printed advice, deleting them and running `translate`, ends clean.
        */
       async function expectEmptied(root: string): Promise<void> {
-        const missing = Object.keys(readJson(root, 'i18n/en.json')).map((key) => `${file} ${key}: missing. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`);
+        const { copied, translated } = keysOf(root);
+        const missing = translated.map((key) => `${file} ${key}: missing. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`);
         const ofFile = (found: string[]): string[] => found.filter((line) => line.startsWith(file));
-        expect(read(root, file)).toBe('{}\n');
+        expect(read(root, file)).toBe(createdCatalog(root));
         expect(listed(root)).toContain(file);
-        expect(lockOf(root).entries['fr'] ?? {}).toEqual({});
+        expect(Object.entries(lockOf(root).entries['fr'] ?? {}).map(([key, entry]) => [key, entry.kind])).toEqual(copied.map((key) => [key, 'copy']));
         expect(lockOf(root).languages['fr']).toMatchObject({ keys: 0, failing: 0 });
         expect(lines(runPreflight(root, 'translate'))).toEqual([]);
         expect(ofFile(lines(runCheck(root)))).toEqual(missing);
         git(root, 'checkout', '--', file);
-        const held = Object.keys(readJson(root, file));
+        const held = Object.keys(readJson(root, file)).filter((key) => !copied.includes(key));
         expect(lines(runPreflight(root, 'translate'))[0]).toBe(`${file}: edited by hand (${held.join(', ')}); translate owns this file. | ${unrecordedAdvice(held, file)}`);
         del(root, file, held);
         const next = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
@@ -646,11 +664,11 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         const spend = { goAhead: 'g1', maxCalls: 3, maxOutputTokens: 1_000_000 };
         const run = await translate(root, { client: refusing(['home.title', 'home.greeting']), cells: CELLS, only: ['fr'], budget: 30, spend });
         expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/3 of 3 calls/), 3, [LOCK_FILE]]);
-        expect(read(root, file)).toBe('{}\n');
+        expect(read(root, file)).toBe(createdCatalog(root));
         expect(listed(root)).toContain(file);
         expect(lines(runPreflight(root, 'translate'))).toEqual([]);
         git(root, 'checkout', '--', file);
-        const others = Object.keys(readJson(root, file)).filter((key) => key !== 'home.title');
+        const others = keysOf(root).translated.filter((key) => key !== 'home.title');
         expect(lines(runPreflight(root, 'translate'))[0]).toBe(`${file}: edited by hand (${others.join(', ')}); translate owns this file. | ${unrecordedAdvice(others, file)}`);
         del(root, file, others);
         await expectStaleThenWrittenAgain(root, others);
@@ -722,9 +740,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         const spend = { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 };
         const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], budget: 30, spend });
         expect([run.aborted, run.calls]).toEqual([expect.stringMatching(/2 of 2 calls/), 2]);
-        expect(Object.keys(lockOf(root).entries['fr'] ?? {}).sort()).toEqual(['home.greeting', 'home.title']);
+        expect(Object.keys(lockOf(root).entries['fr'] ?? {}).sort()).toEqual(['brand.name', 'home.greeting', 'home.title']);
         git(root, 'checkout', '--', file);
-        const others = ['library.count', 'legal.terms', 'brand.name'];
+        const others = ['library.count', 'legal.terms'];
         expect(lines(runPreflight(root, 'translate'))).toEqual([
           `${file}: edited by hand (${others.join(', ')}); translate owns this file. | ${unrecordedAdvice(others, file)}`,
           recoveryLine(root),
@@ -745,9 +763,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       const spend = { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 };
       const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], budget: 30, spend });
       expect([run.aborted, run.calls]).toEqual([expect.stringMatching(/2 of 2 calls/), 2]);
-      expect([Object.keys(readJson(root, file)), Object.keys(lockOf(root).ledger)]).toEqual([[gained, 'home.title'], ['g1']]);
+      expect([Object.keys(readJson(root, file)), Object.keys(lockOf(root).ledger)]).toEqual([[gained, 'home.title', 'brand.name'], ['g1']]);
       git(root, 'checkout', '--', file);
-      const others = ['home.greeting', 'library.count', 'legal.terms', 'brand.name', 'seo.home.title'];
+      const others = ['home.greeting', 'library.count', 'legal.terms', 'seo.home.title'];
       expect(lines(runPreflight(root, 'translate'))).toEqual([
         `${file}: edited by hand (${others.join(', ')}); translate owns this file. | ${unrecordedAdvice(others, file)}`,
         `${file}: deletes ${gained}, which English still has; translate owns this file. | restore the file (git checkout -- ${file}). ${SEE_RECOVERY}`,
@@ -930,7 +948,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     writeJson(root, file, catalog);
     const problems = runPreflight(root);
     expect(lines(problems)).toEqual([
-      `${file}: marks home.title, seo.home.title "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual. | delete home.title, seo.home.title from ${file}, then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, which writes each from English.`,
+      `${file}: marks home.title, seo.home.title "manual": true; ${tag} is a pseudo-locale, which translate writes from English, so none of its values is manual. | delete home.title, seo.home.title from ${file}, then run gco-i18n translate --max-calls 0, which writes each from English.`,
     ]);
     expect(problems[0]?.language).toBe(tag);
     // The control: the same edit, marked the same way, in a real language passes.

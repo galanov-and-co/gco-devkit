@@ -6,7 +6,8 @@ catalog in `i18n/`.
 
 ```
 gco-i18n sync [--component <name>]…
-                                 write every locale surface; a second run writes nothing.
+                                 write every locale surface and the copies of the "translate": false texts;
+                                 a second run writes nothing.
                                  --component: the named components' surfaces only
 gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
@@ -15,6 +16,8 @@ gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
                    [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]] | [--redo <tag,…>]
                    [--category <row>] [--issues-dry-run]
                                  fill every catalog with model translations, reviewed
+gco-i18n translate --max-calls 0 [--only <tag,…>] …
+                                 the same without a model: what a copy or a transform writes
 gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
 gco-i18n lock import --from <lock> [--into <lock>]
                                  merge one lock's translations into another
@@ -45,7 +48,7 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 |---|---|---|
 | `i18n/en.json` | you: each key's `message` and `context`, with `maxLength`, `placeholders`, `tone`, `translate: false`, `identicalAllowed` | yes |
 | `i18n/brief.md` | you: who the product is for and how it speaks ([what to write](#the-brief-i18nbriefmd)) | yes |
-| `i18n/<tag>.json` | `sync` creates it empty; `translate` fills it | yes |
+| `i18n/<tag>.json` | `sync` creates it and [copies the `translate: false` texts](#texts-that-are-copied); `translate` fills it | yes |
 | `i18n/translate.lock` | `sync` and `translate` | yes |
 | `i18n/resolved-sets.json` | `sync`: every component's languages in production, a Worker without `"i18n": true` included | yes |
 | website and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `src/i18n/catalog.ts`, `public/.assetsignore`; website `src/i18n/astro-i18n.ts` | `sync` | yes |
@@ -89,6 +92,18 @@ scaffold's website moves it to `dist/.assetsignore` once the build is done. Rele
 anchored them at the root (`/en-XA/`), which a based website's files never match. The next `sync` rewrites the file:
 the old one still matches its recorded hash, so it is `sync`'s output, not a hand edit.
 
+### Texts that are copied
+
+A key English marks `"translate": false` holds the English text in every language, so no model writes it. `sync`
+copies it into each shipped language's catalog, pseudo-locales included, and records it in the lock as kind `copy`;
+when the English changes, the next `sync` copies it again. `translate` writes the same copies.
+
+- Marking a key `translate: false` replaces the translation or `manual` value each language holds for it. Taking the
+  mark away leaves the copies in place, `stale`, for `translate` to replace.
+- To change the text, change the English. The preflight refuses a catalog's value that is not the English when the lock
+  does not record it; delete it, and `sync` writes the English. A deleted copy is written again and is no hand edit.
+- A run cut short after a catalog and before the lock leaves copies the lock does not list. The next `sync` records them.
+
 ### The language picker's outputs
 
 The picker's label keys in `i18n/en.json` switch these outputs on, as `native.*` keys switch on the OS strings; a
@@ -125,8 +140,8 @@ gco-i18n sync --root ../.. --component <name>
 
 - the Versions row checks the named components only; the Spec, Owned files and Catalogs rows judge the whole
   product, as a plain `sync` does;
-- `sync` writes and prunes the named components' files, creates any missing `i18n/<tag>.json` and writes
-  `i18n/resolved-sets.json`;
+- `sync` writes and prunes the named components' files, creates any missing `i18n/<tag>.json`, writes the
+  [copied texts](#texts-that-are-copied) of every language and writes `i18n/resolved-sets.json`;
 - the lock records the named components' hashes and keeps every other recorded hash.
 
 A name the spec does not list, or a Worker without `"i18n": true`, exits 2. Without the flag `sync` is unchanged.
@@ -210,8 +225,9 @@ A committed file `sync` writes is refused by the preflight when edited by hand: 
 value that differs from its lock entry or has none is refused, naming the key, unless it carries `"manual": true`; so
 is a key with an entry that is not `manual`, deleted outside a pseudo-locale while English still has it, which
 restoring the file brings back. A pseudo-locale's catalog (`en-XA`, `ar-XB`) takes no `"manual"` value and no hand
-edit: delete the keys the preflight names, and `translate` writes them again from English. A value with no lock entry
-takes the same fix in any language.
+edit: delete the keys the preflight names, and `translate --max-calls 0` writes them again from English. A value with no
+lock entry takes the same fix in any language, with a go-ahead where a model writes it. A `translate: false` key follows
+[its own rule](#texts-that-are-copied): `sync` writes it.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The website's list:
@@ -266,9 +282,19 @@ checks; `maxLength` in code points; the language's script; identical to the Engl
 sets `identicalAllowed`, a reviewed model value whose review did not end disputed or a value transliterated from the
 language it derives from; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
 value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold. The
-pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate` alone. An
-empty `manual` value's fix is to write its message, as `translate` keeps it; where the lock records it for an earlier
-English, or the key is `translate: false`, the fix is `translate`.
+pseudo-locales skip the script, identical and `keep` checks.
+
+Each finding names its fix:
+
+| The value | The fix |
+|---|---|
+| of a `translate: false` key | `gco-i18n sync` |
+| missing, empty or stale in a pseudo-locale, or in a transliterated language whose source value is current | `gco-i18n translate --max-calls 0` |
+| missing, empty or stale in any other case | `gco-i18n translate` with the three go-ahead flags |
+| invalid in a pseudo-locale | delete it, then `gco-i18n translate --max-calls 0` |
+| invalid in any other language | correct it as `manual`, or run `gco-i18n translate` with the three go-ahead flags |
+| identical to the English | allow it in `en.json` where that is right; else correct it as `manual`, or translate it again with `--only`, `--keys` and `--note`. In a transliterated language, correct the source language's value and run `gco-i18n translate --max-calls 0` |
+| an empty `manual` value | write its message, as `translate` keeps it; where the lock records it for an earlier English, the row for a stale value applies |
 
 At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n-cli bench`; the budget is 3 s).
 
@@ -332,7 +358,8 @@ for `git fetch --unshallow`. When no language left a set, no trailer is read and
 pnpm exec gco-i18n translate --go-ahead owner-2026-10-01.a --max-calls 40 --max-output-tokens 100000
 ```
 
-It writes every value `check` would report `missing`, `stale` or `unreviewed`. It needs:
+It writes every value `check` would report `missing`, `stale` or `unreviewed`. A run that calls a model
+(any but [`--max-calls 0`](#without-a-model---max-calls-0)) needs:
 
 - `@galanov-and-co/agent` installed in the project, with the harness package of each provider the run is on:
   `@galanov-and-co/agent-claude` for `claude`, `@galanov-and-co/agent-codex` for `codex`
@@ -343,8 +370,8 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 
 | Flag | Meaning |
 |---|---|
-| `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-` |
-| `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
+| `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-`. Optional with `--max-calls 0` |
+| `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id. `--max-calls 0` [calls no model](#without-a-model---max-calls-0), and then the token cap is optional |
 | `--only <tag,…>` | only these languages, and the languages transliterated from them ([Derived languages](#derived-languages)) |
 | `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` or `--redo` names it |
 | `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted). One list, given once; spaces around a key are ignored |
@@ -355,16 +382,30 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--root <dir>` | the product root (default: the current directory) |
 
 Every `gco-i18n translate` command the tool prints for you to run (a `check` fix, the merge recovery, a summary line)
-carries the three go-ahead flags as placeholders: fill in the owner's go-ahead id and its caps.
+either says `--max-calls 0`, where no model is needed, or carries the three go-ahead flags as placeholders: fill in the
+owner's go-ahead id and its caps.
 
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
 (nothing changed: no provider is logged in, or the agent is absent, in the setups
-[The model layer](#the-model-layer) names), left a key unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
+[The model layer](#the-model-layer) names), left a key unwritten or a language over the threshold, or, with `--max-calls 0`, left a text that needs a model. Exit 2: a usage error, a `--category` row the agent does not have or
 one with no `claude` or `codex` model, a call that failed, or an agent that is installed and does not load.
 
 A call with no result after 20 minutes fails and stops the run, which saves what it finished. The call's run is
 then killed, and the next run redoes the batch. A call the agent ends with an error stops the run the same way,
 with `<provider> <model>: <kind> error: <message>`. Either exits 2 with its message after `gco-i18n: `.
+
+### Without a model: `--max-calls 0`
+
+```sh
+pnpm exec gco-i18n translate --max-calls 0
+```
+
+The run calls no model, so it spends nothing: it needs no go-ahead, agent, login or language identifier, and leaves the
+lock's `ledger` as it is. It writes the copies, the pseudo-locales, the transliterations of source values that are
+current, and the records of `manual` values, and drops the keys English dropped. Every value that needs a model stays as
+it is, and so does a transliteration of one: the run names them by language with the command that writes them, and exits
+1. `--only`, `--keys`, `--redo` and `--retry-disputed` choose the work as in any run, so the texts they ask a model
+for are named too.
 
 ### What a run does
 

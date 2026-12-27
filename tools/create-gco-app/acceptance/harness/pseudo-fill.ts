@@ -69,8 +69,9 @@ const PSEUDO_LOCALES = ['en-XA', 'ar-XB'];
 
 /**
  * Takes every translation out of `projectRoot`: each shipped language's catalog becomes `{}` and the lock loses its
- * entries, signals and catalog hash, which is the tree `sync` leaves for a language nobody has translated yet. The
- * pseudo-locales stay: `translate` writes them without a model. Returns the languages emptied.
+ * entries, signals and catalog hash, which is a language nobody has translated yet (the next `sync` writes its
+ * copies of the `translate: false` texts). The pseudo-locales stay: `translate` writes them without a model. Returns
+ * the languages emptied.
  */
 export async function emptyTranslations(projectRoot: string): Promise<string[]> {
   const tags = shippedLanguages(projectRoot).filter((tag) => !PSEUDO_LOCALES.includes(tag));

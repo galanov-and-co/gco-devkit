@@ -56,7 +56,9 @@ describe('lock import', () => {
     const src = readLock(path.join(source, LOCK));
     const after = readLock(path.join(target, LOCK));
     expect(result.written).toBe(true);
-    expect(result.changed).toEqual(IMPORTED.flatMap((tag) => Object.keys(src.entries[tag] ?? {}).sort().map((k) => `${tag} ${k}`)));
+    // The target's sync recorded its own copy of the one `translate: false` text, the entry the source holds.
+    const others = (tag: string): string[] => Object.keys(src.entries[tag] ?? {}).filter((key) => key !== 'brand.name');
+    expect(result.changed).toEqual(IMPORTED.flatMap((tag) => others(tag).sort().map((k) => `${tag} ${k}`)));
     for (const tag of IMPORTED) {
       expect(after.entries[tag]).toEqual(src.entries[tag]);
       expect(after.files[`i18n/${tag}.json`]).toBe(src.files[`i18n/${tag}.json`]);

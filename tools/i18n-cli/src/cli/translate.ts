@@ -25,6 +25,9 @@
  * of a logged-in provider the run is on, the run is refused with its command (agent.ts `harnessesReady`), before a
  * cell is routed or any file is written.
  *
+ * `--max-calls 0` runs without a model: no go-ahead, agent, login or GlotLID is needed, the ledger is untouched, and a
+ * text that needs a model is named with exit 1.
+ *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
  */
@@ -40,6 +43,7 @@ import type { Problem } from '../problem.js';
 import { EN_FILE, LOCK_FILE, readProduct } from '../product.js';
 import { harnessesReady, ready } from '../translate/agent.js';
 import { GO_AHEAD } from '../translate/budget.js';
+import type { Spend } from '../translate/budget.js';
 import { PROVIDERS } from '../translate/client.js';
 import type { ModelClient, Provider } from '../translate/client.js';
 import { fileExclusion, ghTransport } from '../translate/issue.js';
@@ -49,13 +53,14 @@ import { keyProblems, redoProblems } from '../translate/plan.js';
 import { DEFAULT_ROW, partnerRow, RETRY_ROW, route, rowCells } from '../translate/route.js';
 import type { Cells, Partner, RowCell } from '../translate/route.js';
 import { labelledNeeds, planOptions, translate } from '../translate/run.js';
-import type { LanguageResult, RunResult } from '../translate/run.js';
+import type { LanguageResult, RunOptions, RunResult } from '../translate/run.js';
 import { flags, HELP } from './args.js';
 
 export const TRANSLATE_USAGE =
   'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]] [--redo <tag,…>] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
   ' [--root <dir>]\n' +
-  '  --redo translates every key of the languages it names again and records the run\'s verdict; it takes no --only, --keys or --retry-disputed, which narrow a run to part of a language\n';
+  '  --redo translates every key of the languages it names again and records the run\'s verdict; it takes no --only, --keys or --retry-disputed, which narrow a run to part of a language\n' +
+  '  --max-calls 0 calls no model and needs no go-ahead: it writes the copies of "translate": false texts, the pseudo-locales and the transliterated languages, and exits 1 naming the texts that need a model\n';
 
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
 export interface TranslateDeps {
@@ -79,9 +84,8 @@ export interface TranslateDeps {
 
 interface Parsed {
   readonly root: string;
-  readonly goAhead: string;
-  readonly maxCalls: number;
-  readonly maxOutputTokens: number;
+  /** The go-ahead's caps; absent, the run calls no model (`--max-calls 0`). */
+  readonly spend?: Spend;
   readonly only?: string[];
   readonly retryDisputed: boolean;
   /** `--keys`, as given: an empty list is refused with its own message. */
@@ -104,6 +108,19 @@ const entriesOf = (list: string): string[] =>
     .filter((entry) => entry !== '');
 
 const count = (value: string | undefined): number | undefined => (value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : undefined);
+
+/** The go-ahead and its caps, undefined for a run without a model (`--max-calls 0`), or `'invalid'`. */
+function spendOf(values: Readonly<Record<'go-ahead' | 'max-calls' | 'max-output-tokens', string | undefined>>): Spend | undefined | 'invalid' {
+  const goAhead = values['go-ahead'];
+  const maxOutputTokens = count(values['max-output-tokens']);
+  const badId = goAhead !== undefined && !GO_AHEAD.test(goAhead);
+  const badTokens = values['max-output-tokens'] !== undefined && maxOutputTokens === undefined;
+  if (badId || badTokens) return 'invalid';
+  // Nothing is spent, so the run needs no go-ahead, and writes no ledger record for one it is given.
+  if (values['max-calls'] === '0') return undefined;
+  const maxCalls = count(values['max-calls']);
+  return goAhead === undefined || maxCalls === undefined || maxOutputTokens === undefined ? 'invalid' : { goAhead, maxCalls, maxOutputTokens };
+}
 
 /** The flags, `'help'` when `--help` is among them, or undefined on a usage error. */
 function parse(argv: readonly string[]): Parsed | 'help' | undefined {
@@ -128,17 +145,13 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
     }),
   );
   if (values.help) return 'help';
-  const goAhead = values['go-ahead'];
-  const maxCalls = count(values['max-calls']);
-  const maxOutputTokens = count(values['max-output-tokens']);
-  if (goAhead === undefined || !GO_AHEAD.test(goAhead) || maxCalls === undefined || maxOutputTokens === undefined) return undefined;
+  const spend = spendOf({ 'go-ahead': values['go-ahead'], 'max-calls': values['max-calls'], 'max-output-tokens': values['max-output-tokens'] });
+  if (spend === 'invalid') return undefined;
   const providers = values.providers === undefined ? undefined : [...new Set(values.providers.split(',').filter((p) => p !== ''))];
   if (providers !== undefined && (providers.length === 0 || providers.some((p) => !PROVIDERS.includes(p as Provider)))) return undefined;
   return {
     root: path.resolve(values.root),
-    goAhead,
-    maxCalls,
-    maxOutputTokens,
+    ...(spend === undefined ? {} : { spend }),
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
     ...(values.keys === undefined ? {} : { keys: entriesOf(values.keys.join(',')) }),
     ...(values.note === undefined ? {} : { note: (values.note[0]!).trim() }),
@@ -264,6 +277,25 @@ async function exclusions(deps: TranslateDeps, parsed: Parsed, result: RunResult
   return lines;
 }
 
+/** What a run without a model left for one, with the command that writes it; `flags`: the run narrowed or widened its work. */
+function modelRefusal(needsModel: NonNullable<RunResult['needsModel']>, flags: boolean): string {
+  const languages = Object.entries(needsModel).map(([tag, keys]) => `  ${tag}: ${keys.join(', ')}\n`);
+  return `gco-i18n: these texts need a model, and --max-calls 0 calls none; everything else is written:\n${languages.join('')}  fix: run ${translateWithGoAhead()}${flags ? ', with the other flags of this run' : ''}.\n`;
+}
+
+/** Runs without a model (`--max-calls 0`): needs no agent, login or language identifier, and files no issue. */
+async function withoutModel(root: string, work: Pick<RunOptions, 'only' | 'retryDisputed' | 'keys' | 'note' | 'redo'>, deps: TranslateDeps): Promise<number> {
+  const result = await translate(root, work);
+  if (result.problems.length > 0) {
+    deps.err(formatReport(result.problems, 'nothing was changed'));
+    return 1;
+  }
+  deps.out(summary(result));
+  if (result.needsModel === undefined) return 0;
+  deps.err(modelRefusal(result.needsModel, work.retryDisputed === true || [work.only, work.keys, work.redo].some((flag) => flag !== undefined)));
+  return 1;
+}
+
 /** Runs the command; resolves with the exit code. */
 export async function translateCommand(argv: readonly string[], deps: TranslateDeps): Promise<number> {
   const parsed = parse(argv);
@@ -298,6 +330,9 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     deps.err(`gco-i18n: --providers with one provider runs on ${DEFAULT_ROW} or ${RETRY_ROW} only, not --category ${row}\n${TRANSLATE_USAGE}`);
     return 2;
   }
+  const { only, retryDisputed, keys, note, redo } = parsed;
+  const work = { ...(only === undefined ? {} : { only }), retryDisputed, ...(keys === undefined ? {} : { keys }), ...(note === undefined ? {} : { note }), ...(redo === undefined ? {} : { redo }) };
+  if (parsed.spend === undefined) return withoutModel(parsed.root, work, deps);
   // After the last usage error that needs no row, and before the row, which is read from the agent.
   const absent = await deps.ready();
   if (absent !== undefined) {
@@ -329,8 +364,6 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     return 1;
   }
   const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), { loggedIn, partner: await partner(RETRY_ROW) }) : undefined;
-  const { only, retryDisputed, keys, note, redo } = parsed;
-  const work = { ...(only === undefined ? {} : { only }), retryDisputed, ...(keys === undefined ? {} : { keys }), ...(note === undefined ? {} : { note }), ...(redo === undefined ? {} : { redo }) };
   const needs = labelledNeeds(parsed.root, planOptions(work));
   const lid = needs.length === 0 ? undefined : await deps.lid(needs);
   if (Array.isArray(lid)) {
@@ -344,7 +377,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
       client,
       cells,
       ...(retry === undefined ? {} : { retry }),
-      spend: { goAhead: parsed.goAhead, maxCalls: parsed.maxCalls, maxOutputTokens: parsed.maxOutputTokens },
+      spend: parsed.spend,
       ...work,
       ...(lid === undefined ? {} : { lid }),
     });

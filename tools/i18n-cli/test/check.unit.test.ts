@@ -15,6 +15,9 @@ import { copyFixture, FIXTURE_NAMES, lines, omitAllBut, read, readJson, runCheck
 import { CELLS, KEEP } from './translate/prompts.js';
 
 const RETRANSLATE = 'run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.';
+/** The fix of a copy, a pseudo-locale's or a transliterated value: a run without a model. */
+const NO_MODEL = 'run gco-i18n translate --max-calls 0.';
+const SYNC = 'run gco-i18n sync.';
 const CORRECT = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
 const cell = { model: 'fake-1', provider: 'fake', row: 'balanced' };
 /** The fix for a value identical to the English in a model language: `field` when the key does not set identicalAllowed. */
@@ -43,7 +46,7 @@ describe('check', () => {
     writeJson(root, 'i18n/en.json', en);
     expect(lines(runCheck(root))).toEqual(
       ['fr', 'ru', 'en-XA', 'ar-XB'].map(
-        (tag) => `i18n/${tag}.json home.title: stale: the English, its context or its limits changed. | ${RETRANSLATE}`,
+        (tag) => `i18n/${tag}.json home.title: stale: the English, its context or its limits changed. | ${tag.includes('-X') ? NO_MODEL : RETRANSLATE}`,
       ),
     );
   });
@@ -75,7 +78,7 @@ describe('check', () => {
     expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: empty. | ${RETRANSLATE}`]);
   });
 
-  it("empty: a person's blank value no run writes is theirs to write; where a run writes it, the fix is translate", async () => {
+  it("empty: a person's blank value no command writes is theirs to write; where sync or translate writes it, the fix is that one", async () => {
     const WRITE = 'write its message.';
     const root = translatedFixture('web-only');
     const put = (key: string, message: string): void =>
@@ -89,7 +92,7 @@ describe('check', () => {
     const values = (): unknown[] => ['home.title', 'brand.name'].map((key) => readJson(root, 'i18n/fr.json')[key]);
     put('home.title', '');
     put('brand.name', '');
-    expect(ofFrench()).toEqual([`i18n/fr.json home.title: empty. | ${WRITE}`, `i18n/fr.json brand.name: empty. | ${RETRANSLATE}`]);
+    expect(ofFrench()).toEqual([`i18n/fr.json brand.name: empty. | ${SYNC}`, `i18n/fr.json home.title: empty. | ${WRITE}`]);
     // A run copies the English of a translate: false key over the blank value; the other it records and leaves.
     expect(await run()).toEqual([]);
     expect(values()).toEqual([{ message: '', manual: true }, 'Nightale']);
@@ -127,14 +130,14 @@ describe('check', () => {
   });
 
   // translate writes a pseudo-locale from English, so the fix never marks a value of it manual.
-  it('invalid: a pseudo-locale value is fixed by translate alone; a real language may also be corrected by hand', () => {
+  it('invalid: a pseudo-locale value is deleted and written again without a model; a real language may also be corrected by hand', () => {
     const root = translatedFixture('web-only');
     for (const tag of ['en-XA', 'fr']) translateWrite(root, tag, 'home.greeting', 'Uryyb, {nom}!');
     expect(lines(runCheck(root))).toEqual([
       `i18n/fr.json home.greeting: invalid: argument {nom} is not in English. | ${CORRECT}`,
       `i18n/fr.json home.greeting: invalid: argument {name} of English is missing. | ${CORRECT}`,
-      `i18n/en-XA.json home.greeting: invalid: argument {nom} is not in English. | ${RETRANSLATE}`,
-      `i18n/en-XA.json home.greeting: invalid: argument {name} of English is missing. | ${RETRANSLATE}`,
+      `i18n/en-XA.json home.greeting: invalid: argument {nom} is not in English. | delete it from i18n/en-XA.json, then ${NO_MODEL}`,
+      `i18n/en-XA.json home.greeting: invalid: argument {name} of English is missing. | delete it from i18n/en-XA.json, then ${NO_MODEL}`,
     ]);
   });
 
@@ -188,7 +191,7 @@ describe('check', () => {
     const root = translatedFixture('web-only');
     translateWrite(root, 'fr', 'brand.name', 'Nuitale');
     expect(lines(runCheck(root))).toEqual([
-      'i18n/fr.json brand.name: invalid: translate is false, so it must equal the English. | copy the English message.',
+      'i18n/fr.json brand.name: invalid: translate is false, so it must equal the English. | run gco-i18n sync.',
     ]);
   });
 
@@ -214,8 +217,8 @@ describe('check', () => {
     (lock.entries['sr-Latn']!)['legal.terms'] = underived;
     writeLock(file, lock);
     expect(lines(runCheck(root))).toEqual([
-      `i18n/sr-Latn.json home.title: ${UNDERIVED('sr')} | ${RETRANSLATE}`,
-      `i18n/sr-Latn.json legal.terms: ${UNDERIVED('sr')} | ${RETRANSLATE}`,
+      `i18n/sr-Latn.json home.title: ${UNDERIVED('sr')} | ${NO_MODEL}`,
+      `i18n/sr-Latn.json legal.terms: ${UNDERIVED('sr')} | ${NO_MODEL}`,
     ]);
     // The class is `stale`: `check --class` runs it with that class and with no other.
     expect(check(readProduct(root), { only: 'stale' })).toHaveLength(2);
@@ -224,7 +227,7 @@ describe('check', () => {
     translateWrite(root, 'sr', 'home.title', undefined);
     expect(lines(runCheck(root))).toEqual([
       `i18n/sr.json home.title: missing. | ${RETRANSLATE}`,
-      `i18n/sr-Latn.json legal.terms: ${UNDERIVED('sr')} | ${RETRANSLATE}`,
+      `i18n/sr-Latn.json legal.terms: ${UNDERIVED('sr')} | ${NO_MODEL}`,
     ]);
   });
 
@@ -398,7 +401,7 @@ describe('check', () => {
       delete en['place.city']['identicalAllowed'];
       writeJson(root, 'i18n/en.json', en);
       expect(lines(runCheck(root))).toEqual([
-        `i18n/sr-Latn.json place.city: invalid: identical to the English. | set "identicalAllowed": true on the key in i18n/en.json where sr-Latn writes it as the English, correct its value in i18n/sr.json, marking it "manual": true, and run ${RETRANSLATE.slice('run '.length, -1)}; or correct it here, marking it "manual": true.`,
+        `i18n/sr-Latn.json place.city: invalid: identical to the English. | set "identicalAllowed": true on the key in i18n/en.json where sr-Latn writes it as the English, correct its value in i18n/sr.json, marking it "manual": true, and run gco-i18n translate --max-calls 0; or correct it here, marking it "manual": true.`,
       ]);
     });
   });

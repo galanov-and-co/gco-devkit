@@ -13,6 +13,7 @@ import type { Problem } from '../problem.js';
 import { EN_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { isPseudo } from '../sync/output.js';
+import { copyDue, isCopied } from './copies.js';
 
 /** One English unit a model translates. */
 export interface Unit {
@@ -85,9 +86,9 @@ export interface PlanOptions {
 export function keyProblems(en: SourceCatalog, keys: readonly string[] = []): Problem[] {
   return [...new Set(keys)].flatMap((key): Problem[] => {
     if (!Object.hasOwn(en, key)) return [{ file: EN_FILE, key, problem: '--keys names it, and English has no such key.', fix: `name keys of ${EN_FILE}.` }];
-    if (en[key]?.['translate'] !== false) return [];
+    if (!isCopied(en[key])) return [];
     const problem = '--keys names it, and it is `translate: false`: every language holds a copy of the English.';
-    return [{ file: EN_FILE, key, problem, fix: 'leave it out of --keys.' }];
+    return [{ file: EN_FILE, key, problem, fix: 'leave it out of --keys; gco-i18n sync writes its copies.' }];
   });
 }
 
@@ -184,8 +185,8 @@ export function languagePlan(tag: string, { catalogs, ready }: PlanInput, option
     const value = catalog[key];
     const entry = entries[key];
     const hash = sourceHash(english);
-    if (english['translate'] === false) {
-      if (value === undefined || messageOf(value) !== english.message || entry?.kind !== 'copy' || entry.source !== hash) copies.push(key);
+    if (isCopied(english)) {
+      if (copyDue(english, { value, entry, hash })) copies.push(key);
       continue;
     }
     const outdated = entry !== undefined && entry.source !== hash;

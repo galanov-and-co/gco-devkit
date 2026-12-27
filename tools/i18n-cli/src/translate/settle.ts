@@ -8,6 +8,7 @@ import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/bui
 
 import type { Lock } from '../lock/format.js';
 import { messageOf, sourceHash, valueHash } from '../lock/hash.js';
+import { writeCopies } from './copies.js';
 import type { LanguagePlan } from './plan.js';
 import type { Outcome } from './run.js';
 
@@ -24,11 +25,7 @@ export interface SettleContext {
  */
 export function settle(context: SettleContext, language: LanguagePlan, catalog: Record<string, TranslationCatalog[string]>): Outcome[] {
   const entries = (context.lock.entries[language.tag] ??= {});
-  for (const key of language.copies) {
-    const english = context.en[key]!;
-    catalog[key] = english.message;
-    entries[key] = { source: sourceHash(english), value: valueHash(english.message), kind: 'copy' };
-  }
+  writeCopies(context.en, language.copies, { catalog, entries });
   const problems: Outcome[] = [];
   for (const key of language.manual) {
     const english = context.en[key]!;

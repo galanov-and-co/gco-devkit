@@ -839,6 +839,6 @@ describe('preflight', () => {
     expect(lines(runPreflight(root, 'check'))).toEqual(['i18n/ru.json: missing. | run gco-i18n sync.']);
     expect(runPreflight(root, 'sync')).toEqual([]);
     expect(runSync(root).written).toContain('i18n/ru.json');
-    expect(read(root, 'i18n/ru.json')).toBe('{}\n');
+    expect(readJson(root, 'i18n/ru.json')).toEqual({ 'brand.name': 'Nightale' });
   });
 });
