@@ -10,6 +10,16 @@ export default {
         .join('\n'),
   },
   exclude: ['catalogReferences'], // the catalogs are in the project's `pnpm-workspace.yaml`, which it doesn't read here
-  // No file names them: Storybook's Astro add-on loads the first, and Vite the second.
-  ignoreDependencies: ['@storybook/builder-vite', 'lightningcss'],
+  // No file here names them: another package loads them.
+  ignoreDependencies: [
+    // Storybook's Astro add-on
+    '@storybook/builder-vite',
+    // Vite
+    'lightningcss',
+    // `@galanov-and-co/config-eslint/ui`
+    '@eslint-community/eslint-plugin-eslint-comments',
+    'eslint-plugin-astro',
+    'eslint-plugin-jsx-a11y',
+    'eslint-plugin-svelte',
+  ],
 } satisfies KnipConfig;
