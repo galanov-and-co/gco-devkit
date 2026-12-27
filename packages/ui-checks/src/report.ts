@@ -1,9 +1,13 @@
 import type { Reporter, TestCase, TestError, TestResult } from '@playwright/test/reporter';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Change } from './changes.ts';
 import { OUTPUT } from './settings.ts';
+
+/** Both reports go here. */
+export const REPORTS = join(OUTPUT, 'report');
+export const PAGE_REPORT = 'page-check.md';
 
 /** Annotations carry everything the report needs, so it also works on the joined results of several machines. */
 export const COMPARED = 'ui-checks: compared';
@@ -32,7 +36,11 @@ interface Row extends Compared, Result {
 }
 
 type Annotations = TestResult['annotations'];
-const read = <T>(annotations: Annotations, type: string): T | undefined => {
+export const note = (type: string, value: unknown) => ({
+  type,
+  description: JSON.stringify(value),
+});
+export const read = <T>(annotations: Annotations, type: string): T | undefined => {
   const description = annotations.find((annotation) => annotation.type === type)?.description;
   return description ? (JSON.parse(description) as T) : undefined;
 };
@@ -42,14 +50,14 @@ export default class ComparisonReport implements Reporter {
   private rows: Row[] = [];
   private failures: string[] = [];
   private declarations: Change[] = [];
-  private folder = join(OUTPUT, 'report');
+  private folder = REPORTS;
 
   onTestEnd(test: TestCase, { annotations, attachments, error }: TestResult): void {
     this.declarations.push(...(read<Change[]>(annotations, DECLARATIONS) ?? []));
     const compared = read<Compared>(annotations, COMPARED);
     if (!compared) return;
     const result = read<Result>(annotations, RESULT);
-    if (!result) return void this.failures.push(`- ${test.title}: ${plain(error?.message)}\n`);
+    if (!result) return void this.failures.push(`- ${test.title}: ${firstLine(error?.message)}\n`);
     const pictures = attachments
       .filter(({ contentType }) => contentType === 'image/png')
       .map(({ body, path }, i) => ({
@@ -61,13 +69,14 @@ export default class ComparisonReport implements Reporter {
 
   /** What belongs to no test, such as a server that doesn't start. Without it, a part that compared nothing would go unnoticed. */
   onError({ message, value }: TestError): void {
-    this.failures.push(`- ${plain(message ?? value)}\n`);
+    this.failures.push(`- ${firstLine(message ?? value)}\n`);
   }
 
   onEnd(): void {
     // The page check has no part in this report.
     if (!this.rows.length && !this.failures.length) return;
-    rmSync(this.folder, { recursive: true, force: true });
+    for (const file of existsSync(this.folder) ? readdirSync(this.folder) : [])
+      if (file !== PAGE_REPORT) rmSync(join(this.folder, file), { recursive: true });
     mkdirSync(this.folder, { recursive: true });
     const of = (kind: Result['kind']) => this.rows.filter((row) => row.kind === kind);
     const used = new Set(of('declared').map(({ file, change }) => `${file}: ${change}`));
@@ -99,6 +108,9 @@ export default class ComparisonReport implements Reporter {
       [`The same: ${same}`, ...found.map(([title, count]) => `${title}: ${count}`)].join(', '),
     );
     console.log(`Report: ${join(this.folder, 'summary.md')}`);
+    const wrong = found.filter(([title]) => /^(Not compared|Changed, not declared)$/.test(title));
+    if (wrong.length)
+      githubError('Visual changes', wrong.map(([title, count]) => `${title}: ${count}`).join(', '));
   }
 
   /** Each screen with the changed places of each view. A place an earlier one already shows, such as in the header, isn't repeated. */
@@ -137,8 +149,17 @@ export default class ComparisonReport implements Reporter {
 const bullets = (lines: string[]) => lines.map((line) => `- ${line}\n`).join('');
 
 /** The first line of an error, without its colours. */
-const plain = (message = 'stopped') =>
+export const firstLine = (message = 'stopped') =>
   message
     .replaceAll(/\u001b\[\d+m/g, '')
     .replace(/^Error: /, '')
     .split('\n')[0]!;
+
+/** Shows an error on the page of a GitHub run. */
+export function githubError(title: string, text: string): void {
+  if (!process.env['GITHUB_ACTIONS']) return;
+  const escaped = (value: string) =>
+    value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+  const property = escaped(title).replaceAll(':', '%3A').replaceAll(',', '%2C');
+  console.log(`::error title=${property}::${escaped(text)}`);
+}

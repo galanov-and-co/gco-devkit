@@ -4,7 +4,7 @@ import { findChange, readChanges, type Change } from './changes.ts';
 import { DEVICES, type DeviceName } from './devices.ts';
 import { openScreen } from './open-screen.ts';
 import { difference } from './picture.ts';
-import { COMPARED, DECLARATIONS, RESULT, type Compared, type Result } from './report.ts';
+import { COMPARED, DECLARATIONS, note, RESULT, type Compared, type Result } from './report.ts';
 import { readScreens, type Screen } from './screens.ts';
 import { BRANCH_PORT, MAIN_PORT } from './servers.ts';
 import { branchSide, hasOneTheme, mainSide, type Checks, type Side } from './settings.ts';
@@ -84,8 +84,6 @@ export function compareWithMain(checks: Checks): void {
       },
     );
 }
-
-const note = (type: string, value: unknown) => ({ type, description: JSON.stringify(value) });
 
 /** The pictures of a screen on one side, by language or theme. */
 export function pictures(screen: Screen, { checks }: Side, port: number): Map<string, Picture> {
