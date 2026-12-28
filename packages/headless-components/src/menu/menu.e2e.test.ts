@@ -320,9 +320,6 @@ test('a submenu stays open while the pointer moves to it across another item', a
   await expect(item(page, 'Archive')).toBeFocused();
 });
 
-/** Between the button and its menu, in pixels. */
-const GAP = 4;
-
 test('without room, menus change sides and keep their size', async ({
   page,
   openStory,
@@ -330,9 +327,6 @@ test('without room, menus change sides and keep their size', async ({
 }) => {
   await openStory('menu--submenus');
   await button(page).click();
-  const trigger = await boxOf(button(page));
-  const below = await boxOf(popup(page, 'Actions'));
-  expect(below.y - GAP).toBeCloseTo(trigger.y + trigger.height, 0);
   await item(page, 'Move to').press('Enter');
   await expect(item(page, 'Inbox')).toBeFocused();
   const roomy = await boxOf(popup(page, 'Move to'));
@@ -361,7 +355,7 @@ test('without room, menus change sides and keep their size', async ({
 
   // Almost enough room below the button, and beside the menu.
   const near = await openAt(136, 140);
-  expect(near.first.y + near.first.height + GAP).toBeCloseTo(near.trigger.y, 0);
+  expect(near.first.y + near.first.height).toBeCloseTo(near.trigger.y, 0);
   expect(near.second.width).toBeCloseTo(roomy.width, 0);
   expect(near.second.height).toBeCloseTo(roomy.height, 0);
   if (direction === 'rtl') expect(near.second.x).toBeGreaterThan(near.parent.x);

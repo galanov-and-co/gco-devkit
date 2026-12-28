@@ -10,7 +10,7 @@ loads only what it uses.
 
 ## Menu
 
-Write the HTML, load the position styles, and hand the button to `menu`:
+Write the HTML, load the position styles, and hand the button to `attachMenu`:
 
 ```html
 <button type="button" popovertarget="actions">Actions</button>
@@ -26,10 +26,10 @@ Write the HTML, load the position styles, and hand the button to `menu`:
 ```
 
 ```ts
-import { menu } from '@galanov-and-co/headless-components/menu';
+import { attachMenu } from '@galanov-and-co/headless-components/menu';
 import '@galanov-and-co/headless-components/menu.css';
 
-menu(document.querySelector('[popovertarget="actions"]')!);
+attachMenu(document.querySelector('[popovertarget="actions"]')!);
 ```
 
 - Call it after the menu's HTML is on the page, submenus included. It throws if a `popovertarget` names no menu. A

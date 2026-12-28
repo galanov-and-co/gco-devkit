@@ -9,7 +9,6 @@
     max-inline-size: 100dvi;
     max-block-size: 100dvb;
     margin: 0;
-    margin-block-start: 0.25rem; /* towards the button; the browser flips it with the menu */
     overflow: auto;
     position-area: block-end span-inline-end;
     position-try-fallbacks:
@@ -21,7 +20,6 @@
   }
 
   [popover][role='menu'] [popover][role='menu'] {
-    margin: 0;
     position-area: inline-end span-block-end;
     position-try-fallbacks:
       flip-inline,
@@ -36,7 +34,7 @@
 @position-try --headless-menu-shrunk {
   position-area: block-end span-inline-end;
   min-block-size: 8rem;
-  max-block-size: calc(100% - 0.25rem);
+  max-block-size: 100%;
 }
 
 /* Beside the item, anywhere along the height of the window. */
