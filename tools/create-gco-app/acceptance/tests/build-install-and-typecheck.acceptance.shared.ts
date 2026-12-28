@@ -101,6 +101,7 @@ import {
   type Scenario,
 } from '../harness/index.js';
 import { bindingEnvName } from '../../src/manifest/bindings.js';
+import { servesE2e } from '../../src/scaffold/project-files/e2e-package.js';
 
 // ─── Per-scenario workspace discovery ────────────────────────────────────────
 
@@ -155,8 +156,8 @@ interface D1Database {
 /**
  * Derive the build work items for a scenario. Pure function of the scenario
  * shape — mirrors the scaffolder's path conventions (website `website/<n>`,
- * worker `edge/workers/<n>`, d1 `edge/d1/<n>`, go `server/<n>`, e2e always
- * `e2e`). With `family`, only that family's items.
+ * worker `edge/workers/<n>`, d1 `edge/d1/<n>`, go `server/<n>`, the suite
+ * `e2e` where `servesE2e` holds). With `family`, only that family's items.
  */
 function workItemsFor(
   scenario: Scenario,
@@ -172,7 +173,7 @@ function workItemsFor(
 
   // e2e — emitted where a component serves something it can test. Its tsconfig includes
   // `**/*.ts`; `helpers/e2e-helpers.ts` is an always-present source.
-  if (scenario.components.some((c) => c.type !== 'mobile')) {
+  if (servesE2e(scenario.components)) {
     tsWorkspaces.push({
       family: 'e2e',
       id: 'e2e',

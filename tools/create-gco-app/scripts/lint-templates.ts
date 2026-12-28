@@ -38,6 +38,7 @@ import { boundDatabaseNames } from '../src/manifest/bindings.js';
 import { readManifest } from '../src/manifest/read.js';
 import { nodeReleaseAgeDeps } from '../src/release-age/node-deps.js';
 import { installWithReleaseAgeRetry, type ReleaseAgeDeps } from '../src/release-age/retry.js';
+import { servesE2e } from '../src/scaffold/project-files/e2e-package.js';
 import { applyRunEnvironment, outsideAnyRepository } from '../src/scaffold/outside-any-repository.js';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
@@ -98,7 +99,13 @@ interface Cell {
 
 const has = (shape: Shape, type: keyof CreateOptions['components']) => (shape.components[type]?.length ?? 0) > 0;
 const boundCounts = (shape: Shape) => (shape.components.worker ?? []).map((w) => shape.bindings[w]?.length ?? 0);
-const hasHttp = (shape: Shape) => has(shape, 'website') || has(shape, 'worker') || has(shape, 'go');
+/** Whether the shape has the root `e2e`, by the rule `create` writes it by. */
+const hasE2e = (shape: Shape): boolean =>
+  servesE2e(
+    (['website', 'worker', 'go', 'mobile'] as const).flatMap((type) =>
+      (shape.components[type] ?? []).map((name) => ({ type, name, ...(shape.internal.includes(name) && { internal: true as const }) })),
+    ),
+  );
 
 /**
  * The cells of the TypeScript templates that render differently by shape: the worker's binding branches
@@ -114,7 +121,7 @@ const CELLS: readonly Cell[] = [
   { name: 'host of Durable Object classes', renderedBy: (s) => s.durableObjects.length > 0 },
   { name: 'mobile with an API', renderedBy: (s) => has(s, 'mobile') && (has(s, 'worker') || has(s, 'go')) },
   { name: 'mobile with no API', renderedBy: (s) => has(s, 'mobile') && !has(s, 'worker') && !has(s, 'go') },
-  { name: 'e2e with an HTTP component', renderedBy: hasHttp },
+  { name: 'e2e with an HTTP component', renderedBy: hasE2e },
 ];
 
 const ESLINT_CONFIG = /^eslint\.config\.(?:js|mjs|cjs|ts|mts|cts)(?:\.eta)?$/;

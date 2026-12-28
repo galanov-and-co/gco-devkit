@@ -45,7 +45,8 @@ describe('root templates', () => {
 
     assertNoUnprocessedTags(output, 'root/pnpm-workspace.yaml.eta');
     expect(output).toContain('catalog:');
-    expect(output).toContain('e2e');
+    // Every workspace, the e2e suite among them, is listed when it is written.
+    expect(output).toContain('packages: []');
   });
 
   it('renders .npmrc with devkit package registry', async () => {

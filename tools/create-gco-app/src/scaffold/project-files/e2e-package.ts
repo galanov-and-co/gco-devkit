@@ -18,7 +18,7 @@ export const E2E_DIR = 'e2e';
 const TEMPLATE_DIR = path.join(TEMPLATES_DIR, 'root', E2E_DIR);
 
 /** Whether a project of `components` serves anything the suite can test: a website, or an API with a public address. */
-export function servesE2e(components: readonly Component[]): boolean {
+export function servesE2e(components: readonly Pick<Component, 'type' | 'name' | 'role' | 'area' | 'internal'>[]): boolean {
   return components.some(({ type }) => type === 'website') || publicBackends(components).length > 0;
 }
 

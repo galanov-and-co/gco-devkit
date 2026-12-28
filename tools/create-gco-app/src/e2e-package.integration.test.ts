@@ -76,6 +76,7 @@ describe('the e2e suite and the staging deploy exist only where something uses t
     ['a mobile app alone', { components: { mobile: ['app'] }, databases: {} }, false, false],
     ['a mobile app and a Postgres database', { components: { mobile: ['app'] }, databases: { postgres: ['core'] } }, false, true],
     ['a worker with no public address', { components: { worker: ['jobs'] }, databases: {}, internal: ['jobs'] }, false, true],
+    ['a host of Durable Object classes', { components: {}, databases: {}, durableObjects: ['tenant'] }, false, true],
     ['a worker', { components: { worker: ['api'] }, databases: {} }, true, true],
     ['a Go service', { components: { go: ['svc'] }, databases: {} }, true, true],
     ['a website', { components: { website: ['main'] }, databases: {} }, true, true],
@@ -116,6 +117,28 @@ describe('add brings the suite with the first component that serves something', 
     await rm(path.join(dir, 'e2e'), { recursive: true });
     await add(dir, 'worker', 'api');
     expect(existsSync(path.join(dir, 'e2e'))).toBe(false);
+  });
+
+  it('the starter an older scaffold gave a mobile-only project becomes the website test', async () => {
+    const dir = await create('p', { components: { mobile: ['app'] }, databases: {} });
+    await mkdir(path.join(dir, 'e2e'));
+    const starter = "import { test } from '@playwright/test';\n\ntest.skip('no HTTP components selected for smoke coverage', () => undefined);\n";
+    await writeFile(path.join(dir, 'e2e', 'smoke.e2e.test.ts'), starter);
+    expect((await add(dir, 'website', 'main')).smokeTest).toBe('updated');
+    const files = await filesOf(path.join(dir, 'e2e'));
+    expect(Object.keys(files)).toEqual(['smoke.e2e.test.ts']);
+    expect(files['smoke.e2e.test.ts']).toContain("page.goto('/en/')");
+    expect(files['smoke.e2e.test.ts']).not.toContain('test.skip(');
+  });
+
+  it('an e2e/ the project wrote itself keeps its files, beside the smoke test of a new worker', async () => {
+    const dir = await create('p', { components: { mobile: ['app'] }, databases: {} });
+    await mkdir(path.join(dir, 'e2e'));
+    await writeFile(path.join(dir, 'e2e', 'own.e2e.test.ts'), '// mine\n');
+    await add(dir, 'worker', 'api');
+    const files = await filesOf(path.join(dir, 'e2e'));
+    expect(Object.keys(files)).toEqual(['api.smoke.e2e.test.ts', 'own.e2e.test.ts']);
+    expect(files['own.e2e.test.ts']).toBe('// mine\n');
   });
 
   it('an e2e/ the project wrote itself is left as it is', async () => {
