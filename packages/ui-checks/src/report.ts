@@ -111,7 +111,8 @@ export default class ComparisonReport implements Reporter {
     const onPage = files.filter(({ name }) => name === ON_PAGE);
     const each = result.places ? PARTS.length : 1;
     const pictures = files
-      .filter(({ name }) => name !== ON_PAGE)
+      // Playwright adds a text of its own to a test that fails.
+      .filter(({ name, contentType }) => name !== ON_PAGE && contentType === 'image/png')
       .map(({ image }, i) => ({
         image,
         key: result.places?.[i] ?? test.title,
