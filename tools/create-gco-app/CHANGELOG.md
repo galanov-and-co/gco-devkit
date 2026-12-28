@@ -1,5 +1,12 @@
 # Changelog
 
+## [13.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.2.0...create-gco-app-v13.2.1) (2026-12-28)
+
+
+### Dependencies
+
+* **create-gco-app:** Update dependency @galanov-and-co/ui-checks to v0.6.1 ([#2277](https://github.com/galanov-and-co/gco-devkit/issues/2277)) ([a1dd20a](https://github.com/galanov-and-co/gco-devkit/commit/a1dd20a5724992347f5b3f27d96d9179f5864142))
+
 ## [13.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.1.1...create-gco-app-v13.2.0) (2026-12-28)
 
 
