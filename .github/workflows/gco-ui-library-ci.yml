@@ -26,8 +26,8 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
-# No `concurrency` group: a repository can require these checks, and a cancelled run would block the merge
-# (gco-issue-reference.yml says how).
+# No `concurrency` group: a repository can require these checks, and a run cancelled by a second event on the same
+# commit would block the merge.
 
 jobs:
   quality:
