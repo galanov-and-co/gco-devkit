@@ -84,6 +84,8 @@ test('typing finds an item in a script whose letters take two UTF-16 units', asy
   await page.clock.install();
   await openStory('menu--one-level');
   const items = page.getByRole('menuitem');
+  await button(page).click(); // a closed menu's items have no role
+  await expect(items.nth(0)).toBeFocused();
   // Adlam, which has capital letters too: the labels start with one, the keys send small ones.
   const labels = ['\u{1E900}\u{1E923}', '\u{1E902}\u{1E922}', '\u{1E902}\u{1E925}'];
   await items.evaluateAll((all, texts) => {
@@ -95,8 +97,7 @@ test('typing finds an item in a script whose letters take two UTF-16 units', asy
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       document.activeElement!.dispatchEvent(event);
     }, key);
-  await button(page).click();
-  await expect(items.nth(0)).toBeFocused();
+  await expect(items).toHaveText(labels);
   await stopClock(page);
   await press('\u{1E924}');
   await expect(items.nth(1)).toBeFocused();

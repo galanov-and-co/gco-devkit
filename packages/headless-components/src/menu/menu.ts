@@ -120,8 +120,8 @@ export function menu(trigger: HTMLElement): void {
     typedTimer = setTimeout(() => (typed = ''), 500);
     typed += key;
     // The same letter again and again goes from one match to the next.
-    const text = typed.replaceAll(key, '') === '' ? key : typed;
-    const start = text === key ? at + 1 : Math.max(at, 0);
+    const text = typed === key.repeat(typed.length) ? key : typed;
+    const start = text.length > 1 ? Math.max(at, 0) : at + 1;
     return [...items.slice(start), ...items.slice(0, start)].find((item) =>
       item.textContent.trim().toLocaleLowerCase().startsWith(text),
     );
@@ -152,7 +152,7 @@ export function menu(trigger: HTMLElement): void {
       // The browser presses a button on Space, but nothing else.
       if (items[at]?.localName === 'button') return;
       items[at]?.click();
-    } else if ([...key].length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)
+    } else if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)
       focusItem(findTyped(key.toLocaleLowerCase(), items, at));
     else return;
     event.preventDefault();
