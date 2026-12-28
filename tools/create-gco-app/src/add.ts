@@ -114,6 +114,8 @@ import {
 import { BINDING_KINDS } from './scaffold/binding-kinds.js';
 import type { DatabaseResource, DatabaseType, GcoSpec } from './manifest/read.js';
 import { assertProductSyncable, projectI18nTool, requireMaxTierShape, syncProduct } from './i18n/product.js';
+import { addWebsiteMessages } from './i18n/website-messages.js';
+import type { AddedMessages } from './i18n/website-messages.js';
 import {
   componentCatalogNames,
   databaseCatalogNames,
@@ -512,6 +514,8 @@ export interface AddComponentResult {
   component: Component;
   scaffoldedFiles: string[];
   workflowFiles: string[];
+  /** The shared messages a new website's files use that this add wrote into `i18n/`. Undefined for any other type. */
+  addedMessages?: AddedMessages;
   /**
    * Base-dependent files rewritten in SIBLING website components because this
    * add took the project off the root base (1 website → 2). Empty in every
@@ -868,9 +872,13 @@ export async function addComponent(
     // 8. Append component to manifest
     await appendComponent(projectRoot, manifest, component);
 
-    // 9. Write the new component's locale modules, catalogs and format data, and their hashes in the lock.
+    // 9. Write the new component's locale modules, catalogs and format data, and their hashes in the lock. A website's
+    // files use messages the project may lack: without the picker's, the sync writes no `picker-table.ts`.
+    const addedMessages =
+      i18nTool !== undefined && component.type === 'website' ? addWebsiteMessages(projectRoot, i18nTool) : undefined;
     if (i18nTool !== undefined) syncProduct(projectRoot, i18nTool);
     return {
+      addedMessages,
       componentFiles,
       keptSpec,
       smokeTest,
@@ -886,6 +894,7 @@ export async function addComponent(
     };
   };
   const {
+    addedMessages,
     componentFiles,
     keptSpec,
     smokeTest,
@@ -910,6 +919,7 @@ export async function addComponent(
     projectRoot,
     component,
     scaffoldedFiles: componentFiles,
+    ...(addedMessages === undefined ? {} : { addedMessages }),
     ...(keptSpec === undefined ? {} : { keptSpec }),
     ...(smokeTest === undefined ? {} : { smokeTest }),
     workflowFiles,

@@ -42,34 +42,41 @@ export function englishOutsidePseudo(text: string, words: readonly string[]): st
   return words.filter((word) => new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'u').test(rest));
 }
 
-/**
- * A meta or JSON-LD value that is exactly the unreplaced description token: copy nobody has written yet. Its
- * key is `"translate": false` in `i18n/en.json`, so the pseudo-locales hold the token as it stands, and
- * `gco-doctor` is the gate that reports it. Once it is replaced, the copy must be pseudo-localized like any
- * other; no other scaffold token is excused.
- */
-const UNWRITTEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
-const unwritten = (locus: Locus): boolean =>
-  (locus.kind === 'meta' || locus.kind === 'json-ld') && locus.value === UNWRITTEN;
+/** `text` with each run of white space one space, trimmed: how a text node and a message are compared. */
+const collapsed = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
 /**
- * The loci with a letter left once every pseudo-localized run and the site name are removed, the unwritten
- * description aside.
+ * The messages of `i18n/en.json`'s keys marked `"translate": false`: the same text in every language, so the
+ * pseudo-locales hold it as it stands. An unreplaced scaffold token is one, which `gco-doctor` reports.
  */
-export function uncovered(loci: readonly Locus[], siteName: string): string[] {
+export function copiedMessages(
+  source: Readonly<Record<string, string | { message: string; translate?: boolean }>>,
+): string[] {
+  return Object.values(source).flatMap((entry) =>
+    typeof entry !== 'string' && entry.translate === false ? [entry.message] : [],
+  );
+}
+
+/**
+ * The loci with a letter left once every pseudo-localized run and the site name are removed. One whose whole value
+ * is a copied message (`copiedMessages`) is not reported; with any other text around that message it is.
+ */
+export function uncovered(
+  loci: readonly Locus[],
+  siteName: string,
+  copied: readonly string[],
+): string[] {
   const name = new RegExp(
     `(?<!\\p{L})${siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`,
     'gu',
   );
+  const whole = new Set(copied.map(collapsed));
   return loci.flatMap((locus) => {
-    if (unwritten(locus)) return [];
+    if (whole.has(collapsed(locus.value))) return [];
     const rest = withoutPseudoRuns(locus.value).rest.replace(name, ' ');
     return /\p{L}/u.test(rest) ? [`${locus.where}: ${JSON.stringify(locus.value)}`] : [];
   });
 }
-
-/** `text` with each run of white space one space, trimmed: how a text node and a message are compared. */
-const collapsed = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
 /** Stands for a value while a message's pattern is built; never in a catalog's text. */
 const ARGUMENT = '\u0000';

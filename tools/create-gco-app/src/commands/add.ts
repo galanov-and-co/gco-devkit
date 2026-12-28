@@ -1,4 +1,6 @@
 import type { Command } from 'commander';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   ADD_BINDING_USAGE,
   addBinding,
@@ -15,6 +17,7 @@ import {
   workerRoutesNotice,
 } from '../add.js';
 import type { ComponentType } from '../add.js';
+import { findProjectRoot } from '../manifest/find.js';
 import type { DatabaseType } from '../manifest/read.js';
 import { describeCatalogChange, describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 
@@ -47,6 +50,44 @@ function websiteBrandingNotice(websitePath: string): string {
     `  ${websitePath}/public/site.webmanifest: the colour, __PLACEHOLDER_THEME_COLOR__\n` +
     `  i18n/en.json: the description, seo.home.description, if it is still the placeholder`
   );
+}
+
+/** The languages `gco-i18n translate` writes from English without a model. */
+const PSEUDO_LOCALES: readonly string[] = ['en-XA', 'ar-XB'];
+
+/** Printed when a new message is not in every language: only `gco-i18n translate` can write it there. */
+function untranslatedNotice(tags: readonly string[]): string {
+  const pseudo = tags.filter((tag) => PSEUDO_LOCALES.includes(tag));
+  const translated = tags.filter((tag) => !PSEUDO_LOCALES.includes(tag));
+  return [
+    `The new messages are not in these languages yet: ${tags.join(', ')}. \`gco-i18n check\` fails until you run:`,
+    ...(pseudo.length === 0 ? [] : ['  pnpm exec gco-i18n translate --max-calls 0']),
+    ...(translated.length === 0
+      ? []
+      : [
+          `  pnpm exec gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --only ${translated.join(',')}`,
+        ]),
+  ].join('\n');
+}
+
+const WORKFLOWS_DIR = path.join('.github', 'workflows');
+
+/** The text of each workflow file of the project the command runs in, by name; empty outside a project. */
+async function workflowTexts(): Promise<Map<string, string>> {
+  const root = await findProjectRoot(process.cwd()).catch(() => undefined);
+  const dir = path.join(root ?? '', WORKFLOWS_DIR);
+  if (root === undefined || !existsSync(dir)) return new Map();
+  const files = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile());
+  return new Map(files.map(({ name }) => [name, readFileSync(path.join(dir, name), 'utf8')]));
+}
+
+/** Names each workflow file that differs from `before`: `add` writes them whole, over an edit of the product's too. */
+async function warnOfRewrittenWorkflows(before: ReadonlyMap<string, string>): Promise<void> {
+  const after = await workflowTexts();
+  const rewritten = [...before].filter(([name, text]) => after.has(name) && after.get(name) !== text);
+  if (rewritten.length === 0) return;
+  console.warn(`\nRewrote these workflow files from the template. Read their diff: an edit of your own in the generated part is gone.`);
+  for (const [name] of rewritten.sort()) console.warn(`  ${path.posix.join('.github/workflows', name)}`);
 }
 
 /** Each verb's most positional arguments, and its usage line. */
@@ -101,6 +142,7 @@ export function registerAdd(program: Command): void {
     .option('--internal', 'add worker|go: give the component no public address')
     .action(async (verb: string, args: string[], options: AddOptions) => {
       const [arg1, arg2] = args as [string, string | undefined];
+      const workflows = await workflowTexts();
       if ((options.area !== undefined || options.internal === true) && !BACKEND_VERBS.includes(verb)) {
         console.error('--area and --internal apply to add worker and add go alone: only they add an API');
         process.exit(1);
@@ -153,6 +195,7 @@ export function registerAdd(program: Command): void {
           );
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
           await writeDockerIgnoreEntries(result.projectRoot);
+          await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -177,6 +220,7 @@ export function registerAdd(program: Command): void {
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
           if (result.releaseDepsPending) console.warn(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}`);
           await writeDockerIgnoreEntries(result.projectRoot);
+          await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -188,6 +232,7 @@ export function registerAdd(program: Command): void {
           console.log(`\n${addI18nNotice(result)}`);
           for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
           await writeDockerIgnoreEntries(result.projectRoot);
+          await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -212,6 +257,7 @@ export function registerAdd(program: Command): void {
           }
           if (result.releaseDepsPending) console.warn(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}`);
           await writeDockerIgnoreEntries(result.projectRoot);
+          await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -246,6 +292,7 @@ export function registerAdd(program: Command): void {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
           }
           await writeDockerIgnoreEntries(result.projectRoot);
+          await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -273,6 +320,11 @@ export function registerAdd(program: Command): void {
           if (result.workflowFiles.length > 0) {
             console.log(`  Updated ${result.workflowFiles.length} workflow(s)`);
           }
+          const { keys: messages, untranslated } = result.addedMessages ?? { keys: [], untranslated: [] };
+          if (messages.length > 0) {
+            console.log(`  i18n/: added the messages the website uses, with the translations it has: ${messages.join(', ')}`);
+          }
+          if (untranslated.length > 0) console.warn(`\n${untranslatedNotice(untranslated)}`);
           if (result.readmeParagraphAdded) {
             console.log(`  README.md: added the paragraph on the ${verb}'s language UI, under "Languages"`);
           }
@@ -391,6 +443,7 @@ export function registerAdd(program: Command): void {
           }
           if (verb === 'website') console.warn(`\n${websiteBrandingNotice(result.component.path)}`);
           await writeDockerIgnoreEntries(result.projectRoot);
+          await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);

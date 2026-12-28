@@ -104,6 +104,9 @@ export default defineConfig({
   base: '/<%= it.componentName %>',
   outDir: 'dist/<%= it.componentName %>/',
 <% } -%>
+  // The toolbar floats over the bottom of the page and takes the clicks meant for what is there, such as the
+  // language offer on a phone, in the end-to-end tests too: they run against `astro dev`.
+  devToolbar: { enabled: false },
   ...modeConfig.astro,
   integrations: [
 <% if (!site.atRoot) { -%>

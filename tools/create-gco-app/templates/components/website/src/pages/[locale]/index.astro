@@ -24,6 +24,7 @@ const t = await serverT(locale);
   @layer pages {
     main {
       display: grid;
+      grid-template-columns: minmax(0, 1fr); /* one long word wraps instead of widening the page */
       gap: var(--space-s);
     }
   }

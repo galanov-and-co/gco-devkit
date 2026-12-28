@@ -22,6 +22,19 @@ describe('mergeWorkflow', () => {
     expect(mergeWorkflow(CI, `${WHOLE_FILE_MARK}\nname: old\n`, 'name: CI\n')).toBe(`${WHOLE_FILE_MARK}\nname: CI\n`);
   });
 
+  it.each([
+    ['newer', '45.36.0', '45.36.0'],
+    ['older', '45.9.0', '45.20.3'],
+    ['of another major', '46.0.0', '46.0.0'],
+  ])("keeps the product's renovate-version only when it is newer: %s", (_label, held, kept) => {
+    const file = '.github/workflows/renovate.yml';
+    const text = (version: string): string => `with:\n          renovate-version: "${version}"\n          token: x\n`;
+
+    expect(mergeWorkflow(file, `${WHOLE_FILE_MARK}\n${text(held)}`, text('45.20.3'))).toBe(
+      `${WHOLE_FILE_MARK}\n${text(kept)}`,
+    );
+  });
+
   it('refuses an existing whole file without its mark, naming it', () => {
     expect(() => mergeWorkflow(CI, 'name: hand-written\n', 'name: CI\n')).toThrow(/worker-api-ci\.yml/);
   });

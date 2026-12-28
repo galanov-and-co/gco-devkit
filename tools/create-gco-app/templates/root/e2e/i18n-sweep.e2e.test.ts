@@ -6,6 +6,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import {
+  copiedMessages,
   englishOutsidePseudo,
   leakedMessages,
   messagePatterns,
@@ -42,8 +43,9 @@ import type { Website } from './helpers/websites.js';
  * JSON-LD. A `<meta>` in neither list below is reported, so a new metadata surface cannot go
  * unread. Hidden elements are not read, nor is text inside an element whose own `lang` differs from
  * the page's (a language name in its own language), nor the site name.
- * A `<meta>` or JSON-LD value that is exactly an unreplaced `__PLACEHOLDER_*__` token is not reported:
- * `gco-doctor` reports it (`helpers/i18n-sweep-coverage.ts`).
+ * A string that is, whole, the message of a key marked `"translate": false` in `i18n/en.json` is not
+ * reported: it is the same text in every language (`copiedMessages`). An unreplaced placeholder is one,
+ * which `gco-doctor` reports.
  *
  * `ar-XB`: the same routes in `ar-XB`. `<html>` carries `lang="ar-XB"` and `dir="rtl"`; every
  * rendered element resolves to `direction: rtl` unless it, or an ancestor below `<html>`, sets
@@ -112,16 +114,28 @@ function literals(node: unknown): string[] {
  */
 const APP_NAMESPACES: readonly string[] = ['app.', 'native.'];
 
+/** The product's English source catalog: each key's message, and its `"translate": false` mark. */
+const SOURCE =
+  readJson<Record<string, string | { message: string; translate?: boolean }>>('i18n/en.json');
+
+/** The texts that are the same in every language. */
+const COPIED = copiedMessages(SOURCE);
+
 /**
  * The words of four letters or more in a website's own messages: every key of the compiled English catalog
  * but the app's, so a namespace added later is read unless it is named above. No page of the website shows
- * the app's messages, so their words are not the website's copy.
+ * the app's messages, so their words are not the website's copy. Nor are those of a message marked
+ * `"translate": false` read: every language shows it in English.
  */
-function siteWords(catalog: Readonly<Record<string, unknown>>): string[] {
+function siteWords(
+  catalog: Readonly<Record<string, unknown>>,
+  source: typeof SOURCE = SOURCE,
+): string[] {
   return [
     ...new Set(
       Object.entries(catalog)
         .filter(([key]) => !APP_NAMESPACES.some((prefix) => key.startsWith(prefix)))
+        .filter(([key]) => copiedMessages({ [key]: source[key] ?? '' }).length === 0)
         .flatMap(([, message]) => literals(message))
         .flatMap((text) => text.match(/\p{L}{4,}/gu) ?? []),
     ),
@@ -141,6 +155,9 @@ test('the sweep reads the words of the site\u2019s messages and not the app\u201
     'native.ios.NSPhotoLibraryUsageDescription': 'The app reads the photos you choose.',
   };
   expect(siteWords(catalog)).toEqual(['Language']);
+  expect(
+    siteWords(catalog, { 'web.picker.label': { message: 'Language', translate: false } }),
+  ).toEqual([]);
   expect(englishOutsidePseudo('Welcome', siteWords(catalog))).toEqual([]);
   expect(englishOutsidePseudo('Language', siteWords(catalog))).toEqual(['Language']);
 });
@@ -397,7 +414,10 @@ function expectCovered(visit: Visit, website: Website, label: string): void {
     [...new Set(visit.surfaces.flatMap((surface) => surface.unclassified))],
     '<meta> in neither COPY_BEARING_META nor NON_COPY_META',
   ).toEqual([]);
-  expect([...new Set(uncovered(loci, website.siteName))], 'copy not pseudo-localized').toEqual([]);
+  expect(
+    [...new Set(uncovered(loci, website.siteName, COPIED))],
+    'copy not pseudo-localized',
+  ).toEqual([]);
 }
 
 /** Every page the sweep visits; a website the manifest lists with no page fails the file (`sweptPages`). */

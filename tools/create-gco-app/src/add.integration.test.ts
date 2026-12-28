@@ -447,6 +447,12 @@ describe('addComponent — a second website rebases the first', () => {
     expect((await addComponent('website', 'main', { projectRoot })).smokeTest).toBe('updated');
     const updated = await readText(smokePath);
     expect(updated).toContain("page.goto('/en/')");
+    // The home page's heading is the site's name, not the website folder's.
+    const { config } = JSON.parse(await readText(path.join(projectRoot, 'website/main/package.json'))) as {
+      config: { PROJECT_NAME: string };
+    };
+    expect(config.PROJECT_NAME).toBe('test-project');
+    expect(updated).toContain(`getByRole('heading', { name: '${config.PROJECT_NAME}' })`);
     expect(updated).toContain("request.get('/server/health')");
     expect(updated).not.toContain('test.skip(');
 

@@ -44,10 +44,10 @@ const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Re
   },
   '@galanov-and-co/d1-migrate': { version: '2.1.0', peers: {} },
   '@galanov-and-co/do-scheduler': { version: '2.0.0', peers: {} },
-  '@galanov-and-co/eslint-rules': { version: '5.0.0', peers: { eslint: '^9.39.0 || ^10.0.0' } },
-  '@galanov-and-co/gco-doctor': { version: '7.1.0', peers: {} },
+  '@galanov-and-co/eslint-rules': { version: '5.1.0', peers: { eslint: '^9.39.0 || ^10.0.0' } },
+  '@galanov-and-co/gco-doctor': { version: '7.6.0', peers: {} },
   '@galanov-and-co/i18n': {
-    version: '4.4.0',
+    version: '4.4.1',
     peers: {
       '@formatjs/intl-datetimeformat': '^8.2.0',
       '@formatjs/intl-getcanonicallocales': '^3.0.0 || ^4.0.0',
@@ -61,7 +61,7 @@ const FLOOR_PEERS: Readonly<Record<string, { version: string; peers: Readonly<Re
     },
   },
   '@galanov-and-co/i18n-cli': {
-    version: '8.0.0',
+    version: '8.2.0',
     peers: {
       '@galanov-and-co/agent': '^1.0.0',
       '@galanov-and-co/agent-claude': '^1.0.0',

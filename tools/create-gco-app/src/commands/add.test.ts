@@ -1,4 +1,7 @@
 import { Command } from 'commander';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addBinding,
@@ -221,6 +224,24 @@ describe('add — what a new website must replace, on stderr', () => {
 
   it('a website: the logos, the colour and the description, one line each', async () => {
     expect(await warnedBy('website', 'main', {})).toBe(`\n${brandingNotice('main')}\n`);
+  });
+
+  it('the messages it added on stdout, and on stderr the languages left to translate with the command', async () => {
+    const addedMessages = { keys: ['web.picker.label', 'web.offer.line'], untranslated: ['ar-XB', 'xx', 'yy'] };
+    const warned = await warnedBy('website', 'main', { addedMessages });
+    expect(warned).toContain('not in these languages yet: ar-XB, xx, yy.');
+    expect(warned).toContain(
+      '  pnpm exec gco-i18n translate --max-calls 0\n  pnpm exec gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --only xx,yy\n',
+    );
+    expect(vi.mocked(console.log).mock.calls.flat()).toContain(
+      '  i18n/: added the messages the website uses, with the translations it has: web.picker.label, web.offer.line',
+    );
+  });
+
+  it('a website whose messages the project had: no word on them', async () => {
+    const warned = await warnedBy('website', 'main', { addedMessages: { keys: [], untranslated: [] } });
+    expect(warned).toBe(`\n${brandingNotice('main')}\n`);
+    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).not.toContain('i18n/');
   });
 });
 
@@ -588,6 +609,50 @@ describe('add — the catalog lines it wrote', () => {
     const result = await runAdd('binding', 'api', 'durable-object', 'tenant', 'Tenant', 'extra');
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Usage: add binding <usage>');
+  });
+});
+
+describe('add — the workflow files it rewrote', () => {
+  let root = '';
+  const workflow = (name: string): string => path.join(root, '.github/workflows', name);
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'cga-add-workflows-'));
+    mkdirSync(path.join(root, '.github/workflows'), { recursive: true });
+    writeFileSync(path.join(root, '.gco.spec.json'), '{}');
+    for (const name of ['renovate.yml', 'release.yml', 'e2e-ci.yml']) writeFileSync(workflow(name), 'old\n');
+    vi.spyOn(process, 'cwd').mockReturnValue(root);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  /** Run `add i18n api`, which writes `files`; return stderr. */
+  async function warnedAfterWriting(files: Record<string, string>): Promise<string> {
+    vi.mocked(ensureDockerIgnoreEntries).mockImplementationOnce(() => {
+      for (const [name, text] of Object.entries(files)) writeFileSync(workflow(name), text);
+      return Promise.resolve([]);
+    });
+    let warned = '';
+    vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => {
+      warned += `${parts.join(' ')}\n`;
+    });
+    expect((await runAdd('i18n', 'api')).exitCode).toBe(0);
+    return warned;
+  }
+
+  it('names each one whose text changed, and no new or unchanged one', async () => {
+    const warned = await warnedAfterWriting({ 'renovate.yml': 'new\n', 'e2e-ci.yml': 'new\n', 'release.yml': 'old\n', 'website-ci.yml': 'x\n' });
+    expect(warned).toContain('Read their diff');
+    expect(warned.split('\n').filter((line) => line.startsWith('  '))).toEqual([
+      '  .github/workflows/e2e-ci.yml',
+      '  .github/workflows/renovate.yml',
+    ]);
+  });
+
+  it('says nothing when none changed', async () => {
+    expect(await warnedAfterWriting({ 'website-ci.yml': 'x\n' })).toBe('');
   });
 });
 
