@@ -1,5 +1,24 @@
 # Changelog
 
+## [13.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.1.1...create-gco-app-v13.2.0) (2026-12-28)
+
+
+### Features
+
+* **create-gco-app:** name only the packages a project uses ([#2258](https://github.com/galanov-and-co/gco-devkit/issues/2258)) ([9b31883](https://github.com/galanov-and-co/gco-devkit/commit/9b31883f82517a21f27039bdf7b17e0675888ae8))
+
+
+### Bug Fixes
+
+* **create-gco-app:** give an empty project only what it uses ([#2263](https://github.com/galanov-and-co/gco-devkit/issues/2263)) ([f86cc36](https://github.com/galanov-and-co/gco-devkit/commit/f86cc36073708fb1b1b6209ec621748be28377bd))
+* **create-gco-app:** hold the root tools to their floor in every add ([#2252](https://github.com/galanov-and-co/gco-devkit/issues/2252)) ([007b473](https://github.com/galanov-and-co/gco-devkit/commit/007b473ac00cb9667cdcbc1c6c8309d1d29d40e1))
+* **create-gco-app:** plan the packages mode:ssr installs in add website ([#2260](https://github.com/galanov-and-co/gco-devkit/issues/2260)) ([31845c8](https://github.com/galanov-and-co/gco-devkit/commit/31845c8e8f7dde15c7fb7008026f65e139070fee))
+
+
+### Dependencies
+
+* **create-gco-app:** Update dependency @galanov-and-co/ui-checks to v0.5.1 ([#2272](https://github.com/galanov-and-co/gco-devkit/issues/2272)) ([42bc1a8](https://github.com/galanov-and-co/gco-devkit/commit/42bc1a8e1c072b0b7600601f860926b6f9682962))
+
 ## [13.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.1.0...create-gco-app-v13.1.1) (2026-12-28)
 
 
