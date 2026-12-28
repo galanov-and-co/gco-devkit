@@ -93,6 +93,7 @@
     "lighthouse": "catalog:",
     "lightningcss": "catalog:",
     "msw": "catalog:",
+    "playwright-core": "catalog:",
     "postcss-html": "catalog:",
     "prettier": "catalog:",
     "prettier-plugin-astro": "catalog:",
