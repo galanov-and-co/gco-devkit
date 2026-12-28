@@ -77,6 +77,40 @@ test('a space belongs to the search, and the same letter again finds the next it
   await expect(item(page, 'Share with team')).toBeFocused();
 });
 
+test('typing finds an item in a script whose letters take two UTF-16 units', async ({
+  page,
+  openStory,
+}) => {
+  await page.clock.install();
+  await openStory('menu--one-level');
+  const items = page.getByRole('menuitem');
+  await button(page).click(); // a closed menu's items have no role
+  await expect(items.nth(0)).toBeFocused();
+  // Adlam, which has capital letters too: the labels start with one, the keys send small ones.
+  const labels = ['\u{1E900}\u{1E923}', '\u{1E902}\u{1E922}', '\u{1E902}\u{1E925}'];
+  await items.evaluateAll((all, texts) => {
+    all.forEach((el, i) => (el.textContent = texts[i]!));
+  }, labels);
+  // Playwright's keyboard sends no `keydown` for a letter that its layout lacks.
+  const press = (key: string) =>
+    page.evaluate((key) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(event);
+    }, key);
+  await expect(items).toHaveText(labels);
+  await stopClock(page);
+  await press('\u{1E924}');
+  await expect(items.nth(1)).toBeFocused();
+  await press('\u{1E924}');
+  await expect(items.nth(2)).toBeFocused();
+
+  await page.clock.runFor(600);
+  await page.keyboard.press('Home');
+  await press('\u{1E924}');
+  await press('\u{1E925}');
+  await expect(items.nth(2)).toBeFocused();
+});
+
 test('Space follows a link', async ({ page, openStory }) => {
   await openStory('menu--one-level');
   await page
