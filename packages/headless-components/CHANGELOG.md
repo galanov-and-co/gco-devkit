@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.2.0...headless-components-v0.3.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **headless-components:** import `attachMenu` instead of `menu`; nothing else about it changes.
+
+### Features
+
+* **headless-components:** rename menu() to attachMenu() ([#2265](https://github.com/galanov-and-co/gco-devkit/issues/2265)) ([31dcf5a](https://github.com/galanov-and-co/gco-devkit/commit/31dcf5a0b83fc8491fb59b193c2364f62c6a5dd8))
+
 ## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.1.1...headless-components-v0.2.0) (2026-12-28)
 
 
