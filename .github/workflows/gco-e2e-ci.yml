@@ -454,13 +454,13 @@ jobs:
 
       - name: Upload E2E HTML Report
         uses: actions/upload-artifact@v7
-        if: always() && inputs.shards == 1
+        if: failure() && inputs.shards == 1
         with:
           name: e2e-html-report
           path: ${{ inputs.e2e-path }}/.e2e/html-report/
           if-no-files-found: warn
           include-hidden-files: true
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload E2E blob report
         uses: actions/upload-artifact@v7
@@ -575,18 +575,23 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # Nobody reads the report of a green run, so the steps that build it run only when a shard did not pass.
       - name: Checkout
+        if: needs.e2e_shards.result != 'success'
         uses: actions/checkout@v7
 
       - name: Setup Node & pnpm
+        if: needs.e2e_shards.result != 'success'
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Install dependencies
+        if: needs.e2e_shards.result != 'success'
         run: pnpm install --frozen-lockfile
 
       - name: Download blob reports
+        if: needs.e2e_shards.result != 'success'
         uses: actions/download-artifact@v8
         with:
           pattern: e2e-blob-report-*
@@ -594,22 +599,26 @@ jobs:
           merge-multiple: true
 
       - name: Merge reports
+        if: needs.e2e_shards.result != 'success'
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: .e2e/html-report
           PLAYWRIGHT_HTML_OPEN: never
         run: pnpm exec playwright merge-reports --reporter=html .e2e/blob-reports
 
       - name: Upload E2E HTML Report
+        if: needs.e2e_shards.result != 'success'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-html-report
           path: ${{ inputs.e2e-path }}/.e2e/html-report/
           if-no-files-found: error
           include-hidden-files: true
-          retention-days: 30
+          retention-days: 7
 
       # The shards' result, after the report is up: a red shard leaves its report merged and this check red.
       - name: Every shard passed
+        # A green run skips the checkout, so the job's default working-directory does not exist.
+        working-directory: ${{ github.workspace }}
         env:
           SHARDS_RESULT: ${{ needs.e2e_shards.result }}
         run: |

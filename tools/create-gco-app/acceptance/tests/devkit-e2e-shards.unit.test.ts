@@ -34,6 +34,7 @@ interface Step {
   if?: string;
   uses?: string;
   run?: string;
+  'working-directory'?: string;
   env?: Record<string, string>;
   with?: Record<string, string | boolean>;
 }
@@ -148,7 +149,7 @@ describe('gco-e2e-ci — the shards input', () => {
 
   it('uploads the HTML report under its old name from the one job, and per-shard blobs and artifacts above one', async () => {
     expect((await step('e2e_tests', 'Upload E2E HTML Report')).if).toBe(
-      'always() && inputs.shards == 1',
+      'failure() && inputs.shards == 1',
     );
     const blob = await step('e2e_tests', 'Upload E2E blob report');
     expect(blob.if).toBe('always() && inputs.shards > 1');
@@ -185,6 +186,21 @@ describe('gco-e2e-ci — the merge job', () => {
     const report = await job('e2e_report');
     expect(report['runs-on']).toBe(FLEET);
     expect(report['timeout-minutes']).toBe(10);
+  });
+
+  it('on a green run skips every step but the verdict, which needs no checkout', async () => {
+    const steps = (await job('e2e_report')).steps ?? [];
+    const unconditional = steps.filter((entry) => entry.if === undefined);
+    expect(unconditional.map((entry) => entry.name)).toEqual([
+      'Record runner identity',
+      'Every shard passed',
+    ]);
+    for (const entry of unconditional) {
+      expect(entry['working-directory'], entry.name).toBe('${{ github.workspace }}');
+    }
+    for (const entry of steps.filter((entry) => entry.if !== undefined)) {
+      expect(entry.if, entry.name).toBe("needs.e2e_shards.result != 'success'");
+    }
   });
 
   it('merges every shard blob into the HTML report under its old name, then fails unless every shard passed', async () => {

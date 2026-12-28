@@ -1415,6 +1415,7 @@
       "scaffolder|acceptance/tests/devkit-e2e-production-server.unit.test.ts > gco-e2e-ci — website-path > declares one website directory input, optional and empty by default",
       "scaffolder|acceptance/tests/devkit-e2e-production-server.unit.test.ts > gco-e2e-ci — website-path > keys the concurrency group on website-path, so two matrix legs never share one",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the merge job > merges every shard blob into the HTML report under its old name, then fails unless every shard passed",
+      "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the merge job > on a green run skips every step but the verdict, which needs no checkout",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the merge job > owns the fleet route and a timeout",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the merge job > runs only above one shard, after the shards, whatever they ended in, unless they were skipped",
       "scaffolder|acceptance/tests/devkit-e2e-shards.unit.test.ts > gco-e2e-ci — the shard steps, executed > accepts 1 to 4 shards and fails on any other count, naming it",
