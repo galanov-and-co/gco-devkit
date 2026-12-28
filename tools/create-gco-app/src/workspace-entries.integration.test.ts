@@ -10,7 +10,6 @@ import { parse } from 'yaml';
 import { addComponent, addDatabase, addDurableObject } from './add.js';
 import { createProject, type CreateOptions } from './create.js';
 import { BUILD_APPROVALS, CATALOG_OVERRIDES, getDependencySources, PEER_ALLOWANCES } from './dependencies/sources.js';
-import { manifestCatalogNames } from './scaffold/catalog-names.js';
 
 /** Each part a project can hold, in the order `create` adds them. */
 const PARTS = ['d1', 'postgres', 'website', 'worker', 'host', 'go', 'mobile'] as const;
@@ -98,6 +97,13 @@ function packagesSorted(text: string): string {
   });
 }
 
+/** The default-catalog names the project's `package.json` files hold, read here apart from the code that writes the catalog. */
+async function namesInManifests(projectRoot: string): Promise<string[]> {
+  const files = (await readdir(projectRoot, { recursive: true })).filter((file) => path.basename(file) === 'package.json');
+  const texts = await Promise.all(files.map((file) => readFile(path.join(projectRoot, file), 'utf-8')));
+  return texts.flatMap((text) => [...text.matchAll(/"([^"]+)": "catalog:"/g)].map((match) => match[1]!));
+}
+
 const pairs = PARTS.flatMap((first, i) => PARTS.slice(i + 1).map((second): [Part, Part] => [first, second]));
 
 describe('create and add give one pnpm-workspace.yaml', () => {
@@ -125,14 +131,18 @@ describe('create and add give one pnpm-workspace.yaml', () => {
 });
 
 describe('a project names what it uses', () => {
-  it.each(PARTS.map((part) => [part]))('%s alone', async (part) => {
-    const projectRoot = await create(part);
+  it.each([
+    ['nothing', []],
+    ...PARTS.map((part): [string, Part[]] => [`${part} alone`, [part]]),
+    ['every part together', [...PARTS]],
+  ] as [string, Part[]][])('%s', async (_name, parts) => {
+    const projectRoot = await create(...parts);
     const workspace = await parsed(projectRoot);
     const { catalog } = await getDependencySources();
-    const manifests = await manifestCatalogNames(projectRoot);
+    const manifests = await namesInManifests(projectRoot);
     // Installed later by a script of the website, which writes them into its package.json.
     const later =
-      part === 'website'
+      parts.includes('website')
         ? Object.values(
             JSON.parse(
               await readFile(path.join(projectRoot, 'website/main/scripts/mode-packages.json'), 'utf-8'),
@@ -141,9 +151,9 @@ describe('a project names what it uses', () => {
         : [];
     const used = new Set([...manifests, ...later, ...CATALOG_OVERRIDES.map(({ name }) => name)]);
 
-    // The denominator: the root and one part name some of the scaffold's catalog, and never all of it.
+    // The denominator: a project names some of the scaffold's catalog, and all of it only with every part.
     expect(used.size).toBeGreaterThan(20);
-    expect(used.size).toBeLessThan(Object.keys(catalog).length);
+    expect(used.size).toBeLessThan(Object.keys(catalog).length + (parts.length === PARTS.length ? 1 : 0));
     expect(Object.keys(workspace.catalog).sort()).toEqual([...used].sort());
     expect(workspace.catalog).toEqual(Object.fromEntries([...used].map((name) => [name, catalog[name]])));
   });

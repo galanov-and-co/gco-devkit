@@ -19,7 +19,7 @@
  * derives BOTH sides and diffs the name SETS: the catalog is re-parsed from its
  * own YAML here, independently of the render path the template takes.
  *
- * Why the whole catalog and not the packages a given project installs, which its
+ * The ledger covers the whole scaffold catalog, not only the packages the project's
  * own `pnpm-workspace.yaml` names. Over-emitting is free — an override naming a package
  * absent from the graph is inert, producing no error, no warning, and no output
  * — and it is what makes `add` safe: `add` re-renders component templates and

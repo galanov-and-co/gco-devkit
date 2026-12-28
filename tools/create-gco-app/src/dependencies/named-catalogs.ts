@@ -24,18 +24,8 @@ import type { Component } from '../engine/template.js';
  * the emission: `catalogs.expo` present MUST be equivalent to a mobile component
  * present.
  *
- * That equivalence held only by coincidence before, and the coincidence broke:
- * the catalog was emitted whenever any named catalog existed, while
- * `shouldRenderCommonWorkflow` gated the caller on a mobile component. Every
- * website-only, worker-only or go-only scaffold was therefore born with an
- * unclearable H1 error on a REQUIRED check. `addComponent` now writes both for a
- * mobile component and for no other, each decided by
- * {@link hasMobileComponent}.
- *
- * NOT CLOSED BY THE CALLER TEMPLATE EXISTING. Emitting the caller workflow
- * does not close the window on its own: the caller is mobile-gated and the catalog was not, so
- * the window stayed open for every non-mobile scaffold permanently. Gating the
- * catalog is what closes it.
+ * `addComponent` writes both for a mobile component and for no other, each decided
+ * by {@link hasMobileComponent}.
  */
 export const MOBILE_ONLY_CATALOGS: readonly string[] = ['expo', 'mobile'];
 
