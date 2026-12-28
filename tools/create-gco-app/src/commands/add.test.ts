@@ -15,7 +15,7 @@ import {
   workerRoutesNotice,
 } from '../add.js';
 import type { AddBindingResult, AddComponentResult, AddDatabaseResult, AddDurableObjectResult } from '../add.js';
-import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
+import { describeCatalogChange, describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
 import { ADD_RELEASE_DEPS_PENDING_NOTICE, registerAdd } from './add.js';
 
@@ -43,6 +43,7 @@ vi.mock('../add.js', async (importOriginal) => ({
       db: { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main', 'ledger'] },
       schemaName: 'ledger',
       scaffoldedFiles: [],
+      catalogChanges: [],
     }),
   ),
   formatUnboundNotice: vi.fn(() => []),
@@ -575,6 +576,22 @@ describe('add — the catalog lines it wrote', () => {
     expect((await runAdd('database', 'postgres', 'main')).exitCode).toBe(0);
 
     expect(lines()).toContain(`  ${describePostgresMigrateCatalogChange(change)}`);
+  });
+
+  it('prints each line add schema wrote into the catalog', async () => {
+    const change = { name: '@galanov-and-co/gco-doctor', range: '^7.6.0', previous: '^7.3.0' };
+    vi.mocked(addSchema).mockResolvedValueOnce({
+      projectRoot: '/p',
+      db: { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['main', 'ledger'] },
+      schemaName: 'ledger',
+      scaffoldedFiles: [],
+      tablesStale: false,
+      catalogChanges: [change],
+    });
+
+    expect((await runAdd('schema', 'main', 'ledger')).exitCode).toBe(0);
+
+    expect(lines()).toContain(`  ${describeCatalogChange(change)}`);
   });
 
   it('prints each line add binding wrote into the catalog', async () => {

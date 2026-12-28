@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { type DependencyOverride, overridesFor } from '../../dependencies/sources.js';
 import { getDependencySources } from '../../dependencies/sources.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
-import { applyCatalogPlan, ensureDependencyOverrides, ensurePostgresMigrateCatalog, planCatalog } from './workspace.js';
+import { applyCatalogPlan, ensureDependencyOverrides, planCatalog } from './workspace.js';
 
 /** A worker calls for ESLint's minimatch floors; see `overridesFor`. */
 const WORKER = [{ type: 'worker' }];
@@ -519,12 +519,54 @@ describe('planCatalog and applyCatalogPlan', () => {
     });
   });
 
-  it('ensurePostgresMigrateCatalog refuses a range that admits no 2.x or 3.x, leaving the file unchanged', async () => {
-    const content = "catalog:\n  '@galanov-and-co/postgres-migrate': ^1.0.0\n";
-    const { root, wsPath } = await workspaceWith(content);
+  it('refuses a postgres-migrate range that admits no 2.x or 3.x', async () => {
+    const { root } = await workspaceWith("catalog:\n  '@galanov-and-co/postgres-migrate': ^1.0.0\n");
 
-    await expect(ensurePostgresMigrateCatalog(root)).rejects.toThrow(/admits no @galanov-and-co\/postgres-migrate 3\.x/);
-    expect(await readFile(wsPath, 'utf-8')).toBe(content);
+    expect(await planCatalog(root, ['@galanov-and-co/postgres-migrate'])).toEqual({
+      changes: [],
+      refusals: [{ name: '@galanov-and-co/postgres-migrate', current: '^1.0.0', line: '3' }],
+    });
+  });
+
+  describe('a root tool, which the files an add writes do not name', () => {
+    const TOOL = '@galanov-and-co/gco-doctor';
+    const line = major(NEEDED_FLOORS[TOOL]!);
+    const planned = async (catalog: string) => planCatalog((await workspaceWith(catalog)).root, [], [TOOL]);
+
+    it.each([
+      ['no catalog', 'packages: []\n'],
+      ['a catalog without it', 'catalog:\n  zod: ^4.0.0\n'],
+      ['an entry with no value', `catalog:\n  '${TOOL}':\n`],
+      ['an entry at its floor', `catalog:\n  '${TOOL}': ^${NEEDED_FLOORS[TOOL]}\n`],
+      ['an entry on a later line', `catalog:\n  '${TOOL}': ^${line + 1}.0.0\n`],
+      ['a link', `catalog:\n  '${TOOL}': link:../gco-doctor\n`],
+    ])('is left as it is with %s', async (_state, catalog) => {
+      expect(await planned(catalog)).toEqual({ changes: [], refusals: [] });
+    });
+
+    it.each([
+      [`^${line}.0.0`, '^'],
+      [`${line}.0.0`, ''],
+    ])('is raised within its line from %s, in the same shape', async (previous, shape) => {
+      const range = `${shape}${await pinOnFloorLine(TOOL)}`;
+      expect(await planned(`catalog:\n  '${TOOL}': ${previous}\n`)).toEqual({
+        changes: [{ name: TOOL, range, previous }],
+        refusals: [],
+      });
+    });
+
+    it('is refused a line behind', async () => {
+      const current = `^${line - 1}.0.0`;
+      expect(await planned(`catalog:\n  '${TOOL}': ${current}\n`)).toEqual({
+        changes: [],
+        refusals: [{ name: TOOL, current, line: `${line}` }],
+      });
+    });
+
+    it('is written like any other name when the files name it too', async () => {
+      const { root } = await workspaceWith('packages: []\n');
+      expect((await planCatalog(root, [TOOL], [TOOL])).changes).toEqual([{ name: TOOL, range: await pin(TOOL) }]);
+    });
   });
 
   // The scaffold pins openapi-toolkit on a later line than its floor: an entry that admits a release

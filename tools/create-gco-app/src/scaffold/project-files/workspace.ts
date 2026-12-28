@@ -370,9 +370,10 @@ function raiseTarget(name: string, scaffolded: string, floor: string): string {
 }
 
 /**
- * Plan the project's default catalog for the `catalog:` names in the files an `add` writes, reading nothing but
- * `pnpm-workspace.yaml` and the scaffold's catalog, so it runs before anything is written:
- * - a name the catalog lacks is written at the scaffold's value;
+ * Plan the project's default catalog for the `catalog:` names in the files an `add` writes, and for the root `tools`
+ * that read those files, reading nothing but `pnpm-workspace.yaml` and the scaffold's catalog, so it runs before
+ * anything is written:
+ * - a name the catalog lacks is written at the scaffold's value, but a tool it lacks is left out;
  * - a first-party entry that admits a release below its needed floor (`needed-floors.ts`) is raised in its own shape:
  *   an exact version becomes the target, a range `^<target>` (`raiseTarget`), but for the later-line case below;
  * - an entry that admits no release of the line the files need, or of a later line, the needed floor's for a
@@ -385,16 +386,22 @@ function raiseTarget(name: string, scaffolded: string, floor: string): string {
  * A bare YAML number (`vitest: 4`) is read as the range it spells. A `catalog` that is not a mapping is refused when
  * the plan would write into it.
  */
-export async function planCatalog(projectRoot: string, names: Iterable<string>): Promise<CatalogPlan> {
+export async function planCatalog(
+  projectRoot: string,
+  names: Iterable<string>,
+  tools: Iterable<string> = [],
+): Promise<CatalogPlan> {
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const { catalog: scaffold } = await getDependencySources();
   const plan: CatalogPlan = { changes: [], refusals: [] };
-  for (const name of new Set(names)) {
+  const written = new Set(names);
+  for (const name of new Set([...written, ...tools])) {
     const scaffolded = scaffold[name];
     if (scaffolded === undefined) continue;
     const held: unknown = doc.getIn(['catalog', name]);
     if (held === undefined || held === null) {
+      if (!written.has(name)) continue;
       if (semver.validRange(scaffolded) === null) {
         throw new Error(`The scaffold's catalog has no semver range for ${name}.`);
       }
@@ -482,21 +489,6 @@ export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): 
   if (existing === undefined) doc.set('catalog', map);
   await writeFile(wsPath, doc.toString(), 'utf-8');
   await ensureFirstPartyLicenceEntries(projectRoot, plan.changes.map(({ name }) => name));
-}
-
-/**
- * Raise the project's catalog entry for postgres-migrate when it admits a release below the one the templates need
- * (`POSTGRES_MIGRATE_NEEDED`), add it when it is missing, or refuse it, before writing, when it admits no release from
- * 2.0.0 on: `planCatalog`'s rule for that one name, which raises a range admitting only 2.x too. Returns
- * what was written, or undefined when nothing was.
- */
-export async function ensurePostgresMigrateCatalog(
-  projectRoot: string,
-): Promise<PostgresMigrateCatalogChange | undefined> {
-  const plan = await planCatalog(projectRoot, [POSTGRES_MIGRATE]);
-  assertCatalogSufficient(projectRoot, plan);
-  await applyCatalogPlan(projectRoot, plan);
-  return postgresMigrateChange(plan.changes);
 }
 
 /** postgres-migrate's change among `changes`, in the shape `describePostgresMigrateCatalogChange` reads. */
