@@ -1,6 +1,7 @@
 import type { Reporter, TestCase, TestError, TestResult } from '@playwright/test/reporter';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stringify } from 'yaml';
 
 import type { Change } from './changes.ts';
 import { escape, Gallery, listOf, writePage, type Section } from './report-page.ts';
@@ -195,13 +196,13 @@ export default class ComparisonReport implements Reporter {
       sections: found.map(({ title, count, hint, html }) => ({ title, count, hint, html })),
     });
     const wrong = found.filter(({ title }) => /^(Not compared|Changed, not declared)$/.test(title));
-    const where = undeclared.length
-      ? `, in ${shorten(undeclared.map(({ screen }) => screen)).join(', ')}. Declare what you meant to change in visual/changes/`
+    const next = undeclared.length
+      ? `. Declare what you meant to change in visual/changes/, in a new .yaml file whose name main doesn't have:\n\n${changeFile(undeclared)}`
       : '';
     if (wrong.length)
       githubError(
         'Visual changes',
-        wrong.map(({ title, count }) => `${title}: ${count}`).join(', ') + where,
+        wrong.map(({ title, count }) => `${title}: ${count}`).join(', ') + next,
       );
   }
 
@@ -264,6 +265,15 @@ function group(rows: Row[]): Group[] {
     };
   });
 }
+
+/**
+ * A file for `visual/changes/`. The check refuses it until somebody fills in `change` and `why`. The screens come last:
+ * GitHub cuts a message after 4096 characters, and the next run names those that got lost.
+ */
+const changeFile = (groups: Group[]) =>
+  stringify([{ change: null, why: null, screens: groups.map(({ screen }) => screen) }], {
+    nullStr: '',
+  });
 
 function changesOnPage(groups: Group[], gallery: Gallery): string {
   const again = groups.filter(({ views }) => !views.length).map(({ screen }) => screen);
