@@ -13,6 +13,7 @@ import { PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
 import {
+  copiedMessages,
   englishOutsidePseudo,
   leakedMessages,
   messagePatterns,
@@ -21,29 +22,49 @@ import {
 } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 import type { Locus } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 
-const TOKEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
+const COPIED = 'Recipes for a small kitchen.';
 const meta = (value: string): Locus => ({ kind: 'meta', where: 'meta description', value });
-const reported = (...loci: Locus[]): string[] => uncovered(loci, 'Demo');
+const reported = (...loci: Locus[]): string[] => uncovered(loci, 'Demo', [COPIED]);
+
+describe('copiedMessages', () => {
+  it('lists the messages of the keys marked "translate": false alone', () => {
+    expect(
+      copiedMessages({
+        'seo.home.description': { message: COPIED, translate: false },
+        'web.read': { message: 'Read' },
+        'web.more': { message: 'More', translate: true },
+        'web.back': 'Back',
+      }),
+    ).toEqual([COPIED]);
+  });
+
+  it('holds the unreplaced description of a fresh scaffold', () => {
+    const catalog = fileURLToPath(new URL('../templates/root/i18n/en.json', import.meta.url));
+    expect(copiedMessages(JSON.parse(readFileSync(catalog, 'utf8')) as Parameters<typeof copiedMessages>[0])).toContain(
+      '__PLACEHOLDER_SITE_DESCRIPTION__',
+    );
+  });
+});
 
 describe('uncovered', () => {
   it('accepts pseudo-localized copy and the site name', () => {
     expect(reported(meta('\u2063\u2063[Ŕéåð Ðémö one]'), meta('\u2063\u2063\u200f\u202eRead \u202cDemo\u200f'), meta('Demo'))).toEqual([]);
   });
 
-  it('accepts a description that is exactly the unreplaced scaffold token, in a meta and in the JSON-LD', () => {
-    expect(reported(meta(TOKEN), { kind: 'json-ld', where: 'json-ld $.description', value: TOKEN })).toEqual([]);
-  });
-
-  it('refuses the token with any other text around it', () => {
-    for (const value of [`${TOKEN} and more`, `About ${TOKEN}`, `${TOKEN}${TOKEN}`, ` ${TOKEN}`, '__placeholder_site_description__']) {
-      expect(reported(meta(value)), value).toEqual([`meta description: ${JSON.stringify(value)}`]);
+  it('accepts a copied message as the whole value, wherever the page holds it', () => {
+    for (const kind of ['text', 'attribute', 'title', 'meta', 'json-ld'] as const) {
+      expect(reported({ kind, where: kind, value: COPIED }), kind).toEqual([]);
     }
+    expect(reported({ kind: 'text', where: 'p', value: '\n  Recipes for a\n small kitchen. ' })).toEqual([]);
   });
 
-  it('refuses every other scaffold token: the exemption is the description token alone', () => {
-    for (const value of ['__PLACEHOLDER_THEME_COLOR__', '__PLACEHOLDER_SITE_NAME__', '__PLACEHOLDER_DESCRIPTION__', '__PLACEHOLDER_SITE_DESCRIPTION_LONG__']) {
+  it('refuses the same text when its key is not marked', () => {
+    expect(uncovered([meta(COPIED)], 'Demo', [])).toEqual([`meta description: ${JSON.stringify(COPIED)}`]);
+  });
+
+  it('refuses a copied message inside a longer text', () => {
+    for (const value of [`${COPIED} Read more.`, `About: ${COPIED}`, `${COPIED}${COPIED}`, COPIED.toLowerCase()]) {
       expect(reported(meta(value)), value).toEqual([`meta description: ${JSON.stringify(value)}`]);
-      expect(reported({ kind: 'json-ld', where: 'json-ld $.description', value }), value).toHaveLength(1);
     }
   });
 
@@ -55,17 +76,6 @@ describe('uncovered', () => {
     for (const character of ['\u2063', '\u200f', '\u202e']) expect(invisible.test(character), character.codePointAt(0)?.toString(16)).toBe(true);
     for (const character of ['\u2014', '\u2019', '\u2026']) expect(invisible.test(character), character).toBe(false);
     expect(invisible.exec(readFileSync(helper, 'utf8'))).toBeNull();
-  });
-
-  it('refuses the token anywhere a reader sees it', () => {
-    for (const kind of ['text', 'attribute', 'title'] as const) {
-      expect(reported({ kind, where: kind, value: TOKEN }), kind).toHaveLength(1);
-    }
-  });
-
-  it('refuses a written description the pseudo-locales hold in English: the token replaced, "translate": false kept', () => {
-    const value = 'Recipes for a small kitchen.';
-    expect(reported(meta(value))).toEqual([`meta description: ${JSON.stringify(value)}`]);
   });
 });
 

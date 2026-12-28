@@ -22,7 +22,7 @@ test('website home page responds @smoke', async ({ page }) => {
 <% } else { -%>
   await page.goto('/en/');
 <% } -%>
-  await expect(page.getByRole('heading', { name: '<%= website.name %>' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '<%= it.projectName %>' })).toBeVisible();
 });
 <% } -%>
 <% if (backend) { -%>
