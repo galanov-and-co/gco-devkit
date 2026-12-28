@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'yaml';
+import { isHttpWorker, type Component } from '../engine/template.js';
 import { COREPACK_VERSION } from './toolchain.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -61,29 +62,20 @@ export interface GoRequire {
  * fact whose change makes the entry unnecessary. An entry can still be
  * load-bearing while its recorded expiry has already come true.
  *
- * `mobileOnly` RECORDS which allowances the mobile component adds; it does NOT
- * gate emission, and it cannot. `pnpm-workspace.yaml` is rendered by
- * `writeInitialConfigs` with `components: []` — deliberately, so the `add` path
- * amends one file rather than re-rendering it — so no component signal exists at
- * that point. The file's `allowBuilds` block
- * already resolves the same problem the same way, listing the React Native
- * native builds unconditionally and saying they are harmless without a mobile
- * app. So every allowance ships into every project, mobile or not: emitting
- * the mobile one everywhere is inert (`allowedVersions` matches on
- * `<consumer>><peer>`, and `react-native-css-interop` is absent from a project
- * with no mobile app). The weekly stale-override job removes the ones a project
- * does not need. `add website` inserts the ones marked `website` again
- * (`ensureWebsitePeerAllowances`): the install after it fails without them.
+ * EACH ENTRY REACHES ONLY THE PROJECTS THAT NEED IT. Its `appliesTo` says which
+ * component brings the consumer the selector names, and `addComponent` inserts
+ * the entry with that component (`ensurePeerAllowances`), for `create` as for
+ * `add`: an entry a project does not need suppresses nothing, and names a
+ * package the project does not hold. A missed insert fails an install that
+ * resolves the tree afresh, loudly, under `strictPeerDependencies: true`.
  */
 export interface PeerAllowance {
   /** The `<consumer>><peer>` selector pnpm matches. */
   selector: string;
   /** The version range to admit for that peer. */
   allowed: string;
-  /** Only emitted when the project declares a mobile component. */
-  mobileOnly: boolean;
-  /** A website's install fails without it, so `add website` inserts it when it is missing. */
-  website?: true;
+  /** Whether `component`'s install fails without it. */
+  appliesTo: (component: Pick<Component, 'type' | 'role'>) => boolean;
   /** Why the conflict exists and cannot be resolved by upgrading. */
   reason: string;
   /** The external fact whose change retires this entry. */
@@ -98,24 +90,16 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
   {
     selector: 'eslint-plugin-jsx-a11y>eslint',
     allowed: '10',
-    mobileOnly: false,
-    website: true,
+    appliesTo: ({ type }) => type === 'website',
     reason:
       'the default catalog sits on ESLint 10 ahead of its plugin ecosystem; ' +
       'eslint-plugin-jsx-a11y@6.10.2 is the newest published and still peers ESLint 9.',
     expiry: 'retire when eslint-plugin-jsx-a11y publishes a release peering eslint 10.',
   },
   {
-    selector: 'eslint-plugin-react>eslint',
-    allowed: '10',
-    mobileOnly: true,
-    reason: 'same ESLint 10 lead; eslint-plugin-react@7.37.5 is the newest published.',
-    expiry: 'retire when eslint-plugin-react publishes a release peering eslint 10.',
-  },
-  {
     selector: 'openapi-typescript>typescript',
     allowed: '6',
-    mobileOnly: false,
+    appliesTo: isHttpWorker,
     reason:
       'the default catalog sits on TypeScript 6 ahead of openapi-typescript, whose ' +
       'peer range stops at 5.',
@@ -124,7 +108,7 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
   {
     selector: 'react-native-css-interop>tailwindcss',
     allowed: '4',
-    mobileOnly: true,
+    appliesTo: ({ type }) => type === 'mobile',
     reason:
       'uniwind pulls react-native-css-interop@0.2.6 transitively, and that release peers ' +
       'tailwindcss ~3 against a Tailwind 4 workspace. 0.2.6 is the NEWEST published, so ' +
@@ -136,6 +120,78 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
   },
 ];
 
+/** The {@link PEER_ALLOWANCES} the installs of `components` need, in emission order. */
+export function peerAllowancesFor(components: readonly Pick<Component, 'type' | 'role'>[]): PeerAllowance[] {
+  return PEER_ALLOWANCES.filter(({ appliesTo }) => components.some(appliesTo));
+}
+
+/**
+ * A package whose install script the workspace rules on (`allowBuilds`) only with the component that brings it. The
+ * rulings every project carries are in `templates/root/pnpm-workspace.yaml.eta`.
+ */
+export interface BuildApproval {
+  name: string;
+  /** Whether the script runs. An unruled one stops the install either way. */
+  allowed: boolean;
+  appliesTo: (component: Pick<Component, 'type'>) => boolean;
+  /** What the script does, and why it is allowed or refused. */
+  reason: string;
+}
+
+const isMobile = ({ type }: Pick<Component, 'type'>): boolean => type === 'mobile';
+
+/** The per-component rulings, in emission order. */
+export const BUILD_APPROVALS: readonly BuildApproval[] = [
+  {
+    name: '@sentry/cli',
+    allowed: true,
+    appliesTo: isMobile,
+    reason:
+      "The mobile app's crash reporting: @sentry/react-native pulls this native CLI in, and the app declares it, " +
+      "because a release build's Sentry upload runs it.",
+  },
+  {
+    name: '@parcel/watcher',
+    allowed: false,
+    appliesTo: isMobile,
+    reason:
+      "Jest 30's file watcher (jest-haste-map, the mobile app's test runner). Its install script only compiles from " +
+      'source when no prebuilt binary matches; the prebuilt ships as an optional dependency, so the build stays off.',
+  },
+  {
+    name: 'react-native-reanimated',
+    allowed: true,
+    appliesTo: isMobile,
+    reason:
+      'react-native-reanimated 4 and its worklets runtime build natively; gluestack-ui brings them to the mobile app ' +
+      '(Overlay and Toast animations, through @legendapp/motion).',
+  },
+  {
+    name: 'react-native-worklets',
+    allowed: true,
+    appliesTo: isMobile,
+    reason: 'The worklets runtime react-native-reanimated 4 runs on.',
+  },
+];
+
+/** The {@link BUILD_APPROVALS} the installs of `components` need, in emission order. */
+export function approvalsFor(components: readonly Pick<Component, 'type'>[]): BuildApproval[] {
+  return BUILD_APPROVALS.filter(({ appliesTo }) => components.some(appliesTo));
+}
+
+/**
+ * The packages one release of which serves the whole tree, the catalog's: i18n-cli and i18n declare them by range, so
+ * without a `catalog:` override i18n-cli resolves newer copies than the app's. Every project carries these overrides,
+ * so its catalog holds each package they point at whether or not a manifest names it.
+ */
+export const CATALOG_OVERRIDES: readonly { selector: string; name: string }[] = [
+  ...['datetimeformat', 'listformat', 'numberformat', 'pluralrules', 'relativetimeformat'].map((part) => ({
+    selector: `@formatjs/intl-${part}`,
+    name: `@formatjs/intl-${part}`,
+  })),
+  { selector: '@galanov-and-co/i18n-cli>@galanov-and-co/i18n', name: '@galanov-and-co/i18n' },
+];
+
 /**
  * A top-level `overrides` entry emitted into the generated workspace: an
  * emergency vulnerability floor under portfolio/rules/frontend/security.md §3,
@@ -145,10 +201,10 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
  * EMITTED ONLY TO A PROJECT THAT RESOLVES THE VULNERABLE COPY, NOT
  * UNCONDITIONALLY — each entry's `appliesTo` says which shapes do, and
  * {@link overridesFor} is the one place that applies it.
- * `create` renders the entries when it is asked for either; `add` inserts any
- * that are missing on every component and every database that brings them
- * (today: every database) (`ensureDependencyOverrides`), because
- * `pnpm-workspace.yaml` is rendered once and later amended, never re-rendered.
+ * `addComponent` and `addDatabase` insert any that are missing on every
+ * component and every database that brings them (today: every database)
+ * (`ensureDependencyOverrides`), for `create` as for `add`:
+ * `pnpm-workspace.yaml` is rendered once, without them, and amended after.
  *
  * RETIREMENT IS BY HAND, HERE. The scaffold's weekly `check-overrides.yml` job
  * removes a stale entry from a DOWNSTREAM project only under some checker
@@ -401,18 +457,8 @@ export interface TemplateDependencies {
    * the default (e.g. mobile's ESLint 9 vs the monorepo's ESLint 10).
    */
   catalogs: Record<string, Record<string, string>>;
-  /**
-   * `peerDependencyRules.allowedVersions` entries emitted into the generated
-   * workspace beside `strictPeerDependencies: true`. See {@link PEER_ALLOWANCES}
-   * for why each one exists and what retires it.
-   */
-  peerAllowances: PeerAllowance[];
-  /**
-   * Top-level `overrides` entries emitted into the generated workspace — the
-   * full list here; `writeInitialConfigs` narrows it with {@link overridesFor}.
-   * See {@link DEPENDENCY_OVERRIDES} for why each one exists and what retires it.
-   */
-  overrides: DependencyOverride[];
+  /** The `catalog:` overrides every project carries: {@link CATALOG_OVERRIDES}. */
+  catalogOverrides: typeof CATALOG_OVERRIDES;
   /**
    * The corepack version every Node `Dockerfile.eta` installs into its base
    * image. A toolchain pin for the image builder rather than a project
@@ -537,8 +583,7 @@ async function loadDependencySources(): Promise<TemplateDependencies> {
   return {
     catalog,
     catalogs,
-    peerAllowances: [...PEER_ALLOWANCES],
-    overrides: [...DEPENDENCY_OVERRIDES],
+    catalogOverrides: CATALOG_OVERRIDES,
     corepackVersion: COREPACK_VERSION,
     packageManager,
     go,

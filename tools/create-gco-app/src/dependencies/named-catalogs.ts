@@ -10,9 +10,9 @@ import type { Component } from '../engine/template.js';
  * catalog rather than resolving from it — this file's own rendered output, the
  * notifier workflow that reads the pin, and `root/renovate.json`, which freezes
  * `pnpm.catalog.expo` so no bot moves a row there. A project with no Expo has no
- * business carrying a 24-entry Expo catalog in its data model, so the emission is
- * derived from the components rather than emitted unconditionally and explained
- * away as inert.
+ * business carrying a 24-entry Expo catalog in its data model, so the catalogs
+ * arrive with the first mobile component (`ensureNamedCatalogs`), for `create` as
+ * for `add`.
  *
  * THE INVARIANT, AND WHY IT IS ONE FUNCTION RATHER THAN TWO AGREEING CONDITIONS.
  * `gco-doctor`'s `expo-notifier` rule (H1) requires that a workspace declaring a
@@ -24,18 +24,8 @@ import type { Component } from '../engine/template.js';
  * the emission: `catalogs.expo` present MUST be equivalent to a mobile component
  * present.
  *
- * That equivalence held only by coincidence before, and the coincidence broke:
- * the catalog was emitted whenever any named catalog existed, while
- * `shouldRenderCommonWorkflow` gated the caller on a mobile component. Every
- * website-only, worker-only or go-only scaffold was therefore born with an
- * unclearable H1 error on a REQUIRED check. Both sides now call
- * {@link hasMobileComponent}, so the two cannot drift apart again without
- * someone editing this file.
- *
- * NOT CLOSED BY THE CALLER TEMPLATE EXISTING. Emitting the caller workflow
- * does not close the window on its own: the caller is mobile-gated and the catalog was not, so
- * the window stayed open for every non-mobile scaffold permanently. Gating the
- * catalog is what closes it.
+ * `addComponent` writes both for a mobile component and for no other, each decided
+ * by {@link hasMobileComponent}.
  */
 export const MOBILE_ONLY_CATALOGS: readonly string[] = ['expo', 'mobile'];
 
@@ -45,21 +35,4 @@ export const MOBILE_ONLY_CATALOGS: readonly string[] = ['expo', 'mobile'];
  */
 export function hasMobileComponent(components: readonly Component[]): boolean {
   return components.some((component) => component.type === 'mobile');
-}
-
-/**
- * The named catalogs this project's `pnpm-workspace.yaml` carries. Mobile-only
- * catalogs are dropped when no mobile component is present; every other named
- * catalog passes through untouched, so adding one is not silently gated by this.
- */
-export function namedCatalogsFor(
-  catalogs: Record<string, Record<string, string>>,
-  components: readonly Component[],
-): Record<string, Record<string, string>> {
-  if (hasMobileComponent(components)) return catalogs;
-  return Object.fromEntries(
-    Object.entries(catalogs).filter(
-      ([name]) => !MOBILE_ONLY_CATALOGS.includes(name),
-    ),
-  );
 }

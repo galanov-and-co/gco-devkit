@@ -5,7 +5,15 @@ import * as yaml from 'yaml';
 import semver from 'semver';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
-import { getDependencySources, overridesFor, PEER_ALLOWANCES } from '../../dependencies/sources.js';
+import {
+  approvalsFor,
+  BUILD_APPROVALS,
+  DEPENDENCY_OVERRIDES,
+  getDependencySources,
+  overridesFor,
+  PEER_ALLOWANCES,
+  peerAllowancesFor,
+} from '../../dependencies/sources.js';
 import { isExactVersion } from '../../dependencies/catalog-shape.js';
 import { NEEDED_FLOORS } from '../../dependencies/needed-floors.js';
 import { UPGRADE_HOWTO_URL } from '../../dependencies/upgrade-howto.js';
@@ -106,38 +114,58 @@ export async function assertNamedCatalogsComplete(projectRoot: string, names: re
   );
 }
 
+/** The string a mapping's entry is keyed by. */
+const keyOf = (pair: yaml.Pair): string => String(yaml.isScalar(pair.key) ? pair.key.value : pair.key);
+
+/** `value` as a scalar in single quotes. */
+function quoted(value: string): yaml.Scalar<string> {
+  const scalar = new yaml.Scalar(value);
+  scalar.type = yaml.Scalar.QUOTE_SINGLE;
+  return scalar;
+}
+
+/** A catalog entry's key, a scoped name single-quoted. */
+const catalogKeyNode = (name: string): yaml.Scalar<string> =>
+  name.startsWith('@') ? quoted(name) : new yaml.Scalar(name);
+
 /**
- * Add the named catalogs an `add` brings (`expo` and `mobile`, with a mobile
- * component) to an existing workspace.
+ * Set the top-level `key`: in place when the workspace has it, else below `after` with a blank line above it, or at
+ * the end when `after` is missing too.
+ */
+function setBelow(doc: yaml.Document, key: string, value: yaml.YAMLMap, after: string): void {
+  const root = doc.contents;
+  const at = yaml.isMap(root) && !root.has(key) ? root.items.findIndex((pair) => keyOf(pair) === after) : -1;
+  if (!yaml.isMap(root) || at === -1) {
+    doc.set(key, value);
+    return;
+  }
+  const node = new yaml.Scalar(key);
+  node.spaceBefore = true;
+  root.items.splice(at + 1, 0, new yaml.Pair(node, value));
+}
+
+/** Insert `pair` above the first entry `order` lists after it, or at the end, so the order of the adds never shows. */
+function insertInOrder(map: yaml.YAMLMap, pair: yaml.Pair, order: readonly string[]): void {
+  const later = new Set(order.slice(order.indexOf(keyOf(pair)) + 1));
+  const at = map.items.findIndex((item) => later.has(keyOf(item)));
+  const first = map.items[0]?.key;
+  // The parser holds the comment above the first entry on the map: give it back to its entry before one goes above.
+  if (at === 0 && map.commentBefore && yaml.isScalar(first)) {
+    first.commentBefore = map.commentBefore;
+    map.commentBefore = null;
+  }
+  map.items.splice(at === -1 ? map.items.length : at, 0, pair);
+}
+
+/**
+ * Add the named catalogs a component brings (`expo` and `mobile`, with a mobile component) to the workspace, below
+ * its default catalog.
  *
- * WHY THIS EXISTS AT ALL. `create` renders `pnpm-workspace.yaml` once, deriving
- * the named catalogs from the components it was asked for, and `add` never
- * re-renders that file — it amends the YAML document. So a project created
- * without mobile carries no `catalogs.expo`, and `add mobile` has to put it
- * there or the component it just wrote references `catalog:expo` (24 keys) and
- * `catalog:mobile` (6) that the workspace does not declare. That failure is
- * fail-CLOSED — `pnpm install` refuses an unresolvable catalog reference rather
- * than resolving it to something wrong — but it is still a broken path, and it
- * is the cost of gating the emission rather than shipping the catalog to
- * everyone and calling it inert.
- *
- * DO NOT DELETE THIS AS REDUNDANT WITH THE RENDER PATH. It is not: the render
- * path runs once, at `create`, and `add` never re-runs it. The two writers are
- * deliberate, and the argument for accepting a second one is the direction it
- * fails in. `PEER_ALLOWANCES` in `dependencies/sources.ts` faces the same choice
- * and decides the OTHER way for a reason worth reading before changing either:
- * a missed peer-allowance amendment fails OPEN — an install that resolves when
- * it should not — so the allowances ship into every project unconditionally and
- * are documented as inert without a mobile app. A missed catalog amendment fails
- * CLOSED, loudly, at install. Fail-open is what makes a second writer unaffordable;
- * fail-closed is what makes this one affordable. That asymmetry, not taste, is
- * why the two cases look inconsistent and are not.
- *
- * The pair is what matters: the notifier's caller is re-rendered from the
- * updated component list by `renderWorkflows` on the same `add`, so the catalog
- * has to appear on the same call for `gco-doctor`'s `expo-notifier` rule to stay
- * satisfied. Idempotent — an existing catalog of either name is left exactly as
- * the project has it, so a project that has edited a pin keeps its edit.
+ * This is their only writer: `create` renders a workspace without them and adds each component the way `add` does.
+ * The notifier's caller is re-rendered from the updated component list on the same `add`, so `gco-doctor`'s
+ * `expo-notifier` rule, which reads the two together, stays satisfied (`dependencies/named-catalogs.ts`).
+ * Idempotent: an existing catalog of either name is left exactly as the project has it, so a project that has edited
+ * a pin keeps its edit.
  */
 export async function ensureNamedCatalogs(
   projectRoot: string,
@@ -148,17 +176,22 @@ export async function ensureNamedCatalogs(
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const { catalogs } = await getDependencySources();
+  const current = doc.get('catalogs', true);
+  const map = mapOf(wsPath, 'catalogs', current);
 
   let changed = false;
   for (const name of names) {
-    const entries = catalogs[name];
-    if (!entries || Object.keys(entries).length === 0) continue;
-    if (doc.getIn(['catalogs', name]) !== undefined) continue;
-    doc.setIn(['catalogs', name], entries);
+    const entries = Object.entries(catalogs[name] ?? {});
+    if (entries.length === 0 || map.has(name)) continue;
+    const catalog = new yaml.YAMLMap();
+    for (const [entry, spec] of entries) catalog.items.push(new yaml.Pair(catalogKeyNode(entry), quoted(spec)));
+    map.items.push(new yaml.Pair(new yaml.Scalar(name), catalog));
     changed = true;
   }
 
-  if (changed) await writeFile(wsPath, doc.toString(), 'utf-8');
+  if (!changed) return;
+  if (map !== current) setBelow(doc, 'catalogs', map, 'catalog');
+  await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 
 /**
@@ -178,8 +211,7 @@ function mapOf(wsPath: string, key: string, current: unknown): yaml.YAMLMap {
 
 /** The entry of an override or a peer allowance, with its reason and RETIRE condition as the comment above it. */
 function commentedEntry(selector: string, value: yaml.Scalar, reason: string, expiry: string): yaml.Pair {
-  const key = new yaml.Scalar(selector);
-  key.type = yaml.Scalar.QUOTE_SINGLE;
+  const key = quoted(selector);
   key.commentBefore = ` ${reason}\n RETIRE: ${expiry}`;
   return new yaml.Pair(key, value);
 }
@@ -205,11 +237,10 @@ export async function assertDependencyOverridesWritable(
  * Insert every `DEPENDENCY_OVERRIDES` floor the project's components and
  * databases call for (`overridesFor`) that `pnpm-workspace.yaml`'s `overrides`
  * does not already carry, with its reason and RETIRE condition as the comment
- * above it — the same three lines `create` renders (gco-devkit#593).
+ * above it (gco-devkit#593), in the order of `DEPENDENCY_OVERRIDES`.
  *
- * `create` renders only the floors its components and databases call for, and
- * `add` never re-renders this file, so the first component or database that
- * calls for a floor has to bring it here. Keyed on the selector alone: an entry already
+ * This is their only writer: `create` renders none and adds each component and
+ * database the way `add` does. Keyed on the selector alone: an entry already
  * present is left exactly as the project has it — its floor, its comments, its
  * position — so a project that raised a floor keeps the raise, and a second call
  * writes nothing. Other entries (`scaffold:dev`'s `link:` overrides) are kept.
@@ -230,8 +261,10 @@ export async function ensureDependencyOverrides(
   let changed = false;
   for (const override of overrides) {
     if (map.has(override.selector)) continue;
-    map.items.push(
+    insertInOrder(
+      map,
       commentedEntry(override.selector, new yaml.Scalar(override.floor), override.reason, override.expiry),
+      DEPENDENCY_OVERRIDES.map(({ selector }) => selector),
     );
     changed = true;
   }
@@ -249,30 +282,64 @@ function peerAllowancesOf(wsPath: string, doc: yaml.Document): yaml.YAMLMap {
   return mapOf(wsPath, PEER_ALLOWANCES_PATH.join('.'), doc.getIn(PEER_ALLOWANCES_PATH, true));
 }
 
-/** Refuse, before anything is written, an `add` whose later `ensureWebsitePeerAllowances` would throw. */
-export async function assertPeerAllowancesWritable(projectRoot: string): Promise<void> {
+/**
+ * Refuse, before anything is written, an `add` whose later `ensurePeerAllowances` or `ensureBuildApprovals` would
+ * throw.
+ */
+export async function assertComponentRulesWritable(projectRoot: string, component: Component): Promise<void> {
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
-  peerAllowancesOf(wsPath, await readOrCreateWorkspaceDoc(wsPath));
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  if (peerAllowancesFor([component]).length > 0) peerAllowancesOf(wsPath, doc);
+  if (approvalsFor([component]).length > 0) mapOf(wsPath, 'allowBuilds', doc.get('allowBuilds', true));
 }
 
 /**
- * Insert the `PEER_ALLOWANCES` a website needs and the workspace lacks, as `create` renders them. The weekly
- * `check-overrides.yml` job removes them from a project without a website. An entry the project has is left as it is.
+ * Insert the `PEER_ALLOWANCES` `component` needs and the workspace lacks, in their order there. This is their only
+ * writer, for `create` as for `add`. The weekly `check-overrides.yml` job removes one that suppresses nothing. An
+ * entry the project has is left as it is.
  */
-export async function ensureWebsitePeerAllowances(projectRoot: string): Promise<void> {
+export async function ensurePeerAllowances(projectRoot: string, component: Component): Promise<void> {
+  const allowances = peerAllowancesFor([component]);
+  if (allowances.length === 0) return;
   const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const map = peerAllowancesOf(wsPath, doc);
-  const missing = PEER_ALLOWANCES.filter(({ selector, website }) => website && !map.has(selector));
+  const missing = allowances.filter(({ selector }) => !map.has(selector));
   if (missing.length === 0) return;
   for (const { selector, allowed, reason, expiry } of missing) {
-    const value = new yaml.Scalar(allowed);
-    value.type = yaml.Scalar.QUOTE_SINGLE;
-    map.items.push(commentedEntry(selector, value, reason, expiry));
+    insertInOrder(
+      map,
+      commentedEntry(selector, quoted(allowed), reason, expiry),
+      PEER_ALLOWANCES.map((allowance) => allowance.selector),
+    );
   }
   map.flow = false;
-  if (!yaml.isMap(doc.get(PEER_ALLOWANCES_PATH[0], true))) doc.set(PEER_ALLOWANCES_PATH[0], new yaml.YAMLMap());
-  doc.setIn(PEER_ALLOWANCES_PATH, map);
+  const [rules, allowed] = PEER_ALLOWANCES_PATH;
+  if (!yaml.isMap(doc.get(rules, true))) setBelow(doc, rules, new yaml.YAMLMap(), 'overrides');
+  doc.setIn([rules, allowed], map);
+  await writeFile(wsPath, doc.toString(), 'utf-8');
+}
+
+/**
+ * Insert the `BUILD_APPROVALS` `component` needs and the workspace's `allowBuilds` lacks. This is their only writer,
+ * for `create` as for `add`. A ruling the project has, either way, is left as it is.
+ */
+export async function ensureBuildApprovals(projectRoot: string, component: Component): Promise<void> {
+  const approvals = approvalsFor([component]);
+  if (approvals.length === 0) return;
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  const current = doc.get('allowBuilds', true);
+  const map = mapOf(wsPath, 'allowBuilds', current);
+  const missing = approvals.filter(({ name }) => !map.has(name));
+  if (missing.length === 0) return;
+  for (const { name, allowed, reason } of missing) {
+    const key = catalogKeyNode(name);
+    key.commentBefore = ` ${reason}`;
+    insertInOrder(map, new yaml.Pair(key, new yaml.Scalar(allowed)), BUILD_APPROVALS.map((approval) => approval.name));
+  }
+  map.flow = false;
+  if (map !== current) setBelow(doc, 'allowBuilds', map, 'packages');
   await writeFile(wsPath, doc.toString(), 'utf-8');
 }
 
@@ -464,7 +531,7 @@ export function assertCatalogSufficient(projectRoot: string, plan: CatalogPlan):
  * Write a plan's changes into `pnpm-workspace.yaml`: a raised entry in place, a missing one the way `create` renders
  * the catalog, a scoped name single-quoted, before the first entry whose name sorts after it. A first-party name
  * among them also gets its licence entry in `osv-scanner.toml` when the project's lacks one
- * (`ensureFirstPartyLicenceEntries`), as `create` renders one for every first-party name in its catalog.
+ * (`ensureFirstPartyLicenceEntries`), as `create` renders one for every first-party name in the scaffold's catalog.
  */
 export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): Promise<void> {
   if (plan.changes.length === 0) return;
@@ -472,7 +539,6 @@ export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): 
   const doc = await readOrCreateWorkspaceDoc(wsPath);
   const existing = catalogMapOf(wsPath, doc);
   const map = existing ?? new yaml.YAMLMap();
-  const keyOf = (pair: yaml.Pair): string => String(yaml.isScalar(pair.key) ? pair.key.value : pair.key);
   for (const { name, range } of plan.changes) {
     const held = map.items.find((pair) => keyOf(pair) === name);
     if (held !== undefined) {
@@ -481,10 +547,12 @@ export async function applyCatalogPlan(projectRoot: string, plan: CatalogPlan): 
       else held.value = new yaml.Scalar(range);
       continue;
     }
-    const key = new yaml.Scalar(name);
-    if (name.startsWith('@')) key.type = yaml.Scalar.QUOTE_SINGLE;
     const at = map.items.findIndex((pair) => keyOf(pair) > name);
-    map.items.splice(at === -1 ? map.items.length : at, 0, new yaml.Pair(key, new yaml.Scalar(range)));
+    map.items.splice(
+      at === -1 ? map.items.length : at,
+      0,
+      new yaml.Pair(catalogKeyNode(name), new yaml.Scalar(range)),
+    );
   }
   if (existing === undefined) doc.set('catalog', map);
   await writeFile(wsPath, doc.toString(), 'utf-8');
@@ -499,29 +567,29 @@ export function postgresMigrateChange(changes: readonly CatalogChange[]): Postgr
 }
 
 /**
- * The line `add` prints for a catalog line it wrote. postgres-migrate's says what its templates need and what a raise
- * from 2.x costs (`describePostgresMigrateCatalogChange`).
+ * The lines `add` prints for the catalog lines it wrote: every new entry on one line, and each raise on its own.
+ * postgres-migrate's raise from 2.x says what it costs (`describePostgresMigrateCatalogChange`).
  */
-export function describeCatalogChange(change: CatalogChange): string {
-  const { name, range, previous } = change;
-  if (name === POSTGRES_MIGRATE) {
-    return describePostgresMigrateCatalogChange(previous === undefined ? { range } : { range, previous });
-  }
-  if (previous === undefined) return `Added ${name} ${range} to the catalog: run \`pnpm install\`.`;
-  return (
-    `Raised the catalog's ${name} from ${previous} to ${range}, because this scaffold's templates need ` +
-    `${NEEDED_FLOORS[name]!} or later. Run \`pnpm install\`.`
-  );
+export function describeCatalogChanges(changes: readonly CatalogChange[]): string[] {
+  const added = changes.filter(({ previous }) => previous === undefined).map(({ name, range }) => `${name} ${range}`);
+  return [
+    ...(added.length === 0 ? [] : [`Added to the catalog: ${added.join(', ')}. Run \`pnpm install\`.`]),
+    ...changes.flatMap(({ name, range, previous }) => {
+      if (previous === undefined) return [];
+      if (name === POSTGRES_MIGRATE) return [describePostgresMigrateCatalogChange({ range, previous })];
+      return [
+        `Raised the catalog's ${name} from ${previous} to ${range}, because this scaffold's templates need ` +
+          `${NEEDED_FLOORS[name]!} or later. Run \`pnpm install\`.`,
+      ];
+    }),
+  ];
 }
 
 /**
- * The line `add` prints for a catalog change. A raise from a range admitting 2.x is a major upgrade for every
+ * The line `add` prints for a raise of postgres-migrate. A raise from a range admitting 2.x is a major upgrade for every
  * `@postgres/*` package; a raise within 3.x names the value written apart from the release the templates need.
  */
-export function describePostgresMigrateCatalogChange(change: PostgresMigrateCatalogChange): string {
-  if (change.previous === undefined) {
-    return `Added ${POSTGRES_MIGRATE} ${change.range} to the catalog: run \`pnpm install\`.`;
-  }
+export function describePostgresMigrateCatalogChange(change: Required<PostgresMigrateCatalogChange>): string {
   const from = semver.validRange(change.previous) === null ? null : semver.minVersion(change.previous);
   const to = semver.minVersion(change.range);
   if (from !== null && to !== null && from.major === to.major) {

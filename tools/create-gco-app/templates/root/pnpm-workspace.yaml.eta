@@ -1,53 +1,21 @@
 packages:
-<% for (const comp of it.components.filter(c => c.type !== 'go')) { -%>
-  - <%= comp.path %>
-<% } -%>
   - e2e
-<% if (it.hasOpenapiPackage) { -%>
-  - packages/openapi
-<% } -%>
 
 allowBuilds:
-  # Native CLI pulled in transitively by @sentry/react-native (mobile crash
-  # reporting), and declared directly by a mobile app, whose release build's
-  # Sentry upload runs it. Harmless/unused when no mobile app is present.
-  '@sentry/cli': true
   core-js: true
   esbuild: true
   ffmpeg-static: true
   lefthook: true
-  # Jest 30's file watcher (jest-haste-map, a mobile app's test runner). Its
-  # install script only compiles from source when no prebuilt binary matches;
-  # the prebuilt ships as an optional dependency, so the build stays off.
-  '@parcel/watcher': false
   protobufjs: true
   sharp: true
-  # Native builds for react-native-reanimated 4 + its worklets runtime, baked in
-  # with gluestack-ui (drives Overlay/Toast animations via @legendapp/motion).
-  # Approved so `pnpm install` doesn't stall on the native build; harmless/unused
-  # when no mobile app is present.
-  react-native-reanimated: true
-  react-native-worklets: true
   # Native Rust resolver of eslint-plugin-import-x, which
-  # @galanov-and-co/config-eslint orders imports through in every component
-  # (and eslint-config-expo also depends on in a mobile app).
+  # @galanov-and-co/config-eslint orders imports through in every component.
   unrs-resolver: true
   workerd: true
 
 catalog:
 <% for (const [name, version] of Object.entries(it.dependencies.catalog)) { -%>
   <%= name.startsWith('@') ? `'${name}'` : name %>: <%= version %>
-<% } -%>
-<% const namedCatalogs = Object.entries(it.dependencies.catalogs || {}); -%>
-<% if (namedCatalogs.length > 0) { -%>
-
-catalogs:
-<% for (const [catalogName, entries] of namedCatalogs) { -%>
-  <%= catalogName %>:
-<% for (const [name, version] of Object.entries(entries)) { -%>
-    <%= name.startsWith('@') ? `'${name}'` : name %>: '<%= version %>'
-<% } -%>
-<% } -%>
 <% } -%>
 
 # An unmet peer fails an install that resolves the tree afresh, with no lockfile
@@ -57,24 +25,15 @@ catalogs:
 # an unmet peer in the installed tree; the doctor CI job runs it after its install.
 #
 # `allowedVersions` is GLOBAL and not per-importer, so an allowance added for one
-# package disarms the check for every consumer of that peer — which is why the
-# mobile ESLint 9 pin is held by a Renovate `<10` cap and not by this setting.
+# package disarms the check for every consumer of that peer.
 strictPeerDependencies: true
 
-#
 # Every entry in `overrides` and in `peerDependencyRules.allowedVersions` below is
 # a SUPPRESSION and carries its retirement condition, per
-# portfolio/rules/devops/security-scanning.md §6. None of them is Expo-related:
-# the Expo family, fully gated under the split catalogs above, is peer-clean.
-# Every `allowedVersions` entry is emitted unconditionally — this file is
-# written before any component exists, the same reason `allowBuilds` above lists
-# the React Native native builds unconditionally — so an allowance for a package
-# this project never resolves (the mobile-only one in a project with no mobile
-# app) changes no install.
-# The weekly job removes the ones this project does not need. `add website` puts
-# back the one a website needs. For any other component, put back by hand the ones
-# it needs. An override appears with the first component or database that resolves
-# its vulnerable copy — rendered by `create`, inserted by `add`.
+# portfolio/rules/devops/security-scanning.md §6. Each arrives with the first
+# component or database whose install needs it; `create` and `add` insert it the
+# same way, as they do a component's own build approvals above. The weekly job
+# removes one that suppresses nothing.
 #
 # `overrides` holds two kinds of entry. The `catalog:` ones keep one release of a
 # package across the tree and suppress nothing: `deps:overrides:check` lists each
@@ -109,33 +68,16 @@ overrides:
   # i18n-cli resolves newer copies than the app's. `gco-i18n sync` refuses an i18n
   # older than its own, and i18n is tested on the catalog's FormatJS releases only.
   # RETIRE: not a workaround; keep while i18n-cli or i18n declares any of these by range.
-  '@formatjs/intl-datetimeformat': 'catalog:'
-  '@formatjs/intl-listformat': 'catalog:'
-  '@formatjs/intl-numberformat': 'catalog:'
-  '@formatjs/intl-pluralrules': 'catalog:'
-  '@formatjs/intl-relativetimeformat': 'catalog:'
-  '@galanov-and-co/i18n-cli>@galanov-and-co/i18n': 'catalog:'
-<% for (const override of it.dependencies.overrides) { -%>
-  # <%= override.reason %>
-  # RETIRE: <%= override.expiry %>
-  '<%= override.selector %>': <%= override.floor %>
-<% } -%>
-
-peerDependencyRules:
-  allowedVersions:
-<% for (const allowance of it.dependencies.peerAllowances) { -%>
-    # <%= allowance.reason %>
-    # RETIRE: <%= allowance.expiry %>
-    '<%= allowance.selector %>': '<%= allowance.allowed %>'
+<% for (const { selector } of it.dependencies.catalogOverrides) { -%>
+  '<%= selector %>': 'catalog:'
 <% } -%>
 
 <% /* gco-devkit's weekly release-age cleanup reads this template as well as each scaffold's copy, so an exception added here expires the same way. */ -%>
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # THE ONLY STANDING ENTRY: the first-party scope. No Expo / React-Native
-  # glob or exact name belongs here — the Expo family is gated
-  # like everything else, and an SDK is adopted only once it is >= 8 days old, at
-  # which point its whole blessed closure is mature and needs no exemption.
+  # THE ONLY STANDING ENTRY: the first-party scope. No other glob or bare name
+  # belongs here: a framework release is adopted only once it is >= 8 days old,
+  # at which point its whole pinned closure is mature and needs no exemption.
   #
   # Every other entry is an exact `name@version` (tech-stack.md §4), in one of
   # two forms: a security exemption, which fixes an advisory the scan reports and
@@ -150,7 +92,7 @@ minimumReleaseAgeExclude:
   #
   # ERR_PNPM_NO_MATURE_MATCHING_VERSION has two causes, and neither is fixed
   # here. An exact catalog pin whose target is younger than the gate: lower that
-  # pin, the `expo` target among them, and never add a line below. An
+  # pin and never add a line below. An
   # exact-pinned transitive child still inside its release window, under a
   # package the catalog pins: read the publish times of the package the error
   # names and its parent, and re-run the install once the window has passed,

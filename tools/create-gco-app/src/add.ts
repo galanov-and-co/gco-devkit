@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { MOBILE_ONLY_CATALOGS } from './dependencies/named-catalogs.js';
+import { hasMobileComponent, MOBILE_ONLY_CATALOGS } from './dependencies/named-catalogs.js';
 import { overridesFor } from './dependencies/sources.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import {
@@ -70,8 +70,9 @@ import {
   assertNamedCatalogsComplete,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
-  ensureWebsitePeerAllowances,
-  assertPeerAllowancesWritable,
+  ensurePeerAllowances,
+  ensureBuildApprovals,
+  assertComponentRulesWritable,
 } from './scaffold/project-files/workspace.js';
 import {
   updateCompose,
@@ -767,14 +768,14 @@ export async function addComponent(
     allComponentsAfterAdd,
     manifest.spec.databases,
   );
-  if (component.type === 'website') await assertPeerAllowancesWritable(projectRoot);
+  await assertComponentRulesWritable(projectRoot, component);
   const bringsLibrary = bringsUiLibrary(projectRoot, component, manifest.spec.components);
   if (!(options.skipWorkflowRender ?? false)) await assertWorkflowsWritable(projectRoot, context, bringsLibrary);
 
   // The catalog entries the files below name, and the product's languages as they stand, both before the first write:
   // the files below add a component and change no existing one's i18n rows, so a row of the project as it stands that
   // refuses would refuse after them too.
-  const namedCatalogs = component.type === 'mobile' ? MOBILE_ONLY_CATALOGS : [];
+  const namedCatalogs = hasMobileComponent([component]) ? MOBILE_ONLY_CATALOGS : [];
   await assertNamedCatalogsComplete(projectRoot, namedCatalogs);
   const catalogPlan = await checkedCatalogPlan(projectRoot, [
     ...(await componentCatalogNames(component, context)),
@@ -847,9 +848,10 @@ export async function addComponent(
     // list a few lines below, and H1 reads the two together.
     await ensureNamedCatalogs(projectRoot, namedCatalogs);
     // The first component of a root-only project brings the dependency floors
-    // `create` would have rendered for it (gco-devkit#593); a no-op once present.
+    // (gco-devkit#593); a no-op once present.
     await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
-    if (component.type === 'website') await ensureWebsitePeerAllowances(projectRoot);
+    await ensurePeerAllowances(projectRoot, component);
+    await ensureBuildApprovals(projectRoot, component);
     await applyCatalogPlan(projectRoot, catalogPlan);
     const { keptRouterRules } = await updateCompose(
       projectRoot,
@@ -1333,8 +1335,7 @@ export async function addDatabase(
   const { files } = await scaffoldDatabaseResource(projectRoot, db, context);
 
   await updateWorkspaceForDatabase(projectRoot, db);
-  // Such an add inserts any floor the project lacks, as `create` would have
-  // rendered it; a no-op once present.
+  // Such an add inserts any floor the project lacks; a no-op once present.
   if (bringsOverrides) {
     await ensureDependencyOverrides(projectRoot, manifest.spec.components, databasesAfterAdd);
   }

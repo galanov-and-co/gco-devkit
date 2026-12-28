@@ -15,7 +15,7 @@ import {
   workerRoutesNotice,
 } from '../add.js';
 import type { AddBindingResult, AddComponentResult, AddDatabaseResult, AddDurableObjectResult } from '../add.js';
-import { describeCatalogChange, describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
+import { describeCatalogChanges, describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 import { NEEDED_FLOORS } from '../dependencies/needed-floors.js';
 import { ADD_RELEASE_DEPS_PENDING_NOTICE, registerAdd } from './add.js';
 
@@ -501,7 +501,7 @@ describe('add — the catalog lines it wrote', () => {
     vi.restoreAllMocks();
   });
 
-  it('prints each line add worker wrote into the catalog', async () => {
+  it('prints the entries add worker wrote into the catalog on one line, and each raise on its own', async () => {
     vi.mocked(addComponent).mockResolvedValueOnce({
       projectRoot: '/p',
       component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
@@ -518,18 +518,18 @@ describe('add — the catalog lines it wrote', () => {
       catalogChanges: [
         { name: '@cloudflare/vitest-plugin', range: '0.9.1' },
         { name: '@galanov-and-co/openapi-toolkit', range: '^2.2.0', previous: '^2.1.0' },
+        { name: 'wrangler', range: '4.1.0' },
       ],
     } as unknown as AddComponentResult);
 
     expect((await runAdd('worker', 'api', '--area', 'user')).exitCode).toBe(0);
 
-    expect(lines()).toEqual(
-      expect.arrayContaining([
-        '  Added @cloudflare/vitest-plugin 0.9.1 to the catalog: run `pnpm install`.',
-        "  Raised the catalog's @galanov-and-co/openapi-toolkit from ^2.1.0 to ^2.2.0, because this scaffold's " +
-          'templates need 2.2.0 or later. Run `pnpm install`.',
-      ]),
-    );
+    // Every new entry on one line, and the raise on its own.
+    expect(lines().filter((line) => line.includes('catalog'))).toEqual([
+      '  Added to the catalog: @cloudflare/vitest-plugin 0.9.1, wrangler 4.1.0. Run `pnpm install`.',
+      "  Raised the catalog's @galanov-and-co/openapi-toolkit from ^2.1.0 to ^2.2.0, because this scaffold's " +
+        'templates need 2.2.0 or later. Run `pnpm install`.',
+    ]);
   });
 
   it('prints the lines add i18n wrote after its notice', async () => {
@@ -551,7 +551,7 @@ describe('add — the catalog lines it wrote', () => {
     ]);
   });
 
-  it('prints each line add database wrote into the catalog', async () => {
+  it('prints what add database wrote into the catalog', async () => {
     vi.mocked(addDatabase).mockResolvedValueOnce({
       projectRoot: '/p',
       db: { type: 'd1', name: 'main', path: 'edge/d1/main' },
@@ -561,7 +561,7 @@ describe('add — the catalog lines it wrote', () => {
 
     expect((await runAdd('database', 'd1', 'main')).exitCode).toBe(0);
 
-    expect(lines()).toContain('  Added @galanov-and-co/d1-migrate 2.1.0 to the catalog: run `pnpm install`.');
+    expect(lines()).toContain('  Added to the catalog: @galanov-and-co/d1-migrate 2.1.0. Run `pnpm install`.');
   });
 
   it("prints postgres-migrate's raise from 2.x with what it costs the @postgres/* packages", async () => {
@@ -591,10 +591,10 @@ describe('add — the catalog lines it wrote', () => {
 
     expect((await runAdd('schema', 'main', 'ledger')).exitCode).toBe(0);
 
-    expect(lines()).toContain(`  ${describeCatalogChange(change)}`);
+    expect(lines()).toContain(`  ${describeCatalogChanges([change])[0]}`);
   });
 
-  it('prints each line add binding wrote into the catalog', async () => {
+  it('prints what add binding wrote into the catalog', async () => {
     vi.mocked(addBinding).mockResolvedValueOnce({
       projectRoot: '/p',
       component: { type: 'worker', name: 'api', path: 'edge/workers/api' },
@@ -604,7 +604,7 @@ describe('add — the catalog lines it wrote', () => {
 
     expect((await runAdd('binding', 'api', 'd1', 'main')).exitCode).toBe(0);
 
-    expect(lines()).toContain('  Added drizzle-orm 0.45.4 to the catalog: run `pnpm install`.');
+    expect(lines()).toContain('  Added to the catalog: drizzle-orm 0.45.4. Run `pnpm install`.');
   });
 
   it("passes a durable-object binding's host and class, and prints what it bound", async () => {

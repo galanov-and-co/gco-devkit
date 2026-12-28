@@ -147,13 +147,9 @@ describe('structure — workspace maturity gate (mobile-only, create + add) [str
         // (security-scanning.md §6). The conditions are emitted as YAML comments
         // beside each entry, so what is checkable structurally is that the set is
         // the documented one — a new entry is then a deliberate act with a
-        // review attached rather than a line added to turn an install green.
-        expect(Object.keys(allowances).sort()).toEqual([
-          'eslint-plugin-jsx-a11y>eslint',
-          'eslint-plugin-react>eslint',
-          'openapi-typescript>typescript',
-          'react-native-css-interop>tailwindcss',
-        ]);
+        // review attached rather than a line added to turn an install green. A
+        // project holds only those its own components need.
+        expect(Object.keys(allowances)).toEqual(['react-native-css-interop>tailwindcss']);
         // None of them is Expo-related, which is the measured claim the whole
         // gating change rests on: the Expo family, fully gated under the split
         // catalogs, is peer-clean. An `expo`/`react-native` selector appearing

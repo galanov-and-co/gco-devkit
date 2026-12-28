@@ -1945,10 +1945,8 @@ export const OVERRIDES_SECTION = 'pnpm-workspace.yaml → overrides';
  * something about the overrides half specifically. The tool grades three sources
  * in one run (`overrides`, `peerDependencyRules.allowedVersions`, Renovate caps)
  * and folds them into a single exit code, so an exit-code or whole-output
- * substring assertion cannot tell which source spoke. That matters here and not
- * hypothetically: a freshly scaffolded project's allowedVersions half reports
- * entries of its own (measured 2026-09-22), which would stand in for a missing
- * finding in the half the row injected into.
+ * substring assertion cannot tell which source spoke: an entry another source
+ * reports would stand in for a missing finding in the half the row injected into.
  *
  * Returns `[]` when the section holds no graded entry. The tool prints exactly
  * one explanatory `no `overrides` key …` line in that case, and an explanation

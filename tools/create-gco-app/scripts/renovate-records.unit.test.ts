@@ -1288,9 +1288,8 @@ const FIELD_SOURCES: Record<string, string | null> = {
   // No manager reads it: the records workflow moves it with the catalog's wrangler, when the catalog's vitest-plugin
   // pins that same wrangler.
   compatibility: COMPAT_DATE.source,
-  // `sources.ts`'s own constants, which no manager reads.
-  peerAllowances: null,
-  overrides: null,
+  // `sources.ts`'s own constant, which no manager reads.
+  catalogOverrides: null,
 };
 
 /**

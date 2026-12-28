@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 /**
- * Every catalog entry has a consumer. The scaffold's `pnpm-workspace.yaml` carries the whole catalog, so a dead entry
- * is a version every product pins, audits and updates for nothing, and it can name a library the templates have left
+ * Every catalog entry has a consumer. A project's `pnpm-workspace.yaml` takes from the catalog what its parts name, so a
+ * dead entry is a version this repository updates for nothing, and it can name a library the templates have left
  * (i18next, after the move to the shared message runtime). A consumer is a template manifest's `"<name>": "catalog:…"`
  * or a name in the website's `mode-packages.json`, which its mode switch installs as `catalog:` (the SSR adapter).
  */
