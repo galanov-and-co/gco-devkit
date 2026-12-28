@@ -42,6 +42,10 @@ function start() {
           ...pictures.flatMap((picture) =>
             sides.map((side) => attach(ON_PAGE, 'image/webp', `${picture} ${side}`)),
           ),
+          // Playwright adds this to every test that fails.
+          ...(result.kind === 'undeclared'
+            ? [attach('error-context', 'text/markdown', '# Instructions')]
+            : []),
         ],
       } as unknown as TestResult,
     );
