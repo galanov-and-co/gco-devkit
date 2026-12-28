@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.5.0...ui-checks-v0.5.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ui-checks:** leave Playwright's text out of the report's pictures ([#2254](https://github.com/galanov-and-co/gco-devkit/issues/2254)) ([5335a7c](https://github.com/galanov-and-co/gco-devkit/commit/5335a7c92d31ac039c1119d68d37a53fdda6fc8c))
+
 ## [0.5.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.4.1...ui-checks-v0.5.0) (2026-12-28)
 
 
