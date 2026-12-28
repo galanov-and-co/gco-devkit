@@ -4,12 +4,30 @@ import { findChange, readChanges, type Change } from './changes.ts';
 import { DEVICES, type DeviceName } from './devices.ts';
 import { openScreen } from './open-screen.ts';
 import { difference } from './picture.ts';
-import { COMPARED, DECLARATIONS, note, RESULT, type Compared, type Result } from './report.ts';
+import {
+  COMPARED,
+  DECLARATIONS,
+  MAIN_SIDE,
+  note,
+  ON_PAGE,
+  RESULT,
+  type Compared,
+  type MainSide,
+  type Result,
+} from './report.ts';
 import { readScreens, type Screen } from './screens.ts';
 import { screenshot } from './screenshot.ts';
 import { BRANCH_PORT, MAIN_PORT } from './servers.ts';
-import { branchSide, hasOneTheme, mainSide, type Checks, type Side } from './settings.ts';
+import {
+  branchSide,
+  comparedCommit,
+  hasOneTheme,
+  mainSide,
+  type Checks,
+  type Side,
+} from './settings.ts';
 import { dropped, shots } from './views.ts';
+import { toWebPictures } from './web-picture.ts';
 
 /** A page that still changes after this many pictures never stands still. */
 const MOST_PICTURES = 10;
@@ -37,17 +55,29 @@ export function compareWithMain(checks: Checks): void {
     ...after.map(({ id }) => id),
   ]);
 
-  test('visual/changes', { annotation: note(DECLARATIONS, changes) }, () => {
-    expect(problems).toEqual([]);
-  });
+  const mainNote: MainSide = { commit: comparedCommit(), hasChecks: !!main };
+  test(
+    'visual/changes',
+    { annotation: [note(DECLARATIONS, changes), note(MAIN_SIDE, mainNote)] },
+    () => {
+      expect(problems).toEqual([]);
+    },
+  );
 
+  // The tests finish in any order. The report lists them in this one: as in the list of screens, then by device.
+  let order = 0;
   for (const screen of after) {
     // Each side brings its own list, so a page whose address moved is still compared.
     const old = before.get(screen.id);
     const mainPictures = main && old && pictures(old, main, MAIN_PORT);
-    for (const [shot, branchPicture] of pictures(screen, branch, BRANCH_PORT))
-      for (const device of Object.keys(DEVICES) as DeviceName[]) {
-        const compared: Compared = { screen: screen.id, view: `${device} ${shot}` };
+    const branchPictures = pictures(screen, branch, BRANCH_PORT);
+    for (const device of Object.keys(DEVICES) as DeviceName[])
+      for (const [shot, branchPicture] of branchPictures) {
+        const compared: Compared = {
+          screen: screen.id,
+          view: `${device} ${shot}`,
+          order: order++,
+        };
         test(
           `${screen.id}: ${compared.view}`,
           { annotation: note(COMPARED, compared) },
@@ -69,21 +99,19 @@ export function compareWithMain(checks: Checks): void {
       }
   }
 
-  const removed: Compared[] = [...before.keys()]
+  const removed = [...before.keys()]
     .filter((id) => !after.some((screen) => screen.id === id))
     .map((id) => ({ screen: id, view: '' }));
   if (main)
     removed.push(
       ...dropped({ checks: main.checks, screens: mainScreens }, { checks, screens: after }),
     );
-  for (const compared of removed)
-    test(
-      `${compared.screen}: ${compared.view} removed`,
-      { annotation: note(COMPARED, compared) },
-      () => {
-        test.info().annotations.push(note(RESULT, { kind: 'removed' } satisfies Result));
-      },
-    );
+  for (const { screen, view } of removed) {
+    const compared: Compared = { screen, view, order: order++ };
+    test(`${screen}: ${view} removed`, { annotation: note(COMPARED, compared) }, () => {
+      test.info().annotations.push(note(RESULT, { kind: 'removed' } satisfies Result));
+    });
+  }
 }
 
 /** The pictures of a screen on one side, by language or theme. */
@@ -129,14 +157,22 @@ async function compare(
   const branch = await photograph(branchPage, main);
   const attach = (name: string, body: Buffer) =>
     info.attach(name, { body, contentType: 'image/png' });
+  const attachForPage = async (images: Buffer[]) => {
+    const context = await browser.newContext();
+    for (const picture of await toWebPictures(await context.newPage(), images))
+      await info.attach(ON_PAGE, picture);
+    await context.close();
+  };
 
   if (!main) {
     await attach('new', branch);
+    await attachForPage([branch]);
     return { kind: 'new' };
   }
   const places = main.equals(branch) ? [] : difference(main, branch);
   if (!places.length) return { kind: 'same' };
   for (const [i, { picture }] of places.entries()) await attach(`place ${i + 1}`, picture);
+  await attachForPage(places.flatMap(({ parts }) => parts));
   return {
     kind: declared ? 'declared' : 'undeclared',
     pixels: places.reduce((sum, { pixels }) => sum + pixels, 0),

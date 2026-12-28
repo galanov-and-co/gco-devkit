@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 
-import ComparisonReport, { COMPARED, RESULT } from './report.ts';
+import PageReport, { CHECKED, PROBLEMS } from './page-report.ts';
+import ComparisonReport, {
+  COMPARED,
+  MAIN_SIDE,
+  note,
+  ON_PAGE,
+  RESULT,
+  type MainSide,
+  type Result,
+} from './report.ts';
 
 /** Starts a report in an empty folder. `compared` adds an undeclared change, `printed` gives what the report prints. */
 function start() {
@@ -15,25 +24,50 @@ function start() {
   onTestFinished(() => log.mockRestore());
 
   const report = new ComparisonReport();
-  const compared = (title: string, places: string[], pixels: number) => {
+  const ended = (title: string, order: number, result: Result) => {
     const [screen, view] = title.split(': ');
+    const attach = (name: string, contentType: string, content: string) => ({
+      name,
+      contentType,
+      body: Buffer.from(content),
+    });
+    const sides = result.places ? ['main', 'branch', 'red'] : ['whole'];
+    const pictures = result.places ?? (result.kind === 'new' ? [title] : []);
     report.onTestEnd(
       { title } as TestCase,
       {
-        annotations: [
-          { type: COMPARED, description: JSON.stringify({ screen, view }) },
-          { type: RESULT, description: JSON.stringify({ kind: 'undeclared', pixels, places }) },
+        annotations: [note(COMPARED, { screen, view, order }), note(RESULT, result)],
+        attachments: [
+          ...pictures.map((picture) => attach(picture, 'image/png', picture)),
+          ...pictures.flatMap((picture) =>
+            sides.map((side) => attach(ON_PAGE, 'image/webp', `${picture} ${side}`)),
+          ),
         ],
-        attachments: places.map((key) => ({
-          name: key,
-          contentType: 'image/png',
-          body: Buffer.from(key),
-        })),
       } as unknown as TestResult,
     );
   };
-  return { report, compared, printed: () => log.mock.calls.map(([line]) => String(line)) };
+  const compared = (title: string, places: string[], pixels: number) =>
+    ended(title, 0, { kind: 'undeclared', pixels, places });
+  const mainIs = (main: MainSide) =>
+    report.onTestEnd(
+      { title: 'visual/changes' } as TestCase,
+      { annotations: [note(MAIN_SIDE, main)] } as TestResult,
+    );
+  return {
+    report,
+    ended,
+    compared,
+    mainIs,
+    printed: () => log.mock.calls.map(([line]) => String(line)),
+  };
 }
+
+const page = () => readFileSync('.visual/ui-checks.html', 'utf8');
+/** The headings of the page and its pictures, by what the pictures show. */
+const outline = () =>
+  [...page().matchAll(/<h[23]>(.+?)<\/h|<img alt="(.+?)"/g)].map(([, heading, alt]) =>
+    heading ? `# ${heading}` : alt,
+  );
 
 it('shows every place once, and skips only a place it already showed', () => {
   const { report, compared } = start();
@@ -71,4 +105,75 @@ it('names the changed screens on the page of a GitHub run, and where to declare 
   expect(printed().filter((line) => line.startsWith('::'))).toEqual([
     '::error title=Visual changes::Changed, not declared: 7, in home/default, terms/default, help/default, account/default, sign-in/default, and 1 more. Declare what you meant to change in visual/changes/',
   ]);
+});
+
+it('puts everything on one page: what to repair, then the biggest change, then the new screens in their own order', () => {
+  const { report, ended, mainIs } = start();
+  const findings = new PageReport();
+  findings.onTestEnd(
+    { title: 'home/default: phone en' } as TestCase,
+    {
+      status: 'failed',
+      annotations: [
+        note(CHECKED, { screen: 'home/default', view: 'phone en' }),
+        note(PROBLEMS, ['small target: 9x9 <a.next>, needs 44x44']),
+      ],
+    } as TestResult,
+  );
+  findings.onEnd();
+  expect(page()).toContain('The comparison with main has not run.');
+
+  // As they finish on a busy machine.
+  mainIs({ commit: '0123456789abcdef', hasChecks: true });
+  ended('terms/default: desktop en', 9, { kind: 'new' });
+  ended('help/default: phone en', 4, { kind: 'undeclared', pixels: 5, places: ['title'] });
+  ended('terms/default: phone ar-XB', 8, { kind: 'new' });
+  ended('sign-in/default: phone en', 3, { kind: 'undeclared', pixels: 900, places: ['button'] });
+  ended('terms/default: phone en', 7, { kind: 'new' });
+  ended('about/default: phone en', 6, { kind: 'new' });
+  ended('home/default: phone en', 0, { kind: 'same' });
+  report.onEnd();
+
+  expect(outline()).toEqual([
+    '# Page check: to repair (1)',
+    '# Changed, not declared (2)',
+    '# sign-in/default, up to 900 pixels',
+    'sign-in/default, phone en: main',
+    'sign-in/default, phone en: This branch',
+    'sign-in/default, phone en: Changed pixels, in red',
+    '# help/default, up to 5 pixels',
+    'help/default, phone en: main',
+    'help/default, phone en: This branch',
+    'help/default, phone en: Changed pixels, in red',
+    '# New: look at each (4)',
+    '# about/default',
+    'about/default, phone en',
+    '# terms/default',
+    'terms/default, phone en',
+    'terms/default, phone ar-XB',
+    'terms/default, desktop en',
+  ]);
+  expect(page()).toContain(
+    'Compared 7 pictures of this branch with main (commit 0123456): 2 changed, 4 new, 1 the same.',
+  );
+  expect(page()).toContain('<code>small target: 9x9 &lt;a.next&gt;, needs 44x44</code>');
+  expect(page()).toContain(
+    `data:image/webp;base64,${Buffer.from('button branch').toString('base64')}`,
+  );
+  // Nothing on the page loads from anywhere else.
+  expect(page().match(/(?:src|href)="(?!data:image\/|#)[^"]*"|<script|url\(/g)).toBeNull();
+  // Every link leads somewhere.
+  for (const [, target] of page().matchAll(/href="#([^"]+)"/g))
+    expect(page()).toContain(`id="${target}"`);
+});
+
+it('says why everything is new when main has no checks yet', () => {
+  const { report, ended, mainIs } = start();
+  mainIs({ commit: '0123456789abcdef', hasChecks: false });
+  ended('home/default: phone en', 0, { kind: 'new' });
+  ended('home/default: desktop en', 1, { kind: 'new' });
+  report.onEnd();
+  expect(page()).toContain(
+    "main (commit 0123456) doesn't have these checks yet, so there is nothing to compare with: all 2 pictures of this branch are new.",
+  );
 });

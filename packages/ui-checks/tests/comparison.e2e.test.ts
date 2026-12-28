@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import type { SamplePage } from './texts.ts';
 
@@ -164,7 +165,7 @@ test.describe('pages', () => {
     );
   });
 
-  test('every kind of change is reported once, joined from two machines', () => {
+  test('every kind of change is reported once, joined from two machines', async ({ page }) => {
     const listed = (names: string[]) =>
       names.map((id) => `${id}: { path: /${id}, languages: [en] }\n`).join('');
     const same = ['moved', 'recoloured', 'outlined', 'layers', 'broken', 'declared', 'excused'];
@@ -259,6 +260,35 @@ test.describe('pages', () => {
     expect(existsSync(join(project.folder, '.visual/report/moved-default-phone-en.png'))).toBe(
       true,
     );
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(pathToFileURL(join(project.folder, '.visual/ui-checks.html')).href);
+    await expect(page.locator('h2')).toHaveText([
+      /^Not compared/,
+      /^Changed, not declared/,
+      /^Changed as declared/,
+      /^New/,
+      /^Removed/,
+      /^Declared, but nothing changed/,
+    ]);
+    const widths = await page
+      .locator('img')
+      .evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth));
+    expect(widths.length).toBeGreaterThan(5);
+    expect(widths).not.toContain(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+    // With the keyboard alone: into full size, on to the next picture, and back to where it was.
+    const wide = page.getByRole('link', { name: 'new/default, desktop en', exact: true });
+    await wide.focus();
+    await page.keyboard.press('Enter');
+    await expect(wide.locator('img')).toHaveCSS('width', '1280px');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Previous' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('figure:target img')).toHaveAttribute('alt', /^new\/default, phone/);
+    await page.getByRole('link', { name: 'Close' }).click();
+    await expect(page.locator('figure:target')).toHaveCount(0);
   });
 
   test('the page check opens every listed page in every view', () => {

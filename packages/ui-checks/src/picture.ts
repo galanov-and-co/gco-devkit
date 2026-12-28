@@ -8,6 +8,8 @@ export interface Place {
   pixels: number;
   /** `main`, then the branch, then the changed pixels in red. */
   picture: Buffer;
+  /** The same three, each on its own. */
+  parts: Buffer[];
   /** The same for the same change on another page, such as one in the header. */
   key: string;
 }
@@ -92,18 +94,30 @@ function draw(before: PNG, after: PNG, rows: Rows): Place {
   const above = Math.min(MARGIN, a, b);
   const w = Math.min(width, right + 1 + MARGIN) - left;
   const h = above + height + MARGIN;
-  const [dx, dy] = w > h ? [0, h + SPACE] : [w + SPACE, 0];
-  const picture = new PNG({ width: w + 2 * dx, height: h + 2 * dy });
-  for (let i = 0; i < picture.data.length; i += 4) picture.data.writeUInt32BE(GREY, i);
-  const paint = (x: number, y: number, colour: number) =>
-    picture.data.writeUInt32BE(colour, (y * picture.width + x) * 4);
+  const empty = (width: number, height: number) => {
+    const png = new PNG({ width, height });
+    for (let i = 0; i < png.data.length; i += 4) png.data.writeUInt32BE(GREY, i);
+    return png;
+  };
+  const [main, branch, red] = [empty(w, h), empty(w, h), empty(w, h)];
+  const paint = (png: PNG, [x, y]: [x: number, y: number], colour: number) =>
+    png.data.writeUInt32BE(colour, (y * w + x) * 4);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      paint(x, y, pixel(before, left + x, a - above + y) ?? GREY);
-      paint(x + dx, y + dy, pixel(after, left + x, b - above + y) ?? GREY);
+      paint(main, [x, y], pixel(before, left + x, a - above + y) ?? GREY);
+      paint(branch, [x, y], pixel(after, left + x, b - above + y) ?? GREY);
     }
   }
-  for (const [x, y] of changed) paint(x - left + 2 * dx, y + above + 2 * dy, RED);
+  for (const [x, y] of changed) paint(red, [x - left, y + above], RED);
+  const parts = [main, branch, red];
+  const [dx, dy] = w > h ? [0, h + SPACE] : [w + SPACE, 0];
+  const picture = empty(w + 2 * dx, h + 2 * dy);
+  for (const [i, part] of parts.entries()) PNG.bitblt(part, picture, 0, 0, w, h, i * dx, i * dy);
   const key = hash('sha1', Buffer.concat([rowsOf(before, rows.before), rowsOf(after, rows.after)]));
-  return { pixels: changed.length, picture: PNG.sync.write(picture), key };
+  return {
+    pixels: changed.length,
+    picture: PNG.sync.write(picture),
+    parts: parts.map((part) => PNG.sync.write(part)),
+    key,
+  };
 }
