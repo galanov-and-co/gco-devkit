@@ -19,7 +19,7 @@ import {
 import type { ComponentType } from '../add.js';
 import { findProjectRoot } from '../manifest/find.js';
 import type { DatabaseType } from '../manifest/read.js';
-import { describeCatalogChange, describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
+import { describeCatalogChange } from '../scaffold/project-files/workspace.js';
 
 const COMPONENT_TYPES: ComponentType[] = ['website', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
@@ -279,9 +279,7 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded schema "${arg2}" to database "${arg1}" in ${result.projectRoot}`);
           console.log(`  Schema path: ${result.db.path}/${result.schemaName}`);
-          if (result.catalogChange) {
-            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
-          }
+          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
           if (result.tablesStale) {
             console.log(
               `  ${result.db.path}/tables.ts is stale: run \`pnpm --filter @postgres/${result.db.name} db:generate\``,

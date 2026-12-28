@@ -289,7 +289,9 @@ The `add` command:
 - Appends the component to the `components` list in `.gco.spec.json`
 - For a website or mobile app, adds the root `README.md`'s paragraph on its language picker, under "Languages"
 - Writes each `catalog:` entry its files name that the project lacks, raises a first-party entry below the release its
-  templates need, and refuses, before writing anything, an entry a release line behind
+  templates need, and refuses, before writing anything, an entry a release line behind. The root tools that read those
+  files (gco-doctor always, i18n-cli for a worker, openapi-toolkit for a Go service) are held to the same, where the
+  project's catalog has them
 
 ---
 

@@ -57,7 +57,6 @@ import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import {
   updateWorkspace,
   updateWorkspaceForDatabase,
-  ensurePostgresMigrateCatalog,
   POSTGRES_MIGRATE,
   POSTGRES_MIGRATE_NEEDED,
   type PostgresMigrateCatalogChange,
@@ -120,6 +119,7 @@ import {
   componentCatalogNames,
   databaseCatalogNames,
   rootCatalogNames,
+  rootToolNames,
   writtenCatalogNames,
 } from './scaffold/catalog-names.js';
 import { withRollback } from './scaffold/rollback.js';
@@ -278,11 +278,16 @@ async function readTextOrNull(file: string): Promise<string | null> {
 
 /**
  * Plan the project's default catalog for `names`, read by `catalog-names.ts` for the files an `add` is about to write
- * or edit, and refuse an entry a release line behind before anything is written (`assertCatalogSufficient`). The
+ * or edit, and for the root tools that read them (`rootToolNames`, by the `component` an `add` creates), and refuse an
+ * entry a release line behind before anything is written (`assertCatalogSufficient`). The
  * caller writes the plan with `applyCatalogPlan` among its own writes.
  */
-async function checkedCatalogPlan(projectRoot: string, names: Iterable<string>): Promise<CatalogPlan> {
-  const plan = await planCatalog(projectRoot, names);
+async function checkedCatalogPlan(
+  projectRoot: string,
+  names: Iterable<string>,
+  component?: Pick<Component, 'type'>,
+): Promise<CatalogPlan> {
+  const plan = await planCatalog(projectRoot, names, rootToolNames(component));
   assertCatalogSufficient(projectRoot, plan);
   return plan;
 }
@@ -776,7 +781,7 @@ export async function addComponent(
     ...(await rootCatalogNames(projectRoot, component, context)),
     ...(bringsLibrary ? await uiLibraryCatalogNames() : []),
     ...(gooseVersionDatabases.length > 0 ? [POSTGRES_MIGRATE] : []),
-  ]);
+  ], component);
   const syncs = component.type !== 'go' && !(options.skipI18nSync ?? false);
   // One tool for this preflight and the sync at step 9, so the two judge the project alike.
   const i18nTool = syncs ? await projectI18nTool(projectRoot) : undefined;
@@ -1377,6 +1382,8 @@ export interface AddSchemaResult {
   tablesStale: boolean;
   /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below the scaffold's floor. */
   catalogChange?: PostgresMigrateCatalogChange;
+  /** Every line this add wrote into the project's default catalog; the `add` CLI prints each. */
+  catalogChanges: CatalogChange[];
 }
 
 /** The migration image's entrypoint from postgres-migrate 3.0.0 to 3.1.x; the caller passes `--schemas`. */
@@ -1513,9 +1520,10 @@ export async function addSchema(
     hasComponentType: componentTypesPresent(manifest.spec.components),
   };
 
-  // The templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first, or
-  // refused before any write when it admits nothing from 2.0.0 on.
-  const catalogChange = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
+  // The Postgres templates below need postgres-migrate 3.2.0; a catalog that admits anything below it is raised first,
+  // or refused before any write when it admits nothing from 2.0.0 on.
+  const catalogPlan = await checkedCatalogPlan(projectRoot, db.type === 'postgres' ? [POSTGRES_MIGRATE] : []);
+  await applyCatalogPlan(projectRoot, catalogPlan);
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
   let tablesStale = false;
@@ -1541,7 +1549,14 @@ export async function addSchema(
 
   await appendSchemaToDatabase(projectRoot, manifest, db, schemaName);
 
-  return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale, catalogChange };
+  return {
+    projectRoot,
+    db,
+    schemaName,
+    scaffoldedFiles,
+    tablesStale,
+    ...withPostgresMigrateChange(catalogPlan.changes),
+  };
 }
 
 export interface AddBindingOptions {
@@ -1992,7 +2007,7 @@ export interface AddDurableObjectResult {
   writtenFiles: string[];
   /** The added class's module when one was already on disk: kept as it is, and now the class's module. */
   keptFiles: string[];
-  /** Every line a new host wrote into the project's default catalog; the `add` CLI prints each. Empty otherwise. */
+  /** Every line this run wrote into the project's default catalog; the `add` CLI prints each. */
   catalogChanges: CatalogChange[];
   /** A new host: enrolled as a released `node` package, as `AddComponentResult.releaseDepsPending`. False otherwise. */
   releaseDepsPending: boolean;
@@ -2063,13 +2078,15 @@ export async function addDurableObject(
   const components = manifest.spec.components.map((c) => (c.name === hostName ? updated : c));
   const context = componentRenderContext(manifest, updated, components);
 
-  // Every refusal before the first write: the host's region.
+  // Every refusal before the first write: the host's region, then the catalog.
   const hostDir = path.join(projectRoot, host.path);
   const files = await planWorkerGeneratedFiles(hostDir, host.path, context);
   const modules = adding ? await planClassModules(hostDir, [className], context) : new Map<string, string>();
+  const catalogPlan = await checkedCatalogPlan(projectRoot, []);
 
   if (adding) await recordHostClasses(projectRoot, manifest, hostName, classes);
   await writeWorkerBindingFiles(hostDir, new Map([...modules, ...files]));
+  await applyCatalogPlan(projectRoot, catalogPlan);
   return {
     projectRoot,
     host: updated,
@@ -2077,7 +2094,7 @@ export async function addDurableObject(
     ...(adding ? { addedClass: className } : {}),
     writtenFiles: [...modules.keys(), ...files.keys()].map((rel) => path.join(host.path, rel)),
     keptFiles: adding && !writesClassModule(modules, className) ? [path.join(host.path, classModuleFile(className))] : [],
-    catalogChanges: [],
+    catalogChanges: catalogPlan.changes,
     releaseDepsPending: false,
   };
 }

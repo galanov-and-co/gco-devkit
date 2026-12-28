@@ -65,6 +65,19 @@ const ROOT_OPENAPI_ENTRIES = ['@galanov-and-co/openapi-toolkit', 'orval'];
 const ROOT_ISSUES_ENTRY = '@galanov-and-co/issues';
 
 /**
+ * The root tools that read or generate from what an `add` writes, whether or not it writes an entry for them:
+ * gco-doctor reads every add, gco-i18n every worker (below its floor it localizes one without `"i18n": true`), and
+ * `openapi-codegen` generates every Go service. `planCatalog` checks each only where the project's catalog holds it.
+ */
+export function rootToolNames(component?: Pick<Component, 'type'>): string[] {
+  return [
+    '@galanov-and-co/gco-doctor',
+    ...(component?.type === 'worker' ? ['@galanov-and-co/i18n-cli'] : []),
+    ...(component?.type === 'go' ? ['@galanov-and-co/openapi-toolkit'] : []),
+  ];
+}
+
+/**
  * The names an `add` of `component` writes at the project root: the root `package.json` entries
  * `updateRootPackageJson` adds where they are absent, and, while the project after the add holds an HTTP worker or a Go
  * service and has no `packages/openapi/config.yaml`, the whole `packages/openapi/package.json` `renderOpenapiPackage` writes.

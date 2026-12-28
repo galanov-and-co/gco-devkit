@@ -4559,6 +4559,9 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   const sources = async (): Promise<Record<string, string>> => (await getDependencySources()).catalog;
   const major = (version: string): number => Number(version.split('.')[0]);
   const I18N = '@galanov-and-co/i18n';
+  const DOCTOR = '@galanov-and-co/gco-doctor';
+  const I18N_CLI = '@galanov-and-co/i18n-cli';
+  const TOOLKIT = '@galanov-and-co/openapi-toolkit';
   /** i18n's needed floor's release line: the cases below spell i18n's ranges from it, not from a fixed major. */
   const I18N_LINE = semver.major(NEEDED_FLOORS[I18N]!);
   /**
@@ -4625,9 +4628,10 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   const noSetup = (): Promise<void> => Promise.resolve();
 
   // One run of each add on a catalog that suffices: the names it checks are exactly the names its writes use. A
-  // `package.json` path whose names the check drops fails here. postgres-migrate, which `add schema` and a Go service
-  // bound to Postgres check by name, is covered by the raise and refusal rows instead.
-  it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
+  // `package.json` path whose names the check drops fails here. `add schema` writes no `package.json` and checks
+  // postgres-migrate by name, its row's last value; a Go service bound to Postgres does too, and is covered by the raise
+  // and refusal rows instead.
+  it.each<[string, () => Promise<unknown>, () => Promise<unknown>, string[]?]>([
     ['add website', noSetup, () => addComponent('website', 'web', { projectRoot: tmpDir })],
     ['add worker', noSetup, () => addComponent('worker', 'api', { projectRoot: tmpDir })],
     ['add mobile', noSetup, () => addComponent('mobile', 'app', { projectRoot: tmpDir })],
@@ -4647,6 +4651,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
       'add schema postgres',
       () => addDatabase('postgres', 'main', { projectRoot: tmpDir }),
       () => addSchema('main', 'ledger', { projectRoot: tmpDir }),
+      ['@galanov-and-co/postgres-migrate'],
     ],
     [
       'add binding',
@@ -4661,7 +4666,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
       () => addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] }),
       () => addI18n('api', { projectRoot: tmpDir }),
     ],
-  ])('%s checks exactly the default-catalog names its writes use', async (_add, setup, run) => {
+  ])('%s checks exactly the default-catalog names its writes use', async (_add, setup, run, byName = []) => {
     await writeCatalog(() => undefined);
     await setup();
     const before = await packageFiles();
@@ -4670,7 +4675,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     await run();
 
     const checked = new Set(vi.mocked(planCatalog).mock.calls.flatMap(([, names]) => [...names]));
-    expect([...checked].sort()).toEqual(namesTheWritesUse(before, await packageFiles()));
+    expect([...checked].sort()).toEqual([...namesTheWritesUse(before, await packageFiles()), ...byName].sort());
   }, 240_000);
 
   it('writes a name the catalog lacks at the scaffold value, and reports the line', async () => {
@@ -4785,7 +4790,7 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     const vitest = major((await sources())['vitest']!);
     await writeCatalog((catalog) => {
       catalog['vitest'] = `^${vitest - 1}.0.0`;
-      catalog['@galanov-and-co/gco-doctor'] = '^4.0.0';
+      catalog[DOCTOR] = '^4.0.0';
     });
     const before = await treeOf(tmpDir);
 
@@ -4794,10 +4799,91 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
     await expect(refusal).rejects.toThrow(
       `Nothing was changed: the catalog in ${path.join(tmpDir, WORKSPACE)} is too old for the files this add writes:\n` +
         `  vitest: ^${vitest - 1}.0.0 admits no vitest ${vitest}.x\n` +
+        `  '${DOCTOR}': ^4.0.0 admits no ${DOCTOR} ${semver.major(NEEDED_FLOORS[DOCTOR]!)}.x\n` +
         'Updating it can need changes elsewhere in the project: take the sections of the upgrade guide in order, from ' +
         `the first one the project does not carry yet, then run the command again: ${UPGRADE_HOWTO_URL}`,
     );
     expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  // A root tool is named by none of the files these adds write: `add worker` names i18n-cli only with i18n, and a second
+  // Go service finds openapi-toolkit in the root `package.json` already.
+  const addD1 = () => addDatabase('d1', 'main', { projectRoot: tmpDir });
+  const addPostgres = () => addDatabase('postgres', 'main', { projectRoot: tmpDir });
+  const addWorker = () => addComponent('worker', 'api', { projectRoot: tmpDir, databases: [] });
+  const addHost = () => addDurableObject('tenant', { projectRoot: tmpDir });
+  const addGo = (name: string) => addComponent('go', name, { projectRoot: tmpDir, skipGoModTidy: true });
+  const addLedger = () => addSchema('main', 'ledger', { projectRoot: tmpDir });
+  it.each<[string, string, () => Promise<unknown>, () => Promise<{ catalogChanges: unknown }>]>([
+    ['add website', DOCTOR, noSetup, () => addComponent('website', 'web', { projectRoot: tmpDir, skipInstall: true })],
+    ['add worker', DOCTOR, noSetup, addWorker],
+    ['add mobile', DOCTOR, noSetup, () => addComponent('mobile', 'app', { projectRoot: tmpDir })],
+    ['add go', DOCTOR, noSetup, () => addGo('svc')],
+    ['add database d1', DOCTOR, noSetup, addD1],
+    ['add database postgres', DOCTOR, noSetup, addPostgres],
+    ['add schema d1', DOCTOR, addD1, addLedger],
+    ['add schema postgres', DOCTOR, addPostgres, addLedger],
+    [
+      'add binding d1',
+      DOCTOR,
+      async () => {
+        await addD1();
+        await addWorker();
+      },
+      () => addBinding('api', { kind: 'd1', to: 'main' }, { projectRoot: tmpDir }),
+    ],
+    [
+      'add binding durable-object',
+      DOCTOR,
+      async () => {
+        await addWorker();
+        await addHost();
+      },
+      () => addBinding('api', { kind: 'durable-object', to: 'tenant', class: 'Tenant' }, { projectRoot: tmpDir }),
+    ],
+    ['add i18n', DOCTOR, addWorker, () => addI18n('api', { projectRoot: tmpDir })],
+    ['add durable-object', DOCTOR, noSetup, addHost],
+    [
+      'add durable-object --class',
+      DOCTOR,
+      addHost,
+      () => addDurableObject('tenant', { projectRoot: tmpDir, className: 'Ledger' }),
+    ],
+    ['add worker without i18n', I18N_CLI, noSetup, addWorker],
+    ['add durable-object', I18N_CLI, noSetup, addHost],
+    ['a second add go', TOOLKIT, () => addGo('svc'), () => addGo('jobs')],
+  ])('%s holds the root tool %s to its floor: refuses it a line behind, raises it within its line', async (_add, tool, setup, run) => {
+    const floor = NEEDED_FLOORS[tool]!;
+    const line = semver.major(floor);
+    const pinned = (await sources())[tool]!;
+    await writeCatalog(() => undefined);
+    await setup();
+    await editCatalog((catalog) => {
+      catalog[tool] = `^${line - 1}.0.0`;
+    });
+    const before = await treeOf(tmpDir);
+
+    await expect(run()).rejects.toThrow(`  '${tool}': ^${line - 1}.0.0 admits no ${tool} ${line}.x\n`);
+    expect(await treeOf(tmpDir)).toEqual(before);
+
+    const previous = `^${line}.0.0`;
+    await editCatalog((catalog) => {
+      catalog[tool] = previous;
+    });
+    const range = `^${semver.satisfies(pinned, `^${floor}`) ? pinned : floor}`;
+    expect((await run()).catalogChanges).toEqual([{ name: tool, range, previous }]);
+    expect((await catalogOf())[tool]).toBe(range);
+  }, 240_000);
+
+  it('adds no root tool to a catalog that has none', async () => {
+    await writeCatalog((catalog) => {
+      delete catalog[DOCTOR];
+      delete catalog[I18N_CLI];
+    });
+
+    expect((await addComponent('worker', 'api', { projectRoot: tmpDir })).catalogChanges).toEqual([]);
+    const catalog = await catalogOf();
+    expect([catalog[DOCTOR], catalog[I18N_CLI]]).toEqual([undefined, undefined]);
   });
 
   it('names every entry a major behind at once', async () => {
