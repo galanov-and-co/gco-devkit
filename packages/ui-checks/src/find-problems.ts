@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page, Request } from '@playwright/test';
 
 import { findPaleInPicture } from './contrast.ts';
-import { openScreen, STORY_ROOT, type Opening } from './open-screen.ts';
+import { onListedScreen, openScreen, STORY_ROOT, type Opening } from './open-screen.ts';
 
 export interface Expectations {
   /** The smallest touch target, in px. */
@@ -69,18 +69,19 @@ export async function findProblems(
   await page.addInitScript(watchLoading);
   try {
     await openScreen(page, opening);
+    const found = await onListedScreen(page, opening, async () => {
+      await page.waitForTimeout(SETTLE_MS);
+      await page.evaluate(endAnimations);
+      const root = opening.story ? STORY_ROOT : 'body';
+      return [
+        ...(await page.evaluate(measure, { target, systemFonts, root })),
+        ...(await checkAccessibility(page, opening.story)),
+      ];
+    });
+    return [...problems, ...found];
   } catch (error) {
     return [`doesn't open: ${(error as Error).message}`, ...problems];
   }
-  await page.waitForTimeout(SETTLE_MS);
-  await page.evaluate(endAnimations);
-
-  const root = opening.story ? STORY_ROOT : 'body';
-  problems.push(
-    ...(await page.evaluate(measure, { target, systemFonts, root })),
-    ...(await checkAccessibility(page, opening.story)),
-  );
-  return problems;
 }
 
 /** What axe says about a text that is too pale. */

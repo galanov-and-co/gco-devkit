@@ -14,6 +14,27 @@ export const LeftToRight: StoryObj = {
     return '<p class="box">Never mirrored</p>';
   },
 };
+export const Routed: StoryObj = {
+  render: () => {
+    history.replaceState(null, '', '/settings');
+    return '<p class="box">Has its own address</p>';
+  },
+};
+export const Leaving: StoryObj = {
+  render: () => {
+    setTimeout(() => location.assign('/preview.html'), 100);
+    return '<p class="box">Goes to another page</p>';
+  },
+};
+export const Switching: StoryObj = {
+  render: () => {
+    setTimeout(
+      () => location.assign(location.href.replace('samples--switching', 'samples--good')),
+      100,
+    );
+    return '<p class="box">Goes to another story</p>';
+  },
+};
 export const Empty: StoryObj = { render: () => '<div></div>' };
 export const Crashed: StoryObj = {
   render: () => {

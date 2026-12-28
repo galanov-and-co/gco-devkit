@@ -126,6 +126,10 @@ not-found: { path: /nowhere, status: 404 } # answers with an error on purpose
 `/nowhere` checks the default language only: list a "not found" page with one file per language by its own address,
 `{ path: /404/ }`.
 
+List each page by the address it stays on. The checks fail for one that a server or a script moves to another address,
+such as a sign-in page that sends the visitor on, and name both addresses. Only the last slash may differ, and the page
+may change its query and hash. To check the page behind a redirect, list the address it ends on.
+
 ```jsonc
 // package.json, whose "type" is "module"
 "scripts": {
@@ -239,8 +243,9 @@ It brings `globalTypes`, `initialGlobals` and `decorators`; to add your own, mer
 `code` or below `translate="no"` stays English.
 
 A Storybook without these settings, or whose toolbar lists other values, fails. The page check also fails for a
-component in `src/components` without a story, and for a story that crashes or shows nothing. A link outside a sentence
-may be small if it has words and no background, border or padding, because a story often shows it without its sentence.
+component in `src/components` without a story, and for a story that crashes, shows nothing or leaves for another story or
+page. A story may set an address of its own. A link outside a sentence may be small if it has words and no background,
+border or padding, because a story often shows it without its sentence.
 
 ## Class names as types
 

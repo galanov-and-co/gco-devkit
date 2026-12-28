@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page, type Route, type TestInfo } from
 
 import { findChange, readChanges, type Change } from './changes.ts';
 import { DEVICES, type DeviceName } from './devices.ts';
-import { openScreen } from './open-screen.ts';
+import { onListedScreen, openScreen } from './open-screen.ts';
 import { difference } from './picture.ts';
 import {
   COMPARED,
@@ -186,17 +186,22 @@ async function compare(
   };
 }
 
+export interface OpenedPicture {
+  page: Page;
+  picture: Picture;
+}
+
 /** Opens a page in a browser of its own for a picture. The caller closes it. */
 export async function openForPicture(
   browser: Browser,
   device: DeviceName,
-  { url, language, status, story, oneTheme }: Picture,
-): Promise<Page> {
-  const context = await browser.newContext({ ...DEVICES[device], locale: language });
+  picture: Picture,
+): Promise<OpenedPicture> {
+  const context = await browser.newContext({ ...DEVICES[device], locale: picture.language });
   const page = await context.newPage();
   await page.route((address) => address.protocol.startsWith('http'), waitForFonts);
-  await openScreen(page, { url, status, story, oneTheme });
-  return page;
+  await openScreen(page, picture);
+  return { page, picture };
 }
 
 /** `font-display: optional` skips a font that comes late, which on a busy machine is chance. `block` waits for it. */
@@ -212,15 +217,21 @@ async function waitForFonts(route: Route): Promise<void> {
 }
 
 /** Photographs a page once it stands still: two pictures in a row are the same, or it already looks as `expected`. Closes it. */
-export async function photograph(page: Page, expected?: Buffer): Promise<Buffer> {
+export async function photograph(
+  { page, picture }: OpenedPicture,
+  expected?: Buffer,
+): Promise<Buffer> {
+  const image = await onListedScreen(page, picture, () => stillPicture(page, expected));
+  await page.context().close();
+  return image;
+}
+
+async function stillPicture(page: Page, expected?: Buffer): Promise<Buffer> {
   let last: Buffer | undefined;
   for (let i = 0; i < MOST_PICTURES; i++) {
-    const picture = await screenshot(page);
-    if (expected?.equals(picture) || last?.equals(picture)) {
-      await page.context().close();
-      return picture;
-    }
-    last = picture;
+    const image = await screenshot(page);
+    if (expected?.equals(image) || last?.equals(image)) return image;
+    last = image;
   }
   throw new Error(`${page.url()} never stands still`);
 }
