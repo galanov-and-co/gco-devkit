@@ -144,6 +144,7 @@ const outlined = (colour: string): SamplePage => ({
   main: '<button type="button" class="y">{save}</button>',
   after: '<script>document.querySelector(".y").focus()</script>',
 });
+const LEAVES: SamplePage = { after: '<script>location.replace("/en/moved")</script>' };
 const moved = (space: number): SamplePage => ({ css: `button{margin-inline-start:${space}px}` });
 
 test.describe('pages', () => {
@@ -169,7 +170,18 @@ test.describe('pages', () => {
     const listed = (names: string[]) =>
       names.map((id) => `${id}: { path: /${id}, languages: [en] }\n`).join('') +
       'mirrored: { path: /mirrored, languages: [en, ar-XB] }\n';
-    const same = ['moved', 'recoloured', 'outlined', 'layers', 'broken', 'declared', 'excused'];
+    const same = [
+      'moved',
+      'recoloured',
+      'outlined',
+      'layers',
+      'broken',
+      'declared',
+      'excused',
+      'leaves',
+      'left',
+      'repaired',
+    ];
     const project = new Project(`screens: 'pages', languages: ['en', 'de']`, {
       ...site({
         '/moved': moved(0),
@@ -181,6 +193,9 @@ test.describe('pages', () => {
         '/excused': {},
         '/mirrored': {},
         '/removed': {},
+        '/leaves': {},
+        '/left': LEAVES,
+        '/repaired': LEAVES,
       }),
       'visual/screens.yaml': listed([...same, 'removed']),
       'visual/changes/old.yaml': '- { screens: ["*"], change: Everything, why: Older work }',
@@ -196,12 +211,16 @@ test.describe('pages', () => {
         '/excused': { css: 'h1{color:green}' },
         '/mirrored': { css: 'h1{color:blue}' },
         '/new': {},
+        '/leaves': LEAVES,
+        '/left': {},
+        '/repaired': {},
       }),
       'visual/checks.ts': settingsFile(`screens: 'pages', languages: ['en']`),
       'visual/screens.yaml': listed([...same, 'new']),
       'visual/changes/new.yaml': `
 - { screens: [declared/*], change: A second sentence, why: Asked for }
 - { screens: [mirrored], languages: [ar-XB], change: Only mirrored, why: Asked for }
+- { screens: [repaired], change: Has its own page again, why: Asked for }
 - { screens: [excused], languages: [ar-XB], change: Not in English, why: Asked for }
 - { screens: [moved/defualt], change: Moved, why: A typing mistake }
 - { screens: [new/default], change: Nothing to see, why: Forgotten }`,
@@ -243,6 +262,12 @@ test.describe('pages', () => {
     expect(report['Not compared']).toContain(
       'broken/default: phone en: /en/broken answers 404, not 200',
     );
+    expect(report['Not compared']).toContain(
+      'leaves/default: phone en: /en/leaves ends on /en/moved',
+    );
+    expect(report['Not compared']).toContain(
+      'left/default: phone en: on main, /en/left ends on /en/moved',
+    );
     const undeclared = [
       ...report['Changed, not declared']!.matchAll(/^- (\w+)\/default, up to (\d+) pixels/gm),
     ];
@@ -264,6 +289,7 @@ test.describe('pages', () => {
       /- mirrored\/default, up to \d+ pixels, "Only mirrored"/,
     );
     expect(report['New: look at each']).toContain('- new/default');
+    expect(report['New: look at each']).toContain('- repaired/default');
     expect(report['Removed']).toContain('- removed/default');
     expect(report['Removed']).toContain('- language de');
     expect(report['Declared, but nothing changed']).toContain('new.yaml: Nothing to see');

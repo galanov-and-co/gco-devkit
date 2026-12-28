@@ -7,6 +7,10 @@ export interface PlantedPage extends SamplePage {
 
 const late = (script: string) => `<script>setTimeout(()=>{${script}},150)</script>`;
 
+/** Runs a script only at the listed address, because the sample pages answer every address with the same page. */
+const moveTo = (script: string) => `if(location.pathname==="/"){${script}}`;
+const MOVED = /^doesn't open: \/ ends on \/page\.2$/;
+
 /** A picture that is black at the top and white at the bottom. */
 const HALF_WHITE =
   '.x{block-size:400px;background-image:linear-gradient(#000 50%,#fff 50%);display:flex;align-items:end}';
@@ -63,6 +67,27 @@ const READABLE = overlapped('#111');
 
 /** One mistake per page. */
 export const PLANTED: Record<string, PlantedPage> = {
+  'moved by a script while it loads': {
+    finds: /^doesn't open: \/ ends on \/page\.2\?from=here$/,
+    head: `<script>${moveTo('location.replace("/page.2?from=here")')}</script>`,
+  },
+  'moved by a script a little later': {
+    finds: MOVED,
+    after: late(moveTo('location.assign("/page.2")')),
+  },
+  'moved by a script without loading a page': {
+    finds: MOVED,
+    after: late(moveTo('history.pushState(null,"","/page.2")')),
+  },
+  'moved by its head': {
+    finds: MOVED,
+    after: `<script>${moveTo('document.head.insertAdjacentHTML("beforeend",\'<meta http-equiv="refresh" content="0;url=/page.2">\')')}</script>`,
+  },
+  // The check ends the animation itself, once the page is open.
+  'moved when an animation ends': {
+    finds: MOVED,
+    after: `<script>${moveTo('document.body.animate([],60000).onfinish=()=>location.assign("/page.2")')}</script>`,
+  },
   'missing file': {
     finds: /^missing file: 404 \/gone\.css/,
     head: '<link rel="stylesheet" href="/gone.css">',
@@ -255,6 +280,9 @@ export const PLANTED: Record<string, PlantedPage> = {
 
 /** What looks like a mistake and is none. */
 export const GOOD: Record<string, SamplePage> = {
+  'a query and a hash that the page sets itself': {
+    after: late('history.replaceState(null,"","/?step=2#limit")'),
+  },
   'text on the dark part of a picture': {
     css: `${HALF_WHITE} .x{align-items:start} .x p{color:#fff}`,
     main: '<div class="x"><p>{sentence}</p></div>',
