@@ -31,7 +31,8 @@ export default {
     'eslint-plugin-astro',
     'eslint-plugin-jsx-a11y',
     'eslint-plugin-svelte',
-    // `pnpm mode:ssr` installs it for a peer range; knip reports an entry for a package that isn't there
+    // Installed by `pnpm mode:ssr`. Knip counts it as used only while wrangler declares it as a peer, up to 4.171, and
+    // until then prints a hint to remove this entry: keep it, a later wrangler needs it.
     ...Object.keys(devDependencies).filter((name) => name === '@cloudflare/workers-types'),
   ],
 } satisfies KnipConfig;

@@ -136,9 +136,10 @@ function preflightLines(result: CommandResult): string[] {
   return result.stdout.split('\n').filter((line) => line.startsWith('[0/7]'));
 }
 
+/** Every file a switch writes, and the catalog its install reads, which no switch may change. */
 async function snapshot(website: string): Promise<Record<string, string | null>> {
   const files: Record<string, string | null> = {};
-  for (const file of SWITCH_WRITES) {
+  for (const file of [...SWITCH_WRITES, '../../pnpm-workspace.yaml']) {
     const full = path.join(website, file);
     files[file] = existsSync(full) ? await readFile(full, 'utf-8') : null;
   }
@@ -696,9 +697,17 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
             const lint = await runCommand('pnpm', ['lint:all'], { cwd: extra, timeout: SWITCH_TIMEOUT });
             succeeded(lint, `(xiii) lint:all in ${mode} mode`);
             // knip runs last, exits 0 on a config entry it doesn't need, and only prints a hint. This website has no
-            // generated API client yet, so that one hint is right; an entry for a package it lacks would add another.
-            expect(lint.output, `(xiii) knip hints in ${mode} mode`).toContain(
-              'Configuration hints (1)\nsrc/generated/**  Remove from knip.config.ts → ignore (no matches)',
+            // generated API client yet, so the first hint is right. The second comes from a wrangler that declares
+            // workers-types as a peer, up to 4.171: once the scaffold's wrangler is later, knip needs the entry and this
+            // goes red. Then remove `workersTypes`.
+            const generated = 'src/generated/** Remove from knip.config.ts → ignore (no matches)';
+            const workersTypes = '@cloudflare/workers-types Remove from knip.config.ts → ignoreDependencies';
+            const hints = lint.output
+              .split('\n')
+              .filter((line) => line.includes('Remove from knip.config.ts'))
+              .map((line) => line.trim().replace(/\s+/g, ' '));
+            expect(hints, `(xiii) knip hints in ${mode} mode`).toEqual(
+              mode === 'static' ? [generated] : [generated, workersTypes],
             );
           };
           await lintAll('static');

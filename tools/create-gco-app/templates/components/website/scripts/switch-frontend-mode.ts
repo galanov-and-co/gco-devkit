@@ -182,7 +182,7 @@ async function switchDependencies(mode: Mode): Promise<void> {
     await writePackageJson(applyDependencyChange(pkg, install, remove));
   }
 
-  await installDependencyChange(install, remove, runPnpm, undo);
+  await installDependencyChange({ install, remove }, runPnpm, undo);
 }
 
 /** Step 3: Write frontend-mode.ts, src/i18n/server-t.ts and the status in visual/screens.yaml for the mode. */

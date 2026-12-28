@@ -317,8 +317,10 @@ describe('the OG route wrapper', () => {
  * the install when there is one, and fails when it fails (gco-devkit#1558).
  */
 describe('installDependencyChange', () => {
-  const SSR_INSTALL = ['@astrojs/cloudflare@catalog:', '@cloudflare/workers-types@catalog:'];
-  const SSR_REMOVE = ['workers-og'];
+  const SSR_CHANGE = {
+    install: ['@astrojs/cloudflare@catalog:', '@cloudflare/workers-types@catalog:'],
+    remove: ['workers-og'],
+  };
 
   let undone = 0;
   const undo = (): Promise<void> => {
@@ -343,7 +345,7 @@ describe('installDependencyChange', () => {
 
   it('runs `pnpm peers check` after the install', async () => {
     const { calls, run } = recorder();
-    await installDependencyChange(SSR_INSTALL, SSR_REMOVE, run, undo);
+    await installDependencyChange(SSR_CHANGE, run, undo);
     expect(calls).toEqual([
       ['install', '--no-frozen-lockfile'],
       ['peers', 'check'],
@@ -353,13 +355,13 @@ describe('installDependencyChange', () => {
   it('runs peers check when nothing changed', async () => {
     // A switch re-run after a failed check has no dependency change left to make.
     const { calls, run } = recorder();
-    await installDependencyChange([], [], run, undo);
+    await installDependencyChange({ install: [], remove: [] }, run, undo);
     expect(calls).toEqual([['peers', 'check']]);
   });
 
   it('fails the switch with the next step when the peer check fails', async () => {
     const { run } = recorder((args) => args[0] === 'peers');
-    await expect(installDependencyChange(SSR_INSTALL, SSR_REMOVE, run, undo)).rejects.toThrow(
+    await expect(installDependencyChange(SSR_CHANGE, run, undo)).rejects.toThrow(
       new Error(PEERS_CHECK_FAILED),
     );
     // The install went through: the lockfile holds the change, so package.json keeps it.
@@ -368,7 +370,7 @@ describe('installDependencyChange', () => {
 
   it('undoes the package.json change and passes the failure through when the install fails', async () => {
     const { calls, run } = recorder((args) => args[0] === 'install');
-    await expect(installDependencyChange(SSR_INSTALL, SSR_REMOVE, run, undo)).rejects.toThrow(
+    await expect(installDependencyChange(SSR_CHANGE, run, undo)).rejects.toThrow(
       'Command failed with exit code 1: pnpm install --no-frozen-lockfile',
     );
     expect(calls).toEqual([['install', '--no-frozen-lockfile']]);

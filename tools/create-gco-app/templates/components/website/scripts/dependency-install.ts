@@ -189,8 +189,7 @@ export const PEERS_CHECK_FAILED =
  * lockfile and `node_modules` hold it.
  */
 export async function installDependencyChange(
-  install: readonly string[],
-  remove: readonly string[],
+  { install, remove }: { install: readonly string[]; remove: readonly string[] },
   runPnpm: RunPnpm,
   undo: () => Promise<void>,
 ): Promise<void> {
