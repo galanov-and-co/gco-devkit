@@ -1,5 +1,7 @@
 import type { KnipConfig } from 'knip';
 
+import { devDependencies } from './package.json';
+
 /** Finds files, exports and packages that nothing here uses. */
 export default {
   // Named only in a string or by a tool, so knip can't follow them.
@@ -29,5 +31,8 @@ export default {
     'eslint-plugin-astro',
     'eslint-plugin-jsx-a11y',
     'eslint-plugin-svelte',
+    // Installed by `pnpm mode:ssr`. Knip counts it as used only while wrangler declares it as a peer, up to 4.171, and
+    // until then prints a hint to remove this entry: keep it, a later wrangler needs it.
+    ...Object.keys(devDependencies).filter((name) => name === '@cloudflare/workers-types'),
   ],
 } satisfies KnipConfig;

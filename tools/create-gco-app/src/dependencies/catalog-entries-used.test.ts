@@ -8,7 +8,7 @@ import { parse } from 'yaml';
  * Every catalog entry has a consumer. The scaffold's `pnpm-workspace.yaml` carries the whole catalog, so a dead entry
  * is a version every product pins, audits and updates for nothing, and it can name a library the templates have left
  * (i18next, after the move to the shared message runtime). A consumer is a template manifest's `"<name>": "catalog:…"`
- * or a `<name>@catalog:…` spec that a script installs (the SSR adapter).
+ * or a name in the website's `mode-packages.json`, which its mode switch installs as `catalog:` (the SSR adapter).
  */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -36,8 +36,14 @@ function consumerText(): string {
 
 const TEXT = consumerText();
 
+/** The packages the website's mode switch installs, by mode. */
+const MODE_PACKAGES = JSON.parse(
+  readFileSync(path.join(TOOL, 'templates/components/website/scripts/mode-packages.json'), 'utf8'),
+) as Record<string, string[]>;
+const SWITCHED = new Set(Object.values(MODE_PACKAGES).flat());
+
 function consumed(name: string, protocol: string): boolean {
-  return TEXT.includes(`${JSON.stringify(name)}: "${protocol}"`) || TEXT.includes(`${name}@${protocol}`);
+  return TEXT.includes(`${JSON.stringify(name)}: "${protocol}"`) || (protocol === 'catalog:' && SWITCHED.has(name));
 }
 
 describe('catalog entries', () => {

@@ -4630,9 +4630,14 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
   // One run of each add on a catalog that suffices: the names it checks are exactly the names its writes use. A
   // `package.json` path whose names the check drops fails here. `add schema` writes no `package.json` and checks
   // postgres-migrate by name, its row's last value; a Go service bound to Postgres does too, and is covered by the raise
-  // and refusal rows instead.
+  // and refusal rows instead. `add website` also checks the names only its mode switch writes, that row's last value.
   it.each<[string, () => Promise<unknown>, () => Promise<unknown>, string[]?]>([
-    ['add website', noSetup, () => addComponent('website', 'web', { projectRoot: tmpDir })],
+    [
+      'add website',
+      noSetup,
+      () => addComponent('website', 'web', { projectRoot: tmpDir }),
+      ['@astrojs/cloudflare', '@cloudflare/workers-types', 'cf'],
+    ],
     ['add worker', noSetup, () => addComponent('worker', 'api', { projectRoot: tmpDir })],
     ['add mobile', noSetup, () => addComponent('mobile', 'app', { projectRoot: tmpDir })],
     [
@@ -4688,6 +4693,20 @@ describe("add keeps the project's catalog sufficient for the files it writes", (
 
     expect(result.catalogChanges).toEqual([{ name: '@cloudflare/vitest-plugin', range: plugin }]);
     expect((await catalogOf())['@cloudflare/vitest-plugin']).toBe(plugin);
+  });
+
+  it('writes every name the website\'s mode switch installs, at the scaffold value', async () => {
+    const names = ['@astrojs/cloudflare', '@cloudflare/workers-types', 'cf'];
+    const pins = await sources();
+    await writeCatalog((catalog) => {
+      for (const name of names) delete catalog[name];
+    });
+
+    const result = await addComponent('website', 'web', { projectRoot: tmpDir });
+
+    expect([...result.catalogChanges].sort((a, b) => (a.name < b.name ? -1 : 1))).toEqual(
+      names.map((name) => ({ name, range: pins[name]! })),
+    );
   });
 
   it('reports the lines a new host writes into the catalog', async () => {

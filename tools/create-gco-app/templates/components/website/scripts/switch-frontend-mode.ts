@@ -16,7 +16,7 @@
  *     `cloudflare:workers`; `--retarget-workers` does not bypass it (`./adapter-imports.ts`).
  *
  * Switch sequence (safe even if interrupted between steps):
- *  1. Install new dependencies
+ *  1. Install new dependencies; when the install fails, package.json is put back as it was
  *  2. Remove old dependencies, then run `pnpm peers check`, on every switch,
  *     with or without a change: the install exits 0 on an unmet peer, and the
  *     check fails the switch on it
@@ -146,22 +146,25 @@ async function runPnpm(args: string[]): Promise<void> {
   await execa('pnpm', args, { cwd: WEBSITE_ROOT, stdio: 'inherit' });
 }
 
+const PACKAGE_JSON = path.join(WEBSITE_ROOT, 'package.json');
+
 /** Reads and parses package.json from the website root. */
 async function readPackageJson(): Promise<PackageJson> {
-  const raw = await fs.readFile(path.join(WEBSITE_ROOT, 'package.json'), 'utf8');
-  return JSON.parse(raw) as PackageJson;
+  return JSON.parse(await fs.readFile(PACKAGE_JSON, 'utf8')) as PackageJson;
 }
 
 /** Writes package.json back to the website root. */
 async function writePackageJson(pkg: PackageJson): Promise<void> {
   const content = `${JSON.stringify(pkg, null, 2)}\n`;
-  await fs.writeFile(path.join(WEBSITE_ROOT, 'package.json'), content, 'utf8');
+  await fs.writeFile(PACKAGE_JSON, content, 'utf8');
 }
 
 /** Step 1 & 2: Install new deps, remove old deps. */
 async function switchDependencies(mode: Mode): Promise<void> {
-  const pkg = await readPackageJson();
+  const before = await fs.readFile(PACKAGE_JSON, 'utf8');
+  const pkg = JSON.parse(before) as PackageJson;
   const { install, remove } = resolveDependencyOperations(mode, pkg);
+  const undo = (): Promise<void> => fs.writeFile(PACKAGE_JSON, before, 'utf8');
 
   console.log(
     install.length > 0
@@ -173,16 +176,13 @@ async function switchDependencies(mode: Mode): Promise<void> {
       ? `[2/7] Removing dependencies: ${remove.join(', ')}`
       : '[2/7] Removing dependencies: no changes needed',
   );
-  if (install.length === 0 && remove.length === 0) {
-    await installDependencyChange(install, remove, runPnpm);
-    return;
-  }
-
   // The declarations go into package.json first, so a plain install resolves them against the unchanged workspace
   // catalog: `pnpm add <name>@catalog:` rewrites the catalog entry, and `pnpm remove` can rewrite catalog and lockfile.
-  await writePackageJson(applyDependencyChange(pkg, install, remove));
+  if (install.length > 0 || remove.length > 0) {
+    await writePackageJson(applyDependencyChange(pkg, install, remove));
+  }
 
-  await installDependencyChange(install, remove, runPnpm);
+  await installDependencyChange({ install, remove }, runPnpm, undo);
 }
 
 /** Step 3: Write frontend-mode.ts, src/i18n/server-t.ts and the status in visual/screens.yaml for the mode. */

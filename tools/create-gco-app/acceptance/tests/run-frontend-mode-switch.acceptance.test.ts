@@ -36,6 +36,10 @@
  *  |        | a published workers.dev host fails it, in each mode   |
  *  | (xii)  | website code importing `cloudflare:workers`: a switch |
  *  |        | to static is refused, flag or not, tree byte-identical|
+ *  | (xiii) | the catalog lacks a package SSR mode installs: the    |
+ *  |        | switch fails, tree byte-identical; `add website` then |
+ *  |        | writes it; the website it made switches, and passes   |
+ *  |        | lint:all in both modes                                |
  *
  * Every switch leaves exactly one config file. A `cloudflare.config.ts` answers only for the `development`, `staging`
  * and `production` modes, so the static env kept across a switch in the earlier `wrangler.toml`-only form of (v) has
@@ -55,6 +59,8 @@ import { existsSync } from 'node:fs';
 import { readFile, readlink, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { parseDocument } from 'yaml';
+import { addComponent } from '../../src/add.js';
 import {
   websiteDir,
   loadSharedScaffolds,
@@ -130,9 +136,10 @@ function preflightLines(result: CommandResult): string[] {
   return result.stdout.split('\n').filter((line) => line.startsWith('[0/7]'));
 }
 
+/** Every file a switch writes, and the catalog its install reads, which no switch may change. */
 async function snapshot(website: string): Promise<Record<string, string | null>> {
   const files: Record<string, string | null> = {};
-  for (const file of SWITCH_WRITES) {
+  for (const file of [...SWITCH_WRITES, '../../pnpm-workspace.yaml']) {
     const full = path.join(website, file);
     files[file] = existsSync(full) ? await readFile(full, 'utf-8') : null;
   }
@@ -653,6 +660,62 @@ describe('run — the website mode switch keeps Worker names [gco-devkit#229]', 
           }
         },
         { label: 'mode-switch-doctor' },
+      );
+    },
+    40 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    `(xiii) a website \`add website\` made switches to SSR where the catalog lacked its packages, and a switch whose install fails changes nothing (${gate.reason})`,
+    async () => {
+      await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          // A project whose catalog holds only what its files name: no package.json names these two in static mode.
+          const missing = ['@astrojs/cloudflare', 'cf'];
+          await edit(path.join(copy, 'pnpm-workspace.yaml'), (text) => {
+            const doc = parseDocument(text);
+            for (const name of missing) doc.deleteIn(['catalog', name]);
+            return doc.toString();
+          });
+
+          const website = path.join(copy, websiteDir(WEBSITE));
+          const before = await snapshot(website);
+          const failed = await switchMode(website, ['mode:ssr']);
+          expect(failed.exitCode, '(xiii) exit without the entries').toBe(1);
+          expect(failed.output, '(xiii) the failure').toContain('ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC');
+          expect(await snapshot(website), '(xiii) tree after the failed switch').toEqual(before);
+
+          const added = await addComponent('website', 'extra', { projectRoot: copy, skipInstall: true });
+          expect(added.catalogChanges.map(({ name }) => name).sort(), '(xiii) entries added').toEqual(missing);
+          succeeded(
+            await runCommand('pnpm', ['install', '--no-frozen-lockfile'], { cwd: copy, timeout: SWITCH_TIMEOUT }),
+            '(xiii) install',
+          );
+          const extra = path.join(copy, websiteDir('extra'));
+          const lintAll = async (mode: string): Promise<void> => {
+            const lint = await runCommand('pnpm', ['lint:all'], { cwd: extra, timeout: SWITCH_TIMEOUT });
+            succeeded(lint, `(xiii) lint:all in ${mode} mode`);
+            // knip runs last, exits 0 on a config entry it doesn't need, and only prints a hint. This website has no
+            // generated API client yet, so the first hint is right. The second comes from a wrangler that declares
+            // workers-types as a peer, up to 4.171: once the scaffold's wrangler is later, knip needs the entry and this
+            // goes red. Then remove `workersTypes`.
+            const generated = 'src/generated/** Remove from knip.config.ts → ignore (no matches)';
+            const workersTypes = '@cloudflare/workers-types Remove from knip.config.ts → ignoreDependencies';
+            const hints = lint.output
+              .split('\n')
+              .filter((line) => line.includes('Remove from knip.config.ts'))
+              .map((line) => line.trim().replace(/\s+/g, ' '));
+            expect(hints, `(xiii) knip hints in ${mode} mode`).toEqual(
+              mode === 'static' ? [generated] : [generated, workersTypes],
+            );
+          };
+          await lintAll('static');
+          succeeded(await switchMode(extra, ['mode:ssr']), '(xiii) mode:ssr in the added website');
+          expectOneConfig(extra, 'ssr', '(xiii) mode:ssr in the added website');
+          await lintAll('ssr');
+        },
+        { label: 'mode-switch-added-website' },
       );
     },
     40 * 60_000,
