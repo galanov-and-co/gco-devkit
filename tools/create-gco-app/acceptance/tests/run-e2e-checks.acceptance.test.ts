@@ -162,7 +162,7 @@ const PICKER_SMOKE_TESTS: Readonly<Record<string, readonly string[]>> = {
     'a search for germ leads with Deutsch, whose row moves to the German page and stores it',
     'one Escape closes it, focus returns to the trigger, and it reopens unfiltered',
     'mirrors, marks العربية current, and keeps each own name in its own direction',
-    'offers German once, and after its close no line shows and nothing is fetched',
+    'offers German once and moves nothing, and after its close no line shows and nothing is fetched',
     'its link moves to the German page and stores the choice',
     'opens and its Deutsch row links the German page',
     'opens as a scrolling bottom sheet with tall rows and the search in view',
