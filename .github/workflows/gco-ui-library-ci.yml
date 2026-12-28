@@ -65,11 +65,12 @@ jobs:
       - name: CSS lint
         run: pnpm run lint:css
 
-      - name: Code lint
-        run: pnpm run lint:code
-
+      # Before the code lint, whose errors on a renamed import don't name the import.
       - name: Type check
         run: pnpm run lint:types
+
+      - name: Code lint
+        run: pnpm run lint:code
 
       - name: Unused code
         run: pnpm run lint:unused
