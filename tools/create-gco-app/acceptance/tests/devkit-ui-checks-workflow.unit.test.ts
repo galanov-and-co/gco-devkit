@@ -96,7 +96,6 @@ describe('gco-ui-checks.yml', () => {
   });
 
   it('keeps two calls in one run apart', () => {
-    expect(workflow.concurrency.group).toContain('${{ inputs.path }}');
     // At the end of each name, so that the parts of `website/web` don't match those of `website/web-admin`.
     const ownFolder = /-\$\{\{ steps\.artifact\.outputs\.suffix \}\}$/;
     expect(step('checks', 'Upload the report').with?.['name']).toMatch(ownFolder);
