@@ -161,6 +161,7 @@ const PICKER_SMOKE_TESTS: Readonly<Record<string, readonly string[]>> = {
   'language-picker.e2e.test.ts': [
     'a search for germ leads with Deutsch, whose row moves to the German page and stores it',
     'one Escape closes it, focus returns to the trigger, and it reopens unfiltered',
+    'a search for arab, ArrowDown and Enter move to the Arabic page, right to left and translated',
     'mirrors, marks العربية current, and keeps each own name in its own direction',
     'offers German once and moves nothing, and after its close no line shows and nothing is fetched',
     'its link moves to the German page and stores the choice',

@@ -64,7 +64,7 @@ export interface Shape {
  * The two scaffolds. With two D1s create binds no worker, so `add binding` puts `api` in the cell of a worker bound
  * to two D1s, `jobs` in the one-D1 cell and leaves `edge` in the unbound one; `tenant` is a host of one class. `edge`
  * serves an area nested in `api`'s, and `jobs` has no public address. The mobile-only project renders the mobile
- * no-API cell and the no-HTTP-component `e2e` cell. The workers project runs first: the mobile-only project's packages
+ * no-API cell, and has no `e2e`. The workers project runs first: the mobile-only project's packages
  * are nearly a subset of its, so a release-age wait, if any, comes in the first.
  */
 export const SHAPES: readonly Shape[] = [
@@ -86,7 +86,7 @@ export const SHAPES: readonly Shape[] = [
     databases: {},
     bindings: {},
     durableObjects: [],
-    workspaces: ['e2e', 'mobile/app'],
+    workspaces: ['mobile/app'],
   },
 ];
 
@@ -115,7 +115,6 @@ const CELLS: readonly Cell[] = [
   { name: 'mobile with an API', renderedBy: (s) => has(s, 'mobile') && (has(s, 'worker') || has(s, 'go')) },
   { name: 'mobile with no API', renderedBy: (s) => has(s, 'mobile') && !has(s, 'worker') && !has(s, 'go') },
   { name: 'e2e with an HTTP component', renderedBy: hasHttp },
-  { name: 'e2e with no HTTP component', renderedBy: (s) => !hasHttp(s) },
 ];
 
 const ESLINT_CONFIG = /^eslint\.config\.(?:js|mjs|cjs|ts|mts|cts)(?:\.eta)?$/;
@@ -134,7 +133,7 @@ async function eslintConfigs(root: string, dir = root): Promise<string[]> {
 
 /**
  * What `shapes` leave unlinted: each template `eslint.config.*` whose component no shape renders (the root `e2e`
- * is in every project), and each render cell of {@link CELLS} no shape renders.
+ * comes with an HTTP component, a cell of its own), and each render cell of {@link CELLS} no shape renders.
  */
 export async function uncoveredCells(templatesDir: string, shapes: readonly Shape[]): Promise<string[]> {
   const problems: string[] = [];
@@ -174,7 +173,9 @@ export async function lintWorkspaces(projectDir: string): Promise<string[]> {
 
 /** Throws when `found` is empty or lacks one of the shape's expected workspaces. */
 export function requireExpectedWorkspaces(shape: Shape, found: readonly string[]): void {
-  if (found.length === 0) throw new Error(`${shape.name}: no workspace carries an ESLint config`);
+  if (found.length === 0) {
+    throw new Error(`${shape.name}: no workspace carries an ESLint config, expected ${shape.workspaces.join(', ')}`);
+  }
   const missing = shape.workspaces.filter((w) => !found.includes(w));
   if (missing.length > 0) throw new Error(`${shape.name}: expected lint workspaces missing: ${missing.join(', ')}`);
 }

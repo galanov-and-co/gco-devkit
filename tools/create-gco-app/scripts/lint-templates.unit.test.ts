@@ -102,10 +102,9 @@ describe('T1: uncoveredCells', () => {
     expect(await uncoveredCells(TEMPLATES, noArea)).toEqual(['worker with an API area: no shape renders it']);
   });
 
-  it('names the mobile no-API and the no-HTTP e2e cells without the mobile-only shape', async () => {
+  it('names the mobile no-API cell without the mobile-only shape', async () => {
     expect(await uncoveredCells(TEMPLATES, [workersShape])).toEqual([
       'mobile with no API: no shape renders it',
-      'e2e with no HTTP component: no shape renders it',
     ]);
   });
 
@@ -181,7 +180,7 @@ describe('T2: lintWorkspaces and requireExpectedWorkspaces', () => {
       requireExpectedWorkspaces(workersShape, found);
     }).not.toThrow();
     expect(() => {
-      requireExpectedWorkspaces(mobileOnly, ['e2e', 'mobile/app']);
+      requireExpectedWorkspaces(mobileOnly, ['mobile/app']);
     }).not.toThrow();
     expect(() => {
       requireExpectedWorkspaces(mobileOnly, []);
@@ -236,7 +235,7 @@ describe('T3: lintTemplates', () => {
         if (create.components.website?.length) await write('packages/ui-library');
         for (const name of [...workers, ...(create.durableObjects ?? [])]) await write(`edge/workers/${name}`);
         for (const name of create.components.mobile ?? []) await write(`mobile/${name}`, 'eslint.config.mjs');
-        await write('e2e');
+        if (create.components.website?.length) await write('e2e');
         bound.set(root, {});
         return { unboundComponents: [], openapiCodegenPending: false };
       },
@@ -346,7 +345,6 @@ describe('T3: lintTemplates', () => {
       'mobile-only: pnpm install --lockfile-only --ignore-scripts --reporter=append-only',
       'mobile-only: pnpm install --frozen-lockfile --reporter=append-only',
       'mobile-only: pnpm store path',
-      `mobile-only/e2e: ${lint}`,
       `mobile-only/mobile/app: ${lint}`,
     ]);
     expect(await exists(gateDir)).toBe(false);
@@ -395,14 +393,18 @@ describe('T3: lintTemplates', () => {
     });
   }
 
-  for (const omit of ['workers/edge/workers/edge', 'mobile-only/mobile/app']) {
+  for (const [omit, reason] of [
+    ['workers/edge/workers/edge', /expected lint workspaces missing/],
+    // The only workspace of its project that carries an ESLint config.
+    ['mobile-only/mobile/app', /no workspace carries an ESLint config/],
+  ] as const) {
     it(`fails naming ${omit}, and keeps its directory, when the render leaves it out`, async () => {
       const base = await tempDir();
       const { calls, logs, deps } = harness({ base, omit });
       expect(await lintTemplates(deps)).toBe(1);
       const failure = logs.join('\n');
       expect(failure).toContain(omit.slice(omit.indexOf('/') + 1));
-      expect(failure).toMatch(/expected lint workspaces missing/);
+      expect(failure).toMatch(reason);
       const kept = await readdir(base);
       expect(kept).toHaveLength(1);
       expect(failure).toContain(path.join(base, kept[0]!));

@@ -1,5 +1,4 @@
-packages:
-  - e2e
+packages: []
 
 allowBuilds:
   core-js: true
@@ -12,6 +11,12 @@ allowBuilds:
   # @galanov-and-co/config-eslint orders imports through in every component.
   unrs-resolver: true
   workerd: true
+
+# `@playwright/cli` ships an agent skill, which pnpm offers for approval after every
+# install. No project uses it, so it is refused here.
+permissions:
+  '@playwright/cli':
+    skills: false
 
 catalog:
 <% for (const [name, version] of Object.entries(it.dependencies.catalog)) { -%>

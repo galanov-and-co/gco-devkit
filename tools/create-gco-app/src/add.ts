@@ -97,6 +97,7 @@ import {
 } from './scaffold/project-files/worker-bindings.js';
 import { planClassModules, writesClassModule } from './scaffold/project-files/host-classes.js';
 import { ensureLanguageUiParagraph } from './scaffold/project-files/readme-languages.js';
+import { bringsE2e, e2eCatalogNames, renderE2ePackage } from './scaffold/project-files/e2e-package.js';
 import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.js';
 import { bringsUiLibrary, uiLibraryCatalogNames, writeUiLibrary } from './scaffold/project-files/ui-library.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
@@ -777,8 +778,10 @@ export async function addComponent(
   // refuses would refuse after them too.
   const namedCatalogs = hasMobileComponent([component]) ? MOBILE_ONLY_CATALOGS : [];
   await assertNamedCatalogsComplete(projectRoot, namedCatalogs);
+  const bringsSuite = bringsE2e(projectRoot, manifest.spec.components, allComponentsAfterAdd);
   const catalogPlan = await checkedCatalogPlan(projectRoot, [
     ...(await componentCatalogNames(component, context)),
+    ...(bringsSuite ? await e2eCatalogNames(context) : []),
     ...(await rootCatalogNames(projectRoot, component, context)),
     ...(bringsLibrary ? await uiLibraryCatalogNames() : []),
     ...(gooseVersionDatabases.length > 0 ? [POSTGRES_MIGRATE] : []),
@@ -810,7 +813,9 @@ export async function addComponent(
     }
 
     let smokeTest: AddComponentResult['smokeTest'];
-    if (!(options.skipSmokeTest ?? false)) {
+    // The suite's own smoke test already covers the whole component list.
+    if (bringsSuite) componentFiles.push(...(await renderE2ePackage(projectRoot, context)));
+    else if (!(options.skipSmokeTest ?? false)) {
       componentFiles.push(...(await writeWorkerSmokeTest(projectRoot, component, context)));
       smokeTest = await updateSmokeTest(projectRoot, manifest.spec.components, context);
     }

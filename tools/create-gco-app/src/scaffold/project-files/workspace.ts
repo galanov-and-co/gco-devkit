@@ -35,7 +35,7 @@ async function readOrCreateWorkspaceDoc(wsPath: string): Promise<yaml.Document> 
   return yaml.parseDocument('packages: []\n');
 }
 
-async function appendWorkspacePackage(wsPath: string, packagePath: string): Promise<void> {
+async function appendWorkspacePackage(wsPath: string, packagePath: string, first = false): Promise<void> {
   const doc = await readOrCreateWorkspaceDoc(wsPath);
 
   let packages = doc.get('packages');
@@ -50,7 +50,10 @@ async function appendWorkspacePackage(wsPath: string, packagePath: string): Prom
   );
 
   if (!existing.includes(packagePath)) {
-    packageSeq.add(new yaml.Scalar(packagePath));
+    // An empty project's list is written `[]`, which would keep its one-line form as it grows.
+    packageSeq.flow = false;
+    if (first) packageSeq.items.unshift(new yaml.Scalar(packagePath));
+    else packageSeq.add(new yaml.Scalar(packagePath));
   }
 
   await writeFile(wsPath, doc.toString(), 'utf-8');
@@ -64,10 +67,12 @@ async function appendWorkspacePackage(wsPath: string, packagePath: string): Prom
 export async function updateWorkspacePackage(
   projectRoot: string,
   packagePath: string,
+  { first = false }: { first?: boolean } = {},
 ): Promise<void> {
   await appendWorkspacePackage(
     path.join(projectRoot, 'pnpm-workspace.yaml'),
     packagePath,
+    first,
   );
 }
 

@@ -1917,17 +1917,14 @@ export function scenarioCheckMatrix(scenario: Scenario): RunTierCheck[] {
     checks.push({ id: `lefthook:${hook}`, family: 'lefthook', check: hook });
   }
 
-  // e2e — the Playwright smoke workspace is emitted for scenarios with an HTTP
-  // component (website/worker/go); a mobile-only project has no HTTP target,
-  // so the smoke run is not claimed there. format/lint ride along on every
-  // scenario that emits the e2e workspace. The run row is `test:e2e:smoke` (the
-  // tagged subset `run-e2e-checks` executes), not the full `test:e2e`.
+  // e2e — the Playwright workspace comes with a component that serves something it can test (`servesE2e`). The run row
+  // is `test:e2e:smoke` (the tagged subset `run-e2e-checks` executes), not the full `test:e2e`.
   const hasHttp = scenario.components.some((c) => c.type !== 'mobile');
   if (hasHttp) {
     checks.push({ id: 'e2e:test:e2e:smoke', family: 'e2e', check: 'test:e2e:smoke' });
+    checks.push({ id: 'e2e:format:check', family: 'e2e', check: 'format:check' });
+    checks.push({ id: 'e2e:lint:code', family: 'e2e', check: 'lint:code' });
   }
-  checks.push({ id: 'e2e:format:check', family: 'e2e', check: 'format:check' });
-  checks.push({ id: 'e2e:lint:code', family: 'e2e', check: 'lint:code' });
 
   return checks;
 }

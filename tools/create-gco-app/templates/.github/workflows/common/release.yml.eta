@@ -4,8 +4,8 @@
 <% /* A Postgres database package is released for its migration image. */ -%>
 <% const shippedPaths = [...(it.components || []).filter((c) => c.type !== 'mobile').map((c) => c.path), ...postgresDatabases.map((db) => db.path)]; -%>
 <% const shippedGate = shippedPaths.map((p) => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')").join(' ||\n      '); -%>
-<% /* A mobile app ships no archive or image, so a project of mobile apps alone has no artifact jobs. */ -%>
-<% const shipsArtifacts = shippedPaths.length > 0 || mobileComponents.length === 0; -%>
+<% /* A mobile app or a D1 ships no archive or image, so a project of those alone, or of nothing yet, has no artifact jobs. */ -%>
+<% const shipsArtifacts = shippedPaths.length > 0; -%>
 name: Common - Release
 
 # Trigger on every push to main. Release-please only creates/updates PRs and GitHub releases —
