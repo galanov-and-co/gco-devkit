@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.5.1...ui-checks-v0.6.0) (2026-12-28)
+
+
+### Features
+
+* **ui-checks:** let a declared change name its languages ([#2273](https://github.com/galanov-and-co/gco-devkit/issues/2273)) ([8143321](https://github.com/galanov-and-co/gco-devkit/commit/8143321aa4f44343aec713271bae284a98d0febd))
+
+
+### Bug Fixes
+
+* **ui-checks:** give the change file to copy for an undeclared change ([#2266](https://github.com/galanov-and-co/gco-devkit/issues/2266)) ([7ebb14b](https://github.com/galanov-and-co/gco-devkit/commit/7ebb14b34e1163051700497925b865d52567bda5))
+
 ## [0.5.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.5.0...ui-checks-v0.5.1) (2026-12-28)
 
 
