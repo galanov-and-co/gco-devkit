@@ -167,7 +167,8 @@ test.describe('pages', () => {
 
   test('every kind of change is reported once, joined from two machines', async ({ page }) => {
     const listed = (names: string[]) =>
-      names.map((id) => `${id}: { path: /${id}, languages: [en] }\n`).join('');
+      names.map((id) => `${id}: { path: /${id}, languages: [en] }\n`).join('') +
+      'mirrored: { path: /mirrored, languages: [en, ar-XB] }\n';
     const same = ['moved', 'recoloured', 'outlined', 'layers', 'broken', 'declared', 'excused'];
     const project = new Project(`screens: 'pages', languages: ['en', 'de']`, {
       ...site({
@@ -178,6 +179,7 @@ test.describe('pages', () => {
         '/broken': {},
         '/declared': {},
         '/excused': {},
+        '/mirrored': {},
         '/removed': {},
       }),
       'visual/screens.yaml': listed([...same, 'removed']),
@@ -192,12 +194,15 @@ test.describe('pages', () => {
         '/layers': layers('page, base'),
         '/declared': { main: '<p>{name}</p>' },
         '/excused': { css: 'h1{color:green}' },
+        '/mirrored': { css: 'h1{color:blue}' },
         '/new': {},
       }),
       'visual/checks.ts': settingsFile(`screens: 'pages', languages: ['en']`),
       'visual/screens.yaml': listed([...same, 'new']),
       'visual/changes/new.yaml': `
 - { screens: [declared/*], change: A second sentence, why: Asked for }
+- { screens: [mirrored], languages: [ar-XB], change: Only mirrored, why: Asked for }
+- { screens: [excused], languages: [ar-XB], change: Not in English, why: Asked for }
 - { screens: [moved/defualt], change: Moved, why: A typing mistake }
 - { screens: [new/default], change: Nothing to see, why: Forgotten }`,
     });
@@ -244,6 +249,7 @@ test.describe('pages', () => {
     expect(undeclared.map(([, id]) => id).sort()).toEqual([
       'excused',
       'layers',
+      'mirrored',
       'moved',
       'outlined',
       'recoloured',
@@ -253,10 +259,15 @@ test.describe('pages', () => {
     expect(report['Changed as declared: look at each']).toMatch(
       /- declared\/default, up to \d+ pixels, "A second sentence"/,
     );
+    // Declared only for right-to-left, so the same change in English still fails.
+    expect(report['Changed as declared: look at each']).toMatch(
+      /- mirrored\/default, up to \d+ pixels, "Only mirrored"/,
+    );
     expect(report['New: look at each']).toContain('- new/default');
     expect(report['Removed']).toContain('- removed/default');
     expect(report['Removed']).toContain('- language de');
     expect(report['Declared, but nothing changed']).toContain('new.yaml: Nothing to see');
+    expect(report['Declared, but nothing changed']).toContain('new.yaml: Not in English');
     expect(existsSync(join(project.folder, '.visual/report/moved-default-phone-en.png'))).toBe(
       true,
     );

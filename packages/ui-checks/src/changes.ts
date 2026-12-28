@@ -5,9 +5,18 @@ import { parse } from 'yaml';
 /** A visual change somebody meant to make, from a file in `visual/changes/`. */
 export interface Change {
   screens: string[];
+  /** Only the pictures in these languages. Without it, all of them. */
+  languages?: string[];
   change: string;
   why: string;
   file: string;
+}
+
+/** What a declaration can name. */
+export interface Known {
+  screens: string[];
+  /** The languages of the pictures. */
+  languages: string[];
 }
 
 const filesIn = (visual: string | undefined) => {
@@ -24,7 +33,7 @@ const filesIn = (visual: string | undefined) => {
 export function readChanges(
   visual: string,
   mainVisual: string | undefined,
-  ids: string[],
+  known: Known,
 ): { changes: Change[]; problems: string[] } {
   const old = new Set(filesIn(mainVisual));
   const changes: Change[] = [];
@@ -36,17 +45,27 @@ export function readChanges(
       continue;
     }
     for (const entry of entries as Partial<Change>[]) {
-      const { screens, change, why } = entry ?? {};
+      const { screens, languages, change, why } = entry ?? {};
       if (!Array.isArray(screens) || !screens.length || !change || !why) {
         problems.push(`${file}: every entry needs a list of screens, change and why`);
         continue;
       }
+      if (languages !== undefined && (!Array.isArray(languages) || !languages.length)) {
+        problems.push(`${file}: languages has to be a list, such as [en]`);
+        continue;
+      }
       problems.push(
         ...screens
-          .filter((pattern) => !ids.some((id) => covers(pattern, id)))
+          .filter((pattern) => !known.screens.some((id) => covers(pattern, id)))
           .map((pattern) => `${file}: there is no screen ${pattern}`),
+        ...(languages ?? [])
+          .filter((language) => !known.languages.includes(language))
+          .map(
+            (language) =>
+              `${file}: no picture is compared in ${language}, only in ${known.languages.join(', ')}`,
+          ),
       );
-      changes.push({ screens, change, why, file });
+      changes.push({ screens, ...(languages && { languages }), change, why, file });
     }
   }
   return { changes, problems };
@@ -56,5 +75,9 @@ export function readChanges(
 const covers = (pattern: string, id: string): boolean =>
   pattern === id || pattern === '*' || id.startsWith(`${pattern.replace(/\/\*$/, '')}/`);
 
-export const findChange = (changes: Change[], id: string): Change | undefined =>
-  changes.find(({ screens }) => screens.some((pattern) => covers(pattern, id)));
+/** The change declared for a screen's pictures in one language. */
+export const findChange = (changes: Change[], id: string, language: string): Change | undefined =>
+  changes.find(
+    ({ screens, languages }) =>
+      screens.some((pattern) => covers(pattern, id)) && (languages?.includes(language) ?? true),
+  );

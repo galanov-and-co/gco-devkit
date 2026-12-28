@@ -37,7 +37,10 @@ function start() {
     report.onTestEnd(
       { title } as TestCase,
       {
-        annotations: [note(COMPARED, { screen, view, order }), note(RESULT, result)],
+        annotations: [
+          note(COMPARED, { screen, view, order, language: view?.split(' ')[1] }),
+          note(RESULT, result),
+        ],
         attachments: [
           ...pictures.map((picture) => attach(picture, 'image/png', picture)),
           ...pictures.flatMap((picture) =>
@@ -129,7 +132,7 @@ it('gives the change file to copy on the page of a GitHub run, with every change
   const declare = (content: string) => {
     mkdirSync('changes', { recursive: true });
     writeFileSync('changes/new.yaml', content);
-    return readChanges('.', undefined, screens);
+    return readChanges('.', undefined, { screens, languages: ['en'] });
   };
   expect(declare(file!).problems).toEqual([
     'new.yaml: every entry needs a list of screens, change and why',
@@ -138,7 +141,54 @@ it('gives the change file to copy on the page of a GitHub run, with every change
     file!.replace('change:', 'change: Blue button').replace('why:', 'why: Brand'),
   );
   expect(filled.problems).toEqual([]);
-  expect(screens.filter((screen) => !findChange(filled.changes, screen))).toEqual([]);
+  expect(screens.filter((screen) => !findChange(filled.changes, screen, 'en'))).toEqual([]);
+});
+
+it('names the languages in that file for a screen that changed only in some', () => {
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const { report, ended, compared, printed } = start();
+  compared('home/default: phone ar-XB', ['a'], 900);
+  compared('home/default: desktop ar-XB', ['b'], 800);
+  ended('home/default: phone en', 0, { kind: 'same' });
+  compared('terms/default: phone ar-XB', ['c'], 700);
+  compared('terms/default: phone en', ['d'], 600);
+  compared('help/default: phone ar-XB', ['e'], 500);
+  ended('help/default: phone en', 0, { kind: 'declared', pixels: 9, places: ['f'], change: 'x' });
+  report.onEnd();
+
+  const [error] = printed().filter((line) => line.startsWith('::'));
+  expect(error!.replaceAll('%0A', '\n').split('\n\n')[1]).toBe(`- change:
+  why:
+  languages:
+    - ar-XB
+  screens:
+    - home/default
+    - help/default
+- change:
+  why:
+  screens:
+    - terms/default
+`);
+});
+
+it('counts the language of a picture that could not be taken as not changed', () => {
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const { report, compared, printed } = start();
+  compared('home/default: phone ar-XB', ['a'], 900);
+  report.onTestEnd(
+    { title: 'home/default: phone en' } as TestCase,
+    {
+      annotations: [
+        note(COMPARED, { screen: 'home/default', view: 'phone en', order: 1, language: 'en' }),
+      ],
+      attachments: [],
+      error: { message: 'Error: answers 404' },
+    } as unknown as TestResult,
+  );
+  report.onEnd();
+  expect(printed().find((line) => line.startsWith('::'))).toContain('languages:%0A    - ar-XB');
 });
 
 it('says nothing about declaring when a page only failed to open', () => {
