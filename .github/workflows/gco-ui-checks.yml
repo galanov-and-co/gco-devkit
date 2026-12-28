@@ -39,10 +39,8 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
-# Keyed on the folder too, so the calls of one run don't cancel each other.
-concurrency:
-  group: ui-checks-${{ inputs.path }}-${{ github.ref }}
-  cancel-in-progress: true
+# No `concurrency` group: a repository can require this check, and a cancelled run would block the merge
+# (gco-issue-reference.yml says how). A website's CI has a group of its own, which cancels this one with it.
 
 jobs:
   # No heavy-CI gate, on purpose: a layout mistake nobody sees before the merge costs more than the run. Drafts skip it.

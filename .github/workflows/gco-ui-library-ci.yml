@@ -26,13 +26,12 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
 
-concurrency:
-  group: ui-library-${{ inputs.library-path }}-${{ github.ref }}
-  cancel-in-progress: true
+# No `concurrency` group: a repository can require these checks, and a cancelled run would block the merge
+# (gco-issue-reference.yml says how).
 
 jobs:
   quality:
-    name: Quality Gates
+    name: Library Quality Gates
     # runner-class: fleet — the job owns its route; callers pass no runner argument.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # No CI history yet. The budget of a website's Lint job, which runs the same tools on more files.
@@ -77,7 +76,7 @@ jobs:
 
   # On drafts this workflow skips its own jobs.
   ui-checks:
-    name: UI Checks
+    name: Library UI Checks
     needs: quality
     uses: ./.github/workflows/gco-ui-checks.yml
     with:

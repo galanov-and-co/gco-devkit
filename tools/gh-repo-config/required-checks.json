@@ -255,8 +255,8 @@
     "                                        whose run was cancelled, or that found no runner, waits until a re-run.",
     "                                        REGISTERED 2026-12-27 on the owner's approval of the same day",
     "                                        (galanov-and-co/gco-portfolio#257).",
-    "  ci / Quality Gates                    gco-ui-library only: ui-library-ci.yml's one call of gco-ui-library-ci.yml.",
-    "  ci / UI Checks / UI Checks (1)        Its `pull_request:` trigger has no path filter, unlike every other",
+    "  ci / Library Quality Gates            gco-ui-library only: ui-library-ci.yml's one call of gco-ui-library-ci.yml.",
+    "  ci / Library UI Checks / UI Checks (1) Its `pull_request:` trigger has no path filter, unlike every other",
     "                                        library's, so both report on every pull request. The browser checks run",
     "                                        on one machine; a second one adds a context `(2)` and has to be added",
     "                                        here. The repository turns on GitHub's auto-merge for its release pull",
@@ -371,8 +371,8 @@
       "secret-scan / Secret Scan",
       "checks / Project Standards Check",
       "issue-reference / Issue Reference",
-      "ci / Quality Gates",
-      "ci / UI Checks / UI Checks (1)"
+      "ci / Library Quality Gates",
+      "ci / Library UI Checks / UI Checks (1)"
     ]
   }
 }

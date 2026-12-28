@@ -582,11 +582,14 @@ const NO_GROUP_BY_DESIGN = [
   "gco-doctor.yml",
   "gco-issue-reference.yml",
   "gco-secret-scan.yml",
+  "gco-ui-checks.yml",
+  "gco-ui-library-ci.yml",
 ];
 
 /**
- * Derived, never listed: every composed context `<caller job> / <job name>` in
- * `tools/gh-repo-config/required-checks.json` names a reusable job by its `name:`.
+ * Derived, never listed: every composed context in `tools/gh-repo-config/required-checks.json` is
+ * `<caller job> / <job name>`, and names a reusable job by its `name:`. A job that calls a reusable of ours adds
+ * ` / <job name>` of that one, and a matrix ends the name with its values in brackets.
  */
 async function requiredCheckReusables(): Promise<string[]> {
   const record = JSON.parse(
@@ -595,23 +598,34 @@ async function requiredCheckReusables(): Promise<string[]> {
       "utf8",
     ),
   ) as { repos: Record<string, string[]> };
-  const jobNames = new Set(
-    Object.values(record.repos)
-      .flat()
-      .filter((context) => context.includes(" / "))
-      .map((context) => context.split(" / ")[1]),
+  const jobsOf = async (file: string) =>
+    Object.values(asRecord(asRecord(await readWorkflow(file))?.["jobs"]) ?? {}).map(asRecord);
+  const files = new Set<string>();
+  const follow = async (candidates: string[], names: string[]): Promise<boolean> => {
+    if (names.length === 0) return true;
+    let found = false;
+    for (const file of candidates) {
+      for (const job of await jobsOf(file)) {
+        if (job?.["name"] !== names[0]) continue;
+        const called = /^\.\/\.github\/workflows\/(.+)$/.exec(String(job?.["uses"]))?.[1];
+        // A job that calls another reusable reports nothing itself, only through that one.
+        if ((called !== undefined) !== names.length > 1) continue;
+        if (!(await follow(called ? [called] : [], names.slice(1)))) continue;
+        files.add(file);
+        found = true;
+      }
+    }
+    return found;
+  };
+  const reusables = await workflowFiles("gco-");
+  const contexts = new Set(
+    Object.values(record.repos).flat().filter((context) => context.includes(" / ")),
   );
-  const files: string[] = [];
-  for (const file of await workflowFiles("gco-")) {
-    const jobs = asRecord(asRecord(await readWorkflow(file))?.["jobs"]) ?? {};
-    if (
-      Object.values(jobs).some((job) =>
-        jobNames.has(String(asRecord(job)?.["name"])),
-      )
-    )
-      files.push(file);
+  for (const context of contexts) {
+    const names = context.split(" / ").slice(1).map((name) => name.replace(/ \([^)]*\)$/, ""));
+    expect(await follow(reusables, names), `no reusable reports ${context}`).toBe(true);
   }
-  return files.sort();
+  return [...files].sort();
 }
 
 /** Every `concurrency` a workflow declares: `<file>` at workflow level, `<file>#<job>` per job. */
@@ -730,6 +744,7 @@ describe("gco-* reusables behind a required check — no concurrency group", () 
       "tools/create-gco-app/templates/.github/workflows/common/gco-doctor.yml.eta",
       "tools/create-gco-app/templates/.github/workflows/common/issue-reference.yml",
       "tools/create-gco-app/templates/.github/workflows/common/secret-scan.yml.eta",
+      "tools/create-gco-app/templates/.github/workflows/ui-library/ci.yml.eta",
     ]);
     expect(
       grouped,
