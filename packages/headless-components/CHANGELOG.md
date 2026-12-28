@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.1.1...headless-components-v0.2.0) (2026-12-28)
+
+
+### Features
+
+* **headless-components:** leave a gap between a button and its menu ([#2259](https://github.com/galanov-and-co/gco-devkit/issues/2259)) ([700782d](https://github.com/galanov-and-co/gco-devkit/commit/700782d2e7a076dc3d75e3cbf6011ec440f26195))
+
 ## [0.1.1](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.1.0...headless-components-v0.1.1) (2026-12-28)
 
 
