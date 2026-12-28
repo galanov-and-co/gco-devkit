@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.6.0...ui-checks-v0.6.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ui-checks:** fail for a page that moves to another address ([#2275](https://github.com/galanov-and-co/gco-devkit/issues/2275)) ([1749785](https://github.com/galanov-and-co/gco-devkit/commit/1749785599dcff79fbb585f58bfdb57d601eee30))
+
 ## [0.6.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.5.1...ui-checks-v0.6.0) (2026-12-28)
 
 
