@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.4.1...ui-checks-v0.5.0) (2026-12-28)
+
+
+### Features
+
+* **ui-checks:** show the report as one page with its pictures ([#2249](https://github.com/galanov-and-co/gco-devkit/issues/2249)) ([65105d5](https://github.com/galanov-and-co/gco-devkit/commit/65105d5f0ed3b0af131c0b58c76eb7a924d6be32))
+
 ## [0.4.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.4.0...ui-checks-v0.4.1) (2026-12-27)
 
 
