@@ -493,31 +493,6 @@ describe('createProject — full create (all component types)', () => {
     ).toBe(false);
   });
 
-  it('always creates the e2e/ directory at the project root', async () => {
-    const targetDir = makeTargetDir();
-    tempDirs.push(targetDir);
-
-    await createProject({
-      projectName: 'my-product',
-      org: 'test-org',
-      domain: 'my-product.dev',
-      targetDir,
-      components: {},
-      databases: {},
-      install: false,
-      git: false,
-    });
-
-    expect(await dirExists(path.join(targetDir, 'e2e'))).toBe(true);
-    expect(await fileExists(path.join(targetDir, 'e2e', 'package.json'))).toBe(true);
-    expect(await fileExists(path.join(targetDir, 'e2e', 'playwright.config.ts'))).toBe(true);
-    expect(await fileExists(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts'))).toBe(true);
-    const smoke = await readFile(path.join(targetDir, 'e2e', 'smoke.e2e.test.ts'), 'utf8');
-    expect(smoke).toContain(
-      "test.skip('no HTTP components selected for smoke coverage', () => undefined);",
-    );
-  });
-
   it('creates website/main/ directory', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1144,7 +1119,7 @@ describe('createProject — website-only', () => {
     ).toBe(false);
   });
 
-  it('always creates e2e-ci.yml workflow', async () => {
+  it('creates the e2e-ci.yml workflow for a website', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1226,7 +1201,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(parsed).toBeTruthy();
   });
 
-  it('only contains root-owned e2e when no components are requested', async () => {
+  it('contains no package when no components are requested', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
@@ -1243,10 +1218,9 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     // Assert the `packages:` LIST, not the whole file — the file also carries a
-    // catalog, whose entries can contain these substrings. With no components the workspace has only
-    // the root-owned `e2e` package.
-    const packages = (parseYaml(content) as { packages?: string[] }).packages ?? [];
-    expect(packages).toEqual(['e2e']);
+    // catalog, whose entries can contain these substrings.
+    const { packages } = parseYaml(content) as { packages?: string[] };
+    expect(packages).toEqual([]);
   });
 
   // gco-devkit#1172: every component type lints with ESLint 10, whose minimatch 10

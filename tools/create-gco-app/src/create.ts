@@ -6,7 +6,7 @@
  * 2. Create target dir
  * 3. Build the root template context
  * 4. Write root manifest (package.json + .gco.spec.json)
- * 5. Scaffold root files from templates/root/ (including e2e/)
+ * 5. Scaffold root files from templates/root/ (including e2e/, where a component serves something it can test)
  * 6. Write initial assembled config files
  * 7. Add DB resources (before components, so compose wiring sees them)
  * 8. Add components via addComponent() — each go component runs
@@ -57,7 +57,9 @@ import type { TokenSecretSpec } from './manifest/token-secret.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { manifestCatalogNames } from './scaffold/catalog-names.js';
+import { E2E_DIR, servesE2e } from './scaffold/project-files/e2e-package.js';
 import { RELEASE_DEPS_SCRIPT, renderWorkflows } from './scaffold/project-files/workflows.js';
+import { updateWorkspacePackage } from './scaffold/project-files/workspace.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
 import { assertDatabaseName, firstSchemaFor } from './scaffold/postgres-schemas.js';
@@ -281,6 +283,7 @@ async function scaffoldRoot(targetDir: string, context: TemplateContext): Promis
     if (path.basename(relPath) === '.gitkeep') continue;
     if (ROOT_SKIP_ALWAYS.has(relPath)) continue;
     if (relPath.startsWith('packages/openapi/') && !hasOpenapiConsumer) continue;
+    if (relPath.startsWith(`${E2E_DIR}/`) && !servesE2e(context.components)) continue;
 
     const destRelPath = templateDestPath(relPath);
     const srcPath = path.join(rootTemplateDir, relPath);
@@ -309,7 +312,7 @@ async function scaffoldRoot(targetDir: string, context: TemplateContext): Promis
 // ─── Initial config files (assembled, not from templates) ────────────────────
 
 async function writeInitialConfigs(targetDir: string, context: TemplateContext): Promise<void> {
-  // pnpm-workspace.yaml: the `e2e` package, the rulings every project carries, and of the default catalog only what the
+  // pnpm-workspace.yaml: the rulings every project carries, and of the default catalog only what the
   // manifests written so far name and what the `catalog:` overrides point at. Every component and database added after
   // this brings its own packages, catalog entries, named catalogs, overrides, peer allowances and build approvals,
   // through the code `add` runs, so a project holds the same entries whichever command brought each part.
@@ -324,6 +327,7 @@ async function writeInitialConfigs(targetDir: string, context: TemplateContext):
     components: [],
   });
   await writeFile(path.join(targetDir, 'pnpm-workspace.yaml'), workspaceContent, 'utf-8');
+  if (servesE2e(context.components)) await updateWorkspacePackage(targetDir, E2E_DIR, { first: true });
 
   // compose.yaml — base structure (traefik only, no includes, no website services)
   const composeTemplatePath = path.join(TEMPLATES_DIR, 'root', 'compose.yaml.eta');
@@ -735,7 +739,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   const { cloudflareTokenSecret } = options;
   await writeRootManifest(targetDir, { projectName, org, domain, i18n, cloudflareTokenSecret }, rootContext);
 
-  // 5. Scaffold root files (includes e2e/ subtree)
+  // 5. Scaffold root files (with the e2e/ subtree where a component serves something it can test)
   await scaffoldRoot(targetDir, rootContext);
 
   // 6. Write initial assembled config files

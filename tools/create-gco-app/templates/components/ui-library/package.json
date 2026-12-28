@@ -69,6 +69,7 @@
     "globals": "catalog:",
     "knip": "catalog:",
     "lightningcss": "catalog:",
+    "playwright-core": "catalog:",
     "postcss-html": "catalog:",
     "prettier": "catalog:",
     "prettier-plugin-astro": "catalog:",

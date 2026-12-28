@@ -16,6 +16,7 @@ import {
   unmarkedWorkflowError,
   workflowMarkProblem,
 } from '../../generated/workflow.js';
+import { servesE2e } from './e2e-package.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../../templates');
@@ -61,13 +62,15 @@ function shouldRenderCommonWorkflow(
 ): boolean {
   // The staging deploy release.yml dispatches: rendered exactly when release.yml's
   // `shipsArtifacts` emits its `deploy-staging` job (a non-mobile component or a Postgres
-  // database ships, or no mobile app is present at all).
+  // database ships).
   if (fileName === 'deploy-staging.yml.eta') {
-    const ships =
+    return (
       components.some((component) => component.type !== 'mobile') ||
-      databases.some((database) => database.type === 'postgres');
-    return ships || !hasMobileComponent(components);
+      databases.some((database) => database.type === 'postgres')
+    );
   }
+  // It runs `e2e/`, which a project that serves nothing does not have.
+  if (fileName === 'e2e-ci.yml.eta') return servesE2e(components);
   if (fileName === 'openapi-ci.yml.eta') {
     const present = componentTypesPresent(components);
     return present.go || present.worker;

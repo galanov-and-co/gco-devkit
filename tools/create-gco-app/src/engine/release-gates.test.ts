@@ -286,9 +286,9 @@ async function renderJobs(set: ComponentSet, mutate: (yaml: string) => string = 
   return (await renderWorkflow(set, mutate)).jobs;
 }
 
-/** Whether the product has a component that is not a mobile app, or no mobile app at all. */
+/** Whether the product has a component that is not a mobile app; no set here holds a Postgres database. */
 function shipsArtifacts(set: ComponentSet): boolean {
-  return set.components.some((c) => c.type !== 'mobile') || !set.components.some((c) => c.type === 'mobile');
+  return set.components.some((c) => c.type !== 'mobile');
 }
 
 /**
@@ -308,7 +308,7 @@ function table(
     const label = `[${released.map((c) => c.path).join(', ')}]`;
     outcomes.push(`${label} ${simulate(jobs, releaseOf(released.map((c) => c.path)), ended)}`);
     const shipped = released.filter((c) => c.type !== 'mobile').map((c) => c.path);
-    // A product of mobile apps alone renders no artifact jobs at all.
+    // A product of mobile apps alone, or of nothing yet, renders no artifact jobs at all.
     const artifacts = !shipsArtifacts(set) ? 'absent' : shipped.length > 0 ? JSON.stringify(shipped) : 'skipped';
     // A D1 is migrated when the release names a worker that binds it, or the D1's own path, by exact path. D1
     // paths are not release packages, so among these subsets only a binding worker starts a migration.

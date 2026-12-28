@@ -110,6 +110,31 @@ test.describe('the picker by keyboard alone @smoke', () => {
     await expect(search(page)).toHaveValue('');
     await expect(visibleRows(page)).toHaveCount(total);
   });
+
+  test('a search for arab, ArrowDown and Enter move to the Arabic page, right to left and translated', async ({
+    page,
+  }) => {
+    const main = page.locator('main');
+    const arabicScript = /\p{Script=Arabic}/u;
+    await page.goto(at('en/'));
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await expect(main).not.toHaveText(arabicScript);
+    await trigger(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(picker(page)).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(search(page)).toBeFocused();
+    await page.keyboard.type('arab');
+    const first = visibleRows(page).first();
+    await expect(first).toHaveAttribute('hreflang', 'ar');
+    await page.keyboard.press('ArrowDown');
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(at('ar/'));
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(main).toHaveText(arabicScript);
+  });
 });
 
 test.describe('the picker on a right-to-left page @smoke', () => {

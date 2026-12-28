@@ -435,9 +435,14 @@ describe('addComponent — a second website rebases the first', () => {
       git: false,
       seedWiki: false,
     });
+    // The starter an older scaffold wrote into a project that served nothing; such a project has no e2e/ now.
     const smokePath = path.join(projectRoot, SMOKE_TEST);
-    const empty = await readText(smokePath);
-    expect(empty).toContain('test.skip(');
+    const empty = `import { test } from '@playwright/test';
+
+test.skip('no HTTP components selected for smoke coverage', () => undefined);
+`;
+    await mkdir(path.dirname(smokePath));
+    await writeFile(smokePath, empty, 'utf-8');
 
     expect((await addComponent('go', 'server', { projectRoot, skipGoModTidy: true })).smokeTest).toBe('updated');
     expect(await readText(smokePath)).toContain("request.get('/server/health')");
@@ -573,7 +578,7 @@ describe('addComponent — a second website rebases the first', () => {
     // starter test. Reporting a path that is not there — or worse, throwing the
     // way the re-render list does — would be a failure invented by the tool.
     await addComponent('website', 'main', { projectRoot: tmpDir });
-    expect(await fileExists(path.join(tmpDir, 'e2e', 'smoke.e2e.test.ts'))).toBe(false);
+    await rm(path.join(tmpDir, 'e2e', 'smoke.e2e.test.ts'));
 
     const result = await addComponent('website', 'admin', { projectRoot: tmpDir });
 

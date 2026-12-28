@@ -64,6 +64,7 @@
 <% if (it.hasComponentType.worker || it.hasComponentType.go) { -%>
     "orval": "catalog:",
 <% } -%>
+    "playwright-core": "catalog:",
     "tsx": "catalog:",
     "vitest": "catalog:"
   },

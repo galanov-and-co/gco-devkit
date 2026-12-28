@@ -87,9 +87,9 @@ export function registerCreate(program: Command): void {
         process.exit(1);
       }
 
-      const isNonInteractive = Boolean(
-        opts.org && opts.domain && hasAnyComponent(opts),
-      );
+      // Everything on the command line, or no terminal to ask the rest on: a prompt there reads the end of the input
+      // and leaves, with nothing created. A project with no component needs none named then.
+      const isNonInteractive = Boolean(opts.org && opts.domain && hasAnyComponent(opts)) || process.stdin.isTTY !== true;
 
       let projectName: string;
       let org: string;
@@ -101,16 +101,18 @@ export function registerCreate(program: Command): void {
       let d1Names: string[];
       let postgresNames: string[];
 
-      if (isNonInteractive && !projectNameArg) {
+      const missing = missingValues(projectNameArg, opts);
+      if (isNonInteractive && missing.length > 0) {
         p.log.error(
-          'Project name is required in non-interactive mode. Usage: create-gco-app create <project-name> --org ... --domain ... --website ...',
+          `Nothing created: missing ${missing.join(', ')}. ` +
+            'Usage: create-gco-app create <project-name> --org <org> --domain <domain> [--website <name> ...]',
         );
         process.exit(1);
       }
 
-      if (isNonInteractive && projectNameArg) {
+      if (isNonInteractive) {
         // Non-interactive mode: all values from CLI flags
-        projectName = projectNameArg;
+        projectName = projectNameArg!;
         org = opts.org!;
         domain = opts.domain!;
         websiteNames = opts.website ?? [];
@@ -471,6 +473,15 @@ function collectI18n(value: string, previous: true | string[]): true | string[] 
 /** Collector for repeatable options (commander calls this once per flag). */
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
+}
+
+/** What `create` cannot do without and the command line does not give, as the user would type it. */
+function missingValues(projectName: string | undefined, opts: CliOptions): string[] {
+  return [
+    ...(projectName ? [] : ['<project-name>']),
+    ...(opts.org ? [] : ['--org']),
+    ...(opts.domain ? [] : ['--domain']),
+  ];
 }
 
 function hasAnyComponent(opts: CliOptions): boolean {

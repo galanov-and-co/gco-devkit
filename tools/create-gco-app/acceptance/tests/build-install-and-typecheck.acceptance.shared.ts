@@ -101,6 +101,7 @@ import {
   type Scenario,
 } from '../harness/index.js';
 import { bindingEnvName } from '../../src/manifest/bindings.js';
+import { servesE2e } from '../../src/scaffold/project-files/e2e-package.js';
 
 // ─── Per-scenario workspace discovery ────────────────────────────────────────
 
@@ -155,8 +156,8 @@ interface D1Database {
 /**
  * Derive the build work items for a scenario. Pure function of the scenario
  * shape — mirrors the scaffolder's path conventions (website `website/<n>`,
- * worker `edge/workers/<n>`, d1 `edge/d1/<n>`, go `server/<n>`, e2e always
- * `e2e`). With `family`, only that family's items.
+ * worker `edge/workers/<n>`, d1 `edge/d1/<n>`, go `server/<n>`, the suite
+ * `e2e` where `servesE2e` holds). With `family`, only that family's items.
  */
 function workItemsFor(
   scenario: Scenario,
@@ -170,16 +171,18 @@ function workItemsFor(
   const goComponents: GoComponent[] = [];
   const d1Databases: D1Database[] = [];
 
-  // e2e — emitted for EVERY scenario (even root-only). Its tsconfig includes
+  // e2e — emitted where a component serves something it can test. Its tsconfig includes
   // `**/*.ts`; `helpers/e2e-helpers.ts` is an always-present source.
-  tsWorkspaces.push({
-    family: 'e2e',
-    id: 'e2e',
-    relDir: 'e2e',
-    script: 'lint:tsc',
-    mutationTarget: 'helpers/e2e-helpers.ts',
-    needsClients: false,
-  });
+  if (servesE2e(scenario.components)) {
+    tsWorkspaces.push({
+      family: 'e2e',
+      id: 'e2e',
+      relDir: 'e2e',
+      script: 'lint:tsc',
+      mutationTarget: 'helpers/e2e-helpers.ts',
+      needsClients: false,
+    });
+  }
 
   for (const comp of scenario.components) {
     if (comp.type === 'website') {
@@ -539,7 +542,7 @@ export function registerBuildChecks(family: BuildFamily): void {
     for (const scenario of buildScenarios) {
       const { tsWorkspaces, goComponents, d1Databases } = workItemsFor(scenario, family);
       const hostCallers = hostCallersFor(scenario, family);
-      // `root-only` has no component: only the `e2e` file registers anything under it.
+      // `root-only` has no component: only the `e2e` file registers anything under it, its install check.
       const items = tsWorkspaces.length + goComponents.length + d1Databases.length + hostCallers.length;
       if (family !== 'e2e' && items === 0) continue;
 
@@ -876,10 +879,10 @@ export function registerBuildChecks(family: BuildFamily): void {
         d1Count += d1Databases.length;
       }
       // Thresholds set to the OBSERVED counts on the 2-scenario shared set:
-      //  - root-only: 1 e2e ts ws, 0 go, 0 d1
+      //  - root-only: 0 ts ws, 0 go, 0 d1
       //  - full-multi-stack: 1 e2e + 2 website + 3 worker (2 HTTP, 1 host) +
       //    2 mobile + 2 d1 ts ws = 10 ts, 2 go, 2 d1
-      // Total: 11 ts / 2 go / 2 d1 — thresholds set one below to stay stable.
+      // Total: 10 ts / 2 go / 2 d1.
       expect(tsCount).toBeGreaterThanOrEqual(10);
       expect(goCount).toBeGreaterThanOrEqual(2);
       expect(d1Count).toBeGreaterThanOrEqual(2);

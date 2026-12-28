@@ -514,6 +514,13 @@ describe('structure — mobile structural (mobile-only, create + add) [structure
         ).toEqual([]);
       });
 
+      it('ships no e2e package and no e2e workflow: it serves nothing they can test', async () => {
+        const projectDir = get().projectDir;
+        expect(await scaffoldHas(projectDir, 'e2e')).toBe(false);
+        expect(await scaffoldHas(projectDir, '.github/workflows/e2e-ci.yml')).toBe(false);
+        expect([...(await workspacePackageDirs(projectDir)).values()]).toEqual(['mobile/app']);
+      });
+
       it('mobile "app" — per-instance CI, release, workspace, identity, hooks', async () => {
         await assertMobileInstance(get(), 'app');
       });

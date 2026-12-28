@@ -29,12 +29,14 @@ vi.mock('../create.js', async (importOriginal) => ({
   ),
 }));
 
-// The command's prompts and spinner print nothing here: only its parsing is under test.
+// The command's prompts and spinner print nothing here, and no component is picked: only its parsing is under test.
 vi.mock('@clack/prompts', () => ({
   intro: vi.fn(),
   outro: vi.fn(),
   cancel: vi.fn(),
   isCancel: vi.fn(() => false),
+  text: vi.fn(() => Promise.resolve('asked')),
+  multiselect: vi.fn(() => Promise.resolve([])),
   spinner: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
   log: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
@@ -266,5 +268,73 @@ describe('create, on a scaffold whose release-deps.txt are not written', () => {
       vi.mocked(p.log.warn).mockClear();
       await rm(project, { recursive: true, force: true });
     }
+  });
+});
+
+describe('create for a project with no component', () => {
+  let project: string;
+  const terminal = process.stdin.isTTY;
+  beforeAll(async () => {
+    project = await mkdtemp(path.join(tmpdir(), 'cga-create-empty-'));
+  });
+  afterEach(() => {
+    process.stdin.isTTY = terminal;
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+  afterAll(async () => {
+    await rm(project, { recursive: true, force: true });
+  });
+
+  /** Run the command with standard input a terminal or not; its exit is an error naming the code. */
+  async function create(isTTY: boolean, ...args: string[]): Promise<void> {
+    process.stdin.isTTY = isTTY;
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`exit ${String(code)}`);
+    });
+    const program = new Command();
+    program.exitOverride();
+    registerCreate(program);
+    await program.parseAsync(['create', ...args, '--no-install', '--no-git'], { from: 'user' });
+  }
+
+  it('creates it without a terminal, and asks nothing', async () => {
+    await create(false, project, '--org', 'o', '--domain', 'd.dev');
+
+    expect(p.multiselect).not.toHaveBeenCalled();
+    expect(createProject).toHaveBeenCalledOnce();
+    expect(vi.mocked(createProject).mock.calls[0]![0]).toMatchObject({
+      projectName: project,
+      org: 'o',
+      domain: 'd.dev',
+      components: { website: undefined, worker: undefined, go: undefined, mobile: undefined },
+      databases: { d1: undefined, postgres: undefined },
+    });
+  });
+
+  it('asks for the components on a terminal', async () => {
+    await create(true, project, '--org', 'o', '--domain', 'd.dev');
+
+    expect(p.multiselect).toHaveBeenCalledOnce();
+    expect(createProject).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the name', [], '<project-name>, --org, --domain'],
+    ['the org', ['app', '--domain', 'd.dev'], '--org'],
+    ['the domain, with a component', ['app', '--org', 'o', '--website', 'main'], '--domain'],
+  ])('without a terminal and without %s, exits 1 naming what is missing', async (_what, args, missing) => {
+    await expect(create(false, ...args)).rejects.toThrow('exit 1');
+
+    expect(p.log.error).toHaveBeenCalledWith(expect.stringContaining(`Nothing created: missing ${missing}. `));
+    expect(p.text).not.toHaveBeenCalled();
+    expect(createProject).not.toHaveBeenCalled();
+  });
+
+  it('asks for a missing org on a terminal', async () => {
+    await create(true, project, '--domain', 'd.dev', '--website', 'main');
+
+    expect(p.text).toHaveBeenCalledOnce();
+    expect(vi.mocked(createProject).mock.calls[0]![0].org).toBe('asked');
   });
 });
