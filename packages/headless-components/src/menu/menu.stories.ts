@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 
-import { menu } from './menu.ts';
+import { attachMenu } from './menu.ts';
 import './menu.css';
 import './menu.stories.css';
 
@@ -29,7 +29,7 @@ ${items ? popup(id, { label, items }) : ''}`;
  *
  * It is ours because the lightest libraries that pass our checks are about 20 times as heavy.
  *
- * **HTML it expects**, before `menu(button)` runs:
+ * **HTML it expects**, before `attachMenu(button)` runs:
  *
  * - a `button` whose `popovertarget` names the menu
  * - the menu: `popover role="menu"`, with an `aria-label`
@@ -44,7 +44,7 @@ const meta = {
     const story = document.createElement('div');
     story.innerHTML = `<button type="button" popovertarget="${id}-menu">${label}</button>${popup(`${id}-menu`, { label, items })}`;
     // Storybook puts the returned element on the page first.
-    queueMicrotask(() => menu(story.querySelector('button')!));
+    queueMicrotask(() => attachMenu(story.querySelector('button')!));
     return story;
   },
   args: { label: 'Actions' },
@@ -86,13 +86,13 @@ export const LongList: Story = {
   args: { items: Array.from({ length: 40 }, (_, i) => ({ label: `Version ${i + 1}` })) },
 };
 
-/** For the tests: `menu` runs again on the same button, as after a page transition. */
+/** For the tests: `attachMenu` runs again on the same button, as after a page transition. */
 export const CalledTwice: Story = {
   ...OneLevel,
   tags: ['!dev', '!autodocs'],
   render: (args, context) => {
     const story = meta.render(args, context);
-    queueMicrotask(() => menu(story.querySelector('button')!));
+    queueMicrotask(() => attachMenu(story.querySelector('button')!));
     return story;
   },
 };

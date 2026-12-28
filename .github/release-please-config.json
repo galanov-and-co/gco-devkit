@@ -71,6 +71,7 @@
     "packages/headless-components": {
       "release-type": "node",
       "component": "headless-components",
+      "bump-minor-pre-major": true,
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["packages/headless-components/.storybook", "packages/headless-components/tests"]
     },

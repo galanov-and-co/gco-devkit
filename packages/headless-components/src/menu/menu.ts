@@ -12,9 +12,9 @@
  * </div>
  * ```
  */
-export function menu(trigger: HTMLElement): void {
+export function attachMenu(trigger: HTMLElement): void {
   const root = menuOf(trigger);
-  if (!root) throw new Error('menu: popovertarget must name the menu that the button opens');
+  if (!root) throw new Error('attachMenu: popovertarget must name the menu that the button opens');
   if (done.has(trigger)) return;
 
   const openers = new Map([[root, trigger]]);
