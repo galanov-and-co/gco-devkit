@@ -1,5 +1,12 @@
 # Changelog
 
+## [13.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.1.0...create-gco-app-v13.1.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **create-gco-app:** repair add website and the shared e2e tests ([#2248](https://github.com/galanov-and-co/gco-devkit/issues/2248)) ([f7f46e1](https://github.com/galanov-and-co/gco-devkit/commit/f7f46e167464c8477f5c3db1cbc0641d1c2f3652))
+
 ## [13.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v13.0.0...create-gco-app-v13.1.0) (2026-12-27)
 
 
