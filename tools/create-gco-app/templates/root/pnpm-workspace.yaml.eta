@@ -103,7 +103,3 @@ minimumReleaseAgeExclude:
   # names and its parent, and re-run the install once the window has passed,
   # never changing the catalog.
   - '@galanov-and-co/*'
-  # The website template's move of SSR mode to `cloudflare.config.ts` and `cf`
-  # (gco-devkit#2067): `cf` 1.2.0 is the first release whose `engines` admit the
-  # Node the shared CI setup installs.
-  - 'cf@1.2.0'
