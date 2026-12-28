@@ -5,25 +5,24 @@
  * can import it without the scaffold's dependencies.
  */
 
+import modePackages from './mode-packages.json';
 import type { Mode } from './worker-names.ts';
 
-const ASTRO_CLOUDFLARE_PACKAGE = '@astrojs/cloudflare';
-const ASTRO_CLOUDFLARE_SSR_SPEC = '@astrojs/cloudflare@catalog:';
-const CLOUDFLARE_WORKERS_TYPES_PACKAGE = '@cloudflare/workers-types';
-const CLOUDFLARE_WORKERS_TYPES_SSR_SPEC = '@cloudflare/workers-types@catalog:';
-const CF_PACKAGE = 'cf';
-const CF_SSR_SPEC = 'cf@catalog:';
 /** No website declares the Vite plugin: the adapter brings it. A website scaffolded before adapter 15 declares it. */
 const CLOUDFLARE_VITE_PLUGIN_PACKAGE = '@cloudflare/vite-plugin';
-/** The build-time OG renderer (`src/og/endpoints/static.ts`), which both modes run. */
-const OG_RENDERER_SPECS = ['satori@catalog:', 'satori-html@catalog:', '@resvg/resvg-js@catalog:'];
+
+/** `mode-packages.json`'s names as the specs a switch installs. */
+const catalogSpecs = (names: readonly string[]): string[] =>
+  names.map((name) => `${name}@catalog:`);
 
 /**
  * Returns the list of dependencies to install and remove for the given mode.
  *
- * Every install is a `catalog:` spec. A bare spec becomes a `pnpm add` of whatever the registry serves, outside the
- * catalog the scaffold's security floors and Renovate manage. wrangler is retained as a workspace devDependency in
- * both modes (other workspaces use it through `catalog:`), so neither mode removes it.
+ * Every install is a name in `mode-packages.json`, which `create-gco-app add website` reads too, so that the project's
+ * catalog holds each one before a switch needs it. Every install is a `catalog:` spec. A bare spec becomes a `pnpm add`
+ * of whatever the registry serves, outside the catalog the scaffold's security floors and Renovate manage. wrangler is
+ * retained as a workspace devDependency in both modes (other workspaces use it through `catalog:`), so neither mode
+ * removes it.
  *
  * SSR mode installs `cf` beside the adapter: `pnpm deploy:<env>` and the shared deploy run `cf deploy --prebuilt`, and
  * the mode switch reads `cloudflare.config.ts` with its `@cloudflare/config`. Static mode deploys with wrangler and
@@ -37,24 +36,13 @@ export function getDependencyChanges(mode: Mode): { install: string[]; remove: s
   if (mode === 'ssr') {
     return {
       // workers-types is installed beside the adapter, from the catalog, so its peer range matches wrangler's.
-      install: [
-        ASTRO_CLOUDFLARE_SSR_SPEC,
-        CF_SSR_SPEC,
-        CLOUDFLARE_WORKERS_TYPES_SSR_SPEC,
-        ...OG_RENDERER_SPECS,
-      ],
+      install: catalogSpecs([...modePackages.ssr, ...modePackages.both]),
       remove: ['workers-og', CLOUDFLARE_VITE_PLUGIN_PACKAGE],
     };
   }
   return {
-    install: [...OG_RENDERER_SPECS],
-    remove: [
-      'workers-og',
-      CLOUDFLARE_VITE_PLUGIN_PACKAGE,
-      ASTRO_CLOUDFLARE_PACKAGE,
-      CF_PACKAGE,
-      CLOUDFLARE_WORKERS_TYPES_PACKAGE,
-    ],
+    install: catalogSpecs(modePackages.both),
+    remove: ['workers-og', CLOUDFLARE_VITE_PLUGIN_PACKAGE, ...modePackages.ssr],
   };
 }
 
@@ -195,13 +183,25 @@ export const PEERS_CHECK_FAILED =
  * the check exits 1 on it, so the switch fails here instead of at the build
  * (gco-devkit#1558). It runs with no change too: a switch run again after a
  * failed check has nothing left to install, and must not complete on the skew.
+ *
+ * An install that fails calls `undo`, which puts back the package.json the switch changed for it: declarations pnpm
+ * could not install would fail every later install too. A failed peers check keeps the change, because by then the
+ * lockfile and `node_modules` hold it.
  */
 export async function installDependencyChange(
   install: readonly string[],
   remove: readonly string[],
   runPnpm: RunPnpm,
+  undo: () => Promise<void>,
 ): Promise<void> {
-  if (install.length > 0 || remove.length > 0) await runPnpm(dependencyPnpmArgs(install));
+  if (install.length > 0 || remove.length > 0) {
+    try {
+      await runPnpm(dependencyPnpmArgs(install));
+    } catch (error) {
+      await undo();
+      throw error;
+    }
+  }
   try {
     await runPnpm(['peers', 'check']);
   } catch {

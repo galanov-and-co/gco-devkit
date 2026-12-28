@@ -1,9 +1,9 @@
 /**
  * The default-catalog names in the `package.json` files an `add` writes or edits, read before it writes them, so its
  * catalog check (`planCatalog`) runs before anything is written. A component's or database's `package.json` counts
- * every name it holds as the add leaves it; the root and `packages/openapi` files count only the entries the add
- * writes (`rootCatalogNames`). Named catalogs (`catalog:expo`, `catalog:mobile`) keep their own rules and are not
- * read here.
+ * every name it holds as the add leaves it, and a website's also those its mode switch adds later; the root and
+ * `packages/openapi` files count only the entries the add writes (`rootCatalogNames`). Named catalogs (`catalog:expo`,
+ * `catalog:mobile`) keep their own rules and are not read here.
  */
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -33,17 +33,28 @@ export function writtenCatalogNames(pkg: string): string[] {
   return [...names];
 }
 
-/** The names a new component's `package.json` holds; none for a component type that writes none (go). */
+/** A website's list of the packages `pnpm mode:ssr` and `pnpm mode:static` install, which the switch reads too. */
+const MODE_PACKAGES = 'scripts/mode-packages.json';
+
+/**
+ * The names a new component's `package.json` holds, and those its own scripts write into it later: a website's mode
+ * switch installs each of `MODE_PACKAGES` as `catalog:`. None for a component type that writes neither (go).
+ */
 export async function componentCatalogNames(
   component: Component,
   context: TemplateContext,
 ): Promise<string[]> {
-  const template = (await componentTemplateFiles(component.type, componentParts(component))).get(
-    'package.json.eta',
-  );
-  return template === undefined
-    ? []
-    : writtenCatalogNames(await renderTemplate(template, context));
+  const files = await componentTemplateFiles(component.type, componentParts(component));
+  const template = files.get('package.json.eta');
+  const modePackages = files.get(MODE_PACKAGES);
+  const switched =
+    modePackages === undefined
+      ? {}
+      : (JSON.parse(await readFile(modePackages, 'utf-8')) as Record<string, string[]>);
+  return [
+    ...(template === undefined ? [] : writtenCatalogNames(await renderTemplate(template, context))),
+    ...Object.values(switched).flat(),
+  ];
 }
 
 /** The names a new database's `package.json` holds. */

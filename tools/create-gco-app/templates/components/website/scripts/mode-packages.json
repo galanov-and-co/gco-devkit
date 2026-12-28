@@ -1,0 +1,4 @@
+{
+  "ssr": ["@astrojs/cloudflare", "cf", "@cloudflare/workers-types"],
+  "both": ["satori", "satori-html", "@resvg/resvg-js"]
+}

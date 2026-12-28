@@ -1,5 +1,7 @@
 import type { KnipConfig } from 'knip';
 
+import { devDependencies } from './package.json';
+
 /** Finds files, exports and packages that nothing here uses. */
 export default {
   // Named only in a string or by a tool, so knip can't follow them.
@@ -29,5 +31,7 @@ export default {
     'eslint-plugin-astro',
     'eslint-plugin-jsx-a11y',
     'eslint-plugin-svelte',
+    // `pnpm mode:ssr` installs it for a peer range; knip reports an entry for a package that isn't there
+    ...Object.keys(devDependencies).filter((name) => name === '@cloudflare/workers-types'),
   ],
 } satisfies KnipConfig;
