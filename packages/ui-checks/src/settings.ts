@@ -63,6 +63,9 @@ export const branchSide = (checks: Checks): Side => ({
   visual: 'visual',
 });
 
+/** The commit of `main` that `build-main` prepared. */
+export const comparedCommit = () => readFileSync(join(MAIN, 'commit'), 'utf8');
+
 /** What `build-main` prepared: `undefined` if `main` has no checks yet, so every screen is new. */
 export function mainSide(): Side | undefined {
   if (!existsSync(join(MAIN, 'commit')))

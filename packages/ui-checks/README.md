@@ -163,7 +163,8 @@ A listed address counts only for the page that answers it, so list one also for 
 `src/pages/500.astro` out: it stands for a failing server and has no address with a language, so the check skips it. If
 the styles name a font on purpose that visitors have, list it in `systemFonts`.
 
-`.visual/report/page-check.md` lists each problem once, with the pages and views that have it.
+`.visual/report/page-check.md` lists each problem once, with the pages and views that have it, and so does
+[the report page](#the-report-page).
 
 **Before a launch,** open every page in every language: `UI_CHECKS_LANGUAGES=all pnpm visual:check`.
 
@@ -190,6 +191,15 @@ pixels in red), the biggest first, and names the other views and pages that have
 lists what `main` has and the branch dropped: pages, languages and themes. Look at the declared and new ones too: a
 declaration also covers what you didn't mean to change. "Not compared" lists the pages that didn't open, and errors
 outside the pages, such as a server that didn't start.
+
+## The report page
+
+`.visual/ui-checks.html` shows the results of both checks with their pictures, in one file that needs no other: open it
+in a browser. First come the problems of the page check, then the changed screens, the biggest difference first, with
+`main`, this branch and the changed pixels side by side, then the new screens, in the order of the project's list. Select
+a picture to see it in full size. Each check replaces only its own part of the page.
+
+The pictures on the page are compressed. The exact ones are the PNG files in `.visual/report`.
 
 ## A UI library
 

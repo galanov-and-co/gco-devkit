@@ -2,6 +2,7 @@ import type { Reporter, TestCase, TestError, TestResult } from '@playwright/test
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { escape, listOf, writePage } from './report-page.ts';
 import {
   firstLine,
   githubError,
@@ -9,7 +10,7 @@ import {
   read,
   REPORTS,
   shorten,
-  type Compared,
+  type View,
 } from './report.ts';
 
 /** On every test of the page check, and what it found. Annotations also reach the joined report of several machines. */
@@ -26,7 +27,7 @@ interface Cause {
 /** GitHub shows ten per step. One is left for the comparison. */
 const MOST_ANNOTATIONS = 9;
 
-/** Writes `.visual/report/page-check.md`: each cause once, the one on the most pages first. */
+/** Writes `.visual/report/page-check.md` and its part of the report page: each cause once, the one on the most pages first. */
 export default class PageReport implements Reporter {
   private checked = 0;
   private failed = 0;
@@ -34,7 +35,7 @@ export default class PageReport implements Reporter {
   private file = join(REPORTS, PAGE_REPORT);
 
   onTestEnd(_: TestCase, { annotations, status, error }: TestResult): void {
-    const page = read<Compared>(annotations, CHECKED);
+    const page = read<View>(annotations, CHECKED);
     if (!page || status === 'skipped') return;
     this.checked++;
     if (status === 'passed') return;
@@ -61,6 +62,19 @@ export default class PageReport implements Reporter {
       `# Page check\n\nChecks: ${this.checked}, failed: ${this.failed}\n${causes.length ? '\n' : ''}${causes.map(entry).join('')}`,
     );
     console.log(`Report: ${this.file}`);
+    writePage('page-check', {
+      summary: `The page check opened every page and looked for mistakes: ${this.checked} checks, ${this.failed || 'none'} failed.`,
+      sections: causes.length
+        ? [
+            {
+              title: 'Page check: to repair',
+              count: causes.length,
+              hint: 'The problem on the most pages comes first.',
+              html: listOf(causes.map(entryOnPage)),
+            },
+          ]
+        : [],
+    });
     const shown = causes.length > MOST_ANNOTATIONS ? MOST_ANNOTATIONS - 1 : causes.length;
     for (const { problem, pages } of causes.slice(0, shown))
       githubError(
@@ -71,7 +85,7 @@ export default class PageReport implements Reporter {
       githubError('More problems', `${causes.length - shown} more, in ${PAGE_REPORT}`);
   }
 
-  private add(problem: string, page?: Compared): void {
+  private add(problem: string, page?: View): void {
     const key = causeOf(problem);
     const cause = this.causes.get(key) ?? { problem, pages: new Map<string, string[]>() };
     this.causes.set(key, cause);
@@ -99,4 +113,11 @@ function entry({ problem, pages }: Cause): string {
     `- \`${problem.replaceAll(/\s+/g, ' ').replaceAll('`', "'")}\`${pages.size ? `, ${count(pages)}` : ''}\n`,
     ...shorten(lines).map((line) => `  - ${line}\n`),
   ].join('');
+}
+
+function entryOnPage({ problem, pages }: Cause): string {
+  const name = `<code>${escape(problem)}</code>`;
+  if (!pages.size) return name;
+  const seen = [...pages].map(([page, views]) => escape(`${page}: ${views.join(', ')}`));
+  return `${name}<details><summary>${count(pages)}</summary>${listOf(seen)}</details>`;
 }

@@ -26,7 +26,10 @@ it('finds a single changed pixel, and draws both sides and the pixel in red', ()
   // 24 px around the pixel, three times side by side.
   expect([drawn.width, drawn.height]).toEqual([3 * 49 + 2 * 8, 49]);
   const at = (part: number) => drawn.data.readUInt32BE((24 * drawn.width + 24 + part * 57) * 4);
-  expect([at(0), at(1), at(2)]).toEqual([101 * 0x01000000 + 0xff, 0x123456ff, 0xff0000ff]);
+  const colours = [101 * 0x01000000 + 0xff, 0x123456ff, 0xff0000ff];
+  expect([at(0), at(1), at(2)]).toEqual(colours);
+  const parts = place!.parts.map((part) => PNG.sync.read(part));
+  expect(parts.map(({ data }) => data.readUInt32BE((24 * 49 + 24) * 4))).toEqual(colours);
 });
 
 it('reports added rows once, not everything that moved down', () => {

@@ -70,8 +70,6 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
-          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
-            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -112,10 +110,6 @@ jobs:
           PLAYWRIGHT_BLOB_OUTPUT_FILE: .visual/blob/page-check-${{ matrix.shard }}.zip
         run: pnpm exec playwright test page-check -c visual/playwright.config.ts --shard="$SHARD" ${REPORTER:+--reporter="$REPORTER"}
 
-      - name: Say that main has nothing to compare
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-        run: echo "Not compared - this run is on main itself." | tee -a "$GITHUB_STEP_SUMMARY"
-
       # Built on every run: the Actions cache is for GitHub-hosted runners only.
       - name: Build main
         id: build-main
@@ -145,9 +139,40 @@ jobs:
           FOLDER: ${{ inputs.path }}
         run: echo "suffix=$(printf '%s' "$FOLDER" | tr '/' '-')" >> "$GITHUB_OUTPUT"
 
+      # The file's name becomes the artifact's, so each folder needs its own. `@galanov-and-co/ui-checks` 0.4 and older
+      # write no page: the upload and the link are then left out.
+      - name: Name the page after its folder
+        id: page
+        if: ${{ !cancelled() && inputs.shards == 1 }}
+        env:
+          PAGE: ui-checks-${{ steps.artifact.outputs.suffix }}.html
+        run: |
+          if [ -f .visual/ui-checks.html ]; then
+            cp .visual/ui-checks.html ".visual/$PAGE"
+            echo "file=.visual/$PAGE" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Not zipped, so a browser opens it.
+      - name: Upload the page
+        id: upload-page
+        if: ${{ !cancelled() && inputs.shards == 1 && steps.page.outputs.file }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ inputs.path }}/${{ steps.page.outputs.file }}
+          archive: false
+          include-hidden-files: true
+          retention-days: 14
+
       - name: Show the report on the run's page
         if: ${{ !cancelled() && inputs.shards == 1 }}
+        env:
+          FOLDER: ${{ inputs.path }}
+          PAGE: ${{ steps.upload-page.outputs.artifact-url }}
         run: |
+          if [ -n "$PAGE" ]; then
+            printf '**[Open the report with its pictures](%s)**\n\n' "$PAGE" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=UI checks of $FOLDER::Open the report with its pictures: $PAGE"
+          fi
           for report in page-check summary; do
             if [ -f ".visual/report/$report.md" ]; then cat ".visual/report/$report.md" >> "$GITHUB_STEP_SUMMARY"; fi
           done
@@ -162,6 +187,10 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
+      - name: Say that main has nothing to compare
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        run: echo "Not compared - this run is on main itself." | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Upload this machine's part of the report
         if: ${{ !cancelled() && inputs.shards > 1 && steps.page-check.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
@@ -173,15 +202,25 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+      # Last, because the report comes first on the run's page.
+      - name: Name the runner
+        # GitHub shows this job above the joined report, so with several machines the name stays in the log.
+        if: ${{ always() && inputs.shards == 1 }}
+        working-directory: ${{ github.workspace }}
+        run: |
+          printf '\n%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line of the first step is the evidence"
+
   report:
-    name: UI Checks, joined report
+    # The name is also what a run on one machine shows as skipped, so it must not read like a missing report.
+    name: Join reports (only for several machines)
     needs: checks
     if: >-
       !cancelled() && inputs.shards > 1 &&
       (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # Took 1.3 minutes: doubled and rounded up to 5.
-    timeout-minutes: 5
+    # Two runs until 2026-12-28 took at most 3.02 minutes, mostly installing: doubled and rounded up to 5.
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: ${{ inputs.path }}
@@ -190,8 +229,6 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
-          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
-            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -239,8 +276,38 @@ jobs:
       - name: Join the parts
         run: pnpm exec playwright merge-reports -c visual/playwright.config.ts .visual/blob
 
-      - name: Show the report on the run's page
+      # The file's name becomes the artifact's, so each folder needs its own. `@galanov-and-co/ui-checks` 0.4 and older
+      # write no page: the upload and the link are then left out.
+      - name: Name the page after its folder
+        id: page
+        env:
+          PAGE: ui-checks-${{ steps.artifact.outputs.suffix }}.html
         run: |
+          if [ -f .visual/ui-checks.html ]; then
+            cp .visual/ui-checks.html ".visual/$PAGE"
+            echo "file=.visual/$PAGE" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Not zipped, so a browser opens it.
+      - name: Upload the page
+        id: upload-page
+        if: ${{ steps.page.outputs.file }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ inputs.path }}/${{ steps.page.outputs.file }}
+          archive: false
+          include-hidden-files: true
+          retention-days: 14
+
+      - name: Show the report on the run's page
+        env:
+          FOLDER: ${{ inputs.path }}
+          PAGE: ${{ steps.upload-page.outputs.artifact-url }}
+        run: |
+          if [ -n "$PAGE" ]; then
+            printf '**[Open the report with its pictures](%s)**\n\n' "$PAGE" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=UI checks of $FOLDER::Open the report with its pictures: $PAGE"
+          fi
           for report in page-check summary; do
             if [ -f ".visual/report/$report.md" ]; then cat ".visual/report/$report.md" >> "$GITHUB_STEP_SUMMARY"; fi
           done
@@ -262,3 +329,10 @@ jobs:
         run: |
           echo "Machines: $RESULT.${MISSING:+ Missing parts:$MISSING}"
           [ "$RESULT" = success ] && [ -z "$MISSING" ]
+
+      - name: Name the runner
+        if: ${{ always() }}
+        working-directory: ${{ github.workspace }}
+        run: |
+          printf '\n%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line of the first step is the evidence"
