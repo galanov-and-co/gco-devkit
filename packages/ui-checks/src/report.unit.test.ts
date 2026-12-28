@@ -1,9 +1,10 @@
 import type { TestCase, TestResult } from '@playwright/test/reporter';
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 
+import { findChange, readChanges } from './changes.ts';
 import PageReport, { CHECKED, PROBLEMS } from './page-report.ts';
 import ComparisonReport, {
   COMPARED,
@@ -96,18 +97,58 @@ it('shows every place once, and skips only a place it already showed', () => {
   expect(readFileSync(join(folder, 'home-default-phone-en-2.png'), 'utf8')).toBe('footer');
 });
 
-it('names the changed screens on the page of a GitHub run, and where to declare them', () => {
+it('gives the change file to copy on the page of a GitHub run, with every changed screen in it', () => {
   vi.stubEnv('GITHUB_ACTIONS', 'true');
   onTestFinished(() => void vi.unstubAllEnvs());
   const { report, compared, printed } = start();
   compared('home/default: phone en', ['a'], 10);
   compared('home/default: desktop en', ['b'], 900);
-  for (const screen of ['terms', 'help', 'account', 'sign-in', 'imprint'])
-    compared(`${screen}/default: phone en`, [screen], 50);
+  // YAML needs quotes around the last one.
+  const others = ['terms', 'help', 'account', 'sign-in', '@me'].map((name) => `${name}/default`);
+  for (const screen of others) compared(`${screen}: phone en`, [screen], 50);
   report.onEnd();
 
+  const errors = printed().filter((line) => line.startsWith('::'));
+  expect(errors).toHaveLength(1);
+  const [text, file] = errors[0]!.replaceAll('%0A', '\n').split('\n\n');
+  expect(text).toBe(
+    "::error title=Visual changes::Changed, not declared: 7. Declare what you meant to change in visual/changes/, in a new .yaml file whose name main doesn't have:",
+  );
+  expect(file).toBe(`- change:
+  why:
+  screens:
+    - home/default
+    - terms/default
+    - help/default
+    - account/default
+    - sign-in/default
+    - "@me/default"
+`);
+
+  const screens = ['home/default', ...others];
+  const declare = (content: string) => {
+    mkdirSync('changes', { recursive: true });
+    writeFileSync('changes/new.yaml', content);
+    return readChanges('.', undefined, screens);
+  };
+  expect(declare(file!).problems).toEqual([
+    'new.yaml: every entry needs a list of screens, change and why',
+  ]);
+  const filled = declare(
+    file!.replace('change:', 'change: Blue button').replace('why:', 'why: Brand'),
+  );
+  expect(filled.problems).toEqual([]);
+  expect(screens.filter((screen) => !findChange(filled.changes, screen))).toEqual([]);
+});
+
+it('says nothing about declaring when a page only failed to open', () => {
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const { report, printed } = start();
+  report.onError({ message: 'Error: the server stopped' });
+  report.onEnd();
   expect(printed().filter((line) => line.startsWith('::'))).toEqual([
-    '::error title=Visual changes::Changed, not declared: 7, in home/default, terms/default, help/default, account/default, sign-in/default, and 1 more. Declare what you meant to change in visual/changes/',
+    '::error title=Visual changes::Not compared: 1',
   ]);
 });
 

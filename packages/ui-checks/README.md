@@ -176,7 +176,8 @@ commit, the current `main`. If
 `main` has no `visual:build` yet, every page counts as new. The comparison then photographs each page on a phone and a
 desktop, in English, `en-XA` and `ar-XB`, and the home page also in one language per further writing system.
 
-Declare a change you meant to make in a new file, whose name `main` doesn't have yet:
+Declare a change you meant to make in a new file, whose name `main` doesn't have yet. On GitHub the failed check gives
+you the file to copy, with the changed screens in it.
 
 ```yaml
 # visual/changes/blue-button.yaml
