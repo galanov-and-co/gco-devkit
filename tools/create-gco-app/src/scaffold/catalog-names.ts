@@ -6,7 +6,7 @@
  * `catalog:mobile`) keep their own rules and are not read here.
  */
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { componentTypesPresent, renderTemplate } from '../engine/template.js';
 import type { Component, TemplateContext } from '../engine/template.js';
@@ -31,6 +31,13 @@ export function writtenCatalogNames(pkg: string): string[] {
     for (const [name, spec] of Object.entries(value)) if (spec === 'catalog:') names.add(name);
   }
   return [...names];
+}
+
+/** The names every `package.json` under `dir` holds. For a tree before its first install: `node_modules` is not skipped. */
+export async function manifestCatalogNames(dir: string): Promise<string[]> {
+  const files = (await readdir(dir, { recursive: true })).filter((file) => path.basename(file) === 'package.json');
+  const manifests = await Promise.all(files.map((file) => readFile(path.join(dir, file), 'utf-8')));
+  return [...new Set(manifests.flatMap(writtenCatalogNames))];
 }
 
 /** A website's list of the packages `pnpm mode:ssr` and `pnpm mode:static` install, which the switch reads too. */

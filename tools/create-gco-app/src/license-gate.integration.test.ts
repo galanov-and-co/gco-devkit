@@ -19,12 +19,8 @@
  * derives BOTH sides and diffs the name SETS: the catalog is re-parsed from its
  * own YAML here, independently of the render path the template takes.
  *
- * Why the whole catalog and not the packages a given project installs: no
- * "packages this project uses" set exists anywhere in the scaffolder (root deps
- * are hardcoded in `templates/root/package.json.eta`, component deps live per
- * component template, and `create.ts` renders `.eta` files in a generic
- * directory walk with no access to their union). The catalog is that union and
- * is already kept current. Over-emitting is free — an override naming a package
+ * Why the whole catalog and not the packages a given project installs, which its
+ * own `pnpm-workspace.yaml` names. Over-emitting is free — an override naming a package
  * absent from the graph is inert, producing no error, no warning, and no output
  * — and it is what makes `add` safe: `add` re-renders component templates and
  * workflows but NOT root `osv-scanner.toml`, so a per-component ledger would

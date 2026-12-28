@@ -56,6 +56,7 @@ import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.
 import type { TokenSecretSpec } from './manifest/token-secret.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
+import { manifestCatalogNames } from './scaffold/catalog-names.js';
 import { RELEASE_DEPS_SCRIPT, renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
@@ -67,8 +68,7 @@ import {
   type RunEnvironment,
 } from './scaffold/outside-any-repository.js';
 import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
-import { namedCatalogsFor } from './dependencies/named-catalogs.js';
-import { getDependencySources, overridesFor } from './dependencies/sources.js';
+import { CATALOG_OVERRIDES, getDependencySources } from './dependencies/sources.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -309,46 +309,19 @@ async function scaffoldRoot(targetDir: string, context: TemplateContext): Promis
 // ─── Initial config files (assembled, not from templates) ────────────────────
 
 async function writeInitialConfigs(targetDir: string, context: TemplateContext): Promise<void> {
-  // pnpm-workspace.yaml — start with empty packages + full catalog from template
+  // pnpm-workspace.yaml: the `e2e` package, the rulings every project carries, and of the default catalog only what the
+  // manifests written so far name and what the `catalog:` overrides point at. Every component and database added after
+  // this brings its own packages, catalog entries, named catalogs, overrides, peer allowances and build approvals,
+  // through the code `add` runs, so a project holds the same entries whichever command brought each part.
+  // `dependencies` is a complete replacement object, since `renderTemplate` fills in the full sources otherwise.
   const workspaceTemplatePath = path.join(TEMPLATES_DIR, 'root', 'pnpm-workspace.yaml.eta');
-  // Render with an empty components list so we get just the catalog + e2e.
-  // `packages/openapi` is a static root package (like e2e), emitted whenever
-  // an OpenAPI consumer (worker → orval, go → oapi-codegen) is present.
-  const hasOpenapiConsumer =
-    Boolean(context.hasComponentType?.worker) || Boolean(context.hasComponentType?.go);
-  // `components` is blanked for the PACKAGES list (the `add` path appends those
-  // one at a time), but the named catalogs are decided here and never revisited
-  // by a re-render, so they are derived from the REAL component list before it
-  // is blanked. Dropping the mobile-only catalogs out of a non-mobile project is
-  // what keeps `catalogs.expo` equivalent to a mobile component, which is the
-  // pair `gco-doctor`'s `expo-notifier` rule reads together — see
-  // `dependencies/named-catalogs.ts`.
-  // Resolved here rather than left to `renderTemplate`'s own fallback, and this
-  // is not stylistic: that fallback fires on `context.dependencies === undefined`
-  // and injects the FULL source catalogs, so a narrowing expressed as anything
-  // less than a complete replacement object is silently discarded and the render
-  // still succeeds. The first attempt at this gate was exactly that no-op. See
-  // the note on `renderTemplate`.
   const sources = context.dependencies ?? (await getDependencySources());
-  // The overrides are narrowed the same way and for the same reason: decided
-  // here, from the real component and database lists, and never revisited by a
-  // re-render — `add` inserts them itself when a project gains the first
-  // component or database that calls for one.
-  const dependencies = {
-    ...sources,
-    catalogs: namedCatalogsFor(sources.catalogs, context.components ?? []),
-    overrides: overridesFor(context.components ?? [], context.databases ?? []),
-  };
+  const named = new Set([...(await manifestCatalogNames(targetDir)), ...CATALOG_OVERRIDES.map(({ name }) => name)]);
+  const catalog = Object.fromEntries(Object.entries(sources.catalog).filter(([name]) => named.has(name)));
   const workspaceContent = await renderTemplate(workspaceTemplatePath, {
     ...context,
-    dependencies,
+    dependencies: { ...sources, catalog },
     components: [],
-    hasComponentType: {
-      website: false,
-      worker: false,
-      go: false,
-    },
-    hasOpenapiPackage: hasOpenapiConsumer,
   });
   await writeFile(path.join(targetDir, 'pnpm-workspace.yaml'), workspaceContent, 'utf-8');
 

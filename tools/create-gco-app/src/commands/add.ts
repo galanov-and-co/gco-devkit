@@ -19,7 +19,7 @@ import {
 import type { ComponentType } from '../add.js';
 import { findProjectRoot } from '../manifest/find.js';
 import type { DatabaseType } from '../manifest/read.js';
-import { describeCatalogChange } from '../scaffold/project-files/workspace.js';
+import { describeCatalogChanges } from '../scaffold/project-files/workspace.js';
 
 const COMPONENT_TYPES: ComponentType[] = ['website', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
@@ -193,7 +193,7 @@ export function registerAdd(program: Command): void {
           console.log(
             `\nBound ${result.component.type}/${result.component.name} → ${result.bound} in ${result.projectRoot}`,
           );
-          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          for (const line of describeCatalogChanges(result.catalogChanges)) console.log(`  ${line}`);
           await writeDockerIgnoreEntries(result.projectRoot);
           await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
@@ -217,7 +217,7 @@ export function registerAdd(program: Command): void {
           }
           if (!result.created) for (const file of result.writtenFiles) console.log(`  ${file}`);
           for (const file of result.keptFiles) console.log(`  kept ${file}: already on disk, now the class's module`);
-          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          for (const line of describeCatalogChanges(result.catalogChanges)) console.log(`  ${line}`);
           if (result.releaseDepsPending) console.warn(`\n${ADD_RELEASE_DEPS_PENDING_NOTICE}`);
           await writeDockerIgnoreEntries(result.projectRoot);
           await warnOfRewrittenWorkflows(workflows);
@@ -230,7 +230,7 @@ export function registerAdd(program: Command): void {
         try {
           const result = await addI18n(arg1);
           console.log(`\n${addI18nNotice(result)}`);
-          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          for (const line of describeCatalogChanges(result.catalogChanges)) console.log(`  ${line}`);
           await writeDockerIgnoreEntries(result.projectRoot);
           await warnOfRewrittenWorkflows(workflows);
         } catch (err) {
@@ -250,7 +250,7 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded database ${arg1}/${arg2} to ${result.projectRoot}`);
           console.log(`  Resource path: ${result.db.path}`);
-          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          for (const line of describeCatalogChanges(result.catalogChanges)) console.log(`  ${line}`);
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
@@ -279,7 +279,7 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded schema "${arg2}" to database "${arg1}" in ${result.projectRoot}`);
           console.log(`  Schema path: ${result.db.path}/${result.schemaName}`);
-          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          for (const line of describeCatalogChanges(result.catalogChanges)) console.log(`  ${line}`);
           if (result.tablesStale) {
             console.log(
               `  ${result.db.path}/tables.ts is stale: run \`pnpm --filter @postgres/${result.db.name} db:generate\``,
@@ -309,7 +309,7 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded ${verb}/${arg1} to ${result.projectRoot}`);
           console.log(`  Component path: ${result.component.path}`);
-          for (const change of result.catalogChanges) console.log(`  ${describeCatalogChange(change)}`);
+          for (const line of describeCatalogChanges(result.catalogChanges)) console.log(`  ${line}`);
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);

@@ -29,7 +29,7 @@ import {
 import { createProject } from './create.js';
 import { readCheckedManifest } from './manifest/read.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
-import { describePostgresMigrateCatalogChange, planCatalog } from './scaffold/project-files/workspace.js';
+import { describeCatalogChanges, describePostgresMigrateCatalogChange, planCatalog } from './scaffold/project-files/workspace.js';
 import { UPGRADE_HOWTO_URL } from './dependencies/upgrade-howto.js';
 import { NEEDED_FLOORS } from './dependencies/needed-floors.js';
 import { getDependencySources } from './dependencies/sources.js';
@@ -465,41 +465,43 @@ describe('addComponent — a second website rebases the first', () => {
     expect((await addComponent('website', 'docs', { projectRoot })).smokeTest).toBeUndefined();
   }, 120_000);
 
-  it('brings back only the peer allowance a website needs, with its comment, and keeps one the project has', async () => {
-    const projectRoot = path.join(tmpDir, 'app');
-    await createProject({
-      projectName: 'test-project',
-      org: 'test-org',
-      domain: 'test.example.com',
-      targetDir: projectRoot,
-      components: {},
-      databases: {},
-      install: false,
-      git: false,
-      seedWiki: false,
+  it('brings only the peer allowance a website needs, as create gives it, and keeps one the project has', async () => {
+    const project = async (dir: string, components: { website?: string[] }): Promise<string> => {
+      const projectRoot = path.join(tmpDir, dir);
+      await createProject({
+        projectName: 'test-project',
+        org: 'test-org',
+        domain: 'test.example.com',
+        targetDir: projectRoot,
+        components,
+        databases: {},
+        install: false,
+        git: false,
+        seedWiki: false,
+      });
+      return projectRoot;
+    };
+    const workspaceOf = (projectRoot: string): string => path.join(projectRoot, 'pnpm-workspace.yaml');
+    const blockOf = async (projectRoot: string): Promise<string | undefined> =>
+      /^peerDependencyRules:\n(?: .*\n)+/m.exec(await readText(workspaceOf(projectRoot)))?.[0];
+    const created = await blockOf(await project('created', { website: ['main'] }));
+    expect(parseYaml(created!)).toEqual({
+      peerDependencyRules: { allowedVersions: { 'eslint-plugin-jsx-a11y>eslint': '10' } },
     });
-    const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
-    const rendered = await readText(wsPath);
-    const block = /^peerDependencyRules:\n(?: .*\n)+/m.exec(rendered)![0];
-    // What the weekly job leaves of a project with no website.
-    const without = rendered.replace(block, '');
-    const allowances = async (): Promise<unknown> =>
-      (parseYaml(await readText(wsPath)) as { peerDependencyRules?: { allowedVersions: unknown } }).peerDependencyRules
-        ?.allowedVersions;
+    expect(created).toContain('RETIRE: ');
 
-    await writeFile(wsPath, without, 'utf-8');
+    const projectRoot = await project('app', {});
     await addComponent('go', 'server', { projectRoot, skipGoModTidy: true });
-    expect(await allowances()).toBeUndefined();
+    expect(await blockOf(projectRoot)).toBeUndefined();
 
     await addComponent('website', 'main', { projectRoot });
-    expect(await allowances()).toEqual({ 'eslint-plugin-jsx-a11y>eslint': '10' });
-    const restored = /^peerDependencyRules:\n(?: .*\n)+/m.exec(await readText(wsPath))![0];
-    expect(restored).toContain('RETIRE: ');
-    expect(block.startsWith(restored)).toBe(true);
+    expect(await blockOf(projectRoot)).toBe(created);
 
-    await writeFile(wsPath, (await readText(wsPath)).replace(restored, restored.replace("'10'", "'10 || 11'")), 'utf-8');
+    const edited = created!.replace("'10'", "'10 || 11'");
+    const wsPath = workspaceOf(projectRoot);
+    await writeFile(wsPath, (await readText(wsPath)).replace(created!, edited), 'utf-8');
     await addComponent('website', 'admin', { projectRoot });
-    expect(await allowances()).toEqual({ 'eslint-plugin-jsx-a11y>eslint': '10 || 11' });
+    expect(await blockOf(projectRoot)).toBe(edited);
   }, 120_000);
 
   it('gives an added worker its own smoke test, and touches no e2e file the project has', async () => {
@@ -3399,9 +3401,9 @@ describe('addDatabase postgres core', () => {
     expect(describePostgresMigrateCatalogChange({ range: '3.2.4', previous: '3.1.0' })).toContain(
       "from 3.1.0 to 3.2.4, because this scaffold's templates need 3.2.0 or later",
     );
-    expect(describePostgresMigrateCatalogChange({ range: '3.2.4' })).toBe(
-      'Added @galanov-and-co/postgres-migrate 3.2.4 to the catalog: run `pnpm install`.',
-    );
+    expect(describeCatalogChanges([{ name: '@galanov-and-co/postgres-migrate', range: '3.2.4' }])).toEqual([
+      'Added to the catalog: @galanov-and-co/postgres-migrate 3.2.4. Run `pnpm install`.',
+    ]);
   });
 
   it('renders its CI caller and the release platforms its image needs', async () => {
@@ -5408,19 +5410,15 @@ describe("add writes the osv-scanner.toml licence entry of a first-party name it
       const created = await readText(ledgerPath);
       if (predatesDoScheduler) {
         await writeFile(ledgerPath, created.replace(entryIn(created), ''), 'utf-8');
-        const workspace = await readText(wsPath);
-        const line = workspace.split('\n').find((l) => l.trimStart().startsWith(`'${DO_SCHEDULER}':`));
-        expect(line, `create wrote no ${DO_SCHEDULER} catalog line`).toBeDefined();
-        await writeFile(wsPath, workspace.replace(`${line!}\n`, ''), 'utf-8');
       }
 
       const catalogHolds = async (): Promise<boolean> =>
         DO_SCHEDULER in (parseYaml(await readText(wsPath)) as { catalog: Record<string, string> }).catalog;
-      expect(await catalogHolds()).toBe(!predatesDoScheduler);
+      expect(await catalogHolds()).toBe(false);
 
       await addDurableObject('tenant', { projectRoot: dir });
 
-      // Non-vacuity: the host's package uses do-scheduler, so the add brings it into the catalog when it is missing.
+      // Non-vacuity: the host's package uses do-scheduler, so the add brings it into the catalog.
       expect(await catalogHolds()).toBe(true);
       expect(await readText(ledgerPath)).toBe(created);
     } finally {

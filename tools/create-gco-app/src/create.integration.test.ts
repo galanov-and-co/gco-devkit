@@ -1242,9 +1242,8 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     });
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
-    // Assert the `packages:` LIST, not the whole file — the file also carries the
-    // full catalog, whose entries can contain these substrings (e.g.
-    // `@gluestack-ui/utils` → "utils"). With no components the workspace has only
+    // Assert the `packages:` LIST, not the whole file — the file also carries a
+    // catalog, whose entries can contain these substrings. With no components the workspace has only
     // the root-owned `e2e` package.
     const packages = (parseYaml(content) as { packages?: string[] }).packages ?? [];
     expect(packages).toEqual(['e2e']);

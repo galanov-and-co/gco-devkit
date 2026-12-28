@@ -39,7 +39,7 @@ describe('root templates', () => {
     expect(output).toContain('"name"');
   });
 
-  it('renders pnpm-workspace.yaml.eta with component paths', async () => {
+  it('renders pnpm-workspace.yaml.eta', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'root/pnpm-workspace.yaml.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
 

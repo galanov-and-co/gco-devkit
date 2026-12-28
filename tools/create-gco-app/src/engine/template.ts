@@ -172,11 +172,6 @@ export interface TemplateContext {
    */
   withoutExample?: boolean;
   /**
-   * Root-scope rendering: whether the static `packages/openapi` workspace
-   * package is emitted (true when an OpenAPI consumer — worker or go — exists).
-   */
-  hasOpenapiPackage?: boolean;
-  /**
    * Root-scope rendering: worker/go components left unbound by an
    * ambiguous DB spec — there are ≥2 DBs of the type they would bind, so no
    * binding was auto-picked. Drives the README's "Unbound components"
@@ -243,12 +238,8 @@ const eta = new Eta({
  * output looks exactly like a caller that never tried.
  *
  * `writeInitialConfigs` in `create.ts` is the live example: it narrows
- * `dependencies.catalogs` so a non-mobile project carries no Expo catalog, and it
- * resolves the sources explicitly for precisely this reason. That narrowing is
- * load-bearing — `gco-doctor`'s `expo-notifier` rule errors on a workspace whose
- * catalog and notifier caller disagree — and it is pinned behind the scaffold
- * matrix in `create.integration.test.ts`, which goes red if this fallback ever
- * wins again.
+ * `dependencies.catalog` to what the project's manifests name, and resolves the
+ * sources itself for precisely this reason.
  */
 export async function renderTemplate(
   templatePath: string,

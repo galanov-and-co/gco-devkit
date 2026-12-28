@@ -10,7 +10,8 @@
  *                             `--check` then passes, counting each package.
  *                             Negative: a missing pin, named, with the fix command.
  *  - `deps:overrides:check` — runs, and NAMES `pnpm-workspace.yaml` as the source
- *                             it read; never exit 2; the overrides half of the
+ *                             it read; exits 0, with each peer allowance
+ *                             graded NEEDED; the overrides half of the
  *                             fresh multi-stack scaffold holds exactly the
  *                             template's own floors, each decidable one graded
  *                             NEEDED and each parent-scoped one SKIPPED (a
@@ -503,26 +504,24 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `(the gco-devkit#501 shape):\n${result.output.slice(-2000)}`,
       ).toContain('pnpm-workspace.yaml → overrides');
 
-      // THE EXIT CODE IS THREE-WAY (0 clean / 1 removable / 2 could-not-run).
-      // 2 is a hard failure here: a fresh scaffold the checker cannot read is
-      // exactly the state this row exists to deny.
+      // THE EXIT CODE IS THREE-WAY (0 clean / 1 removable / 2 could-not-run), and a fresh project is clean: it holds
+      // the peer allowances its own components need, and each suppresses something.
       expect(
         result.exitCode,
-        `deps:overrides:check COULD NOT RUN against a fresh scaffold:\n` +
-          `${result.output.slice(-2000)}`,
-      ).not.toBe(2);
+        `deps:overrides:check must find nothing to remove in a fresh scaffold ` +
+          `(1 = a stale entry, 2 = could not run):\n${result.output.slice(-3000)}`,
+      ).toBe(0);
+      // Not clean for want of a judgement: the allowances half was read, and each entry graded.
+      for (const selector of [
+        'eslint-plugin-jsx-a11y>eslint',
+        'openapi-typescript>typescript',
+        'react-native-css-interop>tailwindcss',
+      ]) {
+        expect(result.output).toMatch(new RegExp(`${selector} \\(\\d+\\)\\n\\s+NEEDED`));
+      }
 
       // EVERY GRADED OVERRIDE MUST BE THE HARNESS'S OWN OR THE TEMPLATE'S ONE, AND
       // NOTHING ELSE.
-      //
-      // MEASURED 2026-09-22 against a full-fat `--published` scaffold, a fresh
-      // project exits 1 purely on the `peerDependencyRules.allowedVersions` half —
-      // the allowances the template ships that suppress nothing (five on that
-      // date; gco-devkit#213 later retired `eslint-plugin-import>eslint`, leaving
-      // `eslint-plugin-jsx-a11y>eslint`, `eslint-plugin-react>eslint`,
-      // `openapi-typescript>typescript`, `react-native-css-interop>tailwindcss`).
-      // That is a template-content question tracked separately, so the exit code
-      // alone is tolerated — but ONLY for that half.
       //
       // The overrides half holds four kinds of entry. `useLocalDeps` writes
       // one `link:` override per first-party package into every generated fixture,
@@ -630,8 +629,7 @@ describe('run — root checks (full-multi-stack) [run]', () => {
           `(2 = could not run, and grades nothing):\n${result.output.slice(-2000)}`,
       ).toBe(1);
       // Pin the finding, so nothing else can stand in for the entry this row
-      // injected — not the allowedVersions half, which legitimately reports
-      // staleness of its own, not the harness's first-party `link:` overrides,
+      // injected — not the harness's first-party `link:` overrides,
       // which the checker lists as SKIPPED in the same section, and not the
       // template's own floors (each heading and verdict line, whatever that
       // verdict is — the positive row above judges it). Everything else in that
