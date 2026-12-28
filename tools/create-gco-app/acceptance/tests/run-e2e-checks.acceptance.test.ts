@@ -44,6 +44,8 @@
  * emptied before the build, so nothing else can have supplied them), and so
  * must the `admin` website at `/admin/uk/`: sync writes every component's
  * outputs, so a second website is what a sync run as the wrong user breaks.
+ * The copy's description is a written one, still marked `"translate": false`, and the pseudo-locale
+ * sweep must pass on both websites with it.
  * Its negative removes `COPY i18n/ ./i18n/` from the website Dockerfile in a
  * copy: the image build fails on sync's refusal to run without the product's
  * source catalog.
@@ -160,7 +162,7 @@ const PICKER_SMOKE_TESTS: Readonly<Record<string, readonly string[]>> = {
     'a search for germ leads with Deutsch, whose row moves to the German page and stores it',
     'one Escape closes it, focus returns to the trigger, and it reopens unfiltered',
     'mirrors, marks العربية current, and keeps each own name in its own direction',
-    'offers German once, and after its close no line shows and nothing is fetched',
+    'offers German once and moves nothing, and after its close no line shows and nothing is fetched',
     'its link moves to the German page and stores the choice',
     'opens and its Deutsch row links the German page',
     'opens as a scrolling bottom sheet with tall rows and the search in view',
@@ -245,6 +247,22 @@ async function catalogMessage(projectDir: string, tag: string, key: string): Pro
     unknown
   >;
   return messageText(catalog[key]);
+}
+
+/** A description as a product writes it, its key still marked `"translate": false`. */
+const COPIED_DESCRIPTION = 'Small tools for busy people, all in one place.';
+
+/**
+ * Replace the description token in `i18n/en.json` and keep the key's `"translate": false`: the image's own
+ * `gco-i18n sync` then copies the English into every language, the pseudo-locales too, which the sweep accepts.
+ */
+async function writeCopiedDescription(projectDir: string): Promise<void> {
+  const file = path.join(projectDir, 'i18n', 'en.json');
+  const catalog = JSON.parse(await readFile(file, 'utf-8')) as Record<string, { message: string; translate?: boolean }>;
+  const entry = catalog['seo.home.description'];
+  if (entry?.translate !== false) throw new Error(`${file} no longer marks seo.home.description "translate": false`);
+  entry.message = COPIED_DESCRIPTION;
+  await writeFile(file, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
 }
 
 /** Text as Astro writes it into an element. */
@@ -596,6 +614,7 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       if (held === 0) throw new Error(`${compiled} holds no message before the build: this copy proves nothing`);
       await writeFile(compiled, '{}\n', 'utf-8');
     }
+    await writeCopiedDescription(scaffold.projectDir);
     // The caller's route to its host, built into its image with the rest of its source.
     await writeHostProbe(scaffold.projectDir);
     prepared = await prepareLiveStack(scaffold.projectDir);
@@ -663,6 +682,42 @@ describe('run — e2e live smoke run (full-multi-stack, Docker) [run]', () => {
       ).toEqual([]);
     },
     14 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    'the pseudo-locale sweep passes with a description copied into every language [positive]',
+    async () => {
+      // The pages hold the copied text, so the sweep below judged it.
+      for (const website of LIVE_WEBSITES) {
+        for (const tag of ['en-XA', 'ar-XB']) {
+          const page = await fetchServedPage(started!.origin, website, `/${website}/${tag}/`);
+          expect(page.status, `${website} ${tag}`).toBe(200);
+          expect(page.body, `${website} ${tag}`).toContain(`content="${COPIED_DESCRIPTION}"`);
+        }
+      }
+      const result = await runCommand(
+        'pnpm',
+        [
+          'exec',
+          'playwright',
+          'test',
+          '--config=playwright.config.ts',
+          'i18n-sweep',
+          '--grep',
+          'pseudo-locale sweep',
+          '--reporter=json',
+        ],
+        {
+          cwd: path.join(scaffold.projectDir, 'e2e'),
+          timeout: 6 * 60_000,
+          env: { HOST_PORT: started!.hostPorts['HOST_PORT']! },
+        },
+      );
+      expect(result.exitCode, smokeFailureMessage('the pseudo-locale sweep failed:', result)).toBe(0);
+      // Both websites, both pseudo-locales, both projects.
+      expect(countPlaywrightTests(result)).toBeGreaterThanOrEqual(LIVE_WEBSITES.length * 2 * PROJECTS.length);
+    },
+    10 * 60_000,
   );
 
   it.skipIf(skip)(

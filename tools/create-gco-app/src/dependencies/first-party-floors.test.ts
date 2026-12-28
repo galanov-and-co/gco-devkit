@@ -112,6 +112,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '4.4.1',
+    because:
+      'its language offer marks the page busy while it loads, from 4.4.1, which the visual checks the website ships ' +
+      'wait for; below it a check can take its picture before the offer shows',
+    source: 'packages/i18n/package.json',
+  },
+  {
     name: '@galanov-and-co/i18n-cli',
     floor: '7.0.0',
     because:
@@ -126,6 +134,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     because:
       'from 8.0.0 it localizes a worker only with `"i18n": true`, as the templates write it, and skips the ' +
       'rest, so a worker carrying no catalog gets no i18n outputs',
+    source: 'tools/i18n-cli/package.json',
+  },
+  {
+    name: '@galanov-and-co/i18n-cli',
+    floor: '8.2.0',
+    because:
+      "from 8.2.0 its sync copies a `translate: false` text, such as the template's site description, into every " +
+      'language without a model; below it a changed description leaves `check` red until a paid translate run',
     source: 'tools/i18n-cli/package.json',
   },
   {
@@ -192,6 +208,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'tools/gco-doctor/package.json',
   },
   {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '7.6.0',
+    because:
+      'from 7.6.0 it only warns, until the production deploy, about a site description that is written but not ' +
+      'translated yet; below it the pre-push hook refuses a new website whose description has just been written',
+    source: 'tools/gco-doctor/package.json',
+  },
+  {
     name: '@galanov-and-co/openapi-toolkit',
     floor: '2.2.0',
     because:
@@ -230,6 +254,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     because:
       "a Worker's `eslint.config.js` passes `schema-ownership` the list of cross-module queries, from 5.0.0; below it " +
       'the rule refuses the option',
+    source: 'packages/eslint-rules/package.json',
+  },
+  {
+    name: '@galanov-and-co/eslint-rules',
+    floor: '5.1.0',
+    because:
+      "a website's `eslint.config.js` passes `module-boundary` the `directComponents` option, from 5.1.0; below it the " +
+      'rule refuses the option and ESLint the config',
     source: 'packages/eslint-rules/package.json',
   },
   {

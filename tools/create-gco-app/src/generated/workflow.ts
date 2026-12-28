@@ -6,6 +6,8 @@
  * a product's jobs after the end mark are kept. An existing file without its marks is not
  * create-gco-app's to write: it is refused, naming it, before anything is written.
  */
+import semver from 'semver';
+
 import { RELEASE_BEGIN_MARK, RELEASE_END_MARK, WHOLE_FILE_MARK, isReleaseEndMark } from './marks.js';
 
 /** The one workflow file whose generated part is a region, not the whole file. */
@@ -37,18 +39,28 @@ export function unmarkedWorkflowError(file: string, problem: string): Error {
   );
 }
 
+const RENOVATE_VERSION = /^([ \t]+renovate-version:\s*["']?)(\d+\.\d+\.\d+)(?=["']?[ \t\r]*$)/m;
+
+/** `rendered` with the `renovate-version` of `existing` when that is newer: the product's Renovate moves it. */
+function keepNewerRenovate(existing: string, rendered: string): string {
+  const held = RENOVATE_VERSION.exec(existing)?.[2];
+  return rendered.replace(RENOVATE_VERSION, (line, before: string, version: string) =>
+    held !== undefined && semver.gt(held, version) ? `${before}${held}` : line,
+  );
+}
+
 /**
  * The text to write at `file` for the rendered generated part: the whole-file mark and the
- * rendered text, or, for `release.yml`, whose template renders its own marks, the rendered
- * part and the existing file's text after its end mark. `existing` is `undefined` for a
- * missing file, which is written.
+ * rendered text, with the existing file's `renovate-version` where that is newer, or, for
+ * `release.yml`, whose template renders its own marks, the rendered part and the existing
+ * file's text after its end mark. `existing` is `undefined` for a missing file, which is written.
  */
 export function mergeWorkflow(file: string, existing: string | undefined, rendered: string): string {
   if (existing !== undefined) {
     const problem = workflowMarkProblem(file, existing);
     if (problem !== undefined) throw unmarkedWorkflowError(file, problem);
   }
-  if (!isRelease(file)) return `${WHOLE_FILE_MARK}\n${rendered}`;
+  if (!isRelease(file)) return `${WHOLE_FILE_MARK}\n${keepNewerRenovate(existing ?? '', rendered)}`;
   if (existing === undefined) return rendered;
   const lines = existing.split('\n');
   const end = lines.findIndex(isReleaseEndMark);

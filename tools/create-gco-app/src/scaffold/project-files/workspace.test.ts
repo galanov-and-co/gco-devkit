@@ -38,6 +38,9 @@ const I18N_LINE = semver.major(I18N_FLOOR);
 const I18N_CLI = '@galanov-and-co/i18n-cli';
 /** i18n-cli's release line: its rows below are spelled from it, so a floor raised to a new major moves no row. */
 const I18N_CLI_LINE = semver.major(NEEDED_FLOORS[I18N_CLI]!);
+/** A package whose floor is the first release of its line, whichever has one now. */
+const FIRST_OF_LINE = Object.keys(NEEDED_FLOORS).find((name) => NEEDED_FLOORS[name]!.endsWith('.0.0'))!;
+const FIRST_LINE = semver.major(NEEDED_FLOORS[FIRST_OF_LINE]!);
 
 /** The worker's floors other than {@link EDITED}, as bare `'selector': floor` lines at this indent. */
 function otherFloors(indent: string): string {
@@ -352,10 +355,10 @@ describe('planCatalog and applyCatalogPlan', () => {
     ['vitest', "'workspace:*'"],
     // A prerelease newer than the floor is newer, not below it.
     [I18N, `^${I18N_LINE}.99.0-beta.1`],
-    // A short range admits no prerelease, so none below the floor.
-    [I18N_CLI, `'^${I18N_CLI_LINE}'`],
-    [I18N_CLI, `'>=${I18N_CLI_LINE}'`],
-    [I18N_CLI, `${I18N_CLI_LINE}`],
+    // A short range admits no prerelease, so none below a floor that is its line's first release.
+    [FIRST_OF_LINE, `'^${FIRST_LINE}'`],
+    [FIRST_OF_LINE, `'>=${FIRST_LINE}'`],
+    [FIRST_OF_LINE, `${FIRST_LINE}`],
   ])('leaves %s at %s', async (name, range) => {
     const content = `catalog:\n  '${name}': ${range}\n`;
     const { root, wsPath } = await workspaceWith(content);

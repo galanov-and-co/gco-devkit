@@ -1,6 +1,7 @@
 @layer components {
   .field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr); /* one long word wraps instead of widening the page */
     gap: var(--space-xs);
   }
 
