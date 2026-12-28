@@ -186,10 +186,13 @@ you the file to copy, with the changed screens in it.
   why: The new brand colour
 ```
 
-The check fails on a difference that no new file declares, a page that doesn't open, and a declared page that doesn't
-exist. `.visual/report/summary.md` shows each different change once, as a picture (`main`, this branch, the changed
-pixels in red), the biggest first, and names the other views and pages that have only changes already listed. It also
-lists what `main` has and the branch dropped: pages, languages and themes. Look at the declared and new ones too: a
+An entry covers every language. For a change meant for only some, add them, such as `languages: [ar-XB]`: a difference
+in another language then still fails the check. The file from GitHub names them if a screen changed only in some.
+
+The check fails on a difference that no new file declares, a page that doesn't open, and a declared page or language
+that doesn't exist. `.visual/report/summary.md` shows each different change once, as a picture (`main`, this branch, the
+changed pixels in red), the biggest first, and names the other views and pages that have only changes already listed. It
+also lists what `main` has and the branch dropped: pages, languages and themes. Look at the declared and new ones too: a
 declaration also covers what you didn't mean to change. "Not compared" lists the pages that didn't open, and errors
 outside the pages, such as a server that didn't start.
 

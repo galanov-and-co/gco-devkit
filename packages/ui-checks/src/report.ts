@@ -29,6 +29,8 @@ export interface View {
 export interface Compared extends View {
   /** Its place in the list of screens, devices and languages. */
   order: number;
+  /** The language of the picture. What was removed has none. */
+  language?: string;
 }
 
 export interface MainSide {
@@ -88,6 +90,7 @@ export const read = <T>(annotations: Annotations, type: string): T | undefined =
  */
 export default class ComparisonReport implements Reporter {
   private rows: Row[] = [];
+  private compared: Compared[] = [];
   private failures: { order: number; text: string }[] = [];
   private declarations: Change[] = [];
   private main: MainSide | undefined;
@@ -98,6 +101,7 @@ export default class ComparisonReport implements Reporter {
     this.main ??= read<MainSide>(annotations, MAIN_SIDE);
     const compared = read<Compared>(annotations, COMPARED);
     if (!compared) return;
+    this.compared.push(compared);
     const result = read<Result>(annotations, RESULT);
     if (!result) {
       const text = `${test.title}: ${firstLine(error?.message)}`;
@@ -197,7 +201,7 @@ export default class ComparisonReport implements Reporter {
     });
     const wrong = found.filter(({ title }) => /^(Not compared|Changed, not declared)$/.test(title));
     const next = undeclared.length
-      ? `. Declare what you meant to change in visual/changes/, in a new .yaml file whose name main doesn't have:\n\n${changeFile(undeclared)}`
+      ? `. Declare what you meant to change in visual/changes/, in a new .yaml file whose name main doesn't have:\n\n${changeFile(of('undeclared'), this.compared)}`
       : '';
     if (wrong.length)
       githubError(
@@ -267,13 +271,28 @@ function group(rows: Row[]): Group[] {
 }
 
 /**
- * A file for `visual/changes/`. The check refuses it until somebody fills in `change` and `why`. The screens come last:
- * GitHub cuts a message after 4096 characters, and the next run names those that got lost.
+ * A file for `visual/changes/`, with the languages of a screen that changed only in some. The check refuses it until
+ * somebody fills in `change` and `why`. The screens come last: GitHub cuts a message after 4096 characters, and the next
+ * run names those that got lost.
  */
-const changeFile = (groups: Group[]) =>
-  stringify([{ change: null, why: null, screens: groups.map(({ screen }) => screen) }], {
-    nullStr: '',
-  });
+function changeFile(undeclared: Row[], compared: Compared[]): string {
+  const screens = group(undeclared).map(({ screen }) => screen);
+  const languagesOf = (screen: string, pictures: Compared[]) => [
+    ...new Set(pictures.filter((each) => each.screen === screen).map(({ language }) => language)),
+  ];
+  // Empty for a screen that changed in all its languages.
+  const only = (screen: string) => {
+    const changed = languagesOf(screen, undeclared);
+    return changed.length < languagesOf(screen, compared).length ? changed.join(' ') : '';
+  };
+  const entries = [...Map.groupBy(screens, only)].map(([languages, names]) => ({
+    change: null,
+    why: null,
+    ...(languages && { languages: languages.split(' ') }),
+    screens: names,
+  }));
+  return stringify(entries, { nullStr: '' });
+}
 
 function changesOnPage(groups: Group[], gallery: Gallery): string {
   const again = groups.filter(({ views }) => !views.length).map(({ screen }) => screen);

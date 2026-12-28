@@ -203,7 +203,7 @@ describe('what main opens and the branch no longer does', () => {
 
 describe('visual/changes', () => {
   const entry = "- { screens: ['sign-in/*'], change: The button is blue, why: New brand }\n";
-  const ids = ['sign-in/default', 'home/default'];
+  const known = { screens: ['sign-in/default', 'home/default'], languages: ['en', 'ar-XB'] };
 
   it('counts only files that main does not have yet', () => {
     const branch = folder({
@@ -211,27 +211,59 @@ describe('visual/changes', () => {
       'changes/old.yaml': '- { screens: ["*"], change: All, why: Old }',
     });
     const main = folder({ 'changes/old.yaml': '' });
-    const { changes, problems } = readChanges(branch, main, ids);
+    const { changes, problems } = readChanges(branch, main, known);
     expect(problems).toEqual([]);
-    expect(findChange(changes, 'sign-in/default')).toMatchObject({
+    expect(findChange(changes, 'sign-in/default', 'en')).toMatchObject({
       change: 'The button is blue',
       file: 'new.yaml',
     });
-    expect(findChange(changes, 'home/default')).toBeUndefined();
+    expect(findChange(changes, 'home/default', 'en')).toBeUndefined();
   });
 
   it('takes the name of a page for all its states', () => {
     const { changes, problems } = readChanges(
       folder({ 'changes/a.yaml': '- { screens: [sign-in], change: a, why: b }' }),
       undefined,
-      [...ids, 'sign-in-help/default'],
+      { ...known, screens: [...known.screens, 'sign-in-help/default'] },
     );
     expect(problems).toEqual([]);
-    expect(findChange(changes, 'sign-in/default')).toBeDefined();
-    expect(findChange(changes, 'sign-in-help/default')).toBeUndefined();
+    expect(findChange(changes, 'sign-in/default', 'en')).toBeDefined();
+    expect(findChange(changes, 'sign-in-help/default', 'en')).toBeUndefined();
+  });
+
+  it('covers every language, or only those it names', () => {
+    const { changes, problems } = readChanges(
+      folder({
+        'changes/a.yaml': `
+- { screens: [sign-in], languages: [ar-XB], change: Mirrored, why: b }
+- { screens: [home], change: Everywhere, why: b }`,
+      }),
+      undefined,
+      known,
+    );
+    expect(problems).toEqual([]);
+    const found = (screen: string) =>
+      known.languages.map((language) => findChange(changes, screen, language)?.change);
+    expect(found('sign-in/default')).toEqual([undefined, 'Mirrored']);
+    expect(found('home/default')).toEqual(['Everywhere', 'Everywhere']);
   });
 
   it.each([
+    [
+      'a language that is not compared',
+      '- { screens: [home], languages: [ar-XB, fr], change: a, why: b }',
+      'a.yaml: no picture is compared in fr, only in en, ar-XB',
+    ],
+    [
+      'a language outside a list',
+      '- { screens: [home], languages: ar-XB, change: a, why: b }',
+      'a.yaml: languages has to be a list, such as [en]',
+    ],
+    [
+      'languages with nothing in it',
+      '- { screens: [home], languages: [], change: a, why: b }',
+      'a.yaml: languages has to be a list, such as [en]',
+    ],
     [
       'a screen that does not exist',
       '- { screens: [sing-in/default], change: a, why: b }',
@@ -245,7 +277,7 @@ describe('visual/changes', () => {
     ['a file that is no list', 'screens: [home/default]', 'has to be a list'],
   ])('reports %s', (_, text, message) => {
     expect(
-      readChanges(folder({ 'changes/a.yaml': text }), undefined, ids).problems.join(),
+      readChanges(folder({ 'changes/a.yaml': text }), undefined, known).problems.join(),
     ).toContain(message);
   });
 });

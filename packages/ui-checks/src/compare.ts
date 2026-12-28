@@ -50,10 +50,14 @@ export function compareWithMain(checks: Checks): void {
   const mainScreens = main ? readScreens(main) : [];
   const before = new Map(mainScreens.map((screen) => [screen.id, screen]));
   const after = readScreens(branch);
-  const { changes, problems } = readChanges(branch.visual, main?.visual, [
-    ...before.keys(),
-    ...after.map(({ id }) => id),
-  ]);
+  const { changes, problems } = readChanges(branch.visual, main?.visual, {
+    screens: [...before.keys(), ...after.map(({ id }) => id)],
+    languages: [
+      ...new Set(
+        after.flatMap((screen) => [...shots(screen, checks).values()].map((shot) => shot.language)),
+      ),
+    ],
+  });
 
   const mainNote: MainSide = { commit: comparedCommit(), hasChecks: !!main };
   test(
@@ -77,12 +81,13 @@ export function compareWithMain(checks: Checks): void {
           screen: screen.id,
           view: `${device} ${shot}`,
           order: order++,
+          language: branchPicture.language,
         };
         test(
           `${screen.id}: ${compared.view}`,
           { annotation: note(COMPARED, compared) },
           async ({ browser }, info) => {
-            const declared = findChange(changes, screen.id);
+            const declared = findChange(changes, screen.id, branchPicture.language);
             const result = await compare(browser, info, {
               device,
               main: mainPictures?.get(shot),
