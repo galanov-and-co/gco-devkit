@@ -17,9 +17,8 @@
  * Each pin is Renovate-tracked via a `customManager` in
  * `configs/renovate/default.json`; `src/toolchain-alignment.test.ts` asserts
  * that manager can still see it. The `// renovate:` comments below are
- * documentation for a human reader — they mirror the precedent at
- * `packages/vrt-runner/Dockerfile` and are deliberately not load-bearing for
- * the regex.
+ * documentation for a human reader and deliberately not load-bearing for the
+ * regex.
  */
 
 /**
@@ -33,8 +32,7 @@
  * `latest`, so a third-party release cannot break every image build at once.
  *
  * The four Node `Dockerfile.eta` templates render this via
- * `it.dependencies.corepackVersion`. The one other copy is `packages/vrt-runner`'s
- * `ARG COREPACK_VERSION`, an image devkit publishes rather than renders.
+ * `it.dependencies.corepackVersion`.
  */
 // renovate: datasource=npm depName=corepack
 export const COREPACK_VERSION = '0.37.0';

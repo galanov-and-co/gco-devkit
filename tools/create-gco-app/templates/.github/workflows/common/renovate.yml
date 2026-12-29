@@ -42,7 +42,7 @@ jobs:
           GH__CI__PACKAGES_R_TOKEN: ${{ secrets.GH__CI__PACKAGES_R_TOKEN }}
         run: |
           if [ -z "$GH__CI__PACKAGES_R_TOKEN" ]; then
-            echo "::warning title=Renovate registry read::GH__CI__PACKAGES_R_TOKEN is empty (missing, misnamed, or not visible to this repository). Renovate will look up @galanov-and-co/* and ghcr.io/galanov-and-co/* anonymously and find no versions."
+            echo "::warning title=Renovate registry read::GH__CI__PACKAGES_R_TOKEN is empty (missing, misnamed, or not visible to this repository). Renovate will look up @galanov-and-co/* anonymously and find no versions."
           else
             echo "GH__CI__PACKAGES_R_TOKEN is set."
           fi
@@ -91,9 +91,8 @@ jobs:
           # package's dependencies in pnpm-lock.yaml releases that package and is not red on `Release deps
           # current`. It reads this checkout alone, on node, and installs nothing.
           RENOVATE_ALLOWED_COMMANDS: '["^node scripts/release-deps\\.mjs$"]'
-          # Registry read for the `@galanov-and-co/*` packages and images. The App token cannot
-          # read GitHub Packages at all, so without these rules every
-          # first-party lookup fails and the project is never offered a first-party update.
+          # Registry read for the `@galanov-and-co/*` packages on npm.pkg.github.com. The App token
+          # cannot read GitHub Packages at all, so without this rule every first-party lookup
+          # fails and the project is never offered a first-party update.
           RENOVATE_HOST_RULES: |
-            [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"},
-             {"matchHost":"ghcr.io","hostType":"docker","username":"x-access-token","password":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"}]
+            [{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.GH__CI__PACKAGES_R_TOKEN }}"}]

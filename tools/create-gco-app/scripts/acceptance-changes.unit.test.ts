@@ -412,12 +412,6 @@ describe('a release of a package the templates do not link', () => {
   it('skips the suite on media-lab, a tools app no scaffold installs', () => {
     expect(decideFiles(['tools/media-lab/src/index.ts']).run).toBe(false);
   });
-
-  it("keeps vrt-runner's release, #1315: no run, and parity on its version.txt", () => {
-    expect(
-      flags(decideFiles(['.release-please-manifest.json', 'packages/vrt-runner/CHANGELOG.md', 'packages/vrt-runner/version.txt'])),
-    ).toEqual({ run: false, hermes: false, parity: true });
-  });
 });
 
 describe('the linked set reads the templates', () => {

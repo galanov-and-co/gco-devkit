@@ -202,7 +202,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       'a bare ghcr.io reference with no docker login is a PUBLIC pull and needs no credential',
     ).toBe(false);
     expect(
-      pullsPrivateGhcrImage(`${login}\n      - run: docker pull ghcr.io/galanov-and-co/vrt-runner:1\n`),
+      pullsPrivateGhcrImage(`${login}\n      - run: docker pull ghcr.io/galanov-and-co/gco-runner:1\n`),
       'a credentialed pull of the UNLINKED org image is exactly what needs the org secret',
     ).toBe(true);
     expect(
@@ -214,7 +214,7 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
     ).toBe(false);
     expect(
       pullsPrivateGhcrImage(
-        `permissions:\n  packages: write\n${login}\n      - run: docker push ghcr.io/galanov-and-co/vrt-runner:1\n`,
+        `permissions:\n  packages: write\n${login}\n      - run: docker push ghcr.io/galanov-and-co/gco-runner:1\n`,
       ),
       'a PUBLISHER pushes with the built-in token — a read:packages PAT cannot push, so ' +
         'the read and write credentials must not be conflated',

@@ -191,8 +191,8 @@ function withoutYamlComments(text: string): string {
 }
 
 /**
- * A LITERAL organization-namespaced container image (`ghcr.io/galanov-and-co/vrt-runner`).
- * Linked to gco-devkit exactly like the npm packages, so a calling repository's built-in
+ * A LITERAL organization-namespaced container image (`ghcr.io/galanov-and-co/gco-runner`).
+ * Linked to the repository that publishes it, so another repository's built-in
  * token cannot read it. Contrast `ghcr.io/${{ github.repository }}/…`, which
  * names an image the CALLING REPO itself published — repo-linked, and readable
  * with the built-in token.
@@ -206,7 +206,7 @@ export function declaresPackagesWrite(text: string): boolean {
 
 /**
  * Does this file log in to ghcr.io in order to PULL a private
- * `galanov-and-co/*` image (the vrt-runner)? Three exclusions, each principled:
+ * `galanov-and-co/*` image? Three exclusions, each principled:
  *
  *   - no `docker/login-action` → not a credentialed pull at all.
  *     `ghcr.io/google/osv-scanner` is PUBLIC, so a bare `ghcr.io` mention is not
@@ -215,8 +215,7 @@ export function declaresPackagesWrite(text: string): boolean {
  *     `ghcr.io/${{ github.repository }}/…`, an image the calling repo published.
  *     That is repo-linked, so the built-in token legitimately reads it
  *     (the deploy reusables' digest reads) and no org secret is wanted.
- *   - `packages: write` → this is a PUBLISHER (`gco-publish-docker`,
- *     `gco-release-upload-artifacts`). It PUSHES with the built-in token, and a
+ *   - `packages: write` → this is a PUBLISHER (`gco-release-upload-artifacts`). It PUSHES with the built-in token, and a
  *     `read:packages` PAT could not push if it tried. Forcing the read token on
  *     a publisher would break the release path — the read and write credentials
  *     must not be conflated.
@@ -462,7 +461,7 @@ const AUTH_STEP = 'Authenticate to GitHub Packages (npm)';
 /**
  * How gco-devkit's OWN CI reads the packages it publishes, as a list of problems (empty when it holds).
  *
- * Every `@galanov-and-co/*` package and the `vrt-runner` image are published from gco-devkit and linked to it,
+ * Every `@galanov-and-co/*` package is published from gco-devkit and linked to it,
  * so the built-in token reads them in any job that grants `packages: read`. These workflows use no
  * organization package token at all, which keeps them working on a repository no organization secret reaches.
  * Each must:

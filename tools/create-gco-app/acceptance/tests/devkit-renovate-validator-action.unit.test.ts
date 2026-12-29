@@ -371,17 +371,6 @@ describe('validate-renovate-config: the image and its pin', () => {
         value: '8 days',
         matchers: { matchManagers: ['npm'], matchPackageNames: ['!@galanov-and-co/**'] },
       },
-      // Longer than the gco-runner image's gate, so a consumer's playwright PR never lands before the fleet bakes it.
-      // npm-only and named packages: neither the image pin nor renovate-version is in reach.
-      {
-        file: PRESET,
-        key: 'minimumReleaseAge',
-        value: '10 days',
-        matchers: {
-          matchManagers: ['npm'],
-          matchPackageNames: ['@playwright/test', 'playwright-core'],
-        },
-      },
       {
         file: 'renovate.json',
         key: 'minimumReleaseAge',
@@ -416,7 +405,6 @@ describe('validate-renovate-config: the image and its pin', () => {
             'package.json',
             'packages/i18n/probe-engines/package.json',
             'tools/create-gco-app/dependencies/package-manager/package.json',
-            'packages/vrt-runner/Dockerfile',
           ],
         },
       },

@@ -10,9 +10,9 @@
  * The pin now lives in `dependencies/package-manager/package.json`, a real
  * `package.json` that Renovate's npm manager reads and moves, sha512 included,
  * in the same pull request as this repository's root pin; the scaffolder reads
- * it at scaffold time. These tests hold the three ends together: the source
- * equals the root pin, the template renders the source and carries no pin of
- * its own, and the vrt-runner Dockerfile bakes the same version.
+ * it at scaffold time. These tests hold both ends together: the source
+ * equals the root pin, and the template renders the source and carries no pin of
+ * its own.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -27,7 +27,6 @@ const CREATE_GCO_APP_ROOT = path.resolve(__dirname, '..');
 const DEVKIT_ROOT = path.resolve(CREATE_GCO_APP_ROOT, '../..');
 const SOURCE_PATH = path.join(CREATE_GCO_APP_ROOT, 'dependencies/package-manager/package.json');
 const ROOT_TEMPLATE = path.join(CREATE_GCO_APP_ROOT, 'templates/root/package.json.eta');
-const VRT_DOCKERFILE = path.join(DEVKIT_ROOT, 'packages/vrt-runner/Dockerfile');
 
 async function readPackageManager(file: string): Promise<unknown> {
   return (JSON.parse(await readFile(file, 'utf-8')) as { packageManager?: unknown }).packageManager;
@@ -49,13 +48,6 @@ describe('the scaffold pnpm pin', () => {
     };
     expect(rendered.packageManager).toBe(await readPackageManager(SOURCE_PATH));
     expect(rendered.packageManager).toBe((await getDependencySources()).packageManager);
-  });
-
-  it('is the pnpm the vrt-runner Dockerfile bakes', async () => {
-    const dockerfile = await readFile(VRT_DOCKERFILE, 'utf-8');
-    const baked = /^ARG PNPM_VERSION=(\S+)$/m.exec(dockerfile)?.[1];
-    const source = parsePackageManager(await readFile(SOURCE_PATH, 'utf-8'), SOURCE_PATH);
-    expect(source.startsWith(`pnpm@${baked}+`)).toBe(true);
   });
 });
 

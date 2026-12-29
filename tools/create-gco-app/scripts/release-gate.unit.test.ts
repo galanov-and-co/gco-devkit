@@ -294,7 +294,7 @@ function green(): Scenario &
       { number: 7, headRefName: RELEASE_BRANCH, headRefOid: HEAD_SHA, isCrossRepository: false },
       {
         number: 9,
-        headRefName: `${RELEASE_PREFIX}vrt-runner`,
+        headRefName: `${RELEASE_PREFIX}ui-checks`,
         headRefOid: LIBRARY_SHA,
         isCrossRepository: false,
       },
@@ -303,7 +303,7 @@ function green(): Scenario &
     main: {
       'packages/openapi-toolkit/package.json': pkg(TOOLKIT, '3.0.0'),
       'packages/i18n/package.json': pkg(I18N, '3.5.0'),
-      'packages/vrt-runner/package.json': pkg('@galanov-and-co/vrt-runner', '2.1.1'),
+      'packages/ui-checks/package.json': pkg('@galanov-and-co/ui-checks', '2.1.1'),
       'packages/unscoped/package.json': pkg('unscoped', '1.0.0'),
       'tools/create-gco-app/package.json': pkg('@galanov-and-co/create-gco-app', '9.0.0'),
       'tools/create-gco-app/templates/package.json': pkg(
@@ -315,7 +315,7 @@ function green(): Scenario &
         packages: {
           'packages/openapi-toolkit': { component: 'openapi-toolkit' },
           'packages/i18n': { component: 'i18n' },
-          'packages/vrt-runner': { component: 'vrt-runner' },
+          'packages/ui-checks': { component: 'ui-checks' },
           'tools/create-gco-app': { component: 'create-gco-app' },
         },
       }),

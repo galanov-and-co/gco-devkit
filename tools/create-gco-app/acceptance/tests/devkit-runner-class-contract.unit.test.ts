@@ -104,7 +104,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-website-deploy-staging.yml#deploy-website-staging",
   "gco-mobile-deploy.yml#store-release",
   "gco-mobile-deploy.yml#ota-update",
-  "gco-publish-docker.yml#publish",
   "gco-publish-npm.yml#publish",
   "gco-release-deploy-staging.yml#deploy",
   // The production deploy: its built-in token carries `packages: write`
@@ -121,7 +120,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#release-please",
   "devkit-release.yml#classify",
   "devkit-release.yml#publish-npm",
-  "devkit-release.yml#publish-docker",
   "devkit-tag-actions.yml#tag",
   // Credential-bearing, pinned by its write-scoped built-in token: `contents: write`, with which it pushes a Renovate
   // branch's acceptance records.
@@ -157,8 +155,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
  * The hosted jobs on `ubuntu-slim`, GitHub's 1-vCPU container runner at a third of `ubuntu-latest`'s
  * per-minute rate (gco-portfolio#236). Each is short, runs no container and needs no large disk:
  * release-please, the release gate's verdict, the records push, the storage cleanup and the tag move.
- * Every other hosted job stays on `ubuntu-latest`: the Docker publish, the deploys and the VRT
- * baselines need a Docker daemon the slim runner does not have.
+ * Every other hosted job stays on `ubuntu-latest`: the deploys need a Docker daemon the slim runner does not have.
  */
 const SLIM_ROUTE_CONTRACT = new Set([
   "gco-release.yml#release-please",
@@ -424,7 +421,9 @@ describe("reusable-owned runner routing — exact positive contract", () => {
     // 65 -> 66: `devkit-ci.yml#headless-components` joined, hosted for its Firefox and WebKit.
     // 66 -> 67: `devkit-ci.yml#ui-checks` joined, hosted for the font it installs.
     // 67 -> 65: the website's screenshot comparison in the pinned image left, and the workflow that wrote its baselines.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(65);
+    // 65 -> 63: `gco-publish-docker.yml#publish` and `devkit-release.yml#publish-docker` left; this repository publishes
+    // no Docker image.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(63);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -517,9 +516,10 @@ describe("reusable-owned runner routing — exact positive contract", () => {
   // 31 -> 30: `gco-issues-schema-verify.yml` deleted; the schema check runs from gco-portfolio.
   // 30 -> 32: `gco-ui-checks.yml` joined, the browser checks, and `gco-ui-library-ci.yml`, a UI library's CI.
   // 32 -> 31: the workflow that wrote a website's screenshot baselines left.
-  it("all 31 reusables expose no runner-selection input", async () => {
+  // 31 -> 30: `gco-publish-docker.yml` left; this repository publishes no Docker image.
+  it("all 30 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(31);
+    expect(files).toHaveLength(30);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

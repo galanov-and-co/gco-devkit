@@ -61,8 +61,8 @@ jobs:
     #   requires the `platforms` input and passes it to `docker/build-push-action`, with
     #   `docker/setup-qemu-action` before buildx. The literal stands on the write scopes alone.
     runs-on: ubuntu-latest
-    # 30, matching the sibling multi-arch publisher `gco-publish-docker.yml`: the Go
-    # branch now builds two architectures, sets up QEMU, and runs the runtime stage's
+    # 30: the Go
+    # branch builds two architectures, sets up QEMU, and runs the runtime stage's
     # `apk add` emulated on the foreign leg.
     timeout-minutes: 30
     steps:
