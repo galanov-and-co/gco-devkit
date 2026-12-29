@@ -28,7 +28,7 @@ description: >-
 
 inputs:
   image:
-    description: 'Image name without a tag, e.g. ghcr.io/galanov-and-co/vrt-runner'
+    description: 'Image name without a tag, e.g. ghcr.io/galanov-and-co/gco-runner'
     required: true
   version:
     description: 'The exact tag, e.g. v1.2.3 or 1.2.3. Never pushed twice.'

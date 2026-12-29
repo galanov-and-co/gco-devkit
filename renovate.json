@@ -10,7 +10,7 @@
   ],
   "packageRules": [
     {
-      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, typescript-eslint, cloudflare website, cloudflare workers, formatjs, openapi-toolkit pins, pnpm, postgres-migrate drizzle) keeps its own branch. The preset's `playwright` group comes before it, so the two Playwright keys are named out here and keep their own branch, which waits on the `vrt-runner` image. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
+      "description": "One weekly branch for create-gco-app's minors. Each create-gco-app Renovate branch pays for a CI run of its own, so every manager's minor, patch, digest and pin move on create-gco-app's files (its catalog, go.mod, templates and toolchain file) shares one branch and one run; a component-only move such as `alpine` rides it. FIRST ON PURPOSE: preset rules apply before repo rules and a later rule wins, so this replaces the preset's `non-major dependencies` group on these files, and every named group below (expo-sdk, agent vendor pins, goose, go toolchain, renovate, first-party pins, prettier, typescript-eslint, cloudflare website, cloudflare workers, formatjs, openapi-toolkit pins, pnpm, postgres-migrate drizzle) keeps its own branch. `golang` moves in the go toolchain group below, with the go.mod lines `toolchain-alignment.test.ts` holds it to. First-party images (`ghcr.io/galanov-and-co/**`) stay off it, each on its own branch. Majors wait for approval (the preset). The create-gco-app rule below gives the branch its `deps(create-gco-app):` prefix and `create-gco-app-` branch prefix; the rest of the repository moves in the preset's `non-major dependencies` group. It does not automerge, unlike that group: it releases create-gco-app and changes what it scaffolds, and the light PR checks run no scaffold suite, so a person merges it after the heavy suites it needs run locally.",
       "matchFileNames": [
         "tools/create-gco-app/dependencies/**",
         "tools/create-gco-app/templates/**",
@@ -18,9 +18,7 @@
       ],
       "matchPackageNames": [
         "!golang",
-        "!ghcr.io/galanov-and-co/**",
-        "!@playwright/test",
-        "!playwright-core"
+        "!ghcr.io/galanov-and-co/**"
       ],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "create-gco-app non-major",
@@ -291,13 +289,12 @@
       "groupSlug": "i18n-probe-engines"
     },
     {
-      "description": "One pnpm PR. Every pnpm a devkit build or a scaffold runs moves together: devkit's own `packageManager` (root `package.json`, and the i18n engines probe's), the scaffold's (`tools/create-gco-app/dependencies/package-manager/package.json`, which the root template renders, so the move releases create-gco-app) and the version the vrt-runner image bakes (`ARG PNPM_VERSION` in its Dockerfile, the regex manager below). A scaffold's visual tests run that image once Renovate moves the template's vrt-runner tag, so its pnpm must equal the scaffold's; split across PRs, each PR would leave the two apart and fail `package-manager-alignment.test.ts`. The create-gco-app prefixes keep the four on one branch, since the scaffold's file takes them from the rule above. The 8 days repeat the preset's npm wait for the Dockerfile's pin, which that rule does not reach: at 7 days it would move a day before the other three.",
+      "description": "One pnpm PR. Every pnpm a devkit build or a scaffold runs moves together: devkit's own `packageManager` (root `package.json`, and the i18n engines probe's), the scaffold's (`tools/create-gco-app/dependencies/package-manager/package.json`, which the root template renders, so the move releases create-gco-app). Split across PRs, each PR would leave them apart and fail `package-manager-alignment.test.ts`. The create-gco-app prefixes keep the three on one branch, since the scaffold's file takes them from the rule above. The 8 days repeat the preset's npm wait for the Dockerfile's pin, which that rule does not reach: at 7 days it would move a day before the other three.",
       "matchPackageNames": ["pnpm"],
       "matchFileNames": [
         "package.json",
         "packages/i18n/probe-engines/package.json",
-        "tools/create-gco-app/dependencies/package-manager/package.json",
-        "packages/vrt-runner/Dockerfile"
+        "tools/create-gco-app/dependencies/package-manager/package.json"
       ],
       "groupName": "pnpm",
       "automerge": false,
@@ -375,14 +372,6 @@
       ],
       "datasourceTemplate": "npm",
       "versioningTemplate": "npm"
-    },
-    {
-      "customType": "regex",
-      "description": "The pnpm the vrt-runner image bakes (`ARG PNPM_VERSION` in `packages/vrt-runner/Dockerfile`, marked by the comment above it). Renovate's dockerfile manager reads image references, not build arguments, so without this the ARG would stay behind the scaffold's pnpm. The `pnpm` group moves it with the other pnpm pins.",
-      "managerFilePatterns": ["/^packages/vrt-runner/Dockerfile$/"],
-      "matchStrings": ["# renovate: datasource=npm depName=pnpm\\nARG PNPM_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\n"],
-      "datasourceTemplate": "npm",
-      "depNameTemplate": "pnpm"
     }
   ]
 }

@@ -12,7 +12,7 @@
  *     `<version>` and `<version>-<arch>` per platform, and a platform it cannot build or a moving tag
  *     that is also an exact tag is refused.
  *   - The composite's build steps (one per platform, pushed by digest with no tag, provenance and
- *     SBOM off, no Actions cache) and that both devkit publishers push only through it.
+ *     SBOM off, no Actions cache) and that the devkit publisher pushes only through it.
  *   - The composite's verify step, run with the shipped `verify-image-platform.sh`: it reads the
  *     pushed `<image>:<version>` once per `platforms:` entry and fails the publish when one is absent.
  *     The guard's own cases live in `devkit-verify-image-platform.unit.test.ts`.
@@ -47,10 +47,9 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const ACTION_DIR = path.join(DEVKIT_ROOT, '.github/actions/publish-image');
 const SCRIPT = path.join(ACTION_DIR, 'publish-image.sh');
 const ACTION_YML = '.github/actions/publish-image/action.yml';
-const PUBLISH_DOCKER = '.github/workflows/gco-publish-docker.yml';
 const UPLOAD_ARTIFACTS = '.github/workflows/gco-release-upload-artifacts.yml';
 const COMPOSITE = 'galanov-and-co/gco-devkit/.github/actions/publish-image@v1';
-const IMAGE = 'ghcr.io/galanov-and-co/vrt-runner';
+const IMAGE = 'ghcr.io/galanov-and-co/gco-runner';
 
 interface Step {
   id?: string;
@@ -488,22 +487,11 @@ describe('the publish-image composite', () => {
 
 describe('the devkit publishers push only through the composite', () => {
   it.each([
-    [PUBLISH_DOCKER, 'publish'],
     [UPLOAD_ARTIFACTS, 'upload'],
   ])('%s has no build-push step of its own', (rel, jobId) => {
     const steps = jobSteps(rel, jobId);
     expect(steps.filter((s) => (s.uses ?? '').startsWith('docker/build-push-action@'))).toEqual([]);
     expect(steps.filter((s) => s.uses === COMPOSITE).length).toBeGreaterThan(0);
-  });
-
-  it('gco-publish-docker moves the major tag beside the exact one', () => {
-    const step = jobSteps(PUBLISH_DOCKER, 'publish').find((s) => s.uses === COMPOSITE)!;
-    expect(step.with).toMatchObject({
-      image: '${{ steps.img.outputs.name }}',
-      version: '${{ steps.version.outputs.tag }}',
-      'moving-tags': '${{ steps.version.outputs.major }}',
-      platforms: 'linux/amd64,linux/arm64',
-    });
   });
 
   it('gco-release-upload-artifacts publishes the migration image from the root with the registry credential', () => {

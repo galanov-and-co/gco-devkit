@@ -19,7 +19,7 @@
   },
   "packageRules": [
     {
-      "description": "First-party npm packages and container images skip the release-age delay. Each is reviewed and gated in its own repository before it publishes, so a cooldown on it delays a reviewed artefact and ages nothing. Both globs are safe because only the org can publish into them: `@galanov-and-co/**` is an npm org scope, and `ghcr.io/galanov-and-co/**` is the org's GHCR namespace (the gco-platform deployer images gco-infra pins, `vrt-runner`). For these images the gate is not a delay but a block: GHCR gives Renovate no release timestamp, and under Renovate 43's default `minimumReleaseAgeBehaviour: timestamp-required` every such release stays pending for good (measured with renovate 43.288.0 on gco-infra's deployer pins, 2026-11-15).",
+      "description": "First-party npm packages and container images skip the release-age delay. Each is reviewed and gated in its own repository before it publishes, so a cooldown on it delays a reviewed artefact and ages nothing. Both globs are safe because only the org can publish into them: `@galanov-and-co/**` is an npm org scope, and `ghcr.io/galanov-and-co/**` is the org's GHCR namespace (the gco-platform deployer images gco-infra pins). For these images the gate is not a delay but a block: GHCR gives Renovate no release timestamp, and under Renovate 43's default `minimumReleaseAgeBehaviour: timestamp-required` every such release stays pending for good (measured with renovate 43.288.0 on gco-infra's deployer pins, 2026-11-15).",
       "matchPackageNames": ["@galanov-and-co/**", "ghcr.io/galanov-and-co/**"],
       "minimumReleaseAge": "0 days"
     },
@@ -86,15 +86,6 @@
       "groupName": "formatjs with i18n",
       "automerge": false,
       "groupSlug": "formatjs-i18n"
-    },
-    {
-      "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'non-major dependencies'. Visual regression tests run the project's own Playwright against the browsers baked into the `vrt-runner` image, and Playwright resolves a browser by an exact revision, so these two keys move together with a `vrt-runner` release that carries their browsers. In the npm group, a Playwright ahead of the image took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`. This rule must sit after the non-major group rule: later packageRules win. WAITS 10 DAYS, SO THE IMAGE'S PULL REQUEST OPENS FIRST: vrt-runner's `FROM mcr.microsoft.com/playwright` is tracked by the dockerfile manager in gco-devkit and keeps the preset's 7 days, and the 3 days between are for merging it and releasing the image. The wait orders the pull requests and nothing more: merge this group only with a `vrt-runner` tag that carries its version.",
-      "matchManagers": ["npm"],
-      "matchPackageNames": ["@playwright/test", "playwright-core"],
-      "groupName": "playwright",
-      "groupSlug": "playwright",
-      "automerge": false,
-      "minimumReleaseAge": "10 days"
     },
     {
       "description": "Leave goose's go.mod requirement alone in consuming projects. A project's goose follows the `goose-version` file its database package's installed `@galanov-and-co/postgres-migrate` publishes: the migration image builds the Go program that requires that version and the Go `Makefile` runs it, and gco-doctor's goose-version rule fails a go.mod whose `github.com/pressly/goose/v3` differs, naming the version to set. A gomod bump of goose alone would move go.mod past that pin and turn the whole 'non-major dependencies' group red, so this preset disables goose for the gomod manager. It moves when a postgres-migrate update moves the pin, and gco-doctor then names the go.mod line to change. gco-devkit's own renovate.json re-enables it for create-gco-app's template go.mod, which moves with the pin in one PR.",
@@ -255,15 +246,6 @@
       "matchStrings": ["eas-version: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
       "datasourceTemplate": "npm",
       "depNameTemplate": "eas-cli"
-    },
-    {
-      "customType": "regex",
-      "description": "vrt-runner image reference in a website's package.json. The scripts name an exact release tag (`vX.Y.Z`): `docker run` never re-pulls a tag it holds, so a floating `vX` would stay at whatever release a machine first pulled. This manager is what moves the exact tag after each vrt-runner release.",
-      "fileMatch": ["(^|/)package\\.json$"],
-      "matchStrings": ["ghcr\\.io/galanov-and-co/vrt-runner:(?<currentValue>v[0-9]+(?:\\.[0-9]+){0,2})"],
-      "datasourceTemplate": "docker",
-      "depNameTemplate": "ghcr.io/galanov-and-co/vrt-runner",
-      "versioningTemplate": "docker"
     },
     {
       "customType": "regex",

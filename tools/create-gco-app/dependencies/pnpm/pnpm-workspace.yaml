@@ -65,7 +65,7 @@ catalog:
   '@lhci/cli': 0.17.0
   '@msw/react-native': 0.1.1
   '@playwright/cli': 0.1.26
-  # Moves with playwright-core, gco-infra's gco-runner `ARG PLAYWRIGHT_VERSION` and the vrt-runner `FROM`, image first.
+  # Moves with playwright-core.
   '@playwright/test': 1.66.0
   '@redocly/cli': 2.87.0
   '@resvg/resvg-js': 2.6.2

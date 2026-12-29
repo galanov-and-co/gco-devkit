@@ -1,9 +1,8 @@
 name: Release
 
-# Orchestrator. Runs release-please, classifies each released path by
-# artifact type (presence of Dockerfile vs. package.json), then fans out to
-# the per-artifact reusable workflows gco-publish-npm.yml / gco-publish-docker.yml.
-# Those live at the top level of .github/workflows/ (NOT under common/) because
+# Orchestrator. Runs release-please, keeps each released path
+# that holds a package.json, then fans out to the reusable workflow gco-publish-npm.yml.
+# It lives at the top level of .github/workflows/ (NOT under common/) because
 # the local `./` reusable-workflow reference syntax GitHub requires here only
 # resolves files at the top level — subdirectories are rejected at compile time.
 # Adding a new release-please-tracked package needs ZERO changes here — auto-
@@ -16,7 +15,7 @@ name: Release
 # 9f78e09, released create-gco-app 4.2.4 at ec82dbd, built 9f78e09 — still 4.2.3 —
 # and died on `409 Cannot publish over existing version`. So classify reads each
 # path's `<path>--sha` release-please output, classifies the path by the files AT
-# THAT COMMIT, and hands `{path, ref}` to the publish reusables' checkout. It refuses
+# THAT COMMIT, and hands `{path, ref}` to the publish reusable's checkout. It refuses
 # the whole run (nothing publishes) rather than publish any path from a commit it
 # cannot name.
 #
@@ -27,7 +26,7 @@ name: Release
 #
 # RECOVERY, when a release was cut and did not publish:
 #   - a publish job failed (registry error, flake): re-run the failed job. It reuses
-#     this run's classify outputs, so it rebuilds the release commit — npm and Docker.
+#     this run's classify outputs, so it rebuilds the release commit.
 #   - classify refused a release commit "not a commit in this clone": re-run the
 #     failed jobs; classify fetches again.
 #   - an npm release with no publish job to re-run (classify refused a missing or
@@ -37,9 +36,7 @@ name: Release
 #   - classify failed before its script ran with "Argument list too long": its
 #     RELEASE_OUTPUTS env (every release-please output, release notes included) passed
 #     the runner's size limit, and a re-run fails the same way. Recover each path as
-#     an npm or Docker release with no publish job to re-run.
-#   - a Docker release with no publish job to re-run: no workflow recovers it; hand
-#     build per packages/vrt-runner/README.md at the tag's commit (single-platform).
+#     a release with no publish job to re-run.
 #   - a release PR still labelled `autorelease: pending` (its pending run was replaced
 #     by a newer one in the group and a re-run did not include release-please):
 #     dispatch this workflow at `main`.
@@ -140,7 +137,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       npm: ${{ steps.sort.outputs.npm }}
-      docker: ${{ steps.sort.outputs.docker }}
     steps:
       # Full history: a release commit is not this run's SHA whenever the run released
       # a PR merged after it, and a depth-1 clone holds only this run's SHA.
@@ -149,7 +145,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Emits `[{"path": …, "ref": <release commit>}]` per kind. Each path is classified
+      # Emits `[{"path": …, "ref": <release commit>}]`. Each path is classified
       # by the files AT ITS RELEASE COMMIT, never in this working tree. Any path whose
       # release commit is missing, malformed or not in the clone refuses the whole run:
       # no output is written, so no publish job runs for any path.
@@ -158,7 +154,7 @@ jobs:
       # guard must not depend on which jq the runner has (gco-devkit#600). Blank input
       # prints no verdict, and more than one document prints more than one: only a
       # single `ok` passes.
-      - name: Sort each released path into npm / docker, at its release commit
+      - name: List each released npm package, at its release commit
         id: sort
         env:
           PATHS_RELEASED: ${{ needs.release-please.outputs.paths_released }}
@@ -175,7 +171,6 @@ jobs:
             exit 1
           fi
           npm='[]'
-          docker='[]'
           refused=0
           while IFS= read -r p; do
             sha=$(jq -r --arg k "$p--sha" '.[$k] // ""' <<<"$RELEASE_OUTPUTS")
@@ -192,12 +187,10 @@ jobs:
             fi
             echo "$p → $tag @ $sha"
             entry=$(jq -cn --arg p "$p" --arg r "$sha" '{path: $p, ref: $r}')
-            if git cat-file -e "$sha:$p/Dockerfile" 2>/dev/null; then
-              docker=$(jq -c --argjson e "$entry" '. + [$e]' <<<"$docker")
-            elif git cat-file -e "$sha:$p/package.json" 2>/dev/null; then
+            if git cat-file -e "$sha:$p/package.json" 2>/dev/null; then
               npm=$(jq -c --argjson e "$entry" '. + [$e]' <<<"$npm")
             else
-              echo "::warning::Released path '$p' has neither Dockerfile nor package.json at its release commit $sha — no publish target; skipping"
+              echo "::warning::Released path '$p' has no package.json at its release commit $sha — no publish target; skipping"
             fi
           done < <(jq -r '.[]' <<<"$PATHS_RELEASED")
           if [ "$refused" -ne 0 ]; then
@@ -205,9 +198,7 @@ jobs:
             exit 1
           fi
           echo "npm=$npm" >> "$GITHUB_OUTPUT"
-          echo "docker=$docker" >> "$GITHUB_OUTPUT"
-          echo "Classified npm:    $npm"
-          echo "Classified docker: $docker"
+          echo "Classified npm: $npm"
 
   publish-npm:
     name: Publish npm
@@ -218,19 +209,6 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.classify.outputs.npm) }}
     uses: ./.github/workflows/gco-publish-npm.yml
-    with:
-      path: ${{ matrix.path }}
-      ref: ${{ matrix.ref }}
-
-  publish-docker:
-    name: Publish Docker
-    needs: classify
-    if: ${{ needs.classify.outputs.docker != '[]' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.classify.outputs.docker) }}
-    uses: ./.github/workflows/gco-publish-docker.yml
     with:
       path: ${{ matrix.path }}
       ref: ${{ matrix.ref }}

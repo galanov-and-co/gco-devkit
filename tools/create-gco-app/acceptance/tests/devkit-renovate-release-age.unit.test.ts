@@ -5,9 +5,7 @@
  * the siblings that package pins exactly, while pnpm's install gate judges every resolved version.
  * So the preset adds an npm rule of 8 days for everything outside `@galanov-and-co/**`, after its
  * first-party 0-day rule, and gco-devkit's own "agent vendor pins" rule, which comes later and wins
- * for its four files, carries the same 8 days. So does the `pnpm` group: the preset's rule reaches
- * its npm pins only, and the vrt-runner image's pin, read by a regex manager, would otherwise move a
- * day earlier than the other three. First-party packages keep 0 days: no later rule may give
+ * for its four files, carries the same 8 days. So does the `pnpm` group. First-party packages keep 0 days: no later rule may give
  * `@galanov-and-co/**` a wait.
  *
  * WHEN IT RUNS. devkit's Renovate runs daily, from gco-portfolio, one run at a time; no publish
@@ -298,9 +296,9 @@ describe('Renovate release age: 8 days on npm outside the first-party scope', ()
 
   const pnpmGroup = (): number => only(DEVKIT_RULES, (r) => r.groupName === 'pnpm', 'the "pnpm" group');
 
-  it('the "pnpm" group holds every pnpm pin 8 days, the regex-managed one included', () => {
+  it('the "pnpm" group holds every pnpm pin 8 days', () => {
     const group = DEVKIT_RULES[pnpmGroup()]!;
-    expect(group.matchManagers, 'every manager, the regex one included').toBeUndefined();
+    expect(group.matchManagers, 'every manager').toBeUndefined();
     expect(group.minimumReleaseAge).toBe('8 days');
     const later = DEVKIT_RULES.slice(pnpmGroup() + 1)
       .filter(
@@ -324,13 +322,8 @@ describe('Renovate release age: 8 days on npm outside the first-party scope', ()
     const pinning = git('ls-files', '*package.json').filter((rel) =>
       packageManagerOf(rel).startsWith('pnpm@'),
     );
-    const baking = git('grep', '-l', '^ARG PNPM_VERSION=');
-    expect(baking).toEqual(['packages/vrt-runner/Dockerfile']);
-    expect([...(group.matchFileNames ?? [])].sort()).toEqual([...pinning, ...baking].sort());
-    const versions = new Set([
-      ...pinning.map((rel) => /^pnpm@([^+]+)/.exec(packageManagerOf(rel))?.[1]),
-      ...baking.map((rel) => /^ARG PNPM_VERSION=(\S+)$/m.exec(readText(rel))?.[1]),
-    ]);
+    expect([...(group.matchFileNames ?? [])].sort()).toEqual([...pinning].sort());
+    const versions = new Set(pinning.map((rel) => /^pnpm@([^+]+)/.exec(packageManagerOf(rel))?.[1]));
     expect([...versions]).toHaveLength(1);
   });
 
@@ -461,7 +454,6 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
         'package.json',
         'packages/i18n/probe-engines/package.json',
         `${CGA}/dependencies/package-manager/package.json`,
-        'packages/vrt-runner/Dockerfile',
       ],
     },
   ];
@@ -479,28 +471,6 @@ describe('Renovate commit prefixes: create-gco-app moves commit as deps(create-g
       expect(laterPrefixChanges(i, group.files, CGA_PREFIX, CGA_BRANCH)).toEqual([]);
     });
   }
-
-  it("a regex manager reads the vrt-runner image's pnpm, at the scaffold's version", () => {
-    // Renovate's dockerfile manager reads image references, not build arguments, so this manager is what lets
-    // the "pnpm" group move the ARG with the scaffold's pin.
-    const dockerfile = 'packages/vrt-runner/Dockerfile';
-    const managers = (devkit.customManagers ?? []).filter((m) =>
-      (m.managerFilePatterns ?? []).some((p) =>
-        new RegExp(p.replace(/^\/|\/$/g, '')).test(dockerfile),
-      ),
-    );
-    expect(managers).toHaveLength(1);
-    const manager = managers[0]!;
-    expect(manager.datasourceTemplate).toBe('npm');
-    expect(manager.depNameTemplate).toBe('pnpm');
-    const captured = (manager.matchStrings ?? []).map(
-      (m) => new RegExp(m).exec(readText(dockerfile))?.groups?.['currentValue'],
-    );
-    const scaffold = readJson<{ packageManager: string }>(
-      `${CGA}/dependencies/package-manager/package.json`,
-    );
-    expect(captured).toEqual([/^pnpm@([^+]+)/.exec(scaffold.packageManager)?.[1]]);
-  });
 
   it('the "renovate" group keeps devkit\'s Renovate image pin and the template\'s version in one create-gco-app PR', () => {
     // The template's `renovate-version` takes the create-gco-app prefixes from the deps rule; devkit's image pin
@@ -572,7 +542,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     expect(group()).toBe(0);
   });
 
-  it('matches every manager on create-gco-app files, non-major only, golang, first-party images and Playwright out', () => {
+  it('matches every manager on create-gco-app files, non-major only, golang and first-party images out', () => {
     const { description, ...shape } = DEVKIT_RULES[group()]!;
     expect(typeof description).toBe('string');
     expect({
@@ -582,12 +552,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
       matchUpdateTypes: sorted(shape.matchUpdateTypes),
     }).toStrictEqual({
       matchFileNames: sorted(PATHS),
-      matchPackageNames: sorted([
-        '!golang',
-        '!ghcr.io/galanov-and-co/**',
-        '!@playwright/test',
-        '!playwright-core',
-      ]),
+      matchPackageNames: sorted(['!golang', '!ghcr.io/galanov-and-co/**']),
       matchUpdateTypes: sorted(UPDATE_TYPES),
       groupName: NAME,
       automerge: false,
@@ -595,7 +560,7 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     });
   });
 
-  it("replaces the preset's one non-major group, which comes before it, and names the preset's Playwright keys out", () => {
+  it("replaces the preset's one non-major group, which comes before it", () => {
     const i = only(
       PRESET_RULES,
       (r) => r.groupName === 'non-major dependencies',
@@ -603,15 +568,6 @@ describe('Renovate group: create-gco-app non-major comes first and stays narrow'
     );
     expect(PRESET_RULES[i]!.matchManagers, 'every manager').toBeUndefined();
     expect(i).toBeLessThan(PRESET_RULES.length);
-    // Every other preset group names a manager and packages; only Playwright's can match a catalog minor.
-    const playwright = only(
-      PRESET_RULES,
-      (r) => r.groupName === 'playwright',
-      "the preset's playwright group",
-    );
-    for (const name of PRESET_RULES[playwright]!.matchPackageNames ?? []) {
-      expect(DEVKIT_RULES[group()]!.matchPackageNames).toContain(`!${name}`);
-    }
   });
 
   it('every named devkit group comes after it, with its own groupName', () => {

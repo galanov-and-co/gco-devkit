@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: the jobs only read the repo. A job that installs @galanov-and-co/* packages
-# or pulls the vrt-runner image adds `packages: read` of its own: each is published from this
+# adds `packages: read` of its own: each is published from this
 # repository and linked to it, so the built-in token reads it (see the `test` job's auth step).
 permissions:
   contents: read

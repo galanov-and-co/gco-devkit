@@ -1,6 +1,5 @@
-# Recovery path for an npm release that was cut but never published. npm ONLY: it calls
-# gco-publish-npm.yml; a Docker release has no workflow recovery (devkit-release.yml's
-# header lists every recovery case).
+# Recovery path for a release that was cut but never published. It calls
+# gco-publish-npm.yml (devkit-release.yml's header lists every recovery case).
 #
 # Why this is permanent: devkit-release.yml publishes only in the run that release-please
 # cuts the release in, and no later push republishes it. A failed publish JOB is recovered

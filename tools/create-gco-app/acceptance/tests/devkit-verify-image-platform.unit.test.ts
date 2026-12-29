@@ -12,7 +12,7 @@
  *   1. **An amd64-only image and a genuine multi-arch image have the SAME NUMBER
  *      of index entries.** A buildx push adds an attestation manifest the registry
  *      reports as `unknown/unknown`, so the real amd64-only fixture has two
- *      entries and the real `vrt-runner` fixture has two entries. A guard that
+ *      entries and the real two-architecture fixture has two entries. A guard that
  *      compared lengths would pass both. The fixtures inlined here are the shapes
  *      captured from ghcr.io.
  *   2. **An auth failure must not read as a wrong architecture.** `unauthorized`
@@ -54,7 +54,7 @@ const AMD64_ONLY = JSON.stringify([
 ]);
 
 /**
- * `ghcr.io/galanov-and-co/vrt-runner@sha256:62f9a74f…` — two runnable
+ * A real two-architecture image of ours on ghcr.io — two runnable
  * architectures, no attestation entry. Also two entries.
  */
 const MULTI_ARCH = JSON.stringify([

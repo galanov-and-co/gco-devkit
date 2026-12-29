@@ -345,8 +345,8 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateWorkflow).toContain("if: github.event_name == 'workflow_dispatch'");
     expect(renovateWorkflow).toContain('RENOVATE_FORCE={"schedule": null}');
     expect(renovateWorkflow).toContain('RENOVATE_REPORT_TYPE: logging');
-    // Registry read for first-party packages (gco-devkit#1042): without both host rules
-    // Renovate finds no versions of `@galanov-and-co/*` or our images. Parsed and
+    // Registry read for first-party packages (gco-devkit#1042): without this host rule
+    // Renovate finds no versions of `@galanov-and-co/*`. Parsed and
     // compared whole, so a rule that is malformed JSON or missing a field fails here.
     const renovateSteps = (
       parseYaml(renovateWorkflow) as {
@@ -365,12 +365,6 @@ describe('createProject — full create (all component types)', () => {
         hostType: 'npm',
         username: 'x-access-token',
         token: '${{ secrets.GH__CI__PACKAGES_R_TOKEN }}',
-      },
-      {
-        matchHost: 'ghcr.io',
-        hostType: 'docker',
-        username: 'x-access-token',
-        password: '${{ secrets.GH__CI__PACKAGES_R_TOKEN }}',
       },
     ]);
     // An empty GH__CI__PACKAGES_R_TOKEN sends those lookups out anonymously, ending in the same

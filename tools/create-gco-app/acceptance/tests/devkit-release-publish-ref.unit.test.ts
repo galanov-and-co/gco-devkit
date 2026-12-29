@@ -39,7 +39,6 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const RELEASE = '.github/workflows/devkit-release.yml';
 const PUBLISH_NPM = '.github/workflows/gco-publish-npm.yml';
-const PUBLISH_DOCKER = '.github/workflows/gco-publish-docker.yml';
 const PUBLISH_MANUAL = '.github/workflows/devkit-publish-manual.yml';
 
 // ---------------------------------------------------------------------------
@@ -238,8 +237,8 @@ const pkg = (name: string, version: string): string => JSON.stringify({ name, ve
  *   C1 — the run's push SHA, and the fixture's HEAD. create-gco-app `4.2.3`,
  *        openapi-toolkit `2.1.1`, and `packages/docs-only` still an npm package.
  *   C2 — a LATER commit, not checked out. create-gco-app `4.2.4`; two paths that
- *        exist only here (`packages/new-image` with a Dockerfile, `packages/new-lib`
- *        and `packages/space lib` with a package.json); `packages/docs-only` has lost
+ *        exist only here (`packages/new-lib` and `packages/space lib`, each with a
+ *        package.json); `packages/docs-only` has lost
  *        its package.json.
  *
  * Classifying in the working tree gets every C2 path wrong in a different way.
@@ -261,8 +260,6 @@ function makeFixture(): Fixture {
   const c1 = git(root, 'rev-parse', 'HEAD');
 
   write(root, 'tools/create-gco-app/package.json', pkg('@galanov-and-co/create-gco-app', '4.2.4'));
-  write(root, 'packages/new-image/Dockerfile', 'FROM scratch\n');
-  write(root, 'packages/new-image/version.txt', '1.0.0\n');
   write(root, 'packages/new-lib/package.json', pkg('@galanov-and-co/new-lib', '0.1.0'));
   rmSync(path.join(root, 'packages/docs-only/package.json'));
   write(root, 'packages/docs-only/README.md', 'docs\n');
@@ -368,7 +365,6 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
     expect(r.outputs['npm']).toBe(
       `[{"path":"tools/create-gco-app","ref":"${fx.c2}"},{"path":"packages/openapi-toolkit","ref":"${fx.c1}"}]`,
     );
-    expect(r.outputs['docker']).toBe('[]');
     expect(annotations(r)).toEqual([]);
     expect(r.stdout.split('\n').filter((l) => l.includes(' → '))).toEqual([
       `tools/create-gco-app → create-gco-app-v4.2.4 @ ${fx.c2}`,
@@ -376,18 +372,10 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
     ]);
   });
 
-  it('a Dockerfile path that exists only at its release commit lands in docker with that commit', () => {
-    const r = classify(fx, [{ path: 'packages/new-image', version: '1.0.0', sha: fx.c2 }]);
-    expect(r.exitCode, r.stdout).toBe(0);
-    expect(r.outputs['docker']).toBe(`[{"path":"packages/new-image","ref":"${fx.c2}"}]`);
-    expect(r.outputs['npm']).toBe('[]');
-  });
-
   it('an npm path that exists only at its release commit (absent at HEAD) is classified by the release commit', () => {
     const r = classify(fx, [{ path: 'packages/new-lib', version: '0.1.0', sha: fx.c2 }]);
     expect(r.exitCode, r.stdout).toBe(0);
     expect(r.outputs['npm']).toBe(`[{"path":"packages/new-lib","ref":"${fx.c2}"}]`);
-    expect(r.outputs['docker']).toBe('[]');
     expect(annotations(r)).toEqual([]);
   });
 
@@ -395,20 +383,18 @@ describe('classify — the workflow’s own step, executed at a HEAD that is not
     const r = classify(fx, [{ path: 'packages/space lib', version: '0.1.0', sha: fx.c2 }]);
     expect(r.exitCode, r.stdout).toBe(0);
     expect(r.outputs['npm']).toBe(`[{"path":"packages/space lib","ref":"${fx.c2}"}]`);
-    expect(r.outputs['docker']).toBe('[]');
     expect(annotations(r)).toEqual([]);
     expect(r.stdout.split('\n').filter((l) => l.includes(' → '))).toEqual([
       `packages/space lib → space lib-v0.1.0 @ ${fx.c2}`,
     ]);
   });
 
-  it('a path with neither file AT ITS RELEASE COMMIT is skipped with a warning, even though HEAD has a package.json', () => {
+  it('a path with no package.json AT ITS RELEASE COMMIT is skipped with a warning, even though HEAD has a package.json', () => {
     const r = classify(fx, [{ path: 'packages/docs-only', version: '1.0.1', sha: fx.c2 }]);
     expect(r.exitCode, r.stdout).toBe(0);
     expect(r.outputs['npm']).toBe('[]');
-    expect(r.outputs['docker']).toBe('[]');
     expect(annotations(r)).toEqual([
-      `::warning::Released path 'packages/docs-only' has neither Dockerfile nor package.json at its release commit ${fx.c2} — no publish target; skipping`,
+      `::warning::Released path 'packages/docs-only' has no package.json at its release commit ${fx.c2} — no publish target; skipping`,
     ]);
   });
 
@@ -517,7 +503,6 @@ describe('wiring — the release commit reaches every publish checkout (whole pa
 
   it.each([
     ['publish-npm', 'npm', './.github/workflows/gco-publish-npm.yml'],
-    ['publish-docker', 'docker', './.github/workflows/gco-publish-docker.yml'],
   ])('%s fans out over classify’s {path, ref} entries and passes both', (jobId, kind, uses) => {
     const j = job(release, RELEASE, jobId);
     expect(j.needs).toBe('classify');
@@ -529,7 +514,7 @@ describe('wiring — the release commit reaches every publish checkout (whole pa
     expect(j.with).toEqual({ path: '${{ matrix.path }}', ref: '${{ matrix.ref }}' });
   });
 
-  it.each([PUBLISH_NPM, PUBLISH_DOCKER])('%s declares an optional `ref` and checks it out', (rel) => {
+  it.each([PUBLISH_NPM])('%s declares an optional `ref` and checks it out', (rel) => {
     const doc = parseWorkflow(readDevkit(rel), rel);
     expect(callInputs(doc)['ref']).toEqual({
       description: expect.any(String) as string,
@@ -538,20 +523,6 @@ describe('wiring — the release commit reaches every publish checkout (whole pa
       default: '',
     });
     expect(checkoutStep(doc, rel, 'publish').with).toEqual({ ref: '${{ inputs.ref }}' });
-  });
-
-  it('the Docker image’s revision label names the commit it was built from', () => {
-    const doc = parseWorkflow(readDevkit(PUBLISH_DOCKER), PUBLISH_DOCKER);
-    // The build runs inside the publish-image composite, which hands `labels` to each
-    // platform's docker/build-push-action unchanged.
-    const build = (job(doc, PUBLISH_DOCKER, 'publish').steps ?? []).find((s) =>
-      (s.uses ?? '').startsWith('galanov-and-co/gco-devkit/.github/actions/publish-image@'),
-    );
-    const labels = build?.with?.['labels'];
-    expect(typeof labels).toBe('string');
-    expect((labels as string).split('\n').filter((l) => l.startsWith('org.opencontainers.image.revision='))).toEqual([
-      'org.opencontainers.image.revision=${{ inputs.ref || github.sha }}',
-    ]);
   });
 
   it('devkit-publish-manual passes an optional `ref` through to the npm reusable', () => {
@@ -605,7 +576,7 @@ describe('Release runs — serialized, re-triggerable, and only ever from main',
   });
 
   it('publishes with the built-in token: devkit hands the publish reusables no secret', () => {
-    for (const name of ['publish-npm', 'publish-docker']) {
+    for (const name of ['publish-npm']) {
       expect((job(release, RELEASE, name) as { secrets?: unknown }).secrets, name).toBeUndefined();
     }
     const manual = parseWorkflow(readDevkit(PUBLISH_MANUAL), PUBLISH_MANUAL);
@@ -616,7 +587,6 @@ describe('Release runs — serialized, re-triggerable, and only ever from main',
     expect(job(release, RELEASE, 'release-please').if).toBe("${{ github.ref == 'refs/heads/main' }}");
     expect(job(release, RELEASE, 'classify').needs).toBe('release-please');
     expect(job(release, RELEASE, 'publish-npm').needs).toBe('classify');
-    expect(job(release, RELEASE, 'publish-docker').needs).toBe('classify');
   });
 });
 
@@ -629,7 +599,7 @@ describe('calibration — each row above goes red on the mutation it exists to c
     return kept.join('\n');
   }
 
-  it.each([PUBLISH_NPM, PUBLISH_DOCKER])('%s: deleting the checkout `ref:` line reddens its checkout row', (rel) => {
+  it.each([PUBLISH_NPM])('%s: deleting the checkout `ref:` line reddens its checkout row', (rel) => {
     const mutated = parseWorkflow(dropLine(readDevkit(rel), 'ref: ${{ inputs.ref }}'), rel);
     expect(checkoutStep(mutated, rel, 'publish').with).not.toEqual({ ref: '${{ inputs.ref }}' });
   });
@@ -678,7 +648,7 @@ describe('calibration — each row above goes red on the mutation it exists to c
     const outputs = releaseOutputs([{ path: 'tools/create-gco-app', version: '4.2.4', sha: fx.c2 }]);
     const paths = runStepScript(exitStatus, { ...jq16Env, PATHS_RELEASED: '', RELEASE_OUTPUTS: outputs }, fx.root);
     expect(paths.exitCode).toBe(0);
-    expect(paths.outputs).toEqual({ npm: '[]', docker: '[]' });
+    expect(paths.outputs).toEqual({ npm: '[]' });
 
     const object = runStepScript(exitStatus, { ...jq16Env, PATHS_RELEASED: '["tools/create-gco-app"]', RELEASE_OUTPUTS: '' }, fx.root);
     expect(annotations(object)).not.toContain(
@@ -710,10 +680,10 @@ describe('calibration — each row above goes red on the mutation it exists to c
   });
 
   it('classify reading the WORKING TREE instead of the release commit reddens the absent-at-HEAD rows', () => {
-    const reads = [...classifyScript.matchAll(/git cat-file -e "\$sha:\$p\/(Dockerfile|package\.json)"/g)];
-    expect(reads.map((m) => m[1])).toEqual(['Dockerfile', 'package.json']);
+    const reads = [...classifyScript.matchAll(/git cat-file -e "\$sha:\$p\/(package\.json)"/g)];
+    expect(reads.map((m) => m[1])).toEqual(['package.json']);
     const workingTree = classifyScript.replace(
-      /git cat-file -e "\$sha:\$p\/(Dockerfile|package\.json)"/g,
+      /git cat-file -e "\$sha:\$p\/(package\.json)"/g,
       '[ -f "$p/$1" ]',
     );
 
