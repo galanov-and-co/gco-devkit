@@ -192,7 +192,7 @@ function withoutYamlComments(text: string): string {
 
 /**
  * A LITERAL organization-namespaced container image (`ghcr.io/galanov-and-co/gco-runner`).
- * Linked to gco-devkit exactly like the npm packages, so a calling repository's built-in
+ * Linked to the repository that publishes it, so another repository's built-in
  * token cannot read it. Contrast `ghcr.io/${{ github.repository }}/…`, which
  * names an image the CALLING REPO itself published — repo-linked, and readable
  * with the built-in token.

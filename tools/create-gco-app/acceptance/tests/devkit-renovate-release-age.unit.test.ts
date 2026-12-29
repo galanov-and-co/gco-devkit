@@ -28,8 +28,7 @@
  * its own. So devkit's first package rule, `create-gco-app non-major`, puts every manager's minor,
  * patch, digest and pin moves on its files on one branch and one run. Being first, it replaces the
  * preset's one `non-major dependencies` group on those files, and every named devkit group after it
- * keeps its own branch. The preset's `playwright` group comes before it, so it names the two
- * Playwright keys out; it leaves `golang` and first-party images out too.
+ * keeps its own branch. It leaves `golang` and first-party images out.
  *
  * ONE GO TOOLCHAIN GROUP. `toolchain-alignment.test.ts` holds every `golang:` tag to the scaffold
  * go.mod's `go` line and postgres-migrate's `toolchain` line to it too, so the `go toolchain` group

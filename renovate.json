@@ -289,7 +289,7 @@
       "groupSlug": "i18n-probe-engines"
     },
     {
-      "description": "One pnpm PR. Every pnpm a devkit build or a scaffold runs moves together: devkit's own `packageManager` (root `package.json`, and the i18n engines probe's), the scaffold's (`tools/create-gco-app/dependencies/package-manager/package.json`, which the root template renders, so the move releases create-gco-app). Split across PRs, each PR would leave them apart and fail `package-manager-alignment.test.ts`. The create-gco-app prefixes keep the three on one branch, since the scaffold's file takes them from the rule above. The 8 days repeat the preset's npm wait for the Dockerfile's pin, which that rule does not reach: at 7 days it would move a day before the other three.",
+      "description": "One pnpm PR. Every pnpm a devkit build or a scaffold runs moves together: devkit's own `packageManager` (root `package.json`, and the i18n engines probe's), the scaffold's (`tools/create-gco-app/dependencies/package-manager/package.json`, which the root template renders, so the move releases create-gco-app). Split across PRs, each PR would leave them apart and fail `package-manager-alignment.test.ts`. The create-gco-app prefixes keep the three on one branch, since the scaffold's file takes them from the rule above. The 8 days repeat the preset's npm wait.",
       "matchPackageNames": ["pnpm"],
       "matchFileNames": [
         "package.json",

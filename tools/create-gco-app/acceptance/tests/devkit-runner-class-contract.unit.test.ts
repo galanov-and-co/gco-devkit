@@ -155,8 +155,7 @@ const HOSTED_ROUTE_CONTRACT = new Set([
  * The hosted jobs on `ubuntu-slim`, GitHub's 1-vCPU container runner at a third of `ubuntu-latest`'s
  * per-minute rate (gco-portfolio#236). Each is short, runs no container and needs no large disk:
  * release-please, the release gate's verdict, the records push, the storage cleanup and the tag move.
- * Every other hosted job stays on `ubuntu-latest`: the Docker publish, the deploys and the VRT
- * baselines need a Docker daemon the slim runner does not have.
+ * Every other hosted job stays on `ubuntu-latest`: the deploys need a Docker daemon the slim runner does not have.
  */
 const SLIM_ROUTE_CONTRACT = new Set([
   "gco-release.yml#release-please",
