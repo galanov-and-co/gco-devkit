@@ -23,15 +23,13 @@ export declare const VIEWPORT_MOBILE: { readonly width: 390; readonly height: 84
 // Timeout Defaults
 // ---------------------------------------------------------------------------
 
-/** Timeout defaults keyed by test suite type (all values in milliseconds). */
+/** Timeout defaults (all values in milliseconds). */
 export declare const TIMEOUTS: {
   /** Full test timeout for E2E user journeys */
   readonly e2eTest: 60000;
-  /** Full test timeout for VRT screenshot captures */
-  readonly vrtTest: 30000;
-  /** Assertion timeout shared across both suites */
+  /** Assertion timeout */
   readonly expect: 10000;
-  /** Action timeout shared across both suites */
+  /** Action timeout */
   readonly action: 10000;
   /** Navigation timeout for page.goto() calls in E2E */
   readonly navigation: 30000;
@@ -44,7 +42,7 @@ export declare const TIMEOUTS: {
 /**
  * Creates the standard reporter configuration for a given suite.
  *
- * @param suiteName - Short suite identifier used in output folder names (e.g., 'e2e', 'vrt')
+ * @param suiteName - Short suite identifier used in output folder names (e.g., 'e2e')
  */
 export declare function createReporters(suiteName: string): ReporterDescription[];
 
