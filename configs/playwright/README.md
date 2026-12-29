@@ -1,6 +1,6 @@
 # @galanov-and-co/config-playwright
 
-Shared Playwright configuration for E2E and VRT test suites across the monorepo.
+Shared Playwright configuration for E2E test suites across the monorepo.
 
 ## Exports
 
@@ -8,7 +8,7 @@ Shared Playwright configuration for E2E and VRT test suites across the monorepo.
 |--------|------|-------------|
 | `VIEWPORT_DESKTOP` | constant | Desktop viewport: 1280x800 |
 | `VIEWPORT_MOBILE` | constant | Mobile viewport: 390x844 |
-| `TIMEOUTS` | constant | Timeout defaults per suite type (ms) |
+| `TIMEOUTS` | constant | Timeout defaults (ms) |
 | `createReporters(suiteName)` | factory | Standard HTML + list reporter config |
 | `createBaseConfig(baseURL)` | factory | Shared `use` config block (locale, timezone, screenshot, video, trace) |
 | `desktopChromium(devices, overrides?)` | factory | Desktop Chromium project preset |

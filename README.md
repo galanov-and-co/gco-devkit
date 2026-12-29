@@ -20,7 +20,7 @@ The repository-structure reference and all shared knowledge now live in the cent
 | `@galanov-and-co/config-typescript`      | `configs/typescript/`            | Shared TypeScript base configuration                       |
 | `@galanov-and-co/config-eslint`          | `configs/eslint/`                | Shared ESLint configuration for strict TypeScript projects |
 | `@galanov-and-co/config-prettier`        | `configs/prettier/`              | Shared Prettier configuration                              |
-| `@galanov-and-co/config-playwright`      | `configs/playwright/`            | Shared Playwright configuration for E2E and VRT suites     |
+| `@galanov-and-co/config-playwright`      | `configs/playwright/`            | Shared Playwright configuration for E2E suites             |
 | `@galanov-and-co/config-stylelint`       | `configs/stylelint/`             | Shared Stylelint configurations for websites and UI libraries |
 | `@galanov-and-co/eslint-rules`           | `packages/eslint-rules/`         | Custom ESLint plugin for project-specific rules            |
 | `@galanov-and-co/i18n`                   | `packages/i18n/`                 | Locale-aware Intl wrappers, BCP 47 tags, capability probe  |

@@ -2,7 +2,7 @@
  * Shared Playwright Configuration
  *
  * Provides composable Playwright configuration constants and factories for
- * E2E and VRT test suites across the monorepo. Consuming configs extend these
+ * E2E test suites across the monorepo. Consuming configs extend these
  * presets rather than duplicating values.
  */
 
@@ -18,7 +18,7 @@ export const VIEWPORT_DESKTOP = { width: 1280, height: 800 };
 
 /**
  * Standard mobile viewport: 390x844.
- * Matches iPhone 14 / Pixel 7 form factor used for mobile E2E and VRT.
+ * Matches iPhone 14 / Pixel 7 form factor used for mobile E2E.
  */
 export const VIEWPORT_MOBILE = { width: 390, height: 844 };
 
@@ -27,18 +27,15 @@ export const VIEWPORT_MOBILE = { width: 390, height: 844 };
 // ---------------------------------------------------------------------------
 
 /**
- * Timeout defaults keyed by test suite type.
+ * Timeout defaults.
  * E2E tests allow longer timeouts for full user journeys.
- * VRT tests are shorter — no network-heavy interactions expected.
  */
 export const TIMEOUTS = {
   /** Full test timeout for E2E user journeys (ms) */
   e2eTest: 60_000,
-  /** Full test timeout for VRT screenshot captures (ms) */
-  vrtTest: 30_000,
-  /** Assertion timeout shared across both suites (ms) */
+  /** Assertion timeout (ms) */
   expect: 10_000,
-  /** Action timeout (click, fill, etc.) shared across both suites (ms) */
+  /** Action timeout (click, fill, etc.) (ms) */
   action: 10_000,
   /** Navigation timeout for page.goto() calls in E2E (ms) */
   navigation: 30_000,
@@ -51,7 +48,7 @@ export const TIMEOUTS = {
 /**
  * Creates the standard reporter configuration for a given suite.
  *
- * @param {string} suiteName - Short suite identifier used in output folder names (e.g., 'e2e', 'vrt')
+ * @param {string} suiteName - Short suite identifier used in output folder names (e.g., 'e2e')
  * @returns {import('@playwright/test').ReporterDescription[]} Reporter array
  */
 export function createReporters(suiteName) {
