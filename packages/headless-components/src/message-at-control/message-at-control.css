@@ -1,0 +1,28 @@
+/* Only the position. Unlayered styles win over it, and so does any layer declared after `headless`. */
+@layer headless {
+  /* At the bottom of the window, when its control is out of sight or the browser can't place it there. */
+  [popover][data-message-at-control] {
+    position: fixed;
+    inset: auto var(--message-edge, 0px) var(--message-edge, 0px);
+    box-sizing: border-box;
+    inline-size: fit-content;
+    max-block-size: calc(100dvb - 2 * var(--message-edge, 0px)); /* a taller one scrolls */
+    margin: 0 auto;
+    overflow: auto;
+
+    /* Under the middle of its control, or as near as the window allows. */
+    &:not([data-away]) {
+      @supports (position-area: block-end span-all) and (position-try-fallbacks: flip-block) {
+        position-area: block-end span-all;
+        position-try-fallbacks: flip-block;
+        inset: var(--message-gap, 0px) var(--message-edge, 0px);
+        margin: 0;
+      }
+
+      /* Chromium hides it when its control is scrolled out of a box. */
+      @supports (position-visibility: always) {
+        position-visibility: always;
+      }
+    }
+  }
+}

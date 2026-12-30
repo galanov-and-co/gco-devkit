@@ -1,0 +1,10 @@
+/* Plain styling for the examples only; not part of the package. */
+[data-message-at-control] {
+  --message-edge: 1rem;
+  --message-gap: 0.25rem;
+
+  max-inline-size: 30rem;
+  padding: 0.75rem;
+  border: 1px solid #555;
+  background: #fff;
+}
