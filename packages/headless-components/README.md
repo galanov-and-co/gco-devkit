@@ -9,7 +9,7 @@ loads only what it uses.
 | Menu                 | `@galanov-and-co/headless-components/menu`               | A list of actions, with or without submenus           | 1.5 KB     |
 | Form errors          | `@galanov-and-co/headless-components/form-errors`        | Each field's own message when a form has mistakes     | 0.7 KB     |
 | Email input          | `@galanov-and-co/headless-components/email-input`        | An email address in small letters while people type   | 0.4 KB     |
-| Edit in place        | `@galanov-and-co/headless-components/edit-in-place`      | One small value that people change where it stands    | 1.0 KB     |
+| Edit in place        | `@galanov-and-co/headless-components/edit-in-place`      | One small value that people change where it stands    | 1.1 KB     |
 | Message at a control | `@galanov-and-co/headless-components/message-at-control` | What came of an action, at the button that started it | 0.3 KB     |
 
 ## Menu
