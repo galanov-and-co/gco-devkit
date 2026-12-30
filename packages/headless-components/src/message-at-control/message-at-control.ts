@@ -15,27 +15,28 @@ export function attachMessageAtControl(message: HTMLElement): void {
   if (done.has(message)) return;
   done.add(message);
 
-  // Elsewhere, also from the keyboard, it goes before the page can open it again.
-  const elsewhere = ({ target }: Event) => {
-    if (target instanceof Node && !message.contains(target)) message.hidePopover();
+  // Before the button that was pressed does its work, which may open it again.
+  const close = () => {
+    message.hidePopover();
   };
   // At once, because one `toggle` can stand for closing and opening again.
   message.addEventListener('beforetoggle', ({ newState }) => {
     if (newState === 'open') {
       delete message.dataset['away'];
-      document.addEventListener('click', elsewhere, { capture: true });
+      // Once, because a message that is taken off the page tells nobody.
+      document.addEventListener('click', close, { capture: true, once: true });
     } else {
-      document.removeEventListener('click', elsewhere, { capture: true });
+      document.removeEventListener('click', close, { capture: true });
     }
   });
   message.addEventListener('toggle', () => {
-    const { top, bottom } = message.getBoundingClientRect();
-    if (top < 0 || bottom > window.innerHeight) message.dataset['away'] = '';
+    const { top, right, bottom, left } = message.getBoundingClientRect();
+    if (top < 0 || left < 0 || bottom > window.innerHeight || right > window.innerWidth) {
+      message.dataset['away'] = '';
+    }
   });
-  // In it, a button does its own work first.
-  message.addEventListener('click', () => {
-    message.hidePopover();
-  });
+  // For Safari on a phone, which sends a tap on text only to an element that listens itself.
+  message.addEventListener('click', close, { capture: true });
 }
 
 const done = new WeakSet<HTMLElement>();

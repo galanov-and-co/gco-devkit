@@ -138,6 +138,8 @@ const name = attachEditInPlace(document.querySelector('#name')!, {
   people typed.
 - It returns `false` when the value doesn't count yet, such as an email address that has to be confirmed first. The old
   value stays until you call `name.set(value)`.
+- When people leave with a click on a link, `save` runs while the page goes away: send the value with
+  `fetch(…, { keepalive: true })`.
 - While `save` runs, the field stays open and can't be changed. The element around it has `aria-busy="true"`.
 - `data-error` says what to do about a mistake that the browser finds. `data-empty` on `[data-value]` is what an empty value
   says, such as "Add a note".
@@ -166,7 +168,7 @@ attachMessageAtControl(message);
 message.showPopover({ source: button });
 ```
 
-- It goes with the next click anywhere and with Escape: no close button, no timer. A button in it does its own work first.
+- It goes with the next click anywhere and with Escape: no close button, no timer. A button in it still does its work, which may open it again.
 - It opens under its button, or above where there is no room. When the button is out of sight, or in a browser without CSS
   anchor positioning, it stands at the bottom of the window.
 - Set its distance from the window's edge with `--message-edge` and from the button with `--message-gap`. For the cascade

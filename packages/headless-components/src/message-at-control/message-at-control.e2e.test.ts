@@ -26,16 +26,28 @@ test('closes on a click on it, on a click elsewhere and on Escape', async ({ pag
   }
 });
 
-test('a press on its button does its work and closes it', async ({ page, openStory }) => {
+test('a press on its button closes it and does its work, which may open it again', async ({
+  page,
+  openStory,
+}) => {
   await openStory('message-at-a-control--short');
   await page.locator('[popover] button').evaluate((button) => {
-    button.addEventListener('click', () => (document.title = 'again'));
+    button.addEventListener('click', () => {
+      document.title += ' again';
+      if (document.title.endsWith('again again')) {
+        button.closest<HTMLElement>('[popover]')?.showPopover();
+      }
+    });
   });
   await control(page).click();
   expect((await new AxeBuilder({ page }).include('[popover]').analyze()).violations).toEqual([]);
   await message(page).getByRole('button').click();
-  await expect(page).toHaveTitle('again');
+  await expect(page).toHaveTitle(/ again$/);
   await expect(message(page)).toBeHidden();
+  await control(page).click();
+  await message(page).getByRole('button').click();
+  await expect(page).toHaveTitle(/ again again$/);
+  await expect(message(page)).toBeVisible();
 });
 
 test('goes and comes again when its control is pressed again from the keyboard', async ({
@@ -92,6 +104,21 @@ test('stands at the bottom of the window when its control is out of sight', asyn
   await expect
     .poll(async () => (await boxOf(message(page))).y)
     .toBeCloseTo(button.y + button.height + 4, 0);
+});
+
+test('stands in the window when its control is out of sight at the side', async ({
+  page,
+  openStory,
+}) => {
+  await openStory('message-at-a-control--short');
+  await control(page).evaluate((button: HTMLElement) => {
+    button.style.position = 'relative';
+    button.style.insetInlineStart = '2000px';
+    window.scrollTo(0, 0);
+    button.click();
+  });
+  await expect.poll(async () => (await boxOf(message(page))).x).toBeGreaterThanOrEqual(0);
+  await expect(message(page)).toBeInViewport({ ratio: 1 });
 });
 
 test('a message taller than the window starts in it and scrolls', async ({ page, openStory }) => {

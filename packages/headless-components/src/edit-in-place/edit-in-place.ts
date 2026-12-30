@@ -38,8 +38,7 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
     );
   }
 
-  // Not `value`: after a reload, Firefox fills in what people had typed.
-  let saved = field.defaultValue;
+  // The saved value is `field.defaultValue`, because Firefox fills `value` with what people had typed before a reload.
   let state: 'closed' | 'open' | 'saving' = 'closed';
   let tick: number | undefined;
   message.id ||= `edit-in-place-${++count}`;
@@ -49,7 +48,8 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
   );
 
   const set = (value: string) => {
-    saved = value;
+    field.defaultValue = value;
+    if (state === 'closed') field.value = value;
     shown.textContent = value || (shown.dataset['empty'] ?? '');
     shown.toggleAttribute('data-is-empty', !value);
   };
@@ -64,6 +64,8 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
   const close = () => {
     state = 'closed';
     say('');
+    // Also in the hidden field: a form around it checks and sends it.
+    field.value = field.defaultValue;
     button.hidden = false;
     // Only from the field: people who clicked elsewhere stay there.
     if (field === document.activeElement) {
@@ -75,9 +77,10 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
 
   const finish = async () => {
     if (state !== 'open') return;
-    const value = field.value.trim().replace(/\s+/g, ' ');
-    field.value = value;
-    if (value === saved) {
+    const value = tidy(field.value);
+    // Only when it differs: the browser checks the length of what people typed, not of what a script wrote.
+    if (field.value !== value) field.value = value;
+    if (value === tidy(field.defaultValue)) {
       close();
       return;
     }
@@ -113,7 +116,7 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
 
   button.addEventListener('click', () => {
     state = 'open';
-    field.value = saved;
+    field.value = field.defaultValue;
     button.hidden = true;
     field.hidden = false;
     field.focus();
@@ -123,18 +126,32 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
     say('');
   });
   root.addEventListener('keydown', (event) => {
-    if (event.target !== field || event.isComposing) return;
+    // Holding Enter opens or saves once.
+    if (event.repeat && event.key === 'Enter') event.preventDefault();
+    // 229 is a key for the input method, also in a Safari that says too early that the word is finished.
+    else if (event.target === field && !event.isComposing && event.keyCode !== 229) press(event);
+  });
+  const press = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== 'Escape') return;
     // Neither sends the form around it, nor closes the dialog.
     event.preventDefault();
     event.stopPropagation();
     if (event.key === 'Enter') void finish();
     else if (state === 'open') close();
-  });
-  root.addEventListener('focusout', ({ target }) => {
+  };
+  const leave = () => {
+    // The click that leaves the field comes first: closing moves what stands beside it.
+    if (pointerIsDown) setTimeout(leave);
     // When people only go to another window, the field keeps the focus.
-    if (target === field && field !== document.activeElement) void finish();
+    else if (root.isConnected && field !== document.activeElement) void finish();
+  };
+  root.addEventListener('focusout', ({ target }) => {
+    if (target === field) setTimeout(leave);
   });
+  // The same function again changes nothing.
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+    document.addEventListener(type, watchPointer, { capture: true });
+  }
 
   const edit = { set };
   done.set(root, edit);
@@ -143,6 +160,13 @@ export function attachEditInPlace(root: HTMLElement, { save }: EditInPlaceOption
 
 const done = new WeakMap<HTMLElement, EditInPlace>();
 let count = 0;
+let pointerIsDown = false;
+
+const watchPointer = ({ type }: Event): void => {
+  pointerIsDown = type === 'pointerdown';
+};
+
+const tidy = (value: string): string => value.trim().replace(/\s+/g, ' ');
 
 /**
  * Marks that people have just finished here, so that the value can be plain text again although focus and mouse are still on

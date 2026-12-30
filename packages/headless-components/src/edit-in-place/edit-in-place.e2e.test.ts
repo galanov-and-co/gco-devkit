@@ -23,13 +23,81 @@ test('Enter saves, shows the new value and gives the focus back', async ({ page,
   await expect(root(page)).not.toHaveAttribute('data-saved', { timeout: 3000 });
 });
 
-test('a click elsewhere saves too, and the focus stays there', async ({ page, openStory }) => {
+test('Tab saves too, and the focus moves on', async ({ page, openStory }) => {
   await openStory('edit-in-place--name');
   await shown(page).click();
   await field(page).fill('Globex');
   await page.keyboard.press('Tab');
   await expect(shown(page)).toHaveAccessibleName('Name: Globex');
   await expect(shown(page)).not.toBeFocused();
+});
+
+test('a click elsewhere saves, and does its own work although its button moves', async ({
+  page,
+  openStory,
+}) => {
+  await openStory('edit-in-place--name');
+  const elsewhere = page.getByRole('button', { name: 'Elsewhere' });
+  await elsewhere.evaluate((button) => {
+    button.addEventListener('click', () => (document.title = 'clicked'));
+  });
+  await shown(page).click();
+  await field(page).fill('G');
+  const { x, y, width, height } = (await elsewhere.boundingBox())!;
+  await page.mouse.move(x + width - 2, y + height / 2);
+  await page.mouse.down();
+  // Longer than a click takes: the field stays until the button is up again.
+  await page.waitForTimeout(100);
+  await expect(field(page)).toBeVisible();
+  await page.mouse.up();
+  await expect(page).toHaveTitle('clicked');
+  await expect(shown(page)).toHaveAccessibleName('Name: G');
+});
+
+test('saves only what is new', async ({ page, openStory }) => {
+  await openStory('edit-in-place--name');
+  await page.locator('input').evaluate((input: HTMLInputElement) => {
+    input.defaultValue = 'Acme  Inc';
+  });
+  await shown(page).click();
+  await expect(field(page)).toHaveValue('Acme  Inc');
+  await page.keyboard.press('Enter');
+  await expect(shown(page)).toBeFocused();
+  await expect(root(page)).not.toHaveAttribute('data-saved');
+});
+
+test('holding Enter opens the field once', async ({ page, openStory }) => {
+  await openStory('edit-in-place--name');
+  await shown(page).focus();
+  for (let press = 0; press < 4; press++) await page.keyboard.down('Enter');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.up('Enter');
+  await field(page).fill('Globex');
+  for (let press = 0; press < 4; press++) await page.keyboard.down('Enter');
+  await expect(shown(page)).toHaveAccessibleName('Name: Globex');
+});
+
+test('Enter that finishes a word of an input method saves nothing', async ({ page, openStory }) => {
+  await openStory('edit-in-place--name');
+  await shown(page).click();
+  await field(page).evaluate((input) => {
+    for (const how of [{ isComposing: true }, { keyCode: 229 }]) {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...how }));
+    }
+  });
+  await expect(field(page)).toBeFocused();
+});
+
+test('taken off the page, it saves nothing', async ({ page, openStory }) => {
+  await openStory('edit-in-place--name');
+  await shown(page).click();
+  await field(page).fill('Glo');
+  const value = await root(page).evaluate(async (element) => {
+    element.remove();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return element.querySelector('[data-value]')?.textContent;
+  });
+  expect(value).toBe('Acme');
 });
 
 test('Escape goes back, and closes nothing around it', async ({ page, openStory }) => {
@@ -46,6 +114,8 @@ test('Escape goes back, and closes nothing around it', async ({ page, openStory 
   await expect(shown(page)).toHaveAccessibleName('Name: Acme');
   await expect(shown(page)).toBeFocused();
   await expect(page.getByRole('dialog')).toBeVisible();
+  // Also in the hidden field, which a form around it sends.
+  await expect(page.locator('input')).toHaveValue('Acme');
   await shown(page).click();
   await expect(field(page)).toHaveValue('Acme');
 });
@@ -63,6 +133,10 @@ test('a mistake keeps the field open until it is corrected', async ({ page, open
   await expect(message(page)).toBeHidden();
   await expect(field(page)).not.toHaveAttribute('aria-invalid');
   await expect(field(page)).toHaveAccessibleDescription('');
+  await field(page).evaluate((input: HTMLInputElement) => (input.minLength = 3));
+  await page.keyboard.type('l');
+  await page.keyboard.press('Enter');
+  await expect(message(page)).toHaveText('Enter a name.');
 });
 
 test('going to another window saves nothing', async ({ page, openStory }) => {
