@@ -322,6 +322,10 @@ export const GOOD: Record<string, SamplePage> = {
     css: 'label{display:flex;align-items:center;justify-content:center;inline-size:48px;block-size:48px}',
     main: '<label><input type="checkbox" aria-label="{save}"></label>',
   },
+  'small button in a picture of a page': {
+    css: '.x button{min-block-size:28px;min-inline-size:28px;inline-size:28px;padding:0}',
+    main: '<div class="x" aria-hidden="true" inert><button type="button" aria-label="{save}">x</button></div>',
+  },
   'text that says it is cut': {
     css: '.x{inline-size:12ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
     main: '<p class="x">{sentence}</p>',
