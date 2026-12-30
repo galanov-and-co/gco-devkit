@@ -155,7 +155,8 @@ Add `.visual` to `.gitignore`: everything the checks write goes there.
 A page that has none of a view's languages opens there in the first language it lists.
 
 It reports what moves while the page loads, data loaded without `aria-busy`, sideways scrolling, text cut off, touch
-targets under 44 px (24 px on the laptop; a link within a sentence may be smaller), accessibility problems, text with
+targets under 44 px (24 px on the laptop; a link within a sentence may be smaller, and nothing in an `inert` part
+counts, because nobody can press it), accessibility problems, text with
 too little contrast, missing files, fonts the project never ships, and script errors. Where a picture or gradient lies
 behind a text, or something overlaps it, the check measures the contrast from the pixels and ignores the worst 1% of
 them. Of a text that is partly covered, the letters that show count. It skips a text that is completely covered,

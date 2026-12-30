@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.6.1...ui-checks-v0.6.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **ui-checks:** don't measure targets that nobody can press ([#2289](https://github.com/galanov-and-co/gco-devkit/issues/2289)) ([2810b31](https://github.com/galanov-and-co/gco-devkit/commit/2810b31f43269b29616d72f0474129c709ca64c2))
+
 ## [0.6.1](https://github.com/galanov-and-co/gco-devkit/compare/ui-checks-v0.6.0...ui-checks-v0.6.1) (2026-12-28)
 
 
