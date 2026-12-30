@@ -53,6 +53,23 @@ test('Enter in the field with the mistake tells a screen reader, though the focu
   await expect(page.getByRole('alert')).toHaveText('Enter a name.');
 });
 
+test('radio buttons have one message, which goes with any answer', async ({ page, openStory }) => {
+  await openStory('form-errors--radio-buttons');
+  const group = page.getByRole('radiogroup', { name: 'Who can sign up?' });
+  await press(page, 'Save');
+  await expect(page.getByRole('radio', { name: 'Anyone' })).toBeFocused();
+  await expect(group).toHaveAttribute('aria-invalid', 'true');
+  await expect(group).toHaveAccessibleDescription('Choose one of the two.');
+  await expect(page.getByText('Choose one of the two.')).toBeVisible();
+  expect((await new AxeBuilder({ page }).include('form').analyze()).violations).toEqual([]);
+  await page.getByRole('radio', { name: 'Invited people' }).check();
+  await expect(page.getByText('Choose one of the two.')).toBeHidden();
+  await expect(group).not.toHaveAttribute('aria-invalid');
+  await expect(group).toHaveAccessibleDescription('');
+  await press(page, 'Save');
+  await expect(sent(page)).toHaveText('Sent');
+});
+
 test('a button that checks nothing sends the form', async ({ page, openStory }) => {
   await openStory('form-errors--two-fields');
   await press(page, 'Cancel');

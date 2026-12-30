@@ -77,6 +77,8 @@ attachFormErrors(document.querySelector('form')!);
 - When people send the form, every field with a mistake shows its message, and the focus goes to the first one. Your own
   `submit` listeners run only for a form without mistakes.
 - A message goes away once the browser finds nothing wrong with the field, and all of them when the form is reset.
+- Radio buttons have one message for all of them: put `aria-errormessage` and `data-error` on a group around them,
+  `<fieldset role="radiogroup">`.
 - Style a field with a mistake with `[aria-invalid='true']`.
 - For a mistake that only the server can find, send the page with the message shown: text in the message and no `hidden`,
   and on the field `aria-invalid="true"` and `aria-describedby` with the message's id.

@@ -61,35 +61,41 @@ const isControl = (target: EventTarget | null): target is Control =>
   target instanceof HTMLSelectElement ||
   target instanceof HTMLTextAreaElement;
 
+/** What has the message: the field, or for radio buttons, which can't have one, the group around them. */
+const ownerOf = (control: Control): HTMLElement =>
+  (control.type === 'radio' && control.closest<HTMLElement>('[role="radiogroup"]')) || control;
+
 const messageOf = (control: Control) =>
-  document.getElementById(control.getAttribute('aria-errormessage') ?? '');
+  document.getElementById(ownerOf(control).getAttribute('aria-errormessage') ?? '');
 
 function show(control: Control): void {
   const message = messageOf(control);
   if (!message) return;
-  if (control.dataset['error']) message.textContent = control.dataset['error'];
+  const owner = ownerOf(control);
+  if (owner.dataset['error']) message.textContent = owner.dataset['error'];
   message.hidden = false;
-  control.setAttribute('aria-invalid', 'true');
+  owner.setAttribute('aria-invalid', 'true');
   // Few screen readers read `aria-errormessage` yet.
-  describe(control, [...descriptionsOf(control, message.id), message.id]);
+  describe(owner, [...descriptionsOf(owner, message.id), message.id]);
 }
 
 function hide(control: Control): void {
   const message = messageOf(control);
   if (!message) return;
+  const owner = ownerOf(control);
   message.hidden = true;
   message.removeAttribute('role');
-  control.removeAttribute('aria-invalid');
-  describe(control, descriptionsOf(control, message.id));
+  owner.removeAttribute('aria-invalid');
+  describe(owner, descriptionsOf(owner, message.id));
 }
 
 /** The ids in `aria-describedby`, without the message's. */
-const descriptionsOf = (control: Control, messageId: string) =>
-  (control.getAttribute('aria-describedby') ?? '')
+const descriptionsOf = (owner: HTMLElement, messageId: string) =>
+  (owner.getAttribute('aria-describedby') ?? '')
     .split(/\s+/)
     .filter((id) => id && id !== messageId);
 
-function describe(control: Control, ids: string[]): void {
-  if (ids.length > 0) control.setAttribute('aria-describedby', ids.join(' '));
-  else control.removeAttribute('aria-describedby');
+function describe(owner: HTMLElement, ids: string[]): void {
+  if (ids.length > 0) owner.setAttribute('aria-describedby', ids.join(' '));
+  else owner.removeAttribute('aria-describedby');
 }
