@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.4.1...headless-components-v0.5.0) (2026-12-30)
+
+
+### Features
+
+* **headless-components:** add edit in place, message at a control ([#2296](https://github.com/galanov-and-co/gco-devkit/issues/2296)) ([f6c70e1](https://github.com/galanov-and-co/gco-devkit/commit/f6c70e1f13a86848fb11908a5df874c819ffbaab))
+
 ## [0.4.1](https://github.com/galanov-and-co/gco-devkit/compare/headless-components-v0.4.0...headless-components-v0.4.1) (2026-12-30)
 
 
